@@ -17,14 +17,18 @@ const { artifacts, blockStates, messages, users } = schema;
 
 /**
  * A live block's buttons on the lock screen (docs/adr/doug-0021-lock-screen.md): a push about a message whose block has
- * an `actions` part carries its first buttons as the notification's own, beside "Abrir"; a press runs the button
- * on the server as a tap in the app would (`pressBlockButton`), with the same checks.
+ * an `actions` part carries its first buttons as the notification's own, beside "Abrir". A press runs the button on
+ * the server as a tap in the app would: a button with a server action (`act`, docs/adr/doug-0020-doug-sector-cards.md
+ * §4) through that action's own endpoint (`runBlockAct`: its checks, once only), any other through
+ * `pressBlockButton`, with the same checks as the tap.
  */
 
 /** Buttons of a block a notification carries (iOS shows four at most, Android three, with "Abrir" beside them). */
 export const PUSH_BLOCK_BUTTONS = 2;
 /** A press of a block's button answers with this before the button's key. */
 export const BLOCK_ACTION_PREFIX = "block:";
+/** A press of a button with a server action answers with this before the action's name (`…/acts/{act}`). */
+export const ACT_ACTION_PREFIX = "act:";
 /** "Abrir": opens the conversation. */
 export const OPEN_ACTION = "open";
 /** Categories of these buttons: one per set of words (the phone registers each as the push arrives). */
@@ -34,6 +38,8 @@ export const BLOCK_CATEGORY_PREFIX = "doug.block.";
 export interface NotificationButton {
   key: string;
   label: string;
+  /** Its server action, when it has one: the press runs that, once, and nothing else. */
+  act?: string;
 }
 
 /** Every part, depth first, the parts a row or a card holds included. */
@@ -45,7 +51,10 @@ function* partsOf(parts: readonly BlockViewPart[]): Generator<BlockViewPart> {
   }
 }
 
+/** What a tap does in the block itself (its values, its draw, its words to the agent): what `pressBlockButton` runs. */
 const doesSomething = (b: BlockViewButton) => b.say !== null || b.set !== null || b.draw !== null;
+/** A button a notification can carry: one that does something without opening a screen, and isn't done yet. */
+const pressable = (b: BlockViewButton) => (b.act ? !b.done : doesSomething(b));
 
 /**
  * The one mapping from a block to a notification's buttons: its first `actions` part, as it shows now, up to its
@@ -55,9 +64,9 @@ export function notificationButtonsOf(view: Pick<BlockView, "parts">): Notificat
   for (const p of partsOf(view.parts)) {
     if (p.kind !== "actions") continue;
     return p.buttons
-      .filter(doesSomething)
+      .filter(pressable)
       .slice(0, PUSH_BLOCK_BUTTONS)
-      .map((b) => ({ key: b.key, label: b.label }));
+      .map((b) => (b.act ? { key: b.key, label: b.label, act: b.act } : { key: b.key, label: b.label }));
   }
   return [];
 }
@@ -88,7 +97,11 @@ function shortHash(text: string): string {
  */
 export function blockPushActions(buttons: readonly NotificationButton[], openLabel: string) {
   const actions: PushAction[] = [
-    ...buttons.map((b) => ({ id: `${BLOCK_ACTION_PREFIX}${b.key}`, title: b.label, background: true })),
+    ...buttons.map((b) => ({
+      id: b.act ? `${ACT_ACTION_PREFIX}${b.act}` : `${BLOCK_ACTION_PREFIX}${b.key}`,
+      title: b.label,
+      background: true,
+    })),
     { id: OPEN_ACTION, title: openLabel },
   ];
   const category = `${BLOCK_CATEGORY_PREFIX}${shortHash(JSON.stringify(actions.map((a) => [a.id, a.title])))}`;
@@ -176,6 +189,8 @@ export async function pressBlockButton(
   if (!view) throw new NotFoundError("Block not found");
   const button = buttonOf(view, input.key);
   if (!button) throw new NotFoundError("That button isn't on the block any more");
+  // A server action runs only through its own endpoint (`…/acts/{act}`, `runBlockAct`), with its checks and once.
+  if (button.act) throw new ValidationError("That button's action runs at …/acts/{act}");
   if (!doesSomething(button)) throw new ValidationError("That button does nothing");
   let changed = false;
   if (button.set && Object.keys(button.set).length > 0) {

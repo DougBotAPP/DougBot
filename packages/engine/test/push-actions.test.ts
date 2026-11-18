@@ -4,6 +4,7 @@ import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import type { BlockSpec } from "@dougbot/ui/blocks/spec";
 import {
+  ACT_ACTION_PREFIX,
   BLOCK_ACTION_PREFIX,
   blockPushActions,
   deliverPush,
@@ -101,6 +102,30 @@ describe("a live block's buttons on the lock screen", () => {
       { key: "1.0.1", label: "Sim" },
       { key: "1.0.2", label: "Não" },
     ]);
+  });
+
+  test("a button with a server action goes as that action, until it is done", () => {
+    const part = (done: boolean) => ({
+      key: "0",
+      kind: "actions",
+      align: "end",
+      buttons: [
+        { key: "0.0", label: "Responder", set: null, draw: null, say: null, lead: true, act: "reply", done },
+        { key: "0.1", label: "Ver", set: null, draw: null, say: null, lead: false, act: null, done: false, open: {} },
+        { key: "0.2", label: "Ok", set: null, draw: null, say: "ok", lead: false, act: null, done: false },
+      ],
+    });
+    const open = notificationButtonsOf({ parts: [part(false) as never] });
+    expect(open).toEqual([
+      { key: "0.0", label: "Responder", act: "reply" },
+      { key: "0.2", label: "Ok" },
+    ]);
+    expect(blockPushActions(open, "Abrir").actions.map((a) => a.id)).toEqual([
+      `${ACT_ACTION_PREFIX}reply`,
+      `${BLOCK_ACTION_PREFIX}0.2`,
+      OPEN_ACTION,
+    ]);
+    expect(notificationButtonsOf({ parts: [part(true) as never] })).toEqual([{ key: "0.2", label: "Ok" }]);
   });
 
   test("the same words make the same category, a valid one, with Abrir last", () => {

@@ -2265,7 +2265,8 @@ export interface ApiClient {
     drawBlock(orgId: string, id: string, version: number, name: string, options: string[]): Promise<BlockState>;
     /**
      * A block's button pressed away from the block (a notification's, docs/adr/doug-0021-lock-screen.md): the server
-     * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice.
+     * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice. A button with a server
+     * action (`act`) goes through `blockAct` instead.
      */
     pressBlock(
       orgId: string,
