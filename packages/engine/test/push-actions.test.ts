@@ -194,6 +194,11 @@ describe("a live block's buttons on the lock screen", () => {
       clientId: "push-1",
     });
     expect(again.messageId).toBe(first.messageId);
+    // The second delivery runs nothing: the values aren't written again.
+    expect(again.changed).toBe(false);
+    const rev = (await getBlockState(f.artifactDeps, f.owner.id, f.org.id, block.id, 1)).rev;
+    await pressBlockButton(deps, f.owner.id, f.org.id, block.id, { version: 1, key: confirm, clientId: "push-1" });
+    expect((await getBlockState(f.artifactDeps, f.owner.id, f.org.id, block.id, 1)).rev).toBe(rev);
     const said = await f.db.select().from(schema.messages).where(eq(schema.messages.authorUserId, f.owner.id));
     expect(said.filter((m) => m.body.includes("Pode confirmar a call das 10h"))).toHaveLength(1);
     expect((await getBlockState(f.artifactDeps, f.owner.id, f.org.id, block.id, 1)).state.confirmada).toBe(true);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PushAction } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
@@ -13,7 +14,7 @@ import { replyToBlock } from "./blocks";
 import { NotFoundError, ValidationError } from "./errors";
 import { fileIdsOf } from "./messages";
 
-const { artifacts, blockStates, messages, users } = schema;
+const { artifacts, blockStates, messageClientIds, messages, users } = schema;
 
 /**
  * A live block's buttons on the lock screen (docs/adr/doug-0021-lock-screen.md): a push about a message whose block has
@@ -192,22 +193,69 @@ export async function pressBlockButton(
   // A server action runs only through its own endpoint (`…/acts/{act}`, `runBlockAct`), with its checks and once.
   if (button.act) throw new ValidationError("That button's action runs at …/acts/{act}");
   if (!doesSomething(button)) throw new ValidationError("That button does nothing");
-  let changed = false;
-  if (button.set && Object.keys(button.set).length > 0) {
-    await setBlockState(deps, userId, orgId, artifactId, { version: input.version, values: button.set });
-    changed = true;
+  const clientId = input.clientId?.trim().slice(0, 64) || null;
+  // The press is claimed once, durably, before it runs: a second delivery (the listener and a later launch, a retry
+  // after a lost answer) neither draws again nor writes the values again, and gets the message the first one sent.
+  const claim = clientId ? pressClaimOf(clientId) : null;
+  if (claim && clientId) {
+    const [claimed] = await deps.db
+      .insert(messageClientIds)
+      .values({ orgId, userId, clientId: claim, messageId: artifactId })
+      .onConflictDoNothing()
+      .returning({ id: messageClientIds.messageId });
+    if (!claimed) return { messageId: await sentFor(deps, orgId, userId, clientId), changed: false };
   }
-  if (button.draw) {
-    await drawBlock(deps, userId, orgId, artifactId, { version: input.version, ...button.draw });
-    changed = true;
+  try {
+    let changed = false;
+    if (button.set && Object.keys(button.set).length > 0) {
+      await setBlockState(deps, userId, orgId, artifactId, { version: input.version, values: button.set });
+      changed = true;
+    }
+    if (button.draw) {
+      await drawBlock(deps, userId, orgId, artifactId, { version: input.version, ...button.draw });
+      changed = true;
+    }
+    let messageId: string | null = null;
+    if (button.say) {
+      const sent = await replyToBlock(deps, userId, orgId, artifactId, { text: button.say, clientId });
+      messageId = sent.id;
+    }
+    return { messageId, changed };
+  } catch (error) {
+    // Not done: the claim goes, so pressing again from the notification still works.
+    if (claim) {
+      await deps.db
+        .delete(messageClientIds)
+        .where(
+          and(
+            eq(messageClientIds.orgId, orgId),
+            eq(messageClientIds.userId, userId),
+            eq(messageClientIds.clientId, claim),
+          ),
+        )
+        .catch(() => {});
+    }
+    throw error;
   }
-  let messageId: string | null = null;
-  if (button.say) {
-    const sent = await replyToBlock(deps, userId, orgId, artifactId, {
-      text: button.say,
-      clientId: input.clientId ?? null,
-    });
-    messageId = sent.id;
-  }
-  return { messageId, changed };
+}
+
+/**
+ * A press's own claim among the person's `clientId`s (`message_client_ids`, pruned with them): never one the app
+ * sends a message with, and the press's message keeps `clientId` itself.
+ */
+const pressClaimOf = (clientId: string) => `press:${createHash("sha256").update(clientId).digest("hex").slice(0, 40)}`;
+
+/** The message an earlier press with this `clientId` sent, if it sent one. */
+async function sentFor(deps: PressDeps, orgId: string, userId: string, clientId: string): Promise<string | null> {
+  const [row] = await deps.db
+    .select({ messageId: messageClientIds.messageId })
+    .from(messageClientIds)
+    .where(
+      and(
+        eq(messageClientIds.orgId, orgId),
+        eq(messageClientIds.userId, userId),
+        eq(messageClientIds.clientId, clientId),
+      ),
+    );
+  return row?.messageId ?? null;
 }
