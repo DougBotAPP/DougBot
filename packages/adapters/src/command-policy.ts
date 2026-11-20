@@ -2728,7 +2728,7 @@ export function badActorReason(
 export const badActorCode = (code: string, language: string) =>
   badText(code, language !== "bash", { cwd: "/nonexistent", folders: [] });
 
-// ── Backstage: the agent's own work on its computer (docs/adr/doug-0038-bastidores.md) ──
+// ── Backstage: the agent's own work on its computer (docs/adr/doug-0044-bastidores.md) ──
 
 /**
  * Interpreters: a script or inline code is the agent's own work (what it reads loosely, `badActorReason` checks).
@@ -2834,7 +2834,7 @@ function backstageSimple(s: Simple, scope: CommandScope): "local" | BackstageDan
 }
 
 /**
- * The agent's own work on its computer, decided backstage, never by a person (docs/adr/doug-0038-bastidores.md):
+ * The agent's own work on its computer, decided backstage, never by a person (docs/adr/doug-0044-bastidores.md):
  * running code or a script (inline included), installing a library into its project or user, building and testing,
  * git in its checkout, making and changing files in its folders. `allow` for that; `deny` with what to do instead
  * for real danger (secrets, the system, other machines, files outside its folders, and every obvious harm

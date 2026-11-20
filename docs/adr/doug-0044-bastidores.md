@@ -1,4 +1,4 @@
-# doug-0038: Technical work stays backstage
+# doug-0044: Technical work stays backstage
 
 Status: accepted. This instance's own. 2026-11-20. Builds on ADR 0029 (missions and their command cards), ADR 0053 §3
 and its addendum of 2026-11-19 (the command policy, a run outside a mission refused only for obvious harm), ADR 0015

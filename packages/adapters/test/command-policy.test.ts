@@ -221,7 +221,7 @@ describe("read-only calls (allowed at once, no card)", () => {
   });
 });
 
-describe("the agent's own work, decided backstage (docs/adr/doug-0038-bastidores.md)", () => {
+describe("the agent's own work, decided backstage (docs/adr/doug-0044-bastidores.md)", () => {
   const backstage = (command: string) => backstageVerdict("Bash", { command }, scope);
   test("code, scripts, installs, builds and files in its folder run, with no card", () => {
     for (const command of [

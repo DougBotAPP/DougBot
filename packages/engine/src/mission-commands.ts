@@ -72,7 +72,7 @@ const { missionEvents, machineTasks } = schema;
  * agent's own work on its computer, decided backstage unless the mission or
  * the agent always asks (`backstageVerdict`: code, scripts, installs, files
  * in its folder run; real danger is refused with what to do instead, never
- * a card; docs/adr/doug-0038-bastidores.md) → the
+ * a card; docs/adr/doug-0044-bastidores.md) → the
  * mission's `commandApproval`: `never` allows the rest; `low_risk_auto`
  * asks the judge whether it is low risk, and allows it at
  * `LOW_RISK_THRESHOLD` or more only when code allows it too
@@ -203,7 +203,7 @@ async function autoApproved(
 
 /**
  * A command of the agent's own work allowed backstage: in the mission's feed and the audit log, never in its
- * conversation (docs/adr/doug-0038-bastidores.md: technical work stays out of what people read).
+ * conversation (docs/adr/doug-0044-bastidores.md: technical work stays out of what people read).
  */
 async function backstageAllowed(
   deps: MissionDeps,
@@ -384,7 +384,7 @@ export async function handlePermissionPrompt(
   const open = recent.find((p) => p.state === "pending" && p.command === command && p.tool === tool);
   if (open) return JSON.stringify({ status: "pending", request_id: open.id });
   const mode = commandApprovalOf(mission.commandApproval);
-  // The agent's own work on its computer is decided backstage, never on a card (docs/adr/doug-0038-bastidores.md):
+  // The agent's own work on its computer is decided backstage, never on a card (docs/adr/doug-0044-bastidores.md):
   // allowed, or refused with what to do instead. Only a mission set to ask for every command, or an agent set to
   // always ask, keeps the card for it; and without the runner's scope nothing is known to stay in its folder.
   if (mode !== "always" && scope && (await approvalsLevelOf(deps.db, mission.orgId, mission.agentId)) !== "always") {

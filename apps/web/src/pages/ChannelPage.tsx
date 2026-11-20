@@ -369,6 +369,7 @@ import { useOrg } from "@/components/org-context";
 import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { ChannelIconDialog, ChannelPhoto } from "@/components/ProfilePhoto";
+import { ProofLine } from "@/components/ProofLine";
 import { ReachLines } from "@/components/ReachLines";
 import { MessageReactions, useEmojiLabels } from "@/components/Reactions";
 import {
@@ -1783,11 +1784,12 @@ function ChannelView({
   };
   // A DM with an agent: its tasks (ADR 0128), a pill in the header while it has any, opening them in the side panel.
   const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
-  // Asked every 5 s: a pill beside the conversation, not the page that follows every task (3 s).
+  // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
+  // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
     since: todayStart(),
     enabled: Boolean(tasksAgentId) && isMember,
-    pollMs: 5_000,
+    pollMs: 15_000,
   });
   const agentTasks = useMemo(
     () => (tasksAgentId ? tasksOf(taskView.data?.tasks ?? [], tasksAgentId) : []),
@@ -4155,8 +4157,10 @@ function ActivityBar({
   const agents = entries.filter((e) => e.type === "agent");
   // The strip behind the bar (and the orbit) take the color of the first agent at work.
   const firstAgent = agents[0];
-  // The time, "Ver" and the stop are one agent's: with several, the line can't say whose (the composer still stops).
-  const soloRun = agents.length === 1 && firstAgent ? runs.find((r) => r.agentId === firstAgent.id) : undefined;
+  // The time, "Ver" and the stop are one run's: with several agents, or one agent at work on two things at once
+  // (docs/adr/doug-0038-parallel-work.md), the line can't say whose (each row and the composer still stop).
+  const firstRuns = firstAgent ? runs.filter((r) => r.agentId === firstAgent.id) : [];
+  const soloRun = agents.length === 1 && firstRuns.length === 1 ? firstRuns[0] : undefined;
   // Only while its row is out of view (a question it asks keeps its phrase here, its row in view or not).
   const soloAway = soloRun && !rowInView(soloRun) ? soloRun : undefined;
   const took = soloAway ? barElapsed(t, entries, runs, now) : null;
@@ -5026,6 +5030,8 @@ export const TimelineMessage = memo(function TimelineMessage({
                 </div>
               </ImageSet>
             )}
+            {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. */}
+            {m.author.type === "agent" && !m.local && <ProofLine message={m} />}
             {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
             {keptSteps?.length && seenLive ? (
               <LiveTools

@@ -1265,7 +1265,7 @@ describe("missions (ADR 0029)", () => {
       expect(await prompt(main.taskId, { tool_name: "Bash", input: { command: "gh issue close 2" } })).toMatchObject({
         status: "pending",
       });
-      // Off this computer's own work it is refused backstage, never carded (docs/adr/doug-0038-bastidores.md); a
+      // Off this computer's own work it is refused backstage, never carded (docs/adr/doug-0044-bastidores.md); a
       // forbidden one that still reaches a card (no scope from the runner) is never offered for good.
       expect(await prompt(main.taskId, { tool_name: "Bash", input: { command: "touch /etc/x" } })).toMatchObject({
         behavior: "deny",
@@ -1360,7 +1360,7 @@ describe("missions (ADR 0029)", () => {
         expect(msgs.filter((m) => m.meta.missionAutoApproved)).toHaveLength(1);
       });
 
-      test("backstage (docs/adr/doug-0038-bastidores.md): local work runs, danger is refused, sending out and always ask", async () => {
+      test("backstage (docs/adr/doug-0044-bastidores.md): local work runs, danger is refused, sending out and always ask", async () => {
         const { view, main, prompt } = await working(judge);
         risk = 0;
         // Inline Python in the agent's folder: runs at once, nothing in the conversation, the audit keeps it.

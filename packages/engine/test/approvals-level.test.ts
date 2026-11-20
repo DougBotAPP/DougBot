@@ -805,7 +805,7 @@ describe("what the agent is told", () => {
     const always = approvalsLine("always", false);
     expect(always).toContain("every call that changes something");
     expect(always).not.toContain("Actions marked sensitive");
-    // Work on its own computer stays backstage unless the agent always asks (docs/adr/doug-0038-bastidores.md).
+    // Work on its own computer stays backstage unless the agent always asks (docs/adr/doug-0044-bastidores.md).
     expect(approvalsLine("risky", false)).toContain(BACKSTAGE_WORK);
     expect(never).toContain(BACKSTAGE_WORK);
     expect(always).not.toContain(BACKSTAGE_WORK);
