@@ -11815,6 +11815,8 @@ export const ptBR = {
       limit: "O limite deste mês acabou.",
     },
     unavailable: "A IA reserva não está disponível aqui.",
+    /** What answered, in the "Answered with …" line under the reply (`standInVia`). */
+    via: "a IA reserva do DougBot",
   },
   liveVoice: {
     you: "Você",

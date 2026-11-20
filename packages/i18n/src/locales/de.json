@@ -11384,7 +11384,8 @@
       "empty": "Keine Credits mehr: Sie kann nicht einspringen.",
       "limit": "Das Limit dieses Monats ist erreicht."
     },
-    "unavailable": "Die Reserve-KI ist hier nicht verfügbar."
+    "unavailable": "Die Reserve-KI ist hier nicht verfügbar.",
+    "via": "der Reserve-KI von DougBot"
   },
   "liveVoice": {
     "you": "Du",

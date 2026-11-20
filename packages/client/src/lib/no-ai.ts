@@ -81,7 +81,13 @@ export interface StandIn {
   via: string;
   plan: string;
   why: StandInWhy;
+  /** The house AI answered (docs/adr/doug-0042-house-ai.md): `via` is named in the reader's words, `standInVia`. */
+  house?: true;
 }
+
+/** What answered, in the reader's words: the house AI by its name in each language, any other by its own. */
+export const standInVia = (t: TFunction, s: Pick<StandIn, "via" | "house">): string =>
+  s.house ? t("houseAi.via", { defaultValue: s.via }) : s.via;
 
 function standInOf(raw: unknown): StandIn | null {
   if (!raw || typeof raw !== "object") return null;
@@ -91,6 +97,7 @@ function standInOf(raw: unknown): StandIn | null {
     via: o.via,
     plan: o.plan,
     why: typeof o.why === "string" && STAND_IN_WHYS.has(o.why) ? (o.why as StandInWhy) : "cant",
+    ...(o.house === true ? { house: true as const } : {}),
   };
 }
 

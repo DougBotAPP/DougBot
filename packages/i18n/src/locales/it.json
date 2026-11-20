@@ -11838,7 +11838,8 @@
       "empty": "Crediti finiti: non può subentrare.",
       "limit": "Il limite di questo mese è stato raggiunto."
     },
-    "unavailable": "L'IA di riserva non è disponibile qui."
+    "unavailable": "L'IA di riserva non è disponibile qui.",
+    "via": "l'IA di riserva di DougBot"
   },
   "liveVoice": {
     "you": "Tu",

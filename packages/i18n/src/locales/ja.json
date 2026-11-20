@@ -10945,7 +10945,8 @@
       "empty": "クレジットがないため代わりに入れません。",
       "limit": "今月の上限に達しました。"
     },
-    "unavailable": "予備のAIはここでは使えません。"
+    "unavailable": "予備のAIはここでは使えません。",
+    "via": "DougBotの予備のAI"
   },
   "liveVoice": {
     "you": "あなた",

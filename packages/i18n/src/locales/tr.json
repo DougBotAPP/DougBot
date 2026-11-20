@@ -11326,7 +11326,8 @@
       "empty": "Kredi kalmadı: devreye giremez.",
       "limit": "Bu ayın sınırına ulaşıldı."
     },
-    "unavailable": "Yedek yapay zekâ burada kullanılamıyor."
+    "unavailable": "Yedek yapay zekâ burada kullanılamıyor.",
+    "via": "DougBot yedek yapay zekâsı"
   },
   "liveVoice": {
     "you": "Siz",

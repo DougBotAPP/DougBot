@@ -11017,7 +11017,8 @@
       "empty": "积分用完了：无法顶上。",
       "limit": "本月上限已用完。"
     },
-    "unavailable": "这里无法使用备用 AI。"
+    "unavailable": "这里无法使用备用 AI。",
+    "via": "DougBot 备用 AI"
   },
   "liveVoice": {
     "you": "你",

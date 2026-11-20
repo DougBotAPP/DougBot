@@ -1,10 +1,19 @@
-import { type Message, useAiStatus, useApi, useMessages, useThreadMessages } from "@dougbot/client";
+import {
+  type Message,
+  useAiStatus,
+  useApi,
+  useHouseAi,
+  useMessages,
+  useSetHouseAi,
+  useThreadMessages,
+} from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import type { BillingHold } from "@dougbot/client/lib/billing";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   aiStateOf,
   cheapestWayOut,
+  houseWayOut,
   keptCardState,
   mayConnectAi,
   type NoAiCard as NoAiCardMeta,
@@ -17,11 +26,12 @@ import {
   type StandIn,
   signInAgainPlan,
   standInKey,
+  standInVia,
 } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { paysHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
@@ -75,7 +85,7 @@ function StandInLine({ standIn }: { standIn: StandIn }) {
         />
       }
     >
-      {t(standInKey(standIn.why), { via: standIn.via, plan: standIn.plan })}
+      {t(standInKey(standIn.why), { via: standInVia(t, standIn), plan: standIn.plan })}
     </EventPill>
   );
 }
@@ -214,14 +224,71 @@ export function NoAiCard({ message: m }: { message: Message }) {
     </EventPillText>
   ) : null;
   return (
-    <AskWaiting
-      forMe={action !== null}
-      mark="bolt"
-      words={title}
-      actions={action && cheapest ? [cheapest, action] : action}
-      below={action ? hint : locked}
-    />
+    <HouseWay agent={agent} line={planLine}>
+      {(house) => {
+        const actions = [cheapest, house.pill, action].filter((a) => a !== null);
+        return (
+          <AskWaiting
+            forMe={action !== null || house.pill !== null}
+            mark="bolt"
+            words={title}
+            actions={actions.length > 1 ? actions : (actions[0] ?? null)}
+            below={house.line ?? (action ? hint : locked)}
+          />
+        );
+      }}
+    </HouseWay>
   );
+}
+
+/**
+ * The house AI on the Doug's card (docs/adr/doug-0042-house-ai.md, `houseWayOut`), as the web's: "Turn on the reserve
+ * AI" beside the other ways out, or where it is on and can't answer, why, with the way to credits. Its pill and line
+ * are null where it doesn't apply; a component of its own so its queries run under the card's early returns.
+ */
+function HouseWay({
+  agent,
+  line,
+  children,
+}: {
+  agent: Parameters<typeof houseWayOut>[0];
+  line: Parameters<typeof houseWayOut>[2];
+  children: (house: { pill: ReactNode; line: ReactNode }) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { orgId } = useOrg();
+  const house = useHouseAi(orgId, isRightHand(agent));
+  const set = useSetHouseAi(orgId);
+  const way = houseWayOut(agent, house.data, line);
+  if (!way) return children({ pill: null, line: null });
+  if (way === "turn_on")
+    return children({
+      pill: (
+        <EventPillAction
+          key="house"
+          label={t("noAi.house.turnOn")}
+          loading={set.isPending}
+          onPress={() => set.mutate({ on: true })}
+        />
+      ),
+      line: (
+        <EventPillText>
+          <Text variant="footnote" tone="muted">
+            {t("noAi.house.hint")}
+          </Text>
+        </EventPillText>
+      ),
+    });
+  return children({
+    pill: <EventPillAction key="house" label={t("noAi.house.buy")} onPress={() => router.push("/media")} />,
+    line: (
+      <EventPillText>
+        <Text variant="footnote" tone="muted">
+          {t(way === "empty" ? "noAi.house.empty" : "noAi.house.limit")}
+        </Text>
+      </EventPillText>
+    ),
+  });
 }
 
 /**

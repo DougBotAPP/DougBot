@@ -25,6 +25,7 @@ import {
   type StandIn,
   signInAgainPlan,
   standInKey,
+  standInVia,
 } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -404,7 +405,7 @@ function StandInLine({ agentId, standIn }: { agentId: string; standIn: StandIn }
         </EventPillAction>
       }
     >
-      {t(standInKey(standIn.why), { via: standIn.via, plan: standIn.plan })}
+      {t(standInKey(standIn.why), { via: standInVia(t, standIn), plan: standIn.plan })}
     </EventPill>
   );
 }

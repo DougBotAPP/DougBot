@@ -11822,6 +11822,8 @@ export const en = {
       limit: "This month's limit was reached.",
     },
     unavailable: "The reserve AI isn't available here.",
+    /** What answered, in the "Answered with …" line under the reply (`standInVia`). */
+    via: "DougBot's reserve AI",
   },
   liveVoice: {
     you: "You",

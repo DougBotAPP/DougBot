@@ -613,6 +613,7 @@ async function boot(
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
   const workers = startWorkers({
     db: database.db,
+    house: engine.house,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,

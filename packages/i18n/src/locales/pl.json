@@ -12208,7 +12208,8 @@
       "empty": "Brak kredytów: nie może zastąpić.",
       "limit": "Osiągnięto limit na ten miesiąc."
     },
-    "unavailable": "Zapasowa AI nie jest tu dostępna."
+    "unavailable": "Zapasowa AI nie jest tu dostępna.",
+    "via": "zapasową AI DougBot"
   },
   "liveVoice": {
     "you": "Ty",

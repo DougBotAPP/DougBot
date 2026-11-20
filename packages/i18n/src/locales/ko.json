@@ -10939,7 +10939,8 @@
       "empty": "크레딧이 없어 대신 답할 수 없습니다.",
       "limit": "이번 달 한도에 도달했습니다."
     },
-    "unavailable": "예비 AI를 여기서 사용할 수 없습니다."
+    "unavailable": "예비 AI를 여기서 사용할 수 없습니다.",
+    "via": "DougBot 예비 AI"
   },
   "liveVoice": {
     "you": "나",

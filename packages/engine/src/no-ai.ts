@@ -205,7 +205,7 @@ const STAND_IN_TEXT: Record<StandInWhy, (via: string, plan: string) => string> =
 export async function postStandInLine(
   deps: { db: Database; pubsub: PubSub },
   run: AgentRun,
-  standIn: Pick<RightHandStandIn, "via" | "plan" | "code">,
+  standIn: Pick<RightHandStandIn, "via" | "plan" | "code" | "house">,
 ): Promise<Message | null> {
   const { db } = deps;
   const threadId = replyThreadOf(run);
@@ -236,13 +236,19 @@ export async function postStandInLine(
       author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
       body: STAND_IN_TEXT[why](standIn.via, standIn.plan),
       meta: {
-        ...bodyCode(STAND_IN_LINE, { via: standIn.via, plan: standIn.plan, why }),
+        // `house`: the house AI answered, named in the reader's words (`houseAi.via`, docs/adr/doug-0042-house-ai.md).
+        ...bodyCode(STAND_IN_LINE, {
+          via: standIn.via,
+          plan: standIn.plan,
+          why,
+          ...(standIn.house ? { house: "1" } : {}),
+        }),
         noAi: {
           agentId: run.agentId,
           forUserId: trigger ? await requesterOf(tx, trigger) : null,
           reason: standIn.code,
           intent: "task",
-          standIn: { via: standIn.via, plan: standIn.plan, why },
+          standIn: { via: standIn.via, plan: standIn.plan, why, ...(standIn.house ? { house: true } : {}) },
           runId: run.id,
         },
       },

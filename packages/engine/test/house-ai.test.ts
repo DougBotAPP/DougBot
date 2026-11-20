@@ -23,6 +23,7 @@ import {
   houseAiView,
   houseThinker,
   setHouseAi,
+  settleHouseAiCharges,
 } from "../src/house-ai";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -246,4 +247,59 @@ test("no plan and no key: the Doug answers with the house AI and says so under t
   const usage = await fx.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.billedTo, "house"));
   expect(usage.length).toBe(fx.provider.calls.length);
   expect(charges.map((c) => c.idempotencyKey).sort()).toEqual(usage.map((u) => u.id).sort());
+});
+
+test("a call the wallet didn't take when it was made is charged later, once", async () => {
+  const { house, charges } = fakeHouse();
+  f = await setup({ house });
+  const fx = f;
+  const orgId = fx.org.id;
+  const down: HouseAi = {
+    ...house,
+    media: {
+      ...house.media,
+      chargeAi: async () => {
+        throw new Error("service unavailable");
+      },
+    },
+  };
+  const usageRecordId = crypto.randomUUID();
+  const call = {
+    orgId,
+    agentId: fx.agent.id,
+    usageRecordId,
+    inputTokens: 1000,
+    cacheReadTokens: 200,
+    cacheWriteTokens: 50,
+    outputTokens: 300,
+  };
+  const wait = setTimeout;
+  // No waiting between the tries here.
+  globalThis.setTimeout = ((done: () => void) => wait(done, 0)) as typeof setTimeout;
+  try {
+    expect(await chargeHouseAi(fx.db, down, call)).toBeNull();
+  } finally {
+    globalThis.setTimeout = wait;
+  }
+  const [owed] = await fx.db.select().from(schema.houseAiUses).where(eq(schema.houseAiUses.id, usageRecordId));
+  expect(owed).toMatchObject({ chargedAt: null, inputTokens: 1050, cachedInputTokens: 200, outputTokens: 300 });
+
+  // Too soon: its own tries come first.
+  expect(await settleHouseAiCharges(fx.db, house)).toBe(0);
+  const later = new Date(Date.now() + 10 * 60_000);
+  expect(await settleHouseAiCharges(fx.db, house, later)).toBe(1);
+  expect(charges).toEqual([
+    {
+      idempotencyKey: usageRecordId,
+      model: HOUSE_AI_MODEL,
+      inputTokens: 1050,
+      cachedInputTokens: 200,
+      outputTokens: 300,
+    },
+  ]);
+  // Charged: never again.
+  expect(await settleHouseAiCharges(fx.db, house, later)).toBe(0);
+  const [paid] = await fx.db.select().from(schema.houseAiUses).where(eq(schema.houseAiUses.id, usageRecordId));
+  expect(paid?.credits).toBe(3);
+  expect(paid?.chargedAt).not.toBeNull();
 });

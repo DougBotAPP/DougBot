@@ -1,5 +1,5 @@
 import type { ZimMedia } from "@dougbot/adapters";
-import { and, type Executor, eq, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
 import { ForbiddenError, ValidationError } from "./errors";
@@ -25,8 +25,8 @@ export interface HouseAi {
  */
 export const HOUSE_AI_CREDENTIAL = "house";
 export const HOUSE_AI_MODEL = "deepseek-flash";
-/** What the line under the reply calls it ("Respondi com …", `postStandInLine`). */
-export const HOUSE_AI_LABEL = "IA reserva do DougBot";
+/** What the line under the reply calls it when no language is known ("Answered with …", `postStandInLine`); the apps say it in the reader's words (`houseAi.via`). */
+export const HOUSE_AI_LABEL = "DougBot's reserve AI";
 
 /** The agent as the house AI thinks for it: the API brain, the house model, the house key. */
 export const houseThinker = <T extends Agent>(agent: T): T => ({
@@ -96,45 +96,57 @@ export async function houseAiState(db: Executor, house: HouseAi | null | undefin
   return "ready" as const;
 }
 
+/** What one house AI call is charged by: its usage row (the wallet's idempotency key) and its tokens. */
+export interface HouseAiCall {
+  orgId: string;
+  agentId: string | null;
+  usageRecordId: string;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+}
+
+/** One try at the wallet; the row says what it took. Throws what the wallet said. */
+async function chargeOnce(db: Executor, house: HouseAi, call: HouseAiCall): Promise<number> {
+  const charged = await house.media.chargeAi(call.orgId, {
+    idempotencyKey: call.usageRecordId,
+    model: HOUSE_AI_MODEL,
+    // A cache write is priced as input, as DeepSeek bills it.
+    inputTokens: call.inputTokens + call.cacheWriteTokens,
+    cachedInputTokens: call.cacheReadTokens,
+    outputTokens: call.outputTokens,
+  });
+  balances.set(call.orgId, { balance: charged.balance, at: Date.now() });
+  await db
+    .update(schema.houseAiUses)
+    .set({ credits: charged.credits, chargedAt: new Date() })
+    .where(eq(schema.houseAiUses.id, call.usageRecordId));
+  return charged.credits;
+}
+
 /**
  * Charges one house AI call to the wallet, by its usage row (the wallet's idempotency key): the row of the call first,
- * then the wallet, tried three times like the house voice's sessions (`settleHouse` in `live-voice.ts`). Never throws.
+ * with its tokens, then the wallet, tried three times like the house voice's sessions (`settleHouse` in
+ * `live-voice.ts`). A call the wallet still didn't take is charged later by `settleHouseAiCharges`. Never throws.
  */
-export async function chargeHouseAi(
-  db: Executor,
-  house: HouseAi,
-  call: {
-    orgId: string;
-    agentId: string | null;
-    usageRecordId: string;
-    inputTokens: number;
-    cacheReadTokens: number;
-    cacheWriteTokens: number;
-    outputTokens: number;
-  },
-): Promise<number | null> {
-  const { houseAiUses } = schema;
+export async function chargeHouseAi(db: Executor, house: HouseAi, call: HouseAiCall): Promise<number | null> {
   await db
-    .insert(houseAiUses)
-    .values({ id: call.usageRecordId, orgId: call.orgId, agentId: call.agentId, model: HOUSE_AI_MODEL })
+    .insert(schema.houseAiUses)
+    .values({
+      id: call.usageRecordId,
+      orgId: call.orgId,
+      agentId: call.agentId,
+      model: HOUSE_AI_MODEL,
+      inputTokens: call.inputTokens + call.cacheWriteTokens,
+      cachedInputTokens: call.cacheReadTokens,
+      outputTokens: call.outputTokens,
+    })
     .onConflictDoNothing();
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((done) => setTimeout(done, attempt * 2000));
     try {
-      const charged = await house.media.chargeAi(call.orgId, {
-        idempotencyKey: call.usageRecordId,
-        model: HOUSE_AI_MODEL,
-        // A cache write is priced as input, as DeepSeek bills it.
-        inputTokens: call.inputTokens + call.cacheWriteTokens,
-        cachedInputTokens: call.cacheReadTokens,
-        outputTokens: call.outputTokens,
-      });
-      balances.set(call.orgId, { balance: charged.balance, at: Date.now() });
-      await db
-        .update(houseAiUses)
-        .set({ credits: charged.credits, chargedAt: new Date() })
-        .where(eq(houseAiUses.id, call.usageRecordId));
-      return charged.credits;
+      return await chargeOnce(db, house, call);
     } catch (error) {
       house.log?.warn("house AI: the wallet didn't take a call", {
         usageRecordId: call.usageRecordId,
@@ -144,6 +156,54 @@ export async function chargeHouseAi(
     }
   }
   return null;
+}
+
+/** How long a call waits before the sweep charges it (its own tries come first), and how far back it looks. */
+const SETTLE_AFTER_MS = 5 * 60_000;
+const SETTLE_WITHIN_MS = 30 * 24 * 3600_000;
+
+/**
+ * The house AI's calls the wallet didn't take when they were made (the Zim Mídia service was down): charged again by
+ * their usage row, which the wallet charges once, so a call is never free and never paid twice. Returns how many it
+ * charged now; one try each, the next sweep tries again.
+ */
+export async function settleHouseAiCharges(db: Executor, house: HouseAi, now = new Date(), limit = 200) {
+  const { houseAiUses } = schema;
+  const owed = await db
+    .select()
+    .from(houseAiUses)
+    .where(
+      and(
+        isNull(houseAiUses.chargedAt),
+        sql`${houseAiUses.createdAt} < ${new Date(now.getTime() - SETTLE_AFTER_MS).toISOString()}::timestamptz`,
+        sql`${houseAiUses.createdAt} > ${new Date(now.getTime() - SETTLE_WITHIN_MS).toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(houseAiUses.createdAt)
+    .limit(limit);
+  let charged = 0;
+  for (const row of owed) {
+    try {
+      await chargeOnce(db, house, {
+        orgId: row.orgId,
+        agentId: row.agentId,
+        usageRecordId: row.id,
+        inputTokens: row.inputTokens,
+        cacheReadTokens: row.cachedInputTokens,
+        cacheWriteTokens: 0,
+        outputTokens: row.outputTokens,
+      });
+      charged++;
+    } catch (error) {
+      house.log?.warn("house AI: the wallet still didn't take a call", {
+        usageRecordId: row.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      // The wallet is down: the rest wait for the next sweep.
+      if (!(error instanceof Error && "status" in error && (error as { status: number }).status === 402)) break;
+    }
+  }
+  return charged;
 }
 
 export interface HouseAiView {

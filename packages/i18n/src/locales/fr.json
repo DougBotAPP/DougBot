@@ -11819,7 +11819,8 @@
       "empty": "Plus de crédits : elle ne peut pas prendre le relais.",
       "limit": "La limite de ce mois est atteinte."
     },
-    "unavailable": "L'IA de secours n'est pas disponible ici."
+    "unavailable": "L'IA de secours n'est pas disponible ici.",
+    "via": "l'IA de secours de DougBot"
   },
   "liveVoice": {
     "you": "Vous",

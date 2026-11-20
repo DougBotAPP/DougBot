@@ -3327,10 +3327,16 @@ async function executeRunInner(
       later(() => saveTranscript(db, t));
     }
   }
-  // The house AI stands in (docs/adr/doug-0042-house-ai.md): its model on its key, kept when the run resumes.
-  if (brainPlan.kind === "model" && isRightHand(agent) && (brainPlan.standIn?.house || transcript.house)) {
-    thinker = houseThinker(thinker);
-    transcript.house = true;
+  // The house AI stands in (docs/adr/doug-0042-house-ai.md): its model on its key. A run it stood in for keeps it when
+  // it resumes only while the workspace's own key still can't think: the wallet never pays for what the key can.
+  if (brainPlan.kind === "model" && isRightHand(agent)) {
+    const housed =
+      brainPlan.standIn?.house ||
+      (transcript.house && !(await deps.gateway.hasModelCredential(thinker).catch(() => false)));
+    if (housed) {
+      thinker = houseThinker(thinker);
+      transcript.house = true;
+    } else delete transcript.house;
   }
   // The context budget reads the model's window: an OpenRouter model's comes with its list.
   await modelInfoFor(db, thinker.model, run.orgId);

@@ -10996,7 +10996,8 @@
       "empty": "Kredit habis: tidak bisa menggantikan.",
       "limit": "Batas bulan ini sudah tercapai."
     },
-    "unavailable": "AI cadangan tidak tersedia di sini."
+    "unavailable": "AI cadangan tidak tersedia di sini.",
+    "via": "AI cadangan DougBot"
   },
   "liveVoice": {
     "you": "Kamu",

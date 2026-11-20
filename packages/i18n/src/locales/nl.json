@@ -11455,7 +11455,8 @@
       "empty": "Geen credits meer: ze kan niet invallen.",
       "limit": "De limiet van deze maand is bereikt."
     },
-    "unavailable": "De reserve-AI is hier niet beschikbaar."
+    "unavailable": "De reserve-AI is hier niet beschikbaar.",
+    "via": "de reserve-AI van DougBot"
   },
   "liveVoice": {
     "you": "Jij",

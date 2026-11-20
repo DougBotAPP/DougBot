@@ -955,6 +955,9 @@ export const EXTRA_COLUMNS = [
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
     "agent_id" uuid,
     "model" text NOT NULL,
+    "input_tokens" integer NOT NULL DEFAULT 0,
+    "cached_input_tokens" integer NOT NULL DEFAULT 0,
+    "output_tokens" integer NOT NULL DEFAULT 0,
     "credits" integer NOT NULL DEFAULT 0,
     "charged_at" timestamp with time zone,
     "created_at" timestamp with time zone NOT NULL DEFAULT now()

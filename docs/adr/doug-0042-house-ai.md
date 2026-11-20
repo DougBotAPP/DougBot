@@ -30,15 +30,19 @@ pay per use with credits and not stop their operation".
    `credentialId` `HOUSE_AI_CREDENTIAL`, which only the gateway reads (`resolveKey`, `hasModelCredential`), so budget
    reservation, the person's limit and usage recording are those of any API call. Its usage rows are `billed_to`
    `house` (never `platform`: the platform cap doesn't count them). A run the house AI stood in for keeps it when it
-   resumes (`transcript.house`).
+   resumes (`transcript.house`) only while the workspace's own key still can't think: the wallet never pays for what the
+   key can.
 5. **Charged once, by the call.** After each call `chargeHouseAi` writes `house_ai_uses` (the usage row's id, the
    workspace, the agent) and charges the wallet (`ZimMedia.chargeAi`, `POST /v1/wallets/:org/ai` on the service) with
    that id as its idempotency key, beside the run (the reply never waits on the wallet), tried three times like the
-   house voice. The service charges whole credits and keeps the fraction for the next call, so a call never costs more
+   house voice. The row keeps the call's tokens, so a call the wallet didn't take then (the service down) is charged by
+   the workers' `houseAiCharges` sweep (`settleHouseAiCharges`, every 10 minutes, calls older than 5 minutes and newer
+   than 30 days), with the same key: a call is never free and never paid twice. The service charges whole credits and keeps the fraction for the next call, so a call never costs more
    than its tokens; the balance never goes below zero. The month's credits for the limit are summed from
    `house_ai_uses`; a reset keeps them, as usage.
-6. **Said.** The line under the reply names it, "IA reserva do DougBot" (`HOUSE_AI_LABEL`, `postStandInLine`), like
-   any stand-in. Where it is on but can't answer, the Doug's no-AI card says why (no credits, the month's limit) with
+6. **Said.** The line under the reply names it in the reader's language (`houseAi.via`: "a IA reserva do DougBot",
+   "DougBot's reserve AI"; the line's `house` param, `standInVia`), like any stand-in; `HOUSE_AI_LABEL` is only the
+   server's English fallback. The phone has the same card in Uso and the same offer on the no-AI card. Where it is on but can't answer, the Doug's no-AI card says why (no credits, the month's limit) with
    the way to buy credits (the Mídia page).
 
 ## Consequences
@@ -46,4 +50,6 @@ pay per use with credits and not stop their operation".
 - An operation can keep running with every AI of its own down, at a price per use the workspace sees and caps.
 - The price lives in the Zim Mídia service (credits per million tokens, `AI_CREDITS_PER_MTOK_*`), like every other
   price there; this server knows none.
+- The monthly limit sums the credits the wallet took: while the service is down, calls not yet charged don't count,
+  so a long outage can pass the limit by what those calls cost once they are charged.
 - The service must answer `POST /v1/wallets/:org/ai` before a server with the key turns it on.

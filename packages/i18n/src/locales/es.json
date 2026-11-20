@@ -11745,7 +11745,8 @@
       "empty": "Sin créditos: no puede entrar.",
       "limit": "Se alcanzó el límite de este mes."
     },
-    "unavailable": "La IA de reserva no está disponible aquí."
+    "unavailable": "La IA de reserva no está disponible aquí.",
+    "via": "la IA de reserva de DougBot"
   },
   "liveVoice": {
     "you": "Tú",

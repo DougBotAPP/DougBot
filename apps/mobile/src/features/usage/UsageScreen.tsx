@@ -64,6 +64,7 @@ import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useErrorToast } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { Loaded, PushedHeader } from "../shared/parts";
+import { HouseAiCard } from "./HouseAiCard";
 import { Meter, PlanMeter, PlanModels, Tag, UsageCard } from "./parts";
 import { MyUsageCard, PeopleList } from "./people";
 
@@ -222,6 +223,7 @@ export function UsageScreen() {
             </UsageCard>
           ) : null}
           {view === "summary" && allowed && usesApi ? <DefaultBudgetCard /> : null}
+          {view === "summary" ? <HouseAiCard /> : null}
         </LayoutAnimationConfig>
       </ScrollView>
     </View>

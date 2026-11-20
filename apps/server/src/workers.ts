@@ -32,6 +32,7 @@ import {
   expireSecretRequests,
   type FeedbackFileDeps,
   fireDueRoutines,
+  type HouseAi,
   isHandback,
   type JobHandlers,
   LANE_SLOW_FOR_MS,
@@ -65,6 +66,7 @@ import {
   recoverStaleRuns,
   refreshPlanModels,
   releaseJobs,
+  settleHouseAiCharges,
   sweepCompanyRequests,
   sweepEndedInboxes,
   sweepExpiredVoice,
@@ -135,6 +137,8 @@ export interface WorkerDeps {
   feedbackFiles?: FeedbackFileDeps;
   /** Voice recordings (deleting them past their retention, ADR 0100). */
   voice?: VoiceDeps;
+  /** The house AI (docs/adr/doug-0042-house-ai.md): its calls the wallet didn't take are charged again. */
+  house?: HouseAi | null;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
@@ -205,6 +209,8 @@ export const WORKER_INTERVALS_MS = {
   artifactPurge: 6 * 3600_000,
   /** Drafts past their time go to the trash (docs/adr/doug-0036-drive-folders.md). */
   drafts: 3600_000,
+  /** House AI calls the wallet didn't take when made (docs/adr/doug-0042-house-ai.md). */
+  houseAiCharges: 10 * 60_000,
   /** Feedback files their purge job missed (it failed for good, or its row went first). */
   feedbackFiles: 6 * 3600_000,
   /** Wiki pages in the trash past 30 days are removed with their history. */
@@ -465,6 +471,14 @@ export function startWorkers(deps: WorkerDeps) {
     const reaped = await reapRoutineRuns({ db, pubsub: deps.pubsub });
     if (reaped > 0) log.warn("routine runs closed by the reaper", { runs: reaped });
   });
+
+  const house = deps.house;
+  if (house) {
+    every("houseAiCharges", WORKER_INTERVALS_MS.houseAiCharges, async () => {
+      const charged = await settleHouseAiCharges(db, house);
+      if (charged > 0) log.info("house AI calls charged late", { calls: charged });
+    });
+  }
 
   const files = deps.artifacts;
   if (files) {
