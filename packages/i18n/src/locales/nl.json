@@ -21012,6 +21012,9 @@
       "software": "Software en apps",
       "support": "Klantenservice",
       "services": "Dienstverlenend kantoor",
+      "realestate": "Makelaardij",
+      "infoproduct": "Online cursussen",
+      "creator": "Contentmaker",
       "other": "Iets anders"
     },
     "step": "Vraag {{step}} van {{of}}",
@@ -21254,28 +21257,43 @@
     },
     "store": {
       "name": "Webwinkel",
-      "sub": "Bestellingen, voorraad en sociale media",
+      "sub": "Advertenties, ontwerpen, social media en financiën",
       "desc": "Voor een winkel die online verkoopt en kopers antwoordt."
     },
     "clinic": {
       "name": "Kliniek of praktijk",
-      "sub": "Afspraken via WhatsApp, facturen en nazorg",
+      "sub": "Social media, ontwerpen en financiën",
       "desc": "Voor een kliniek of praktijk die patiënten inplant en opvolgt."
     },
     "software": {
       "name": "Software en apps",
-      "sub": "Klantenservice, betalingen en code",
+      "sub": "Site en app, strategie en social media",
       "desc": "Voor een bedrijf dat software verkoopt en zijn eigen klanten helpt."
     },
     "support": {
       "name": "Klantenservice",
-      "sub": "Klantenwachtrij en antwoordenbank",
+      "sub": "Facturatie en social media",
       "desc": "Voor een team dat elke dag veel klanten antwoordt."
     },
     "services": {
       "name": "Dienstverlenend kantoor",
       "sub": "Boekhouding, advocatuur, advies",
       "desc": "Voor een kantoor dat klanten inplant, voorstellen stuurt en factureert."
+    },
+    "realestate": {
+      "name": "Makelaardij",
+      "sub": "Woningreels, ontwerpen en social media",
+      "desc": "Voor een makelaar die woningen op social media laat zien."
+    },
+    "infoproduct": {
+      "name": "Online cursussen",
+      "sub": "Lanceringen, advertenties en video's",
+      "desc": "Voor wie een cursus, coaching of digitaal product verkoopt en lanceringen doet."
+    },
+    "creator": {
+      "name": "Contentmaker",
+      "sub": "Clips, scripts en een postplanning",
+      "desc": "Voor wie content maakt en elke dag wil posten zonder in te leveren op kwaliteit."
     },
     "hello": {
       "lodi": {

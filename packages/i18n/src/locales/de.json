@@ -20833,6 +20833,9 @@
       "software": "Software und Apps",
       "support": "Kundenservice",
       "services": "Dienstleistungsbüro",
+      "realestate": "Immobilien",
+      "infoproduct": "Onlinekurse",
+      "creator": "Content Creator",
       "other": "Etwas anderes"
     },
     "step": "Frage {{step}} von {{of}}",
@@ -21075,28 +21078,43 @@
     },
     "store": {
       "name": "Onlineshop",
-      "sub": "Bestellungen, Lager und soziale Medien",
+      "sub": "Anzeigen, Grafiken, Social Media und Finanzen",
       "desc": "Für einen Shop, der online verkauft und seinen Käufern antwortet."
     },
     "clinic": {
       "name": "Klinik oder Praxis",
-      "sub": "Termine per WhatsApp, Abrechnung und Nachsorge",
+      "sub": "Social Media, Grafiken und Finanzen",
       "desc": "Für eine Klinik oder Praxis, die Patienten einbucht und nachbetreut."
     },
     "software": {
       "name": "Software und Apps",
-      "sub": "Kundenservice, Abrechnung und Code",
+      "sub": "Website und App, Strategie und Social Media",
       "desc": "Für eine Firma, die Software verkauft und ihre eigenen Kunden betreut."
     },
     "support": {
       "name": "Kundenservice",
-      "sub": "Kundenwarteschlange und Antwortbasis",
+      "sub": "Abrechnung und Social Media",
       "desc": "Für ein Team, das jeden Tag vielen Kunden antwortet."
     },
     "services": {
       "name": "Dienstleistungsbüro",
       "sub": "Buchhaltung, Recht, Beratung",
       "desc": "Für ein Büro, das Kunden einbucht, Angebote schickt und abrechnet."
+    },
+    "realestate": {
+      "name": "Immobilien",
+      "sub": "Immobilien-Reels, Grafiken und Social Media",
+      "desc": "Für Makler und Immobilienbüros, die Objekte in den sozialen Medien zeigen."
+    },
+    "infoproduct": {
+      "name": "Onlinekurse",
+      "sub": "Launches, Anzeigen und Videos",
+      "desc": "Für alle, die einen Kurs, ein Mentoring oder ein digitales Produkt verkaufen und Launches machen."
+    },
+    "creator": {
+      "name": "Content Creator",
+      "sub": "Clips, Skripte und Postingplan",
+      "desc": "Für alle, die Inhalte erstellen und jeden Tag posten wollen, ohne an Qualität zu verlieren."
     },
     "hello": {
       "lodi": {

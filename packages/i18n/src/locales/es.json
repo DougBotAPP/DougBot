@@ -21415,6 +21415,9 @@
       "software": "Software y apps",
       "support": "Atención al cliente",
       "services": "Despacho de servicios",
+      "realestate": "Inmobiliaria",
+      "infoproduct": "Cursos en línea",
+      "creator": "Creador de contenido",
       "other": "Otra cosa"
     },
     "step": "Pregunta {{step}} de {{of}}",
@@ -21658,28 +21661,43 @@
     },
     "store": {
       "name": "Tienda online",
-      "sub": "Pedidos, inventario y redes sociales",
+      "sub": "Anuncios, diseños, redes sociales y finanzas",
       "desc": "Para una tienda que vende online y atiende a quien compra."
     },
     "clinic": {
       "name": "Clínica o consultorio",
-      "sub": "Citas por WhatsApp, cobros y seguimiento",
+      "sub": "Redes sociales, diseños y finanzas",
       "desc": "Para una clínica o consultorio que agenda pacientes y hace el seguimiento."
     },
     "software": {
       "name": "Software y apps",
-      "sub": "Atención al cliente, cobros y código",
+      "sub": "Sitio y app, estrategia y redes sociales",
       "desc": "Para quien vende un sistema y cuida de sus propios clientes."
     },
     "support": {
       "name": "Atención y soporte",
-      "sub": "Cola de clientes y base de respuestas",
+      "sub": "Cobros y redes sociales",
       "desc": "Para un equipo que atiende a muchos clientes cada día."
     },
     "services": {
       "name": "Despacho de servicios",
       "sub": "Contabilidad, abogacía, consultoría",
       "desc": "Para un despacho que agenda clientes, envía propuestas y cobra."
+    },
+    "realestate": {
+      "name": "Inmobiliaria",
+      "sub": "Reels de inmuebles, diseños y redes sociales",
+      "desc": "Para una inmobiliaria o un agente que muestra inmuebles en redes sociales."
+    },
+    "infoproduct": {
+      "name": "Cursos en línea",
+      "sub": "Lanzamientos, anuncios y videos",
+      "desc": "Para quien vende un curso, una mentoría o un producto digital y hace lanzamientos."
+    },
+    "creator": {
+      "name": "Creador de contenido",
+      "sub": "Clips, guiones y calendario de publicaciones",
+      "desc": "Para quien crea contenido y quiere publicar todos los días sin perder calidad."
     },
     "hello": {
       "lodi": {

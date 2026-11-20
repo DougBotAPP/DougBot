@@ -10,6 +10,7 @@ import {
   createToolGateway,
   DOUG_TEMPLATE,
   denyTeam,
+  dougPicksFor,
   listTeamTemplates,
   NEW_AGENT_DEFAULTS,
   OFFER_ANSWERS_TOOL,
@@ -469,8 +470,16 @@ describe("the team card", () => {
     const out = await call(f, ctx, PROPOSE_TEAM_TOOL, { ...TEAM, weekly_check: false });
     expect(out.isError).toBe(true);
     expect(out.content).toContain("#financeiro");
+    // A business's template is the Doug team (docs/adr/doug-0051-team-by-business.md): its HQ channel takes a free name.
+    await f.db.insert(schema.channels).values({
+      orgId: f.org.id,
+      name: "qg-financeiro",
+      visibility: "private",
+      createdByUserId: f.owner.id,
+    });
     const templates = await listTeamTemplates({ db: f.db }, member.id, f.org.id, "pt-BR");
-    expect(templates.find((t) => t.id === "software")?.team.agents[1]?.channel).toBe("financeiro-2");
+    const kiara = templates.find((t) => t.id === "clinic")?.team.agents.find((a) => a.name === "KIARA");
+    expect(kiara?.channel).toBe("qg-financeiro-2");
   });
 
   test("Descartar closes it for good", async () => {
@@ -490,23 +499,30 @@ describe("the team card", () => {
 });
 
 describe("team templates", () => {
-  test("six, in the person's language, each a team its card would propose", async () => {
+  test("each business, in the person's language, the Doug team with that business's agents", async () => {
     f = await setup({ rightHand: true });
     const list = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
-    // The six, and no Doug team, which one app asks for apart (docs/adr/doug-0030-time-doug.md).
+    // The businesses, and no Doug team of its own, which one app asks for apart (docs/adr/doug-0030-time-doug.md).
     expect(list.map((t) => t.id)).toEqual([...BUSINESS_TEMPLATES]);
     expect(TEAM_TEMPLATES).toEqual([...BUSINESS_TEMPLATES, ...PERSONAL_TEMPLATES]);
     const software = list.find((t) => t.id === "software");
     expect(software?.name).toBe("Software e apps");
     expect(software?.team.agents.map((a) => [a.name, a.channel])).toEqual([
-      ["Iara", "atendimento"],
-      ["Caio", "financeiro"],
-      ["Ada", "eng"],
+      ["CHESS", "qg-estrategia"],
+      ["SOCIAL MEDIA", "qg-social"],
+      ["JUNIN", "qg-codigo"],
     ]);
-    expect(software?.team.weekly).not.toBeNull();
-    expect(software?.team.skills.map((s) => s.title)).toEqual(["Tom de voz", "Régua de cobrança"]);
+    expect(software?.team.template).toBe("doug");
+    // An agency gets every agent; a clinic only what it needs.
+    const agency = list.find((t) => t.id === "agency");
+    expect(agency?.team.agents).toHaveLength(dougPicksFor("agency").length - 1);
+    expect(list.find((t) => t.id === "clinic")?.team.agents.map((a) => a.name)).toEqual([
+      "ROSA",
+      "SOCIAL MEDIA",
+      "KIARA",
+    ]);
     const en = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "en");
-    expect(en.find((t) => t.id === "software")?.team.agents[0]?.channel).toBe("support");
+    expect(en.find((t) => t.id === "realestate")?.name).toBe("Real estate");
   });
 
   test("Criar o time makes the template's team in one call: its card reads created, with no question after", async () => {
@@ -516,13 +532,21 @@ describe("team templates", () => {
     const pubsub = { ...f.pubsub, publish: async (_topic: string, e: unknown) => void heard.push(e as never) };
     const used = await useTeamTemplate({ db: f.db, pubsub }, f.owner.id, f.org.id, "clinic", "pt-BR");
     expect(used).toMatchObject({ state: "created", error: null });
-    const announced = heard.filter((e) => e.type === "message.created");
-    expect(announced).toHaveLength(1);
-    expect(announced[0]?.message?.meta.actionCard).toMatchObject({ state: "created" });
+    // The Doug team, with a clinic's agents: who works on a computer comes back for the notice.
+    expect((used as { needsComputer?: { handle: string }[] }).needsComputer?.map((a) => a.handle)).toEqual([
+      "rosa",
+      "kiara",
+    ]);
+    // The card is announced once, after it was made, so no other device shows it open for a moment.
+    const announced = heard.filter((e) => e.type === "message.created") as { messageId?: string }[];
+    expect(announced.map((e) => e.messageId)).toEqual([used.messageId]);
+    expect(heard.findIndex((e) => e.type === "message.created")).toBeGreaterThan(
+      heard.findIndex((e) => e.type === "team.proposal.updated"),
+    );
     const card = await cardOf(f, used.messageId);
-    expect(card.params.template).toBe("clinic");
+    expect(card.params.template).toBe("doug");
     expect(card.state).toBe("created");
-    expect(card.params.agents.map((a) => a.name)).toEqual(["Nina", "Caio", "Iara"]);
+    expect(card.params.agents.map((a) => a.name)).toEqual(["ROSA", "SOCIAL MEDIA", "KIARA"]);
     expect(card.created?.agentIds).toHaveLength(3);
     const rows = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, used.channelId));
     expect(rows.some((m) => m.meta.replyChips)).toBe(false);

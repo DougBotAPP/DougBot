@@ -50976,6 +50976,15 @@
   "teamPlan.business.services": {
     "value": "Services office"
   },
+  "teamPlan.business.realestate": {
+    "value": "Real estate"
+  },
+  "teamPlan.business.infoproduct": {
+    "value": "Online courses"
+  },
+  "teamPlan.business.creator": {
+    "value": "Content creator"
+  },
   "teamPlan.business.other": {
     "value": "Something else"
   },
@@ -51532,7 +51541,7 @@
     "value": "Online store"
   },
   "teamTemplates.store.sub": {
-    "value": "Orders, stock and social media"
+    "value": "Ads, artwork, social media and finance"
   },
   "teamTemplates.store.desc": {
     "value": "For a store that sells online and answers its buyers."
@@ -51541,7 +51550,7 @@
     "value": "Clinic or practice"
   },
   "teamTemplates.clinic.sub": {
-    "value": "Bookings on WhatsApp, billing and follow-ups"
+    "value": "Social media, artwork and finance"
   },
   "teamTemplates.clinic.desc": {
     "value": "For a clinic or practice that books patients and follows up with them."
@@ -51550,7 +51559,7 @@
     "value": "Software and apps"
   },
   "teamTemplates.software.sub": {
-    "value": "Customer care, billing and code"
+    "value": "Site and app, strategy and social media"
   },
   "teamTemplates.software.desc": {
     "value": "For a company that sells software and looks after its own customers."
@@ -51559,7 +51568,7 @@
     "value": "Customer service"
   },
   "teamTemplates.support.sub": {
-    "value": "Customer queue and answer base"
+    "value": "Billing and social media"
   },
   "teamTemplates.support.desc": {
     "value": "For a team that answers many customers every day."
@@ -51572,6 +51581,33 @@
   },
   "teamTemplates.services.desc": {
     "value": "For an office that books clients, sends proposals and bills them."
+  },
+  "teamTemplates.realestate.name": {
+    "value": "Real estate"
+  },
+  "teamTemplates.realestate.sub": {
+    "value": "Property reels, artwork and social media"
+  },
+  "teamTemplates.realestate.desc": {
+    "value": "For an agency or broker who shows properties on social media."
+  },
+  "teamTemplates.infoproduct.name": {
+    "value": "Online courses"
+  },
+  "teamTemplates.infoproduct.sub": {
+    "value": "Launches, ads and videos"
+  },
+  "teamTemplates.infoproduct.desc": {
+    "value": "For someone who sells a course, mentoring or a digital product and runs launches."
+  },
+  "teamTemplates.creator.name": {
+    "value": "Content creator"
+  },
+  "teamTemplates.creator.sub": {
+    "value": "Clips, scripts and a posting calendar"
+  },
+  "teamTemplates.creator.desc": {
+    "value": "For someone who creates content and wants to post every day without losing quality."
   },
   "teamTemplates.hello.lodi.starting": {
     "value": "Plan active. My computer is starting up. Let's get to work."

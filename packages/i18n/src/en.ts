@@ -21418,6 +21418,9 @@ export const en = {
       software: "Software and apps",
       support: "Customer service",
       services: "Services office",
+      realestate: "Real estate",
+      infoproduct: "Online courses",
+      creator: "Content creator",
       other: "Something else",
     },
     step: "Question {{step}} of {{of}}",
@@ -21680,28 +21683,43 @@ export const en = {
     },
     store: {
       name: "Online store",
-      sub: "Orders, stock and social media",
+      sub: "Ads, artwork, social media and finance",
       desc: "For a store that sells online and answers its buyers.",
     },
     clinic: {
       name: "Clinic or practice",
-      sub: "Bookings on WhatsApp, billing and follow-ups",
+      sub: "Social media, artwork and finance",
       desc: "For a clinic or practice that books patients and follows up with them.",
     },
     software: {
       name: "Software and apps",
-      sub: "Customer care, billing and code",
+      sub: "Site and app, strategy and social media",
       desc: "For a company that sells software and looks after its own customers.",
     },
     support: {
       name: "Customer service",
-      sub: "Customer queue and answer base",
+      sub: "Billing and social media",
       desc: "For a team that answers many customers every day.",
     },
     services: {
       name: "Services office",
       sub: "Accounting, law, consulting",
       desc: "For an office that books clients, sends proposals and bills them.",
+    },
+    realestate: {
+      name: "Real estate",
+      sub: "Property reels, artwork and social media",
+      desc: "For an agency or broker who shows properties on social media.",
+    },
+    infoproduct: {
+      name: "Online courses",
+      sub: "Launches, ads and videos",
+      desc: "For someone who sells a course, mentoring or a digital product and runs launches.",
+    },
+    creator: {
+      name: "Content creator",
+      sub: "Clips, scripts and a posting calendar",
+      desc: "For someone who creates content and wants to post every day without losing quality.",
     },
     /** The team's hello in #general once it can work (ADR 0162): Doug's line, then each agent's. */
     hello: {

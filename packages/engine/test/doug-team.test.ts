@@ -4,6 +4,7 @@ import { DOUG_TEAM_DIR, GENERATED, renderDougTeamFiles } from "../scripts/doug-t
 import {
   archiveAgent,
   BRAND_SKILL,
+  BUSINESSES,
   brandMissing,
   brandPending,
   DOUG_QGS,
@@ -99,10 +100,11 @@ describe("the material", () => {
 describe("the gallery", () => {
   test("the gallery holds no Doug team, and asking for it apart gives every agent, checked, in either mode", async () => {
     f = await setup({ rightHand: true });
-    // An app that knows nothing of the Doug team is never handed one: the six business types only.
+    // An app that knows nothing of the Doug team gets the business types, each the Doug team with that business's agents
+    // (docs/adr/doug-0051-team-by-business.md), and never the whole team as a template of its own.
     const list = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     expect(list.map((t) => t.id)).not.toContain(DOUG_TEMPLATE);
-    expect(list).toHaveLength(6);
+    expect(list.map((t) => t.id)).toEqual([...BUSINESSES]);
 
     const doug = await dougTemplateView({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     expect(doug.id).toBe(DOUG_TEMPLATE);
@@ -111,6 +113,19 @@ describe("the gallery", () => {
     expect(doug.members.filter((m) => m.rightHand).map((m) => m.handle)).toEqual(["doug"]);
     expect(doug.members.find((m) => m.handle === "rosa")).toMatchObject({ qg: "design", channel: "qg-design" });
     expect(doug.needsComputer).toEqual(expect.arrayContaining(["rosa", "sony", "junin", "kiara"]));
+    // What each business starts with: every one has the DOUG and only agents of the material; an agency has them all.
+    const handles = doug.members.map((m) => m.handle);
+    expect(Object.keys(doug.picks)).toEqual([...BUSINESSES]);
+    for (const picked of Object.values(doug.picks)) {
+      expect(picked[0]).toBe("doug");
+      expect(picked.every((h) => handles.includes(h))).toBe(true);
+    }
+    expect(doug.picks.agency).toEqual(handles);
+    expect(doug.picks.clinic).toEqual(["doug", "rosa", "social-media", "kiara"]);
+    // A store brings the MARK with his whole traffic team.
+    const traffic = doug.members.filter((m) => m.handle === "mark" || m.reportsTo === "mark").map((m) => m.handle);
+    expect(doug.picks.store).toEqual(expect.arrayContaining(traffic));
+    expect(doug.picks.software).not.toContain("mark");
     // The card's team: every agent but the right hand, past the team card's limit of six.
     expect(doug.team.agents).toHaveLength(16);
     expect(doug.team.newChannels.sort()).toEqual(

@@ -151,6 +151,24 @@ describe('"Quem entra no seu time?", a company\'s team step', () => {
     expect(applied?.args[3]).toEqual(["doug", "mark", "copywriter"]);
   });
 
+  test("the business picked on the company step checks its agents and leaves the rest unchecked", async () => {
+    // docs/adr/doug-0051-team-by-business.md: a clinic starts without the traffic team, a tap away.
+    const state = atTeam({
+      context: "Clínica ou consultório",
+      dougTemplate: { ...DOUG, picks: { clinic: ["doug", "rosa"] } },
+    });
+    await openTeam(state);
+    expect(box("ROSA").getAttribute("data-state")).toBe("checked");
+    for (const name of ["MARK", "Copywriter", "Operador"])
+      expect(box(name).getAttribute("data-state")).toBe("unchecked");
+    expect(document.querySelector(".onb-who__counts dd")?.textContent).toBe("2");
+    // The person adds someone back; what they chose is what is made.
+    await click(box("MARK"), 6);
+    await click(button("Criar o time"), 20);
+    const [applied] = calls(state, "agents.applyTeamTemplate");
+    expect(applied?.args[3]).toEqual(["doug", "rosa", "mark", "copywriter", "operador"]);
+  });
+
   test("an agent that needs a computer says so, with no way to connect one here", async () => {
     await openTeam(atTeam());
     expect(rowOf("ROSA").textContent).toContain("precisa de um computador do agente");

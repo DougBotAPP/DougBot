@@ -20764,6 +20764,9 @@
       "software": "Yazılım ve uygulamalar",
       "support": "Müşteri hizmetleri",
       "services": "Hizmet ofisi",
+      "realestate": "Emlak",
+      "infoproduct": "Online kurslar",
+      "creator": "İçerik üreticisi",
       "other": "Başka bir şey"
     },
     "step": "Soru {{step}}/{{of}}",
@@ -21006,28 +21009,43 @@
     },
     "store": {
       "name": "Online mağaza",
-      "sub": "Siparişler, stok ve sosyal medya",
+      "sub": "Reklamlar, tasarımlar, sosyal medya ve finans",
       "desc": "Online satış yapan ve alıcılarına yanıt veren bir mağaza için."
     },
     "clinic": {
       "name": "Klinik veya muayenehane",
-      "sub": "WhatsApp ile randevu, ödeme ve kontrol",
+      "sub": "Sosyal medya, tasarımlar ve finans",
       "desc": "Hasta randevusu veren ve kontrolleri takip eden bir klinik veya muayenehane için."
     },
     "software": {
       "name": "Yazılım ve uygulamalar",
-      "sub": "Müşteri hizmetleri, ödemeler ve kod",
+      "sub": "Site ve uygulama, strateji ve sosyal medya",
       "desc": "Yazılım satan ve kendi müşterileriyle ilgilenen bir şirket için."
     },
     "support": {
       "name": "Müşteri hizmetleri",
-      "sub": "Müşteri kuyruğu ve yanıt tabanı",
+      "sub": "Tahsilat ve sosyal medya",
       "desc": "Her gün çok sayıda müşteriye yanıt veren bir ekip için."
     },
     "services": {
       "name": "Hizmet ofisi",
       "sub": "Muhasebe, hukuk, danışmanlık",
       "desc": "Müşterilere randevu veren, teklif gönderen ve fatura kesen bir ofis için."
+    },
+    "realestate": {
+      "name": "Emlak",
+      "sub": "Mülk reels'leri, tasarımlar ve sosyal medya",
+      "desc": "Mülkleri sosyal medyada tanıtan emlak ofisleri ve danışmanlar için."
+    },
+    "infoproduct": {
+      "name": "Online kurslar",
+      "sub": "Lansmanlar, reklamlar ve videolar",
+      "desc": "Kurs, mentorluk veya dijital ürün satıp lansman yapanlar için."
+    },
+    "creator": {
+      "name": "İçerik üreticisi",
+      "sub": "Kesitler, senaryolar ve paylaşım takvimi",
+      "desc": "Kaliteden ödün vermeden her gün paylaşım yapmak isteyen içerik üreticileri için."
     },
     "hello": {
       "lodi": {

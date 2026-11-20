@@ -20294,6 +20294,9 @@
       "software": "Software dan aplikasi",
       "support": "Layanan pelanggan",
       "services": "Kantor jasa",
+      "realestate": "Properti",
+      "infoproduct": "Kursus online",
+      "creator": "Kreator konten",
       "other": "Lainnya"
     },
     "step": "Pertanyaan {{step}} dari {{of}}",
@@ -20532,28 +20535,43 @@
     },
     "store": {
       "name": "Toko online",
-      "sub": "Pesanan, stok, dan media sosial",
+      "sub": "Iklan, desain, media sosial, dan keuangan",
       "desc": "Untuk toko yang berjualan online dan melayani pembelinya."
     },
     "clinic": {
       "name": "Klinik atau praktik",
-      "sub": "Janji temu lewat WhatsApp, tagihan, dan kontrol",
+      "sub": "Media sosial, desain, dan keuangan",
       "desc": "Untuk klinik atau praktik yang menjadwalkan pasien dan menindaklanjutinya."
     },
     "software": {
       "name": "Software dan aplikasi",
-      "sub": "Layanan pelanggan, tagihan, dan kode",
+      "sub": "Situs dan aplikasi, strategi, dan media sosial",
       "desc": "Untuk perusahaan yang menjual software dan mengurus pelanggannya sendiri."
     },
     "support": {
       "name": "Layanan dan dukungan",
-      "sub": "Antrean pelanggan dan basis jawaban",
+      "sub": "Tagihan dan media sosial",
       "desc": "Untuk tim yang menjawab banyak pelanggan setiap hari."
     },
     "services": {
       "name": "Kantor jasa",
       "sub": "Akuntansi, hukum, konsultasi",
       "desc": "Untuk kantor yang menjadwalkan klien, mengirim proposal, dan menagih."
+    },
+    "realestate": {
+      "name": "Properti",
+      "sub": "Reels properti, desain, dan media sosial",
+      "desc": "Untuk agen properti yang memamerkan properti di media sosial."
+    },
+    "infoproduct": {
+      "name": "Kursus online",
+      "sub": "Peluncuran, iklan, dan video",
+      "desc": "Untuk yang menjual kursus, mentoring, atau produk digital dan membuat peluncuran."
+    },
+    "creator": {
+      "name": "Kreator konten",
+      "sub": "Potongan video, naskah, dan kalender posting",
+      "desc": "Untuk kreator yang ingin posting setiap hari tanpa menurunkan kualitas."
     },
     "hello": {
       "lodi": {

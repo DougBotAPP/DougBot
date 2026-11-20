@@ -21559,6 +21559,9 @@
       "software": "Logiciels et apps",
       "support": "Service client",
       "services": "Cabinet de services",
+      "realestate": "Immobilier",
+      "infoproduct": "Formations en ligne",
+      "creator": "Créateur de contenu",
       "other": "Autre chose"
     },
     "step": "Question {{step}} sur {{of}}",
@@ -21802,28 +21805,43 @@
     },
     "store": {
       "name": "Boutique en ligne",
-      "sub": "Commandes, stock et réseaux sociaux",
+      "sub": "Publicités, visuels, réseaux sociaux et finances",
       "desc": "Pour une boutique qui vend en ligne et répond à ses acheteurs."
     },
     "clinic": {
       "name": "Clinique ou cabinet",
-      "sub": "Rendez-vous sur WhatsApp, facturation et suivi",
+      "sub": "Réseaux sociaux, visuels et finances",
       "desc": "Pour une clinique ou un cabinet qui prend les rendez-vous des patients et assure le suivi."
     },
     "software": {
       "name": "Logiciels et apps",
-      "sub": "Service client, paiements et code",
+      "sub": "Site et appli, stratégie et réseaux sociaux",
       "desc": "Pour une entreprise qui vend un logiciel et s'occupe de ses propres clients."
     },
     "support": {
       "name": "Service client",
-      "sub": "File de clients et base de réponses",
+      "sub": "Facturation et réseaux sociaux",
       "desc": "Pour une équipe qui répond à beaucoup de clients chaque jour."
     },
     "services": {
       "name": "Cabinet de services",
       "sub": "Comptabilité, droit, conseil",
       "desc": "Pour un cabinet qui prend les rendez-vous, envoie des propositions et facture."
+    },
+    "realestate": {
+      "name": "Immobilier",
+      "sub": "Reels de biens, visuels et réseaux sociaux",
+      "desc": "Pour une agence ou un agent qui présente des biens sur les réseaux sociaux."
+    },
+    "infoproduct": {
+      "name": "Formations en ligne",
+      "sub": "Lancements, publicités et vidéos",
+      "desc": "Pour qui vend une formation, un accompagnement ou un produit numérique et fait des lancements."
+    },
+    "creator": {
+      "name": "Créateur de contenu",
+      "sub": "Extraits, scripts et calendrier de publication",
+      "desc": "Pour qui crée du contenu et veut publier chaque jour sans perdre en qualité."
     },
     "hello": {
       "lodi": {

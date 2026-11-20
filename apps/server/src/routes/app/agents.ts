@@ -15,6 +15,7 @@ import {
   audienceMailLoss,
   audienceOf,
   BRAND_TONES,
+  BUSINESSES,
   budgetPercent,
   cancelUsageQueue,
   canTalkTo,
@@ -1450,6 +1451,10 @@ export function agentRoutes(deps: AppDeps) {
       }),
       needsComputer: z.array(z.string()).openapi({
         description: "Handles of the agents that work on a computer, for the notice.",
+      }),
+      picks: z.record(z.enum(BUSINESSES), z.array(z.string())).openapi({
+        description:
+          "The handles each business type starts with (`doug` among them): the team step checks those of the type the company picked.",
       }),
     })
     .openapi("DougTeamTemplate");

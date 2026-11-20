@@ -9,13 +9,38 @@ import { errorText } from "./errors";
  */
 
 /** What the business does, the first run's row 1 (ADR 0155 §6): `other` asks for a sentence. */
-export const BUSINESS_TYPES = ["agency", "store", "clinic", "software", "support", "services", "other"] as const;
+export const BUSINESS_TYPES = [
+  "agency",
+  "store",
+  "clinic",
+  "software",
+  "support",
+  "services",
+  "realestate",
+  "infoproduct",
+  "creator",
+  "other",
+] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 /** Every business type but `other` is a team template's id too (the server's `BUSINESS_TEMPLATES`). */
 export const isTemplateBusiness = (b: BusinessType): b is Exclude<BusinessType, "other"> => b !== "other";
 
 /** The Doug team's id, which the gallery only gives apart (`?with=doug`) and the team step never picks by itself. */
 export const DOUG_TEMPLATE_ID = "doug";
+
+/**
+ * The Doug team's agents the team step leaves unchecked for a business (docs/adr/doug-0051-team-by-business.md): those
+ * outside its picks. None for `other`, no business yet, or a server that sends no picks: every agent starts checked.
+ */
+export function dougOffFor(
+  doug: { members: readonly { handle: string }[]; picks?: Partial<Record<string, string[]>> } | null | undefined,
+  business: BusinessType | null,
+): Set<string> {
+  const picks = business && isTemplateBusiness(business) ? doug?.picks?.[business] : undefined;
+  if (!doug || !picks) return new Set();
+  const on = new Set(picks);
+  return new Set(doug.members.map((m) => m.handle).filter((h) => !on.has(h)));
+}
 
 /**
  * The template the onboarding's team step shows: the one picked, else the business's, else the first. Never the Doug

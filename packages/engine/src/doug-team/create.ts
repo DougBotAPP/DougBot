@@ -9,6 +9,7 @@ import { setAgentBrain } from "../brain-settings";
 import { invalidateOrg } from "../cache";
 import { addChannelMember, CHANNEL_NAME_PATTERN, createChannel, joinChannel, unarchiveChannel } from "../channels";
 import type { ContextDeps } from "../context/summaries";
+import { queuePlanWaiting } from "../email";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged, publishMessageCreated } from "../events";
 import { setAgentComputerTarget } from "../machines";
@@ -47,6 +48,7 @@ import {
   dougQgOf,
   dougSkills,
 } from "./index";
+import { type Business, dougPicks } from "./picks";
 
 const { agents, agentSkills, messages, organizationSettings, organizations, routines: routineRows, skills } = schema;
 
@@ -94,6 +96,11 @@ export interface DougTemplateView {
   members: DougTemplateMember[];
   /** Handles of the agents that work on a computer: the app warns and offers to connect one. */
   needsComputer: string[];
+  /**
+   * The agents each business type starts with, checked on the team step for the type the company picked (the rest
+   * listed unchecked; docs/adr/doug-0051-team-by-business.md).
+   */
+  picks: Record<Business, string[]>;
 }
 
 /** A channel name in one language, or its English one where that language's isn't a valid name. */
@@ -244,6 +251,20 @@ async function dougParams(
   return { params, handles, routines, channelOf };
 }
 
+/**
+ * The card's team for some of the template's agents (`handles`), read only: what a business's template shows in the
+ * gallery (docs/adr/doug-0051-team-by-business.md).
+ */
+export async function dougTeamParams(
+  deps: { db: Database; context?: ContextDeps },
+  at: { orgId: string; channelId: string; personId: string },
+  handles: readonly string[],
+  locale: AppLocale,
+  personal: boolean,
+) {
+  return (await dougParams(deps, at, chosenTemplates(handles), locale, personal)).params;
+}
+
 /** The gallery's entry (`GET …/team-templates?with=doug`), in the person's language. */
 export async function dougTemplateView(
   deps: { db: Database; context?: ContextDeps },
@@ -284,6 +305,7 @@ export async function dougTemplateView(
       };
     }),
     needsComputer: all.filter((a) => a.needsComputer).map((a) => a.handle),
+    picks: dougPicks(),
   };
 }
 
@@ -715,8 +737,11 @@ export async function useDougTeam(
   if (deps.pubsub && now) await publishMessageCreated(deps.pubsub, messageView(now));
   // A brand that already exists (a team made again after Desfazer) goes to the readers it just gained.
   await giveBrandToReaders(deps.db, orgId, made.byTemplate).catch(() => {});
-  // Only the hello in #general after it (docs/adr/doug-0030-time-doug.md): the right hand, then each agent in the card's order.
-  if ((await billingHold(deps.db, orgId)) === null)
+  // On the first plan's hold the team waits for it: the two reminders, as for any team card. Otherwise only the hello in
+  // #general after it (docs/adr/doug-0030-time-doug.md): the right hand, then each agent in the card's order.
+  const hold = await billingHold(deps.db, orgId);
+  if (hold === "payment") await queuePlanWaiting(deps.db, orgId);
+  if (hold === null)
     await enqueue(deps.db, {
       orgId,
       kind: TEAM_HELLO_JOB,

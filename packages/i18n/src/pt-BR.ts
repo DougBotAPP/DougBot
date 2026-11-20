@@ -21363,6 +21363,9 @@ export const ptBR = {
       software: "Software e apps",
       support: "Atendimento ao cliente",
       services: "Escritório de serviços",
+      realestate: "Imobiliária",
+      infoproduct: "Cursos e infoprodutos",
+      creator: "Criador de conteúdo",
       other: "Outra coisa",
     },
     step: "Pergunta {{step}} de {{of}}",
@@ -21614,28 +21617,43 @@ export const ptBR = {
     },
     store: {
       name: "Loja online",
-      sub: "Pedidos, estoque e redes sociais",
+      sub: "Anúncios, artes, redes sociais e financeiro",
       desc: "Para uma loja que vende online e atende quem compra.",
     },
     clinic: {
       name: "Clínica ou consultório",
-      sub: "Agenda no WhatsApp, cobrança e retorno",
+      sub: "Redes sociais, artes e financeiro",
       desc: "Para uma clínica ou consultório que agenda pacientes e acompanha o retorno.",
     },
     software: {
       name: "Software e apps",
-      sub: "Atendimento, cobrança e código",
+      sub: "Site e sistema, estratégia e redes sociais",
       desc: "Para quem vende um sistema e cuida dos próprios clientes.",
     },
     support: {
       name: "Atendimento ao cliente",
-      sub: "Fila de clientes e base de respostas",
+      sub: "Cobranças e redes sociais",
       desc: "Para um time que atende muitos clientes todo dia.",
     },
     services: {
       name: "Escritório de serviços",
       sub: "Contabilidade, advocacia, consultoria",
       desc: "Para um escritório que agenda clientes, manda propostas e cobra.",
+    },
+    realestate: {
+      name: "Imobiliária",
+      sub: "Reels de imóveis, artes e redes sociais",
+      desc: "Para uma imobiliária ou corretor que divulga imóveis nas redes.",
+    },
+    infoproduct: {
+      name: "Cursos e infoprodutos",
+      sub: "Lançamentos, anúncios e vídeos",
+      desc: "Para quem vende curso, mentoria ou produto digital e faz lançamentos.",
+    },
+    creator: {
+      name: "Criador de conteúdo",
+      sub: "Cortes, roteiros e calendário de posts",
+      desc: "Para quem cria conteúdo e quer postar todo dia sem perder qualidade.",
     },
     /** The team's hello in #general once it can work (ADR 0162): Doug's line, then each agent's. */
     hello: {
