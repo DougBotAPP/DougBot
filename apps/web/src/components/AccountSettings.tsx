@@ -5,12 +5,14 @@ import {
   useAiAccounts,
   useAuthConfig,
   useSetAgentStyle,
+  useSetChatPrefs,
   useSetShowActivity,
 } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { authErrorText, emailChangeRefusal, errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { CODE_LENGTH, typedCode } from "@dougbot/client/lib/join-requests";
 import { browserTimezone, isTimeZone, timezoneName, zoneDisplayName } from "@dougbot/client/lib/routines";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isEmail } from "@dougbot/client/lib/text";
 import {
   AffixInput,
@@ -87,6 +89,7 @@ export function AccountSection() {
   const plans = ownPlanLines(t, useAiAccounts(org.id).data, dir.agents, me.user.id);
   const showActivity = useSetShowActivity(org.id);
   const agentStyle = useSetAgentStyle(org.id);
+  const prefs = useSetChatPrefs(org.id);
   const toast = useToast();
   // Looking at your plans: their usage is looked up again (it comes back as `machine.updated`).
   useEffect(() => {
@@ -168,6 +171,25 @@ export function AccountSection() {
                     { value: "simple", label: t("settings.account.agentStyleSimple") },
                     { value: "technical", label: t("settings.account.agentStyleTechnical") },
                   ]}
+                />
+              }
+            />
+          )}
+          {/* Simple mode (docs/adr/doug-0039-simple-mode.md): theirs, per workspace, on every device. A server from
+              before it sends no `chatPrefs` and can't keep it. */}
+          {org.chatPrefs !== undefined && (
+            <PrefRow
+              id="account-advanced"
+              icon="settings"
+              label={t("simpleMode.toggle.label")}
+              hint={t("simpleMode.toggle.hint")}
+              control={
+                <Switch
+                  checked={showsAdvanced(org)}
+                  onCheckedChange={(on) =>
+                    prefs.mutate({ advanced: on }, { onError: () => toast.show(t("simpleMode.toggle.failed")) })
+                  }
+                  aria-label={t("simpleMode.toggle.label")}
                 />
               }
             />

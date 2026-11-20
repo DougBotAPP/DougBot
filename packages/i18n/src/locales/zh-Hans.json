@@ -5837,6 +5837,30 @@
     "budgetInvalid": "请输入大于零的值。",
     "notFound": "该智能体不存在或已归档。"
   },
+  "simpleMode": {
+    "agent": {
+      "does": "做什么",
+      "connect": "连接",
+      "change": "更换",
+      "spend": "花费"
+    },
+    "ai": {
+      "ai": "AI {{ai}}",
+      "model": "模型 {{model}}",
+      "effort": "思考强度 {{effort}}"
+    },
+    "settings": {
+      "account": "账户",
+      "members": "团队",
+      "connectors": "已连接的应用",
+      "usage": "用量与套餐"
+    },
+    "toggle": {
+      "label": "显示高级选项",
+      "hint": "在此工作区显示智能体的所有设置和设置的所有部分。关闭时，其余内容在“高级”中。",
+      "failed": "无法保存。请重试。"
+    }
+  },
   "agentFront": {
     "call": "通话",
     "tasks": "任务",

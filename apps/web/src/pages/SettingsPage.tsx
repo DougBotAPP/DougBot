@@ -42,6 +42,7 @@ import {
 } from "@dougbot/client/lib/providers";
 import type { RoleTab } from "@dougbot/client/lib/roles";
 import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
+import { SIMPLE_SETTINGS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { setSupportCameFrom } from "@dougbot/client/lib/support";
 import { parseAmount } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -133,6 +134,7 @@ import {
   SETTINGS_SECTIONS,
   type SettingsSection,
   settingsNavEntry,
+  settingsParts,
   settingsShort,
 } from "./settings-sections";
 
@@ -194,26 +196,30 @@ function Settings({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const server = useAuthConfig().data;
   const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server));
+  // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
+  // (a personal workspace's own short list, ADR 0159 §3; a team's four in simple mode, docs/adr/doug-0039-simple-mode.md).
+  // A section's own address marks its entry.
+  const personal = isPersonal(org);
+  const advancedOn = showsAdvanced(org);
+  // People joins a personal workspace's short list once someone else is a member (a family).
+  const { others } = usePersonalView();
+  const short = settingsShort(org, server, others, advancedOn);
+  const parts = settingsParts(org, advancedOn);
+  const nav = settingsNav(visible, short, parts);
   // A section a link names that this person can't open: their first one, their account, saying why. Opening the
   // settings with no section named has nothing to explain. Billing where no billing service runs, or Sobre and Voz on
-  // agentes.chat Cloud, isn't about their role.
-  const wanted = section ?? "general";
+  // agentes.chat Cloud, isn't about their role. With no section named: Geral for who opens it, in simple mode the first
+  // entry, so the settings don't open inside Advanced.
+  const wanted = section ?? (personal || advancedOn ? "general" : (nav.main[0]?.id ?? "general"));
   const current = visible.some((s) => s.id === wanted) ? wanted : (visible[0]?.id ?? "account");
   const serverLacks = (section === "billing" && !server?.billingUrl) || (section === "about" && !showsAbout(server));
   const refused = section && current !== section && !serverLacks ? section : null;
   const setup = useComputerSetup(org.id);
   const edition = computerEdition(setup.data);
-  // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
-  // (a personal workspace's own short list, ADR 0159 §3). A section's own address marks its entry.
-  const personal = isPersonal(org);
   const opens = (id: SettingsSection) => visible.some((s) => s.id === id);
-  // People joins a personal workspace's short list once someone else is a member (a family).
-  const { others } = usePersonalView();
-  const short = settingsShort(org, server, others);
-  const nav = settingsNav(visible, short);
   const open = visible.map((s) => s.id);
-  const marked = settingsNavEntry(current, open, short);
-  const tabs = settingsTabs(marked, open, short).filter(isSettingsSection);
+  const marked = settingsNavEntry(current, open, short, parts);
+  const tabs = settingsTabs(marked, open, short, parts).filter(isSettingsSection);
   const waiting = useJoinRequests(org.id, tabs.includes("invites")).data?.length ?? 0;
   const inAdvanced = nav.advanced.some((s) => s.id === marked);
   const [opened, setOpened] = useState(inAdvanced);
@@ -227,14 +233,17 @@ function Settings({
   useCentreCurrent(strip, marked);
   const sectionName = (id: SettingsSection) => t(settingsSectionNameKey(org, id));
   // An entry's name in the list: a team's Workspace, People and Connectors hold more than the section they open on.
+  // In simple mode a team's four entries go by their own names (Account, Team, Connected apps, Usage and plan).
   const entryName = (id: SettingsSection) =>
-    !personal && id === "general"
-      ? t("settings.group.org")
-      : !personal && id === "members"
-        ? t("settings.section.membersPersonal")
-        : !personal && id === "connectors"
-          ? t("access.kind.connectors")
-          : sectionName(id);
+    !personal && !advancedOn && isSimpleEntry(id)
+      ? t(`simpleMode.settings.${id}`)
+      : !personal && id === "general"
+        ? t("settings.group.org")
+        : !personal && id === "members"
+          ? t("settings.section.membersPersonal")
+          : !personal && id === "connectors"
+            ? t("access.kind.connectors")
+            : sectionName(id);
   const navigate = useNavigate();
   const link = (s: (typeof visible)[number]) => (
     <li key={s.id}>
@@ -389,6 +398,9 @@ function Settings({
     </div>
   );
 }
+
+const isSimpleEntry = (id: string): id is (typeof SIMPLE_SETTINGS)[number] =>
+  (SIMPLE_SETTINGS as readonly string[]).includes(id);
 
 /** A section that stands on another one's page under its own heading: Plan and billing on AI and usage. */
 function SettingsPart({ id, children }: { id: "billing"; children: ReactNode }) {

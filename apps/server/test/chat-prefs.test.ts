@@ -56,6 +56,14 @@ test("how conversations look: only what the person chose, each person's own, mer
   expect((await put(owner, { fullMessages: false })).status).toBe(200);
   expect((await prefsOf(owner))?.fullMessages).toBe(false);
 
+  // "Mostrar opções avançadas" (docs/adr/doug-0039-simple-mode.md): unset is simple mode, a boolean each person's own.
+  expect((await prefsOf(owner))?.advanced).toBeUndefined();
+  expect((await put(owner, { advanced: "yes" })).status).toBe(400);
+  expect((await put(owner, { advanced: true })).status).toBe(200);
+  expect((await prefsOf(owner))?.advanced).toBe(true);
+  expect((await prefsOf(owner))?.textSize).toBe("xl");
+  expect(await prefsOf(member)).toEqual({});
+
   const stranger = browser(t);
   await signUp(stranger, "stranger@example.com");
   expect((await put(stranger, { dmStyle: "left" })).status).toBe(403);

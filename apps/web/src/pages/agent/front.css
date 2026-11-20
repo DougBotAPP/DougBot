@@ -229,3 +229,20 @@
 .agf > .setup-cl[data-place="profile"] {
   margin: 0;
 }
+
+/* Simple mode (docs/adr/doug-0039-simple-mode.md): the four blocks, each a card, and Advanced under them. */
+.agf-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.agf-ai {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agf-more {
+  display: flex;
+  justify-content: center;
+}

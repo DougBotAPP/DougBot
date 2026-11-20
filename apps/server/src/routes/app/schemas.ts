@@ -136,6 +136,10 @@ export const ChatPrefs = z
       description:
         "Always send: a report an agent offers about the app goes with its reply, without asking; absent: it asks.",
     }),
+    advanced: z.boolean().optional().openapi({
+      description:
+        "Show advanced options: every card of an agent's page and every settings entry (docs/adr/doug-0039-simple-mode.md); absent: simple mode.",
+    }),
   })
   .openapi("ChatPrefs");
 

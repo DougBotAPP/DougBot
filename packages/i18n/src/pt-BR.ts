@@ -6295,6 +6295,33 @@ export const ptBR = {
     notFound: "Este agente não existe ou foi arquivado.",
   },
   /** An agent's page as it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now, its day; Ajustes holds the rest. */
+  /** Simple mode (docs/adr/doug-0039-simple-mode.md): an agent's page and the settings by default, Avançado for the rest. */
+  simpleMode: {
+    agent: {
+      does: "O que faz",
+      connect: "Conectar",
+      change: "Trocar",
+      spend: "Gasto",
+    },
+    /** The AI, said exactly: "IA Claude · Modelo Opus 5.5 · Esforço alto". */
+    ai: {
+      ai: "IA {{ai}}",
+      model: "Modelo {{model}}",
+      effort: "Esforço {{effort}}",
+    },
+    /** A team's settings entries in simple mode. */
+    settings: {
+      account: "Conta",
+      members: "Equipe",
+      connectors: "Apps conectados",
+      usage: "Uso e plano",
+    },
+    toggle: {
+      label: "Mostrar opções avançadas",
+      hint: "Mostra todos os ajustes dos agentes e todas as seções das configurações neste workspace. Desligado, o resto fica em Avançado.",
+      failed: "Não deu para salvar. Tente de novo.",
+    },
+  },
   agentFront: {
     call: "Ligar",
     tasks: "Tarefas",

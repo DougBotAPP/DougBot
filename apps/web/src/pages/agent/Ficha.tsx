@@ -1,4 +1,4 @@
-import type { Routine } from "@dougbot/client";
+import type { Agent, Routine } from "@dougbot/client";
 import { useAgentDetail, useAgentSkills, useRoutines, useUsage } from "@dougbot/client";
 import { audienceSummary, modeOf } from "@dougbot/client/lib/audience";
 import { formatMonth, formatPercent, formatUsd, whenAt } from "@dougbot/client/lib/format";
@@ -24,7 +24,7 @@ import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
-import type { Field } from "@/lib/agent-edit";
+import type { Field, Viewer } from "@/lib/agent-edit";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
 import { useRoutineControls } from "@/pages/RoutinesPage";
 import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
@@ -466,10 +466,18 @@ function AccessDialog({ open, onClose }: { open: boolean; onClose: () => void })
 
 /** Usage: its plan's limits (and the budget once it spent through the API), or the budget alone. */
 function UsageBody() {
+  const { agent, viewer } = useAgentEdit();
+  return <AgentSpend agent={agent} viewer={viewer} />;
+}
+
+/**
+ * What an agent spent this month: its plan's limits (and the budget once it spent through the API), or the budget
+ * alone, in money for admins. Also the agent's page in simple mode ("Gasto", docs/adr/doug-0039-simple-mode.md).
+ */
+export function AgentSpend({ agent, viewer }: { agent: Agent; viewer: Viewer }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const { org } = useOrg();
-  const { agent, viewer } = useAgentEdit();
   const detail = useAgentDetail(org.id, agent.id);
   const usage = useUsage(org.id);
   const used = detail.data?.budgetUsedPercent ?? 0;

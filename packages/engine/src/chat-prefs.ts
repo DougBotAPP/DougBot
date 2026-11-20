@@ -37,6 +37,11 @@ export interface ChatPrefs {
   feedbackAuto?: boolean;
   /** Início's sections this person hid; kept here for the same reason (theirs alone, per workspace, every device). */
   homeHidden?: HomeSection[];
+  /**
+   * "Mostrar opções avançadas" (docs/adr/doug-0039-simple-mode.md): every card of an agent's page and every settings
+   * entry show; absent, simple mode. Kept here for the same reason (theirs alone, per workspace, every device).
+   */
+  advanced?: boolean;
 }
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown) => (list.includes(v as T) ? (v as T) : undefined);
@@ -53,6 +58,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     textSize: oneOf(CHAT_TEXT_SIZES, o.textSize),
     fullMessages: typeof o.fullMessages === "boolean" ? o.fullMessages : undefined,
     feedbackAuto: typeof o.feedbackAuto === "boolean" ? o.feedbackAuto : undefined,
+    advanced: typeof o.advanced === "boolean" ? o.advanced : undefined,
     homeHidden: Array.isArray(o.homeHidden)
       ? [...new Set(o.homeHidden.filter((s): s is HomeSection => HOME_SECTIONS.includes(s as HomeSection)))]
       : undefined,
