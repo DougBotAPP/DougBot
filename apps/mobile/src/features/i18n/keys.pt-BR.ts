@@ -1687,6 +1687,9 @@ export const featureKeysPtBR = {
     past: "Escolha um horário que ainda não passou",
   },
   agentLite: {
+    /** "Editar antes" on a proposed agent: the lines it would get, each with its switch. */
+    editGets: "O que recebe",
+    editGetsHelp: "Desligue o que não deve receber. Dá para dar depois.",
     uses: "Pode usar",
     usesNone: "Nada ainda",
     menu: "Mais opções",

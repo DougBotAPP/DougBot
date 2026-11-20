@@ -1739,6 +1739,9 @@ export const featureKeysEn = {
     past: "Pick a time that hasn't passed yet",
   },
   agentLite: {
+    /** "Edit first" on a proposed agent: the lines it would get, each with its switch. */
+    editGets: "What it gets",
+    editGetsHelp: "Turn off what it shouldn't get. You can give it later.",
     uses: "Can use",
     usesNone: "Nothing yet",
     menu: "More options",

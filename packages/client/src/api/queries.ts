@@ -190,6 +190,7 @@ import type {
   PortalPlan,
   PortalSendInput,
   Proposal,
+  ProposalEdits,
   ReactionCount,
   ReminderInput,
   RequestHeader,
@@ -1093,8 +1094,12 @@ export function useCreateProposedAgent(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ messageId, test }: { messageId: string; test?: boolean }) =>
-      api.agents.createProposed(orgId, messageId, test ? { test } : undefined),
+    mutationFn: ({ messageId, test, edits }: { messageId: string; test?: boolean; edits?: ProposalEdits }) =>
+      api.agents.createProposed(
+        orgId,
+        messageId,
+        test || edits ? { ...(test ? { test } : {}), ...(edits ? { edits } : {}) } : undefined,
+      ),
     onSuccess: ({ proposal }) => {
       cacheAgentProposal(qc, orgId, proposal, proposal);
       for (const key of [keys.agents(orgId), keys.channels(orgId), keys.routines(orgId)])

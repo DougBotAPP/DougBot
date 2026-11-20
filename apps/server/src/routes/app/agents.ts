@@ -1205,7 +1205,27 @@ export function agentRoutes(deps: AppDeps) {
         "The agent from the draft, owned by whoever creates it, with each line they may give it: its AI (an account of theirs), its channels, its access to the connected apps (an admin's), the mailboxes (only their owner's) and its routine. The card (`applied`, `routineId`) says what it got; the agent that proposed it is told what waits for whom. With `test` (\"Criar e testar\") and a card that has a `firstTask`, the task is then sent from you in your DM with it (`testChannelId`).",
       request: {
         params: ProposalParams,
-        body: { ...body(z.object({ test: z.boolean().optional() })), required: false },
+        body: {
+          ...body(
+            z.object({
+              test: z.boolean().optional(),
+              edits: z
+                .object({
+                  name: z.string().trim().min(1).max(80).optional(),
+                  handle: z.string().trim().min(2).max(33).optional(),
+                  role: z.string().max(200).optional(),
+                  instructions: z.string().max(50_000).optional(),
+                  leave: z.array(z.string().max(80)).max(200).optional(),
+                })
+                .optional()
+                .openapi({
+                  description:
+                    "The phone's \"Editar antes\" (ADR 0081 addendum 2026-11-20): its name, @, role and instructions as the person left them, and the draft's lines left out by key (`channel:<id>`, `app:<id>`, `mail:<id>`, `routine`). It only narrows the draft.",
+                }),
+            }),
+          ),
+          required: false,
+        },
       },
       responses: {
         201: json(
@@ -1230,8 +1250,10 @@ export function agentRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const gateway = deps.extras?.context?.gateway;
       const test = c.req.valid("json")?.test === true;
+      const edits = c.req.valid("json")?.edits;
       const made = await createProposedAgent({ db, pubsub: adapters.pubsub, gateway }, userId, orgId, messageId, {
         test,
+        ...(edits ? { edits } : {}),
       });
       if (made.agent.machineId) await publishMachineAgentsChanged(adapters.pubsub, orgId);
       return c.json(

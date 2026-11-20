@@ -337,6 +337,7 @@ import type {
   PortalTaskRef,
   PostMedia,
   Proposal,
+  ProposalEdits,
   PushDeviceInput,
   ReactionCount,
   ReadOnlyOrgSettings,
@@ -938,7 +939,7 @@ export interface ApiClient {
     createProposed(
       orgId: string,
       messageId: string,
-      options?: { test?: boolean },
+      options?: { test?: boolean; edits?: ProposalEdits },
     ): Promise<{ agent: Agent; proposal: AgentProposal; ai: SuggestedAi["kind"]; testChannelId?: string | null }>;
     /** "Pedir a um admin" on a card the person it is for can't create (ADR 0137): to whoever may, once. */
     askProposal(orgId: string, messageId: string): Promise<AgentProposal>;
