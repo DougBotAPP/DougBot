@@ -620,6 +620,7 @@ export function TurnTools({
   settled = false,
   keep,
   inDetails = false,
+  open = false,
 }: {
   items: ToolItem[];
   agentName: string;
@@ -637,6 +638,8 @@ export function TurnTools({
    * stay outside, with the reply.
    */
   inDetails?: boolean;
+  /** Opens on its steps (the working line's sheet, opened to see them), as the web's `LiveTools`. */
+  open?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -684,7 +687,7 @@ export function TurnTools({
         // Its own line is closed until tapped, as the block it stands for (code that runs shows when opened).
         items={
           one
-            ? blockItems.map((i) => (i.kind === "line" ? { ...i, line: { ...i.line, defaultOpen: false } } : i))
+            ? blockItems.map((i) => (i.kind === "line" ? { ...i, line: { ...i.line, defaultOpen: open } } : i))
             : blockItems
         }
         color={color}
@@ -692,7 +695,7 @@ export function TurnTools({
         live={!done && !settled}
         one={one}
         keep={keep}
-        defaultOpen={inDetails}
+        defaultOpen={open || inDetails}
       />
       {items.map((i) =>
         i.kind === "steer" && !inDetails ? (
