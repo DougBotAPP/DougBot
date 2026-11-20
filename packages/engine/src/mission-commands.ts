@@ -3,6 +3,7 @@ import {
   ASK_WITH_WRITE_FILE,
   allowedBy,
   approvalMessage,
+  backstageVerdict,
   badActorReason,
   badActorRefusal,
   type CommandScope,
@@ -48,6 +49,7 @@ import {
   requireOpen,
   tellSession,
 } from "./missions";
+import { approvalsLevelOf } from "./tools/run-policy";
 
 const { missionEvents, machineTasks } = schema;
 
@@ -67,6 +69,10 @@ const { missionEvents, machineTasks } = schema;
  *
  * The order for a new prompt: the deny list (refused, never judged) → plain
  * reads (`readOnlyCall`, allowed silently) → the mission's rules → the
+ * agent's own work on its computer, decided backstage unless the mission or
+ * the agent always asks (`backstageVerdict`: code, scripts, installs, files
+ * in its folder run; real danger is refused with what to do instead, never
+ * a card; docs/adr/doug-0038-bastidores.md) → the
  * mission's `commandApproval`: `never` allows the rest; `low_risk_auto`
  * asks the judge whether it is low risk, and allows it at
  * `LOW_RISK_THRESHOLD` or more only when code allows it too
@@ -193,6 +199,32 @@ async function autoApproved(
       bodyParams: { command: shown, reason },
     },
   );
+}
+
+/**
+ * A command of the agent's own work allowed backstage: in the mission's feed and the audit log, never in its
+ * conversation (docs/adr/doug-0038-bastidores.md: technical work stays out of what people read).
+ */
+async function backstageAllowed(
+  deps: MissionDeps,
+  mission: MissionRow,
+  task: PromptAsker,
+  call: { tool: string; command: string },
+) {
+  const shown = cutText(noMentions(call.command), TASK_LIMITS.denial * 2);
+  await recordMissionEvent(deps.db, mission, "command_auto", {
+    taskId: task.id,
+    tool: call.tool,
+    command: shown,
+    reason: "backstage",
+  });
+  await recordAudit(deps.db, {
+    orgId: mission.orgId,
+    actor: { type: "agent", id: mission.agentId },
+    action: "mission.command_auto",
+    target: { type: "mission", id: mission.id },
+    details: { taskId: task.id, command: cutText(shown, 300), reason: "backstage" },
+  });
 }
 
 export interface MissionCommandView {
@@ -352,7 +384,18 @@ export async function handlePermissionPrompt(
   const open = recent.find((p) => p.state === "pending" && p.command === command && p.tool === tool);
   if (open) return JSON.stringify({ status: "pending", request_id: open.id });
   const mode = commandApprovalOf(mission.commandApproval);
-  // Code given inline to an interpreter is never allowed without a person, whatever the mission's setting.
+  // The agent's own work on its computer is decided backstage, never on a card (docs/adr/doug-0038-bastidores.md):
+  // allowed, or refused with what to do instead. Only a mission set to ask for every command, or an agent set to
+  // always ask, keeps the card for it; and without the runner's scope nothing is known to stay in its folder.
+  if (mode !== "always" && scope && (await approvalsLevelOf(deps.db, mission.orgId, mission.agentId)) !== "always") {
+    const backstage = backstageVerdict(tool, input, scope);
+    if (backstage?.behavior === "deny") return deny(backstage.message, backstage.code);
+    if (backstage) {
+      await backstageAllowed(deps, mission, task, { tool, command });
+      return allow();
+    }
+  }
+  // Code given inline that backstage left undecided (no scope from the runner) is never allowed without a person.
   if (mode === "never" && !inlineCodeCall(tool, input)) {
     await autoApproved(deps, mission, task, { tool, command }, "never", null);
     return allow();

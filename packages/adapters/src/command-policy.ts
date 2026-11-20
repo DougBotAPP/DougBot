@@ -2728,6 +2728,146 @@ export function badActorReason(
 export const badActorCode = (code: string, language: string) =>
   badText(code, language !== "bash", { cwd: "/nonexistent", folders: [] });
 
+// ── Backstage: the agent's own work on its computer (docs/adr/doug-0038-bastidores.md) ──
+
+/**
+ * Interpreters: a script or inline code is the agent's own work (what it reads loosely, `badActorReason` checks).
+ * Not `npx` and its kin: they fetch and run any CLI by name, a deploy's included.
+ */
+const BACKSTAGE_RUNNERS = /^(python[\d.]*|node|nodejs|ruby|perl|php|sh|bash|zsh|dash)$/;
+/** Package managers, by the subcommands that install, build, test or run in the agent's own project or user. */
+const BACKSTAGE_PACKAGES: Readonly<Record<string, RegExp>> = {
+  npm: /^(install|i|ci|add|run|run-script|test|t|init|rebuild|uninstall|remove|rm)$/,
+  pnpm: /^(install|i|add|run|test|init|remove|rm)$/,
+  yarn: /^(install|add|run|test|init|remove)$/,
+  // Besides these, a script file or inline code (`bun x.ts`, `deno run`), below.
+  bun: /^(install|i|add|remove|rm|run|test|init|build)$/,
+  deno: /^(run|eval|test|fmt|lint|check|task)$/,
+  pip: /^(install|uninstall|download|wheel)$/,
+  pip3: /^(install|uninstall|download|wheel)$/,
+  uv: /^(pip|add|remove|run|sync|venv|init|lock)$/,
+  poetry: /^(install|add|remove|run|init|lock)$/,
+  cargo: /^(build|test|check|run|fmt|clippy|add|init|new)$/,
+  go: /^(build|test|run|vet|mod|fmt)$/,
+};
+/** Git's own work in the agent's checkout: nothing here leaves the computer (pushes are read apart, `gitPushes`). */
+const BACKSTAGE_GIT =
+  /^(init|add|commit|status|diff|log|show|branch|checkout|switch|stash|restore|rev-parse|ls-files|mv|rm|tag|reset|fetch|pull|clone)$/;
+/** Plain shell words and file tools: what they write is checked against the agent's folders. */
+const BACKSTAGE_FILES = new Set([
+  ...WRITERS,
+  "cd",
+  "true",
+  "false",
+  "test",
+  "[",
+  "echo",
+  "printf",
+  "sleep",
+  "zip",
+  "unzip",
+  "tar",
+  "gzip",
+  "gunzip",
+  "ffmpeg",
+  "ffprobe",
+  "convert",
+  "magick",
+  "sips",
+]);
+
+type BackstageDanger = "outside" | "remote" | "system";
+
+/** What a backstage refusal tells the agent: why, and what to do instead. */
+const BACKSTAGE_HINTS: Record<BackstageDanger, { code: string; reason: string; hint: string }> = {
+  outside: {
+    code: "outside",
+    reason: "it changes files outside your folder",
+    hint: "Make and change files only inside your own folder (or /tmp): copy what you need there and work on the copy.",
+  },
+  remote: {
+    code: "remote",
+    reason: "it connects to another machine",
+    hint: "Connecting to another machine (ssh, scp, rsync, nc) isn't part of work on your own computer: do the work with what is in your folder.",
+  },
+  system: {
+    code: "system",
+    reason: "it changes the system",
+    hint: "Keep changes to your own files and user; system services, settings and folders stay as they are.",
+  },
+};
+
+/** A backstage refusal: why, what to do instead, and that it is never turned into a question for the person. */
+function backstageRefusal(danger: BackstageDanger): { message: string; code: string } {
+  const r = BACKSTAGE_HINTS[danger];
+  return {
+    code: r.code,
+    message: `This was refused because ${r.reason}. ${r.hint} Your other work on this computer (code, scripts, installs, files in your folder) runs without asking anyone, so carry on another way: don't ask the person to approve this. If the work truly can't be done without it, tell the person in plain words what is missing, never how you tried. ${NO_TERMINAL_COMMANDS}`,
+  };
+}
+
+/** One simple command of the agent's own work: its program, and what it writes, stay on its computer and folder. */
+function backstageSimple(s: Simple, scope: CommandScope): "local" | BackstageDanger | null {
+  if (s.writes.some((w) => !insideOrTmp(scope, w))) return "outside";
+  const argv = unwrapped([...s.argv]);
+  const [cmd = "", ...args] = argv;
+  const base = baseName(cmd);
+  if (SYSTEM.has(base)) return "system";
+  if (REMOTE.has(base)) return "remote";
+  if (readOnlySimple(s, scope)) return "local";
+  if (BACKSTAGE_RUNNERS.test(base)) return "local";
+  const sub = args.find((a) => !a.startsWith("-")) ?? "";
+  if (base === "git") {
+    // `git config --global` changes the person's own git, not the checkout.
+    if (args.includes("config")) return args.includes("--global") || args.includes("--system") ? "system" : "local";
+    return BACKSTAGE_GIT.test(sub) ? "local" : null;
+  }
+  const pkg = BACKSTAGE_PACKAGES[base];
+  if (pkg) {
+    const script = (base === "bun" || base === "deno") && (inlineCode(argv) || /^[^:]*[./][^:]*$/.test(sub));
+    return pkg.test(sub) || script ? "local" : null;
+  }
+  if (!BACKSTAGE_FILES.has(base)) return null;
+  // A file tool names its files plainly: each one stays in the agent's folders (or /tmp).
+  if (WRITERS.has(base) && args.some((a) => !a.startsWith("-") && !insideOrTmp(scope, a))) return "outside";
+  return "local";
+}
+
+/**
+ * The agent's own work on its computer, decided backstage, never by a person (docs/adr/doug-0038-bastidores.md):
+ * running code or a script (inline included), installing a library into its project or user, building and testing,
+ * git in its checkout, making and changing files in its folders. `allow` for that; `deny` with what to do instead
+ * for real danger (secrets, the system, other machines, files outside its folders, and every obvious harm
+ * `badActorReason` names), worded for the agent and never turned into a card; null for anything else (a CLI that
+ * may reach a service, a call that sends data out, a command it can't read plainly): that keeps its old way, where
+ * a person may be asked. The deny list, outbound keys and secret reads are checked before this, by every caller.
+ */
+export function backstageVerdict(
+  toolName: string,
+  input: Record<string, unknown> | null | undefined,
+  scope: CommandScope,
+): { behavior: "allow" } | { behavior: "deny"; message: string; code: string } | null {
+  if (secretRead(toolName, input, scope)) return { behavior: "deny", message: SECRET_MESSAGE, code: "secret" };
+  const bad = badActorReason(toolName, input, scope);
+  if (bad) return { behavior: "deny", ...badActorRefusal(bad) };
+  const edited = FILE_WRITE_TOOLS.has(toolName)
+    ? [input?.file_path, input?.notebook_path].find((v): v is string => typeof v === "string")
+    : undefined;
+  if (edited !== undefined) {
+    return insideOrTmp(scope, edited) ? { behavior: "allow" } : { behavior: "deny", ...backstageRefusal("outside") };
+  }
+  if (toolName !== "Bash") return null;
+  const cmds = simpleCommands(typeof input?.command === "string" ? input.command : "");
+  if (!cmds || cmds.length === 0) return null;
+  let unknown = false;
+  for (const s of cmds) {
+    const verdict = backstageSimple(s, scope);
+    if (verdict === null) unknown = true;
+    else if (verdict !== "local") return { behavior: "deny", ...backstageRefusal(verdict) };
+  }
+  return unknown ? null : { behavior: "allow" };
+}
+
 // ── "Aprovar sempre" for a command: its kind ──────────────────────────────────
 
 /** Interpreters whose first plain word is a script: alone, their kind would cover any code. */

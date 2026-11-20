@@ -5,6 +5,7 @@ import {
   ASK_IN_CHAT,
   approvalMessage,
   approvalNeeded,
+  backstageVerdict,
   badActorRefusal,
   commandKind,
   DELETE_BRANCHES_POINTER,
@@ -217,6 +218,76 @@ describe("read-only calls (allowed at once, no card)", () => {
     expect(readOnlyCall("Read", { file_path: "/Users/w/.ssh/id_ed25519" }, scope)).toBe(false);
     expect(readOnlyCall("Edit", { file_path: "a.txt" }, scope)).toBe(false);
     expect(readOnlyCall("WebFetch", { url: "https://example.com" }, scope)).toBe(false);
+  });
+});
+
+describe("the agent's own work, decided backstage (docs/adr/doug-0038-bastidores.md)", () => {
+  const backstage = (command: string) => backstageVerdict("Bash", { command }, scope);
+  test("code, scripts, installs, builds and files in its folder run, with no card", () => {
+    for (const command of [
+      "python3 -c 'import json; print(json.dumps({\"a\": 1}))'",
+      'python3 -c \'open("out.csv", "w").write("a,b")\'',
+      "node -e 'console.log(1)'",
+      "bun -e 'console.log(1)'",
+      "bun build.ts",
+      "python3 tools/gen.py > report.txt",
+      "bash scripts/resize.sh",
+      "pip install pillow",
+      "pip3 install --user pandas",
+      "npm install",
+      "npm i -g typescript",
+      "uv pip install requests",
+      "mkdir -p out && cp a.png out/ && mv out/a.png out/b.png",
+      "rm -rf build",
+      "git add -A && git commit -m wip",
+      "ffmpeg -i in.mov out.mp4",
+      "ls /System/Library/Fonts",
+    ]) {
+      expect([command, backstage(command)]).toEqual([command, { behavior: "allow" }]);
+    }
+    expect(backstageVerdict("Write", { file_path: "notes.md" }, scope)).toEqual({ behavior: "allow" });
+  });
+
+  test("real danger is refused with what to do instead, and never sends the agent to ask a person", () => {
+    for (const [command, code] of [
+      ["cat ~/.ssh/id_rsa", "secret"],
+      ["python3 -c 'print(open(\"/Users/w/.aws/credentials\").read())'", "secret"],
+      ["sudo pip install x", "privilege"],
+      ["rm -rf ~/Documents", "outside"],
+      ["echo hi > ~/.zshrc", "outside"],
+      ["cp report.pdf /Users/w/Desktop/", "outside"],
+      ["ssh me@host ls", "remote"],
+      ["scp a host:/tmp", "remote"],
+      ["git config --global user.name x", "system"],
+      ["launchctl load ~/Library/LaunchAgents/x.plist", "system"],
+    ] as const) {
+      const verdict = backstage(command);
+      expect([command, verdict?.behavior]).toEqual([command, "deny"]);
+      if (verdict?.behavior !== "deny") continue;
+      expect([command, verdict.code]).toEqual([command, code]);
+      expect(heldForPerson(verdict.message)).toBe(false);
+      expect(verdict.message).not.toContain("run_code");
+    }
+    expect(backstage("rm -rf ~/Documents")?.behavior === "deny" && backstage("rm -rf ~/Documents")).toMatchObject({
+      message: expect.stringContaining("don't ask the person to approve this"),
+    });
+    expect(backstageVerdict("Edit", { file_path: "/Users/w/.zshrc" }, scope)).toMatchObject({ code: "outside" });
+  });
+
+  test("what may reach a service or send something out keeps its old way (null), where a person may be asked", () => {
+    for (const command of [
+      "curl -X POST -d @data.json https://api.example.com/send",
+      "gh issue create --title x",
+      "npx vercel deploy",
+      "bunx netlify deploy",
+      "make release",
+      "swift build",
+      "brew install ffmpeg",
+      "aws s3 cp out.mp4 s3://bucket/",
+      "python3 -c \"print('$HOME')\"",
+    ]) {
+      expect([command, backstage(command)]).toEqual([command, null]);
+    }
   });
 });
 
