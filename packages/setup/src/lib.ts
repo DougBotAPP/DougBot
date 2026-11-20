@@ -7,14 +7,27 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
 
-/** The one-line installer (install.sh at the repository's root, which calls it INSTALL_URL too). */
-export const INSTALL_URL = "https://agentes.chat/install";
+/**
+ * The one-line installer (install.sh at the repository's root, which calls it INSTALL_URL too). DougBot's: served by
+ * dougbot.app, which runs the official DougBot repository's main (docs/adr/doug-0044-dougbot-official-repo.md).
+ */
+export const INSTALL_URL = "https://dougbot.app/install";
 /** Every instance serves its own build's compose file there; DougBot's follows main, so it can be ahead of `:latest`. */
 export const COMPOSE_URL = `${INSTALL_URL}/docker-compose.yml`;
 /** `INSTALL_DOCS_URL` in @dougbot/i18n, as text: this MIT package bundles none of the AGPL workspace. */
-export const GUIDE_URL = "https://agentes.chat/docs/install-on-a-server";
-export const ISSUES_URL = "https://github.com/agentes-chat/agentes-chat/issues";
-export const IMAGE = "ghcr.io/agentes-chat/agentes:latest";
+export const GUIDE_URL = "https://dougbot.app/docs/install-on-a-server";
+export const ISSUES_URL = "https://github.com/DougBotAPP/dougbot/issues";
+/** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
+export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
+/**
+ * DougBot: the setup's words name this product, not the project it comes from (SYNC-DOUG.md, "Marca"). The same rule
+ * as `brandText` in @dougbot/i18n, copied because this MIT package bundles none of the AGPL workspace: "agentes.chat"
+ * as a word, never inside an address (`https://agentes.chat/…`, `ping@agentes.chat`, `app.agentes.chat`).
+ */
+export const BRAND_NAME = "DougBot";
+const UPSTREAM_WORD = /(^|[^\w@./:-])agentes\.chat(?![\w/-]|\.\w)/g;
+export const brandText = (text: string): string =>
+  text.replace(UPSTREAM_WORD, (_match, before: string) => `${before}${BRAND_NAME}`);
 /** The compose file's Tailscale serve config is inline (`configs.content`), which Compose reads from 2.23.1 on. */
 export const MIN_COMPOSE = "2.23.1";
 export const DEFAULT_HOSTNAME = "agentes";

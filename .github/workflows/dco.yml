@@ -1,0 +1,42 @@
+name: DCO
+
+# DougBot: every commit of a pull request from a fork says its author has the right to send it, with a
+# "Signed-off-by: Name <email>" line (`git commit -s`), the Developer Certificate of Origin at
+# https://developercertificate.org (docs/adr/doug-0044-dougbot-official-repo.md, .github/CONTRIBUTING.md).
+# Codari's CLA bot (cla.yml) runs only in agentes.chat's own repository.
+#
+# Nothing of the pull request is checked out or run: the commits' messages come from the API. Branches of this
+# repository are the maintainers' and skip it.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  dco:
+    name: Signed-off-by
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every commit signed off
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          missing=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" \
+            --jq '.[] | select([.commit.message | split("\n")[] | test("^Signed-off-by: .+ <[^>]+>\\s*$")] | any | not) | "\(.sha[0:7]) \(.commit.message | split("\n")[0])"')
+          if [ -n "$missing" ]; then
+            echo "These commits have no Signed-off-by line:"
+            echo "$missing"
+            echo
+            echo "Sign them off and push again: git rebase --signoff origin/main && git push --force-with-lease"
+            echo "(what signing off means: https://developercertificate.org)"
+            exit 1
+          fi
+          echo "Every commit is signed off."

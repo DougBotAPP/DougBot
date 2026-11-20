@@ -111,9 +111,9 @@ import {
 } from "./lib";
 import { createTerm, type ListStyle, type Spinner } from "./term";
 
-const HELP = `agentes.chat setup: a self-hosted agentes.chat with Docker, in the current directory.
+const HELP = `DougBot setup: a self-hosted DougBot with Docker, in the current directory.
 
-Usage: npx @agenteschat/setup [options]
+Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options]
 
 It asks only for what it needs and fills in only what's missing, so running it again is safe.
 

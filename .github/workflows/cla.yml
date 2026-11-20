@@ -42,13 +42,16 @@ jobs:
     # closed without merging). Of the comments: only one that signs or asks for a recheck, so the others leave
     # no runs behind. `contains` and not `==`, since the action itself accepts the sentence with a full stop or
     # a line break after it.
+    # DougBot: Codari's CLA is for agentes.chat's own repositories; DougBot's contributors sign off their commits
+    # instead (dco.yml, docs/adr/doug-0044-dougbot-official-repo.md).
     if: >-
+      github.repository == 'agentes-chat/agentes-chat' && (
       (github.event_name == 'pull_request_target'
         && (github.event.action != 'labeled' || github.event.label.name == 'cla')
         && (github.event.action != 'closed' || github.event.pull_request.merged))
       || (github.event_name == 'issue_comment' && github.event.issue.pull_request
         && (contains(github.event.comment.body, 'recheck')
-          || contains(github.event.comment.body, 'I hereby sign the CLA')))
+          || contains(github.event.comment.body, 'I hereby sign the CLA'))))
     steps:
       # A branch of this repository can only be pushed by the team and its own agents, so their bots' commits
       # are the team's. A fork's pull request can come from anyone, whoever wrote its commits: one of this
