@@ -321,15 +321,16 @@ test("the agent list says who thinks: the brain, its model's label, the computer
   const mac = await pairMac(api);
   await api(`/agents/${agentId}/computer/target`, { method: "PUT", json: { machineId: mac.machineId } });
   await api(`/agents/${agentId}/brain`, { method: "PUT", json: { brain: "claude_code" } });
-  // Its owner connected the computer, so the computer's own sign-in thinks for it (named by its plan, not known yet).
+  // Its owner connected the computer, so the computer's own sign-in thinks for it (named by its plan, not known yet),
+  // on Automático: a switch lands there (doug-0052).
   expect((await listed(api))?.brain).toEqual({
     kind: "claude_code",
-    model: "Sonnet 5.5",
+    model: "auto",
     computer: "mac",
     account: "Claude",
   });
   // A member: the brain and its model, not the computer.
-  expect((await listed(asBia))?.brain).toEqual({ kind: "claude_code", model: "Sonnet 5.5", account: "Claude" });
+  expect((await listed(asBia))?.brain).toEqual({ kind: "claude_code", model: "auto", account: "Claude" });
   await api(`/agents/${agentId}/brain`, { method: "PUT", json: { model: "opus" } });
   expect((await listed(api))?.brain?.model).toBe("Opus 5.5");
   // An edit answers with it too.
@@ -398,7 +399,7 @@ test("the agent list carries a plan agent's account and its last windows, for ev
   expect(theirs && ("account" in theirs || "usage" in theirs)).toBe(false);
 });
 
-test("a new agent starts on Automático on every brain; one with a fixed model keeps the brain's default", async () => {
+test("a new agent starts on Automático on every brain, and a switch lands there whatever the model was", async () => {
   // The deployment's AGENT_DEFAULT_MODEL doesn't decide it any more.
   const { api, owner, agentId: fixedId } = await workspace({ AGENT_DEFAULT_MODEL: "claude-haiku-5-5" });
   expect(await (await owner("/api/app/models")).json()).toMatchObject({ defaultModel: "auto", planModels: {} });
@@ -432,19 +433,19 @@ test("a new agent starts on Automático on every brain; one with a fixed model k
   });
   const codex = await brain(eva.id, { brain: "codex" });
   expect(await codex.json()).toMatchObject({ brain: "codex", model: "auto", effort: "auto" });
-  // A fixed model belongs to its brain: back on the API and over to Claude Code, it's that brain's default again.
+  // A fixed model belongs to its brain: back on the API and over to Claude Code, it's Automático again (doug-0052).
   expect((await brain(eva.id, { model: "gpt-6-sol" })).status).toBe(200);
   await brain(eva.id, { brain: "model" });
   const again = await brain(eva.id, { brain: "claude_code" });
-  expect(await again.json()).toMatchObject({ model: null, effectiveModel: "sonnet" });
+  expect(await again.json()).toMatchObject({ model: "auto", effectiveModel: "auto", effort: "auto" });
 
-  // An agent on a fixed model (chosen, or made before Automático): Claude Code starts on its default, as before.
+  // An agent on a fixed model (chosen, or made before Automático): Claude Code starts on Automático too.
   const fixed = await brain(fixedId, { brain: "claude_code" });
   expect(await fixed.json()).toMatchObject({
     brain: "claude_code",
-    model: null,
-    effectiveModel: "sonnet",
-    effort: null,
+    model: "auto",
+    effectiveModel: "auto",
+    effort: "auto",
   });
 });
 

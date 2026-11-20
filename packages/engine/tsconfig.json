@@ -1,4 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src", "scripts", "test", "eval", "*.ts"]
+  "include": ["src", "scripts", "test", "eval", "*.ts"],
+  "exclude": ["eval/routing/fixture", "eval/routing/hidden"]
 }
