@@ -6,6 +6,7 @@ import path from "node:path";
 import { type AgentUser, readAgentUsers } from "./agent-users";
 import {
   DEFAULT_AGENT_UID_RANGE,
+  defaultWorkBase,
   expandHome,
   readStoredConfig,
   runnerHome,
@@ -374,7 +375,7 @@ export class HostComputer {
    */
   private workspaceFor(home: string, org: SyncedOrg): string {
     if (this.opts.system) return path.join(home, "work");
-    const base = this.opts.workspaceBase ?? expandHome("~/agentes");
+    const base = this.opts.workspaceBase ?? defaultWorkBase();
     const taken = new Set(this.homes().map((h) => h.config.workspace));
     let dir = uniqueWorkspace(base, org.orgName || org.orgId);
     if (taken.has(dir)) dir = uniqueWorkspace(base, `${org.orgName} ${org.orgId.slice(0, 8)}`);

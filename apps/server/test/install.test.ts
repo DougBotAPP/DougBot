@@ -457,9 +457,9 @@ describe("install.sh", () => {
     expect(run.out).toContain("$ sh <tmp>/get-docker.sh");
     expect(run.out).toContain("◇  Compose comes with it");
     expect(run.out).toContain(bunZip("linux-x64-baseline"));
-    expect(run.out).toContain("$ mv <tmp>/bun-linux-x64-baseline/bun /opt/agentes/.runtime/bun");
-    expect(run.out).toContain("$ cd /opt/agentes");
-    expect(run.out).toContain("$ /opt/agentes/.runtime/bun /opt/agentes/.runtime/setup.js --network local </dev/null");
+    expect(run.out).toContain("$ mv <tmp>/bun-linux-x64-baseline/bun /opt/dougbot/.runtime/bun");
+    expect(run.out).toContain("$ cd /opt/dougbot");
+    expect(run.out).toContain("$ /opt/dougbot/.runtime/bun /opt/dougbot/.runtime/setup.js --network local </dev/null");
     expect(run.changes).toEqual([]);
   });
 
@@ -537,7 +537,7 @@ describe("install.sh", () => {
     const real = await plan(user, ["--computer=yes"], { real: true });
     expect(real.code).toBe(0);
     expect(real.changes).toEqual([`sudo sh ${SCRIPT} --computer=yes`]);
-    // An install of this user's keeps its folder: as root, the default is /opt/agentes.
+    // An install of this user's keeps its folder: as root, the default is /opt/dougbot.
     const installed = await plan(user, ["--computer", "yes"], {
       before: '/bin/mkdir -p "$HOME/agentes" && : > "$HOME/agentes/.env"',
     });
@@ -566,7 +566,7 @@ describe("install.sh", () => {
     const run = await plan({ os: "Linux", arch: "x86_64", uid: 1000, docker: "27.3.1" });
     expect(run.code).toBe(0);
     expect(run.out).toContain(`in ${run.home}/.docker/cli-plugins`);
-    expect(run.out).toContain(`$ cd ${run.home}/agentes`);
+    expect(run.out).toContain(`$ cd ${run.home}/dougbot`);
     expect(run.changes).toEqual([]);
   });
 
@@ -576,8 +576,8 @@ describe("install.sh", () => {
     expect(run.out).toContain("◇  macOS on Apple silicon");
     expect(run.out).toContain("◇  Docker 28.5.1");
     expect(run.out).toContain(`◇  Bun 1.4.4 (${run.bin}/bun)`);
-    expect(run.out).toContain(`$ cd ${run.home}/agentes`);
-    expect(run.out).toContain(`$ ${run.bin}/bun ${run.home}/agentes/.runtime/setup.js --network local </dev/null`);
+    expect(run.out).toContain(`$ cd ${run.home}/dougbot`);
+    expect(run.out).toContain(`$ ${run.bin}/bun ${run.home}/dougbot/.runtime/setup.js --network local </dev/null`);
     expect(run.out).not.toContain("--native");
     expect(run.out).not.toContain("Compose");
     expect(run.changes).toEqual([]);

@@ -65,7 +65,7 @@ conectar outro, vá em **Configurações › Computadores › Conectar computado
 ## 6. Atualizar
 
 O dougbot.app roda sempre a versão mais nova, e a imagem que você baixa é a mesma depois de ela já estar funcionando lá.
-Para atualizar o seu servidor, na pasta da instalação (`/opt/agentes`, ou `~/agentes`):
+Para atualizar o seu servidor, na pasta da instalação (`/opt/dougbot`, ou `~/dougbot`):
 
 ```sh
 curl -fsSLO https://dougbot.app/install/docker-compose.yml

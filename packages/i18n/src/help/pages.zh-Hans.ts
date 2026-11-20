@@ -218,7 +218,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "folders",
         heading: "文件夹",
         blocks: [
-          "每个智能体始终有自己的文件夹，位于 `~/agentes/<workspace>`。更多文件夹只能在电脑本机上授权，网页上不行：在应用的 **偏好设置 › 文件夹** 中，或在服务器上用 `agentes-runner folders allow`。每个工作区单独授权自己的文件夹：你为一个工作区授权的文件夹，只对它的智能体有效。移除文件夹不会删除任何内容，只是收回访问权限。",
+          "每个智能体始终有自己的文件夹，位于 `~/dougbot/<workspace>`。更多文件夹只能在电脑本机上授权，网页上不行：在应用的 **偏好设置 › 文件夹** 中，或在服务器上用 `agentes-runner folders allow`。每个工作区单独授权自己的文件夹：你为一个工作区授权的文件夹，只对它的智能体有效。移除文件夹不会删除任何内容，只是收回访问权限。",
         ],
       },
       {
@@ -729,7 +729,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "它会装好缺少的东西，然后问几个问题：大家怎么访问、邮件、这台服务器是否也当作智能体的电脑，以及是否发送匿名使用统计。按 Enter 采用建议的答案。它装在 `/opt/agentes`（已经能用 Docker 的用户装在 `~/agentes`），第一次会下载大约 2 GB。",
+          "它会装好缺少的东西，然后问几个问题：大家怎么访问、邮件、这台服务器是否也当作智能体的电脑，以及是否发送匿名使用统计。按 Enter 采用建议的答案。它装在 `/opt/dougbot`（已经能用 Docker 的用户装在 `~/dougbot`），第一次会下载大约 2 GB。",
           "最后它会显示服务器的地址和一个给手机用的二维码。再运行一次也没关系：它会保留你的设置，只补上缺少的部分。",
           "有 Node.js 18 或更新版本时，在空文件夹里运行 `npx @dougbot/setup` 是同样的设置。没有 Node 的话，它可以从应用的镜像在当前文件夹里运行，最后会给出启动其余部分的命令：",
           {

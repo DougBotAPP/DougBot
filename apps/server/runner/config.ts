@@ -162,6 +162,15 @@ export function hostOrgHomes(home = runnerHome()): string[] {
   });
 }
 
+/**
+ * The folder the agents' own folders go under when none is given: `~/dougbot`, or `~/agentes` on a computer that
+ * already has it, so agents connected before the rename keep their folders (docs/adr/doug-0044-dougbot-official-repo.md).
+ */
+export function defaultWorkBase(): string {
+  const before = path.join(os.homedir(), "agentes");
+  return existsSync(before) ? before : path.join(os.homedir(), "dougbot");
+}
+
 /** Expands a leading `~` and makes the path absolute. */
 export function expandHome(p: string): string {
   if (p === "~") return os.homedir();

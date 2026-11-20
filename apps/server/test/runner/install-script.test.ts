@@ -92,6 +92,7 @@ mkdir -p "$dir/bun-linux-aarch64" && cp "$FAKE_BUN" "$dir/bun-linux-aarch64/bun"
     "mkdir",
     "chmod",
     "mv",
+    "ln",
     "cp",
     "rm",
     "mktemp",
@@ -245,7 +246,7 @@ test.skipIf(process.platform === "win32")(
     expect(r.out).toStartWith("DougBot connect this computer\n◇  Bun 1.4.4 (");
     expect(r.out).toContain("◒  Downloading the runner from https://x.test\n◇  The runner, from https://x.test\n");
     expect(r.out).toContain(
-      `●  To use the agentes-runner command, add it to your PATH:\n     export PATH="${pc.home}/.agentes-runner/bin:$PATH"\n`,
+      `●  To use the dougbot-runner command, add it to your PATH:\n     export PATH="${pc.home}/.agentes-runner/bin:$PATH"\n`,
     );
     // How long it took, as term.ts's elapsed() writes it.
     expect(r.out).toMatch(/\nDone in \d+s\n$/);
@@ -525,7 +526,7 @@ test.skipIf(process.platform === "win32")(
       expect(r.status).toBe(0);
       expect(r.log).toContain("service install --system --no-start");
       expect(r.out).toContain(
-        `●  The agentes-runner command is ${pc.at("bin/agentes-runner")}. To check this computer's connection:\n     agentes-runner status\n\nDone in `,
+        `●  The dougbot-runner command is ${pc.at("bin/dougbot-runner")}. To check this computer's connection:\n     dougbot-runner status\n\nDone in `,
       );
       return Object.fromEntries(
         readdirSync(pc.at(""), { recursive: true })
@@ -545,6 +546,8 @@ test.skipIf(process.platform === "win32")(
       [`opt/browser/agent-browser-${AGENT_BROWSER_VERSION}`]: "755",
       "opt/agentes-runner.mjs": "644",
       "bin/agentes-runner": "755",
+      // The same command under DougBot's name: a link, its own mode never used.
+      "bin/dougbot-runner": "777",
       var: "700",
     });
     expect(modes("022")).toEqual(strict);

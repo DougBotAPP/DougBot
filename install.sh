@@ -59,7 +59,7 @@ main() {
           "On a Mac, the DougBot app runs it without Docker (Use your own server, then Run DougBot on this Mac). Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up."
         ;;
       --dir)
-        [ "$n" -gt 0 ] || die "--dir needs a folder, like --dir /srv/agentes."
+        [ "$n" -gt 0 ] || die "--dir needs a folder, like --dir /srv/dougbot."
         DIR=$1 DIR_FLAG=$1
         shift
         n=$((n - 1))
@@ -162,7 +162,7 @@ main() {
   if [ "$PLAN" = 1 ]; then
     WORK='<tmp>'
   else
-    WORK=$(mktemp -d "${TMPDIR:-/tmp}/agentes-install.XXXXXX")
+    WORK=$(mktemp -d "${TMPDIR:-/tmp}/dougbot-install.XXXXXX")
     T_LOGS=$WORK
     trap 'rm -rf "$WORK"' EXIT
   fi
@@ -199,7 +199,10 @@ main() {
   fi
 
   if [ -z "$DIR" ]; then
-    if [ "$IS_ROOT" = 1 ]; then DIR=/opt/agentes; else DIR=$HOME/agentes; fi
+    # DougBot's folder; one installed before the rename keeps its own (docs/adr/doug-0044-dougbot-official-repo.md).
+    if [ "$IS_ROOT" = 1 ]; then DIR=/opt/dougbot; else DIR=$HOME/dougbot; fi
+    if [ "$IS_ROOT" = 1 ] && [ -f /opt/agentes/.env ] && [ ! -f /opt/dougbot/.env ]; then DIR=/opt/agentes; fi
+    if [ "$IS_ROOT" != 1 ] && [ -f "$HOME/agentes/.env" ] && [ ! -f "$HOME/dougbot/.env" ]; then DIR=$HOME/agentes; fi
   fi
   case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
 
@@ -297,7 +300,7 @@ usage() {
 Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options] [setup options]
        sh install.sh [options] [setup options]
 
-  --dir <folder>      Where DougBot lives: /opt/agentes as root, ~/agentes otherwise.
+  --dir <folder>      Where DougBot lives: /opt/dougbot as root, ~/dougbot otherwise.
   --github <user:token>
                       Your GitHub user and a token that reads packages (read:packages), for
                       DougBot's image; DOUGBOT_GITHUB does the same. Asked for when missing.
@@ -624,6 +627,7 @@ as_root() {
     fetch "$INSTALL_URL" "$script" "Downloading this installer"
   fi
   # An install this user has keeps its folder: as root, the default folder is another one.
+  if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/dougbot/.env" ]; then DIR_FLAG=$HOME/dougbot; fi
   if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/agentes/.env" ]; then DIR_FLAG=$HOME/agentes; fi
   if [ -n "$DIR_FLAG" ]; then set -- --dir "$DIR_FLAG" "$@"; fi
   if [ "$YES" = 1 ]; then set -- --yes "$@"; fi

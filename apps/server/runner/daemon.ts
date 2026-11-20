@@ -92,6 +92,7 @@ import {
   configPath,
   connectUrl,
   DEFAULT_AGENT_UID_RANGE,
+  defaultWorkBase,
   effectiveAccess,
   expandHome,
   normalizeServerUrl,
@@ -2498,7 +2499,7 @@ export class RunnerDaemon implements RequestObserver {
         this.pairing = null;
         try {
           const prev = this.stored;
-          const base = this.opts.workspaceBase ?? expandHome("~/agentes");
+          const base = this.opts.workspaceBase ?? defaultWorkBase();
           const workspace = prepareWorkspace(prev?.workspace ?? uniqueWorkspace(base, grant.org.name || grant.name));
           this.write(
             configFromGrant(prev, {

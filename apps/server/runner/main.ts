@@ -43,6 +43,7 @@ import {
   accessToStore,
   configPath,
   DEFAULT_AGENT_UID_RANGE,
+  defaultWorkBase,
   effectiveAccess,
   expandHome,
   hostOrgHomes,
@@ -103,86 +104,86 @@ import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalsOption
 import { probeToolchains, TOOLCHAINS_FILE } from "./toolchains";
 import { runWorker } from "./worker";
 
-const HELP = `agentes-runner ${RUNNER_VERSION}: connects this computer to DougBot
+const HELP = `dougbot-runner ${RUNNER_VERSION}: connects this computer to DougBot (agentes-runner is the same command)
 
 Usage:
-  agentes-runner pair --server <url> [--dir <workspace>] [--name <name>] [--no-exec] [--new]
+  dougbot-runner pair --server <url> [--dir <workspace>] [--name <name>] [--no-exec] [--new]
       Shows a code and a link. Confirm it on the site, signed in, and this computer is connected.
       Paired with that server before (even if it was removed there): it comes back as the same
       computer, with its name, permissions and agents, when you may manage it.
       --dir      the folder agents work in (default ~/agentes)
       --no-exec  files and uploads only (agents can't run commands)
       --new      connect as a new computer instead
-  agentes-runner pair --server <url> --enroll-file <path> [--dir <workspace>] [--name <name>] [--no-exec]
+  dougbot-runner pair --server <url> --enroll-file <path> [--dir <workspace>] [--name <name>] [--no-exec]
       Connects with a code issued for this computer by whoever provisions it. Nobody confirms it.
       The file is removed as soon as it is read.
-  agentes-runner pair --server <url> --link <code> [--dir <workspace>] [--name <name>] [--no-exec]
+  dougbot-runner pair --server <url> --link <code> [--dir <workspace>] [--name <name>] [--no-exec]
       Connects with the code of a link made under Settings > Devices (what curl <server>/i/<code> | sh
       runs). The link's maker lets this computer join, or says no.
-  agentes-runner start
+  dougbot-runner start
       Connects and stays connected (reconnects on its own).
-  agentes-runner service install|uninstall
+  dougbot-runner service install|uninstall
       Runs it in the background at login (systemd user unit, launchd agent, or Task Scheduler on Windows).
-  agentes-runner service install --system [--agent-uid-range <first-last>] [--no-start]
+  dougbot-runner service install --system [--agent-uid-range <first-last>] [--no-start]
       Linux, as root: the runner for the whole computer, each agent as its own user
       (uids 20000-29999 unless given). install.sh --system runs it.
-  agentes-runner host --server <url> --token-file <path> | --token-env <NAME> [--state <dir>] [--name <name>] [--no-exec]
+  dougbot-runner host --server <url> --token-file <path> | --token-env <NAME> [--state <dir>] [--name <name>] [--no-exec]
       This server's own computer (HOST_COMPUTER_TOKEN on the server, the same token here): one
       connection per organization of the person who installed the server, each agent as its own
       user on Linux (run it as root). Organizations come and go with the server, checked every minute.
       --state    where it keeps each organization's connection (default: the home, or <home>/host on a Mac)
       --no-exec  agents can't run commands here (Claude Code, Codex and the browser stay on)
-  agentes-runner host --once --server <url> --token-file <path> [--state <dir>] [--name <name>] [--rotate <orgId>]...
+  dougbot-runner host --once --server <url> --token-file <path> [--state <dir>] [--name <name>] [--rotate <orgId>]...
       One sync for a program that runs the organizations' connections itself (the DougBot app):
       writes them, every tool off, as this computer's user (Linux included), starts nothing, and prints
       one JSON line: {"status", "homes": [{"orgId", "orgName", "machineId", "home", "new"}], "gone": [orgId]}.
       --state    where it writes them (default: the home, on a Mac too, where the app keeps its own)
       --rotate   asks for a new token for that organization's connection (the server refused its own)
-  agentes-runner service install --host --server <url> --token-file <path> [--state <dir>] [--no-exec] [--no-start]
+  dougbot-runner service install --host --server <url> --token-file <path> [--state <dir>] [--no-exec] [--no-start]
       Runs host as this computer's service: the root unit from boot on Linux, at login on macOS.
-  agentes-runner update
+  dougbot-runner update
       Downloads the latest runner from the server and restarts the service (keeps the pairing).
-  agentes-runner standby [--minutes <n>]
+  dougbot-runner standby [--minutes <n>]
       For whoever pauses this computer: the running runner drops its link to the server and keeps
       everything else running (tasks, the agents' browsers and desktops, their programs). It ends after
       n minutes the computer is running (default 5), or with resume; ask again to keep it.
-  agentes-runner resume
+  dougbot-runner resume
       Ends standby: the runner connects again at once.
-  agentes-runner park
+  dougbot-runner park
       For a server hosting this computer that runs short of memory: the running runner parks the agents'
       desktops nobody used for an hour (each opens again as it was when next used) and eases their idle
       browsers, keeping every tab. Prints one JSON line: {"desktops", "browsers"}.
-  agentes-runner status
+  dougbot-runner status
       The connection, the service, and whether the agents' desktops and the terminal can run here.
-  agentes-runner doctor [--wait | --no-wait] [--json]
+  dougbot-runner doctor [--wait | --no-wait] [--json]
       What this computer gives agents: its connections, the agent apps, the toolchains and the phones,
       with the fix for whatever needs you. On a terminal it then waits for those fixes (--wait anywhere,
       --no-wait never). Exits 0 when nothing needs you, 1 otherwise.
-  agentes-runner computer
+  dougbot-runner computer
       What this computer has, what is free now, and which agents use the most of it (they share it).
       Agents run it before something heavy.
-  agentes-runner folders [list | allow <path> [--agent <handle>]... | remove <path> [--agent <handle>]...] [--org <id | name>]
+  dougbot-runner folders [list | allow <path> [--agent <handle>]... | remove <path> [--agent <handle>]...] [--org <id | name>]
       Folders agents may use besides their own (an agent's handle, as on the site).
-  agentes-runner tools [list | enable <tool> | disable <tool>] [--org <id | name>]
+  dougbot-runner tools [list | enable <tool> | disable <tool>] [--org <id | name>]
       Turns claude (Claude Code), codex (Codex), commands, browser, desktop or terminal on or off on
       this computer.
-  agentes-runner services [list | allow <tcp|udp>/<port> | remove <tcp|udp>/<port>]
+  dougbot-runner services [list | allow <tcp|udp>/<port> | remove <tcp|udp>/<port>]
       System mode: what of this computer's own servers agents may reach besides DNS (an Ollama on
       tcp/11434, say). Each agent always reaches its own local ports, never another agent's.
-  agentes-runner desktop-check --agent <handle>
+  dougbot-runner desktop-check --agent <handle>
       Checks an agent's desktop and terminal here (Linux): starts its desktop, logs in to it as the
       person in control and as a watcher (who can't move the pointer), reads it and acts on it the
       way the agent does (with how long each takes), opens a terminal as the agent, then stops what
       it started. Stop the runner first.
-  agentes-runner app --home <dir>
+  dougbot-runner app --home <dir>
       The desktop app's runner (a JSON-lines protocol on stdin/stdout, not for people).
-  agentes-runner mcp --task <taskId> | --run <runId>
+  dougbot-runner mcp --task <taskId> | --run <runId>
       The agentes MCP server of a mission task (started by Claude Code or Codex, not by people).
-  agentes-runner worker --agent <id> --dir <folder> --home <dir>
+  dougbot-runner worker --agent <id> --dir <folder> --home <dir>
       System mode: one agent's work, as that agent's own user (started by the runner, not by people).
-  agentes-runner desktop-browser <socket>
+  dougbot-runner desktop-browser <socket>
       Browser on an agent's desktop: the agent's own browser there (started by that desktop, not by people).
-  agentes-runner --help | --version
+  dougbot-runner --help | --version
 
 Every command takes --home <dir> (default $AGENTES_RUNNER_HOME or ~/.agentes-runner).
 On the server's own computer each organization has its own connection in <home>/orgs: folders and tools
@@ -337,7 +338,7 @@ async function pair(p: Parsed): Promise<number> {
   const managed = managedMessage(prev);
   if (managed) return refuse(managed);
   // Created only once the connection worked.
-  const workspace = expandHome(flagString(p, "dir") ?? prev?.workspace ?? "~/agentes");
+  const workspace = expandHome(flagString(p, "dir") ?? prev?.workspace ?? defaultWorkBase());
   const exec = !p.flags.has("no-exec");
   const name = flagString(p, "name");
   const ac = new AbortController();

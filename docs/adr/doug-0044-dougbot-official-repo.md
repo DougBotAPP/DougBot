@@ -100,3 +100,12 @@ pages' "based on" link (`DOCS_SITE` in `packages/i18n/src/docs.ts`, used for not
   code identifiers, header names (`X-Agentes-*`), `AGENTES_*` variables, storage keys, the database's name and user,
   crate and module names, comments, the `agenteschat://` link scheme (the server trusts it for sign-in, OAuth returns
   and QR codes; the apps register `dougbot://` first) and `/api/instance`'s `name` (the apps check it).
+- **Folders and the command on people's computers** (second step): a new install goes in `/opt/dougbot` (root) or
+  `~/dougbot`, and an install made before keeps its `/opt/agentes` or `~/agentes` (`install.sh`). Agents' own folders
+  go under `~/dougbot` on a computer connected now, under `~/agentes` where it already exists (`defaultWorkBase` in
+  `apps/server/runner/config.ts`), so no agent loses its folder. The runner's installer also puts `dougbot-runner`
+  beside `agentes-runner` (a link; `dougbot-runner.cmd` on Windows) and names that one. The apps still show
+  `agentes-runner` in the commands they print, since a computer installed before has only that name until it is
+  installed again. Not renamed: the runner's home (`~/.agentes-runner`, `/var/lib/agentes-runner`), its services
+  (`agentes-runner.service`, `chat.agentes.runner`), the compose service `agentes` and the Tailscale name `agentes`
+  (the compose file's default; changing it would move every existing server to a new address).
