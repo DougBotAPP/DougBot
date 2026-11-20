@@ -479,8 +479,9 @@ export function OnboardingPage() {
         }
         setCompanyFiles([]);
         const answers = { ...company, files: [...company.files, ...sent] };
-        await api.orgs.updateSettings(id, { context: companyContext(t, answers) });
+        // Kept before saving: a save that fails is tried again with the files already sent, never sending them twice.
         setCompany(answers);
+        await api.orgs.updateSettings(id, { context: companyContext(t, answers) });
         if (failed.length > 0)
           toast.show(t("onboarding.company.filesFailed", { names: joinNames(failed, t) }), "error");
       }
