@@ -5,10 +5,12 @@ import { recordAudit } from "../audit";
 import { openPersonAgentDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { can, getMembership } from "../organizations";
+import { rightHandId } from "../right-hand";
 import {
   accountToken,
   publishWhatsAppChanged,
   requireWhatsAppUse,
+  teamDougHere,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
   whatsappGateway,
@@ -209,11 +211,13 @@ export async function relayToMember(
     channelId: string,
     input: { body: string; meta: Record<string, unknown>; attachments?: string[] },
   ) => Promise<unknown>,
+  /** Who answers them: the number's agent, or the Doug when it is on for the team (`teamDougHere`). */
+  agentId: string | null = account.agentId,
 ) {
-  if (!chat.memberUserId || !account.agentId) return null;
+  if (!chat.memberUserId || !agentId) return null;
   const rows = await unanswered(deps, chat);
   if (rows.length === 0) return null;
-  const dm = await openPersonAgentDm(deps.db, account.orgId, chat.memberUserId, account.agentId);
+  const dm = await openPersonAgentDm(deps.db, account.orgId, chat.memberUserId, agentId);
   const attachments: string[] = [];
   const said: string[] = [];
   for (const row of rows) {
@@ -309,14 +313,15 @@ export async function mirrorAgentReply(
     .select()
     .from(schema.whatsappChats)
     .where(and(eq(schema.whatsappChats.accountId, from.accountId), eq(schema.whatsappChats.id, from.chatId)));
-  // Only while the contact is still that person and the number's agent is still this one.
+  // Only while the contact is still that person and the one who answers them there is still this agent: the
+  // number's agent, or the Doug while it is on for the team (docs/adr/doug-0043-doug-on-whatsapp.md).
   if (
     !account ||
     !chat ||
     account.status !== "connected" ||
-    account.agentId !== message.authorAgentId ||
     !asked.userId ||
-    chat.memberUserId !== asked.userId
+    chat.memberUserId !== asked.userId ||
+    message.authorAgentId !== (await answererOf(deps, account, chat))
   ) {
     return 0;
   }
@@ -430,6 +435,11 @@ export async function mirrorAgentReply(
   }
   await publishWhatsAppChanged(deps, account, { chatId: chat.id });
   return sent;
+}
+
+/** Who answers a member's conversation on this number: the Doug while it is on for the team, else the number's agent. */
+async function answererOf(deps: Pick<WhatsAppDeps, "db">, account: WhatsAppAccountRow, chat: ChatRow) {
+  return teamDougHere(account, chat) ? await rightHandId(deps.db, account.orgId) : account.agentId;
 }
 
 /** The ids of the files on a message (`meta.artifacts`), in order. */

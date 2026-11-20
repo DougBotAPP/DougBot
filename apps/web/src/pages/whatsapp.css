@@ -51,6 +51,13 @@
   gap: var(--space-2);
   padding: var(--space-4) var(--space-4) var(--space-2);
 }
+/* "Falar com o Doug por este número?" and its Sim/Não, under the number's select (docs/adr/doug-0043-doug-on-whatsapp.md). */
+.wa-side__doug.ac-actline {
+  min-height: var(--control-h-sm);
+  align-items: center;
+  margin: 0 var(--space-4) var(--space-2);
+  font-size: var(--text-sm);
+}
 .wa-side__notice {
   display: flex;
   align-items: center;

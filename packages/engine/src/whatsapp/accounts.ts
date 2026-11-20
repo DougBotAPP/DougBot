@@ -5,6 +5,7 @@ import { openSecret, sealSecret } from "../crypto";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishUserEvent } from "../events";
 import { can, requireActiveMembership, requirePermission } from "../organizations";
+import { rightHandId } from "../right-hand";
 
 /**
  * WhatsApp numbers of a workspace. Who may do what:
@@ -79,12 +80,25 @@ export interface WhatsAppAccountView {
   agentStyle: WhatsAppAgentStyle;
   /** The number answers with an AI of its own (`whatsapp/brain.ts`); false: with its agent's. */
   ownAi: boolean;
+  /** The team talks with the Doug on this number (`teamDougHere`, docs/adr/doug-0043-doug-on-whatsapp.md). */
+  teamDoug: boolean;
   /** Whether the asker may read and answer its conversations. */
   mine: boolean;
   /** Whether the asker may change or remove it. */
   manage: boolean;
   createdAt: string;
 }
+
+/**
+ * The Doug answers this conversation (docs/adr/doug-0043-doug-on-whatsapp.md): the number has it on for the team and
+ * the contact is a member of the workspace. Not in a group: a group is no one person. Everyone else stays with the
+ * number's own rule (its agent, or only people).
+ */
+export const teamDougHere = (
+  account: Partial<Pick<WhatsAppAccountRow, "teamDoug">>,
+  chat: Pick<typeof schema.whatsappChats.$inferSelect, "group"> &
+    Partial<Pick<typeof schema.whatsappChats.$inferSelect, "memberUserId">>,
+) => account.teamDoug === true && !chat.group && !!chat.memberUserId;
 
 /** The gateway, or the refusal every call makes without one. */
 export function whatsappGateway(deps: Pick<WhatsAppDeps, "gateway">): WhatsAppGateway {
@@ -127,6 +141,7 @@ function view(row: WhatsAppAccountRow, userId: string, manage: boolean, now = Da
       voice: row.agentVoice,
     },
     ownAi: row.agentId !== null && row.brain !== null,
+    teamDoug: row.teamDoug,
     mine: row.people.includes(userId),
     manage,
     createdAt: row.createdAt.toISOString(),
@@ -271,6 +286,7 @@ export async function updateWhatsAppAccount(
     instructions?: string;
     agentOn?: boolean;
     agentStyle?: Partial<WhatsAppAgentStyle>;
+    teamDoug?: boolean;
   },
 ) {
   await requirePermission(deps.db, userId, orgId, "manage_connectors");
@@ -306,6 +322,14 @@ export async function updateWhatsAppAccount(
     const agentId = input.agentId !== undefined ? input.agentId : current.agentId;
     if (input.agentOn && !agentId) throw new ValidationError("Choose the agent that answers first");
     set.agentOn = input.agentOn && agentId !== null;
+  }
+  if (input.teamDoug !== undefined) {
+    if (typeof input.teamDoug !== "boolean") throw new ValidationError("The Doug is on or off");
+    // Only a workspace that has its Doug (an archived one answers nobody).
+    if (input.teamDoug && !(await rightHandId(deps.db, orgId))) {
+      throw new ValidationError("This workspace has no Doug", "whatsapp.no_doug");
+    }
+    set.teamDoug = input.teamDoug;
   }
   if (input.instructions !== undefined) {
     const instructions = input.instructions.replace(/\r\n?/g, "\n").trim();

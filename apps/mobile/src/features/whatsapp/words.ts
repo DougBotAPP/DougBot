@@ -125,6 +125,9 @@ const en = {
     open: (name: string) => `Settings of ${name}`,
     notManager: "Only someone who manages connectors changes this number.",
     whoAnswers: "Who answers",
+    doug: "Talk with Doug on this number",
+    dougHint:
+      "Team members who write to this number talk with Doug as they do in the app. Mark who is on the team in their conversation. Everyone else stays as it is.",
     agent: "Agent in charge",
     agentHint:
       "It answers with what it knows, only someone who wrote first. It hands over to a person what it can't answer. Nobody: only people answer.",
@@ -316,6 +319,9 @@ const ptBR: WhatsAppWords = {
     open: (name: string) => `Ajustes de ${name}`,
     notManager: "Só quem gerencia conectores muda este número.",
     whoAnswers: "Quem responde",
+    doug: "Falar com o Doug por este número",
+    dougHint:
+      "Quem é da equipe e escreve para este número conversa com o Doug como no app. Marque quem é da equipe na conversa dessa pessoa. Os outros contatos seguem como estão.",
     agent: "Agente responsável",
     agentHint:
       "Ele responde com o que sabe, só para quem escreveu primeiro, e passa para uma pessoa o que não sabe responder. Ninguém: só pessoas respondem.",

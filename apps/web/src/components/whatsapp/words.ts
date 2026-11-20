@@ -52,6 +52,15 @@ const en = {
   tick: { sent: "Sent", delivered: "Delivered", read: "Read", received: "" },
   composer: { placeholder: "Message", send: "Send", attach: "Attach a file", offline: "This number isn't connected" },
   sentBy: (name: string) => `Sent by ${name}`,
+  doug: {
+    ask: "Talk with Doug on this number?",
+    yes: "Yes",
+    no: "No",
+    about: "About talking with Doug",
+    hint: "Team members who write to this number talk with Doug as they do in the app. Mark who is on the team in their conversation. Everyone else stays as it is.",
+    on: "The team talks with Doug on this number",
+    off: "Doug is off on this number",
+  },
   who: {
     label: "Who this contact is",
     none: "Someone outside",
@@ -257,6 +266,15 @@ const ptBR: typeof en = {
     offline: "Este número não está conectado",
   },
   sentBy: (name: string) => `Enviada por ${name}`,
+  doug: {
+    ask: "Falar com o Doug por este número?",
+    yes: "Sim",
+    no: "Não",
+    about: "Sobre falar com o Doug",
+    hint: "Quem é da equipe e escreve para este número conversa com o Doug como no app. Marque quem é da equipe na conversa dessa pessoa. Os outros contatos seguem como estão.",
+    on: "A equipe fala com o Doug por este número",
+    off: "Doug desligado neste número",
+  },
   who: {
     label: "Quem é este contato",
     none: "Contato de fora",

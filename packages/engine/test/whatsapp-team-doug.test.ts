@@ -1,0 +1,196 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { createFakeWhatsAppGateway } from "@dougbot/adapters";
+import { and, eq, schema } from "@dougbot/db";
+import {
+  answerWhatsAppChat,
+  createWhatsAppAccount,
+  handleWhatsAppEvent,
+  listWhatsAppAccounts,
+  mirrorAgentReply,
+  openPersonAgentDm,
+  postPersonMessage,
+  rightHandId,
+  setWhatsAppContact,
+  teamDougHere,
+  updateWhatsAppAccount,
+  WHATSAPP_AGENT_JOB,
+  type WhatsAppAgentDeps,
+  whatsappAgentState,
+} from "../src";
+import { type Fixture, setup } from "./fixtures";
+
+/**
+ * The team talks with the Doug on a number (docs/adr/doug-0043-doug-on-whatsapp.md): with it on, a member's messages
+ * go to their own conversation with the right hand and its words come back; everyone else stays with the number's rule.
+ */
+
+let f = undefined as unknown as Fixture;
+afterEach(async () => {
+  const open = f;
+  f = undefined as unknown as Fixture;
+  await open?.close();
+});
+
+const ANA = "5511999990000@s.whatsapp.net";
+const BETO = "5511988880000@s.whatsapp.net";
+const reply = () => ({ chunks: [JSON.stringify({ action: "reply", messages: ["Oi!"], note: "" })] });
+
+async function number(agent: boolean) {
+  const gateway = createFakeWhatsAppGateway();
+  const deps: WhatsAppAgentDeps = {
+    db: f.db,
+    gateway,
+    keyWrappers: [f.keyWrapper],
+    pubsub: f.pubsub,
+    hookBase: "http://agentes:3000",
+    models: f.gateway,
+    machines: null,
+    context: f.context,
+    sleep: async () => {},
+    relay: (userId, orgId, channelId, input) =>
+      postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, orgId, channelId, input),
+  };
+  const account = await createWhatsAppAccount(deps, f.owner.id, f.org.id, { label: "Comercial" });
+  const secret = gateway.last("connect")?.webhookUrl.split("/").at(-1) as string;
+  const post = (payload: unknown) => handleWhatsAppEvent(deps, secret, payload);
+  await post({
+    event: "Connected",
+    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" },
+    instanceId: "instance-1",
+  });
+  if (agent) {
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentId: f.agent.id, agentOn: true });
+  }
+  let seq = 0;
+  /** A message from `who`: its chat and the job queued for it (null: nobody answers it). */
+  const hears = async (who: string, body: string) => {
+    const id = `IN${++seq}`;
+    await post({
+      event: "Message",
+      data: {
+        Info: {
+          Chat: who,
+          Sender: who,
+          IsFromMe: false,
+          ID: id,
+          PushName: "Contato",
+          Timestamp: new Date(Date.now() + seq).toISOString(),
+        },
+        Message: { conversation: body },
+      },
+      instanceId: "instance-1",
+    });
+    const [stored] = await f.db.select().from(schema.whatsappMessages).where(eq(schema.whatsappMessages.waId, id));
+    if (!stored) throw new Error("not stored");
+    const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, WHATSAPP_AGENT_JOB));
+    const job = jobs.find((j) => j.payload.messageId === stored.id);
+    return { chatId: stored.chatId, job: job ? { chatId: stored.chatId, messageId: stored.id } : null };
+  };
+  return { gateway, deps, account, hears };
+}
+
+describe("talking with the Doug on a number", () => {
+  test("a number only people answer: with the Doug on, a member talks with the Doug and hears it back; outsiders don't", async () => {
+    f = await setup({ reply, rightHand: true });
+    const doug = (await rightHandId(f.db, f.org.id)) as string;
+    expect(doug).toBeTruthy();
+    const { gateway, deps, account, hears } = await number(false);
+    const first = await hears(ANA, "oi");
+    expect(first.job).toBeNull();
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    // Off: a member's message still waits for a person.
+    expect((await hears(ANA, "tá aí?")).job).toBeNull();
+
+    const on = await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    expect(on.teamDoug).toBe(true);
+    expect((await listWhatsAppAccounts(deps, f.owner.id, f.org.id)).accounts[0]?.teamDoug).toBe(true);
+
+    const asked = await hears(ANA, "cria uma tarefa para revisar o reel");
+    expect(asked.job).not.toBeNull();
+    expect(await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string })).toBe("relayed");
+    // WhatsApp's own answer didn't run: the Doug answers in the member's conversation with it, with all it has.
+    expect(f.provider.calls).toHaveLength(0);
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug);
+    const [relayed] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.authorType, "person")));
+    expect(relayed?.body).toContain("cria uma tarefa para revisar o reel");
+    expect(relayed?.meta.whatsapp).toEqual({ accountId: account.id, chatId: first.chatId });
+
+    const says = async (agentId: string, body: string) => {
+      const [m] = await f.db
+        .insert(schema.messages)
+        .values({
+          orgId: f.org.id,
+          channelId: dm.id,
+          authorType: "agent",
+          authorAgentId: agentId,
+          body,
+          createdAt: new Date(Date.now() + 1000),
+        })
+        .returning();
+      if (!m) throw new Error("no message");
+      return mirrorAgentReply(deps, m);
+    };
+    expect(await says(doug, "Feito: **criei a tarefa**.")).toBe(1);
+    expect(gateway.last("send")?.text).toBe("Feito: *criei a tarefa*.");
+    // Another agent's words in that conversation never go out as the number.
+    expect(await says(f.agent.id, "não sou o Doug")).toBe(0);
+
+    // Someone outside the team: the number's rule, only people.
+    expect((await hears(BETO, "qual o preço?")).job).toBeNull();
+
+    // Off again: the Doug's words stay in the app.
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: false });
+    expect(await says(doug, "mais uma coisa")).toBe(0);
+    expect((await hears(ANA, "e agora?")).job).toBeNull();
+  });
+
+  test("a number with its own agent: outsiders keep it, the team talks with the Doug", async () => {
+    f = await setup({ reply, rightHand: true });
+    const doug = (await rightHandId(f.db, f.org.id)) as string;
+    const { deps, account, hears } = await number(true);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+
+    const outsider = await hears(BETO, "qual o preço?");
+    expect(await answerWhatsAppChat(deps, outsider.job as { chatId: string; messageId: string })).toBe("reply");
+    expect(f.provider.calls).toHaveLength(1);
+
+    const first = await hears(ANA, "oi");
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    const asked = await hears(ANA, "como está a semana?");
+    expect(await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string })).toBe("relayed");
+    const withDoug = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug);
+    const withAgent = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const inDm = (channelId: string) =>
+      f.db
+        .select({ body: schema.messages.body })
+        .from(schema.messages)
+        .where(and(eq(schema.messages.channelId, channelId), eq(schema.messages.authorType, "person")));
+    expect((await inDm(withDoug.id)).map((m) => m.body).join("\n")).toContain("como está a semana?");
+    expect(await inDm(withAgent.id)).toHaveLength(0);
+  });
+
+  test("only in a workspace with its Doug", async () => {
+    f = await setup({ reply });
+    const { deps, account } = await number(false);
+    await expect(updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true })).rejects.toThrow(
+      "This workspace has no Doug",
+    );
+    expect((await listWhatsAppAccounts(deps, f.owner.id, f.org.id)).accounts[0]?.teamDoug).toBe(false);
+  });
+
+  test("never in a group, never a contact who isn't marked as the team", () => {
+    const account = { teamDoug: true, agentId: null, agentOn: false, agentQuietMinutes: 60 };
+    const chat = { group: false, memberUserId: "u1", agentOff: false, needsPerson: false, personAt: null };
+    expect(teamDougHere(account, chat)).toBe(true);
+    expect(whatsappAgentState(account, chat).state).toBe("on");
+    expect(teamDougHere(account, { ...chat, group: true })).toBe(false);
+    expect(teamDougHere(account, { ...chat, memberUserId: null })).toBe(false);
+    expect(whatsappAgentState(account, { ...chat, memberUserId: null }).state).toBeNull();
+    expect(teamDougHere({ teamDoug: false }, chat)).toBe(false);
+    // Turned off in that one conversation: the Doug says nothing there either.
+    expect(whatsappAgentState(account, { ...chat, agentOff: true }).state).toBe("off");
+  });
+});
