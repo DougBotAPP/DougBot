@@ -62,7 +62,7 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    curl -fsSL https://dougbot.app/install | sh
    ```
 
-   It installs what's missing, then runs the setup in `/opt/agentes` (`~/agentes` for a user who
+   It installs what's missing, then runs the setup in `/opt/dougbot` (`~/dougbot` for a user who
    can already use Docker). Press Enter for **Tailscale**, paste the key, and press Enter to skip
    email, or set it up (Email, under Configuration). Then Enter once more to make this server your
    agents' computer (This server as the agents' computer, under Agent computers), and once more for
@@ -600,7 +600,7 @@ computer and opens DougBot, signed in.
   `~/DougBot erased <YYYY-MM-DD>` (a number after it when that name is taken), deletes its agents'
   homes for this computer in `~/.agentes-runner/orgs`, forgets its addresses and their sign-ins in the
   app, and opens the welcome window for a new setup with a new owner. Its workspaces go for everyone; the
-  agents' files in `~/agentes` stay. Only for the folder the app made, never a terminal install's.
+  agents' files in `~/dougbot` stay. Only for the folder the app made, never a terminal install's.
   To bring it back: quit the app, move a newer `~/.agentes` out of the way, rename the erased folder to
   `~/.agentes`, and set it up on this computer again. It starts with its workspaces and its owner (the
   owner key is in the folder); its agents' homes are gone, so they sign in again.
@@ -611,7 +611,7 @@ computer and opens DougBot, signed in.
   it), delete the app, stop a server you installed in `~/.agentes` from the terminal with its own
   `~/.agentes/app/<version>/bin/agentes-server service uninstall` (quitting the app doesn't stop it), then
   delete your data, `~/.agentes`, every `~/DougBot erased …`, `~/.agentes-runner`
-  (the agents' homes: their browsers and sign-ins) and `~/agentes` (the agents' files), and the app's own
+  (the agents' homes: their browsers and sign-ins) and `~/dougbot` (the agents' files), and the app's own
   settings, window sign-ins and logs: on a Mac every `app.dougbot.desktop*` in
   `~/Library/Application Support`, `Caches`, `HTTPStorages`, `Logs`, `Preferences` and `WebKit`, and
   `~/Library/LaunchAgents/DougBot.plist`; on Windows `%APPDATA%\app.dougbot.desktop` and
@@ -1249,7 +1249,7 @@ terminal. The installer prints a code and a link; open it signed in, confirm, an
 your organization. Then it installs a background service
 (a systemd user unit or a launchd agent) where it can; otherwise run
 `~/.agentes-runner/bin/agentes-runner start` and keep it running. Options go after `sh -s --`:
-`--dir <folder>` (where agents work, default `~/agentes`), `--name <name>`, `--no-exec` (files only,
+`--dir <folder>` (where agents work, default `~/dougbot`), `--name <name>`, `--no-exec` (files only,
 no commands) and `--no-service`.
 
 That computer runs the commands agents execute, the browser they drive (the computer's own Google
@@ -1812,8 +1812,8 @@ cd dougbot
 bun install
 bun run --filter '@dougbot/setup' build
 docker build -t ghcr.io/dougbotapp/dougbot:latest .
-mkdir -p ~/agentes && cp docker-compose.yml ~/agentes/
-AGENTES_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/agentes
+mkdir -p ~/dougbot && cp docker-compose.yml ~/dougbot/
+AGENTES_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/dougbot
 ```
 
 The image gets the tag the compose file runs, so Compose finds it on this machine and pulls nothing
@@ -1825,7 +1825,7 @@ sudo drops the variable otherwise. For the backup profile, build its image too:
 `docker build -t ghcr.io/agentes-chat/backup:latest deploy/backup`.
 
 To upgrade, `git pull`, build the image again, copy `docker-compose.yml` again, then
-`docker compose up -d` in `~/agentes`. Skip `docker compose pull` with a local image: it replaces it
+`docker compose up -d` in `~/dougbot`. Skip `docker compose pull` with a local image: it replaces it
 with the registry's (or fails while nothing is published). `docker compose pull postgres` updates
 the database image alone. The build installs every workspace's dependencies and builds the web app,
 so it needs more memory than running the image. The image keeps the checkout's file permissions and

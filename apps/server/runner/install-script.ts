@@ -340,6 +340,8 @@ get_runner() {
   } > "$LAUNCHER.new"
   chmod 755 "$LAUNCHER.new"
   mv -f "$LAUNCHER.new" "$LAUNCHER"
+  # The command under DougBot's name, beside the one every installed computer already has.
+  ln -sf "\${LAUNCHER##*/}" "\${LAUNCHER%/*}/dougbot-runner"
   t_step "The runner, from $SERVER"
 }
 
@@ -858,7 +860,7 @@ not_connected_for_host() {
 # The end of the frame: the command, by its name, then Done.
 finish() {
   t_gap
-  t_info "The agentes-runner command is $LAUNCHER. To check this computer's connection:"
+  t_info "The dougbot-runner command is \${LAUNCHER%/*}/dougbot-runner. To check this computer's connection:"
   t_cmd "$1 status"
   t_gap
   done_in
@@ -905,7 +907,7 @@ install_system() {
     if [ "$NO_START" -eq 0 ]; then "$LAUNCHER" service install --system $WHEN_IDLE || die "starting the service failed"; fi
   fi
   if [ "$NO_START" -eq 0 ]; then forget_testing_chrome; fi
-  finish agentes-runner
+  finish dougbot-runner
 }
 
 install_user() {
@@ -994,7 +996,7 @@ install_user() {
   fi
 
   t_gap
-  t_info "To use the agentes-runner command, add it to your PATH:"
+  t_info "To use the dougbot-runner command, add it to your PATH:"
   t_cmd "export PATH=\\"$RUNNER_HOME/bin:\\$PATH\\""
   t_gap
   done_in
@@ -1223,6 +1225,8 @@ function Install-AgentesRunner {
   Move-Item -Force "$Bundle.download" $Bundle
   $Launcher = Join-Path $Bin 'agentes-runner.cmd'
   Set-Content -Path $Launcher -Encoding ASCII -Value @('@echo off', "set ""AGENTES_RUNNER_HOME=$RunnerHome""", """$Bun"" ""$Bundle"" %*")
+  # The command under DougBot's name, beside the one every installed computer already has.
+  Copy-Item -Force $Launcher (Join-Path $Bin 'dougbot-runner.cmd')
   Step "The runner, from $Server"
   Gap
 
@@ -1260,7 +1264,7 @@ function Install-AgentesRunner {
     Step 'Runs in the background from sign-in (Startup folder)'
   }
   Gap
-  Info "The agentes-runner command is $Launcher. To check this computer's connection:"
+  Info "The dougbot-runner command is $(Join-Path $Bin 'dougbot-runner.cmd'). To check this computer's connection:"
   Cmd "& $(Q $Launcher) status"
   Gap
   $S = [int][math]::Floor(((Get-Date) - $T0).TotalSeconds)
