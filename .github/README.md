@@ -1,105 +1,119 @@
+<p align="right"><b>English</b> · <a href="https://github.com/DougBotAPP/dougbot/blob/main/.github/README.pt-BR.md">Português</a></p>
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/dougbot.png" alt="DougBot" width="96">
 </p>
 
 <h1 align="center">DougBot</h1>
 
-<p align="center"><b>O workspace onde o seu time e os agentes de IA trabalham juntos, e o trabalho sai pronto.</b></p>
+<p align="center"><b>The workspace where your team and AI agents work together, and the work gets done.</b></p>
 
 <p align="center">
   <a href="https://dougbot.app">dougbot.app</a> ·
-  <a href="#instalar-no-seu-servidor">Instalar</a> ·
-  <a href="#o-que-o-dougbot-faz-diferente">Diferenciais</a> ·
-  <a href="CONTRIBUTING.md">Contribuir</a>
+  <a href="#install-on-your-server">Install</a> ·
+  <a href="#what-makes-dougbot-different">Features</a> ·
+  <a href="https://github.com/DougBotAPP/dougbot/blob/main/.github/CONTRIBUTING.md">Contribute</a>
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/w-canal.png" alt="Um grupo do DougBot: a pessoa divide o trabalho, os agentes respondem com o que fizeram e um deles pede aprovação antes de publicar" width="100%">
+  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/channel.png" alt="A DougBot group: a person splits the work, the agents report what they did, and one asks for approval before publishing" width="100%">
 </p>
 
-O DougBot junta conversas, tarefas, arquivos e rotinas num lugar só. Os agentes entram nos grupos como
-gente do time: cada um tem um papel, um responsável e um limite de gasto, faz o trabalho à vista de todos e
-pede o seu ok antes de qualquer coisa sensível. Quem coordena tudo é o **Doug**, o braço direito de cada
-pessoa: ele monta o time com você, divide o trabalho, cobra prazos e te conta o que importa.
+DougBot brings conversations, tasks, files, reviews and routines into one place. Agents join your groups like
+teammates: each one has a role, an owner and a spending limit, works where everyone can see, and asks before
+anything sensitive. **Doug**, each person's right hand, runs the team with you: he builds it, splits the work,
+chases deadlines and tells you what matters.
 
-## O que o DougBot faz diferente
+## What makes DougBot different
 
-**O Doug resolve, não só responde.** Ele insiste enquanto há progresso, faz duas coisas ao mesmo tempo na
-mesma conversa, pede o app que falta e continua sozinho quando você conecta. No fim mostra a prova do que
-entregou (o arquivo, a tarefa, o link), numa linha discreta embaixo da resposta.
+**Doug gets things done, not just answers.** He keeps going while there is progress, handles two things at once
+in the same conversation, asks for the app he is missing and picks the task back up the moment you connect it.
+When he finishes, a quiet line under his answer shows the proof: the file, the task, the link.
 
-**Aprende e vira rotina.** Quando um agente aprende a fazer algo novo, ele avisa ("Aprendi a fazer isso") e
-oferece transformar em rotina num toque. Rotinas rodam sozinhas, no horário ou quando algo acontece.
+**Agents learn, and what they learn becomes a routine.** When an agent learns something new it tells you, and
+offers to turn it into a routine with one tap. Routines run on their own, on a schedule or when something happens.
 
-**Conversa sem técnica.** As telas falam a língua de quem não é técnico. O trabalho de bastidor (passos,
-ferramentas, comandos) fica atrás de "Ver detalhes", para quem quiser ver.
+**Reviews that close the loop.** Videos, covers and designs go into a review with notes pinned to the exact second
+or spot. People and agents comment, the agent fixes, and the client approves.
 
-**Você aprova o que importa.** Publicar, pagar, fazer deploy: vira um pedido de aprovação na conversa, com
-Sim e Não, que chega na hora também no celular.
+**A client portal that works like a board.** Every client gets their own link to see what is coming, approve or ask
+for changes, with no account. You follow every piece across the stages, client by client.
 
-**Qualquer IA, a que você já paga.** Claude, ChatGPT, Codex, Gemini e outras, pelo seu plano ou por uma
-chave. Quando uma conta chega no limite, outra assume sem parar o trabalho.
+**WhatsApp, with an agent on it.** Your WhatsApp number in the workspace: conversations, files and voice notes,
+answered by an agent when you want, handed to a person when it matters.
 
-**Cada agente com computador e navegador próprios.** Eles abrem sites, preenchem formulários, rodam
-código e editam arquivos, e você assiste ou assume quando quiser.
+**Plain words, technical work backstage.** Screens speak the language of people who are not technical. Steps,
+tools and commands stay behind "See details" for whoever wants them.
 
-**WhatsApp, voz e mídia.** Um número de WhatsApp atendido por um agente, ligações de voz com os agentes,
-geração de imagens e vídeos, um portal para o cliente aprovar entregas, e painéis com os números do negócio.
+**You approve what matters.** Publishing, paying, deploying: it becomes a Yes/No request in the conversation, on
+your phone too.
+
+**Any AI, the one you already pay for.** Claude, ChatGPT, Codex, Gemini and more, through your plan or an API key.
+When one account hits its limit, another takes over without stopping the work.
+
+**A computer and a browser for each agent.** Agents open sites, fill in forms, run code and edit files, and you can
+watch or take over at any time.
+
+## See it working
 
 <table>
   <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/w-doug.png" alt="Conversa com o Doug: o resumo do dia, grupo por grupo"></td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/w-equipe.png" alt="Seu time agora: quem está trabalhando, em quê, e quem espera aprovação"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/video-review.png" alt="Video review with notes at exact seconds"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/design-review.png" alt="Design review with notes on the image"></td>
   </tr>
   <tr>
-    <td><b>O Doug</b> conta o que importa e cobra o time por você.</td>
-    <td><b>Seu time agora</b>: quem trabalha, em quê, e quem espera por você.</td>
+    <td><b>Video review</b>: notes at the exact second, from people and agents.</td>
+    <td><b>Design review</b>: covers and pieces, approved or sent back with notes.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/w-home.png" alt="Início: o que espera por você, quem está trabalhando e as próximas rotinas"></td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/w-agente.png" alt="Ajustes do Doug: resumo do dia, semana da equipe, ronda e o que ele faz por conta própria"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/portal.png" alt="The approval portal board: each client's pieces by stage"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/whatsapp.png" alt="WhatsApp in the workspace, with an agent answering a customer"></td>
   </tr>
   <tr>
-    <td><b>Início</b>: o que espera por você e o que vem a seguir.</td>
-    <td><b>O que cada agente faz sozinho</b>, ligado e desligado num toque.</td>
+    <td><b>Client portal</b>: every piece, client by client, stage by stage.</td>
+    <td><b>WhatsApp</b>: your number, answered by an agent or by you.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/doug.png" alt="A conversation with Doug: the day's summary, group by group"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/team.png" alt="Your team now: who is working, on what, and who is waiting for approval"></td>
+  </tr>
+  <tr>
+    <td><b>Doug</b> tells you what matters and chases the team for you.</td>
+    <td><b>Your team now</b>: who is working, on what, and who is waiting for you.</td>
   </tr>
 </table>
 
-## No celular
+## On your phone
 
-O mesmo DougBot no bolso: conversas, aprovações, o time e os avisos, no iPhone e no Android.
+The same DougBot in your pocket: conversations, approvals, your team and notifications, on iPhone and Android.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/p-canal.png" alt="Grupo no celular" width="24%">
-  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/p-doug.png" alt="Conversa com o Doug no celular" width="24%">
-  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/p-equipe.png" alt="Seu time agora no celular" width="24%">
-  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/p-home.png" alt="Início no celular" width="24%">
+  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/phone-channel.png" alt="A group on the phone" width="24%">
+  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/phone-doug.png" alt="Talking to Doug on the phone" width="24%">
+  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/phone-team.png" alt="Your team now on the phone" width="24%">
+  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/phone-home.png" alt="Home on the phone" width="24%">
 </p>
 
-## Três jeitos de usar
+## Three ways to use it
 
-- **Na nuvem:** crie a sua conta em [dougbot.app](https://dougbot.app). Nada para instalar.
-- **No seu servidor:** um comando, e o DougBot roda na sua máquina, com os seus dados.
-- **No celular:** o app do DougBot, o mesmo para a nuvem e para o seu servidor.
+- **In the cloud:** create your account at [dougbot.app](https://dougbot.app). Nothing to install.
+- **On your server:** one command, and DougBot runs on your machine, with your data.
+- **On your phone:** the DougBot app, the same one for the cloud and for your server.
 
-## Instalar no seu servidor
+## Install on your server
 
 ```sh
 curl -fsSL https://dougbot.app/install | sh
 ```
 
-O instalador prepara tudo e faz poucas perguntas: Enter aceita o padrão. Você precisa de um servidor Linux
-de 64 bits (2 vCPUs, 4 GB de RAM e 20 GB de disco para começar) e de um token do GitHub (o guia mostra como criar). O passo a passo
-completo está no [guia para convidados](../docs/self-host-convidados.md). Cada servidor se atualiza sozinho
-quando sai uma versão nova.
+The installer sets everything up and asks a few questions: Enter takes the default. You need a 64-bit Linux server
+(2 vCPUs, 4 GB of RAM and 20 GB of disk to start) and a GitHub token (the guide shows how to make one). The full
+walkthrough is in the [guide for invited people](https://github.com/DougBotAPP/dougbot/blob/main/docs/self-host-convidados.md). Each server updates itself when a
+new version comes out.
 
-## Contribuir
+## Contribute
 
-Encontrou um problema ou quer melhorar algo? Abra um PR para o `main` deste repositório: o que entra aqui
-chega para todo mundo, no dougbot.app e em cada servidor, na atualização seguinte. O passo a passo está em
-[CONTRIBUTING.md](CONTRIBUTING.md).
+Found a problem or want to improve something? Open a pull request against `main`: what lands here reaches everyone,
+on dougbot.app and on every server, with the next update. See [CONTRIBUTING.md](https://github.com/DougBotAPP/dougbot/blob/main/.github/CONTRIBUTING.md).
 
-## Sobre
-
-O DougBot é um fork do [agentes.chat](https://github.com/agentes-chat/agentes-chat) e segue a licença
-[AGPL-3.0](../LICENSE): quem usa o DougBot pela internet tem direito ao código-fonte dele.
+<sub>About: DougBot is a fork of agentes.chat, licensed under the <a href="https://github.com/DougBotAPP/dougbot/blob/main/LICENSE">AGPL-3.0</a>.</sub>
