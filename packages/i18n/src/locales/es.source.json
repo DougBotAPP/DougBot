@@ -5795,6 +5795,12 @@
   "shell.moreWhat.issues": {
     "value": "The team's work, for people and agents"
   },
+  "shell.moreWhat.kanban": {
+    "value": "Schedules and action boards, in lists of cards"
+  },
+  "shell.moreWhat.kanbanPersonal": {
+    "value": "Schedules and action boards, in lists of cards"
+  },
   "shell.moreWhat.wiki": {
     "value": "What the team knows, written for everyone"
   },
@@ -6160,6 +6166,9 @@
   },
   "shell.dashboards": {
     "value": "Dashboards"
+  },
+  "shell.kanban": {
+    "value": "Boards"
   },
   "shell.taskManager": {
     "value": "Agent activity"
@@ -21369,6 +21378,402 @@
   },
   "issues.event.agent_asked": {
     "value": "asked {{name}} to do it"
+  },
+  "kanban.title": {
+    "value": "Boards"
+  },
+  "kanban.subtitle": {
+    "value": "The team's schedules and action boards"
+  },
+  "kanban.new": {
+    "value": "New board"
+  },
+  "kanban.empty.title": {
+    "value": "No boards yet"
+  },
+  "kanban.empty.text": {
+    "value": "Make a schedule, an action board or a content calendar, with lists of cards everyone can edit."
+  },
+  "kanban.meta.cards": {
+    "value": {
+      "one": "{{count}} card",
+      "other": "{{count}} cards"
+    }
+  },
+  "kanban.meta.done": {
+    "value": {
+      "one": "{{count}} done",
+      "other": "{{count}} done"
+    }
+  },
+  "kanban.meta.updated": {
+    "value": "changed {{when}}"
+  },
+  "kanban.newBoard.title": {
+    "value": "New board"
+  },
+  "kanban.newBoard.name": {
+    "value": "Name"
+  },
+  "kanban.newBoard.namePlaceholder": {
+    "value": "E.g. March launch"
+  },
+  "kanban.newBoard.start": {
+    "value": "Start with"
+  },
+  "kanban.newBoard.create": {
+    "value": "Create board"
+  },
+  "kanban.templates.schedule.name": {
+    "value": "Strategic schedule"
+  },
+  "kanban.templates.schedule.about": {
+    "value": "One list for each week of the month"
+  },
+  "kanban.templates.schedule.lists.week1": {
+    "value": "Week 1"
+  },
+  "kanban.templates.schedule.lists.week2": {
+    "value": "Week 2"
+  },
+  "kanban.templates.schedule.lists.week3": {
+    "value": "Week 3"
+  },
+  "kanban.templates.schedule.lists.week4": {
+    "value": "Week 4"
+  },
+  "kanban.templates.schedule.labels.priority": {
+    "value": "Priority"
+  },
+  "kanban.templates.schedule.labels.meeting": {
+    "value": "Meeting"
+  },
+  "kanban.templates.schedule.labels.delivery": {
+    "value": "Delivery"
+  },
+  "kanban.templates.actions.name": {
+    "value": "Action board"
+  },
+  "kanban.templates.actions.about": {
+    "value": "What to do, what's moving and what's done"
+  },
+  "kanban.templates.actions.lists.todo": {
+    "value": "To do"
+  },
+  "kanban.templates.actions.lists.doing": {
+    "value": "Doing"
+  },
+  "kanban.templates.actions.lists.done": {
+    "value": "Done"
+  },
+  "kanban.templates.actions.labels.urgent": {
+    "value": "Urgent"
+  },
+  "kanban.templates.actions.labels.waiting": {
+    "value": "Waiting on someone"
+  },
+  "kanban.templates.content.name": {
+    "value": "Content calendar"
+  },
+  "kanban.templates.content.about": {
+    "value": "From the idea to the published post"
+  },
+  "kanban.templates.content.lists.ideas": {
+    "value": "Ideas"
+  },
+  "kanban.templates.content.lists.making": {
+    "value": "In production"
+  },
+  "kanban.templates.content.lists.approval": {
+    "value": "Approval"
+  },
+  "kanban.templates.content.lists.scheduled": {
+    "value": "Scheduled"
+  },
+  "kanban.templates.content.lists.posted": {
+    "value": "Published"
+  },
+  "kanban.templates.content.labels.reel": {
+    "value": "Reels"
+  },
+  "kanban.templates.content.labels.carousel": {
+    "value": "Carousel"
+  },
+  "kanban.templates.content.labels.story": {
+    "value": "Stories"
+  },
+  "kanban.templates.blank.name": {
+    "value": "Blank"
+  },
+  "kanban.templates.blank.about": {
+    "value": "No lists, set it up your way"
+  },
+  "kanban.board.all": {
+    "value": "All boards"
+  },
+  "kanban.board.actions": {
+    "value": "Board options"
+  },
+  "kanban.board.rename": {
+    "value": "Rename"
+  },
+  "kanban.board.name": {
+    "value": "Board name"
+  },
+  "kanban.board.labels": {
+    "value": "Labels"
+  },
+  "kanban.board.delete": {
+    "value": "Delete board"
+  },
+  "kanban.board.deleteTitle": {
+    "value": "Delete this board?"
+  },
+  "kanban.board.deleteText": {
+    "value": "“{{name}}” and all its cards are gone for everyone."
+  },
+  "kanban.board.views": {
+    "value": "View as"
+  },
+  "kanban.board.viewBoard": {
+    "value": "Board"
+  },
+  "kanban.board.viewCalendar": {
+    "value": "Calendar"
+  },
+  "kanban.board.notFound": {
+    "value": "This board doesn't exist anymore. Someone may have deleted it."
+  },
+  "kanban.list.lists": {
+    "value": "Lists"
+  },
+  "kanban.list.goTo": {
+    "value": "Go to {{name}}"
+  },
+  "kanban.list.name": {
+    "value": "List name"
+  },
+  "kanban.list.actions": {
+    "value": "Options for list {{name}}"
+  },
+  "kanban.list.rename": {
+    "value": "Rename"
+  },
+  "kanban.list.moveLeft": {
+    "value": "Move left"
+  },
+  "kanban.list.moveRight": {
+    "value": "Move right"
+  },
+  "kanban.list.delete": {
+    "value": "Delete list"
+  },
+  "kanban.list.deleteTitle": {
+    "value": "Delete this list?"
+  },
+  "kanban.list.deleteText": {
+    "value": "The list “{{name}}” is gone, with the cards in it."
+  },
+  "kanban.list.add": {
+    "value": "Add a list"
+  },
+  "kanban.list.empty": {
+    "value": "No cards"
+  },
+  "kanban.card.add": {
+    "value": "Add a card"
+  },
+  "kanban.card.title": {
+    "value": "Card title"
+  },
+  "kanban.card.actions": {
+    "value": "Options for {{title}}"
+  },
+  "kanban.card.moveTo": {
+    "value": "Move to {{list}}"
+  },
+  "kanban.card.copyLink": {
+    "value": "Copy link"
+  },
+  "kanban.card.linkCopied": {
+    "value": "Link copied"
+  },
+  "kanban.card.delete": {
+    "value": "Delete card"
+  },
+  "kanban.card.deleteTitle": {
+    "value": "Delete this card?"
+  },
+  "kanban.card.deleteText": {
+    "value": "“{{title}}” is gone for everyone."
+  },
+  "kanban.card.done": {
+    "value": "Done"
+  },
+  "kanban.card.markDone": {
+    "value": "Mark as done"
+  },
+  "kanban.card.markOpen": {
+    "value": "Mark as not done"
+  },
+  "kanban.card.due": {
+    "value": "Due: {{date}}"
+  },
+  "kanban.card.late": {
+    "value": "Late: {{date}}"
+  },
+  "kanban.card.checks": {
+    "value": "{{done}} of {{total}} items done"
+  },
+  "kanban.card.comments": {
+    "value": {
+      "one": "{{count}} comment",
+      "other": "{{count}} comments"
+    }
+  },
+  "kanban.card.hasDescription": {
+    "value": "Has a description"
+  },
+  "kanban.detail.list": {
+    "value": "List"
+  },
+  "kanban.detail.position": {
+    "value": "Position"
+  },
+  "kanban.detail.positionOf": {
+    "value": "#{{position}}"
+  },
+  "kanban.detail.due": {
+    "value": "Due date"
+  },
+  "kanban.detail.noDue": {
+    "value": "No due date"
+  },
+  "kanban.detail.labels": {
+    "value": "Labels"
+  },
+  "kanban.detail.noLabels": {
+    "value": "This board has no labels yet."
+  },
+  "kanban.detail.editLabels": {
+    "value": "Edit labels"
+  },
+  "kanban.detail.members": {
+    "value": "Members"
+  },
+  "kanban.detail.chooseMembers": {
+    "value": "Choose members"
+  },
+  "kanban.detail.noMembers": {
+    "value": "Nobody yet"
+  },
+  "kanban.detail.description": {
+    "value": "Description"
+  },
+  "kanban.detail.descriptionPlaceholder": {
+    "value": "Write the details"
+  },
+  "kanban.detail.checklist": {
+    "value": "Checklist"
+  },
+  "kanban.detail.addCheck": {
+    "value": "Add an item"
+  },
+  "kanban.detail.checkText": {
+    "value": "Item text"
+  },
+  "kanban.detail.removeCheck": {
+    "value": "Remove {{text}}"
+  },
+  "kanban.detail.comments": {
+    "value": "Comments"
+  },
+  "kanban.detail.writeComment": {
+    "value": "Write a comment"
+  },
+  "kanban.detail.comment": {
+    "value": "Comment"
+  },
+  "kanban.detail.noComments": {
+    "value": "No comments yet."
+  },
+  "kanban.detail.deleteComment": {
+    "value": "Delete comment"
+  },
+  "kanban.detail.someone": {
+    "value": "Someone"
+  },
+  "kanban.labels.title": {
+    "value": "Labels"
+  },
+  "kanban.labels.none": {
+    "value": "No labels yet."
+  },
+  "kanban.labels.name": {
+    "value": "Label name"
+  },
+  "kanban.labels.color": {
+    "value": "Color"
+  },
+  "kanban.labels.add": {
+    "value": "Add"
+  },
+  "kanban.labels.delete": {
+    "value": "Delete {{name}}"
+  },
+  "kanban.labels.colors.gray": {
+    "value": "Gray"
+  },
+  "kanban.labels.colors.red": {
+    "value": "Red"
+  },
+  "kanban.labels.colors.orange": {
+    "value": "Orange"
+  },
+  "kanban.labels.colors.yellow": {
+    "value": "Yellow"
+  },
+  "kanban.labels.colors.green": {
+    "value": "Green"
+  },
+  "kanban.labels.colors.teal": {
+    "value": "Teal"
+  },
+  "kanban.labels.colors.blue": {
+    "value": "Blue"
+  },
+  "kanban.labels.colors.purple": {
+    "value": "Purple"
+  },
+  "kanban.labels.colors.pink": {
+    "value": "Pink"
+  },
+  "kanban.calendar.today": {
+    "value": "Today"
+  },
+  "kanban.calendar.more": {
+    "value": {
+      "one": "{{count}} more",
+      "other": "{{count}} more"
+    }
+  },
+  "kanban.calendar.noDue": {
+    "value": "No due date: {{count}}"
+  },
+  "kanban.drag.help": {
+    "value": "Press Space to pick the card up, the arrows to move it and Space again to drop it."
+  },
+  "kanban.drag.picked": {
+    "value": "Picked up {{title}}."
+  },
+  "kanban.drag.moved": {
+    "value": "{{title}}: {{group}}, {{position}} of {{total}}."
+  },
+  "kanban.drag.dropped": {
+    "value": "{{title}} dropped in {{group}}."
+  },
+  "kanban.drag.canceled": {
+    "value": "{{title}} went back."
   },
   "routines.filters": {
     "value": "Filter routines"
@@ -39320,6 +39725,24 @@
   },
   "errors.artifact.notInDrive": {
     "value": "This lives only in its conversation, so it can't be shared."
+  },
+  "errors.kanban.name": {
+    "value": "Give it a name."
+  },
+  "errors.kanban.due": {
+    "value": "The due date must be a date."
+  },
+  "errors.kanban.limit": {
+    "value": "That's the limit: nothing more fits here."
+  },
+  "errors.kanban.list": {
+    "value": "That list is on another board."
+  },
+  "errors.kanban.comment": {
+    "value": "Write something."
+  },
+  "errors.kanban.notFound": {
+    "value": "This doesn't exist anymore. Someone may have deleted it."
   },
   "errors.drive.folderExists": {
     "value": "There's a folder with that name here already."

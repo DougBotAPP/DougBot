@@ -2467,6 +2467,8 @@
       "proposals": "Cosa propongono di cambiare gli agenti",
       "threads": "Conversazioni che si diramano, e missioni",
       "issues": "Il lavoro del team, per persone e agenti",
+      "kanban": "Programmi e bacheche di azioni, in liste di schede",
+      "kanbanPersonal": "Programmi e bacheche di azioni, in liste di schede",
       "wiki": "Ciò che sa il team, scritto per tutti",
       "drive": "File, report e tabelle",
       "routines": "Ciò che gli agenti fanno da soli, all'orario giusto",
@@ -2600,6 +2602,7 @@
     "routines": "Attività ricorrenti",
     "team": "Team",
     "dashboards": "Dashboard",
+    "kanban": "Bacheche",
     "taskManager": "Attività degli agenti",
     "calendar": "Calendario",
     "drive": "Drive",
@@ -9146,6 +9149,188 @@
       "criterion_checked": "ha spuntato il criterio \"{{text}}\"",
       "criterion_unchecked": "ha tolto la spunta al criterio \"{{text}}\"",
       "agent_asked": "ha chiesto a {{name}} di farla"
+    }
+  },
+  "kanban": {
+    "title": "Bacheche",
+    "subtitle": "Programmi e bacheche di azioni del team",
+    "new": "Nuova bacheca",
+    "empty": {
+      "title": "Ancora nessuna bacheca",
+      "text": "Crea un programma, una bacheca di azioni o un calendario dei contenuti, con liste di schede che tutti possono modificare."
+    },
+    "meta": {
+      "cards_one": "{{count}} scheda",
+      "cards_many": "{{count}} schede",
+      "cards_other": "{{count}} schede",
+      "done_one": "{{count}} fatta",
+      "done_many": "{{count}} fatte",
+      "done_other": "{{count}} fatte",
+      "updated": "modificata {{when}}"
+    },
+    "newBoard": {
+      "title": "Nuova bacheca",
+      "name": "Nome",
+      "namePlaceholder": "Es.: Lancio di marzo",
+      "start": "Inizia con",
+      "create": "Crea bacheca"
+    },
+    "templates": {
+      "schedule": {
+        "name": "Programma strategico",
+        "about": "Una lista per ogni settimana del mese",
+        "lists": {
+          "week1": "Settimana 1",
+          "week2": "Settimana 2",
+          "week3": "Settimana 3",
+          "week4": "Settimana 4"
+        },
+        "labels": {
+          "priority": "Priorità",
+          "meeting": "Riunione",
+          "delivery": "Consegna"
+        }
+      },
+      "actions": {
+        "name": "Bacheca di azioni",
+        "about": "Cosa fare, cosa è in corso e cosa è già fatto",
+        "lists": {
+          "todo": "Da fare",
+          "doing": "In corso",
+          "done": "Fatto"
+        },
+        "labels": {
+          "urgent": "Urgente",
+          "waiting": "In attesa di qualcuno"
+        }
+      },
+      "content": {
+        "name": "Calendario dei contenuti",
+        "about": "Dall'idea al post pubblicato",
+        "lists": {
+          "ideas": "Idee",
+          "making": "In produzione",
+          "approval": "Approvazione",
+          "scheduled": "Programmato",
+          "posted": "Pubblicato"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "Carosello",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "Vuota",
+        "about": "Senza liste, organizzala a modo tuo"
+      }
+    },
+    "board": {
+      "all": "Tutte le bacheche",
+      "actions": "Opzioni della bacheca",
+      "rename": "Rinomina",
+      "name": "Nome della bacheca",
+      "labels": "Etichette",
+      "delete": "Elimina bacheca",
+      "deleteTitle": "Eliminare questa bacheca?",
+      "deleteText": "“{{name}}” e tutte le sue schede spariscono per tutti.",
+      "views": "Visualizza come",
+      "viewBoard": "Bacheca",
+      "viewCalendar": "Calendario",
+      "notFound": "Questa bacheca non esiste più. Forse qualcuno l'ha eliminata."
+    },
+    "list": {
+      "lists": "Liste",
+      "goTo": "Vai a {{name}}",
+      "name": "Nome della lista",
+      "actions": "Opzioni della lista {{name}}",
+      "rename": "Rinomina",
+      "moveLeft": "Sposta a sinistra",
+      "moveRight": "Sposta a destra",
+      "delete": "Elimina lista",
+      "deleteTitle": "Eliminare questa lista?",
+      "deleteText": "La lista “{{name}}” sparisce, insieme alle schede che contiene.",
+      "add": "Aggiungi una lista",
+      "empty": "Nessuna scheda"
+    },
+    "card": {
+      "add": "Aggiungi una scheda",
+      "title": "Titolo della scheda",
+      "actions": "Opzioni di {{title}}",
+      "moveTo": "Sposta in {{list}}",
+      "copyLink": "Copia link",
+      "linkCopied": "Link copiato",
+      "delete": "Elimina scheda",
+      "deleteTitle": "Eliminare questa scheda?",
+      "deleteText": "“{{title}}” sparisce per tutti.",
+      "done": "Fatto",
+      "markDone": "Segna come fatta",
+      "markOpen": "Segna come da fare",
+      "due": "Scadenza: {{date}}",
+      "late": "In ritardo: {{date}}",
+      "checks": "{{done}} elementi su {{total}} fatti",
+      "comments_one": "{{count}} commento",
+      "comments_many": "{{count}} commenti",
+      "comments_other": "{{count}} commenti",
+      "hasDescription": "Ha una descrizione"
+    },
+    "detail": {
+      "list": "Lista",
+      "position": "Posizione",
+      "positionOf": "{{position}}°",
+      "due": "Scadenza",
+      "noDue": "Nessuna scadenza",
+      "labels": "Etichette",
+      "noLabels": "Questa bacheca non ha ancora etichette.",
+      "editLabels": "Modifica etichette",
+      "members": "Membri",
+      "chooseMembers": "Scegli i membri",
+      "noMembers": "Ancora nessuno",
+      "description": "Descrizione",
+      "descriptionPlaceholder": "Scrivi i dettagli",
+      "checklist": "Checklist",
+      "addCheck": "Aggiungi un elemento",
+      "checkText": "Testo dell'elemento",
+      "removeCheck": "Togli {{text}}",
+      "comments": "Commenti",
+      "writeComment": "Scrivi un commento",
+      "comment": "Commenta",
+      "noComments": "Ancora nessun commento.",
+      "deleteComment": "Elimina commento",
+      "someone": "Qualcuno"
+    },
+    "labels": {
+      "title": "Etichette",
+      "none": "Ancora nessuna etichetta.",
+      "name": "Nome dell'etichetta",
+      "color": "Colore",
+      "add": "Aggiungi",
+      "delete": "Elimina {{name}}",
+      "colors": {
+        "gray": "Grigio",
+        "red": "Rosso",
+        "orange": "Arancione",
+        "yellow": "Giallo",
+        "green": "Verde",
+        "teal": "Verde acqua",
+        "blue": "Blu",
+        "purple": "Viola",
+        "pink": "Rosa"
+      }
+    },
+    "calendar": {
+      "today": "Oggi",
+      "more_one": "altri {{count}}",
+      "more_many": "altri {{count}}",
+      "more_other": "altri {{count}}",
+      "noDue": "Senza scadenza: {{count}}"
+    },
+    "drag": {
+      "help": "Premi Spazio per prendere la scheda, le frecce per spostarla e di nuovo Spazio per lasciarla.",
+      "picked": "Hai preso {{title}}.",
+      "moved": "{{title}}: {{group}}, {{position}} di {{total}}.",
+      "dropped": "{{title}} lasciata in {{group}}.",
+      "canceled": "{{title}} è tornata al suo posto."
     }
   },
   "routines": {
@@ -16579,6 +16764,14 @@
       "sharingEmpty": "Scegli chi lo vede.",
       "sharingTooMany": "Scegli al massimo {{max}} persone e {{max}} ruoli.",
       "notInDrive": "Questo vive solo nella sua conversazione, quindi non si può condividere."
+    },
+    "kanban": {
+      "name": "Dagli un nome.",
+      "due": "La scadenza deve essere una data.",
+      "limit": "Hai raggiunto il limite: qui non c'è più spazio.",
+      "list": "Quella lista è in un'altra bacheca.",
+      "comment": "Scrivi qualcosa.",
+      "notFound": "Non esiste più. Forse qualcuno l'ha eliminato."
     },
     "drive": {
       "folderExists": "Qui esiste già una cartella con questo nome.",

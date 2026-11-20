@@ -2409,6 +2409,8 @@
       "proposals": "Ajanların değiştirmeyi önerdikleri",
       "threads": "Ayrılan konuşmalar ve misyonlar",
       "issues": "Kişiler ve ajanlar için ekibin işleri",
+      "kanban": "Takvimler ve iş panoları, kart listeleri halinde",
+      "kanbanPersonal": "Takvimler ve iş panoları, kart listeleri halinde",
       "wiki": "Ekibin bildikleri, herkes için yazılmış",
       "drive": "Dosyalar, raporlar ve tablolar",
       "routines": "Ajanların zamanında kendi başlarına yaptıkları",
@@ -2540,6 +2542,7 @@
     "routines": "Tekrarlanan görevler",
     "team": "Ekip",
     "dashboards": "Panolar",
+    "kanban": "Panolar",
     "taskManager": "Ajan etkinliği",
     "calendar": "Takvim",
     "drive": "Drive",
@@ -8789,6 +8792,184 @@
       "criterion_checked": "\"{{text}}\" kriterini işaretledi",
       "criterion_unchecked": "\"{{text}}\" kriterinin işaretini kaldırdı",
       "agent_asked": "{{name}} ajanından yapmasını istedi"
+    }
+  },
+  "kanban": {
+    "title": "Panolar",
+    "subtitle": "Ekibin takvimleri ve iş panoları",
+    "new": "Yeni pano",
+    "empty": {
+      "title": "Henüz pano yok",
+      "text": "Herkesin düzenleyebildiği kart listeleriyle bir takvim, bir iş panosu veya bir içerik takvimi oluşturun."
+    },
+    "meta": {
+      "cards_one": "{{count}} kart",
+      "cards_other": "{{count}} kart",
+      "done_one": "{{count}} tamamlandı",
+      "done_other": "{{count}} tamamlandı",
+      "updated": "{{when}} değişti"
+    },
+    "newBoard": {
+      "title": "Yeni pano",
+      "name": "Ad",
+      "namePlaceholder": "Örn. Mart lansmanı",
+      "start": "Başlangıç",
+      "create": "Pano oluştur"
+    },
+    "templates": {
+      "schedule": {
+        "name": "Stratejik takvim",
+        "about": "Ayın her haftası için bir liste",
+        "lists": {
+          "week1": "1. hafta",
+          "week2": "2. hafta",
+          "week3": "3. hafta",
+          "week4": "4. hafta"
+        },
+        "labels": {
+          "priority": "Öncelik",
+          "meeting": "Toplantı",
+          "delivery": "Teslim"
+        }
+      },
+      "actions": {
+        "name": "İş panosu",
+        "about": "Yapılacaklar, sürenler ve bitenler",
+        "lists": {
+          "todo": "Yapılacak",
+          "doing": "Yapılıyor",
+          "done": "Tamamlandı"
+        },
+        "labels": {
+          "urgent": "Acil",
+          "waiting": "Birini bekliyor"
+        }
+      },
+      "content": {
+        "name": "İçerik takvimi",
+        "about": "Fikirden yayınlanan gönderiye",
+        "lists": {
+          "ideas": "Fikirler",
+          "making": "Üretimde",
+          "approval": "Onay",
+          "scheduled": "Planlandı",
+          "posted": "Yayınlandı"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "Kaydırmalı gönderi",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "Boş",
+        "about": "Liste yok, istediğiniz gibi kurun"
+      }
+    },
+    "board": {
+      "all": "Tüm panolar",
+      "actions": "Pano seçenekleri",
+      "rename": "Yeniden adlandır",
+      "name": "Pano adı",
+      "labels": "Etiketler",
+      "delete": "Panoyu sil",
+      "deleteTitle": "Bu pano silinsin mi?",
+      "deleteText": "“{{name}}” ve tüm kartları herkes için kaybolur.",
+      "views": "Görünüm",
+      "viewBoard": "Pano",
+      "viewCalendar": "Takvim",
+      "notFound": "Bu pano artık yok. Biri silmiş olabilir."
+    },
+    "list": {
+      "lists": "Listeler",
+      "goTo": "{{name}} listesine git",
+      "name": "Liste adı",
+      "actions": "{{name}} listesinin seçenekleri",
+      "rename": "Yeniden adlandır",
+      "moveLeft": "Sola taşı",
+      "moveRight": "Sağa taşı",
+      "delete": "Listeyi sil",
+      "deleteTitle": "Bu liste silinsin mi?",
+      "deleteText": "“{{name}}” listesi, içindeki kartlarla birlikte kaybolur.",
+      "add": "Liste ekle",
+      "empty": "Kart yok"
+    },
+    "card": {
+      "add": "Kart ekle",
+      "title": "Kart başlığı",
+      "actions": "{{title}} seçenekleri",
+      "moveTo": "Taşı: {{list}}",
+      "copyLink": "Bağlantıyı kopyala",
+      "linkCopied": "Bağlantı kopyalandı",
+      "delete": "Kartı sil",
+      "deleteTitle": "Bu kart silinsin mi?",
+      "deleteText": "“{{title}}” herkes için kaybolur.",
+      "done": "Tamamlandı",
+      "markDone": "Tamamlandı olarak işaretle",
+      "markOpen": "Tamamlanmadı olarak işaretle",
+      "due": "Son tarih: {{date}}",
+      "late": "Gecikti: {{date}}",
+      "checks": "{{total}} maddeden {{done}} tanesi tamamlandı",
+      "comments_one": "{{count}} yorum",
+      "comments_other": "{{count}} yorum",
+      "hasDescription": "Açıklaması var"
+    },
+    "detail": {
+      "list": "Liste",
+      "position": "Sıra",
+      "positionOf": "{{position}}.",
+      "due": "Son tarih",
+      "noDue": "Son tarih yok",
+      "labels": "Etiketler",
+      "noLabels": "Bu panoda henüz etiket yok.",
+      "editLabels": "Etiketleri düzenle",
+      "members": "Üyeler",
+      "chooseMembers": "Üyeleri seç",
+      "noMembers": "Henüz kimse yok",
+      "description": "Açıklama",
+      "descriptionPlaceholder": "Ayrıntıları yazın",
+      "checklist": "Kontrol listesi",
+      "addCheck": "Madde ekle",
+      "checkText": "Madde metni",
+      "removeCheck": "Kaldır: {{text}}",
+      "comments": "Yorumlar",
+      "writeComment": "Bir yorum yazın",
+      "comment": "Yorum yap",
+      "noComments": "Henüz yorum yok.",
+      "deleteComment": "Yorumu sil",
+      "someone": "Biri"
+    },
+    "labels": {
+      "title": "Etiketler",
+      "none": "Henüz etiket yok.",
+      "name": "Etiket adı",
+      "color": "Renk",
+      "add": "Ekle",
+      "delete": "Sil: {{name}}",
+      "colors": {
+        "gray": "Gri",
+        "red": "Kırmızı",
+        "orange": "Turuncu",
+        "yellow": "Sarı",
+        "green": "Yeşil",
+        "teal": "Turkuaz",
+        "blue": "Mavi",
+        "purple": "Mor",
+        "pink": "Pembe"
+      }
+    },
+    "calendar": {
+      "today": "Bugün",
+      "more_one": "{{count}} tane daha",
+      "more_other": "{{count}} tane daha",
+      "noDue": "Son tarihsiz: {{count}}"
+    },
+    "drag": {
+      "help": "Kartı almak için Boşluk tuşuna, taşımak için ok tuşlarına, bırakmak için yeniden Boşluk tuşuna basın.",
+      "picked": "{{title}} alındı.",
+      "moved": "{{title}}: {{group}}, {{position}}/{{total}}.",
+      "dropped": "{{title}} bırakıldı: {{group}}.",
+      "canceled": "{{title}} yerine döndü."
     }
   },
   "routines": {
@@ -15975,6 +16156,14 @@
       "sharingEmpty": "Kimin göreceğini seçin.",
       "sharingTooMany": "En fazla {{max}} kişi ve {{max}} rol seçin.",
       "notInDrive": "Bu yalnızca kendi sohbetinde yaşıyor, bu yüzden paylaşılamaz."
+    },
+    "kanban": {
+      "name": "Bir ad verin.",
+      "due": "Son tarih bir tarih olmalı.",
+      "limit": "Sınıra ulaştınız: buraya daha fazla bir şey sığmaz.",
+      "list": "Bu liste başka bir panoda.",
+      "comment": "Bir şey yazın.",
+      "notFound": "Bu artık yok. Biri silmiş olabilir."
     },
     "drive": {
       "folderExists": "Burada bu adda bir klasör zaten var.",

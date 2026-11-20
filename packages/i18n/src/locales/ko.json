@@ -2353,6 +2353,8 @@
       "proposals": "에이전트가 변경을 제안한 내용",
       "threads": "갈라져 나온 대화와 미션",
       "issues": "사람과 에이전트를 위한 팀의 일",
+      "kanban": "일정표와 할 일 보드를 카드 리스트로",
+      "kanbanPersonal": "일정표와 할 일 보드를 카드 리스트로",
       "wiki": "모두를 위해 정리한 팀의 지식",
       "drive": "파일, 보고서, 표",
       "routines": "에이전트가 정해진 시간에 스스로 하는 일",
@@ -2482,6 +2484,7 @@
     "routines": "반복 작업",
     "team": "팀",
     "dashboards": "대시보드",
+    "kanban": "보드",
     "taskManager": "에이전트 활동",
     "calendar": "캘린더",
     "drive": "Drive",
@@ -8516,6 +8519,180 @@
       "criterion_checked": "조건 \"{{text}}\"을(를) 체크했어요",
       "criterion_unchecked": "조건 \"{{text}}\"의 체크를 해제했어요",
       "agent_asked": "{{name}}에게 맡겼어요"
+    }
+  },
+  "kanban": {
+    "title": "보드",
+    "subtitle": "팀의 일정표와 할 일 보드",
+    "new": "새 보드",
+    "empty": {
+      "title": "아직 보드가 없어요",
+      "text": "모두가 편집할 수 있는 카드 리스트로 일정표, 할 일 보드, 콘텐츠 캘린더를 만들어 보세요."
+    },
+    "meta": {
+      "cards_other": "카드 {{count}}개",
+      "done_other": "{{count}}개 완료",
+      "updated": "{{when}} 변경됨"
+    },
+    "newBoard": {
+      "title": "새 보드",
+      "name": "이름",
+      "namePlaceholder": "예: 3월 출시",
+      "start": "시작 방법",
+      "create": "보드 만들기"
+    },
+    "templates": {
+      "schedule": {
+        "name": "전략 일정표",
+        "about": "한 달의 주마다 리스트 하나씩",
+        "lists": {
+          "week1": "1주 차",
+          "week2": "2주 차",
+          "week3": "3주 차",
+          "week4": "4주 차"
+        },
+        "labels": {
+          "priority": "우선순위",
+          "meeting": "회의",
+          "delivery": "납품"
+        }
+      },
+      "actions": {
+        "name": "할 일 보드",
+        "about": "할 일, 진행 중인 일, 끝난 일",
+        "lists": {
+          "todo": "할 일",
+          "doing": "진행 중",
+          "done": "완료"
+        },
+        "labels": {
+          "urgent": "긴급",
+          "waiting": "다른 사람 기다리는 중"
+        }
+      },
+      "content": {
+        "name": "콘텐츠 캘린더",
+        "about": "아이디어부터 게시물 발행까지",
+        "lists": {
+          "ideas": "아이디어",
+          "making": "제작 중",
+          "approval": "승인",
+          "scheduled": "예약됨",
+          "posted": "발행됨"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "캐러셀",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "빈 보드",
+        "about": "리스트 없이 원하는 대로 구성해요"
+      }
+    },
+    "board": {
+      "all": "모든 보드",
+      "actions": "보드 옵션",
+      "rename": "이름 바꾸기",
+      "name": "보드 이름",
+      "labels": "라벨",
+      "delete": "보드 삭제",
+      "deleteTitle": "이 보드를 삭제할까요?",
+      "deleteText": "“{{name}}” 보드와 그 안의 모든 카드가 모두에게서 사라져요.",
+      "views": "보기 방식",
+      "viewBoard": "보드",
+      "viewCalendar": "캘린더",
+      "notFound": "이 보드는 더 이상 없어요. 누군가 삭제했을 수 있어요."
+    },
+    "list": {
+      "lists": "리스트",
+      "goTo": "{{name}}(으)로 이동",
+      "name": "리스트 이름",
+      "actions": "리스트 {{name}} 옵션",
+      "rename": "이름 바꾸기",
+      "moveLeft": "왼쪽으로 이동",
+      "moveRight": "오른쪽으로 이동",
+      "delete": "리스트 삭제",
+      "deleteTitle": "이 리스트를 삭제할까요?",
+      "deleteText": "“{{name}}” 리스트가 그 안의 카드와 함께 사라져요.",
+      "add": "리스트 추가",
+      "empty": "카드 없음"
+    },
+    "card": {
+      "add": "카드 추가",
+      "title": "카드 제목",
+      "actions": "{{title}} 옵션",
+      "moveTo": "{{list}}(으)로 이동",
+      "copyLink": "링크 복사",
+      "linkCopied": "링크를 복사했어요",
+      "delete": "카드 삭제",
+      "deleteTitle": "이 카드를 삭제할까요?",
+      "deleteText": "“{{title}}” 카드가 모두에게서 사라져요.",
+      "done": "완료",
+      "markDone": "완료로 표시",
+      "markOpen": "미완료로 표시",
+      "due": "마감: {{date}}",
+      "late": "지연: {{date}}",
+      "checks": "{{total}}개 중 {{done}}개 항목 완료",
+      "comments_other": "댓글 {{count}}개",
+      "hasDescription": "설명 있음"
+    },
+    "detail": {
+      "list": "리스트",
+      "position": "위치",
+      "positionOf": "{{position}}번째",
+      "due": "마감일",
+      "noDue": "마감일 없음",
+      "labels": "라벨",
+      "noLabels": "이 보드에는 아직 라벨이 없어요.",
+      "editLabels": "라벨 편집",
+      "members": "멤버",
+      "chooseMembers": "멤버 선택",
+      "noMembers": "아직 아무도 없어요",
+      "description": "설명",
+      "descriptionPlaceholder": "자세한 내용을 적어 주세요",
+      "checklist": "체크리스트",
+      "addCheck": "항목 추가",
+      "checkText": "항목 내용",
+      "removeCheck": "{{text}} 삭제",
+      "comments": "댓글",
+      "writeComment": "댓글 쓰기",
+      "comment": "댓글 달기",
+      "noComments": "아직 댓글이 없어요.",
+      "deleteComment": "댓글 삭제",
+      "someone": "누군가"
+    },
+    "labels": {
+      "title": "라벨",
+      "none": "아직 라벨이 없어요.",
+      "name": "라벨 이름",
+      "color": "색상",
+      "add": "추가",
+      "delete": "{{name}} 삭제",
+      "colors": {
+        "gray": "회색",
+        "red": "빨간색",
+        "orange": "주황색",
+        "yellow": "노란색",
+        "green": "초록색",
+        "teal": "청록색",
+        "blue": "파란색",
+        "purple": "보라색",
+        "pink": "분홍색"
+      }
+    },
+    "calendar": {
+      "today": "오늘",
+      "more_other": "{{count}}개 더",
+      "noDue": "마감일 없음: {{count}}"
+    },
+    "drag": {
+      "help": "스페이스를 눌러 카드를 집고, 화살표로 옮긴 뒤, 스페이스를 다시 눌러 놓으세요.",
+      "picked": "{{title}}을(를) 집었어요.",
+      "moved": "{{title}}: {{group}}, {{total}}개 중 {{position}}번째.",
+      "dropped": "{{title}}을(를) {{group}}에 놓았어요.",
+      "canceled": "{{title}}이(가) 제자리로 돌아갔어요."
     }
   },
   "routines": {
@@ -15467,6 +15644,14 @@
       "sharingEmpty": "볼 수 있는 사람을 선택하세요.",
       "sharingTooMany": "사람은 최대 {{max}}명, 역할은 최대 {{max}}개까지 선택할 수 있어요.",
       "notInDrive": "이것은 대화 안에만 있어서 공유할 수 없어요."
+    },
+    "kanban": {
+      "name": "이름을 입력해 주세요.",
+      "due": "마감일은 날짜여야 해요.",
+      "limit": "한도에 도달했어요. 여기에는 더 이상 추가할 수 없어요.",
+      "list": "그 리스트는 다른 보드에 있어요.",
+      "comment": "내용을 입력해 주세요.",
+      "notFound": "더 이상 없는 항목이에요. 누군가 삭제했을 수 있어요."
     },
     "drive": {
       "folderExists": "여기에 같은 이름의 폴더가 이미 있어요.",

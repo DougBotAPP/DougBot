@@ -2353,6 +2353,8 @@
       "proposals": "Yang diusulkan agen untuk diubah",
       "threads": "Percakapan yang bercabang, dan misi",
       "issues": "Pekerjaan tim, untuk orang dan agen",
+      "kanban": "Jadwal dan papan tindakan, dalam daftar kartu",
+      "kanbanPersonal": "Jadwal dan papan tindakan, dalam daftar kartu",
       "wiki": "Yang diketahui tim, ditulis untuk semua orang",
       "drive": "File, laporan, dan tabel",
       "routines": "Yang dikerjakan agen sendiri, tepat waktu",
@@ -2482,6 +2484,7 @@
     "routines": "Tugas berulang",
     "team": "Tim",
     "dashboards": "Dasbor",
+    "kanban": "Papan",
     "taskManager": "Aktivitas agen",
     "calendar": "Kalender",
     "drive": "Drive",
@@ -8556,6 +8559,180 @@
       "criterion_checked": "mencentang kriteria \"{{text}}\"",
       "criterion_unchecked": "menghapus centang kriteria \"{{text}}\"",
       "agent_asked": "meminta {{name}} mengerjakannya"
+    }
+  },
+  "kanban": {
+    "title": "Papan",
+    "subtitle": "Jadwal dan papan tindakan tim",
+    "new": "Papan baru",
+    "empty": {
+      "title": "Belum ada papan",
+      "text": "Buat jadwal, papan tindakan, atau kalender konten, dengan daftar kartu yang bisa diedit semua orang."
+    },
+    "meta": {
+      "cards_other": "{{count}} kartu",
+      "done_other": "{{count}} selesai",
+      "updated": "diubah {{when}}"
+    },
+    "newBoard": {
+      "title": "Papan baru",
+      "name": "Nama",
+      "namePlaceholder": "Mis. Peluncuran Maret",
+      "start": "Mulai dengan",
+      "create": "Buat papan"
+    },
+    "templates": {
+      "schedule": {
+        "name": "Jadwal strategis",
+        "about": "Satu daftar untuk setiap minggu dalam bulan",
+        "lists": {
+          "week1": "Minggu 1",
+          "week2": "Minggu 2",
+          "week3": "Minggu 3",
+          "week4": "Minggu 4"
+        },
+        "labels": {
+          "priority": "Prioritas",
+          "meeting": "Rapat",
+          "delivery": "Pengiriman"
+        }
+      },
+      "actions": {
+        "name": "Papan tindakan",
+        "about": "Yang harus dikerjakan, yang sedang berjalan, dan yang sudah selesai",
+        "lists": {
+          "todo": "Akan dikerjakan",
+          "doing": "Sedang dikerjakan",
+          "done": "Selesai"
+        },
+        "labels": {
+          "urgent": "Mendesak",
+          "waiting": "Menunggu seseorang"
+        }
+      },
+      "content": {
+        "name": "Kalender konten",
+        "about": "Dari ide sampai postingan terbit",
+        "lists": {
+          "ideas": "Ide",
+          "making": "Dalam produksi",
+          "approval": "Persetujuan",
+          "scheduled": "Terjadwal",
+          "posted": "Terbit"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "Karosel",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "Kosong",
+        "about": "Tanpa daftar, atur sesukamu"
+      }
+    },
+    "board": {
+      "all": "Semua papan",
+      "actions": "Opsi papan",
+      "rename": "Ganti nama",
+      "name": "Nama papan",
+      "labels": "Label",
+      "delete": "Hapus papan",
+      "deleteTitle": "Hapus papan ini?",
+      "deleteText": "“{{name}}” dan semua kartunya hilang untuk semua orang.",
+      "views": "Lihat sebagai",
+      "viewBoard": "Papan",
+      "viewCalendar": "Kalender",
+      "notFound": "Papan ini sudah tidak ada. Mungkin seseorang sudah menghapusnya."
+    },
+    "list": {
+      "lists": "Daftar",
+      "goTo": "Buka {{name}}",
+      "name": "Nama daftar",
+      "actions": "Opsi daftar {{name}}",
+      "rename": "Ganti nama",
+      "moveLeft": "Geser ke kiri",
+      "moveRight": "Geser ke kanan",
+      "delete": "Hapus daftar",
+      "deleteTitle": "Hapus daftar ini?",
+      "deleteText": "Daftar “{{name}}” hilang, bersama kartu di dalamnya.",
+      "add": "Tambah daftar",
+      "empty": "Tidak ada kartu"
+    },
+    "card": {
+      "add": "Tambah kartu",
+      "title": "Judul kartu",
+      "actions": "Opsi untuk {{title}}",
+      "moveTo": "Pindahkan ke {{list}}",
+      "copyLink": "Salin tautan",
+      "linkCopied": "Tautan disalin",
+      "delete": "Hapus kartu",
+      "deleteTitle": "Hapus kartu ini?",
+      "deleteText": "“{{title}}” hilang untuk semua orang.",
+      "done": "Selesai",
+      "markDone": "Tandai selesai",
+      "markOpen": "Tandai belum selesai",
+      "due": "Tenggat: {{date}}",
+      "late": "Terlambat: {{date}}",
+      "checks": "{{done}} dari {{total}} item selesai",
+      "comments_other": "{{count}} komentar",
+      "hasDescription": "Ada deskripsi"
+    },
+    "detail": {
+      "list": "Daftar",
+      "position": "Urutan",
+      "positionOf": "Ke-{{position}}",
+      "due": "Tenggat",
+      "noDue": "Tanpa tenggat",
+      "labels": "Label",
+      "noLabels": "Papan ini belum punya label.",
+      "editLabels": "Ubah label",
+      "members": "Anggota",
+      "chooseMembers": "Pilih anggota",
+      "noMembers": "Belum ada siapa pun",
+      "description": "Deskripsi",
+      "descriptionPlaceholder": "Tulis detailnya",
+      "checklist": "Daftar periksa",
+      "addCheck": "Tambah item",
+      "checkText": "Teks item",
+      "removeCheck": "Hapus {{text}}",
+      "comments": "Komentar",
+      "writeComment": "Tulis komentar",
+      "comment": "Kirim komentar",
+      "noComments": "Belum ada komentar.",
+      "deleteComment": "Hapus komentar",
+      "someone": "Seseorang"
+    },
+    "labels": {
+      "title": "Label",
+      "none": "Belum ada label.",
+      "name": "Nama label",
+      "color": "Warna",
+      "add": "Tambah",
+      "delete": "Hapus {{name}}",
+      "colors": {
+        "gray": "Abu-abu",
+        "red": "Merah",
+        "orange": "Oranye",
+        "yellow": "Kuning",
+        "green": "Hijau",
+        "teal": "Hijau toska",
+        "blue": "Biru",
+        "purple": "Ungu",
+        "pink": "Merah muda"
+      }
+    },
+    "calendar": {
+      "today": "Hari ini",
+      "more_other": "{{count}} lagi",
+      "noDue": "Tanpa tenggat: {{count}}"
+    },
+    "drag": {
+      "help": "Tekan Spasi untuk mengambil kartu, tombol panah untuk memindahkannya, lalu Spasi lagi untuk melepaskannya.",
+      "picked": "{{title}} diambil.",
+      "moved": "{{title}}: {{group}}, {{position}} dari {{total}}.",
+      "dropped": "{{title}} dilepas di {{group}}.",
+      "canceled": "{{title}} kembali ke tempatnya."
     }
   },
   "routines": {
@@ -15527,6 +15704,14 @@
       "sharingEmpty": "Pilih siapa yang melihat.",
       "sharingTooMany": "Pilih paling banyak {{max}} orang dan {{max}} peran.",
       "notInDrive": "Ini hanya ada di percakapannya, jadi tidak bisa dibagikan."
+    },
+    "kanban": {
+      "name": "Beri nama.",
+      "due": "Tenggat harus berupa tanggal.",
+      "limit": "Sudah batasnya: tidak ada lagi yang muat di sini.",
+      "list": "Daftar itu ada di papan lain.",
+      "comment": "Tulis sesuatu.",
+      "notFound": "Ini sudah tidak ada. Mungkin seseorang sudah menghapusnya."
     },
     "drive": {
       "folderExists": "Sudah ada folder dengan nama itu di sini.",

@@ -2467,6 +2467,8 @@
       "proposals": "Ce que les agents proposent de changer",
       "threads": "Les conversations qui partent en fil, et les missions",
       "issues": "Le travail de l'équipe, pour les personnes et les agents",
+      "kanban": "Plannings et tableaux d'actions, en listes de cartes",
+      "kanbanPersonal": "Plannings et tableaux d'actions, en listes de cartes",
       "wiki": "Ce que l'équipe sait, écrit pour tous",
       "drive": "Fichiers, rapports et tableaux",
       "routines": "Ce que les agents font seuls, à heure fixe",
@@ -2600,6 +2602,7 @@
     "routines": "Tâches répétées",
     "team": "Équipe",
     "dashboards": "Tableaux de bord",
+    "kanban": "Tableaux",
     "taskManager": "Activité des agents",
     "calendar": "Agenda",
     "drive": "Drive",
@@ -9139,6 +9142,188 @@
       "criterion_checked": "a coché le critère « {{text}} »",
       "criterion_unchecked": "a décoché le critère « {{text}} »",
       "agent_asked": "a demandé à {{name}} de la faire"
+    }
+  },
+  "kanban": {
+    "title": "Tableaux",
+    "subtitle": "Les plannings et tableaux d'actions de l'équipe",
+    "new": "Nouveau tableau",
+    "empty": {
+      "title": "Aucun tableau pour l'instant",
+      "text": "Créez un planning, un tableau d'actions ou un calendrier de contenu, avec des listes de cartes que tout le monde peut modifier."
+    },
+    "meta": {
+      "cards_one": "{{count}} carte",
+      "cards_many": "{{count}} cartes",
+      "cards_other": "{{count}} cartes",
+      "done_one": "{{count}} terminée",
+      "done_many": "{{count}} terminées",
+      "done_other": "{{count}} terminées",
+      "updated": "modifié {{when}}"
+    },
+    "newBoard": {
+      "title": "Nouveau tableau",
+      "name": "Nom",
+      "namePlaceholder": "Ex. : Lancement de mars",
+      "start": "Commencer avec",
+      "create": "Créer le tableau"
+    },
+    "templates": {
+      "schedule": {
+        "name": "Planning stratégique",
+        "about": "Une liste pour chaque semaine du mois",
+        "lists": {
+          "week1": "Semaine 1",
+          "week2": "Semaine 2",
+          "week3": "Semaine 3",
+          "week4": "Semaine 4"
+        },
+        "labels": {
+          "priority": "Priorité",
+          "meeting": "Réunion",
+          "delivery": "Livraison"
+        }
+      },
+      "actions": {
+        "name": "Tableau d'actions",
+        "about": "Ce qu'il faut faire, ce qui avance et ce qui est fait",
+        "lists": {
+          "todo": "À faire",
+          "doing": "En cours",
+          "done": "Terminé"
+        },
+        "labels": {
+          "urgent": "Urgent",
+          "waiting": "En attente de quelqu'un"
+        }
+      },
+      "content": {
+        "name": "Calendrier de contenu",
+        "about": "De l'idée à la publication",
+        "lists": {
+          "ideas": "Idées",
+          "making": "En production",
+          "approval": "Validation",
+          "scheduled": "Programmé",
+          "posted": "Publié"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "Carrousel",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "Vide",
+        "about": "Sans listes, organisez-le à votre façon"
+      }
+    },
+    "board": {
+      "all": "Tous les tableaux",
+      "actions": "Options du tableau",
+      "rename": "Renommer",
+      "name": "Nom du tableau",
+      "labels": "Étiquettes",
+      "delete": "Supprimer le tableau",
+      "deleteTitle": "Supprimer ce tableau ?",
+      "deleteText": "« {{name}} » et toutes ses cartes disparaissent pour tout le monde.",
+      "views": "Afficher en",
+      "viewBoard": "Tableau",
+      "viewCalendar": "Calendrier",
+      "notFound": "Ce tableau n'existe plus. Quelqu'un l'a peut-être supprimé."
+    },
+    "list": {
+      "lists": "Listes",
+      "goTo": "Aller à {{name}}",
+      "name": "Nom de la liste",
+      "actions": "Options de la liste {{name}}",
+      "rename": "Renommer",
+      "moveLeft": "Déplacer à gauche",
+      "moveRight": "Déplacer à droite",
+      "delete": "Supprimer la liste",
+      "deleteTitle": "Supprimer cette liste ?",
+      "deleteText": "La liste « {{name}} » disparaît, avec les cartes qu'elle contient.",
+      "add": "Ajouter une liste",
+      "empty": "Aucune carte"
+    },
+    "card": {
+      "add": "Ajouter une carte",
+      "title": "Titre de la carte",
+      "actions": "Options de {{title}}",
+      "moveTo": "Déplacer vers {{list}}",
+      "copyLink": "Copier le lien",
+      "linkCopied": "Lien copié",
+      "delete": "Supprimer la carte",
+      "deleteTitle": "Supprimer cette carte ?",
+      "deleteText": "« {{title}} » disparaît pour tout le monde.",
+      "done": "Terminé",
+      "markDone": "Marquer comme terminée",
+      "markOpen": "Marquer comme non terminée",
+      "due": "Échéance : {{date}}",
+      "late": "En retard : {{date}}",
+      "checks": "{{done}} éléments terminés sur {{total}}",
+      "comments_one": "{{count}} commentaire",
+      "comments_many": "{{count}} commentaires",
+      "comments_other": "{{count}} commentaires",
+      "hasDescription": "A une description"
+    },
+    "detail": {
+      "list": "Liste",
+      "position": "Position",
+      "positionOf": "n° {{position}}",
+      "due": "Échéance",
+      "noDue": "Sans échéance",
+      "labels": "Étiquettes",
+      "noLabels": "Ce tableau n'a pas encore d'étiquettes.",
+      "editLabels": "Modifier les étiquettes",
+      "members": "Membres",
+      "chooseMembers": "Choisir les membres",
+      "noMembers": "Personne pour l'instant",
+      "description": "Description",
+      "descriptionPlaceholder": "Écrivez les détails",
+      "checklist": "Checklist",
+      "addCheck": "Ajouter un élément",
+      "checkText": "Texte de l'élément",
+      "removeCheck": "Retirer {{text}}",
+      "comments": "Commentaires",
+      "writeComment": "Écrivez un commentaire",
+      "comment": "Commenter",
+      "noComments": "Aucun commentaire pour l'instant.",
+      "deleteComment": "Supprimer le commentaire",
+      "someone": "Quelqu'un"
+    },
+    "labels": {
+      "title": "Étiquettes",
+      "none": "Aucune étiquette pour l'instant.",
+      "name": "Nom de l'étiquette",
+      "color": "Couleur",
+      "add": "Ajouter",
+      "delete": "Supprimer {{name}}",
+      "colors": {
+        "gray": "Gris",
+        "red": "Rouge",
+        "orange": "Orange",
+        "yellow": "Jaune",
+        "green": "Vert",
+        "teal": "Turquoise",
+        "blue": "Bleu",
+        "purple": "Violet",
+        "pink": "Rose"
+      }
+    },
+    "calendar": {
+      "today": "Aujourd'hui",
+      "more_one": "{{count}} de plus",
+      "more_many": "{{count}} de plus",
+      "more_other": "{{count}} de plus",
+      "noDue": "Sans échéance : {{count}}"
+    },
+    "drag": {
+      "help": "Appuyez sur Espace pour prendre la carte, sur les flèches pour la déplacer, puis de nouveau sur Espace pour la déposer.",
+      "picked": "Carte {{title}} prise.",
+      "moved": "{{title}} : {{group}}, {{position}} sur {{total}}.",
+      "dropped": "Carte {{title}} déposée dans {{group}}.",
+      "canceled": "Carte {{title}} remise à sa place."
     }
   },
   "routines": {
@@ -16567,6 +16752,14 @@
       "sharingEmpty": "Choisissez qui le voit.",
       "sharingTooMany": "Choisissez au plus {{max}} personnes et {{max}} rôles.",
       "notInDrive": "Ceci ne vit que dans sa conversation, il ne peut donc pas être partagé."
+    },
+    "kanban": {
+      "name": "Donnez-lui un nom.",
+      "due": "L'échéance doit être une date.",
+      "limit": "C'est la limite : plus rien ne rentre ici.",
+      "list": "Cette liste est sur un autre tableau.",
+      "comment": "Écrivez quelque chose.",
+      "notFound": "Cela n'existe plus. Quelqu'un l'a peut-être supprimé."
     },
     "drive": {
       "folderExists": "Un dossier portant ce nom existe déjà ici.",

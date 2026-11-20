@@ -2409,6 +2409,8 @@
       "proposals": "Was Agenten ändern möchten",
       "threads": "Abzweigende Unterhaltungen und Missionen",
       "issues": "Die Arbeit des Teams, für Personen und Agenten",
+      "kanban": "Zeitpläne und Aufgabenboards, in Listen aus Karten",
+      "kanbanPersonal": "Zeitpläne und Aufgabenboards, in Listen aus Karten",
       "wiki": "Was das Team weiß, für alle aufgeschrieben",
       "drive": "Dateien, Berichte und Tabellen",
       "routines": "Was Agenten selbst erledigen, pünktlich",
@@ -2540,6 +2542,7 @@
     "routines": "Wiederkehrende Aufgaben",
     "team": "Team",
     "dashboards": "Dashboards",
+    "kanban": "Boards",
     "taskManager": "Agentenaktivität",
     "calendar": "Kalender",
     "drive": "Drive",
@@ -8829,6 +8832,184 @@
       "criterion_checked": "hat das Kriterium „{{text}}“ abgehakt",
       "criterion_unchecked": "hat das Kriterium „{{text}}“ wieder geöffnet",
       "agent_asked": "hat {{name}} gebeten, sie zu erledigen"
+    }
+  },
+  "kanban": {
+    "title": "Boards",
+    "subtitle": "Zeitpläne und Aufgabenboards des Teams",
+    "new": "Neues Board",
+    "empty": {
+      "title": "Noch keine Boards",
+      "text": "Erstelle einen Zeitplan, ein Aufgabenboard oder einen Content-Kalender, mit Listen voller Karten, die alle bearbeiten können."
+    },
+    "meta": {
+      "cards_one": "{{count}} Karte",
+      "cards_other": "{{count}} Karten",
+      "done_one": "{{count}} erledigt",
+      "done_other": "{{count}} erledigt",
+      "updated": "geändert {{when}}"
+    },
+    "newBoard": {
+      "title": "Neues Board",
+      "name": "Name",
+      "namePlaceholder": "Z. B. Launch im März",
+      "start": "Beginnen mit",
+      "create": "Board erstellen"
+    },
+    "templates": {
+      "schedule": {
+        "name": "Strategischer Zeitplan",
+        "about": "Eine Liste für jede Woche des Monats",
+        "lists": {
+          "week1": "Woche 1",
+          "week2": "Woche 2",
+          "week3": "Woche 3",
+          "week4": "Woche 4"
+        },
+        "labels": {
+          "priority": "Priorität",
+          "meeting": "Besprechung",
+          "delivery": "Lieferung"
+        }
+      },
+      "actions": {
+        "name": "Aufgabenboard",
+        "about": "Was zu tun ist, was läuft und was erledigt ist",
+        "lists": {
+          "todo": "Zu erledigen",
+          "doing": "In Arbeit",
+          "done": "Erledigt"
+        },
+        "labels": {
+          "urgent": "Dringend",
+          "waiting": "Wartet auf jemanden"
+        }
+      },
+      "content": {
+        "name": "Content-Kalender",
+        "about": "Von der Idee bis zum veröffentlichten Post",
+        "lists": {
+          "ideas": "Ideen",
+          "making": "In Produktion",
+          "approval": "Freigabe",
+          "scheduled": "Geplant",
+          "posted": "Veröffentlicht"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "Karussell",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "Leer",
+        "about": "Ohne Listen, richte es nach deinem Geschmack ein"
+      }
+    },
+    "board": {
+      "all": "Alle Boards",
+      "actions": "Board-Optionen",
+      "rename": "Umbenennen",
+      "name": "Name des Boards",
+      "labels": "Labels",
+      "delete": "Board löschen",
+      "deleteTitle": "Dieses Board löschen?",
+      "deleteText": "„{{name}}“ und alle seine Karten sind für alle weg.",
+      "views": "Anzeigen als",
+      "viewBoard": "Board",
+      "viewCalendar": "Kalender",
+      "notFound": "Dieses Board gibt es nicht mehr. Vielleicht hat es jemand gelöscht."
+    },
+    "list": {
+      "lists": "Listen",
+      "goTo": "Zu {{name}}",
+      "name": "Name der Liste",
+      "actions": "Optionen für die Liste {{name}}",
+      "rename": "Umbenennen",
+      "moveLeft": "Nach links",
+      "moveRight": "Nach rechts",
+      "delete": "Liste löschen",
+      "deleteTitle": "Diese Liste löschen?",
+      "deleteText": "Die Liste „{{name}}“ ist weg, mit den Karten darin.",
+      "add": "Liste hinzufügen",
+      "empty": "Keine Karten"
+    },
+    "card": {
+      "add": "Karte hinzufügen",
+      "title": "Titel der Karte",
+      "actions": "Optionen für {{title}}",
+      "moveTo": "Nach {{list}} verschieben",
+      "copyLink": "Link kopieren",
+      "linkCopied": "Link kopiert",
+      "delete": "Karte löschen",
+      "deleteTitle": "Diese Karte löschen?",
+      "deleteText": "„{{title}}“ ist für alle weg.",
+      "done": "Erledigt",
+      "markDone": "Als erledigt markieren",
+      "markOpen": "Als nicht erledigt markieren",
+      "due": "Fällig: {{date}}",
+      "late": "Überfällig: {{date}}",
+      "checks": "{{done}} von {{total}} Punkten erledigt",
+      "comments_one": "{{count}} Kommentar",
+      "comments_other": "{{count}} Kommentare",
+      "hasDescription": "Hat eine Beschreibung"
+    },
+    "detail": {
+      "list": "Liste",
+      "position": "Position",
+      "positionOf": "{{position}}.",
+      "due": "Fälligkeitsdatum",
+      "noDue": "Kein Fälligkeitsdatum",
+      "labels": "Labels",
+      "noLabels": "Dieses Board hat noch keine Labels.",
+      "editLabels": "Labels bearbeiten",
+      "members": "Mitglieder",
+      "chooseMembers": "Mitglieder auswählen",
+      "noMembers": "Noch niemand",
+      "description": "Beschreibung",
+      "descriptionPlaceholder": "Schreib die Details",
+      "checklist": "Checkliste",
+      "addCheck": "Punkt hinzufügen",
+      "checkText": "Text des Punkts",
+      "removeCheck": "{{text}} entfernen",
+      "comments": "Kommentare",
+      "writeComment": "Schreib einen Kommentar",
+      "comment": "Kommentieren",
+      "noComments": "Noch keine Kommentare.",
+      "deleteComment": "Kommentar löschen",
+      "someone": "Jemand"
+    },
+    "labels": {
+      "title": "Labels",
+      "none": "Noch keine Labels.",
+      "name": "Name des Labels",
+      "color": "Farbe",
+      "add": "Hinzufügen",
+      "delete": "{{name}} löschen",
+      "colors": {
+        "gray": "Grau",
+        "red": "Rot",
+        "orange": "Orange",
+        "yellow": "Gelb",
+        "green": "Grün",
+        "teal": "Türkis",
+        "blue": "Blau",
+        "purple": "Lila",
+        "pink": "Rosa"
+      }
+    },
+    "calendar": {
+      "today": "Heute",
+      "more_one": "{{count}} weitere",
+      "more_other": "{{count}} weitere",
+      "noDue": "Ohne Fälligkeitsdatum: {{count}}"
+    },
+    "drag": {
+      "help": "Drück die Leertaste, um die Karte aufzunehmen, die Pfeiltasten, um sie zu bewegen, und noch einmal die Leertaste, um sie abzulegen.",
+      "picked": "{{title}} aufgenommen.",
+      "moved": "{{title}}: {{group}}, {{position}} von {{total}}.",
+      "dropped": "{{title}} in {{group}} abgelegt.",
+      "canceled": "{{title}} ist zurück an seinem Platz."
     }
   },
   "routines": {
@@ -16038,6 +16219,14 @@
       "sharingEmpty": "Wähle, wer es sieht.",
       "sharingTooMany": "Wähle höchstens {{max}} Personen und {{max}} Rollen.",
       "notInDrive": "Das gibt es nur in seiner Unterhaltung, deshalb kann es nicht geteilt werden."
+    },
+    "kanban": {
+      "name": "Gib ihm einen Namen.",
+      "due": "Die Frist muss ein Datum sein.",
+      "limit": "Das ist die Grenze: Hier passt nichts mehr hinein.",
+      "list": "Diese Liste gehört zu einem anderen Board.",
+      "comment": "Schreib etwas.",
+      "notFound": "Das gibt es nicht mehr. Vielleicht hat es jemand gelöscht."
     },
     "drive": {
       "folderExists": "Hier gibt es schon einen Ordner mit diesem Namen.",
