@@ -70,7 +70,7 @@ import {
   secretRequestOf,
   timerDelay,
 } from "./ask-store";
-import { LineStop } from "./LiveRows";
+import { LineStop, type RunAbout } from "./LiveRows";
 import { approvalIdOf, lineStops, markedParts, markName, parseInline, questionOf, workingEntries } from "./logic";
 import { useCardTop, useOwnTop } from "./look";
 import { Spans } from "./MessageSpans";
@@ -862,6 +862,7 @@ export function AskBar({
   consults,
   canStop,
   onStop,
+  about,
 }: {
   away: AwayAsk;
   onSee: () => void;
@@ -870,6 +871,8 @@ export function AskBar({
   consults: LiveConsult[];
   canStop: (run: LiveRun) => boolean;
   onStop: (run: LiveRun) => void;
+  /** What each run was asked: its stop asks which of one agent's two runs (doug-0038). */
+  about?: RunAbout;
 }) {
   const { t } = useTranslation();
   const dir = useDirectory();
@@ -948,7 +951,7 @@ export function AskBar({
             {t("ask.bar.see")}
           </Text>
         </Pressable>
-        <LineStop runs={stops} onStop={onStop} />
+        <LineStop runs={stops} onStop={onStop} about={about} />
       </Animated.View>
     </View>
   );

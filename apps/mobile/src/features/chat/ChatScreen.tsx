@@ -227,6 +227,7 @@ import {
   pinTarget,
   quietInset,
   readMark,
+  runRequest,
   sameItems,
   stoppableInLine,
   workingEntries,
@@ -560,9 +561,11 @@ function Chat({
   // The same object while someone works: the field isn't redrawn by each step of that work.
   const busy = busyRuns.length > 0;
   const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);
+  // What each run was asked: two runs of one agent here (doug-0038) are told apart by it when stopping one.
+  const aboutRun = useCallback((r: LiveRun) => runRequest(r, list), [list]);
   const lineStop = useMemo(
-    () => (stoppable.length > 0 ? { runs: stoppable, onStop: stopRun } : undefined),
-    [stoppable, stopRun],
+    () => (stoppable.length > 0 ? { runs: stoppable, onStop: stopRun, about: aboutRun } : undefined),
+    [stoppable, stopRun, aboutRun],
   );
   // An agent's DM header counts its tasks, here and elsewhere (ADR 0128); a tap opens them, pushed like a thread.
   const agentTasks = useDmAgentTasks(member && !isThread ? dmAgentId : null);
@@ -2828,6 +2831,7 @@ function Chat({
                     consults={lineConsults}
                     canStop={canStop}
                     onStop={stopRun}
+                    about={aboutRun}
                   />
                 ) : null}
                 {member && waitingFirst ? (

@@ -45,6 +45,7 @@ import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, use
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
+import { showActionSheet } from "../shared/PickerSheet";
 import {
   awayRun,
   type LineDrawn,
@@ -56,6 +57,8 @@ import {
   narrowDrawn,
   PHRASE_FADE_MS,
   type PhraseTurn,
+  soloRunCount,
+  stopNeedsChoice,
   turnPhrase,
   workingEntries,
 } from "./logic";
@@ -105,7 +108,7 @@ export function WorkingLine({
    * "Parar", the word, last in the line: the runs here the person may stop. The line is the one place that stops
    * (the composer keeps only its send), so the state and its action read together.
    */
-  stop?: { runs: LiveRun[]; onStop: (run: LiveRun) => void } | undefined;
+  stop?: { runs: LiveRun[]; onStop: (run: LiveRun) => void; about?: RunAbout } | undefined;
   /** What the line holds while nobody works here: a return (`ReturnLine`). Work comes first. */
   rest?: ReactNode;
 }) {
@@ -129,7 +132,9 @@ export function WorkingLine({
   const away = awayRun(entries, runs);
   const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now) : null;
   const color = lead ? agentLook(dir.agentById.get(lead.id)).color : null;
-  const took = away ? barElapsed(t, entries, runs, now) : null;
+  // One agent on two things at once (doug-0038): no one run's step or time, but how many ("Theo · 2 trabalhos").
+  const many = away ? 0 : soloRunCount(entries, runs);
+  const took = away ? barElapsed(t, entries, runs, now) : many > 1 ? t("taskManager.tasks", { count: many }) : null;
   // Who types or records beside that agent, after its time ("· Marina digitando · Rui gravando áudio…"): the names give
   // way first, never what they do.
   const groups = step === null ? [] : peopleGroups(entries);
@@ -139,7 +144,10 @@ export function WorkingLine({
     doing: `${activityVerb(t, { kind: g.kind })}${i === groups.length - 1 ? "…" : ""}`,
   }));
   const awayWords = [`${markName(lead?.name ?? "")} ${step}`, took, ...also.map((a) => `${a.names} ${a.doing}`)];
-  const sentence = step !== null ? awayWords.filter(Boolean).join(" · ") : activitySentence(t, entries, markName);
+  const sentence =
+    step !== null
+      ? awayWords.filter(Boolean).join(" · ")
+      : [activitySentence(t, entries, markName), took].filter(Boolean).join(" · ");
   const label = markedParts(sentence)
     .map((p) => p.text)
     .join("");
@@ -312,7 +320,9 @@ export function WorkingLine({
         ) : null}
         {/* "Parar" as a word, last: the one stop on screen while the rows are out of view (the row's tail has its own
             while it shows; the composer keeps only its send). */}
-        {stop && stopHere.length > 0 ? <LineStop runs={stopHere} onStop={stop.onStop} place="word" /> : null}
+        {stop && stopHere.length > 0 ? (
+          <LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -327,22 +337,26 @@ const FACE_POP = ZoomIn.springify().damping(11).stiffness(320).mass(0.6);
 /**
  * "Parar": last in the requests' line's pill after a thin rule (while it takes the working line's place), or at the
  * end of the agent's live row (`place="row"`, no rule). One tap stops the agent, nothing asked, and "Parando…" while
- * it stops (in the row only its spinner, so the line keeps its width). 24 points drawn, 44 to the finger.
+ * it stops (in the row only its spinner, so the line keeps its width). 24 points drawn, 44 to the finger. With two
+ * runs of one agent (doug-0038) the tap asks which, in the app's sheet (`stopNeedsChoice`).
  */
 export function LineStop({
   runs,
   onStop,
   rule = true,
   place = "line",
+  about,
 }: {
   runs: LiveRun[];
   onStop: (run: LiveRun) => void;
+  /** What each run was asked, to tell two of one agent's runs apart when choosing which to stop. */
+  about?: RunAbout | undefined;
   /** The thin rule before it (left out after "Ver", which has its own, and in the row). */
   rule?: boolean;
   /** `word`: "Parar" written out, at the end of the working line (one word for every run it stops). */
   place?: "line" | "row" | "word";
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const c = useTheme().colors;
   if (runs.length === 0) return null;
@@ -352,9 +366,31 @@ export function LineStop({
     haptics.firm();
     onStop(run);
   };
+  const live = runs.filter((r) => !r.stopping);
+  // One agent on two things at once (docs/adr/doug-0038-parallel-work.md): one "Parar" asks which, each choice its
+  // own run (what it was asked, else its step), and stopping all of it last.
+  const choice = stopNeedsChoice(live);
+  const choose = () => {
+    const agents = new Set(live.map((r) => r.agentId));
+    const only = live[0] && agents.size === 1 ? nameOf(live[0]) : null;
+    const shown = showActionSheet(only ? t("mobile.chat.stopAgent", { name: only }) : t("run.stop"), [
+      ...live.map((r) => {
+        const what = about?.(r) ?? barStep(t, r, i18n.language);
+        return { label: only ? what : `${nameOf(r)} · ${what}`, onPress: () => stopNow(r) };
+      }),
+      {
+        label: only ? t("taskManager.actions.stopAllOf", { name: only }) : t("taskManager.actions.stopAll"),
+        destructive: true,
+        onPress: () => {
+          for (const r of live) stopNow(r);
+        },
+      },
+    ]);
+    // No sheet to ask with (its host isn't mounted): the line's word stops what it says it stops.
+    if (!shown) for (const r of live) stopNow(r);
+  };
   if (place === "word") {
     const stopping = runs.some((r) => r.stopping);
-    const live = runs.filter((r) => !r.stopping);
     return (
       <>
         {rule ? <View style={[styles.sep, { backgroundColor: c.line }]} /> : null}
@@ -365,10 +401,11 @@ export function LineStop({
         ) : (
           <Pressable
             onPress={() => {
-              for (const r of live) stopNow(r);
+              if (choice) choose();
+              else for (const r of live) stopNow(r);
             }}
             accessibilityRole="button"
-            accessibilityLabel={live.map((r) => `${t("run.stop")} · ${nameOf(r)}`).join(", ")}
+            accessibilityLabel={choice ? t("run.stop") : live.map((r) => `${t("run.stop")} · ${nameOf(r)}`).join(", ")}
             // A 16-point word in a 28-point pill: 14 above and below makes the 44 a finger needs.
             hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
             style={({ pressed }) => pressed && styles.pressed}
@@ -389,6 +426,23 @@ export function LineStop({
   }
   const inRow = place === "row";
   const shape = inRow ? styles.rowStop : styles.stop;
+  if (choice) {
+    // Two of one agent's runs: one stop that asks which, never two identical squares side by side.
+    return (
+      <>
+        {rule ? <View style={[styles.sep, { backgroundColor: c.line }]} /> : null}
+        <Pressable
+          onPress={choose}
+          accessibilityRole="button"
+          accessibilityLabel={t("run.stop")}
+          hitSlop={10}
+          style={({ pressed }) => [shape, pressed && { backgroundColor: `${c.danger}1F` }]}
+        >
+          {({ pressed }) => <PixelStop size={11} color={pressed ? c.danger : c.muted} />}
+        </Pressable>
+      </>
+    );
+  }
   return (
     <>
       {rule ? <View style={[styles.sep, { backgroundColor: c.line }]} /> : null}
@@ -423,6 +477,9 @@ export function LineStop({
     </>
   );
 }
+
+/** What a run was asked, on one short line (`runRequest`); null when it isn't known here. */
+export type RunAbout = (run: LiveRun) => string | null;
 
 type LinePiece = (text: string, style?: StyleProp<TextStyle>, onTextLayout?: (e: TextLayoutEvent) => void) => ReactNode;
 /** The faces a group of people draws after its mark: who types, who records. */

@@ -17,7 +17,7 @@ import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
-import { detailsAt, MENTION, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
+import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { messageMediaOf } from "@dougbot/client/lib/media";
 import {
   answeredNotices,
@@ -469,13 +469,58 @@ export function lineStops(entries: ActivityEntry[], runs: LiveRun[], canStop: (r
 }
 
 /**
- * The one agent the working line speaks for: its run, for its step, its time and its stop. None with several agents
- * (a question it asks keeps its phrase in the line).
+ * The runs of one agent at work here at once (docs/adr/doug-0038-parallel-work.md: a separate request starts beside
+ * a long task, up to three). A guess before its run has no run of its own yet, so it isn't counted.
+ */
+export const agentRunsAtWork = (runs: LiveRun[], agentId: string) =>
+  runs.filter(
+    (r) =>
+      r.agentId === agentId &&
+      !r.provisional &&
+      (r.status === "thinking" || r.status === "queued" || r.status === "running"),
+  );
+
+/**
+ * The one agent the working line speaks for: its run, for its step and its time. None with several agents (a question
+ * it asks keeps its phrase in the line), nor with one agent on two things at once (doug-0038): the line can't say
+ * whose step or time, so it says how many (`soloRunCount`), as the web's activity bar leaves them out.
  */
 export function awayRun(entries: ActivityEntry[], runs: LiveRun[]): LiveRun | undefined {
   const agents = entries.filter((e) => e.type === "agent");
   const solo = agents.length === 1 ? agents[0] : undefined;
-  return solo ? runs.find((r) => r.agentId === solo.id) : undefined;
+  if (!solo || agentRunsAtWork(runs, solo.id).length > 1) return undefined;
+  return runs.find((r) => r.agentId === solo.id);
+}
+
+/** How many things the one agent at work here does at once (0 with several agents or none). */
+export function soloRunCount(entries: ActivityEntry[], runs: LiveRun[]): number {
+  const agents = entries.filter((e) => e.type === "agent");
+  const solo = agents.length === 1 ? agents[0] : undefined;
+  return solo ? agentRunsAtWork(runs, solo.id).length : 0;
+}
+
+/**
+ * Whether one "Parar" covers two runs of one agent (doug-0038): a tap then asks which, each choice stopping its own
+ * run, never both by surprise. Several agents with one run each stop together, as before.
+ */
+export function stopNeedsChoice(runs: Pick<LiveRun, "agentId">[]): boolean {
+  return new Set(runs.map((r) => r.agentId)).size < runs.length;
+}
+
+/**
+ * What a run was asked, to tell two runs of one agent apart when stopping one: the message that started it, on one
+ * line and short. Null when this conversation doesn't have it.
+ */
+export function runRequest(
+  run: Pick<LiveRun, "triggerMessageId">,
+  messages: Pick<Message, "id" | "body">[],
+  max = 48,
+): string | null {
+  const id = run.triggerMessageId;
+  const body = id ? messages.find((m) => m.id === id)?.body : undefined;
+  const text = body ? plainLine(body, max * 2) : "";
+  if (!text) return null;
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
 /**
