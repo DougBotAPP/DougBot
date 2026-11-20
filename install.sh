@@ -359,7 +359,7 @@ verify() {
   if [ "${sum%% *}" != "$2" ]; then
     rm -f "$1"
     die "The download of ${1##*/} isn't the file this installer expects (its SHA-256 differs), so it was deleted, not run." \
-      "Run this again. If it happens again, open an issue: https://github.com/dougbot-app/dougbot/issues"
+      "Run this again. If it happens again, open an issue: https://github.com/DougBotAPP/dougbot/issues"
   fi
 }
 

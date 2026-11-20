@@ -7,8 +7,8 @@ Prefere não instalar nada? Crie a sua conta em https://dougbot.app: é o mesmo 
 
 ## 1. Aceite o convite no GitHub
 
-Chega um e-mail do GitHub para a organização **dougbot-app**. Aceite. Depois disso você vê o código em
-https://github.com/dougbot-app/dougbot e pode baixar a imagem do DougBot.
+Chega um e-mail do GitHub para a organização **DougBotAPP**. Aceite. Depois disso você vê o código em
+https://github.com/DougBotAPP/dougbot e pode baixar a imagem do DougBot.
 
 ## 2. Crie um token para baixar a imagem
 
@@ -78,11 +78,11 @@ diário.
 ## 7. Mandar uma correção
 
 Achou um problema ou quer melhorar algo? Faça um fork, mude, assine os commits com `git commit -s` e abra um PR para
-`dougbot-app/dougbot`. O passo a passo está em [.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md). Quando o PR entra,
+`DougBotAPP/dougbot`. O passo a passo está em [.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md). Quando o PR entra,
 a mudança chega no dougbot.app e em todo servidor que atualizar.
 
 ## Bom saber
 
 - O DougBot é AGPL-3.0. Você recebe o código sob essa licença; o convite é para mantermos um grupo próximo, não um
   segredo.
-- Problemas: abra uma issue em https://github.com/dougbot-app/dougbot/issues.
+- Problemas: abra uma issue em https://github.com/DougBotAPP/dougbot/issues.

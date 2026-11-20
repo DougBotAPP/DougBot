@@ -26,7 +26,7 @@ What stood in the way, in the code:
 
 ```
 agentes.chat (public)                   upstream of everything
-  └─ dougbot-app/dougbot (private)      DougBot's official repository: pull requests from everyone land here
+  └─ DougBotAPP/dougbot (private)      DougBot's official repository: pull requests from everyone land here
        ├─ dougbot.app                   the shared server, running its main
        ├─ every self-hosted DougBot     installed from dougbot.app/install, updated from its image
        └─ a private fork (the Zim's)    a company's own changes; follows the official main
@@ -41,7 +41,7 @@ agentes.chat (public)                   upstream of everything
 
 **One install command, DougBot's own.**
 
-- The image is `ghcr.io/dougbot-app/dougbot`. It is published by dougbot.app's own daily update once the new build
+- The image is `ghcr.io/dougbotapp/dougbot`. It is published by dougbot.app's own daily update once the new build
   runs healthy there, so what people install is what the shared server already runs. It is private while the
   repository is: the installer signs Docker in to `ghcr.io` with the invited person's GitHub user and a token that reads
   packages (`--github user:token`, `DOUGBOT_GITHUB`, or asked on the terminal, never printed), once.

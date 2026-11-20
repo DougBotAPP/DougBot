@@ -11,7 +11,7 @@ cada pessoa que instalou o DougBot. Como ele se encaixa entre o agentes.chat e o
 2. **Clone o seu fork e crie um branch** a partir do `main`:
    ```sh
    git clone https://github.com/<seu-usuario>/dougbot.git && cd dougbot
-   git remote add oficial https://github.com/dougbot-app/dougbot.git
+   git remote add oficial https://github.com/DougBotAPP/dougbot.git
    git switch -c corrige-algo
    ```
 3. **Faça a mudança com testes.** As regras de engenharia estão em [CLAUDE.md](../CLAUDE.md) (vale para pessoas e para
@@ -27,7 +27,7 @@ cada pessoa que instalou o DougBot. Como ele se encaixa entre o agentes.chat e o
    você tem o direito de mandar esse código sob a licença do projeto
    ([Developer Certificate of Origin](https://developercertificate.org)). Esqueceu? `git rebase --signoff oficial/main`
    e `git push --force-with-lease`.
-6. **Abra o PR** do seu branch para o `main` de `dougbot-app/dougbot`. Diga o que mudou e por quê, e como testou. A CI
+6. **Abra o PR** do seu branch para o `main` de `DougBotAPP/dougbot`. Diga o que mudou e por quê, e como testou. A CI
    do seu PR só roda depois que um mantenedor aprova; o merge é dos mantenedores.
 
 ## O que vai para onde

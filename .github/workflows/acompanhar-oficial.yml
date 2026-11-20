@@ -46,9 +46,9 @@ defaults:
     shell: bash
 
 env:
-  OFICIAL: dougbot-app/dougbot
-  UPSTREAM_URL: ${{ github.repository == 'dougbot-app/dougbot' && 'https://github.com/agentes-chat/agentes-chat.git' || 'https://github.com/dougbot-app/dougbot.git' }}
-  UPSTREAM_TOKEN: ${{ github.repository != 'dougbot-app/dougbot' && secrets.DOUGBOT_OFICIAL_TOKEN || '' }}
+  OFICIAL: DougBotAPP/dougbot
+  UPSTREAM_URL: ${{ github.repository == 'DougBotAPP/dougbot' && 'https://github.com/agentes-chat/agentes-chat.git' || 'https://github.com/DougBotAPP/dougbot.git' }}
+  UPSTREAM_TOKEN: ${{ github.repository != 'DougBotAPP/dougbot' && secrets.DOUGBOT_OFICIAL_TOKEN || '' }}
   BASE: ${{ inputs.base || 'main' }}
   # Grava só quando roda a partir do main, sem ensaio e com base main.
   ENSAIO: ${{ (inputs.ensaio || github.ref != 'refs/heads/main' || (inputs.base || 'main') != 'main') && 'true' || 'false' }}

@@ -16,9 +16,9 @@ export const INSTALL_URL = "https://dougbot.app/install";
 export const COMPOSE_URL = `${INSTALL_URL}/docker-compose.yml`;
 /** `INSTALL_DOCS_URL` in @dougbot/i18n, as text: this MIT package bundles none of the AGPL workspace. */
 export const GUIDE_URL = "https://dougbot.app/docs/install-on-a-server";
-export const ISSUES_URL = "https://github.com/dougbot-app/dougbot/issues";
+export const ISSUES_URL = "https://github.com/DougBotAPP/dougbot/issues";
 /** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
-export const IMAGE = "ghcr.io/dougbot-app/dougbot:latest";
+export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
 /**
  * DougBot: the setup's words name this product, not the project it comes from (SYNC-DOUG.md, "Marca"). The same rule
  * as `brandText` in @dougbot/i18n, copied because this MIT package bundles none of the AGPL workspace: "agentes.chat"

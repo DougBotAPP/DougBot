@@ -3,7 +3,7 @@
 FROM oven/bun:1.4.4
 # DougBot: the published image belongs to the official repository, so whoever can read the repository can pull it
 # (docs/adr/doug-0044-dougbot-official-repo.md).
-LABEL org.opencontainers.image.source="https://github.com/dougbot-app/dougbot"
+LABEL org.opencontainers.image.source="https://github.com/DougBotAPP/dougbot"
 WORKDIR /app
 # ffmpeg makes the light copy of a video in review for phones (docs/adr/doug-0007-video-review.md); without it the
 # apps play the original.
