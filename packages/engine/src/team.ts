@@ -5,6 +5,7 @@ import { type AiStatusDeps, agentAiStates } from "./ai-status";
 import type { AgentAppearance } from "./appearance";
 import {
   canTalkTo,
+  findsAgent,
   listsAgentTo,
   managesAgent,
   type Speaker,
@@ -133,6 +134,8 @@ type Teammate = Pick<
   | "audienceRoleIds"
   | "consultable"
   | "brain"
+  | "editorUserIds"
+  | "editorRoleIds"
   | "autonomyBrakes"
   | "reportsToAgentId"
   | "groupId"
@@ -160,6 +163,8 @@ export function loadTeam(db: Database, orgId: string): Promise<Teammate[]> {
         audienceRoleIds: agents.audienceRoleIds,
         consultable: agents.consultable,
         brain: agents.brain,
+        editorUserIds: agents.editorUserIds,
+        editorRoleIds: agents.editorRoleIds,
         autonomyBrakes: agents.autonomyBrakes,
         reportsToAgentId: agents.reportsToAgentId,
         groupId: agents.groupId,
@@ -215,7 +220,7 @@ export async function noAgentText(
     speakerFor(ctx.db, ctx.orgId, person),
   ]);
   const speaker = options.viaAgent ? viaAgent(talks) : talks;
-  const others = team.filter((a) => a.id !== ctx.agentId && canTalkTo(a, person, speaker)).map((a) => a.handle);
+  const others = team.filter((a) => a.id !== ctx.agentId && findsAgent(a, person, speaker)).map((a) => a.handle);
   return handles
     .map((h) => {
       if (archived.includes(h)) {
@@ -275,7 +280,7 @@ export const teammatesFor = (
     (a) =>
       a.id !== selfId &&
       !skip.has(a.id) &&
-      canTalkTo(a, requester, viaAgent(talks)) &&
+      findsAgent(a, requester, viaAgent(talks)) &&
       ((!!self && inLine(self, a)) || mayCall(self?.autonomyBrakes, { id: a.id, autonomy: a.autonomyBrakes })),
   );
 };
@@ -348,7 +353,8 @@ const FIND_AGENT_PERSONAL = {
 /**
  * The built-in `find_agent` tool: who else works here, searchable by
  * name, role or what they do. Lists only agents the person behind the run can
- * talk to or that take consultations for them, with what they can do (`rosterScopeNames`), who is responsible and
+ * talk to or that take consultations for them (`findsAgent`: a private one only for who lists it), with what they can
+ * do (`rosterScopeNames`), who is responsible and
  * whether they are busy. Read-only; asking one is `ask_agent`.
  */
 export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller, "status"> | null } = {}): ToolSource {
@@ -370,7 +376,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       const person = await personBehindCall(ctx);
       const talks = await speakerFor(db, ctx.orgId, person);
       const team = (await loadTeam(db, ctx.orgId)).filter(
-        (a) => a.id !== ctx.agentId && canTalkTo(a, person, viaAgent(talks)),
+        (a) => a.id !== ctx.agentId && findsAgent(a, person, viaAgent(talks)),
       );
       const query = words(String(input.query ?? ""));
       const scored = team

@@ -420,7 +420,7 @@
     },
     "view_all_agents": {
       "title": "Widok wszystkich agentów",
-      "desc": "W Zespole i na pasku bocznym. Bez tego tylko ci, którzy odpowiadają tej osobie.",
+      "desc": "W Zespole i na pasku bocznym, poza osobistymi agentami innych. Bez tego tylko ci, którzy odpowiadają tej osobie.",
       "short": "widok wszystkich agentów",
       "say": "widzi wszystkich agentów"
     },
@@ -11989,8 +11989,8 @@
       "everyone_female": "Każdy w przestrzeni roboczej może zawołać {{name}}.",
       "people": "Wybierz osoby i role, które mogą rozmawiać z {{name}}.",
       "people_female": "Wybierz osoby i role, które mogą rozmawiać z {{name}}.",
-      "owner": "Z {{name}} rozmawia tylko {{owner}}.",
-      "owner_female": "Z {{name}} rozmawia tylko {{owner}}.",
+      "owner": "Z {{name}} rozmawia tylko {{owner}}. Na listach {{name}} widzą tylko {{owner}}, admini i osoby, które mogą edytować.",
+      "owner_female": "Z {{name}} rozmawia tylko {{owner}}. Na listach {{name}} widzą tylko {{owner}}, admini i osoby, które mogą edytować.",
       "noOwner": "Ustaw właściciela, żeby użyć tej opcji.",
       "everyonePersonal": "Każdy tutaj może zawołać {{name}}.",
       "everyonePersonal_female": "Każdy tutaj może zawołać {{name}}.",
