@@ -29,7 +29,7 @@ import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /*
- * docs/adr/doug-0042-house-ai.md: the house AI is the last stand-in of the Doug, after its plan, the person's other
+ * docs/adr/doug-0047-house-ai.md: the house AI is the last stand-in of the Doug, after its plan, the person's other
  * plans and the workspace's key; only where the workspace turned it on, under its monthly limit and with credits in the
  * wallet. Each call is recorded through the Model Gateway and charged once to the wallet by its usage row.
  */

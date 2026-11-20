@@ -216,7 +216,7 @@ describe("the agent's tools", () => {
   });
 });
 
-describe("live files (docs/adr/doug-0042-live-files.md)", () => {
+describe("live files (docs/adr/doug-0048-live-files.md)", () => {
   test("a spreadsheet goes in a folder, moves, lists there, goes to the trash and comes back in its folder", async () => {
     f = await setup({});
     const owner = person(f.owner.id);

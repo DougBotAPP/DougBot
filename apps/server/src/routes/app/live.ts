@@ -189,7 +189,7 @@ export function liveRoutes(deps: AppDeps) {
         channelId: input.channelId ?? null,
         threadId: input.threadId ?? null,
       });
-      // Made inside a folder of the Drive: it goes in that folder, like any file (docs/adr/doug-0042-live-files.md).
+      // Made inside a folder of the Drive: it goes in that folder, like any file (docs/adr/doug-0048-live-files.md).
       if (input.folderId) {
         await fileArtifacts(artifacts(), person(userId), orgId, [created.id], input.folderId);
         return c.json(await withFacts(userId, orgId, { ...created, folderId: input.folderId }), 201);

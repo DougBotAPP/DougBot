@@ -72,7 +72,7 @@
 .lf-crumbs > * {
   flex: none;
 }
-/* A folder the file is filed in (docs/adr/doug-0042-live-files.md): its slash and name, shrinking like the others. */
+/* A folder the file is filed in (docs/adr/doug-0048-live-files.md): its slash and name, shrinking like the others. */
 .lf-crumbs > .lf-crumbs__step {
   flex: 0 1 auto;
   display: inline-flex;

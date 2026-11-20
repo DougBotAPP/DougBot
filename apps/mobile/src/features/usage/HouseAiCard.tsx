@@ -12,7 +12,7 @@ import { useErrorToast } from "../shared/hooks";
 import { UsageCard } from "./parts";
 
 /**
- * Uso: the house AI (docs/adr/doug-0042-house-ai.md), as the web's card in Configurações › Uso: the last stand-in of the
+ * Uso: the house AI (docs/adr/doug-0047-house-ai.md), as the web's card in Configurações › Uso: the last stand-in of the
  * Doug and the WhatsApp agent when every AI of the workspace fails, paid in the Mídia credits by the token. Its switch
  * and monthly limit for who configures the workspace, its state for everyone; nothing where the server has none.
  */

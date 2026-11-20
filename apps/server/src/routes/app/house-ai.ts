@@ -27,7 +27,7 @@ const View = z
   .openapi("HouseAi");
 
 /**
- * The house AI (docs/adr/doug-0042-house-ai.md): DeepSeek on this server's key, the last stand-in of the Doug and the
+ * The house AI (docs/adr/doug-0047-house-ai.md): DeepSeek on this server's key, the last stand-in of the Doug and the
  * WhatsApp agent when every AI of the workspace fails, paid in the Mídia credits by the token.
  */
 export function houseAiRoutes(deps: AppDeps) {

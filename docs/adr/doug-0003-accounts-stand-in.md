@@ -170,7 +170,7 @@ own fallbacks always come first". Item 6's "not the key" and item 5's WhatsApp l
    conversation goes to its people with why (`handOver`, as before). The stored `brain_fallback`, out of the screens
    since this addendum's item 5, is no longer read here: no switch nobody sees decides it. Its own plan's account busy
    still waits and tries again: it is there, just taken for a moment.
-9. **After the key, the house AI** (docs/adr/doug-0042-house-ai.md): where the workspace turned it on and pays for it,
+9. **After the key, the house AI** (docs/adr/doug-0047-house-ai.md): where the workspace turned it on and pays for it,
    DeepSeek on the server's key, paid in credits by the token, is the last step of both orders: after the workspace's
    key, before the Doug's no-AI card and before WhatsApp hands the conversation over.
 

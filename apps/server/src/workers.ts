@@ -137,7 +137,7 @@ export interface WorkerDeps {
   feedbackFiles?: FeedbackFileDeps;
   /** Voice recordings (deleting them past their retention, ADR 0100). */
   voice?: VoiceDeps;
-  /** The house AI (docs/adr/doug-0042-house-ai.md): its calls the wallet didn't take are charged again. */
+  /** The house AI (docs/adr/doug-0047-house-ai.md): its calls the wallet didn't take are charged again. */
   house?: HouseAi | null;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
@@ -209,7 +209,7 @@ export const WORKER_INTERVALS_MS = {
   artifactPurge: 6 * 3600_000,
   /** Drafts past their time go to the trash (docs/adr/doug-0036-drive-folders.md). */
   drafts: 3600_000,
-  /** House AI calls the wallet didn't take when made (docs/adr/doug-0042-house-ai.md). */
+  /** House AI calls the wallet didn't take when made (docs/adr/doug-0047-house-ai.md). */
   houseAiCharges: 10 * 60_000,
   /** Feedback files their purge job missed (it failed for good, or its row went first). */
   feedbackFiles: 6 * 3600_000,

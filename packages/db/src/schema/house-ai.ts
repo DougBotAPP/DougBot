@@ -2,7 +2,7 @@ import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-c
 import { organizations } from "./tenancy";
 
 /**
- * Each call of the house AI (docs/adr/doug-0042-house-ai.md): the usage row it was recorded as, and what the Zim Mídia
+ * Each call of the house AI (docs/adr/doug-0047-house-ai.md): the usage row it was recorded as, and what the Zim Mídia
  * wallet took for it (`credits`, set once the wallet answered; `chargedAt` null while it hasn't). The month's sum is
  * checked against the workspace's limit; a call the wallet didn't take is charged by `settleHouseAiCharges`. Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`), not by a numbered
  * migration.

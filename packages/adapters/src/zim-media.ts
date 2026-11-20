@@ -165,7 +165,7 @@ export interface ZimMedia {
     models: MediaModel[];
     packs: MediaPack[];
     calls?: Record<string, { creditsPerMinute: number }>;
-    /** The house AI's price in credits per million tokens (docs/adr/doug-0042-house-ai.md). */
+    /** The house AI's price in credits per million tokens (docs/adr/doug-0047-house-ai.md). */
     ai?: Record<string, { creditsPerMillionTokens: { input: number; cachedInput: number; output: number } }>;
   }>;
   quote(request: MediaRequest): Promise<MediaQuote>;
@@ -195,7 +195,7 @@ export interface ZimMedia {
     input: { idempotencyKey: string; engine: "qwen" | "qwen-live"; seconds: number },
   ): Promise<{ credits: number; unpaid: number; balance: number; repeated: boolean }>;
   /**
-   * One call of the house AI (docs/adr/doug-0042-house-ai.md), charged by its tokens from the same wallet. The same key
+   * One call of the house AI (docs/adr/doug-0047-house-ai.md), charged by its tokens from the same wallet. The same key
    * charges once; the balance never goes below zero (`unpaid`); the fraction of a credit stays in the wallet for the
    * next call, so a call never costs more than its tokens.
    */

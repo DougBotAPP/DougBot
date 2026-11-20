@@ -428,7 +428,7 @@ export const organizationSettings = pgTable("organization_settings", {
   /** The most credits the house voice may spend in a month here; null: no limit but the wallet. */
   liveVoiceMonthlyCredits: integer(),
   /**
-   * The house AI (docs/adr/doug-0042-house-ai.md): the last stand-in of the Doug and the WhatsApp agent when every AI
+   * The house AI (docs/adr/doug-0047-house-ai.md): the last stand-in of the Doug and the WhatsApp agent when every AI
    * of the workspace fails, paid in Zim Mídia credits by the token. Off until an owner or admin turns it on.
    */
   houseAi: boolean().notNull().default(false),

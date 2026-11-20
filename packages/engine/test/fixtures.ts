@@ -180,7 +180,7 @@ export async function setup(
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
     platform?: PlatformCredentials;
-    /** The house AI (docs/adr/doug-0042-house-ai.md) on the gateway; absent: none. */
+    /** The house AI (docs/adr/doug-0047-house-ai.md) on the gateway; absent: none. */
     house?: HouseAi;
     /** Tool sources for the Tool Gateway (none = agents only chat). */
     toolSources?: ToolSource[];

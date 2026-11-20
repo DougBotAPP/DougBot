@@ -262,7 +262,7 @@ export function buildEngine(o: EngineOptions) {
             ...tuning,
           }
         : undefined);
-  // The house AI (docs/adr/doug-0042-house-ai.md): with the server's DeepSeek key and the credit wallet.
+  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet.
   const house: HouseAi | null =
     config.HOUSE_AI_DEEPSEEK_KEY && adapters.zimMedia
       ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: adapters.zimMedia, ...(o.log ? { log: o.log } : {}) }

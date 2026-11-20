@@ -89,7 +89,7 @@ export const RESET_KEEPS = [
   // keep the address they were given).
   "live_voice_keys",
   "live_voice_sessions",
-  // The house AI's calls (docs/adr/doug-0042-house-ai.md): usage, the month's credits are summed from them.
+  // The house AI's calls (docs/adr/doug-0047-house-ai.md): usage, the month's credits are summed from them.
   "house_ai_uses",
   "portal_clients",
   "portal_client_links",
@@ -429,7 +429,7 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
       select org_id, ${made.id}::uuid, user_id from ${organizationMembers} where org_id = ${orgId}::uuid`);
     await tx
       .update(organizations)
-      .set({ onboardingStep: "context", onboardedAt: null, resetRequestedAt: null, resetRequestedBy: null })
+      .set({ onboardingStep: "workspace", onboardedAt: null, resetRequestedAt: null, resetRequestedBy: null })
       .where(eq(organizations.id, orgId));
     await recordAudit(tx, {
       orgId,

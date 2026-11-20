@@ -65,7 +65,7 @@ export interface ModelGatewayDeps {
   providers: Record<string, ModelProvider>;
   platformCredentials: PlatformCredentials;
   /**
-   * The house AI (docs/adr/doug-0042-house-ai.md): its key answers an agent whose `credentialId` is
+   * The house AI (docs/adr/doug-0047-house-ai.md): its key answers an agent whose `credentialId` is
    * `HOUSE_AI_CREDENTIAL`, and each call is charged to the workspace's wallet. Absent: no house AI.
    */
   house?: HouseAi | null;
@@ -274,7 +274,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
    * key for that provider, only if configured. Never a silent failure.
    */
   async function resolveKey(orgId: string, provider: string, agentCredentialId?: string | null): Promise<Key> {
-    // The house AI (docs/adr/doug-0042-house-ai.md): only while the workspace has it on, under its limit and paid for.
+    // The house AI (docs/adr/doug-0047-house-ai.md): only while the workspace has it on, under its limit and paid for.
     if (agentCredentialId && onHouseAi({ credentialId: agentCredentialId })) {
       if (!deps.house || (await houseAiState(db, deps.house, orgId)) !== "ready") throw noKey(provider);
       return { apiKey: deps.house.apiKey, credentialId: null, house: true };
@@ -704,7 +704,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   }
 
   /**
-   * A house AI call's charge (docs/adr/doug-0042-house-ai.md): its row now, the wallet beside the run (retried there), so
+   * A house AI call's charge (docs/adr/doug-0047-house-ai.md): its row now, the wallet beside the run (retried there), so
    * the reply never waits on the wallet. `settledHouseCharges` lets tests wait for it.
    */
   const houseCharge = async (agent: Agent, usageRecordId: string, usage: ModelUsage) => {

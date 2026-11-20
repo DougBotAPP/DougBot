@@ -1,4 +1,4 @@
-# doug-0042: The house AI, the last stand-in
+# doug-0047: The house AI, the last stand-in
 
 Status: accepted. This instance's own. 2026-11-20. Builds on ADR 0007 (keys and the Model Gateway), ADR 0137 §7 (the
 right hand never without an AI), doug-0003 (accounts standing in, addendum 2026-11-20, items 7 and 8), doug-0002 (the

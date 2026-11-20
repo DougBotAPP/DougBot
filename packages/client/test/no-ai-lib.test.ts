@@ -960,7 +960,7 @@ describe("a card says the real cause, not that the agent has no AI", () => {
     expect(cheapestWayOut(lodi, "u2", { permissions: [] }, "plan_unattended")).toBeNull();
     expect(cheapestWayOut(lodi, null, { permissions: [] })).toBeNull();
     expect(cheapestWayOut({ ...lodi, builtin: null }, "u1", { permissions: [] })).toBeNull();
-    // The house AI (docs/adr/doug-0042-house-ai.md): turned on from the card by who may change it, or why it can't.
+    // The house AI (docs/adr/doug-0047-house-ai.md): turned on from the card by who may change it, or why it can't.
     const house = { available: true, on: false, state: "off" as const, editable: true };
     expect(houseWayOut(lodi, house)).toBe("turn_on");
     expect(houseWayOut(lodi, { ...house, on: true, state: "empty" })).toBe("empty");
@@ -1129,7 +1129,7 @@ describe("the right hand's stand-in line (ADR 0137 §7, amended 2026-11-15)", ()
   test("its words in the reader's language, in previews too", () => {
     expect(serverBody(enT, "Answered…", line, "en")).toBe("Answered with Claude da Ana: Claude Max needs a computer.");
   });
-  test("the house AI is named in the reader's words (docs/adr/doug-0042-house-ai.md)", () => {
+  test("the house AI is named in the reader's words (docs/adr/doug-0047-house-ai.md)", () => {
     const via = "DougBot's reserve AI";
     const housed = {
       bodyCode: "right_hand_stand_in",

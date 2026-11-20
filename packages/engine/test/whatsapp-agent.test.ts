@@ -576,7 +576,7 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
   });
 
   test("no account and no key, the house AI on: it answers, on the house key, charged to the wallet", async () => {
-    // docs/adr/doug-0042-house-ai.md: the last stand-in, only where the workspace turned it on.
+    // docs/adr/doug-0047-house-ai.md: the last stand-in, only where the workspace turned it on.
     const charged: string[] = [];
     const house: HouseAi = {
       apiKey: "house-key",

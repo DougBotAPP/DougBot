@@ -749,7 +749,7 @@ export interface Transcript {
    * run went back to its own brain, and no key stands in for it again.
    */
   standInRefused?: true;
-  /** The house AI stands in for this run (docs/adr/doug-0042-house-ai.md): it keeps it when the run resumes. */
+  /** The house AI stands in for this run (docs/adr/doug-0047-house-ai.md): it keeps it when the run resumes. */
   house?: true;
   /** Fast was refused on a turn of this run, which went on at standard speed (`meta.speedFallback`). */
   speedFallback?: boolean;
@@ -3327,7 +3327,7 @@ async function executeRunInner(
       later(() => saveTranscript(db, t));
     }
   }
-  // The house AI stands in (docs/adr/doug-0042-house-ai.md): its model on its key. A run it stood in for keeps it when
+  // The house AI stands in (docs/adr/doug-0047-house-ai.md): its model on its key. A run it stood in for keeps it when
   // it resumes only while the workspace's own key still can't think: the wallet never pays for what the key can.
   if (brainPlan.kind === "model" && isRightHand(agent)) {
     const housed =
@@ -3840,7 +3840,7 @@ async function executeRunInner(
             () => null,
           )
         : null;
-    // Last, the house AI (docs/adr/doug-0042-house-ai.md): its model on its key.
+    // Last, the house AI (docs/adr/doug-0047-house-ai.md): its model on its key.
     const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
     if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
       thinker = keyThinker;

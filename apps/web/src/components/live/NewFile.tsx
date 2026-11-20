@@ -61,7 +61,7 @@ export function NewFileMenu({
   align?: "start" | "end";
   /** Its plus alone (a phone's header, beside Upload): "Novo" stays its name. */
   iconOnly?: boolean;
-  /** The Drive folder open: the new file goes in it (docs/adr/doug-0042-live-files.md). */
+  /** The Drive folder open: the new file goes in it (docs/adr/doug-0048-live-files.md). */
   folderId?: string | null;
 }) {
   const { t } = useTranslation();

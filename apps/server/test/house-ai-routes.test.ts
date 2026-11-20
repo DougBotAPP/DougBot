@@ -3,7 +3,7 @@ import type { ZimMedia } from "@dougbot/adapters";
 import { forgetHouseBalances } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
-// The house AI's settings (docs/adr/doug-0042-house-ai.md): only where the server has its key and the wallet; turned on
+// The house AI's settings (docs/adr/doug-0047-house-ai.md): only where the server has its key and the wallet; turned on
 // and limited by who configures the workspace.
 
 let t: TestServer;

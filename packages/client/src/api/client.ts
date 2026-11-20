@@ -545,7 +545,7 @@ export interface ApiClient {
       },
     ): Promise<{ clipId: string }>;
   };
-  /** The house AI (docs/adr/doug-0042-house-ai.md): whether it stands in here, its switch and monthly limit. */
+  /** The house AI (docs/adr/doug-0047-house-ai.md): whether it stands in here, its switch and monthly limit. */
   houseAi: {
     get(orgId: string): Promise<HouseAi>;
     set(orgId: string, change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi>;

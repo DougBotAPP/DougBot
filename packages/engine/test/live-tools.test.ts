@@ -239,7 +239,7 @@ describe("spreadsheets", () => {
     });
   });
 
-  test("create_spreadsheet, create_presentation and create_canvas file what they make, drafts too (doug-0042)", async () => {
+  test("create_spreadsheet, create_presentation and create_canvas file what they make, drafts too (doug-0048)", async () => {
     const run = await runFor();
     const sheet = await ok(run, "create_spreadsheet", { title: "Orçamento", folder: "Financeiro/2026", draft: true });
     expect(sheet.content).toContain('Filed in the folder "Financeiro/2026" (new folders: Financeiro, 2026).');

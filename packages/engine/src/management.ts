@@ -360,7 +360,7 @@ export async function agentDetail(db: Database, actorId: string, orgId: string, 
   const [usage] = await db
     .select({
       // What its budget paid: its own calls, as `agentBudgetsThisMonth` counts them. Pictures are made and paid by Zim
-      // Mídia here (docs/adr/doug-0042-live-files.md), so `usage_kind` has no `image`.
+      // Mídia here (docs/adr/doug-0048-live-files.md), so `usage_kind` has no `image`.
       cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${usageRecords.kind} = 'agent'), 0)`,
       tokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
     })

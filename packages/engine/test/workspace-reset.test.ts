@@ -215,7 +215,7 @@ describe("workspace reset", () => {
     expect(await resetWorkspace(resetDeps(), f.org.id)).toBe(true);
     expect(await asked()).toBe(false);
     const [org] = await f.db.select().from(schema.organizations).where(eq(schema.organizations.id, f.org.id));
-    expect([org?.standing, org?.onboardingStep]).toEqual(["active", "context"]);
+    expect([org?.standing, org?.onboardingStep]).toEqual(["active", "workspace"]);
   });
 
   test("keeps the workspace, its people, AI accounts and usage, and starts it over", async () => {
@@ -251,7 +251,7 @@ describe("workspace reset", () => {
     expect(org?.name).toBe("Acme");
     expect(org?.resetRequestedAt).toBeNull();
     expect(org?.onboardedAt).toBeNull();
-    expect(org?.onboardingStep).toBe("context");
+    expect(org?.onboardingStep).toBe("workspace");
     expect(await count("organization_members")).toBe(2);
     expect(await count("provider_credentials")).toBe(1);
     expect(await count("usage_records")).toBe(1);

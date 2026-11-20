@@ -648,7 +648,7 @@ async function onTheKey(deps: Pick<WhatsAppAgentDeps, "db" | "models">, agent: A
  * 2026-11-20, item 8; docs/adr/doug-0002-whatsapp-agent.md): (a) its brain, or the number's (its plan on its computer
  * through `brain.route`, else its API model through the Model Gateway); (b) the person's stand-in accounts in their
  * one order (`whatsappStandIns`); (c) the workspace's API key (`onTheKey`); (d) the house AI where the workspace has
- * it on (docs/adr/doug-0042-house-ai.md); (e) nothing: it throws, and the caller
+ * it on (docs/adr/doug-0047-house-ai.md); (e) nothing: it throws, and the caller
  * hands the conversation to its people (`handOver`). Answers the plan's JSON or the model's text, for the caller to
  * check; usage is recorded either way. Throws `WhatsAppAgentBusy` while its own plan's account is taken.
  */
@@ -707,7 +707,7 @@ export async function thinkOnce(
     const keyed = await onTheKey(deps, agent).catch(() => null);
     if (keyed) return stream(keyed);
   }
-  // (d) The house AI, where the workspace turned it on and pays for it (docs/adr/doug-0042-house-ai.md).
+  // (d) The house AI, where the workspace turned it on and pays for it (docs/adr/doug-0047-house-ai.md).
   const housed = houseThinker(agent);
   if (deps.models.hasModelCredential && (await deps.models.hasModelCredential(housed).catch(() => false)))
     return stream(housed);

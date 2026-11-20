@@ -75,4 +75,4 @@ older runner, a model with no key), the person's stand-in accounts answer in the
 key, through the Model Gateway. Only with none of them does the conversation go to its people, saying why, as before.
 The order and what each step checks are in ADR doug-0003, addendum 2026-11-20, item 8. The hidden `brain_fallback`
 switch is no longer read here. After the key, where the workspace turned it on, the house AI answers last
-(docs/adr/doug-0042-house-ai.md).
+(docs/adr/doug-0047-house-ai.md).

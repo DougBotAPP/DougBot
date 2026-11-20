@@ -242,7 +242,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
 }
 
 /**
- * The house AI on the Doug's card (docs/adr/doug-0042-house-ai.md, `houseWayOut`), as the web's: "Turn on the reserve
+ * The house AI on the Doug's card (docs/adr/doug-0047-house-ai.md, `houseWayOut`), as the web's: "Turn on the reserve
  * AI" beside the other ways out, or where it is on and can't answer, why, with the way to credits. Its pill and line
  * are null where it doesn't apply; a component of its own so its queries run under the card's early returns.
  */

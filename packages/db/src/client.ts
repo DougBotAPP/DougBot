@@ -86,7 +86,7 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
 /**
  * The original project's migration 0301_drive_files_shared (ADR 0157, amendment 2026-11-17): every file of the Drive
  * itself made before a Drive file lived with its maker says it is shared with everyone, as it always was. Run once,
- * with the columns of a live file's conversation in `EXTRA_COLUMNS` (docs/adr/doug-0042-live-files.md).
+ * with the columns of a live file's conversation in `EXTRA_COLUMNS` (docs/adr/doug-0048-live-files.md).
  */
 export const DRIVE_FILES_SHARED = `UPDATE "artifacts" SET "share" = 'everyone', "share_user_ids" = '{}'::text[],
         "share_role_ids" = '{}'::uuid[] WHERE "channel_id" IS NULL AND "share" <> 'everyone'`;
@@ -862,7 +862,7 @@ export const EXTRA_COLUMNS = [
   // A computer's last runner sockets that closed, why it went offline (the original project's migration 0308).
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "disconnects" jsonb DEFAULT '[]'::jsonb NOT NULL`,
   // Live files (ADR 0196, 0199, 0200; the original project's migration 0300_live_files, without its image requests,
-  // since pictures are made by Zim Mídia here, docs/adr/doug-0042-live-files.md): the new kinds of file and channel,
+  // since pictures are made by Zim Mídia here, docs/adr/doug-0048-live-files.md): the new kinds of file and channel,
   // the documents, their changes and their pictures.
   `ALTER TYPE "channel_kind" ADD VALUE IF NOT EXISTS 'file'`,
   `ALTER TYPE "artifact_kind" ADD VALUE IF NOT EXISTS 'spreadsheet'`,
@@ -955,7 +955,7 @@ export const EXTRA_COLUMNS = [
   // way and who asked for it.
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_at" timestamp with time zone`,
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_by" text REFERENCES "users"("id") ON DELETE set null`,
-  // The house AI (docs/adr/doug-0042-house-ai.md): the workspace's switch and monthly limit, and each call's charge.
+  // The house AI (docs/adr/doug-0047-house-ai.md): the workspace's switch and monthly limit, and each call's charge.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "house_ai" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "house_ai_monthly_credits" integer`,
   `CREATE TABLE IF NOT EXISTS "house_ai_uses" (

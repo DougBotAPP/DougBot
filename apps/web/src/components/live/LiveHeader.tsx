@@ -262,7 +262,7 @@ export function LiveHeader({
 }
 
 /**
- * "Drive / Financeiro / 2026": the Drive, then the folders the file is filed in (docs/adr/doug-0042-live-files.md), each
+ * "Drive / Financeiro / 2026": the Drive, then the folders the file is filed in (docs/adr/doug-0048-live-files.md), each
  * a way back; a file in no folder names the conversation it lives in (the Drive's grouping), as the original did.
  */
 function LiveCrumbs({ artifact }: { artifact: Artifact | null }) {

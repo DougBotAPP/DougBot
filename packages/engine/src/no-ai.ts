@@ -236,7 +236,7 @@ export async function postStandInLine(
       author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
       body: STAND_IN_TEXT[why](standIn.via, standIn.plan),
       meta: {
-        // `house`: the house AI answered, named in the reader's words (`houseAi.via`, docs/adr/doug-0042-house-ai.md).
+        // `house`: the house AI answered, named in the reader's words (`houseAi.via`, docs/adr/doug-0047-house-ai.md).
         ...bodyCode(STAND_IN_LINE, {
           via: standIn.via,
           plan: standIn.plan,

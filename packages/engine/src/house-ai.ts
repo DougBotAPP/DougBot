@@ -7,7 +7,7 @@ import { can, getMembership, requirePermission } from "./organizations";
 import { monthStartUtc } from "./usage";
 
 /**
- * The house AI (docs/adr/doug-0042-house-ai.md): the last stand-in of the Doug and the WhatsApp agent, after every AI
+ * The house AI (docs/adr/doug-0047-house-ai.md): the last stand-in of the Doug and the WhatsApp agent, after every AI
  * the workspace has (the agent's own, the person's stand-in accounts, the workspace's API key) failed. DeepSeek Flash on
  * this server's key (`HOUSE_AI_DEEPSEEK_KEY`), through the Model Gateway like any API call (budget first, usage
  * recorded), paid by the workspace in Zim Mídia credits by the token. Off until an owner or admin turns it on; it

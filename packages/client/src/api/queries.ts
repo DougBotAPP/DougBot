@@ -548,7 +548,7 @@ export const useInviteCompany = () => {
   });
 };
 
-/** Whether the house AI stands in here, its switch and its monthly limit (docs/adr/doug-0042-house-ai.md). */
+/** Whether the house AI stands in here, its switch and its monthly limit (docs/adr/doug-0047-house-ai.md). */
 export const useHouseAi = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({

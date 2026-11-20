@@ -81,7 +81,7 @@ export interface StandIn {
   via: string;
   plan: string;
   why: StandInWhy;
-  /** The house AI answered (docs/adr/doug-0042-house-ai.md): `via` is named in the reader's words, `standInVia`. */
+  /** The house AI answered (docs/adr/doug-0047-house-ai.md): `via` is named in the reader's words, `standInVia`. */
   house?: true;
 }
 
@@ -293,7 +293,7 @@ export function cheapestWayOut(
 }
 
 /**
- * The house AI on the Doug's no-AI card (docs/adr/doug-0042-house-ai.md), beside the cheapest way out: `turn_on` where
+ * The house AI on the Doug's no-AI card (docs/adr/doug-0047-house-ai.md), beside the cheapest way out: `turn_on` where
  * the server has it and the workspace hasn't turned it on, `empty` where it is on and the wallet has no credits,
  * `limit` where it reached the month's limit. Only the Doug's card, only to who may change it (`editable`), never for
  * work nobody asked for (`plan_unattended`). Null otherwise.

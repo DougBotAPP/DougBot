@@ -600,7 +600,7 @@ export function skillBlurb(description: string): string {
  * When a live file fits better than a reply (ADR 0196 §6, documents ADR 0200), which picture to put in one (ADR 0196
  * §8: an SVG it writes, a picture from the web, a generated one), and where generated pictures come from here: Zim
  * Mídia's `generate_image` (ADR doug-0011), which saves them to the Drive, then `add_image` places one by its file id
- * (docs/adr/doug-0042-live-files.md). Live files go in folders like any Drive file (docs/adr/doug-0036-drive-folders.md).
+ * (docs/adr/doug-0048-live-files.md). Live files go in folders like any Drive file (docs/adr/doug-0036-drive-folders.md).
  */
 export const liveFilesLine = (images: boolean) =>
   [

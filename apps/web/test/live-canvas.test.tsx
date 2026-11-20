@@ -314,7 +314,7 @@ describe("the canvas editor", () => {
     expect(images.map((s) => s.id).sort()).toEqual([...request.shapeIds].sort());
   });
 
-  test("a failed request says why; no Try again here (pictures are Zim Mídia's, docs/adr/doug-0042-live-files.md)", async () => {
+  test("a failed request says why; no Try again here (pictures are Zim Mídia's, docs/adr/doug-0048-live-files.md)", async () => {
     const { file, live } = await open();
     await act(async () => {
       await live.askImages(ORG_ID, file.id, { prompt: "Um farol", count: 1, at: { x: 0, y: 0 } });

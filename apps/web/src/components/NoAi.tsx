@@ -231,7 +231,7 @@ export function NoAiCard({ message }: { message: Message }) {
 }
 
 /**
- * The house AI on the Doug's card (docs/adr/doug-0042-house-ai.md, `houseWayOut`): "Turn on the reserve AI" beside the
+ * The house AI on the Doug's card (docs/adr/doug-0047-house-ai.md, `houseWayOut`): "Turn on the reserve AI" beside the
  * other ways out, or where it is on and can't answer, why, with the way to credits. Null where it doesn't apply.
  */
 function useHouseWay(agent: Parameters<typeof houseWayOut>[0], line?: RightHandPlanLine) {

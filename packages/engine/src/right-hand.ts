@@ -474,7 +474,7 @@ export async function servingPlans(
  * What thinks for the Doug while its own plan can't (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum
  * 2026-11-20, item 7), in this order: another plan that serves the person, with room, on a computer online now
  * (`servingPlans`, their own in their order of use), else the workspace's API key (`modelReady`, the key the API brain
- * would pick, `autoLine`'s order), else the house AI where the workspace has it on (docs/adr/doug-0042-house-ai.md).
+ * would pick, `autoLine`'s order), else the house AI where the workspace has it on (docs/adr/doug-0047-house-ai.md).
  * The Doug never stays without an AI while one can think. `via` names what answered
  * and `plan` the plan that couldn't, for the line under the reply (`postStandInLine`); `code` is why. `keyOnly`:
  * mid-turn or in a mission's turn, where only the key can take over the same transcript. Null: nothing can, and the run
@@ -488,7 +488,7 @@ export interface RightHandStandIn {
   via: string;
   plan: string;
   code: string;
-  /** The house AI answers (docs/adr/doug-0042-house-ai.md): the run thinks with `houseThinker`. */
+  /** The house AI answers (docs/adr/doug-0047-house-ai.md): the run thinks with `houseThinker`. */
   house?: true;
 }
 
@@ -544,7 +544,7 @@ export async function rightHandStandIn(
   };
   if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
     return { brain: "model", via: await keyLabel(db, asKey), plan, code };
-  // Last, the house AI, where the workspace turned it on and pays for it (docs/adr/doug-0042-house-ai.md).
+  // Last, the house AI, where the workspace turned it on and pays for it (docs/adr/doug-0047-house-ai.md).
   const { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL } = await import("./house-ai");
   const house = { orgId: agent.orgId, model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
   if (await deps.gateway.hasModelCredential(house).catch(() => false))

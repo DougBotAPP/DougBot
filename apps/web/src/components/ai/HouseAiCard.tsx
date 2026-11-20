@@ -10,7 +10,7 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 
 /**
- * Configurações › Uso: the house AI (docs/adr/doug-0042-house-ai.md), the last stand-in of the Doug and the WhatsApp
+ * Configurações › Uso: the house AI (docs/adr/doug-0047-house-ai.md), the last stand-in of the Doug and the WhatsApp
  * agent when every AI of the workspace fails, paid in the Mídia credits by the token. Its switch, its monthly limit and
  * what it spent; nothing where the server has none.
  */

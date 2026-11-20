@@ -708,7 +708,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     expect(within(card).getByRole("button", { name: "Recomeçar o workspace" }).hasAttribute("disabled")).toBe(true);
     // Done (`org.reset` reads `GET /me` again): its owner is on to the onboarding, without a click.
     const acme = state.me?.organizations.find((o) => o.id === ORG_ID);
-    if (acme) acme.onboarding = { step: "context", generalChannelId: "c-general" };
+    if (acme) acme.onboarding = { step: "workspace", generalChannelId: "c-general" };
     await act(async () => {
       await services.queryClient.invalidateQueries();
     });

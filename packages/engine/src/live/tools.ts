@@ -2580,7 +2580,7 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
   return {
     name: "live-files",
     // Pictures are made by Zim Mídia's `generate_image` here (ADR doug-0011), saved to the Drive and placed with
-    // `add_image` by their file id (docs/adr/doug-0042-live-files.md).
+    // `add_image` by their file id (docs/adr/doug-0048-live-files.md).
     tools: async () => always,
   };
 }

@@ -271,7 +271,7 @@ export function failureKey(error: string | undefined) {
 
 /**
  * A picture on its way (ADR 0197): the sky forming in the requester's tone (an agent's own, the sky's for a person),
- * who asked and the prompt; failed, why (no Try again here: docs/adr/doug-0042-live-files.md).
+ * who asked and the prompt; failed, why (no Try again here: docs/adr/doug-0048-live-files.md).
  */
 function PendingShape({ shape }: { shape: ShapeView }) {
   const { t } = useTranslation();

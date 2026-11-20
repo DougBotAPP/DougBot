@@ -1421,7 +1421,8 @@ export const en = {
           lead: "You can change all of it later, nothing is lost.",
           template: "Start with a ready-made team",
           /** `{{template}}`: the template's name ("Marketing agency"). */
-          templateText_one: "{{count}} agent from the {{template}} template, in its own group, with its recurring task ready.",
+          templateText_one:
+            "{{count}} agent from the {{template}} template, in its own group, with its recurring task ready.",
           templateText_other:
             "{{count}} agents from the {{template}} template, each in its own group, with their recurring tasks ready.",
           scratch: "Start from scratch",
@@ -1951,7 +1952,8 @@ export const en = {
         kept_one: "{{count}} item was already here and stays as it is.",
         kept_other: "{{count}} items were already here and stay as they are.",
         capped_one: "{{count}} recurring task arrived paused: its agent was at the limit of active recurring tasks.",
-        capped_other: "{{count}} recurring tasks arrived paused: their agents were at the limit of active recurring tasks.",
+        capped_other:
+          "{{count}} recurring tasks arrived paused: their agents were at the limit of active recurring tasks.",
         notCame: "Didn't come",
         another: "Import another file",
       },
@@ -3838,7 +3840,7 @@ export const en = {
       action: "Use OpenCode for free",
       hint: "The cheapest way: OpenCode's free models, with no account.",
     },
-    /** The house AI on the Doug's card (docs/adr/doug-0042-house-ai.md): turn it on, or why it can't step in. */
+    /** The house AI on the Doug's card (docs/adr/doug-0047-house-ai.md): turn it on, or why it can't step in. */
     house: {
       turnOn: "Turn on the reserve AI",
       hint: "The reserve AI answers when every AI fails, paid in credits.",
@@ -4280,7 +4282,8 @@ export const en = {
   },
   brakes: {
     title: "Work nobody asked for",
-    subtitle: "What it starts on its own, from a recurring task, an alert or another agent. What a person asks is never held.",
+    subtitle:
+      "What it starts on its own, from a recurring task, an alert or another agent. What a person asks is never held.",
     costly: "Ask before costly work",
     costlyHelp: "Before opening a pull request, installing packages or a long job, it asks the person responsible.",
     costlyAsk: "Ask first",
@@ -5312,7 +5315,8 @@ export const en = {
       more_other: "{{count}} more",
       saved: "Access saved",
       peopleTitle: "Who can see it",
-      peopleText: "They see it, and agents use it when one of them asks. Who manages Passwords and access always sees it.",
+      peopleText:
+        "They see it, and agents use it when one of them asks. Who manages Passwords and access always sees it.",
       level: {
         use: "Can see and use",
         none: "No access",
@@ -5475,7 +5479,8 @@ export const en = {
       actionsName: "More for {{name}}",
       disconnect: "Disconnect",
       removeTitle: "Disconnect {{name}}?",
-      removeText_one: "Its item leaves Passwords and access and your agents stop using it. Nothing changes in {{name}}.",
+      removeText_one:
+        "Its item leaves Passwords and access and your agents stop using it. Nothing changes in {{name}}.",
       removeText_other:
         "Its {{count}} items leave Passwords and access and your agents stop using them. Nothing changes in {{name}}.",
       removed: "{{name}} disconnected",
@@ -8852,7 +8857,8 @@ export const en = {
     },
     schedule_write: {
       label: "Schedule",
-      description: "Create reminders and recurring tasks from the chat, for the person asking, in that person's time zone.",
+      description:
+        "Create reminders and recurring tasks from the chat, for the person asking, in that person's time zone.",
     },
     sandbox_run: {
       label: "Run code",
@@ -9395,7 +9401,8 @@ export const en = {
         frameio: "Frame.io called with another secret. Paste the webhook's signing secret again.",
       },
       timeout: "Nothing came in 3 minutes. Check the URL and the secret, then test again.",
-      adminOnly: "Someone who manages connected apps turns on the {{provider}} webhook. Ask an admin to open this recurring task.",
+      adminOnly:
+        "Someone who manages connected apps turns on the {{provider}} webhook. Ask an admin to open this recurring task.",
       test: "Test",
       retest: "Test again",
       copied: "Copied.",
@@ -11849,7 +11856,7 @@ export const en = {
   },
   /** Live voice with GPT-Live (ADR doug-0006): voice rooms with people and agents, and Listen on a message. */
   /**
-   * The house AI (docs/adr/doug-0042-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
+   * The house AI (docs/adr/doug-0047-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
    * WhatsApp agent when every AI of the workspace fails, paid in the Media credits by the token. Settings › Usage.
    */
   houseAi: {
@@ -16183,7 +16190,8 @@ export const en = {
       noAgentToRemind: "No agent in this conversation can remind you.",
       agentCantRead: "Let the agent read this first, in its access settings.",
       /** A routine on someone else's own connection: only that person's own routine waits on its events. */
-      connectionNotYours: "This connection is someone else's own. Only a recurring task of theirs can wait on its events.",
+      connectionNotYours:
+        "This connection is someone else's own. Only a recurring task of theirs can wait on its events.",
       neverHappens: "This schedule never happens.",
       soleOwner:
         "You're the only owner of a workspace with other members. Make someone else an owner, or delete the workspace, first.",
@@ -19955,7 +19963,8 @@ export const en = {
     },
     vault_make_password: {
       label: "Make a password",
-      description: "Makes a strong password on its computer and keeps it in Passwords and access as a key, never seeing it.",
+      description:
+        "Makes a strong password on its computer and keeps it in Passwords and access as a key, never seeing it.",
     },
     computer_status: {
       label: "Check the computer",
@@ -22322,7 +22331,10 @@ export const en = {
         label: "First and last frame",
         hint: "Pick how the video starts and ends. Both frames are required.",
       },
-      references: { label: "Multi references", hint: "Up to {{list}}. Say in your request what each reference is for." },
+      references: {
+        label: "Multi references",
+        hint: "Up to {{list}}. Say in your request what each reference is for.",
+      },
       video_reference: {
         label: "Video reference",
         hint: "A reference video guides the motion and the continuity.",
