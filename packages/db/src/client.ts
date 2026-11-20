@@ -779,6 +779,12 @@ export const EXTRA_COLUMNS = [
   // A separate request sent while a run worked, left for after its task (ADR 0112 addendum 2026-11-18): the
   // original project numbers it as a migration this fork's journal doesn't have yet.
   `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "after_message_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL`,
+  // The onboarding in four steps (docs/adr/doug-0042-onboarding-curto.md): a workspace left on a step that is gone
+  // resumes on the one that took its place (`LEGACY_ONBOARDING_STEPS` in schema/tenancy.ts says the same).
+  `UPDATE "organizations" SET "onboarding_step" = CASE "onboarding_step"
+     WHEN 'context' THEN 'workspace' WHEN 'import' THEN 'workspace' WHEN 'brand' THEN 'agents' WHEN 'computer' THEN 'plan'
+     END
+   WHERE "onboarding_step" IN ('context', 'import', 'brand', 'computer')`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

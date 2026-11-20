@@ -291,10 +291,10 @@ export async function rightHandPrompt(
   // What the team's agents lack, which no row of the first-run checklist shows.
   const teamThings = [
     // The Doug team's brand (docs/adr/doug-0030-time-doug.md): the agents read it before any piece, so it is asked for
-    // first, in the DOUG's words, before any work that needs it. You have no tool that writes it: only the person
-    // does, in the onboarding's "Your brand" step, or whoever manages the agents.
+    // in the DOUG's own conversation, before any work that needs it; no screen of the onboarding asks it any more, and
+    // `save_brand` writes what the person said (docs/adr/doug-0042-onboarding-curto.md).
     brandWaits
-      ? "The workspace has no brand yet: the team's agents read the brand skill before any piece. Ask the person to fill it in in the onboarding's brand step or with whoever manages the agents (the company's name and a tone of voice are all it needs); you have no tool that writes it yourself."
+      ? "The workspace has no brand yet: the team's agents read it before any piece. When the person asks for a piece, or once the setup talk is over, ask for it here in a short, friendly question or two (the company's name and how it talks are all it needs; the site, the Instagram and who it sells to only if they have them), then save it with save_brand. Never send them to a settings screen for it."
       : "",
     // A personal workspace's agents may live in their DMs with the person (ADR 0159): no channel is nothing to fix.
     !personal && seen.some((a) => seatsOf(a.id).length === 0)

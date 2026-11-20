@@ -239,26 +239,15 @@ describe("text", () => {
       "bad",
     ]);
   });
-  test("onboarding steps: ordered, the optional ones marked, each by its place", () => {
-    expect(stepIndex("context")).toBe(1);
+  test("onboarding steps: ordered, the optional ones marked, each by its place, an old name at its new place", () => {
+    expect(stepIndex("agents")).toBe(1);
     expect(stepIndex("done")).toBe(ONBOARDING_STEPS.length - 1);
-    expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual([
-      "workspace",
-      "context",
-      "import",
-      "agents",
-      "brand",
-      "computer",
-      "ai",
-      "team",
-      "done",
-    ]);
-    expect(ONBOARDING_STEPS.filter((s) => s.optional).map((s) => s.id)).toEqual([
-      "import",
-      "brand",
-      "computer",
-      "team",
-    ]);
+    expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual(["workspace", "agents", "plan", "ai", "team", "done"]);
+    expect(ONBOARDING_STEPS.filter((s) => s.optional).map((s) => s.id)).toEqual(["plan", "team"]);
+    // The nine-step onboarding's names (docs/adr/doug-0042-onboarding-curto.md).
+    expect(stepIndex("context")).toBe(stepIndex("workspace"));
+    expect(stepIndex("brand")).toBe(stepIndex("agents"));
+    expect(stepIndex("computer")).toBe(stepIndex("plan"));
   });
   test("password and amounts", () => {
     expect(passwordState("")).toBe("empty");

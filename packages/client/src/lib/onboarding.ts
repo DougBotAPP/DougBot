@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import type { Agent, AgentInput, OrgStanding, Routine } from "../api/types";
 import { billingHoldOf } from "./billing";
 import { AUTO } from "./providers";
+import { aboutContext, aboutOf, type BusinessType } from "./team-plan";
 import { handleFrom } from "./text";
 
 /** The ready-made agents a new workspace is offered (in its right hand's DM, ADR 0137), in this order. */
@@ -36,76 +37,65 @@ export function presetInput(t: TFunction, preset: Preset): AgentInput {
 
 /**
  * The onboarding's steps, in order (the server's `ONBOARDING_STEPS`, `packages/db/src/schema/tenancy.ts`, keeps the
- * furthest one reached).
- * "import" reads another product's export (apps/web/src/lib/import); its
- * agents arrive chosen in "agents", which only picks and creates the team.
- * "computer" comes before "ai": a computer the agents can use helps that step,
- * whose plan sign-in runs on it.
- * The web's rail reads them back as answers with no data of their own (`RailFunnel`, ADR 0162): "import" for a team
- * that brings no agents and goes on to its templates, "agents" for a team step left with no agents (a personal
- * workspace's "no agents yet", a team's "Skip this step" or "Create the agents later"), "computer" for a plan step that
- * was shown, "ai" for a team's AI step left for later ("Connect later", the people step next) and "team" for its
- * invitations sent.
+ * furthest one reached). Four for the person since docs/adr/doug-0042-onboarding-curto.md (the company, its team, the
+ * AI, the invitations), read mostly from the workspace's own data. The rail reads the stored step back as answers with
+ * no data of their own (`RailFunnel`, ADR 0162): "agents" for a team step left with no agents, "plan" for a plan step
+ * that was shown, "ai" for a team's AI step left for later and "team" for its invitations sent. An older server's or
+ * app's names (`context`, `import`, `brand`, `computer`) are read as the step that took their place
+ * (`onboardingStepOf`).
  */
 export const ONBOARDING_STEPS = [
   { id: "workspace", optional: false },
-  { id: "context", optional: false },
-  { id: "import", optional: true },
   { id: "agents", optional: false },
-  // "Sua marca", shown and required only once the Doug team was chosen (docs/adr/doug-0030-time-doug.md): the
-  // workspace's `onboarding.brandPending` in `GET /me` says it still waits.
-  { id: "brand", optional: true },
-  { id: "computer", optional: true },
+  { id: "plan", optional: true },
   { id: "ai", optional: false },
   { id: "team", optional: true },
   { id: "done", optional: false },
 ] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]["id"];
 
-export const stepIndex = (id: OnboardingStepId) => ONBOARDING_STEPS.findIndex((s) => s.id === id);
+/** Where each step the nine-step onboarding had resumes now (the server's `LEGACY_ONBOARDING_STEPS`). */
+const LEGACY_STEPS: Record<string, OnboardingStepId> = {
+  context: "workspace",
+  import: "workspace",
+  brand: "agents",
+  computer: "plan",
+};
+
+/** A step as the current list names it: an older server's name moves to its new step, anything unknown is "done". */
+export function onboardingStepOf(raw: string | null | undefined): OnboardingStepId {
+  const known = ONBOARDING_STEPS.find((s) => s.id === raw);
+  return known ? known.id : (LEGACY_STEPS[raw ?? ""] ?? "done");
+}
+
+export const stepIndex = (id: OnboardingStepId | string) =>
+  ONBOARDING_STEPS.findIndex((s) => s.id === onboardingStepOf(id));
 
 /**
- * The onboarding's steps on the rail (ADR 0162), web and phone: the workspace's name, what it does, the person
- * (`you`: their name, their photo and their own area; the web's only, amended 2026-11-12), its team (its agents), the
- * plan (agentes.chat Cloud), connecting an AI and, last, inviting people (`people`: the web's team rail only, amended
- * 2026-11-11). A personal workspace (ADR 0159) has no "what it does" step: its name step is the purpose question. The
- * phone lists neither the person's step, the AI step, the people step nor a personal path (`railState`'s `funnel`).
+ * The onboarding's steps on the rail (ADR 0162, made four by docs/adr/doug-0042-onboarding-curto.md), web and phone:
+ * the company (`name`: its name, what it does, its site or Instagram and, optionally, its files, on one screen), its
+ * team (the Doug team, confirmed or trimmed), the plan (agentes.chat Cloud, only where the workspace waits for one),
+ * connecting an AI and, last, inviting people (`people`: the web's team rail only). A personal workspace (ADR 0159)
+ * has no company to describe: its name step is the purpose question. The phone lists neither the AI step, the people
+ * step nor a personal path (`railState`'s `funnel`).
  */
-export type RailStep = "name" | "business" | "you" | "team" | "who" | "brand" | "plan" | "ai" | "people";
-export const railSteps = (f: {
-  plan: boolean;
-  ai: boolean;
-  personal: boolean;
-  people?: boolean;
-  you?: boolean;
-  /**
-   * The Doug team's two steps (docs/adr/doug-0030-time-doug.md): "Quem entra" after its card and "Sua marca" once it
-   * was made. A workspace that didn't pick it, or picked it and already saved a brand, has neither.
-   */
-  who?: boolean;
-  brand?: boolean;
-}): RailStep[] => [
-  ...(f.personal ? (["name"] as const) : (["name", "business"] as const)),
-  ...(f.you ? (["you"] as const) : []),
+export type RailStep = "name" | "team" | "plan" | "ai" | "people";
+export const railSteps = (f: { plan: boolean; ai: boolean; personal: boolean; people?: boolean }): RailStep[] => [
+  "name",
   "team",
-  ...(f.who ? (["who"] as const) : []),
-  ...(f.brand ? (["brand"] as const) : []),
   ...(f.plan ? (["plan"] as const) : []),
   ...(f.ai ? (["ai"] as const) : []),
   ...(f.people ? (["people"] as const) : []),
 ];
 
 /**
- * The step to show, read from the workspace's data (it exists, has its context, the person said who they are, has a
- * team, waits for its plan, its team thinks, its people were invited), so a workspace left at any step resumes there;
- * "open" once it is ready to open. `you`, `ai` and `people` say whether the rail has those steps at all.
+ * The step to show, read from the workspace's data (it exists, says what it does, has a team, waits for its plan, its
+ * team thinks, its people were invited), so a workspace left at any step resumes there, one left on a step that no
+ * longer exists included; "open" once it is ready to open. `ai` and `people` say whether the rail has those steps.
  */
 export function railStepAt(f: {
   created: boolean;
   context: boolean;
-  you?: boolean;
-  /** The person's step answered: their own area said, or skipped (`users.work_area`). */
-  about?: boolean;
   team: boolean;
   waitsForPlan: boolean;
   personal: boolean;
@@ -113,22 +103,11 @@ export function railStepAt(f: {
   thinks: boolean;
   people?: boolean;
   invited?: boolean;
-  /**
-   * The Doug team's card picked on the team step, in this visit (docs/adr/doug-0030-time-doug.md): "Quem entra" is
-   * next, before the team is made. A reload before it is made opens the team step again, its card still picked.
-   */
-  dougPicked?: boolean;
-  /** The Doug team's brand step waits: the team is made and the server refuses to finish until it is saved. */
-  brandWaits?: boolean;
 }): RailStep | "open" {
   if (!f.created) return "name";
-  if (!f.personal && !f.context) return "business";
-  if (f.you && !f.about) return "you";
-  // The Doug team's brand waits: the server refuses to finish the onboarding until it is saved, so the step comes
-  // before anything the team's own data would say, a team read late (or made in another tab) included.
-  if (f.brandWaits) return "brand";
-  // No team yet: who enters the Doug team, once its card is picked; else the team step itself.
-  if (!f.team) return f.dougPicked ? "who" : "team";
+  // A company's step is answered by what it does (`context`), saved with its name on the same screen.
+  if (!f.personal && !f.context) return "name";
+  if (!f.team) return "team";
   if (f.waitsForPlan) return "plan";
   if (f.ai && !f.thinks) return "ai";
   return f.people && !f.invited ? "people" : "open";
@@ -137,19 +116,13 @@ export function railStepAt(f: {
 /**
  * What the web's rail reads besides the workspace's data (ADR 0162, amended 2026-11-10 and 2026-11-11): whether every
  * agent thinks (`teamThinks`; undefined while that isn't known, read as not yet) and the furthest step the server
- * stored (`onboarding.step`), which answers what has no data of its own: a team step left with no agents ("agents": a
- * personal workspace's "no agents yet", a team's "Skip this step" or "Create the agents later"), a plan step once
- * shown ("computer", so the step stays on the rail, answered, after paying), a team's AI step left for later ("ai")
- * and its people invited ("team").
+ * stored (`onboarding.step`), which answers what has no data of its own: a team step left with no agents ("agents"),
+ * a plan step once shown ("plan", so the step stays on the rail, answered, after paying), a team's AI step left for
+ * later ("ai") and its people invited ("team").
  */
 export interface RailFunnel {
   thinks: boolean | undefined;
-  passed: OnboardingStepId | undefined;
-  /**
-   * The person said who they are on their own step (amended 2026-11-12): their area, or that they skipped it
-   * (`users.work_area`), once per account. Unknown reads as said.
-   */
-  about?: boolean;
+  passed: OnboardingStepId | string | undefined;
 }
 
 /**
@@ -160,10 +133,9 @@ export interface RailFunnel {
  * `funnel` null (the phone) keeps the rail it has always had: no AI step, and a personal workspace (ADR 0159) has no
  * steps once it exists (it opens, its right hand's card holds the rest). With a funnel (the web, ADR 0162 amended
  * 2026-11-10) the rail ends on connecting an AI, answered once every agent thinks, and a personal workspace walks it
- * too, with no "what it does" step. The team step is answered by agents brought in or made, or by leaving it with no
- * agents (amended 2026-11-11): a personal workspace's "no agents yet", a team's way out of its question or templates.
- * A team's rail then ends on inviting people (amended 2026-11-11), after the AI step, which every agent thinking or
- * "Connect later" answers; the invitations sent answer it, and leaving it for later finishes the onboarding.
+ * too. The team step is answered by agents made, or by leaving it with no agents (amended 2026-11-11). A team's rail
+ * then ends on inviting people, after the AI step, which every agent thinking or "Connect later" answers; the
+ * invitations sent answer it, and "Skip" finishes the onboarding.
  */
 export function railState(f: {
   orgId: string | null;
@@ -174,34 +146,20 @@ export function railState(f: {
   picked: RailStep | null;
   personal?: boolean;
   funnel: RailFunnel | null;
-  /**
-   * The steps the Doug team adds (docs/adr/doug-0030-time-doug.md): "Quem entra" while its card is picked and the
-   * team isn't made (`dougPicked`), "Sua marca" while its brand still waits (`brandWaits`, `GET /me`'s
-   * `onboarding.brandPending`). Both are the workspace's own state, never this visit's.
-   */
-  dougPicked?: boolean;
-  brandWaits?: boolean;
 }) {
   const waitsForPlan = f.orgId ? billingHoldOf(f.standing) === "payment" : Boolean(f.billingUrl);
   const funnel = f.funnel;
   const personal = Boolean(f.personal);
   const passed = stepIndex(funnel?.passed ?? "workspace");
-  const computer = stepIndex("computer");
+  const plan = stepIndex("plan");
   // A plan step shown once stays on the rail, answered, after paying; a server that never held the workspace has none.
   // Past it ("ai", "team"), only a server with billing showed it: a self-hosted one keeps none.
   const hasPlanStep =
-    waitsForPlan || (funnel !== null && (passed === computer || (passed > computer && Boolean(f.billingUrl))));
+    waitsForPlan || (funnel !== null && (passed === plan || (passed > plan && Boolean(f.billingUrl))));
   // Inviting people ends a team's rail on the web, never a personal workspace's nor the phone's.
   const people = funnel !== null && !personal;
-  // The person's own step, the web's, team or personal.
-  const you = funnel !== null;
-  // The Doug team's two steps: "who" while its card is picked (no team yet), "brand" once it was made and its brand
-  // still waits. A workspace that never picked it has neither.
-  // "Quem entra" is the team's card being answered: a brand that waits says the team was made, so it is never there.
-  const who = funnel !== null && !personal && f.team === 0 && f.dougPicked === true && f.brandWaits !== true;
-  const brand = funnel !== null && !personal && f.brandWaits === true;
   const steps = funnel
-    ? railSteps({ plan: hasPlanStep, ai: true, personal, people, you, who, brand })
+    ? railSteps({ plan: hasPlanStep, ai: true, personal, people })
     : railSteps({ plan: waitsForPlan, ai: false, personal: false });
   const at =
     !funnel && personal && f.orgId !== null
@@ -209,10 +167,7 @@ export function railState(f: {
       : railStepAt({
           created: f.orgId !== null,
           context: f.context.trim() !== "",
-          you,
-          about: funnel?.about !== false,
-          // The step left with no agents ("agents") answers it, in a team's workspace too; a team's "no agents yet"
-          // saves only "import", its templates still to come.
+          // The step left with no agents ("agents") answers it.
           team: f.team > 0 || (funnel !== null && passed >= stepIndex("agents")),
           waitsForPlan,
           personal: funnel !== null && personal,
@@ -221,8 +176,6 @@ export function railState(f: {
           thinks: funnel?.thinks === true || (people && passed >= stepIndex("ai")),
           people,
           invited: passed >= stepIndex("team"),
-          dougPicked: who,
-          brandWaits: brand,
         });
   const reached = at === "open" ? steps.length : steps.indexOf(at);
   const back = f.picked ? steps.indexOf(f.picked) : -1;
@@ -238,6 +191,58 @@ export function railState(f: {
     /** Every agent thinks (the AI step answered by its data, not left for later). */
     thinks: funnel?.thinks === true,
   };
+}
+
+/**
+ * The company step's answers (docs/adr/doug-0042-onboarding-curto.md): what it does (the business type tapped and its
+ * sentence, `aboutContext`), its site or Instagram, and the names of the files attached to the Drive.
+ */
+export interface CompanyAnswers {
+  business: BusinessType | null;
+  line: string;
+  site: string;
+  files: readonly string[];
+}
+
+const FILES_JOINER = "; ";
+
+/**
+ * The company step's answers as the workspace's context, which every agent reads: what it does first, then a line for
+ * the site or Instagram and one naming the files in the Drive, each under its own label so the step reads them back.
+ */
+export function companyContext(t: TFunction, a: CompanyAnswers) {
+  const site = a.site.trim();
+  const files = a.files.map((f) => f.trim()).filter(Boolean);
+  return [
+    aboutContext(t, a.business, a.line),
+    site ? `${t("onboarding.company.siteLabel")}: ${site}` : "",
+    files.length > 0 ? `${t("onboarding.company.filesLabel")}: ${files.join(FILES_JOINER)}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** The company step's answers read back from the workspace's context (`companyContext`). */
+export function companyOf(t: TFunction, context: string): CompanyAnswers {
+  const lines = context.trim().split("\n");
+  const siteLabel = `${t("onboarding.company.siteLabel")}: `;
+  const filesLabel = `${t("onboarding.company.filesLabel")}: `;
+  let site = "";
+  let files: string[] = [];
+  // Its own lines come last, in either order; anything above them is what the company does.
+  for (let last = lines.at(-1); last !== undefined && lines.length > 1; last = lines.at(-1)) {
+    if (!site && last.startsWith(siteLabel)) site = last.slice(siteLabel.length).trim();
+    else if (files.length === 0 && last.startsWith(filesLabel))
+      files = last
+        .slice(filesLabel.length)
+        .split(FILES_JOINER)
+        .map((f) => f.trim())
+        .filter(Boolean);
+    else break;
+    lines.pop();
+  }
+  const about = aboutOf(t, lines.join("\n"));
+  return { business: about.business, line: about.line, site, files };
 }
 
 /** What an agent does first, as the plan step lists it: its first routine, else its role. */

@@ -1260,16 +1260,30 @@
       "left_other": "残り{{count}}ステップ",
       "done": "準備完了"
     },
+    "company": {
+      "title": "会社について教えてください",
+      "lead": "会社名、事業内容、見つけてもらえる場所。チームは仕事の前にこれを読みます。",
+      "does": "会社の事業内容",
+      "site": "サイトまたは Instagram",
+      "sitePlaceholder": "例: acme.co.jp または @acme",
+      "siteLabel": "サイトまたは Instagram",
+      "files": "ファイルを添付(任意)",
+      "filesText": "会社案内、カタログ、料金表など。Drive に保存され、チームが必要なときに参照します。",
+      "filesPick": "ファイルを選ぶ",
+      "inDrive": "Drive にあり",
+      "filesLabel": "Drive にある会社のファイル",
+      "filesFailed": "{{names}} を添付できませんでした。あとで Drive から送ってください。"
+    },
     "flow": {
       "steps": {
-        "name": "ワークスペース名",
+        "name": "あなたの会社",
         "business": "事業内容",
         "you": "あなたについて",
         "team": "あなたのチーム",
         "who": "参加する人",
         "brand": "あなたのブランド",
         "plan": "チームを動かす",
-        "ai": "AIを接続",
+        "ai": "AI",
         "people": "メンバーを招待",
         "namePersonal": "使い道",
         "teamPersonal": "あなたのエージェント",
@@ -1474,7 +1488,7 @@
         "title": "一緒に働いているのは誰ですか？",
         "lead": "チームのメンバーを招待しましょう。それぞれに参加用のメールが届きます。",
         "send": "招待を送る",
-        "later": "あとで招待"
+        "later": "スキップ"
       },
       "account": "あなたのアカウント"
     },

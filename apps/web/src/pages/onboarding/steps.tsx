@@ -1,12 +1,11 @@
 import type { Agent } from "@dougbot/client";
-import { keys, useApplyTeamTemplate, useDougTemplate, useRoutines, useTeamTemplates } from "@dougbot/client";
+import { useApplyTeamTemplate, useDougTemplate, useRoutines, useTeamTemplates } from "@dougbot/client";
 import type { PlanOffer } from "@dougbot/client/lib/billing";
 import { errorText } from "@dougbot/client/lib/errors";
-import { firstJob } from "@dougbot/client/lib/onboarding";
+import { type CompanyAnswers, firstJob } from "@dougbot/client/lib/onboarding";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   aboutContext,
-  aboutOf,
   BUSINESS_TYPES,
   type BusinessType,
   teamFailureText,
@@ -19,21 +18,22 @@ import {
   HintLine,
   Icon,
   type IconName,
+  Input,
   Locked,
   Select,
   Skeleton,
   Spinner,
   Textarea,
 } from "@dougbot/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import type { TFunction } from "i18next";
+import { useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenBilling } from "@/components/BillingLinkButton";
 import { TeamAsleepSky } from "@/components/Sky";
 import { TeamPlanBody } from "@/components/TeamPlan";
 import { lookOf } from "@/lib/look";
+import "./company-step.css";
 
 /**
  * The templates, the one step 3 shows (`business`'s, else the first), and the person's pick among them. `doug`: the
@@ -60,100 +60,150 @@ export function useTemplate(orgId: string | null, business: BusinessType | null,
   };
 }
 
+/** The company step's files: picked before the workspace exists, sent to its Drive with the step's Continue. */
+export type CompanyFile = File;
+
 /**
- * Step 2, "O que a Acme faz?": the business types to tap and one optional sentence, saved together as the workspace's
- * context, which every agent reads. "Outra coisa" asks for the sentence.
+ * The company step's own fields (docs/adr/doug-0042-onboarding-curto.md), under the name: the business types to tap
+ * and one optional sentence ("Outra coisa" asks for it), its site or Instagram, and "Anexar arquivos (opcional)",
+ * which picks files the step's Continue sends to the Drive. What it does, the site and the files' names are saved
+ * together as the workspace's context (`companyContext`), which every agent reads. Controlled by the page: the step's
+ * one button saves the name and these.
  */
-export function BusinessStep({
-  orgId,
-  context,
-  business,
-  onDone,
+export function CompanyFields({
+  value,
+  onChange,
+  files,
+  onFiles,
 }: {
-  orgId: string;
-  context: string;
-  business: BusinessType | null;
-  onDone: (business: BusinessType | null) => void;
+  value: CompanyAnswers;
+  onChange: (next: CompanyAnswers) => void;
+  /** Picked here and not sent yet. */
+  files: readonly CompanyFile[];
+  onFiles: (next: CompanyFile[]) => void;
 }) {
   const { t } = useTranslation();
-  const api = useApi();
-  const qc = useQueryClient();
-  const [kind, setKind] = useState<BusinessType | null>(business);
-  const [line, setLine] = useState(() => aboutOf(t, context).line);
-  const other = kind === "other";
-  const text = aboutContext(t, kind, line);
-  const save = useMutation({
-    mutationFn: () => api.orgs.updateSettings(orgId, { context: text }),
-    onSuccess: (settings) => {
-      qc.setQueryData(keys.settings(orgId), settings);
-      onDone(kind);
-    },
-  });
+  const pick = useRef<HTMLInputElement>(null);
+  const other = value.business === "other";
+  const any = files.length > 0 || value.files.length > 0;
   return (
-    <>
-      <Locked when={save.isPending}>
-        <div className="onb__answer">
-          <div className="tp-chips__row">
-            {BUSINESS_TYPES.map((b) => (
-              <button
-                key={b}
-                type="button"
-                className="tp-chip"
-                aria-pressed={b === kind}
-                onClick={() => setKind(b === kind ? null : b)}
-              >
-                <Icon name={BUSINESS_ICONS[b]} size={14} />
-                <span>{t(`teamPlan.business.${b}`)}</span>
-              </button>
-            ))}
-          </div>
-          <Field
-            label={t("agentSetup.firstRun.about.line")}
-            hint={{
-              name: t("common.about", { label: t("agentSetup.firstRun.about.line") }),
-              text: other ? undefined : t("agentSetup.firstRun.about.optional"),
-            }}
+    <div className="onb-company">
+      <div className="tp-chips__row">
+        {BUSINESS_TYPES.map((b) => (
+          <button
+            key={b}
+            type="button"
+            className="tp-chip"
+            aria-pressed={b === value.business}
+            onClick={() => onChange({ ...value, business: b === value.business ? null : b })}
           >
-            <Textarea
-              className="onb__line"
-              rows={1}
-              autoGrow
-              value={line}
-              onChange={(e) => setLine(e.target.value)}
-              maxLength={500}
-              required={other}
-            />
-          </Field>
-          {save.isError && (
-            <p className="onb__error" role="alert">
-              {errorText(t, save.error)}
-            </p>
-          )}
-        </div>
-      </Locked>
-      <div className="onb__actions">
-        <Button
-          variant="primary"
-          block
-          kbd={["↵"]}
-          data-enter=""
-          disabled={!text}
-          loading={save.isPending}
-          onClick={() => save.mutate()}
-        >
-          {t("onboarding.actions.continue")}
-        </Button>
+            <Icon name={BUSINESS_ICONS[b]} size={14} />
+            <span>{t(`teamPlan.business.${b}`)}</span>
+          </button>
+        ))}
       </div>
-    </>
+      <Field
+        label={t("agentSetup.firstRun.about.line")}
+        hint={{
+          name: t("common.about", { label: t("agentSetup.firstRun.about.line") }),
+          text: other ? undefined : t("agentSetup.firstRun.about.optional"),
+        }}
+      >
+        <Textarea
+          className="onb__line"
+          rows={1}
+          autoGrow
+          value={value.line}
+          onChange={(e) => onChange({ ...value, line: e.target.value })}
+          maxLength={500}
+          required={other}
+        />
+      </Field>
+      <Field label={t("onboarding.company.site")}>
+        <Input
+          value={value.site}
+          onChange={(e) => onChange({ ...value, site: e.target.value })}
+          placeholder={t("onboarding.company.sitePlaceholder")}
+          inputMode="url"
+          autoComplete="url"
+          spellCheck={false}
+          maxLength={200}
+        />
+      </Field>
+      <div className="onb-company__files-box">
+        <div className="onb-company__drop">
+          <span className="onb-company__drop-mark" aria-hidden="true">
+            <Icon name="upload" size={16} />
+          </span>
+          <div className="onb-company__drop-text">
+            <b>{t("onboarding.company.files")}</b>
+            <span>{t("onboarding.company.filesText")}</span>
+          </div>
+          <span className="onb-company__drop-acts">
+            <Button size="sm" onClick={() => pick.current?.click()}>
+              {t("onboarding.company.filesPick")}
+            </Button>
+          </span>
+        </div>
+        {any && (
+          <ul className="onb-company__files" aria-label={t("onboarding.company.files")}>
+            {value.files.map((name) => (
+              <li key={`kept:${name}`} className="onb-company__file">
+                <Icon name="document" size={14} />
+                <span className="onb-company__file-name">{name}</span>
+                <span className="onb-company__file-state">{t("onboarding.company.inDrive")}</span>
+                <button
+                  type="button"
+                  className="onb-company__file-x"
+                  aria-label={t("common.removeName", { name })}
+                  onClick={() => onChange({ ...value, files: value.files.filter((f) => f !== name) })}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            ))}
+            {files.map((file) => (
+              <li key={`new:${file.name}:${file.size}:${file.lastModified}`} className="onb-company__file">
+                <Icon name="document" size={14} />
+                <span className="onb-company__file-name">{file.name}</span>
+                <button
+                  type="button"
+                  className="onb-company__file-x"
+                  aria-label={t("common.removeName", { name: file.name })}
+                  onClick={() => onFiles(files.filter((f) => f !== file))}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <input
+          ref={pick}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            const picked = [...(e.target.files ?? [])];
+            if (picked.length > 0) onFiles([...files, ...picked].slice(0, COMPANY_FILES_MAX));
+            e.target.value = "";
+          }}
+        />
+      </div>
+    </div>
   );
 }
 
+/** At most this many files on the company step: the rest wait for the Drive, where any number goes. */
+export const COMPANY_FILES_MAX = 10;
+
+/** The company step can go on: a name, and what the company does (a type tapped, or the sentence "Outra coisa" asks). */
+export const companyReady = (t: TFunction, name: string, value: CompanyAnswers) =>
+  name.trim() !== "" && aboutContext(t, value.business, value.line) !== "";
+
 /**
- * Step 3, "Your team", once "Start with a ready-made team" answered how to start (`TeamStart`, ADR 0162 amended
- * 2026-11-11): the template for the workspace's business (another one from the select), made in one click with no model
- * call; its Back returns to how to start, where "Start from scratch" is the way on with no agents. Once the team exists,
- * it shows who is in it. A personal workspace never gets a template here (ADR 0159): its card in the right hand's DM
- * makes its agents later.
+ * The team step once the team exists (docs/adr/doug-0042-onboarding-curto.md): who is in it, and Continuar. Its
+ * template view (a business's ready-made team, made in one click) is kept for a template passed in with no team.
  */
 export function TeamStep({
   orgId,

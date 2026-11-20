@@ -1936,7 +1936,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           id: orgId,
           name: input.name,
           role: "owner",
-          ...(input.finished ? {} : { onboarding: { step: "context" as const, generalChannelId: general } }),
+          ...(input.finished ? {} : { onboarding: { step: "workspace" as const, generalChannelId: general } }),
           ...(state.newWorkspaceStanding ? { standing: state.newWorkspaceStanding } : {}),
           // Who it is for (ADR 0159), as the server keeps it.
           ...(input.mode ? { mode: input.mode } : {}),

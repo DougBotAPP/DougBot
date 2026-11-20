@@ -26,7 +26,8 @@ afterEach(() => {
 });
 
 const ASK = "Você já tem agentes em outro app?";
-const CONNECT = "Conecte uma IA para o seu time pensar";
+/** The last step while no AI is connected, in a personal workspace (ADR 0159). */
+const CONNECT = "Conecte uma IA para os seus agentes pensarem";
 
 const button = (name: string | RegExp) => screen().getByRole("button", { name });
 const answer = (name: string | RegExp) => screen().getByRole("radio", { name });
@@ -70,10 +71,12 @@ const TEMPLATES: TeamTemplate[] = [
 ];
 
 /**
- * A workspace being set up past what it does, its team step next. `cloud`: it waits for its first plan; `personal`:
- * a personal workspace (ADR 0159), whose rail has no business step.
+ * A workspace being set up past what it does, its team step next. `cloud`: it waits for its first plan. Personal (ADR
+ * 0159) unless `personal: false`: since docs/adr/doug-0042-onboarding-curto.md only a personal workspace's team step
+ * asks whether its agents come from another app; a company's is the Doug team.
  */
 const settingUp = (o: { cloud?: boolean; personal?: boolean } = {}) => {
+  o = { personal: true, ...o };
   const state = withRightHand(seedState({ agents: [] }));
   if (state.me)
     state.me.organizations = [
@@ -82,7 +85,7 @@ const settingUp = (o: { cloud?: boolean; personal?: boolean } = {}) => {
         name: o.personal ? "Pessoal" : "Acme",
         role: "owner",
         ...(o.personal ? { mode: "personal" as const } : {}),
-        onboarding: { step: "context", generalChannelId: GENERAL_ID },
+        onboarding: { step: "workspace", generalChannelId: GENERAL_ID },
         ...(o.cloud ? { standing: { state: "hold" as const, reason: "payment" } } : {}),
       },
     ];
@@ -169,28 +172,22 @@ describe("the team step's question", () => {
     expect(heading()).toBe(ASK);
     for (const app of ["Grok Bot", "ChatGPT dots", "OpenClaw", "Outro app"]) expect(answer(app)).toBeTruthy();
     const none = answer(/Ainda não uso nenhum/);
-    expect(none.closest("label")?.textContent).toContain("Eu monto um time para a Acme a partir do que vocês fazem.");
-    // Nothing picked: the step's button waits for an answer, and under it the way past the step.
+    // Nothing picked: the step's button waits for an answer.
     expect((button("Continuar") as HTMLButtonElement).disabled).toBe(true);
-    expect((button("Pular esta etapa") as HTMLButtonElement).disabled).toBe(false);
     await click(answer("Grok Bot"), 4);
     expect(answer("Grok Bot").getAttribute("aria-checked")).toBe("true");
     expect(button("Trazer do Grok Bot")).toBeTruthy();
     await click(none, 4);
-    expect(button("Montar um time novo")).toBeTruthy();
+    expect(button("Seguir sem agentes")).toBeTruthy();
   });
 
-  test("no agents yet is remembered on the workspace and opens how a team starts, with Back to the question", async () => {
+  test("no agents yet answers the step: the right hand alone, the rail goes on", async () => {
     const state = settingUp();
-    await open(state);
+    await open(state, withoutAi(createFakeApi(state), state));
     await click(answer(/Ainda não uso nenhum/), 4);
-    await click(button("Montar um time novo"), 12);
-    // Only past the question: the team step still waits for its team.
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "import" }]]);
-    expect(heading()).toBe("Como você quer começar o time?");
-    expect(button("Seguir só com o Doug")).toBeTruthy();
-    await click(button("Voltar"), 6);
-    expect(heading()).toBe(ASK);
+    await click(button("Seguir sem agentes"), 12);
+    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "agents" }]]);
+    expect(heading()).toBe(CONNECT);
   });
 });
 
@@ -200,7 +197,7 @@ describe("bringing the team from an app that answers in its chat", () => {
     await open(state, withoutAi(createFakeApi(state), state));
     await click(answer("Grok Bot"), 4);
     await click(button("Trazer do Grok Bot"), 10);
-    expect(heading()).toBe("Traga o seu time do Grok Bot");
+    expect(heading()).toBe("Traga os seus agentes do Grok Bot");
     const request = screen().getByRole("region", { name: "Peça para o Grok Bot exportar" });
     expect([...request.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
       "Copie o pedido abaixo.",
@@ -217,7 +214,7 @@ describe("bringing the team from an app that answers in its chat", () => {
     expect(heading()).toBe("Achei 2 agentes no Grok Bot");
     expect(applies(state).map((a) => a.dryRun)).toEqual([true]);
 
-    await click(button("Trazer o time"), 24);
+    await click(button("Trazer os agentes"), 24);
     const applied = applies(state).filter((a) => !a.dryRun);
     expect(applied).toHaveLength(1);
     expect(applied[0]?.pick).toEqual(expect.arrayContaining(["agent:nina", "agent:leo", "channel:pesquisa"]));
@@ -233,7 +230,7 @@ describe("bringing the team from an app that answers in its chat", () => {
     await open(settingUp());
     await click(answer("ChatGPT dots"), 4);
     await click(button("Trazer do ChatGPT dots"), 10);
-    expect(heading()).toBe("Traga o seu time do ChatGPT dots");
+    expect(heading()).toBe("Traga os seus agentes do ChatGPT dots");
     expect(document.querySelector(".onb__say")?.textContent).toBe(
       "Copie o pedido, cole no ChatGPT dots e traga a resposta. O resto é comigo.",
     );
@@ -251,7 +248,7 @@ describe("bringing the team from an app that answers in its chat", () => {
       const r = await open(state, withoutAi(createFakeApi(state), state));
       await click(answer("Hermes Agent"), 4);
       await click(button("Trazer do Hermes Agent"), 10);
-      expect(heading()).toBe("Traga o seu time do Hermes Agent");
+      expect(heading()).toBe("Traga os seus agentes do Hermes Agent");
       expect(screen().getByRole("radio", { name: "Conectar com MCP" }).getAttribute("aria-checked")).toBe("true");
       expect(document.querySelector(".onb__say")?.textContent).toBe(
         "Siga os passos no app e ele mesmo cria os agentes aqui. Eu fico de olho.",
@@ -292,7 +289,7 @@ describe("bringing the team from an app that answers in its chat", () => {
     await open(settingUp({ cloud: true }));
     await click(answer("Hermes Agent"), 4);
     await click(button("Trazer do Hermes Agent"), 10);
-    expect(heading()).toBe("Traga o seu time do Hermes Agent");
+    expect(heading()).toBe("Traga os seus agentes do Hermes Agent");
     expect(screen().queryByRole("radiogroup", { name: "Como trazer" })).toBeNull();
     expect(text()).not.toContain("Esperando os agentes chegarem…");
     expect(document.querySelector(".imp-drop")).toBeTruthy();
@@ -314,8 +311,8 @@ describe("bringing the team from an app that answers in its chat", () => {
     const state = settingUp({ cloud: true });
     await open(state);
     await throughTheAnswer(fenced(grokReply()));
-    await click(button("Trazer o time"), 24);
-    expect(heading()).toBe("Ligue o time");
+    await click(button("Trazer os agentes"), 24);
+    expect(heading()).toBe("Ligue os seus agentes");
   });
 
   test("an answer that isn't one says so, and nothing is planned", async () => {
@@ -323,19 +320,8 @@ describe("bringing the team from an app that answers in its chat", () => {
     await open(state);
     await throughTheAnswer("Não sei exportar, desculpe.");
     expect(text()).toContain("Não reconhecemos esse texto.");
-    expect(heading()).toBe("Traga o seu time do Grok Bot");
+    expect(heading()).toBe("Traga os seus agentes do Grok Bot");
     expect(applies(state)).toEqual([]);
-  });
-
-  test("Prefer a new team, from the request, saves no agents yet and opens how a team starts", async () => {
-    const state = settingUp();
-    await open(state);
-    await click(answer("Grok Bot"), 4);
-    await click(button("Trazer do Grok Bot"), 10);
-    await click(button("Prefiro montar um time novo"), 12);
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "import" }]]);
-    expect(heading()).toBe("Como você quer começar o time?");
-    expect(answer(/Começar do zero/).getAttribute("aria-checked")).toBe("true");
   });
 
   test("something that stayed behind holds the step on the report until Continue", async () => {
@@ -358,7 +344,7 @@ describe("bringing the team from an app that answers in its chat", () => {
     };
     await open(state, api);
     await throughTheAnswer(fenced(grokReply({ skills: true })));
-    await click(button("Trazer o time"), 24);
+    await click(button("Trazer os agentes"), 24);
     // The agents are here, and the step stays on what came and what didn't.
     expect(state.agents.map((a) => a.name)).toEqual(expect.arrayContaining(["Nina", "Leo"]));
     expect(text()).toContain("Chegaram 3 de 4");

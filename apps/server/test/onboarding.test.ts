@@ -38,9 +38,9 @@ test("a new workspace is its owner's to set up: /me says where it resumes, to th
   const made = await create(owner, "Acme");
   expect(made.status).toBe(201);
   const { organization, generalChannelId } = (await made.json()) as Created;
-  // Creating it passed the first step.
+  // Made, its company's step is next (docs/adr/doug-0042-onboarding-curto.md): read from what it says it does.
   expect(await orgsOf(owner)).toEqual([
-    expect.objectContaining({ id: organization.id, onboarding: { step: "context", generalChannelId } }),
+    expect.objectContaining({ id: organization.id, onboarding: { step: "workspace", generalChannelId } }),
   ]);
 
   // Someone invited never goes through it, and can't save it.
@@ -52,8 +52,11 @@ test("a new workspace is its owner's to set up: /me says where it resumes, to th
   // Only forward: an earlier step changes nothing.
   const at = async (json: { step?: string; finished?: true }) => (await save(owner, organization.id, json)).json();
   expect(await at({ step: "agents" })).toEqual({ step: "agents", finished: false });
+  // An older app's name for a step that is gone is taken, as the step that took its place: still only forward.
   expect(await at({ step: "import" })).toEqual({ step: "agents", finished: false });
   expect((await orgsOf(owner))[0]?.onboarding?.step).toBe("agents");
+  expect(await at({ step: "computer" })).toEqual({ step: "plan", finished: false });
+  expect(await at({ step: "brand" })).toEqual({ step: "plan", finished: false });
   expect((await save(owner, organization.id, { step: "elsewhere" })).status).toBe(400);
 
   // Finished, for good: it says where the workspace opens, and /me as it is now.
@@ -72,7 +75,7 @@ test("making another while one is being set up gives that one back: a stale tab,
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const first = (await (await create(owner, "Acme")).json()) as Created;
-  await save(owner, first.organization.id, { step: "computer" });
+  await save(owner, first.organization.id, { step: "plan" });
   // The stale tab's step 1 gets the workspace as it is, its progress kept.
   const stale = await create(owner, "Acme again");
   expect(stale.status).toBe(200);
@@ -83,7 +86,7 @@ test("making another while one is being set up gives that one back: a stale tab,
     me: expect.objectContaining({ organizations: [expect.objectContaining({ id: first.organization.id })] }),
   });
   expect(await orgsOf(owner)).toEqual([
-    expect.objectContaining({ id: first.organization.id, onboarding: expect.objectContaining({ step: "computer" }) }),
+    expect.objectContaining({ id: first.organization.id, onboarding: expect.objectContaining({ step: "plan" }) }),
   ]);
 
   const bia = browser(t);
@@ -157,4 +160,32 @@ test("a second press while one is being set up finishes that one, with the zones
     timezone: string;
   };
   expect(settings.timezone).toBe("Asia/Tokyo");
+});
+
+test("a workspace left on a step the onboarding no longer has resumes on the one that took its place (docs/adr/doug-0042-onboarding-curto.md)", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { organization } = (await (await create(owner, "Acme")).json()) as Created;
+  const leftOn = async (step: string) => {
+    // As an older server saved it, before the boot's rewrite reached the row.
+    await t.db
+      .update(schema.organizations)
+      .set({ onboardingStep: step as never })
+      .where(eq(schema.organizations.id, organization.id));
+    return (await orgsOf(owner))[0]?.onboarding?.step;
+  };
+  expect(await leftOn("context")).toBe("workspace");
+  expect(await leftOn("import")).toBe("workspace");
+  expect(await leftOn("brand")).toBe("agents");
+  expect(await leftOn("computer")).toBe("plan");
+  // Saving on from an old row moves it forward, never back.
+  await leftOn("brand");
+  expect(await (await save(owner, organization.id, { step: "ai" })).json()).toEqual({ step: "ai", finished: false });
+  await leftOn("computer");
+  expect(await (await save(owner, organization.id, { step: "agents" })).json()).toEqual({
+    step: "plan",
+    finished: false,
+  });
+  // Its brand never holds it: an app that doesn't ask (`holdBrand`) finishes it, and the Doug asks in its DM.
+  expect(await (await save(owner, organization.id, { finished: true })).json()).toMatchObject({ finished: true });
 });

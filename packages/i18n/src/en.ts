@@ -1265,9 +1265,29 @@ export const en = {
      * The blue rail with Doug (ADR 0162): its steps, Doug's line on each, the preview, the team step's question and
      * import, the plan step and the AI step. `<key>Personal`: a personal workspace's words (ADR 0159).
      */
+    /**
+     * A company's first step (docs/adr/doug-0042-onboarding-curto.md): its name, what it does, its site or Instagram
+     * and, optionally, its files, on one screen. `siteLabel` and `filesLabel` start the lines the step writes into the
+     * workspace's context (the agents read it) and reads back.
+     */
+    company: {
+      title: "Tell us about your company",
+      lead: "Its name, what it does and where people find it. The team reads this before any work.",
+      does: "What the company does",
+      site: "Site or Instagram",
+      sitePlaceholder: "E.g. acme.com or @acme",
+      siteLabel: "Site or Instagram",
+      files: "Attach files (optional)",
+      filesText: "A deck, a catalog, a price list: they go to the Drive and the team looks them up when it needs to.",
+      filesPick: "Choose files",
+      /** Beside a file already sent on an earlier visit. */
+      inDrive: "in the Drive",
+      filesLabel: "Company files in the Drive",
+      filesFailed: "{{names}} couldn't be attached. Send it through the Drive later.",
+    },
     flow: {
       steps: {
-        name: "Workspace name",
+        name: "Your company",
         business: "What you do",
         /** The person's own step: their photo, their name and their area. */
         you: "About you",
@@ -1277,7 +1297,7 @@ export const en = {
         brand: "Your brand",
         plan: "Turn the team on",
         /** The rail's last step: connecting the AI the team thinks with. */
-        ai: "Connect an AI",
+        ai: "The AI",
         /** A team's last step: inviting the people who work there. */
         people: "Invite people",
         /** A personal workspace's first step: what it is for ("For me"). */
@@ -1582,7 +1602,7 @@ export const en = {
         /** The button while no address is typed yet. */
         send: "Send invitations",
         /** The quiet link under the button: the workspace opens with no invitations. */
-        later: "Invite later",
+        later: "Skip",
       },
       account: "Your account",
     },

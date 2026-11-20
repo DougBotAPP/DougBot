@@ -75,7 +75,7 @@ test("a step that failed says why the server refused it, else that it didn't sav
 
 const src = (f: string) => readFileSync(new URL(`../../src/features/${f}`, import.meta.url), "utf8");
 
-test("the phone's steps are the web's, read from the workspace's data (ADR 0162)", () => {
+test("the phone's steps are the web's, read from the workspace's data (ADR 0162, docs/adr/doug-0042-onboarding-curto.md)", () => {
   // The phone keeps its rail (`funnel: null`): no AI step, and a personal workspace opens once made.
   const base = {
     orgId: "o1",
@@ -89,16 +89,17 @@ test("the phone's steps are the web's, read from the workspace's data (ADR 0162)
   // agentes.chat Cloud, before the workspace exists: its billing service is there, so the plan step will come.
   expect(railState({ ...base, orgId: null, billingUrl: "https://billing.example.com" }).steps).toEqual([
     "name",
-    "business",
     "team",
     "plan",
   ]);
   // A server of one's own: no plan step, and the team made opens the workspace.
-  expect(railState({ ...base, orgId: null }).steps).toEqual(["name", "business", "team"]);
+  expect(railState({ ...base, orgId: null }).steps).toEqual(["name", "team"]);
+  // Made, with nothing said about what it does (a workspace left on the old "context" step): the company's step.
+  expect(railState(base).at).toBe("name");
   expect(railState({ ...base, context: "Loja online", team: 3 }).at).toBe("open");
   // Waiting for its plan with its team made: the plan step, resumed there from any visit.
   const held = { ...base, standing: { state: "hold" as const, reason: "payment" }, context: "Loja online", team: 3 };
-  expect(railState(held)).toMatchObject({ step: "plan", index: 3 });
+  expect(railState(held)).toMatchObject({ step: "plan", index: 2 });
   // A team made with no AI still opens: the phone's card connects it.
   expect(railState({ ...base, context: "Loja online", team: 3 }).steps).not.toContain("ai");
   expect(railState({ ...base, personal: true }).at).toBe("open");
@@ -106,14 +107,16 @@ test("the phone's steps are the web's, read from the workspace's data (ADR 0162)
   expect(flow).toContain("railState({");
   expect(flow).toContain("funnel: null,");
   // Nothing is finished behind the person's back: only an answered workspace with no plan to wait for opens by itself.
-  // (Nor while the Doug team's brand step waits: finishing is refused until it is saved.)
-  expect(flow).toContain('if (!known || at !== "open" || brandPending || opening.current) return;');
+  expect(flow).toContain('if (!known || at !== "open" || opening.current) return;');
+  // No brand step: the onboarding finishes without asking to be held by it, and the Doug asks in its conversation.
+  expect(flow).toContain("finishOnboarding(api, id)");
+  expect(flow).not.toContain("BrandStep");
   expect(flow).toContain('void open("done");');
   expect(flow).toContain('onEnter={() => void open("skipped")}');
   // A step answered on the web meanwhile moves this one on as the app comes back, so it never makes a second team.
   expect(flow.match(/refetchOnWindowFocus: "always"/g)).toHaveLength(3);
-  // Another business on step 2 starts the team step on its template again; the same one keeps the template picked.
-  expect(flow).toContain("if (picked !== kind) setTemplate(null);");
+  // The company's step saves what it does, its site and its files as the workspace's context.
+  expect(flow).toContain("context: companyContext(t, answers)");
   // Back on step 1, the workspace's own zone, sent again only when picked here.
   expect(flow).toContain("const zone = pickedZone ?? settings.data?.timezone ?? phoneTimezone();");
   expect(flow).toContain("...(pickedZone ? { timezone: pickedZone } : {})");

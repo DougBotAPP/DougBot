@@ -1317,16 +1317,30 @@
       "left_other": "Zostało {{count}} kroku",
       "done": "Wszystko gotowe"
     },
+    "company": {
+      "title": "Opowiedz nam o swojej firmie",
+      "lead": "Nazwa, czym się zajmuje i gdzie można ją znaleźć. Zespół czyta to przed każdą pracą.",
+      "does": "Czym zajmuje się firma",
+      "site": "Strona lub Instagram",
+      "sitePlaceholder": "Np. acme.pl lub @acme",
+      "siteLabel": "Strona lub Instagram",
+      "files": "Dołącz pliki (opcjonalnie)",
+      "filesText": "Prezentacja, katalog, cennik: trafiają na Drive, a zespół zagląda do nich, gdy ich potrzebuje.",
+      "filesPick": "Wybierz pliki",
+      "inDrive": "na Driveu",
+      "filesLabel": "Pliki firmy na Driveu",
+      "filesFailed": "Nie udało się dołączyć {{names}}. Wyślij to później przez Drive."
+    },
     "flow": {
       "steps": {
-        "name": "Nazwa przestrzeni roboczej",
+        "name": "Twoja firma",
         "business": "Czym się zajmujecie",
         "you": "O tobie",
         "team": "Twój zespół",
         "who": "Kto dołącza",
         "brand": "Twoja marka",
         "plan": "Włącz zespół",
-        "ai": "Połącz AI",
+        "ai": "AI",
         "people": "Zaproś ludzi",
         "namePersonal": "Do czego",
         "teamPersonal": "Twoi agenci",
@@ -1561,7 +1575,7 @@
         "title": "Kto z tobą pracuje?",
         "lead": "Zaproś osoby ze swojego zespołu. Każda dostanie e-mail, żeby dołączyć.",
         "send": "Wyślij zaproszenia",
-        "later": "Zaproś później"
+        "later": "Pomiń"
       },
       "account": "Twoje konto"
     },

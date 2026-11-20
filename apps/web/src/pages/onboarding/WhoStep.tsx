@@ -11,9 +11,10 @@ import "./who-step.css";
  * "Quem entra no seu time?" (docs/adr/doug-0030-time-doug.md): the Doug team's agents, every one checked, the right
  * hand's fixed (it is already here, it only takes its role) and the QG de Tráfego's team opening under its MARK, each
  * one uncheckable. Above the list, what the checked ones bring and "Criar o time"; a row whose agent only works on a
- * computer says so and offers to connect one, until the workspace has a computer.
+ * computer says so, and the computer comes up when that agent needs it, never as a step of the onboarding
+ * (docs/adr/doug-0042-onboarding-curto.md).
  *
- * The answers live at the page (`off`), so going back to how the team starts and on to here again keeps them.
+ * The answers live at the page (`off`), so going back to the company and on to here again keeps them.
  */
 export function WhoStep({
   orgId,
@@ -22,8 +23,6 @@ export function WhoStep({
   onOff,
   pending,
   failed,
-  needsComputer,
-  onConnectComputer,
   onCreate,
 }: {
   orgId: string;
@@ -35,10 +34,6 @@ export function WhoStep({
   pending: boolean;
   /** The card's failed step, said in place; the same button tries again. */
   failed: string | null;
-  /** The agents made that only work on a computer (the answer's, once made). */
-  needsComputer: readonly { agentId: string; handle: string; name: string }[];
-  /** Opens the app's own computer flow. */
-  onConnectComputer: () => void;
   /** "Criar o time": the checked handles, in the template's order. */
   onCreate: (handles: string[]) => void;
 }) {
@@ -94,14 +89,7 @@ export function WhoStep({
           <ul className="onb-who__list" aria-label={t("onboarding.flow.who.title")}>
             {lead && (
               <li>
-                <WhoRow
-                  member={lead}
-                  checked
-                  fixed
-                  needsComputer={needsComputer}
-                  hasComputer={hasComputer}
-                  onConnectComputer={onConnectComputer}
-                />
+                <WhoRow member={lead} checked fixed hasComputer={hasComputer} />
               </li>
             )}
             {rows
@@ -116,9 +104,7 @@ export function WhoStep({
                       checked={checkedOf(m)}
                       teamId={team.length > 0 ? teamId : undefined}
                       onToggle={(on) => toggle(m, on)}
-                      needsComputer={needsComputer}
                       hasComputer={hasComputer}
-                      onConnectComputer={onConnectComputer}
                     />
                     {team.length > 0 && (
                       <ul
@@ -135,9 +121,7 @@ export function WhoStep({
                               checked={!off.has(r.handle)}
                               disabled={!teamOn(m)}
                               onToggle={(on) => toggle(r, on)}
-                              needsComputer={needsComputer}
                               hasComputer={hasComputer}
-                              onConnectComputer={onConnectComputer}
                             />
                           </li>
                         ))}
@@ -175,7 +159,7 @@ export function WhoStep({
 
 /**
  * One agent's row: its box (the whole row presses), its face, its name and role, its skills' count, the QG it works
- * in, the "needs a computer" notice and its Connect, and, on the right hand, "Stays" in place of a box. The box is
+ * in, the "needs a computer" notice, and, on the right hand, "Stays" in place of a box. The box is
  * named by the agent, so it is read out as its row is.
  */
 function WhoRow({
@@ -186,9 +170,7 @@ function WhoRow({
   disabled,
   teamId,
   onToggle,
-  needsComputer,
   hasComputer,
-  onConnectComputer,
 }: {
   member: DougTemplateMember;
   checked: boolean;
@@ -201,29 +183,25 @@ function WhoRow({
   /** The team list its MARK holds, which describes its box. */
   teamId?: string;
   onToggle?: (checked: boolean) => void;
-  needsComputer: readonly { agentId: string; handle: string; name: string }[];
   /** The workspace has a computer: what needs one is not a wait anymore. */
   hasComputer: boolean;
-  onConnectComputer: () => void;
 }) {
   const { t } = useTranslation();
-  // The template says it works on a computer; the answer, once the team is made, names the agent it became.
-  const needsOne = member.needsComputer || needsComputer.some((c) => c.handle === member.handle);
+  const needsOne = member.needsComputer && !hasComputer;
   const qg = qgOf(member);
   const id = `onb-who-${member.handle}`;
   const nameId = useId();
   // The face, the name and role on one line, and what the agent brings (`tag`) at the row's end when it's short.
   // Something longer, such as the computer's notice and its button, goes on a line of its own under the words: a button
   // never takes the words' room (rule 4, and `edge`'s 8 from the row's sides).
-  const tag =
-    needsOne && !hasComputer ? (
-      <span className="onb-who__tag ac-iconline">
-        <Icon name="computer" size={14} />
-        <span>{t("onboarding.flow.who.needsComputer")}</span>
-      </span>
-    ) : !small && member.skills > 0 ? (
-      <Chip className="onb-who__tag">{t("onboarding.flow.who.skillsCount", { count: member.skills })}</Chip>
-    ) : null;
+  const tag = needsOne ? (
+    <span className="onb-who__tag ac-iconline">
+      <Icon name="computer" size={14} />
+      <span>{t("onboarding.flow.who.needsComputer")}</span>
+    </span>
+  ) : !small && member.skills > 0 ? (
+    <Chip className="onb-who__tag">{t("onboarding.flow.who.skillsCount", { count: member.skills })}</Chip>
+  ) : null;
   // The face and the name on the first line (`lead`), the role and what the agent brings under them at the row's full
   // width: a square never owns a column while the words beside it take 3 lines or more (rule 4, `squarecol`).
   const inner = (
@@ -256,11 +234,6 @@ function WhoRow({
       <span className="onb-who__under">
         <span className="onb-who__role">{member.role}</span>
         {tag}
-        {needsOne && !hasComputer && (
-          <Button size="sm" onClick={onConnectComputer}>
-            {t("onboarding.flow.who.connectComputer")}
-          </Button>
-        )}
       </span>
     </>
   );

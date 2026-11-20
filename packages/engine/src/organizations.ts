@@ -336,7 +336,7 @@ export async function createOrganization(
       .values({
         name: input.name,
         context: input.context ?? "",
-        ...(options.onboarding ? { onboardingStep: "context" as const, onboardedAt: null } : {}),
+        ...(options.onboarding ? { onboardingStep: "workspace" as const, onboardedAt: null } : {}),
         ...(options.holdForPayment
           ? ({
               standing: "hold",
@@ -376,6 +376,12 @@ export async function createOrganization(
 
 /** The onboarding's steps, in order: a workspace's only moves forward through them. */
 export const ONBOARDING_STEPS = schema.ONBOARDING_STEPS;
+/**
+ * The names the nine-step onboarding used, still taken from an older app (docs/adr/doug-0042-onboarding-curto.md), and
+ * where each one goes now.
+ */
+export const LEGACY_ONBOARDING_STEPS = schema.LEGACY_ONBOARDING_STEPS;
+export const onboardingStepOf = schema.onboardingStepOf;
 
 /**
  * The workspaces `userId` owns whose onboarding isn't finished, oldest first, each with its #general (where the
@@ -411,7 +417,11 @@ export async function saveOnboarding(
   db: Database,
   userId: string,
   orgId: string,
-  input: { step?: schema.OnboardingStep; finished?: boolean; holdBrand?: boolean },
+  input: {
+    step?: schema.OnboardingStep | keyof typeof schema.LEGACY_ONBOARDING_STEPS;
+    finished?: boolean;
+    holdBrand?: boolean;
+  },
 ) {
   const membership = await requireActiveMembership(db, userId, orgId);
   if (membership.role !== "owner") throw new ForbiddenError("Only the workspace's owner sets it up");
@@ -424,19 +434,28 @@ export async function saveOnboarding(
   if (input.finished) {
     await db.update(organizations).set({ onboardingStep: "done", onboardedAt: new Date() }).where(open);
   } else if (input.step) {
-    // The steps before it, in the statement itself: two tabs saving at once never take it back.
-    const before = ONBOARDING_STEPS.slice(0, ONBOARDING_STEPS.indexOf(input.step));
+    // An older app's name for a step goes to the one that took its place (docs/adr/doug-0042-onboarding-curto.md).
+    const step = onboardingStepOf(input.step);
+    // The steps before it, in the statement itself: two tabs saving at once never take it back. A row an older server
+    // left on a step that is gone counts as the one that took its place.
+    const at = ONBOARDING_STEPS.indexOf(step);
+    const before: string[] = [
+      ...ONBOARDING_STEPS.slice(0, at),
+      ...Object.entries(LEGACY_ONBOARDING_STEPS)
+        .filter(([, now]) => ONBOARDING_STEPS.indexOf(now) < at)
+        .map(([was]) => was),
+    ];
     if (before.length > 0)
       await db
         .update(organizations)
-        .set({ onboardingStep: input.step })
-        .where(and(open, inArray(organizations.onboardingStep, before)));
+        .set({ onboardingStep: step })
+        .where(and(open, inArray(organizations.onboardingStep, before as schema.OnboardingStep[])));
   }
   const [row] = await db
     .select({ step: organizations.onboardingStep, onboardedAt: organizations.onboardedAt })
     .from(organizations)
     .where(eq(organizations.id, orgId));
-  return { step: row?.step ?? "done", finished: Boolean(row?.onboardedAt) };
+  return { step: onboardingStepOf(row?.step), finished: Boolean(row?.onboardedAt) };
 }
 
 export async function updateOrganization(

@@ -18,20 +18,32 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 
-/** The onboarding's steps, in order (the apps' `ONBOARDING_STEPS`, `packages/client/src/lib/onboarding.ts`). */
-export const ONBOARDING_STEPS = [
-  "workspace",
-  "context",
-  "import",
-  "agents",
-  // The brand, after the Doug team (docs/adr/doug-0030-time-doug.md).
-  "brand",
-  "computer",
-  "ai",
-  "team",
-  "done",
-] as const;
+/**
+ * The onboarding's steps, in order (the apps' `ONBOARDING_STEPS`, `packages/client/src/lib/onboarding.ts`): the furthest
+ * one reached. Four for the person (docs/adr/doug-0042-onboarding-curto.md): the company, its team ("agents": left with
+ * no agents), the AI ("ai": left for later) and the invitations ("team": sent); "plan" marks a plan step shown on a
+ * server with billing.
+ */
+export const ONBOARDING_STEPS = ["workspace", "agents", "plan", "ai", "team", "done"] as const;
+/**
+ * The steps the nine-step onboarding kept, and where each one resumes now (docs/adr/doug-0042-onboarding-curto.md):
+ * what the company does and the old import screen are the company's step again, read from its data; the brand came
+ * after the team; "computer" marked the plan step shown. Rows are rewritten at boot (`EXTRA_COLUMNS`), and anything
+ * read or sent with an old name goes through `onboardingStepOf`.
+ */
+export const LEGACY_ONBOARDING_STEPS = {
+  context: "workspace",
+  import: "workspace",
+  brand: "agents",
+  computer: "plan",
+} as const satisfies Record<string, (typeof ONBOARDING_STEPS)[number]>;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/** A stored or sent step as the current list names it: an old name moves to its new step, anything unknown is "done". */
+export function onboardingStepOf(raw: string | null | undefined): OnboardingStep {
+  if ((ONBOARDING_STEPS as readonly string[]).includes(raw ?? "")) return raw as OnboardingStep;
+  return LEGACY_ONBOARDING_STEPS[raw as keyof typeof LEGACY_ONBOARDING_STEPS] ?? "done";
+}
 
 /** What opens when the app starts (ADR 0108; the apps' `StartPage`, `packages/client/src/api/types.ts`). */
 export const START_PAGES = ["home", "last", "channel"] as const;

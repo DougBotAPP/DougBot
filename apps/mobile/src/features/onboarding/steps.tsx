@@ -1,23 +1,19 @@
 import type { Agent, TeamTemplate } from "@dougbot/client";
-import { useApplyTeamTemplate, useRoutines, useUpdateSettings } from "@dougbot/client";
+import { useApplyTeamTemplate, useRoutines } from "@dougbot/client";
 import { planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
-import { firstJob } from "@dougbot/client/lib/onboarding";
-import {
-  aboutContext,
-  aboutOf,
-  BUSINESS_TYPES,
-  type BusinessType,
-  teamFailureText,
-} from "@dougbot/client/lib/team-plan";
+import { type CompanyAnswers, firstJob } from "@dougbot/client/lib/onboarding";
+import { BUSINESS_TYPES, teamFailureText } from "@dougbot/client/lib/team-plan";
+import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   AgentAvatar,
   Button,
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  Icon,
   LineIcon,
   Locked,
   MEDIA_ROW,
@@ -26,6 +22,7 @@ import {
   Text,
   useTheme,
 } from "@/ui";
+import { AuthField } from "@/ui/auth/AuthField";
 import { CENTER } from "@/ui/auth/AuthScaffold";
 import { fullLook } from "../agents/edit";
 import { TeamRows } from "../right-hand/TeamCard";
@@ -35,8 +32,8 @@ import { TextArea } from "../shared/TextArea";
 import { stepFailedText } from "./logic";
 
 /*
- * The onboarding's steps after the workspace's name (ADR 0162), as on the web, in the phone's own lists: what the
- * workspace does, its team, and, where it waits for its first plan, the plan in words only.
+ * The onboarding's steps (ADR 0162, docs/adr/doug-0042-onboarding-curto.md), as on the web, in the phone's own lists:
+ * the company's fields under its name, its team, and, where it waits for its first plan, the plan in words only.
  */
 
 function Failed({ text }: { text: string }) {
@@ -47,74 +44,147 @@ function Failed({ text }: { text: string }) {
   );
 }
 
+/** A file picked on the company step, sent to the Drive once the workspace exists: React Native's FormData part. */
+export interface PickedFile {
+  uri: string;
+  name: string;
+  type: string;
+}
+
+/** At most this many files on the company step, as on the web: the rest wait for the Drive. */
+const COMPANY_FILES_MAX = 10;
+
 /**
- * Step 2, "O que a Acme faz?": the business types to pick one and a sentence, saved as the workspace's context, which
- * every agent reads. "Outra coisa" asks for the sentence.
+ * The company step's own fields under the name (docs/adr/doug-0042-onboarding-curto.md), as on the web: the business
+ * types to pick one and a sentence ("Outra coisa" asks for it), its site or Instagram, and "Anexar arquivos
+ * (opcional)", files from the phone the step's Continue sends to the Drive. Saved together as the workspace's context
+ * (`companyContext`), which every agent reads. Controlled by the flow, whose one button saves the name and these.
  */
-export function BusinessStep({
-  orgId,
-  context,
-  business,
-  onDone,
+export function CompanyFields({
+  value,
+  onChange,
+  files,
+  onFiles,
 }: {
-  orgId: string;
-  context: string;
-  business: BusinessType | null;
-  onDone: (business: BusinessType | null) => void;
+  value: CompanyAnswers;
+  onChange: (next: CompanyAnswers) => void;
+  files: readonly PickedFile[];
+  onFiles: (next: PickedFile[]) => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const save = useUpdateSettings(orgId);
-  const [kind, setKind] = useState<BusinessType | null>(business);
-  const [line, setLine] = useState(() => aboutOf(t, context).line);
-  const other = kind === "other";
-  const text = aboutContext(t, kind, line);
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const other = value.business === "other";
+  const pick = async () => {
+    const res = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
+    if (res.canceled) return;
+    const picked = res.assets.map((a) => ({
+      uri: a.uri,
+      name: a.name,
+      type: a.mimeType ?? "application/octet-stream",
+    }));
+    onFiles([...files, ...picked].slice(0, COMPANY_FILES_MAX));
+  };
   return (
     <>
-      <Locked when={save.isPending}>
-        <GroupedList>
-          {BUSINESS_TYPES.map((b) => (
-            <GroupedRow
-              key={b}
-              label={t(`teamPlan.business.${b}`)}
-              checked={b === kind}
-              onPress={() => {
-                tapHaptic();
-                setKind(b === kind ? null : b);
-              }}
-            />
-          ))}
-        </GroupedList>
-        <GroupedHeader
-          {...(other
-            ? {}
-            : {
-                hint: {
-                  name: t("common.about", { label: t("agentSetup.firstRun.about.line") }),
-                  text: t("agentSetup.firstRun.about.optional"),
-                },
-              })}
+      <GroupedHeader>{t("onboarding.company.does")}</GroupedHeader>
+      <GroupedList>
+        {BUSINESS_TYPES.map((b) => (
+          <GroupedRow
+            key={b}
+            label={t(`teamPlan.business.${b}`)}
+            checked={b === value.business}
+            onPress={() => {
+              tapHaptic();
+              onChange({ ...value, business: b === value.business ? null : b });
+            }}
+          />
+        ))}
+      </GroupedList>
+      <GroupedHeader
+        {...(other
+          ? {}
+          : {
+              hint: {
+                name: t("common.about", { label: t("agentSetup.firstRun.about.line") }),
+                text: t("agentSetup.firstRun.about.optional"),
+              },
+            })}
+      >
+        {t("agentSetup.firstRun.about.line")}
+      </GroupedHeader>
+      <TextArea
+        value={value.line}
+        onChangeText={(line) => onChange({ ...value, line })}
+        maxLength={500}
+        accessibilityLabel={t("agentSetup.firstRun.about.line")}
+        minHeight={88}
+        scrollEnabled={false}
+      />
+      <GroupedHeader>{t("onboarding.company.site")}</GroupedHeader>
+      <AuthField
+        value={value.site}
+        onChangeText={(site) => onChange({ ...value, site })}
+        placeholder={t("onboarding.company.sitePlaceholder")}
+        accessibilityLabel={t("onboarding.company.site")}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        returnKeyType="done"
+        maxLength={200}
+      />
+      <GroupedHeader>{t("onboarding.company.files")}</GroupedHeader>
+      <View style={styles.rows}>
+        {value.files.map((name) => (
+          <View key={`kept:${name}`} style={[styles.file, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+            <Icon name="file" size={16} color={c.muted} />
+            <Text variant="small" numberOfLines={1} style={styles.fill}>
+              {name}
+            </Text>
+            <Text variant="caption" tone="faint">
+              {t("onboarding.company.inDrive")}
+            </Text>
+            <Pressable
+              onPress={() => onChange({ ...value, files: value.files.filter((f) => f !== name) })}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.removeName", { name })}
+              hitSlop={12}
+            >
+              <Icon name="x" size={16} color={c.faint} />
+            </Pressable>
+          </View>
+        ))}
+        {files.map((file) => (
+          <View key={`new:${file.uri}`} style={[styles.file, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+            <Icon name="file" size={16} color={c.muted} />
+            <Text variant="small" numberOfLines={1} style={styles.fill}>
+              {file.name}
+            </Text>
+            <Pressable
+              onPress={() => onFiles(files.filter((f) => f !== file))}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.removeName", { name: file.name })}
+              hitSlop={12}
+            >
+              <Icon name="x" size={16} color={c.faint} />
+            </Pressable>
+          </View>
+        ))}
+        <Pressable
+          onPress={() => void pick()}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("onboarding.company.filesPick")}. ${t("onboarding.company.filesText")}`}
+          style={({ pressed }) => [styles.drop, { borderColor: c.lineStrong }, pressed ? styles.pressed : null]}
         >
-          {t("agentSetup.firstRun.about.line")}
-        </GroupedHeader>
-        <TextArea
-          value={line}
-          onChangeText={setLine}
-          maxLength={500}
-          accessibilityLabel={t("agentSetup.firstRun.about.line")}
-          minHeight={88}
-          scrollEnabled={false}
-        />
-      </Locked>
-      {save.isError ? <Failed text={stepFailedText(t, save.error, i18n.language)} /> : null}
-      <View style={styles.action}>
-        <Button
-          variant="primary"
-          wide
-          label={t("onboarding.actions.continue")}
-          disabled={!text}
-          loading={save.isPending}
-          onPress={() => save.mutate({ context: text }, { onSuccess: () => onDone(kind) })}
-        />
+          <Icon name="up" size={20} color={c.muted} />
+          <View style={styles.fill}>
+            <Text variant="subhead" style={styles.bold}>
+              {t("onboarding.company.filesPick")}
+            </Text>
+            <Text variant="footnote" tone="muted">
+              {t("onboarding.company.filesText")}
+            </Text>
+          </View>
+        </Pressable>
       </View>
     </>
   );
@@ -318,4 +388,23 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", gap: 4 },
   // The step's one action, 16 under what it acts on.
   action: { marginTop: 8 },
+  // A file picked on the company step, and the dashed box that picks them (as the old brand step's).
+  file: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  drop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+  },
+  pressed: { opacity: 0.6 },
 });
