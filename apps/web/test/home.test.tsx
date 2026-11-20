@@ -256,7 +256,7 @@ describe("Início", () => {
     expect(done.map((r) => r.textContent)).toEqual([expect.stringContaining("Ada terminou uma missão")]);
     expect(done[0]?.textContent).toContain("Corrige o login");
 
-    const coming = rows("Próximas rotinas");
+    const coming = rows("Próximas tarefas que se repetem");
     expect(coming[0]?.textContent).toContain("Relatório semanal");
     expect(coming[0]?.textContent).toContain("Atlas");
     expect(
@@ -305,7 +305,7 @@ describe("Início", () => {
     const line = document.querySelector(".home-continue") as HTMLElement;
     expect(line.textContent).toBe("Continue de onde parou · 1 de 3");
     expect(screen().queryByRole("region", { name: "Primeiros passos" })).toBeNull();
-    for (const empty of ["Desde a sua última visita", "Próximas rotinas"])
+    for (const empty of ["Desde a sua última visita", "Próximas tarefas que se repetem"])
       expect(screen().queryByRole("region", { name: empty })).toBeNull();
     await click(line);
     await settle(4);
@@ -344,7 +344,7 @@ describe("Início", () => {
       "Agenda da equipe",
       "Esperando você e Trabalhando agora",
       "Desde a sua última visita",
-      "Próximas rotinas",
+      "Próximas tarefas que se repetem",
     ]);
     await click(within(menu).getByRole("menuitemcheckbox", { name: "Esperando você e Trabalhando agora" }));
     await settle(2);

@@ -124,7 +124,7 @@ describe("Adicionar conector: one catalog", () => {
     expect([...list.querySelectorAll(".catalog__cat-name")].map((el) => el.textContent)).toEqual(order);
     await click(within(cats).getByRole("radio", { name: /^Docs/ }));
     expect(names(dialog)).toEqual(["Google Drive", "Notion", "Não achou?"]);
-    await type(within(dialog).getByRole("searchbox", { name: "Buscar conector" }), "notion");
+    await type(within(dialog).getByRole("searchbox", { name: "Buscar app" }), "notion");
     expect(names(dialog)).toEqual(["Notion", "Não achou?"]);
   });
 
@@ -155,7 +155,7 @@ describe("Adicionar conector: one catalog", () => {
 
   test("nothing found: one of our agents searching, with the way in by address", async () => {
     const { dialog } = await open();
-    const search = within(dialog).getByRole("searchbox", { name: "Buscar conector" });
+    const search = within(dialog).getByRole("searchbox", { name: "Buscar app" });
     const empty = () => dialog.querySelector<HTMLElement>(".catalog__empty");
     await type(search, " zzz ");
     // No grid behind it, not even "Não achou?": the empty state carries the way in.
@@ -179,7 +179,7 @@ describe("Adicionar conector: one catalog", () => {
     const cats = within(dialog).getByRole("radiogroup", { name: "Categorias" });
     await click(within(cats).getByRole("radio", { name: /^Conectados/ }));
     expect(names(dialog)).toEqual([]);
-    expect(empty()?.querySelector(".ac-empty__title")?.textContent).toBe("Nenhum conector nesta categoria ainda");
+    expect(empty()?.querySelector(".ac-empty__title")?.textContent).toBe("Nenhum app nesta categoria ainda");
     expect(within(empty() as HTMLElement).getByRole("button", { name: "Conectar pelo endereço" })).toBeTruthy();
   });
 
@@ -251,7 +251,7 @@ describe("Adicionar conector: one catalog", () => {
     const github = service("GitHub");
     // What always asks for approval is marked.
     const asks = github.querySelector("[data-asks]");
-    expect(asks?.textContent).toBe("Por padrão, merge e deploy pedem sua aprovação");
+    expect(asks?.textContent).toBe("Por padrão, merge e deploy pedem sua autorização");
     expect(github.textContent).toContain("Você autoriza na página do serviço, ou usa uma chave de API");
     // Esc: the service closes, the catalog stays; again: the catalog closes.
     await pressEsc(github);
@@ -263,13 +263,13 @@ describe("Adicionar conector: one catalog", () => {
 
   test("from the keyboard: focus lands in the service; Esc closes only it, back on its tile, the catalog as it was", async () => {
     const { dialog } = await open();
-    const search = within(dialog).getByRole("searchbox", { name: "Buscar conector" }) as HTMLInputElement;
+    const search = within(dialog).getByRole("searchbox", { name: "Buscar app" }) as HTMLInputElement;
     const docs = within(within(dialog).getByRole("radiogroup", { name: "Categorias" })).getByRole("radio", {
       name: /^Docs/,
     });
     await click(docs);
     await type(search, "notion");
-    const list = within(dialog).getByRole("region", { name: "Conectores disponíveis" });
+    const list = within(dialog).getByRole("region", { name: "Apps disponíveis" });
     list.scrollTop = 48;
     const tile = within(dialog).getByRole("button", { name: "Notion" });
     // Enter on a tile presses it with the focus on it.
@@ -455,14 +455,14 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     expect(done.textContent).toContain("1 pede sua aprovação");
     expect(flow().textContent).toContain("Dá para mudar tudo isso depois.");
 
-    // Sensitive: only "Aprovação" or "Desligada".
+    // Sensitive: only "Autorização" or "Desligada".
     await click(within(flow()).getByRole("button", { name: /^Clientes/ }));
     const del = within(flow()).getByRole("radiogroup", { name: "Nível de Apagar cliente" });
     expect(
       within(del)
         .getAllByRole("radio")
         .map((r) => r.textContent),
-    ).toEqual(["Aprovação", "Desligada"]);
+    ).toEqual(["Autorização", "Desligada"]);
     await click(within(del).getByRole("radio", { name: "Desligada" }));
     await click(within(flow()).getByRole("button", { name: /^Chamados/ }));
     const create = within(flow()).getByRole("radiogroup", { name: "Nível de Criar chamado" });
@@ -470,8 +470,8 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
       within(create)
         .getAllByRole("radio")
         .map((r) => r.textContent),
-    ).toEqual(["Consulta", "Muda", "Aprovação", "Desligada"]);
-    await click(within(create).getByRole("radio", { name: "Aprovação" }));
+    ).toEqual(["Consulta", "Muda", "Autorização", "Desligada"]);
+    await click(within(create).getByRole("radio", { name: "Autorização" }));
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
     await settle(4);
     const saved = state.calls.find((c) => c.method === "customConnectors.saveTools")?.args[2] as {
@@ -732,7 +732,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     // Ours are classified by scope: read-only, by subject; each tool shows its level.
     await type(within(flow()).getByRole("searchbox", { name: "Buscar ferramenta" }), "merge");
     const merge = flow().querySelector('[data-row="merge_pull_request"]') as HTMLElement;
-    expect(merge.textContent).toContain("Pede sua aprovação");
+    expect(merge.textContent).toContain("Pede sua autorização");
     expect(merge.getAttribute("title")).toContain("merge_pull_request");
     expect(within(flow()).queryByRole("radiogroup")).toBeNull();
     await type(within(flow()).getByRole("searchbox", { name: "Buscar ferramenta" }), "");
@@ -893,7 +893,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     const api = createFakeApi(state);
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Conectores e MCPs");
+    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Apps conectados");
     const mcps = () => screen().getByRole("region", { name: "MCPs" });
     expect(mcps().textContent).toContain("Os servidores MCP que você conectar pelo endereço aparecem aqui.");
     await click(within(mcps()).getByRole("button", { name: "Adicionar MCP" }));
@@ -1016,7 +1016,7 @@ describe("several accounts of one service", () => {
     await type(name, "zapier 2");
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
     await settle(4);
-    expect(flow().textContent).toContain("Já existe um conector com esse nome.");
+    expect(flow().textContent).toContain("Já existe um app conectado com esse nome.");
     expect(state.calls.some((c) => c.method === "customConnectors.saveTools")).toBe(false);
     await type(name, "Zapier Loja");
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
@@ -1056,7 +1056,7 @@ describe("several accounts of one service", () => {
     await type(name, "GitHub");
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(4);
-    expect(dialog.textContent).toContain("Já existe um conector com esse nome.");
+    expect(dialog.textContent).toContain("Já existe um app conectado com esse nome.");
     await type(name, "Zapier Loja");
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(6);

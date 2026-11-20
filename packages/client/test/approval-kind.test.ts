@@ -373,12 +373,12 @@ describe('"Sempre nesta rotina" on a routine\'s card', () => {
     );
     const en = await routine("en");
     expect(approveAlwaysLabel(en, card)).toBe("Always in this routine");
-    expect(approveAlwaysHint(en, card, "Ada")).toContain("To undo: the routine's settings.");
+    expect(approveAlwaysHint(en, card, "Ada")).toContain("To undo: the recurring task's settings.");
   });
 
   test("a routine's name that isn't known reads as this routine; any other card has none", async () => {
     const pt = await routine("pt-BR");
-    expect(alwaysRoutineName(pt, { ...card, origin: null })).toBe("Esta rotina");
+    expect(alwaysRoutineName(pt, { ...card, origin: null })).toBe("Esta tarefa que se repete");
     expect(alwaysRoutineName(pt, card)).toBe("Resumo da semana");
     expect(alwaysRoutineName(pt, { ...card, approveAlways: { tool: "t", actions: [] } })).toBeNull();
   });
@@ -399,8 +399,8 @@ describe("a request as someone it isn't waiting on reads it", () => {
   const t = instance.t;
 
   test("its kind and lead have no 'you'; a kind with no 'you' in it keeps its words", () => {
-    expect(askKindWords(t, "approval", true)).toBe("Pede sua aprovação");
-    expect(askKindWords(t, "approval", false)).toBe("Pede aprovação");
+    expect(askKindWords(t, "approval", true)).toBe("Pede sua autorização");
+    expect(askKindWords(t, "approval", false)).toBe("Pede autorização");
     expect(askKindWords(t, "browser", false)).toBe("Precisa de alguém no navegador");
     expect(askKindWords(t, "secret", false)).toBe("Pede um segredo");
     expect(approvalAskLine(t, true)).toBe("Preciso do seu ok para seguir:");

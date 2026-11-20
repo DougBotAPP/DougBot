@@ -639,7 +639,7 @@ export const en = {
     body: (agents: number, channels: number, routines: number): Text => {
       const a = plural("en", agents, { one: "1 agent", other: `${agents} agents` });
       const c = plural("en", channels, { one: "1 group", other: `${channels} groups` });
-      const r = plural("en", routines, { one: "1 routine", other: `${routines} routines` });
+      const r = plural("en", routines, { one: "1 recurring task", other: `${routines} recurring tasks` });
       return `${routines > 0 ? `${a}, ${c} and ${r}` : `${a} and ${c}`} are ready. They need an DougBot plan to start.`;
     },
     button: "See DougBot plans",
@@ -650,7 +650,7 @@ export const en = {
       headline: "Your agents are waiting",
       body: (agents: number, _channels: number, routines: number): Text => {
         const a = plural("en", agents, { one: "1 agent", other: `${agents} agents` });
-        const r = plural("en", routines, { one: "1 routine", other: `${routines} routines` });
+        const r = plural("en", routines, { one: "1 recurring task", other: `${routines} recurring tasks` });
         return `Ready to go: ${routines > 0 ? `${a} and ${r}` : a}. All that's missing is an DougBot plan.`;
       },
       why: () => "You got this email because this workspace on DougBot is yours. We send two of these, then stop.",

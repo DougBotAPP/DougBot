@@ -24,7 +24,7 @@ const following = (state = seedState()) => {
   if (atlas) Object.assign(atlas, { approvalsLevel: "always", approvalsLevelOwn: true });
   return state;
 };
-const card = () => screen().getByRole("group", { name: "Pedido de aprovação" });
+const card = () => screen().getByRole("group", { name: "Pedido de autorização" });
 const openChoices = async (where: HTMLElement) => {
   await click(within(where).getByRole("button", { name: "Mudar quando perguntar" }));
   return screen().getByRole("dialog", { name: "Aprovações" });

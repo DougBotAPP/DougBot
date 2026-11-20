@@ -583,7 +583,10 @@ export const ptBR: Words = {
     body: (agents, channels, routines) => {
       const a = plural("pt-BR", agents, { one: `1 agente`, other: `${agents} agentes` });
       const c = plural("pt-BR", channels, { one: `1 grupo`, other: `${channels} grupos` });
-      const r = plural("pt-BR", routines, { one: `1 rotina`, other: `${routines} rotinas` });
+      const r = plural("pt-BR", routines, {
+        one: `1 tarefa que se repete`,
+        other: `${routines} tarefas que se repetem`,
+      });
       return routines > 0
         ? `${a}, ${c} e ${r} estão prontos. Falta um plano do DougBot para eles começarem.`
         : `${a} e ${c} estão prontos. Falta um plano do DougBot para eles começarem.`;
@@ -595,7 +598,10 @@ export const ptBR: Words = {
       headline: "Seus agentes estão esperando",
       body: (agents, _channels, routines) => {
         const a = plural("pt-BR", agents, { one: `1 agente`, other: `${agents} agentes` });
-        const r = plural("pt-BR", routines, { one: `1 rotina`, other: `${routines} rotinas` });
+        const r = plural("pt-BR", routines, {
+          one: `1 tarefa que se repete`,
+          other: `${routines} tarefas que se repetem`,
+        });
         return `Tudo pronto: ${routines > 0 ? `${a} e ${r}` : a}. Só falta um plano do DougBot.`;
       },
       why: () => "Você recebeu este e-mail porque este workspace no DougBot é seu. São só dois avisos como este.",

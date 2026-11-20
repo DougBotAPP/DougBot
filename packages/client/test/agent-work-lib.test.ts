@@ -72,14 +72,14 @@ describe("an agent's list line (ADR 0084 addendum)", () => {
     expect(line(work({ channelKind: "dm", channelName: null }))?.text).toBe("trabalhando");
     // Where the viewer reads nothing: the bare state.
     expect(line(work({ channelId: null, channelKind: null, channelName: null }))?.text).toBe("trabalhando");
-    expect(line(work({ routine: true, channelId: null }))?.text).toBe("numa rotina");
+    expect(line(work({ routine: true, channelId: null }))?.text).toBe("numa tarefa que se repete");
     expect(line(work({ state: "you", ask: "approval", since: ago(3) }))).toEqual({
       text: "esperando você",
       short: "esperando",
       time: "3 min",
       tone: "you",
     });
-    expect(line(work({ state: "approval" }))?.text).toBe("esperando aprovação");
+    expect(line(work({ state: "approval" }))?.text).toBe("esperando autorização");
     expect(line(work({ state: "answer" }))?.text).toBe("esperando uma resposta");
     expect(line(work({ state: "computer" }))?.text).toBe("esperando o computador");
     expect(line(work({ state: "outage" }))?.text).toBe("IA fora do ar");

@@ -99,7 +99,7 @@ describe("the mission's ⋯ menu: actions only", () => {
     expect(items[4]?.querySelector(".ac-menu__hint")?.textContent).toBe("Só o que é arriscado");
     // No settings inside the menu any more.
     expect(within(menu).queryAllByRole("menuitemradio")).toHaveLength(0);
-    expect(menu.textContent).not.toContain("Pedir aprovação");
+    expect(menu.textContent).not.toContain("Pedir autorização");
     expect(menu.querySelector(".ac-menu__separator")).toBeTruthy();
   });
 });

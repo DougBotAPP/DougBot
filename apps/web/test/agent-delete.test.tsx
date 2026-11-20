@@ -34,7 +34,7 @@ describe("deleting an agent (ADR 0082)", () => {
     const { state, router } = await go(`agents/${ADA_ID}?tab=settings&sec=danger`);
     await click(screen().getByRole("button", { name: "Apagar" }));
     const dialog = screen().getByRole("dialog", { name: "Apagar a Ada de vez?" });
-    expect(dialog.textContent).toContain("Sai agora: instruções, memória, rotinas");
+    expect(dialog.textContent).toContain("Sai agora: como ele trabalha, memória, tarefas que se repetem");
     expect(dialog.textContent).toContain("Fica: as mensagens e threads, com o nome e o rosto");
     const field = within(dialog).getByRole("textbox", { name: "Digite Ada para confirmar" });
     const confirm = within(dialog).getByRole("button", { name: "Apagar" }) as HTMLButtonElement;

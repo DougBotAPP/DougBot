@@ -1140,7 +1140,7 @@
     "proposalsWaiting_one": "{{count}} wartet",
     "proposalsWaiting_other": "{{count}} warten",
     "drive": "Dateien",
-    "connectors": "Konnektoren und MCP",
+    "connectors": "Verbundene Apps",
     "preferences": "Einstellungen",
     "editProfile": "Profil bearbeiten",
     "switchWorkspace": "Workspace wechseln",
@@ -1596,7 +1596,7 @@
     "calendar": "Kalender",
     "people": "Personen",
     "computer": "Computer",
-    "vault": "Tresor",
+    "vault": "Passwörter und Zugänge",
     "settings": "Einstellungen"
   },
   "homeNow": {
@@ -1804,7 +1804,7 @@
         "calendar": "Kalender",
         "wiki": "Wiki",
         "skills": "Skills",
-        "schedule": "Routinen",
+        "schedule": "Wiederkehrende Aufgaben",
         "sandbox": "Eigener Computer",
         "browser": "Browser",
         "setup": "Workspace-Einrichtung",
@@ -2255,7 +2255,7 @@
     }
   },
   "connectors": {
-    "title": "Konnektoren",
+    "title": "Verbundene Apps",
     "search": "Suchen oder Adresse einfügen",
     "mcps": "MCP",
     "mcpsNone": "Hier erscheinen die MCP-Server, die du über ihre Adresse verbindest.",
@@ -2537,7 +2537,7 @@
     "failed": "Dieser Schlüssel ließ sich nicht speichern. Prüf, ob er stimmt, und versuch es noch einmal.",
     "save": "Schlüssel speichern",
     "saving": "Wird gespeichert…",
-    "row": "KI-Konten",
+    "row": "Deine KIs",
     "rowNone": "Keine",
     "rowPlans_one": "{{count}} Abo",
     "rowPlans_other": "{{count}} Abos",
@@ -2580,7 +2580,7 @@
       "members": "Mitglieder",
       "roles": "Rollen",
       "access": "Zugriff der Agenten",
-      "connectors": "Konnektoren"
+      "connectors": "Verbundene Apps"
     },
     "ofOnline": "{{online}} von {{count}}",
     "deleteName": "{{name}} löschen",

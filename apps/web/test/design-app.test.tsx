@@ -367,7 +367,7 @@ describe("composer in a DM", () => {
         .map((o) => o.textContent),
     ).toEqual([
       expect.stringContaining("/relatório"),
-      expect.stringContaining("/rotina"),
+      expect.stringContaining("/repetir"),
       expect.stringContaining("/pc"),
       expect.stringContaining("/mission"),
     ]);

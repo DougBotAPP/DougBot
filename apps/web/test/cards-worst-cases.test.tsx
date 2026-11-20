@@ -42,7 +42,7 @@ describe("a request card at its worst", () => {
   test("its why draws code as code, Ver detalhes under its words, a long value on a row of its own", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("pending")) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.querySelector(".rq__lead code.ac-inlinecode")?.textContent).toBe(
       "bun test apps/web/test/request-card.test.tsx",
     );
@@ -58,7 +58,7 @@ describe("a request card at its worst", () => {
   test("approved ahead: when it runs is a quiet line under who approved, never the card's time", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("approved")) });
     await settle(4);
-    const pill = screen().getByRole("group", { name: "Aprovação concluída" });
+    const pill = screen().getByRole("group", { name: "Autorização concluída" });
     expect(pill.querySelector(".rq__answer-note")?.textContent).toMatch(/^Agendado para /);
     expect(pill.querySelector(".rq__answer-time")?.textContent).not.toMatch(/Agendado/);
     expect(within(pill).getByRole("button", { name: "Cancelar" })).toBeTruthy();
@@ -137,7 +137,7 @@ describe("an email to an address that never breaks on its own", () => {
     };
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.querySelector(".rq__wt b")?.textContent).toContain(LONG_ADDRESS);
   });
 });

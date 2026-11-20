@@ -50,17 +50,17 @@ describe("Rotinas: started by a webhook", () => {
       },
     };
     await open(undefined, api);
-    await click(screen().getAllByRole("button", { name: "Nova rotina" })[0] as HTMLElement);
+    await click(screen().getAllByRole("button", { name: "Nova tarefa que se repete" })[0] as HTMLElement);
     await settle(4);
-    const form = screen().getByRole("dialog", { name: "Nova rotina" });
+    const form = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await type(within(form).getByLabelText("O que fazer"), "Confira o pedido que chegou.");
     await type(within(form).getByLabelText("Nome (opcional)"), "Pedidos pagos");
     await click(within(form).getByRole("radio", { name: "Webhook" }));
-    expect(shownText(form)).toContain("A rotina ganha um endereço só dela.");
+    expect(shownText(form)).toContain("A tarefa que se repete ganha um endereço só dela.");
     expect(shownText(form)).not.toContain("Cada POST que chegar nele");
     expect(hintOf("Endereço", form).text).toContain("Cada POST que chegar nele aciona o agente");
     listing = false;
-    await click(within(form).getByRole("button", { name: "Criar rotina" }));
+    await click(within(form).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(10);
     const page = screen().getByRole("dialog", { name: "Pedidos pagos" });
     expect(page.textContent).toContain("Quando o webhook for chamado");
@@ -172,7 +172,7 @@ describe("Rotinas: started by a webhook", () => {
     };
     await open(webhookRoutine, api);
     const page = await details("Pedidos pagos");
-    expect(page.textContent).toContain("Só quem pode mudar a rotina vê o endereço.");
+    expect(page.textContent).toContain("Só quem pode mudar a tarefa que se repete vê o endereço.");
     expect(within(page).queryByRole("button", { name: "Testar" })).toBeNull();
     expect(page.textContent).not.toContain("/api/hooks/");
   });

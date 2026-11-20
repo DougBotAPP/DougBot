@@ -209,7 +209,9 @@ describe("Calendário: views, moves and series", () => {
     await click(run);
     await settle(2);
     const details = screen().getByRole("region", { name: "Diária 1" });
-    expect(within(details).getByRole("link", { name: "Abrir rotina" }).getAttribute("href")).toContain("?open=");
+    expect(within(details).getByRole("link", { name: "Abrir tarefa que se repete" }).getAttribute("href")).toContain(
+      "?open=",
+    );
   });
 
   test("week: runs are one-line blocks across the column, a meeting at their time beside them, +N rotinas lists the rest", async () => {

@@ -61,9 +61,9 @@ describe("the line under 'Vou cuidar disso' (phone and web share it)", () => {
     expect(workLine(t, work({ state: "queued", status: "queued", queuePosition: 1 }), ctx).text).toBe(
       "Na fila · começa quando um dos trabalhos de Ada terminar (1º na fila)",
     );
-    expect(workLine(t, work({ state: "waiting_approval" }), ctx).text).toBe("Aguardando sua aprovação");
+    expect(workLine(t, work({ state: "waiting_approval" }), ctx).text).toBe("Aguardando sua autorização");
     expect(workLine(t, work({ state: "waiting_approval", requestedByUserId: "bia" }), ctx).text).toBe(
-      "Aguardando aprovação",
+      "Aguardando autorização",
     );
     expect(workLine(t, work({ state: "paused", pausedUntil: null }), ctx).text).toBe("Pausado no limite do plano");
     const done = workLine(t, work({ status: "done", state: null, finishedAt: ago(-26), resultMessageId: "r" }), ctx);
@@ -152,10 +152,10 @@ describe("the line under 'Vou cuidar disso' (phone and web share it)", () => {
       "Em 2 trabalhos: Migrar a cobrança e Relatório de churn",
     );
     expect(workStatusText(t, line({ count: 3 }), NOW)).toBe("Em 3 trabalhos: Migrar a cobrança e mais 2");
-    expect(workStatusText(t, line({ wait: "approval" }), NOW)).toBe("Aguardando aprovação: Migrar a cobrança");
+    expect(workStatusText(t, line({ wait: "approval" }), NOW)).toBe("Aguardando autorização: Migrar a cobrança");
     expect(workStatusText(t, line({ subject: null }), NOW)).toBe("Trabalhando há 20 min em segundo plano");
     expect(workStatusText(t, line({ since: undefined }), NOW)).toBe("Trabalhando em: Migrar a cobrança");
-    expect(blockedText(t, { reason: "waiting_approval" })).toBe("Bloqueado · aguardando aprovação");
+    expect(blockedText(t, { reason: "waiting_approval" })).toBe("Bloqueado · aguardando autorização");
     expect(blockedText(t, { reason: "paused" })).toBe("Pausado · limite do plano");
     expect(blockedText(t, { reason: "failed", text: "run.budget_exceeded" })).toBe(
       "Bloqueado · não terminou: o orçamento do mês acabou",

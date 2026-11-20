@@ -203,7 +203,7 @@ describe("Tarefas: a card", () => {
     await go(undefined, withTasks({ 129: { work: work("stalled") }, 128: { work: work("waiting_approval") } }));
     expect(cardOf(129).querySelector(".issue-card__state")?.textContent).toBe("Parado há 2 dias");
     expect(cardOf(129).querySelector(".ac-approval__sky")).toBeNull();
-    expect(cardOf(128).querySelector(".issue-card__state")?.textContent).toBe("Pede aprovação");
+    expect(cardOf(128).querySelector(".issue-card__state")?.textContent).toBe("Pede autorização");
     expect(cardOf(128).querySelector(".ac-approval__sky")).toBeTruthy();
   });
 

@@ -38,7 +38,7 @@ describe("the list", () => {
       "Dispositivos",
       "Armazenamento",
       "Importar e exportar",
-      "Auditoria",
+      "Histórico",
       "Sobre o DougBot",
     ]);
   });
@@ -56,7 +56,7 @@ describe("the list", () => {
       "Avançado",
     ]);
     await act(async () => fireEvent.click(within(nav()).getByRole("button", { name: "Avançado" })));
-    expect(rows().slice(8)).toEqual(["Armazenamento", "Importar e exportar", "Auditoria"]);
+    expect(rows().slice(8)).toEqual(["Armazenamento", "Importar e exportar", "Histórico"]);
   });
 
   test("a member keeps the entries they open, each with only their tabs", async () => {
@@ -64,7 +64,7 @@ describe("the list", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("settings/connectors", state);
     expect(rows()).toEqual(["Sua conta", "Pessoas", "IA e uso", "Conectores", "Dispositivos"]);
-    expect(tabs()).toEqual(["Conectores e MCPs", "Skills", "Cofre"]);
+    expect(tabs()).toEqual(["Apps conectados", "Skills", "Cofre"]);
   });
 
   test("the tile grid is gone from Geral", async () => {
@@ -87,14 +87,14 @@ describe("every old address opens its new home", () => {
     ["invites", "Pessoas", "Convites"],
     ["roles", "Cargos", undefined],
     ["usage", "IA e uso", undefined],
-    ["connectors", "Conectores", "Conectores e MCPs"],
+    ["connectors", "Conectores", "Apps conectados"],
     ["skills", "Conectores", "Skills"],
     ["vault", "Conectores", "Cofre"],
     ["access", "Conectores", "Agentes e acesso"],
     ["devices", "Dispositivos", undefined],
     ["storage", "Armazenamento", undefined],
     ["import", "Importar e exportar", undefined],
-    ["audit", "Auditoria", undefined],
+    ["audit", "Histórico", undefined],
     ["about", "Sobre o DougBot", undefined],
   ];
   for (const [section, entry, tab] of homes)

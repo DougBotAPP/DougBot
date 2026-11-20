@@ -66,7 +66,7 @@ const click = async (el: HTMLElement) => {
   await act(async () => fireEvent.click(el));
   await settle(6);
 };
-const card = () => screen().getByRole("group", { name: "Aprovações esperando você" });
+const card = () => screen().getByRole("group", { name: "Pedidos de autorização esperando você" });
 
 test("the routine ones share one button, sent as routine only with the card for the audit; the merge keeps its own", async () => {
   const state = seedState();
@@ -76,10 +76,10 @@ test("the routine ones share one button, sent as routine only with the card for 
   await go(withDigest(state, ["ap-a", "ap-merge", "ap-b", "ap-c"]));
 
   // One summary: its first line counts what waits and how it splits.
-  expect(card().firstElementChild?.textContent).toBe("4 aprovações esperando. 3 de rotina, 1 para olhar com calma.");
+  expect(card().firstElementChild?.textContent).toBe("4 pedidos de autorização esperando. 3 de rotina, 1 para olhar com calma.");
   // No card inside it says again that it asks for an approval, the group's and the merge's alike.
   expect(card().querySelector(".rq__head")).toBeNull();
-  expect(card().textContent).not.toContain("Pede sua aprovação");
+  expect(card().textContent).not.toContain("Pede sua autorização");
   expect(card().textContent).not.toContain("Preciso do seu ok");
 
   const group = within(card()).getByRole("group", { name: "3 pedidos de rotina" });
@@ -120,7 +120,7 @@ test("a long routine group shows its first three rows, the rest behind one butto
     return a.id;
   });
   await go(withDigest(state, ids));
-  expect(card().firstElementChild?.textContent).toBe("10 aprovações esperando. Todas de rotina.");
+  expect(card().firstElementChild?.textContent).toBe("10 pedidos de autorização esperando. Todas de rotina.");
   const group = within(card()).getByRole("group", { name: "10 pedidos de rotina" });
   const rows = () => [...group.querySelectorAll(".rq__item")];
   // Three rows and the button's own.
@@ -207,7 +207,7 @@ test("out of view, the conversation's bar says who asks: the right hand, with wh
     await go(withDigest(state, ["ap-a", "ap-b"]));
     const bar = document.querySelector(".ac-typing") as HTMLElement;
     expect(bar.hasAttribute("data-ask")).toBe(true);
-    expect(bar.textContent).toContain("Lodi espera sua aprovação");
+    expect(bar.textContent).toContain("Lodi espera sua autorização");
     expect(bar.textContent).toContain("2 pedidos de rotina");
     expect(bar.textContent).not.toContain("Agente");
   } finally {

@@ -96,7 +96,7 @@ describe("the card's phrase and the waiting row's step line", () => {
     expect(waitStep(t, [call({ running: false })])).toBe("Pensando…");
     expect(waitStep(t, [call({ detail: null })])).toBe("Usando o navegador…");
     expect(waitStep(tEn, [])).toBe("Thinking…");
-    expect(waitStep(t, [call({ running: false, held: true })])).toBe("Esperando aprovação…");
+    expect(waitStep(t, [call({ running: false, held: true })])).toBe("Esperando autorização…");
     expect(waitStep(tEn, [call({ running: false, held: true })])).toBe("Waiting for approval…");
     // Two of the same step in a row fold into one tool line; the step line names the one running now.
     const site = (id: string, detail: string, running: boolean) => call({ id, detail, running });
@@ -200,7 +200,7 @@ describe("humanized activity", () => {
     expect(step("report")).toBe("Relatou o progresso");
     expect(step("ask_decision")).toBe("Pediu uma decisão");
     expect(step("request_review")).toBe("Pediu uma revisão");
-    expect(step("request_approval")).toBe("Pediu aprovação");
+    expect(step("request_approval")).toBe("Pediu autorização");
     expect(step("start_task")).toBe("Começou uma tarefa");
     expect(step("list_tasks")).toBe("Viu as tarefas");
     expect(step("task_status")).toBe("Conferiu uma tarefa");

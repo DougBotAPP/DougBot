@@ -173,7 +173,7 @@ describe("Aprovar sempre on the phone", () => {
     });
   });
 
-  test('"Sempre nesta rotina": the routine won\'t ask, and the place to undo it is its settings', async () => {
+  test('"Sempre nesta tarefa que se repete": the routine won\'t ask, and the place to undo it is its settings', async () => {
     const pt = await translator("pt-BR");
     const routine = {
       ...offered,
@@ -182,11 +182,11 @@ describe("Aprovar sempre on the phone", () => {
       approveAlways: { tool: "composio_exec", actions: ["GMAIL_SEND_EMAIL"], routineId: "r1" },
     };
     expect(approveAlwaysOffered(routine)).toBe(true);
-    expect(approveAlwaysLabel(pt, routine)).toBe("Sempre nesta rotina");
-    expect(approveAlwaysHint(pt, routine, "Ada")).toContain("Para desfazer: configurações da rotina.");
+    expect(approveAlwaysLabel(pt, routine)).toBe("Sempre nesta tarefa que se repete");
+    expect(approveAlwaysHint(pt, routine, "Ada")).toContain("Para desfazer: configurações da tarefa que se repete.");
     expect(approveAlwaysToast(pt, "Ada", "Resumo da semana")).toEqual({
       title: "Aprovado. Resumo da semana não pede mais para isso.",
-      subtitle: "Para desfazer, vá nas configurações da rotina.",
+      subtitle: "Para desfazer, vá nas configurações da tarefa que se repete.",
     });
   });
 });

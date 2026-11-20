@@ -161,7 +161,7 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     ]);
     const row = card("Resumo diário");
     expect(row.textContent).toContain("Pausada: quem criou saiu do workspace");
-    await click(within(row).getByRole("button", { name: "Assumir rotina" }));
+    await click(within(row).getByRole("button", { name: "Assumir tarefa que se repete" }));
     await settle(6);
     expect(calls).toEqual(["takeOver:rt-gone", "active:rt-gone:true"]);
   });
@@ -236,7 +236,9 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
 
     const theirs = await details("Resumo do suporte");
     expect((within(theirs).getByRole("button", { name: "Continuar agora" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(theirs.textContent).toContain("Só quem criou a rotina, o dono do agente ou um admin pode continuar agora");
+    expect(theirs.textContent).toContain(
+      "Só quem criou a tarefa que se repete, o dono do agente ou um admin pode continuar agora",
+    );
     await click(within(theirs).getByRole("button", { name: "Fechar detalhes" }));
     await settle(4);
 
@@ -487,7 +489,7 @@ describe("Rotinas: a routine's details", () => {
     expect(within(panel).getByRole("link", { name: "Abrir na conversa" }).getAttribute("href")).toContain(
       `/c/${ENG_ID}?m=m-1`,
     );
-    expect(within(panel).getByRole("link", { name: "Esperando sua aprovação" }).getAttribute("href")).toContain(
+    expect(within(panel).getByRole("link", { name: "Esperando sua autorização" }).getAttribute("href")).toContain(
       "open=ap-merge",
     );
     // No internal names anywhere.
@@ -637,9 +639,11 @@ describe("Rotinas: every code in the person's words", () => {
     const t = i18n.t.bind(i18n) as TFunction;
     const refused = (status: number, code: string) => errorText(t, new ApiError(status, code, "English message"));
     expect(refused(400, "routine.creator_cannot_post")).toBe(
-      "Quem cria a rotina precisa estar na conversa e poder escrever nela.",
+      "Quem cria a tarefa que se repete precisa estar na conversa e poder escrever nela.",
     );
-    expect(refused(403, "routine.take_over_no_access")).toBe("Entre na conversa da rotina antes de assumi-la.");
+    expect(refused(403, "routine.take_over_no_access")).toBe(
+      "Entre na conversa da tarefa que se repete antes de assumi-la.",
+    );
     expect(refused(400, "routine.agent_not_in_channel")).toBe("Adicione o agente à conversa antes.");
     const en = createI18n("en");
     expect(errorText(en.t.bind(en) as TFunction, new ApiError(400, "routine.agent_not_in_channel", "x"))).toBe(
@@ -653,8 +657,8 @@ describe("Rotinas: the form's two plain questions", () => {
     await open([]);
     const empty = document.querySelector(".ac-empty") as HTMLElement;
     expect(empty.querySelector(".ac-empty__title")?.textContent).toBe("Deixe o trabalho repetido com os agentes");
-    expect(within(empty).getByRole("button", { name: "Nova rotina" })).toBeTruthy();
-    expect(screen().getAllByRole("button", { name: "Nova rotina" })).toHaveLength(1);
+    expect(within(empty).getByRole("button", { name: "Nova tarefa que se repete" })).toBeTruthy();
+    expect(screen().getAllByRole("button", { name: "Nova tarefa que se repete" })).toHaveLength(1);
     expect(document.querySelector(".ac-pagehead")?.querySelectorAll("p")).toHaveLength(1);
   });
 
@@ -662,9 +666,9 @@ describe("Rotinas: the form's two plain questions", () => {
     const api = createFakeApi(seedState());
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
     await settle(4);
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     // The default: only when there's news. Every routine does what its agent can: nothing to choose there.
     expect(within(dialog).getByRole("radio", { name: "Só quando tiver novidade" }).getAttribute("aria-checked")).toBe(
       "true",
@@ -684,7 +688,7 @@ describe("Rotinas: the form's two plain questions", () => {
     await act(async () =>
       fireEvent.change(within(dialog).getByLabelText("Nome (opcional)"), { target: { value: "PRs abertos" } }),
     );
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(6);
     const made = (await api.routines.list(ORG_ID)).find((r) => r.name === "PRs abertos");
     expect(made).toMatchObject({ report: "always" });
@@ -702,7 +706,7 @@ describe("Approval cards: why, and asked while nobody watched", () => {
     }
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);
-    const group = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const group = screen().getByRole("group", { name: "Pedido de autorização" });
     // Where it came from is with the rest of the action, behind "Ver detalhes".
     await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Ver detalhes" })));
     const text = group.textContent ?? "";

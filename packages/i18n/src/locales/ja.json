@@ -1650,7 +1650,7 @@
         "agent": "エージェント",
         "skill": "スキル",
         "channel": "チャンネル",
-        "routine": "ルーティン",
+        "routine": "繰り返しのタスク",
         "note": "メモリ"
       },
       "bringAll": "{{group}}をすべて移行",
@@ -2460,12 +2460,12 @@
     "waiting": "あなたの対応待ち",
     "portal": "ポータル",
     "media": "メディア",
-    "approvals": "承認",
+    "approvals": "許可のリクエスト",
     "proposals": "改善提案",
     "issues": "タスク",
     "missionsWaiting_other": "{{count}}件のミッションがあなたを待っています",
     "threads": "スレッド",
-    "routines": "ルーティン",
+    "routines": "繰り返しのタスク",
     "team": "チーム",
     "dashboards": "ダッシュボード",
     "taskManager": "エージェントのアクティビティ",
@@ -2698,7 +2698,7 @@
       "nobody": "なし",
       "none": "なし",
       "channels": "チャンネル",
-      "routines": "ルーティン",
+      "routines": "繰り返しのタスク",
       "leads": "{{name}} の担当者",
       "covers": "{{name}} の代理",
       "placeHint": "エージェントを部署にドラッグすると、その部署に入ります。",
@@ -3179,7 +3179,7 @@
     },
     "field": {
       "model": "モデル",
-      "ai_account": "AIアカウント",
+      "ai_account": "AI",
       "budget": "月の予算",
       "owner": "責任者",
       "audience": "話せる人",
@@ -3749,7 +3749,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "承認",
+    "title": "許可のリクエスト",
     "lead": "{{name}} が動く前に人へ確認するタイミング。",
     "always": {
       "title": "常に確認する",
@@ -3803,7 +3803,7 @@
     "failed": "保存できませんでした。もう一度お試しください。"
   },
   "ronda": {
-    "title": "巡回",
+    "title": "自分で見守る",
     "subtitle": "誰にも頼まれずに自分で業務を見て回り、必要なときだけ知らせます。",
     "schedule": "実行するタイミング",
     "scheduleHelp": "巡回のたびに、前回から変わったことを確認します：会話、止まっているタスクや期限切れのタスク、失敗、放置された承認。何も変わっていなければ費用はかかりません。変わっていれば、動くべきか判断してDMで知らせます。",
@@ -5512,8 +5512,8 @@
       "dm": "ダイレクトメッセージ",
       "issue": "タスク #{{number}}",
       "mission": "ミッション",
-      "routine": "ルーティン",
-      "approval": "承認",
+      "routine": "繰り返しのタスク",
+      "approval": "許可のリクエスト",
       "machine": "コンピューター",
       "browser": "ブラウザ",
       "members": "メンバー",
@@ -5599,7 +5599,7 @@
     "more": "さらに表示"
   },
   "approvals": {
-    "title": "承認",
+    "title": "許可のリクエスト",
     "tabs": {
       "requests": "リクエスト"
     },
@@ -5806,7 +5806,7 @@
     "openIn": "#{{channel}}で開く",
     "saveChanges": "変更を保存",
     "saved": "保存しました",
-    "instructions": "指示",
+    "instructions": "仕事のしかた",
     "howWorks": "{{name}}の働き方",
     "instructionsHelp": "すべての会話で、{{org}}のコンテキスト（会社の事業内容や社内ルール）がこの指示の前に入ります。ここには{{name}}固有のことだけを書いてください。",
     "instructionsHelpPersonal": "すべての会話で、あなたが自分について伝えたことがこの指示の前に入ります。ここには{{name}}固有のことだけを書いてください。",
@@ -5860,7 +5860,7 @@
   "aiPanel": {
     "title": "AIパネル",
     "uses": "誰が何を使っているか",
-    "accounts": "AIアカウント",
+    "accounts": "あなたのAI",
     "usage": "キーと利用状況",
     "change": "AIを変更",
     "noAgents": "まだエージェントがいません。",
@@ -6205,7 +6205,7 @@
     "tabsLabel": "{{name}}のセクション",
     "tabs": {
       "overview": "概要",
-      "instructions": "指示",
+      "instructions": "仕事のしかた",
       "access": "ツールとアクセス",
       "memory": "メモリ",
       "files": "ファイル",
@@ -6237,7 +6237,7 @@
       "name": "名前",
       "role": "役割",
       "look": "見た目",
-      "instructions": "指示",
+      "instructions": "仕事のしかた",
       "levels": "アクセス",
       "skills": "スキル",
       "model": "モデル",
@@ -6341,7 +6341,7 @@
       "where": "作業場所",
       "where_female": "作業場所",
       "noChannels": "チャンネルなし: @{{handle}}で呼ぶか、ダイレクトメッセージを送ってください。",
-      "routines": "ルーティン",
+      "routines": "繰り返しのタスク",
       "nextRun": "次回: {{when}}",
       "paused": "一時停止中",
       "spentOf": "{{month}}: {{spent}} / {{limit}}",
@@ -6454,7 +6454,7 @@
         "all": "すべて",
         "failed": "失敗",
         "waiting": "待機中",
-        "routines": "ルーティン"
+        "routines": "繰り返しのタスク"
       },
       "noneFilter": "この絞り込みに該当するものはありません。",
       "emptyTitle": "すべての仕事を確認",
@@ -6462,7 +6462,7 @@
       "showing": "{{total}}件中{{shown}}件を表示中。",
       "more": "さらに読み込む",
       "direct": "ダイレクトメッセージ",
-      "routine": "ルーティン",
+      "routine": "繰り返しのタスク",
       "failed": "失敗",
       "waiting": "承認待ち",
       "running": "進行中",
@@ -6855,7 +6855,7 @@
       "title_female": "{{name}}の働き方",
       "desc": "新しくチームに入った人に書くつもりで書いてください。",
       "descPersonal": "初めて手伝ってくれる人に書くつもりで書いてください。",
-      "instructions": "指示",
+      "instructions": "仕事のしかた",
       "budget": "月間上限",
       "budgetHelp": "80%に達したらお知らせします。上限に達すると一時停止してお知らせします。",
       "budgetHelp_female": "80%に達したらお知らせします。上限に達すると一時停止してお知らせします。",
@@ -6981,7 +6981,7 @@
         "leadPersonal": "チャットであなたがどう呼び、どう見分けるか。"
       },
       "instructions": {
-        "name": "指示",
+        "name": "仕事のしかた",
         "title": "{{name}}の仕事",
         "lead": "新しい同僚に書くように書いてください。何をするか、何を避けるか、誰に助けを求めるか。"
       },
@@ -7182,7 +7182,7 @@
       "modelUnavailable": "ワークスペースで使えるモデルを選んでください。"
     },
     "noAi": "このワークスペースにはまだAIがありません。今すぐ接続するか、エージェントを作ってから接続してください。",
-    "instructions": "指示",
+    "instructions": "仕事のしかた",
     "instructionsPlaceholder": "例: ドキュメントをもとに#supportで顧客の質問に答えます。わからないときはチームの誰かを呼びます。",
     "startedFrom": "{{role}}のテキストから開始",
     "restore": "元に戻す",
@@ -7321,7 +7321,7 @@
     "proposalNoAccess": "この提案を見られるのは、その会話にいる人だけです。",
     "backToChat": "会話に戻る",
     "and": "と",
-    "routine": "ルーティン",
+    "routine": "繰り返しのタスク",
     "routineKeep": "ルーティン{{name}}を作成",
     "routineNotMade": "ルーティンは作成されませんでした: {{reason}}",
     "hello": {
@@ -8616,7 +8616,7 @@
     "inChannel": "#{{channel}}",
     "inThread": "#{{channel}}（スレッド）",
     "inConversation": "会話内",
-    "title": "ルーティン",
+    "title": "繰り返しのタスク",
     "subtitle": "スケジュールに沿って、または何かが起きたときに、エージェントが自動で行う作業です。",
     "new": "新しいルーティン",
     "deliversTo": "{{agent}} · 送信先: {{target}}",
@@ -8707,7 +8707,7 @@
     },
     "panel": {
       "label": "詳細: {{name}}",
-      "eyebrow": "ルーティン",
+      "eyebrow": "繰り返しのタスク",
       "close": "詳細を閉じる",
       "pause": "一時停止",
       "what": "{{name}}が行うこと",
@@ -10177,7 +10177,7 @@
     "filter": {
       "person": "人",
       "agent": "エージェント",
-      "routine": "ルーティン",
+      "routine": "繰り返しのタスク",
       "reminder": "リマインダー",
       "deadline": "タスクの期日"
     },
@@ -12244,7 +12244,7 @@
     "openConnectors": "コネクタを開く",
     "kindLabel": "表示",
     "kind": {
-      "connectors": "コネクタ",
+      "connectors": "連携アプリ",
       "builtin": "組み込み"
     },
     "agentCol": "エージェント",
@@ -12282,7 +12282,7 @@
       "browser": "ブラウザ",
       "setup": "ワークスペースの設定",
       "desktop": "デスクトップ",
-      "vault": "Vault"
+      "vault": "パスワードとアクセス"
     },
     "areaText": {
       "context": {
@@ -12436,7 +12436,7 @@
     "failed": "カードを表示できませんでした。もう一度お試しください。",
     "whatsapp": "WhatsApp",
     "calendar": "予定",
-    "approvals": "承認",
+    "approvals": "許可のリクエスト",
     "proposals": "提案",
     "tasks": "タスク",
     "review": "レビュー",
@@ -12996,7 +12996,7 @@
     "fromOnboarding": "別のワークスペースからエージェントと接続を持ってくる"
   },
   "connectors": {
-    "title": "コネクタ",
+    "title": "連携アプリ",
     "add": "コネクタを追加",
     "mcp": {
       "title": "MCP",
@@ -16965,21 +16965,21 @@
       "members": "メンバー",
       "invites": "招待",
       "roles": "ロール",
-      "vault": "Vault",
+      "vault": "パスワードとアクセス",
       "access": "エージェントとアクセス",
-      "connectors": "コネクタとMCP",
+      "connectors": "連携アプリ",
       "skills": "スキル",
       "storage": "ストレージ",
       "computers": "コンピューター",
       "devices": "デバイス",
       "usage": "AIと使用量",
-      "audit": "監査ログ",
+      "audit": "履歴",
       "import": "インポートとエクスポート",
       "billing": "プランと請求",
       "media": "GIFとステッカー",
       "voice": "音声",
       "apps": "AIアプリ",
-      "approvals": "承認",
+      "approvals": "許可のリクエスト",
       "portal": "ポータルのクライアント",
       "companies": "会社からの依頼",
       "support": "サポート",
@@ -20170,7 +20170,7 @@
     "send": "{{count}}件を送信",
     "card": {
       "new": "新規",
-      "routines": "ルーティン",
+      "routines": "繰り返しのタスク",
       "skills": "スキル",
       "create": "チームを作成",
       "adjust": "調整",
@@ -20210,7 +20210,7 @@
       "name": "名前",
       "role": "役割",
       "line": "していること",
-      "instructions": "指示",
+      "instructions": "仕事のしかた",
       "channel": "チャンネル",
       "firstTask": "最初のタスク"
     },

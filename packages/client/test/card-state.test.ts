@@ -32,7 +32,7 @@ const words = (i: ReturnType<typeof task>, live = false) => {
 
 describe("a task's one state", () => {
   test("from its agent's work: asks, questions, works, stopped", () => {
-    expect(words(task({ work: work("waiting_approval") }))).toBe("Pede aprovação");
+    expect(words(task({ work: work("waiting_approval") }))).toBe("Pede autorização");
     expect(words(task({ work: work("waiting_input") }))).toBe("Pergunta algo");
     expect(words(task({ work: work("running") }))).toBe("Trabalhando");
     expect(words(task({ work: work("stalled") }))).toBe("Parado há 2 dias");

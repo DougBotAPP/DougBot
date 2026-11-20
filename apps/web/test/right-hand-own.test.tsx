@@ -85,13 +85,13 @@ test("each feature the server has shows its switch: the person's own, and the wo
   expect(names).toEqual([
     "Resumo do dia",
     "Semana da equipe",
-    "Resumir aprovações esperando",
+    "Resumir pedidos de autorização esperando",
     "Lembrar o que combinamos",
     "Cuidar da equipe",
     "Dar boas-vindas a quem entra",
   ]);
   expect([
-    on(own, "Resumir aprovações esperando"),
+    on(own, "Resumir pedidos de autorização esperando"),
     on(own, "Lembrar o que combinamos"),
     on(own, "Cuidar da equipe"),
   ]).toEqual(["true", "false", "true"]);
@@ -106,7 +106,7 @@ test("each feature the server has shows its switch: the person's own, and the wo
     expect(r.querySelector(".settings-row__status")).toBeNull();
   }
 
-  await flip(own, "Resumir aprovações esperando");
+  await flip(own, "Resumir pedidos de autorização esperando");
   expect(saved(state, "orgs.setTeamWeek")).toEqual([{ digestOff: true }]);
   await flip(own, "Cuidar da equipe");
   expect(saved(state, "orgs.updateSettings")).toEqual([{ teamWatch: false }]);
@@ -122,7 +122,7 @@ test("someone who administers nothing has the daily card and their own switches 
   expect(own.queryByRole("group", { name: "Semana da equipe" })).toBeNull();
   expect(own.getAllByRole("switch").map((s) => s.getAttribute("aria-label"))).toEqual([
     "Resumo do dia",
-    "Resumir aprovações esperando",
+    "Resumir pedidos de autorização esperando",
   ]);
   expect(screen().queryByText("Para todo o workspace")).toBeNull();
 });

@@ -187,7 +187,7 @@ describe("Criar agente: steps", () => {
     await open(state, api);
     await startAs("QA");
     await proceed(2);
-    const rows = within(screen().getByRole("list", { name: "Conectores e níveis" })).getAllByRole("listitem");
+    const rows = within(screen().getByRole("list", { name: "Apps conectados e níveis" })).getAllByRole("listitem");
     expect(rows.length).toBeGreaterThan(1);
     for (const row of rows) expect(row.classList.contains("level-row--meta")).toBe(true);
     const metaOf = (name: string) =>
@@ -229,7 +229,7 @@ describe("Criar agente: steps", () => {
     );
 
     await proceed();
-    const github = within(screen().getByRole("list", { name: "Conectores e níveis" })).getByRole("radiogroup", {
+    const github = within(screen().getByRole("list", { name: "Apps conectados e níveis" })).getByRole("radiogroup", {
       name: "Nível em GitHub",
     });
     // QA reads GitHub (the preset), nothing writes.
@@ -331,7 +331,7 @@ describe("Criar agente: steps", () => {
     await proceed();
     expect(title()).toBe("O que a Nina faz");
     expect((screen().getByLabelText("Instruções") as HTMLTextAreaElement).value).toContain(
-      "Enviar mensagem ao cliente, reembolso e desconto só com aprovação.",
+      "Enviar mensagem ao cliente, reembolso e desconto só com autorização.",
     );
   });
 
@@ -513,12 +513,12 @@ describe("Criar agente: what gets created", () => {
     const state = await open();
     await startAs("QA");
     await proceed(2);
-    const github = within(screen().getByRole("list", { name: "Conectores e níveis" })).getByRole("radiogroup", {
+    const github = within(screen().getByRole("list", { name: "Apps conectados e níveis" })).getByRole("radiogroup", {
       name: "Nível em GitHub",
     });
     await click(within(github).getByRole("radio", { name: "Ler e escrever" }));
     // Writing: the sensitive action shows as asking for approval.
-    expect(screen().getByRole("list", { name: "Conectores e níveis" }).textContent).toContain(
+    expect(screen().getByRole("list", { name: "Apps conectados e níveis" }).textContent).toContain(
       "Pede aprovação: Fazer merge",
     );
     await proceed(3);
@@ -1402,7 +1402,7 @@ describe("Criar agente: what gets created", () => {
     await startAs("QA");
     await proceed(2);
     expect(title()).toBe("Ferramentas e acesso");
-    const levels = within(screen().getByRole("list", { name: "Conectores e níveis" }));
+    const levels = within(screen().getByRole("list", { name: "Apps conectados e níveis" }));
     expect(levels.queryByRole("radiogroup", { name: "Nível em joao@acme.com.br" })).toBeNull();
     const mine = levels.getByRole("radiogroup", { name: "Nível em ola@acme.com.br" });
     // The mailbox's label under its address, inside the row.
@@ -1636,10 +1636,10 @@ describe("Criar agente: nothing leaves the steps", () => {
     await startAs("QA");
     await proceed(2);
     const skills = screen().getByRole("region", { name: /^Skills do workspace/ });
-    expect(hintOf("Skills do workspace", skills).text).toBe("Manuais que a Iris abre quando precisa.");
+    expect(hintOf("Habilidades do workspace", skills).text).toBe("Manuais que a Iris abre quando precisa.");
     expect(skills.querySelector(".newag__sect > .small")).toBeNull();
-    await click(within(skills).getByRole("button", { name: "Instalar skill" }));
-    const dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    await click(within(skills).getByRole("button", { name: "Instalar habilidade" }));
+    const dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     expect(stepBehind()).toBe("Ferramentas e acesso");
     const write = within(dialog).getByRole("tab", { name: "Escrever" });
     write.focus();
@@ -1744,7 +1744,7 @@ describe("Criar agente with Criar agentes alone: an agent of my own, without app
     expect(hintOf("Ferramentas e acesso").text).toBe(
       "Só admins dão acesso a apps e caixas de email. Depois de criar, peça a um admin.",
     );
-    const apps = screen().getByRole("list", { name: "Conectores e níveis" });
+    const apps = screen().getByRole("list", { name: "Apps conectados e níveis" });
     expect(within(apps).queryByRole("radiogroup")).toBeNull();
     expect(apps.textContent).toContain("GitHub");
     expect(apps.textContent).toContain("Sem acesso");

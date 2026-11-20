@@ -195,7 +195,7 @@ describe('"Quem entra no seu time?"', () => {
     expect(side.querySelector("dt")?.textContent).toBe("agentes no time");
     // The number said once: never inside the label too.
     expect(side.querySelector("dt")?.textContent).not.toContain("5");
-    expect(side.textContent).toContain("skills de ofício");
+    expect(side.textContent).toContain("habilidades de ofício");
   });
 
   test("unchecking a box moves the count and the handles sent to the server, the right hand always kept", async () => {
@@ -220,7 +220,7 @@ describe('"Quem entra no seu time?"', () => {
     await howStart(atStart());
     await click(button("Escolher quem entra"), 14);
     const row = rowOf("ROSA");
-    expect(row.textContent).toContain("precisa de um computador conectado");
+    expect(row.textContent).toContain("precisa de um computador do agente");
     // The box is a button of its own: the one with the words is Connect's.
     const connect = [...row.querySelectorAll("button")].find((b) => b.textContent === "Conectar computador");
     expect(connect).toBeTruthy();
@@ -386,7 +386,7 @@ describe('"Quem entra": its choices and its computer', () => {
     await renderApp("/onboarding", { api: app });
     await settle(14);
     await click(button("Escolher quem entra"), 14);
-    expect(rowOf("ROSA").textContent).not.toContain("precisa de um computador conectado");
+    expect(rowOf("ROSA").textContent).not.toContain("precisa de um computador do agente");
   });
 });
 
@@ -428,7 +428,7 @@ describe("making the Doug team", () => {
     expect(heading()).toBe("Ensine a sua marca ao time");
     // The note on the brand step names them.
     const note = [...document.querySelectorAll(".onb-brand .onb__status")].map((n) => n.textContent).join(" ");
-    expect(note).toContain("Falta um computador conectado");
+    expect(note).toContain("Falta o computador do agente");
     expect(note).toContain("ROSA");
   });
 

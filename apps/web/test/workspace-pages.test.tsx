@@ -163,7 +163,7 @@ describe("Aprovações", () => {
     expect(bar).toContain("Só desta vez");
     expect(open.querySelector(".ap-bar__acts .ac-btn--primary")?.textContent).toBe("Sempre nesta rotina");
     expect([...open.querySelectorAll(".ap-exact__rows dt")].map((d) => d.textContent)).toEqual([
-      "Chaves do Cofre usadas",
+      "Chaves usadas de Senhas e acessos",
     ]);
     // A link to the failed one opens it though it no longer waits: what to do, and no raw return.
     await go("approvals?open=ap-failed", state);
@@ -184,9 +184,9 @@ describe("Aprovações", () => {
     await go("approvals", state);
     const empty = document.querySelector(".ac-empty") as HTMLElement;
     expect(empty.querySelector(".ac-empty__title")?.textContent).toBe("Tudo decidido");
-    const link = within(empty).getByRole("link", { name: "Como as aprovações funcionam" });
+    const link = within(empty).getByRole("link", { name: "Como os pedidos de autorização funcionam" });
     expectHelpLink(link, "approvals");
-    expect(empty.querySelector(".ac-empty__text")?.textContent).toBe("Como as aprovações funcionam");
+    expect(empty.querySelector(".ac-empty__text")?.textContent).toBe("Como os pedidos de autorização funcionam");
     expect(document.querySelector(".ac-pagehead")?.querySelectorAll("p")).toHaveLength(1);
   });
 
@@ -338,7 +338,7 @@ describe("Memória e propostas", () => {
     expect(detail.querySelector(".ac-diff__mark")).toBeNull();
     expect(detail.textContent).toContain("Recusar ensina a Ada a não propor isso de novo.");
     await click(within(detail).getByRole("button", { name: "Editar antes de aceitar" }));
-    const text = within(detail).getByLabelText("Texto final das instruções");
+    const text = within(detail).getByLabelText("Texto final de como ele trabalha");
     expect(text.getAttribute("aria-describedby")).toBeNull();
     await type(text, "Programa em branches, nunca direto na main.");
     await click(within(detail).getByRole("button", { name: "Aceitar com ajustes" }));

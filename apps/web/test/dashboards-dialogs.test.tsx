@@ -383,7 +383,7 @@ describe("New widget (ADR 0135 §3)", () => {
     expect(ada.querySelector(".connector-icon")).toBeTruthy();
     expect(atlas.getAttribute("aria-pressed")).toBe("false");
     expect(atlas.textContent).toContain("Ops");
-    expect(atlas.textContent).toContain("Sem conectores");
+    expect(atlas.textContent).toContain("Sem apps conectados");
     // Two agents: no search.
     expect(within(picker).queryByRole("searchbox")).toBeNull();
     // Choosing closes it and the card is Atlas's.
@@ -645,7 +645,7 @@ describe("New widget (ADR 0135 §3)", () => {
       size: "m",
     });
     const first = fake.drafts[0]?.id as string;
-    expect(dialog.textContent).toContain("Sem rotina: atualiza quando você pedir");
+    expect(dialog.textContent).toContain("Sem tarefa que se repete: atualiza quando você pedir");
     expect(button(dialog, "Criar widget")).toBeTruthy();
 
     // The size doesn't touch the test; another agent does (and back, it holds again).
@@ -789,7 +789,7 @@ describe("New widget (ADR 0135 §3)", () => {
     expect(within(pinned).queryByRole("button", { name: "Aviso" })).toBeNull();
     expect(pinned.querySelector(".wg__foot .nwc-who + .wg__dot")).toBeTruthy();
     await pick(combo(dialog, "Atualiza"), "Não atualizar");
-    expect(dialog.textContent).toContain("Fica como está, sem rotina");
+    expect(dialog.textContent).toContain("Fica como está, sem tarefa que se repete");
     await click(pin);
     await settle(6);
     const call = callOf(state, "dashboards.pinWidget");

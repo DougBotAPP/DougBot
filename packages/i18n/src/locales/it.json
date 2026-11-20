@@ -1716,7 +1716,7 @@
         "agent": "Agenti",
         "skill": "Skill",
         "channel": "Canali",
-        "routine": "Routine",
+        "routine": "Attività ricorrenti",
         "note": "Memoria"
       },
       "bringAll": "Porta tutto in {{group}}",
@@ -2576,14 +2576,14 @@
     "waiting": "Ti aspetta",
     "portal": "Portale",
     "media": "Media",
-    "approvals": "Approvazioni",
+    "approvals": "Richieste di autorizzazione",
     "proposals": "Proposte di miglioramento",
     "issues": "Attività",
     "missionsWaiting_one": "{{count}} missione ti aspetta",
     "missionsWaiting_many": "{{count}} missioni ti aspettano",
     "missionsWaiting_other": "{{count}} missioni ti aspettano",
     "threads": "Thread",
-    "routines": "Routine",
+    "routines": "Attività ricorrenti",
     "team": "Team",
     "dashboards": "Dashboard",
     "taskManager": "Attività degli agenti",
@@ -2852,7 +2852,7 @@
       "nobody": "Nessuno",
       "none": "Nessuna",
       "channels": "Canali",
-      "routines": "Routine",
+      "routines": "Attività ricorrenti",
       "leads": "Responsabile di {{name}}",
       "covers": "Sostituto in {{name}}",
       "placeHint": "Trascina un agente su un reparto per metterlo lì.",
@@ -3378,7 +3378,7 @@
     },
     "field": {
       "model": "Modello",
-      "ai_account": "Account di IA",
+      "ai_account": "IA",
       "budget": "Budget mensile",
       "owner": "Responsabile",
       "audience": "Chi può parlare",
@@ -4009,7 +4009,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "Approvazioni",
+    "title": "Richieste di autorizzazione",
     "lead": "Quando {{name}} chiede a una persona prima di agire.",
     "always": {
       "title": "Chiedere sempre",
@@ -4067,7 +4067,7 @@
     "failed": "Impossibile salvare. Riprova."
   },
   "ronda": {
-    "title": "Ronda",
+    "title": "Seguire da solo",
     "subtitle": "Controlla l'attività da solo, senza che nessuno lo chieda, e ti chiama solo quando ne vale la pena.",
     "schedule": "Quando passa",
     "scheduleHelp": "A ogni ronda vede cosa è cambiato dall'ultima: conversazioni, attività ferme o in ritardo, errori e approvazioni dimenticate. Se non è cambiato nulla, non costa niente. Altrimenti decide se vale la pena agire e te lo dice in privato.",
@@ -5884,8 +5884,8 @@
       "dm": "Messaggio diretto",
       "issue": "Attività #{{number}}",
       "mission": "Missione",
-      "routine": "Routine",
-      "approval": "Approvazione",
+      "routine": "Attività ricorrente",
+      "approval": "Richiesta di autorizzazione",
       "machine": "Computer",
       "browser": "Browser",
       "members": "Membri",
@@ -5984,7 +5984,7 @@
     "more": "Mostra altro"
   },
   "approvals": {
-    "title": "Approvazioni",
+    "title": "Richieste di autorizzazione",
     "tabs": {
       "requests": "Richieste"
     },
@@ -6202,7 +6202,7 @@
     "openIn": "Apri in #{{channel}}",
     "saveChanges": "Salva modifiche",
     "saved": "Salvato",
-    "instructions": "Istruzioni",
+    "instructions": "Come lavora",
     "howWorks": "Come lavora {{name}}",
     "howWorks_female": "Come lavora {{name}}",
     "instructionsHelp": "Il contesto di {{org}} (cosa fa l'azienda, regole interne) viene prima di queste istruzioni in ogni conversazione: scrivi qui solo ciò che riguarda {{name}}.",
@@ -6269,7 +6269,7 @@
   "aiPanel": {
     "title": "Pannello dell'IA",
     "uses": "Chi usa cosa",
-    "accounts": "Account IA",
+    "accounts": "Le tue IA",
     "usage": "Chiavi e utilizzo",
     "change": "Cambia IA",
     "noAgents": "Ancora nessun agente.",
@@ -6647,7 +6647,7 @@
     "tabsLabel_female": "Sezioni di {{name}}",
     "tabs": {
       "overview": "Panoramica",
-      "instructions": "Istruzioni",
+      "instructions": "Come lavora",
       "access": "Strumenti e accesso",
       "memory": "Memoria",
       "files": "File",
@@ -6681,7 +6681,7 @@
       "name": "Nome",
       "role": "Ruolo",
       "look": "Aspetto",
-      "instructions": "Istruzioni",
+      "instructions": "Come lavora",
       "levels": "Accesso",
       "skills": "Skill",
       "model": "Modello",
@@ -6807,7 +6807,7 @@
       "where": "Dove lavora",
       "where_female": "Dove lavora",
       "noChannels": "Nessun canale: chiama @{{handle}} o invia un messaggio diretto.",
-      "routines": "Routine",
+      "routines": "Attività ricorrenti",
       "nextRun": "prossima: {{when}}",
       "paused": "in pausa",
       "spentOf": "{{spent}} su {{limit}} a {{month}}",
@@ -6936,7 +6936,7 @@
         "all": "Tutte",
         "failed": "Errori",
         "waiting": "In attesa",
-        "routines": "Routine"
+        "routines": "Attività ricorrenti"
       },
       "noneFilter": "Niente con questo filtro.",
       "emptyTitle": "Segui ogni lavoro",
@@ -6944,7 +6944,7 @@
       "showing": "{{shown}} di {{total}}.",
       "more": "Carica altro",
       "direct": "Messaggio diretto",
-      "routine": "Routine",
+      "routine": "Attività ricorrente",
       "failed": "Non riuscita",
       "waiting": "In attesa di approvazione",
       "running": "In corso",
@@ -7370,7 +7370,7 @@
       "title_female": "Come lavora {{name}}",
       "desc": "Scrivi come faresti con qualcuno di nuovo nel team.",
       "descPersonal": "Scrivi come faresti con qualcuno che ti aiuta per la prima volta.",
-      "instructions": "Istruzioni",
+      "instructions": "Come lavora",
       "budget": "Limite mensile",
       "budgetHelp": "Ti avvisiamo all'80%. Al limite, si ferma e te lo dice.",
       "budgetHelp_female": "Ti avvisiamo all'80%. Al limite, si ferma e te lo dice.",
@@ -7499,7 +7499,7 @@
         "leadPersonal": "Come lo chiami e lo riconosci in chat."
       },
       "instructions": {
-        "name": "Istruzioni",
+        "name": "Come lavora",
         "title": "Cosa fa {{name}}",
         "title_female": "Cosa fa {{name}}",
         "lead": "Scrivi come faresti per un nuovo collega: cosa fare, cosa evitare, a chi chiedere aiuto."
@@ -7705,7 +7705,7 @@
       "modelUnavailable": "Scegli un modello che lo spazio di lavoro può usare."
     },
     "noAi": "Lo spazio di lavoro non ha ancora un'IA. Collegane una ora, oppure crea l'agente e collegala dopo.",
-    "instructions": "Istruzioni",
+    "instructions": "Come lavora",
     "instructionsPlaceholder": "Es. Risponde alle domande dei clienti in #supporto basandosi sulla documentazione. Quando non sa, chiama qualcuno del team.",
     "startedFrom": "Partito dal testo di {{role}}",
     "restore": "Torna all'originale",
@@ -7857,7 +7857,7 @@
     "proposalNoAccess": "Solo le persone nella sua conversazione possono vedere questa proposta.",
     "backToChat": "Torna alla conversazione",
     "and": " e ",
-    "routine": "Routine",
+    "routine": "Attività ricorrente",
     "routineKeep": "Crea la routine {{name}}",
     "routineNotMade": "La routine non è stata creata: {{reason}}",
     "hello": {
@@ -9242,7 +9242,7 @@
     "inChannel": "in #{{channel}}",
     "inThread": "in #{{channel}} (thread)",
     "inConversation": "in una conversazione",
-    "title": "Routine",
+    "title": "Attività ricorrenti",
     "subtitle": "Ciò che gli agenti fanno da soli, a orari stabiliti o quando succede qualcosa.",
     "new": "Nuova routine",
     "deliversTo": "{{agent}} · consegna in {{target}}",
@@ -9343,7 +9343,7 @@
     },
     "panel": {
       "label": "Dettagli: {{name}}",
-      "eyebrow": "Routine",
+      "eyebrow": "Attività ricorrente",
       "close": "Chiudi dettagli",
       "pause": "Metti in pausa",
       "what": "Cosa fa {{name}}",
@@ -10999,7 +10999,7 @@
     "filter": {
       "person": "Persone",
       "agent": "Agenti",
-      "routine": "Routine",
+      "routine": "Attività ricorrenti",
       "reminder": "Promemoria",
       "deadline": "Scadenze delle attività"
     },
@@ -13224,7 +13224,7 @@
     "openConnectors": "Apri Connettori",
     "kindLabel": "Mostra",
     "kind": {
-      "connectors": "Connettori",
+      "connectors": "App collegate",
       "builtin": "Integrati"
     },
     "agentCol": "Agente",
@@ -13266,7 +13266,7 @@
       "browser": "Browser",
       "setup": "Configurazione dello spazio di lavoro",
       "desktop": "Desktop",
-      "vault": "Vault"
+      "vault": "Password e accessi"
     },
     "areaText": {
       "context": {
@@ -13434,7 +13434,7 @@
     "failed": "La scheda non è arrivata. Riprova.",
     "whatsapp": "WhatsApp",
     "calendar": "Agenda",
-    "approvals": "Approvazioni",
+    "approvals": "Richieste di autorizzazione",
     "proposals": "Proposte",
     "tasks": "Attività",
     "review": "Revisione",
@@ -14026,7 +14026,7 @@
     "fromOnboarding": "Porta agenti e collegamenti da un altro spazio di lavoro"
   },
   "connectors": {
-    "title": "Connettori",
+    "title": "App collegate",
     "add": "Aggiungi connettore",
     "mcp": {
       "title": "MCP",
@@ -18109,21 +18109,21 @@
       "members": "Membri",
       "invites": "Inviti",
       "roles": "Ruoli",
-      "vault": "Vault",
+      "vault": "Password e accessi",
       "access": "Agenti e accessi",
-      "connectors": "Connettori e MCP",
+      "connectors": "App collegate",
       "skills": "Skill",
       "storage": "Archiviazione",
       "computers": "Computer",
       "devices": "Dispositivi",
       "usage": "IA e consumi",
-      "audit": "Registro attività",
+      "audit": "Cronologia",
       "import": "Importa ed esporta",
       "billing": "Piano e fatturazione",
       "media": "GIF e sticker",
       "voice": "Voce",
       "apps": "App IA",
-      "approvals": "Approvazioni",
+      "approvals": "Richieste di autorizzazione",
       "portal": "Clienti del portale",
       "companies": "Richieste di aziende",
       "support": "Support",
@@ -21543,7 +21543,7 @@
     "send": "Invia {{count}}",
     "card": {
       "new": "nuovo",
-      "routines": "Routine",
+      "routines": "Attività ricorrenti",
       "skills": "Skill",
       "create": "Crea il team",
       "adjust": "Modifica",
@@ -21586,7 +21586,7 @@
       "name": "Nome",
       "role": "Ruolo",
       "line": "Cosa fa",
-      "instructions": "Istruzioni",
+      "instructions": "Come lavora",
       "channel": "Canale",
       "firstTask": "Primo compito"
     },

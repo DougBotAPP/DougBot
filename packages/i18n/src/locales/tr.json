@@ -1682,7 +1682,7 @@
         "agent": "Ajanlar",
         "skill": "Beceriler",
         "channel": "Kanallar",
-        "routine": "Rutinler",
+        "routine": "Tekrarlanan görevler",
         "note": "Bellek"
       },
       "bringAll": "{{group}} içindeki her şeyi getir",
@@ -2517,13 +2517,13 @@
     "waiting": "Sizi bekliyor",
     "portal": "Portal",
     "media": "Medya",
-    "approvals": "Onaylar",
+    "approvals": "İzin istekleri",
     "proposals": "İyileştirme önerileri",
     "issues": "Görevler",
     "missionsWaiting_one": "Sizi bekleyen {{count}} misyon",
     "missionsWaiting_other": "Sizi bekleyen {{count}} misyon",
     "threads": "İleti dizileri",
-    "routines": "Rutinler",
+    "routines": "Tekrarlanan görevler",
     "team": "Ekip",
     "dashboards": "Panolar",
     "taskManager": "Ajan etkinliği",
@@ -2774,7 +2774,7 @@
       "nobody": "Kimse",
       "none": "Yok",
       "channels": "Kanallar",
-      "routines": "Rutinler",
+      "routines": "Tekrarlanan görevler",
       "leads": "{{name}} sorumlusu",
       "covers": "{{name}} yedeği",
       "placeHint": "Bir ajanı oraya koymak için bir departmanın üzerine sürükleyin.",
@@ -3275,7 +3275,7 @@
     },
     "field": {
       "model": "Model",
-      "ai_account": "Yapay zekâ hesabı",
+      "ai_account": "Yapay zekâ",
       "budget": "Aylık bütçe",
       "owner": "Sorumlu",
       "audience": "Kimler konuşabilir",
@@ -3870,7 +3870,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "Onaylar",
+    "title": "İzin istekleri",
     "lead": "{{name}} harekete geçmeden önce birine ne zaman sorar.",
     "always": {
       "title": "Her zaman sor",
@@ -3926,7 +3926,7 @@
     "failed": "Kaydedilemedi. Tekrar deneyin."
   },
   "ronda": {
-    "title": "Devriye",
+    "title": "Kendi kendine takip",
     "subtitle": "Kimse istemeden işleri kendi kendine gözden geçirir ve yalnızca gerektiğinde sana haber verir.",
     "schedule": "Ne zaman çalışır",
     "scheduleHelp": "Her devriyede bir öncekinden bu yana neyin değiştiğine bakar: konuşmalar, takılan ya da geciken görevler, hatalar ve unutulan onaylar. Hiçbir şey değişmediyse hiçbir maliyeti olmaz. Değiştiyse harekete geçmeye değip değmediğine karar verir ve sana DM ile söyler.",
@@ -5694,8 +5694,8 @@
       "dm": "Doğrudan mesaj",
       "issue": "Görev #{{number}}",
       "mission": "Misyon",
-      "routine": "Rutin",
-      "approval": "Onay",
+      "routine": "Tekrarlanan görev",
+      "approval": "İzin isteği",
       "machine": "Bilgisayar",
       "browser": "Tarayıcı",
       "members": "Üyeler",
@@ -5787,7 +5787,7 @@
     "more": "Daha fazla göster"
   },
   "approvals": {
-    "title": "Onaylar",
+    "title": "İzin istekleri",
     "tabs": {
       "requests": "İstekler"
     },
@@ -5997,7 +5997,7 @@
     "openIn": "#{{channel}} kanalında aç",
     "saveChanges": "Değişiklikleri kaydet",
     "saved": "Kaydedildi",
-    "instructions": "Talimatlar",
+    "instructions": "Çalışma şekli",
     "howWorks": "{{name}} nasıl çalışır",
     "instructionsHelp": "{{org}} bağlamı (şirketin ne yaptığı, kurum kuralları) her sohbette bu talimatlardan önce gelir. Buraya yalnızca {{name}} ajanına özgü olanları yazın.",
     "instructionsHelpPersonal": "Kendiniz hakkında anlattıklarınız her sohbette bu talimatlardan önce gelir. Buraya yalnızca {{name}} ajanına özgü olanları yazın.",
@@ -6056,7 +6056,7 @@
   "aiPanel": {
     "title": "Yapay zeka paneli",
     "uses": "Kim neyi kullanıyor",
-    "accounts": "Yapay zeka hesapları",
+    "accounts": "Yapay zekâlarınız",
     "usage": "Anahtarlar ve kullanım",
     "change": "Yapay zekayı değiştir",
     "noAgents": "Henüz ajan yok.",
@@ -6408,7 +6408,7 @@
     "tabsLabel": "{{name}} bölümleri",
     "tabs": {
       "overview": "Genel bakış",
-      "instructions": "Talimatlar",
+      "instructions": "Çalışma şekli",
       "access": "Araçlar ve erişim",
       "memory": "Bellek",
       "files": "Dosyalar",
@@ -6441,7 +6441,7 @@
       "name": "Ad",
       "role": "Rol",
       "look": "Görünüm",
-      "instructions": "Talimatlar",
+      "instructions": "Çalışma şekli",
       "levels": "Erişim",
       "skills": "Beceriler",
       "model": "Model",
@@ -6554,7 +6554,7 @@
       "where": "Nerede çalışır",
       "where_female": "Nerede çalışır",
       "noChannels": "Kanal yok: @{{handle}} diye seslenin veya doğrudan mesaj gönderin.",
-      "routines": "Rutinler",
+      "routines": "Tekrarlanan görevler",
       "nextRun": "sonraki: {{when}}",
       "paused": "duraklatıldı",
       "spentOf": "{{month}} ayında {{spent}} / {{limit}}",
@@ -6674,7 +6674,7 @@
         "all": "Tümü",
         "failed": "Hatalar",
         "waiting": "Bekleyenler",
-        "routines": "Rutinler"
+        "routines": "Tekrarlanan görevler"
       },
       "noneFilter": "Bu filtreyle bir şey yok.",
       "emptyTitle": "Her işi takip edin",
@@ -6682,7 +6682,7 @@
       "showing": "{{total}} içinden {{shown}} gösteriliyor.",
       "more": "Daha fazla yükle",
       "direct": "Doğrudan mesaj",
-      "routine": "Rutin",
+      "routine": "Tekrarlanan görev",
       "failed": "Başarısız",
       "waiting": "Onay bekliyor",
       "running": "Sürüyor",
@@ -7079,7 +7079,7 @@
       "title_female": "{{name}} nasıl çalışır",
       "desc": "Ekibe yeni katılan birine yazar gibi yazın.",
       "descPersonal": "Size ilk kez yardım edecek birine yazar gibi yazın.",
-      "instructions": "Talimatlar",
+      "instructions": "Çalışma şekli",
       "budget": "Aylık limit",
       "budgetHelp": "%80'e gelince haber veririz. Limite ulaşınca duraklar ve size bildirir.",
       "budgetHelp_female": "%80'e gelince haber veririz. Limite ulaşınca duraklar ve size bildirir.",
@@ -7207,7 +7207,7 @@
         "leadPersonal": "Sohbette ona nasıl seslendiğiniz ve onu nasıl tanıdığınız."
       },
       "instructions": {
-        "name": "Talimatlar",
+        "name": "Çalışma şekli",
         "title": "{{name}} ne yapar",
         "lead": "Yeni bir iş arkadaşına yazar gibi yazın: ne yapmalı, nelerden kaçınmalı, kimden yardım istemeli."
       },
@@ -7408,7 +7408,7 @@
       "modelUnavailable": "Çalışma alanının kullanabileceği bir model seçin."
     },
     "noAi": "Çalışma alanının henüz bir yapay zekası yok. Şimdi bir tane bağlayın ya da ajanı oluşturup sonra bağlayın.",
-    "instructions": "Talimatlar",
+    "instructions": "Çalışma şekli",
     "instructionsPlaceholder": "Örn. #destek kanalında müşteri sorularını belgelere dayanarak yanıtlar. Bilmediğinde ekipten birini çağırır.",
     "startedFrom": "{{role}} metninden başlatıldı",
     "restore": "Orijinale dön",
@@ -7551,7 +7551,7 @@
     "proposalNoAccess": "Bu öneriyi yalnızca sohbetindeki kişiler görebilir.",
     "backToChat": "Sohbete dön",
     "and": " ve ",
-    "routine": "Rutin",
+    "routine": "Tekrarlanan görev",
     "routineKeep": "{{name}} rutinini oluştur",
     "routineNotMade": "Rutin oluşturulmadı: {{reason}}",
     "hello": {
@@ -8885,7 +8885,7 @@
     "inChannel": "#{{channel}} kanalında",
     "inThread": "#{{channel}} kanalında (ileti dizisi)",
     "inConversation": "bir konuşmada",
-    "title": "Rutinler",
+    "title": "Tekrarlanan görevler",
     "subtitle": "Ajanların bir zamanlamaya göre ya da bir şey olduğunda kendi başlarına yaptıkları.",
     "new": "Yeni rutin",
     "deliversTo": "{{agent}} · {{target}} hedefine gönderir",
@@ -8981,7 +8981,7 @@
     },
     "panel": {
       "label": "Ayrıntılar: {{name}}",
-      "eyebrow": "Rutin",
+      "eyebrow": "Tekrarlanan görev",
       "close": "Ayrıntıları kapat",
       "pause": "Duraklat",
       "what": "{{name}} ne yapar",
@@ -10537,7 +10537,7 @@
     "filter": {
       "person": "Kişiler",
       "agent": "Ajanlar",
-      "routine": "Rutinler",
+      "routine": "Tekrarlanan görevler",
       "reminder": "Hatırlatıcılar",
       "deadline": "Görev bitiş tarihleri"
     },
@@ -12684,7 +12684,7 @@
     "openConnectors": "Bağlayıcıları aç",
     "kindLabel": "Göster",
     "kind": {
-      "connectors": "Bağlayıcılar",
+      "connectors": "Bağlı uygulamalar",
       "builtin": "Yerleşik"
     },
     "agentCol": "Ajan",
@@ -12724,7 +12724,7 @@
       "browser": "Tarayıcı",
       "setup": "Çalışma alanı kurulumu",
       "desktop": "Masaüstü",
-      "vault": "Vault"
+      "vault": "Şifreler ve erişimler"
     },
     "areaText": {
       "context": {
@@ -12885,7 +12885,7 @@
     "failed": "Kart gelmedi. Tekrar dene.",
     "whatsapp": "WhatsApp",
     "calendar": "Ajanda",
-    "approvals": "Onaylar",
+    "approvals": "İzin istekleri",
     "proposals": "Öneriler",
     "tasks": "Görevler",
     "review": "İnceleme",
@@ -13459,7 +13459,7 @@
     "fromOnboarding": "Ajanları ve bağlantıları başka bir çalışma alanından getir"
   },
   "connectors": {
-    "title": "Bağlayıcılar",
+    "title": "Bağlı uygulamalar",
     "add": "Bağlayıcı ekle",
     "mcp": {
       "title": "MCP'ler",
@@ -17486,21 +17486,21 @@
       "members": "Üyeler",
       "invites": "Davetler",
       "roles": "Roller",
-      "vault": "Vault",
+      "vault": "Şifreler ve erişimler",
       "access": "Ajanlar ve erişim",
-      "connectors": "Bağlayıcılar ve MCP'ler",
+      "connectors": "Bağlı uygulamalar",
       "skills": "Beceriler",
       "storage": "Depolama",
       "computers": "Bilgisayarlar",
       "devices": "Cihazlar",
       "usage": "Yapay zeka ve kullanım",
-      "audit": "Denetim kaydı",
+      "audit": "Geçmiş",
       "import": "İçe ve dışa aktarma",
       "billing": "Plan ve faturalandırma",
       "media": "GIF'ler ve çıkartmalar",
       "voice": "Ses",
       "apps": "Yapay zeka uygulamaları",
-      "approvals": "Onaylar",
+      "approvals": "İzin istekleri",
       "portal": "Portal müşterileri",
       "companies": "Şirket talepleri",
       "support": "Destek",
@@ -20742,7 +20742,7 @@
     "send": "{{count}} gönder",
     "card": {
       "new": "yeni",
-      "routines": "Rutinler",
+      "routines": "Tekrarlanan görevler",
       "skills": "Skill'ler",
       "create": "Ekibi oluştur",
       "adjust": "Ayarla",
@@ -20785,7 +20785,7 @@
       "name": "Ad",
       "role": "Rol",
       "line": "Ne yapar",
-      "instructions": "Talimatlar",
+      "instructions": "Çalışma şekli",
       "channel": "Kanal",
       "firstTask": "İlk görev"
     },

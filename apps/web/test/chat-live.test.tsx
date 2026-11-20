@@ -1258,7 +1258,7 @@ describe("memory changes and proposals in the chat", () => {
     expect(card.querySelectorAll(".ac-diff__block--add").length).toBeGreaterThan(0);
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Editar" })));
     await act(async () =>
-      fireEvent.change(within(card).getByLabelText("Texto final das instruções"), {
+      fireEvent.change(within(card).getByLabelText("Texto final de como ele trabalha"), {
         target: { value: "Só PRs pequenos." },
       }),
     );

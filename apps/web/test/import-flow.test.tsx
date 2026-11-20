@@ -266,10 +266,10 @@ describe("Configurações → Importar e exportar", () => {
         .getAllByRole("radio")
         .map((r) => [r.textContent, r.getAttribute("aria-checked")]),
     ).toEqual([
-      ["Conectar com MCP", "true"],
+      ["Conectar pelo seu app de IA", "true"],
       ["Só o pedido", "false"],
     ]);
-    const mcp = screen().getByRole("region", { name: "Conectar com MCP" });
+    const mcp = screen().getByRole("region", { name: "Conectar pelo seu app de IA" });
     expect(mcp.querySelector("p")?.textContent).toBe(
       "O MCP deixa o Grok Bot acessar este workspace, e ele cria os agentes aqui sozinho.",
     );
@@ -299,13 +299,13 @@ describe("Configurações → Importar e exportar", () => {
 
     // Só o pedido: today's request, the drop zone and the paste field.
     await click(radio("Só o pedido"), 2);
-    expect(screen().queryByRole("region", { name: "Conectar com MCP" })).toBeNull();
+    expect(screen().queryByRole("region", { name: "Conectar pelo seu app de IA" })).toBeNull();
     expect(screen().getByRole("region", { name: "Peça para o seu bot exportar" })).toBeTruthy();
     expect(document.querySelector(".imp-drop")).toBeTruthy();
     expect(screen().getByLabelText("Ou cole um link do GitHub ou a resposta do outro app")).toBeTruthy();
     // The pick stays with its source: another card has its own default, and Grok Bot keeps Só o pedido.
     await click(button("Hermes Agent"), 2);
-    expect(radio("Conectar com MCP").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Conectar pelo seu app de IA").getAttribute("aria-checked")).toBe("true");
     await click(button("Grok Bot"), 2);
     expect(radio("Só o pedido").getAttribute("aria-checked")).toBe("true");
   });
@@ -315,10 +315,10 @@ describe("Configurações → Importar e exportar", () => {
     await click(button("ChatGPT dots"), 2);
     expect(radio("Só o pedido").getAttribute("aria-checked")).toBe("true");
     expect(screen().getByRole("region", { name: "Peça para o seu dot exportar" })).toBeTruthy();
-    await click(radio("Conectar com MCP"), 2);
-    const mcp = screen().getByRole("region", { name: "Conectar com MCP" });
+    await click(radio("Conectar pelo seu app de IA"), 2);
+    const mcp = screen().getByRole("region", { name: "Conectar pelo seu app de IA" });
     expect(mcp.querySelector("p")?.textContent).toBe(
-      "O MCP deixa o seu dot acessar este workspace por um plugin que você adiciona no ChatGPT, e ele cria os agentes aqui sozinho.",
+      "Essa conexão deixa o seu dot acessar este workspace por um plugin que você adiciona no ChatGPT, e ele cria os agentes aqui sozinho.",
     );
     const open = within(mcp).getByRole("link", { name: "Abrir o ChatGPT" });
     expect([open.getAttribute("href"), open.getAttribute("target")]).toEqual(["https://chatgpt.com/plugins", "_blank"]);
@@ -389,7 +389,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(screen().getByRole("region", { name: "Peça para o seu bot exportar" })).toBeTruthy();
     expect(screen().getByLabelText("Ou cole um link do GitHub ou a resposta do outro app")).toBeTruthy();
     expect(text()).toContain(
-      "Conectar com MCP não está disponível neste servidor, porque apps na internet só alcançam um endereço https público.",
+      "Conectar pelo seu app de IA não está disponível neste servidor, porque ele não tem um endereço público na internet.",
     );
   });
 
@@ -409,7 +409,7 @@ describe("Configurações → Importar e exportar", () => {
     );
     await act(async () => r.sockets.last().push({ type: "event", scope: "org", event: { type: "agents.changed" } }));
     await settle(6);
-    const mcp = screen().getByRole("region", { name: "Conectar com MCP" });
+    const mcp = screen().getByRole("region", { name: "Conectar pelo seu app de IA" });
     expect(mcp.querySelector(".imp-arrivals__line")?.textContent).toBe("1 agente chegou");
     expect(
       within(mcp)
@@ -433,7 +433,7 @@ describe("Configurações → Importar e exportar", () => {
     const r = await renderPage(<Embedded />, { api, path: "/onboarding" });
     await settle(6);
     await click(button("Grok Bot"), 4);
-    expect(radio("Conectar com MCP").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Conectar pelo seu app de IA").getAttribute("aria-checked")).toBe("true");
     state.agents.push({ ...base, id: "a-nina", name: "Nina", handle: "nina", ownerUserId: me });
     await act(async () => r.services.queryClient.invalidateQueries({ queryKey: ["org", ORG_ID, "agents"] }));
     await settle(6);
@@ -453,7 +453,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(state.agents.some((a) => a.name === "Newsy")).toBe(true);
     await click(button("Importar outro arquivo"), 4);
     expect(button("Grok Bot").getAttribute("aria-pressed")).toBe("true");
-    await click(radio("Conectar com MCP"), 6);
+    await click(radio("Conectar pelo seu app de IA"), 6);
     const line = () => document.querySelector(".imp-arrivals__line")?.textContent;
     expect(line()).toBe("Esperando os agentes chegarem…");
     // Another source's MCP step counts from when it opened, not from the first one's.
@@ -469,7 +469,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(text()).toContain("Veio do Grok Bot");
     await click(button("Trocar arquivo"), 4);
     expect(document.querySelector(".imp-drop")).toBeNull();
-    expect(document.activeElement).toBe(screen().getByRole("region", { name: "Conectar com MCP" }));
+    expect(document.activeElement).toBe(screen().getByRole("region", { name: "Conectar pelo seu app de IA" }));
   });
 
   test("the apps list fails: each source keeps its request or tip, with no MCP choice", async () => {
@@ -504,7 +504,7 @@ describe("Configurações → Importar e exportar", () => {
     };
     await go(state, api);
     await click(button("Grok Bot"), 8);
-    const mcp = () => screen().getByRole("region", { name: "Conectar com MCP" });
+    const mcp = () => screen().getByRole("region", { name: "Conectar pelo seu app de IA" });
     expect(mcp().textContent).not.toContain("Esperando os agentes chegarem…");
     expect(within(mcp()).getByRole("alert")).toBeTruthy();
     fail = false;
@@ -620,7 +620,7 @@ describe("Configurações → Importar e exportar", () => {
       .getAllByRole("link")
       .find((l) => l.textContent?.includes("Linus"));
     expect(linus?.getAttribute("href")).toStartWith(`/org/${ORG_ID}/agents/`);
-    expect(within(report).getByRole("link", { name: "Abrir Skills" }).getAttribute("href")).toBe(
+    expect(within(report).getByRole("link", { name: "Abrir Habilidades" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/settings/skills`,
     );
     const todo = screen().getByRole("list", { name: "Para configurar" });
@@ -701,7 +701,9 @@ describe("Configurações → Importar e exportar", () => {
 
     expect(chipOf("pricing-policy")).toBe("já está aqui");
     expect(chipOf("research-brief")).toBe("pulado");
-    expect(row("research-brief").textContent).toContain("Já existe uma skill com esse nome aqui. Ela fica como está.");
+    expect(row("research-brief").textContent).toContain(
+      "Já existe uma habilidade com esse nome aqui. Ela fica como está.",
+    );
     expect(chipOf("Morgan · Sales lead")).toBeUndefined();
     expect(row("Morgan · Sales lead").textContent).toContain("Vira @lead2: o @lead já existe aqui.");
     expect(chipOf("Scout · Prospect researcher")).toBe("vai atualizar");

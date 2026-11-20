@@ -291,7 +291,7 @@ describe("the pair row before the reply that asked (ConsultPairRow)", () => {
 
   test("waiting on a person, for its computer, on what it handed on: a short word in the same slot, quiet", async () => {
     await open(withAsk([consultation({ waiting: "approval" })]));
-    expect(row()?.querySelector(".consult-pair__word")?.textContent).toBe("esperando aprovação");
+    expect(row()?.querySelector(".consult-pair__word")?.textContent).toBe("esperando autorização");
     cleanup();
     await open(withAsk([consultation({ waiting: "computer" })]));
     expect(row()?.querySelector(".consult-pair__word")?.textContent).toBe("esperando o computador");

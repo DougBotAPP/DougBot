@@ -85,7 +85,7 @@ test("the week's card: its numbers, what worked, a row per fix and the schedule;
   expect(group.querySelector(".rq__foot .ac-btn--primary")?.textContent).toBe("Aplicar as 2");
 
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Criar rotina" }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar tarefa que se repete" }));
   });
   await settle(4);
   expect(s.calls.find((c) => c.method === "orgs.actOnTeamWeek")?.args).toEqual([
@@ -110,7 +110,7 @@ test("applied rows read how they ended, and a card put away keeps only its numbe
   await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(s) });
   await settle(8);
   const group = screen.getByRole("group", { name: "Semana da equipe" });
-  expect(group.textContent).toContain("Rotina criada");
+  expect(group.textContent).toContain("Tarefa que se repete criada");
   expect(group.textContent).toContain("1 sugestão");
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
@@ -175,7 +175,7 @@ test("suggestions: archiving is its own tap, never in the bulk one, and each can
   await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(s) });
   await settle(8);
   const group = screen.getByRole("group", { name: "Semana da equipe" });
-  expect(group.textContent).toContain("Sem trabalho há 4 semanas, sem rotina e sem tarefa aberta.");
+  expect(group.textContent).toContain("Sem trabalho há 4 semanas, sem tarefa que se repete e sem tarefa aberta.");
   expect(group.textContent).toContain("pode usar o mid-1.");
   expect(group.textContent).toContain("Hoje usa o big-1.");
   // The one already put away says so and has no button left.

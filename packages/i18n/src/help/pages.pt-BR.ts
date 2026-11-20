@@ -281,7 +281,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
   import: {
     title: "Trazer os seus agentes",
     summary:
-      "Traga agentes de outro app, ou de outro workspace do agentes.chat, com instruções, skills, rotinas e memória.",
+      "Traga agentes de outro app, ou de outro workspace do agentes.chat, com o jeito de trabalhar, habilidades, tarefas que se repetem e memória.",
     sections: [
       {
         id: "comes",
@@ -290,9 +290,9 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "Agentes, com nome, função, instruções e aparência.",
-              "Skills, ligadas para os agentes que as tinham.",
+              "Habilidades, ligadas para os agentes que as tinham.",
               "Canais públicos, com os agentes dentro.",
-              "Rotinas, ativas e no horário delas. Dá para pausar em **Rotinas** quando quiser.",
+              "Tarefas que se repetem, ativas e no horário delas. Dá para pausar em **Repetições** quando quiser.",
               "Memória: o que cada agente lembra.",
               "Os arquivos de cada agente (a pasta files do OpenBot.run, o workspace do OpenClaw), numa pasta com o nome dele no **Drive**. Chaves, logins e arquivos do sistema ficam de fora, e o que já estiver lá não é substituído.",
             ],
@@ -311,11 +311,11 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "mcp",
         heading: "Conectar com MCP",
         blocks: [
-          "O MCP deixa o seu app de IA acessar este workspace, e ele cria os agentes aqui sozinho, com instruções, skills e rotinas. Escolha o seu app, marque **Conectar com MCP** e então:",
+          "Essa conexão deixa o seu app de IA acessar este workspace, e ele cria os agentes aqui sozinho, com o jeito de trabalhar, as habilidades e as tarefas que se repetem. Escolha o seu app, marque **Conectar pelo seu app de IA** e então:",
           {
             list: [
               "Conecte o endereço que o passo mostra, nos passos do próprio app. [Como conectar, app por app](/help/apps-de-ia#connect)",
-              "Na página de entrada, escolha **Criar e editar agentes, rotinas e skills**.",
+              "Na página de entrada, escolha **Criar e editar agentes, tarefas que se repetem e habilidades**.",
               "Cole o pedido no app. Os agentes aparecem no passo conforme chegam.",
             ],
           },
@@ -347,9 +347,9 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "Agentes, com instruções, modelo e aparência",
-              "Skills, com o SKILL.md inteiro",
+              "Habilidades, com o SKILL.md inteiro",
               "Canais públicos, com os agentes de cada um",
-              "Rotinas agendadas (chegam ativas do outro lado)",
+              "Tarefas que se repetem agendadas (chegam ativas do outro lado)",
               "A memória que todo mundo no workspace pode ver",
             ],
           },
@@ -357,7 +357,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "Chaves de API e senhas",
-              "Conectores e logins",
+              "Apps conectados e logins",
               "Computadores",
               "Conversas, mensagens e canais privados",
               "Uso, custos e histórico de ações",
@@ -419,14 +419,14 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
     ],
   },
   approvals: {
-    title: "Aprovações",
+    title: "Pedidos de autorização",
     summary: "Ações sensíveis esperam uma pessoa, uma vez ou para sempre.",
     sections: [
       {
         id: "what",
         heading: "O que pede antes",
         blocks: [
-          "Quando um agente quiser fazer merge, deploy, rollback, mandar algo para fora ou apagar dados, ele pede antes. Esse é o nível **Só o arriscado**, em que todo agente começa. Na página do agente, em **Aprovações**, **Sempre perguntar** faz ele pedir antes de mudar qualquer coisa, e **Nunca perguntar** faz ele não pedir nada, nem em merge, deploy, pagamentos e rotinas. O pedido aparece em **Aprovações** e na conversa, com a ação exata e o porquê.",
+          "Quando um agente quiser fazer merge, deploy, rollback, mandar algo para fora ou apagar dados, ele pede antes. Esse é o nível **Só o arriscado**, em que todo agente começa. Na página do agente, em **Pedidos de autorização**, **Sempre perguntar** faz ele pedir antes de mudar qualquer coisa, e **Nunca perguntar** faz ele não pedir nada, nem em merge, deploy, pagamentos e tarefas que se repetem. O pedido aparece em **Pedidos de autorização** e na conversa, com a ação exata e o porquê.",
         ],
       },
       {
@@ -434,7 +434,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "Uma vez, ou sempre",
         blocks: [
           "Aprovar vale para uma ação exata, com os valores dela. Se o agente mudar qualquer coisa, ele pede de novo.",
-          "**Aprovar sempre** deixa o agente fazer esse tipo de ação daqui em diante, com quaisquer valores, sem pedir. No pedido de uma rotina, **Sempre nesta rotina** faz o mesmo só para ela. **Aprovar sempre** aparece para qualquer tipo de ação, merge e deploy também, enquanto o agente estiver em **Só o arriscado**. **Sempre nesta rotina** não aparece para merge, deploy, rollback e afins. Para desfazer, vá em **Ferramentas e acesso** na página do agente, ou nos ajustes da rotina.",
+          "**Aprovar sempre** deixa o agente fazer esse tipo de ação daqui em diante, com quaisquer valores, sem pedir. No pedido de uma tarefa que se repete, **Sempre nesta tarefa que se repete** faz o mesmo só para ela. **Aprovar sempre** aparece para qualquer tipo de ação, merge e deploy também, enquanto o agente estiver em **Só o arriscado**. **Sempre nesta tarefa que se repete** não aparece para merge, deploy, rollback e afins. Para desfazer, vá em **Ferramentas e acesso** na página do agente, ou nos ajustes da tarefa que se repete.",
         ],
       },
       {
@@ -625,7 +625,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "**Claude** (claude.ai, Claude Desktop e celular): em **Personalizar\u00a0›\u00a0Conectores** (Customize\u00a0›\u00a0Connectors), clique em **+ Adicionar** e em **Adicionar conector personalizado** (Add custom connector), dê o nome agentes.chat, cole o endereço e clique em **Continuar**. Escolha **Entrar agora** (Sign in now), clique em **Adicionar** e autorize. Em planos Team e Enterprise, o dono da organização no Claude adiciona o conector em Configurações da organização\u00a0›\u00a0Conectores, e cada pessoa clica em **Conectar** em Personalizar\u00a0›\u00a0Conectores. No plano grátis do Claude, cabe um conector personalizado.",
+              "**Claude** (claude.ai, Claude Desktop e celular): em **Personalizar\u00a0›\u00a0Conectores** (Customize\u00a0›\u00a0Connectors), clique em **+ Adicionar** e em **Adicionar conector personalizado** (Add custom connector), dê o nome agentes.chat, cole o endereço e clique em **Continuar**. Escolha **Entrar agora** (Sign in now), clique em **Adicionar** e autorize. Em planos Team e Enterprise, o dono da organização no Claude adiciona o app conectado em Configurações da organização\u00a0›\u00a0Conectores, e cada pessoa clica em **Conectar** em Personalizar\u00a0›\u00a0Conectores. No plano grátis do Claude, cabe um app conectado personalizado.",
               "**Claude Code:** rode `claude mcp add --transport http --scope user agentes <endereço>`, depois digite `/mcp`, escolha agentes e **Authenticate**. Para só a pasta atual, tire `--scope user`.",
               "**Cursor:** **Adicionar ao Cursor** em **Configurações\u00a0›\u00a0Apps de IA**, ou o endereço em `~/.cursor/mcp.json`. O Cursor pede para entrar na primeira vez que usar.",
               '**VS Code:** **Adicionar ao VS Code**, ou o endereço em `.vscode/mcp.json` com `"type": "http"`.',
@@ -649,7 +649,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "`list_recent_tasks`: as tarefas que você mandou pelos apps e o que os agentes estão fazendo agora.",
             ],
           },
-          "O app age como você e vê só o que você vê. Ele nunca aprova ações dos agentes: quando um agente para e pede aprovação, a resposta diz isso e traz o link, e uma pessoa decide no agentes.chat. Ele também não muda configurações, membros ou permissões.",
+          "O app age como você e vê só o que você vê. Ele nunca aprova ações dos agentes: quando um agente para e pede autorização, a resposta diz isso e traz o link, e uma pessoa decide no agentes.chat. Ele também não muda configurações, membros ou permissões.",
         ],
       },
       {
@@ -657,7 +657,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "Um workspace por conexão",
         blocks: [
           "Cada conexão vale para o workspace escolhido ao entrar. Para usar outro workspace, conecte o app de novo e escolha o outro.",
-          "Em **Configurações\u00a0›\u00a0Apps de IA** você vê os apps conectados, quando cada um foi usado, e desconecta qualquer um. Quem gerencia os membros vê os apps de todo o workspace e também pode desconectar. Cada mensagem mandada por um app aparece na Auditoria.",
+          "Em **Configurações\u00a0›\u00a0Apps de IA** você vê os apps conectados, quando cada um foi usado, e desconecta qualquer um. Quem gerencia os membros vê os apps de todo o workspace e também pode desconectar. Cada mensagem mandada por um app aparece no Histórico.",
         ],
       },
       {
@@ -762,7 +762,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             ],
           },
           "No Tailscale, o servidor sai da sua rede quando a chave dele vence, depois de 180 dias. Para mantê-lo, abra o menu **⋯** do servidor em https://console.tailscale.com/admin/machines e escolha **Disable Key Expiry**.",
-          "Webhooks que iniciam rotinas e apps de IA que chamam dos próprios servidores precisam de um endereço público. No Tailscale, o Funnel abre o mesmo endereço para a internet: adicione o Funnel à política da sua tailnet em https://console.tailscale.com/admin/acls e defina `TAILSCALE_FUNNEL=true` no `.env`, depois rode `docker compose up -d`.",
+          "Webhooks que iniciam tarefas que se repetem e apps de IA que chamam dos próprios servidores precisam de um endereço público. No Tailscale, o Funnel abre o mesmo endereço para a internet: adicione o Funnel à política da sua tailnet em https://console.tailscale.com/admin/acls e defina `TAILSCALE_FUNNEL=true` no `.env`, depois rode `docker compose up -d`.",
         ],
       },
       {

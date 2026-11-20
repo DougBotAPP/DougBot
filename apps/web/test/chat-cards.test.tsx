@@ -99,7 +99,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
     expect(row.getAttribute("aria-expanded")).toBe("true");
     const detail = block.querySelector(".ac-tools__detail") as HTMLElement;
     expect(detail.textContent).toContain("Relatório semanal");
-    expect(detail.textContent).toContain("Rotina criada.");
+    expect(detail.textContent).toContain("Tarefa que se repete criada.");
   });
 
   test("saved: a lone call that failed says so; one saved before meta.work had its time reads the reply's", async () => {
@@ -180,7 +180,7 @@ describe("a lone quick read that only fed the answer shows no card", () => {
     await settle(2);
     expect([...document.querySelectorAll(".ac-tools__row b")].map((b) => b.textContent)).toEqual([
       "Deu erro conferindo o próprio uso",
-      "Criou uma rotina",
+      "Criou uma tarefa que se repete",
     ]);
   });
 });

@@ -345,7 +345,7 @@ test("suggestions: archive an idle agent, a smaller model for light work, each p
   const named = { ...names, model: (id: string) => ({ "big-1": "Grande", "mid-1": "Médio" })[id] ?? id };
   expect(teamWeekRowText(t, "pt-BR", retire as never, named)).toEqual({
     title: "Arquivar o Theo",
-    line: "Sem trabalho há 4 semanas, sem rotina e sem tarefa aberta.",
+    line: "Sem trabalho há 4 semanas, sem tarefa que se repete e sem tarefa aberta.",
     action: "Arquivar",
   });
   expect(teamWeekRowText(t, "pt-BR", { ...(retire as object), agentId: "ada" } as never, named).title).toBe(

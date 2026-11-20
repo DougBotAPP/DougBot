@@ -56,7 +56,7 @@ describe("an action approved ahead, in the conversation", () => {
   test("its request says it approves a future action, and when it runs by itself", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(withAhead("pending")) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.querySelector(".ap-ask__ahead")?.textContent).toBe(
       `Aprova uma ação futura: roda sozinha ${WHEN}, sem pedir de novo`,
     );
@@ -67,7 +67,7 @@ describe("an action approved ahead, in the conversation", () => {
     const state = withAhead("approved");
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Aprovação concluída" });
+    const card = screen().getByRole("group", { name: "Autorização concluída" });
     expect(card.textContent).toContain(`Agendado para ${WHEN}`);
     await click(within(card).getByRole("button", { name: "Cancelar" }));
     expect(state.calls.filter((c) => c.method === "approvals.cancel").map((c) => c.args)).toEqual([
@@ -96,14 +96,16 @@ describe("actions approved ahead, on one shared card", () => {
     return state;
   }
   const items = () =>
-    [...screen().getByRole("group", { name: "Pedido de aprovação" }).querySelectorAll(".rq__item")] as HTMLElement[];
+    [...screen().getByRole("group", { name: "Pedido de autorização" }).querySelectorAll(".rq__item")] as HTMLElement[];
 
   test("each waiting item says it approves a future action, and when", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(twoAhead("pending")) });
     await settle(4);
     // Two waiting requests of one kind fold into one run; unfolded, each still says it for itself.
     await click(
-      within(screen().getByRole("group", { name: "Pedido de aprovação" })).getByRole("button", { name: "Ver cada um" }),
+      within(screen().getByRole("group", { name: "Pedido de autorização" })).getByRole("button", {
+        name: "Ver cada um",
+      }),
     );
     expect(items()).toHaveLength(2);
     for (const item of items()) {

@@ -2787,7 +2787,7 @@
     "value": "Files"
   },
   "me.connectors": {
-    "value": "Connectors and MCPs"
+    "value": "Connected apps"
   },
   "me.preferences": {
     "value": "Preferences"
@@ -3958,7 +3958,7 @@
     "value": "Computer"
   },
   "homeTools.vault": {
-    "value": "Vault"
+    "value": "Passwords and access"
   },
   "homeTools.settings": {
     "value": "Settings"
@@ -4458,7 +4458,7 @@
     "value": "Skills"
   },
   "intentAgents.uses.area.schedule": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "intentAgents.uses.area.sandbox": {
     "value": "Own computer"
@@ -5583,7 +5583,7 @@
     "value": "No other device you can use is ready."
   },
   "connectors.title": {
-    "value": "Connectors"
+    "value": "Connected apps"
   },
   "connectors.search": {
     "value": "Search or paste an address"
@@ -6312,7 +6312,7 @@
     "value": "Saving…"
   },
   "ai.row": {
-    "value": "AI accounts"
+    "value": "Your AIs"
   },
   "ai.rowNone": {
     "value": "None"
@@ -6413,7 +6413,7 @@
     "value": "Agents' access"
   },
   "settings.section.connectors": {
-    "value": "Connectors"
+    "value": "Connected apps"
   },
   "settings.ofOnline": {
     "value": "{{online}} of {{count}}"

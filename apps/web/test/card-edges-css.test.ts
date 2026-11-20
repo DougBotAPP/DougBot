@@ -36,7 +36,7 @@ test("a wide task row's parts share their first line: what wraps grows down from
 
 test("on a phone a task row is stacked as a card: its facts wrap under its title, from the row's start", async () => {
   const issues = await sheet("apps/web/src/pages/issues.css");
-  // "Pede aprovação" beside the face ran 23px past its column and 9px past the row at 390px.
+  // "Pede autorização" beside the face ran 23px past its column and 9px past the row at 390px.
   const narrow = atRule(issues, "@media (max-width: 720px)");
   expect(last(declarations(narrow, ".issue-list__row"), "flex-direction")).toBe("column");
   expect(last(declarations(narrow, ".issue-list__row > .issue-card__facts"), "justify-content")).toBe("flex-start");

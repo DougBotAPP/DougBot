@@ -1062,7 +1062,7 @@
     "issuesWithMe_other": "나와 관련된 작업 {{count}}개",
     "proposalsWaiting_other": "{{count}}개 대기 중",
     "drive": "파일",
-    "connectors": "커넥터와 MCP",
+    "connectors": "연결된 앱",
     "preferences": "환경설정",
     "editProfile": "프로필 편집",
     "switchWorkspace": "워크스페이스 전환",
@@ -1498,7 +1498,7 @@
     "calendar": "캘린더",
     "people": "사람",
     "computer": "컴퓨터",
-    "vault": "금고",
+    "vault": "비밀번호와 접근 권한",
     "settings": "설정"
   },
   "homeNow": {
@@ -1700,7 +1700,7 @@
         "calendar": "캘린더",
         "wiki": "Wiki",
         "skills": "스킬",
-        "schedule": "루틴",
+        "schedule": "반복 작업",
         "sandbox": "전용 컴퓨터",
         "browser": "브라우저",
         "setup": "워크스페이스 설정",
@@ -2141,7 +2141,7 @@
     }
   },
   "connectors": {
-    "title": "커넥터",
+    "title": "연결된 앱",
     "search": "검색하거나 주소 붙여넣기",
     "mcps": "MCP",
     "mcpsNone": "주소로 연결한 MCP 서버가 여기에 표시돼요.",
@@ -2417,7 +2417,7 @@
     "failed": "이 키를 저장하지 못했어요. 키가 맞는지 확인하고 다시 시도해 주세요.",
     "save": "키 저장",
     "saving": "저장하는 중…",
-    "row": "AI 계정",
+    "row": "내 AI",
     "rowNone": "없음",
     "rowPlans_other": "요금제 {{count}}개",
     "rowKeys_other": "키 {{count}}개",
@@ -2458,7 +2458,7 @@
       "members": "멤버",
       "roles": "역할",
       "access": "에이전트 접근 권한",
-      "connectors": "커넥터"
+      "connectors": "연결된 앱"
     },
     "ofOnline": "{{count}}대 중 {{online}}대",
     "deleteName": "{{name}} 삭제",

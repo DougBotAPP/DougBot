@@ -228,7 +228,7 @@ describe("no AI connected: above the composer", () => {
     // Every option stays in view, never locked: with no computer yet, the plan's panel offers connecting one.
     await chooseAi(first, "Claude");
     const panel = within(first).getByRole("region", { name: "Seu plano do Claude" });
-    expect(panel.textContent).toContain("As contas ficam num computador conectado. Conecte um seu primeiro.");
+    expect(panel.textContent).toContain("As IAs ficam no computador do agente. Conecte um seu primeiro.");
     expect(within(panel).getByRole("button", { name: "Conectar um computador" })).toBeTruthy();
   });
 

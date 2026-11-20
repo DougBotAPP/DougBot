@@ -174,7 +174,7 @@ describe("Conectores › GitHub with the agentes.chat app", () => {
     const admin = seedState({ githubApp: { installable: false, installations: [], ownerCreates: true } });
     meAsAdmin(admin);
     await go(admin);
-    expect(panel().textContent).toContain("O dono deste servidor pode criar o app do GitHub aqui em Conectores.");
+    expect(panel().textContent).toContain("O dono deste servidor pode criar o app do GitHub aqui em Apps conectados.");
     expect(within(panel()).queryByRole("button", { name: /Instalar/ })).toBeNull();
     expect(screen().queryByRole("region", { name: "App do GitHub deste servidor" })).toBeNull();
     cleanup();

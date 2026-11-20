@@ -210,7 +210,7 @@ describe("deciding", () => {
     const tools = reviewToolsOf(t, server(TOOLS));
     expect(choicesOf(named(tools, "list_tickets"))).toEqual(["read", "write", "approval", "off"]);
     expect(choicesOf(named(tools, "delete_customer"))).toEqual(["approval", "off"]);
-    expect(t("toolReview.short.approval")).toBe("Aprovação");
+    expect(t("toolReview.short.approval")).toBe("Autorização");
   });
 
   test("a waiting tool leaves the group when a level is picked or its suggestion confirmed", async () => {

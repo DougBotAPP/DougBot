@@ -111,13 +111,13 @@ describe("Configurações → Skills", () => {
     expect(script.textContent).toContain("roda no PC do agente");
     const old = within(files).getByText("scripts/old.py").closest(".skill-file") as HTMLElement;
     expect(old.textContent).toContain("não guardado");
-    expect(old.textContent).toContain("Reinstale a skill");
+    expect(old.textContent).toContain("Reinstale a habilidade");
     const text = within(files).getByText("checklist.md").closest(".skill-file") as HTMLElement;
     expect(text.textContent).toContain("text/markdown");
     expect(text.textContent).not.toContain("não guardado");
     await click(within(sheet).getByRole("button", { name: "Remover" }));
     const confirm = screen().getByRole("dialog", { name: "Remover Revisão de PR?" });
-    expect(confirm.textContent).toContain("Ada usa esta skill e deixa de ter acesso a ela.");
+    expect(confirm.textContent).toContain("Ada usa esta habilidade e deixa de ter acesso a ela.");
     await click(within(confirm).getByRole("button", { name: "Remover" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "skills.remove")).toBe(true);
@@ -126,7 +126,7 @@ describe("Configurações → Skills", () => {
 
   test("Agentes melhoram as skills sozinhos: the workspace's switch, a skill's own, and Desfazer for an agent's change", async () => {
     const { state, section } = await settings();
-    const all = within(section()).getByRole("switch", { name: "Agentes melhoram as skills sozinhos" });
+    const all = within(section()).getByRole("switch", { name: "Agentes melhoram as habilidades sozinhos" });
     expect(all.getAttribute("aria-checked")).toBe("true");
     await click(all);
     await settle(4);
@@ -142,7 +142,7 @@ describe("Configurações → Skills", () => {
     await click(within(sheet).getByRole("button", { name: "Desfazer mudança" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "skills.undoUpdate")).toBe(true);
-    const own = within(sheet).getByRole("switch", { name: "Agentes melhoram esta skill sozinhos" });
+    const own = within(sheet).getByRole("switch", { name: "Agentes melhoram esta habilidade sozinhos" });
     expect(own.getAttribute("aria-checked")).toBe("false");
     await click(own);
     await settle(4);
@@ -157,7 +157,7 @@ describe("Configurações → Skills", () => {
     await click(within(sheet()).getByRole("button", { name: "Atualizar do link" }));
     await settle(6);
     const card = () => within(sheet()).getByRole("region", { name: "Atualização esperando" });
-    expect(card().textContent).toContain("O link tem uma versão nova, e os agentes também mudaram esta skill");
+    expect(card().textContent).toContain("O link tem uma versão nova, e os agentes também mudaram esta habilidade");
     expect(card().textContent).toContain("Versão nova no link");
     expect(card().textContent).toContain("Ada mudou esta skill, a última vez");
     expect(card().textContent).toContain("Escolha qual versão fica. Dá para desfazer depois.");
@@ -234,7 +234,7 @@ describe("Configurações → Skills", () => {
     await settle(4);
     const empty = screen().getByRole("dialog", { name: "Relatório semanal" });
     expect(within(empty).getByRole("region", { name: "Mudanças dos agentes" }).textContent).toContain(
-      "Nenhum agente mudou esta skill ainda.",
+      "Nenhum agente mudou esta habilidade ainda.",
     );
     await click(within(empty).getByRole("button", { name: "Fechar" }));
     await settle(4);
@@ -260,8 +260,8 @@ describe("Configurações → Skills", () => {
           reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
         );
       });
-    await click(within(section()).getByRole("button", { name: "Instalar skill" }));
-    const dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    const dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     await pickTab(within(dialog).getByRole("tab", { name: "Enviar .zip" }));
     const pick = async (name: string, size: number) => {
       const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
@@ -273,7 +273,7 @@ describe("Configurações → Skills", () => {
     };
     await pick("repositorio-inteiro.zip", 150 * 1024 * 1024);
     expect(within(dialog).getByRole("alert").textContent).toBe(
-      "repositorio-inteiro.zip tem 150 MB. O .zip de uma skill pode ter até 56 MB.",
+      "repositorio-inteiro.zip tem 150 MB. O .zip de uma habilidade pode ter até 56 MB.",
     );
     expect((within(dialog).getByRole("button", { name: "Instalar" }) as HTMLButtonElement).disabled).toBe(true);
     // The way out is a button: the GitHub tab, which reads only the skill's folder.
@@ -293,13 +293,13 @@ describe("Configurações → Skills", () => {
     await click(within(dialog).getByRole("button", { name: "Cancelar" }));
     await settle(4);
     expect(pending[0]?.signal?.aborted).toBe(true);
-    expect(screen().queryByRole("dialog", { name: "Instalar skill" })).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Instalar habilidade" })).toBeNull();
   });
 
   test("Instalar skill: GitHub link, .zip and Escrever", async () => {
     const { state, section } = await settings();
-    await click(within(section()).getByRole("button", { name: "Instalar skill" }));
-    let dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    let dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     await type(within(dialog).getByRole("textbox", { name: "Link do GitHub" }), "nao-e-link");
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
     expect(dialog.textContent).toContain("Use um link do GitHub");
@@ -317,11 +317,11 @@ describe("Configurações → Skills", () => {
     await click(within(screen().getByRole("dialog", { name: "deploy" })).getByRole("button", { name: "Fechar" }));
     await settle(2);
 
-    await click(within(section()).getByRole("button", { name: "Instalar skill" }));
-    dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     await pickTab(within(dialog).getByRole("tab", { name: "Enviar .zip" }));
     // What the .zip holds, nothing about its scripts: they can run on the agent's computer, as its sheet says.
-    expect(within(dialog).getByText(/^Um \.zip/).textContent).toStartWith("Um .zip da pasta da skill, até 56 MB.");
+    expect(within(dialog).getByText(/^Um \.zip/).textContent).toStartWith("Um .zip da pasta da habilidade, até 56 MB.");
     expect(within(dialog).getByText(/^Um \.zip/).textContent).not.toContain("script");
     expect(dialog.querySelector('input[type="file"]')?.className).toContain("ac-visually-hidden");
     const file = new File([new Uint8Array([80, 75, 3, 4])], "suporte.zip", { type: "application/zip" });
@@ -338,8 +338,8 @@ describe("Configurações → Skills", () => {
     );
     await settle(2);
 
-    await click(within(section()).getByRole("button", { name: "Instalar skill" }));
-    dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     await pickTab(within(dialog).getByRole("tab", { name: "Escrever" }));
     await type(within(dialog).getByLabelText("Nome"), "Deploy seguro");
     await type(within(dialog).getByLabelText("Quando usar"), "Antes de qualquer deploy.");
@@ -351,8 +351,8 @@ describe("Configurações → Skills", () => {
 
   test("Instalar skill: a repository holding several skills lists them to pick; GitHub's refusals in words", async () => {
     const { state, section } = await settings();
-    await click(within(section()).getByRole("button", { name: "Instalar skill" }));
-    const dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    const dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     const link = within(dialog).getByRole("textbox", { name: "Link do GitHub" });
     await type(link, "https://github.com/acme/secret");
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
@@ -369,7 +369,7 @@ describe("Configurações → Skills", () => {
     expect(skipped.hasAttribute("disabled")).toBe(true);
     expect(dialog.textContent).toContain("Não dá para instalar. A descrição precisa ter de 1 a 1024 caracteres.");
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
-    expect(dialog.textContent).toContain("Escolha pelo menos uma skill.");
+    expect(dialog.textContent).toContain("Escolha pelo menos uma habilidade.");
     await click(within(dialog).getByRole("checkbox", { name: /deploy/ }));
     await click(within(dialog).getByRole("checkbox", { name: /triage/ }));
     expect(within(dialog).getByRole("checkbox", { name: "Todas" }).getAttribute("aria-checked")).toBe("mixed");
@@ -380,7 +380,7 @@ describe("Configurações → Skills", () => {
       ["skills/deploy", "skills/triage"],
     ]);
     expect(screen().getByText("2 skills instaladas.")).toBeTruthy();
-    expect(screen().queryByRole("dialog", { name: "Instalar skill" })).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Instalar habilidade" })).toBeNull();
   });
 
   test("long libraries: 'Ver todas' opens a search dialog", async () => {
@@ -388,7 +388,7 @@ describe("Configurações → Skills", () => {
     const { section } = await settings(state, api);
     await click(within(section()).getByRole("button", { name: "Ver todas as 8 skills" }));
     const dialog = screen().getByRole("dialog", { name: "Skills" });
-    await type(within(dialog).getByRole("searchbox", { name: "Buscar skill" }), "extra 3");
+    await type(within(dialog).getByRole("searchbox", { name: "Buscar habilidade" }), "extra 3");
     expect(
       within(dialog)
         .getAllByRole("button", { name: /Extra/ })
@@ -402,12 +402,12 @@ describe("Configurações → Skills", () => {
     const { section } = await settings(state);
     const personal = within(section()).getByRole("radio", { name: /Pessoal/ });
     expect(personal.getAttribute("aria-checked")).toBe("true");
-    expect(section().textContent).toContain("Guarde suas skills");
-    await click(within(section()).getAllByRole("button", { name: "Instalar skill" })[0] as HTMLElement);
-    const dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    expect(section().textContent).toContain("Guarde suas habilidades");
+    await click(within(section()).getAllByRole("button", { name: "Instalar habilidade" })[0] as HTMLElement);
+    const dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     const forWhom = within(dialog).getByRole("radiogroup", { name: "Para quem" });
     expect(within(forWhom).getByRole("radio", { name: "Pessoal" }).getAttribute("aria-checked")).toBe("true");
-    expect(dialog.textContent).toContain("Só quem gerencia agentes adiciona skills da equipe.");
+    expect(dialog.textContent).toContain("Só quem gerencia agentes adiciona habilidades da equipe.");
     await pickTab(within(dialog).getByRole("tab", { name: "Escrever" }));
     await type(within(dialog).getByLabelText("Nome"), "meu-tom");
     await type(within(dialog).getByLabelText("Quando usar"), "Ao escrever e-mails.");
@@ -422,11 +422,11 @@ describe("Configurações → Skills", () => {
     expect(within(mine).getByRole("button", { name: "Editar" })).toBeTruthy();
     await click(within(mine).getAllByRole("button", { name: "Fechar" })[0] as HTMLElement);
     await settle(2);
-    expect(section().textContent).toContain("Só você vê estas skills. Seus agentes usam quando você pede.");
+    expect(section().textContent).toContain("Só você vê estas habilidades. Seus agentes usam quando você pede.");
     expect(within(section()).getByRole("button", { name: "meu-tom" })).toBeTruthy();
 
     await click(within(section()).getByRole("radio", { name: /Equipe/ }));
-    expect(within(section()).queryByRole("button", { name: "Instalar skill" })).toBeNull();
+    expect(within(section()).queryByRole("button", { name: "Instalar habilidade" })).toBeNull();
     await click(within(section()).getByRole("button", { name: "Revisão de PR" }));
     await settle(4);
     const sheet = screen().getByRole("dialog", { name: "Revisão de PR" });
@@ -468,9 +468,9 @@ describe("Instalar skill: private repositories", () => {
   };
   const openInstall = async (state = seedState()) => {
     const { section } = await settings(state);
-    await click(within(section()).getByRole("button", { name: "Instalar skill" }));
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
     await settle(4);
-    return { state, dialog: () => screen().getByRole("dialog", { name: "Instalar skill" }) };
+    return { state, dialog: () => screen().getByRole("dialog", { name: "Instalar habilidade" }) };
   };
   const install = async (dialog: HTMLElement, url: string) => {
     await type(within(dialog).getByRole("textbox", { name: "Link do GitHub" }), url);
@@ -651,11 +651,11 @@ describe("Instalar skill: private repositories", () => {
     ]);
     // Signing in ends where connecting with a key does: GitHub's confirmation.
     await finishConnecting();
-    const dialog = screen().getByRole("dialog", { name: "Instalar skill" });
+    const dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     expect((within(dialog).getByRole("textbox", { name: "Link do GitHub" }) as HTMLInputElement).value).toBe(folder);
     // A folder's one skill, to check before it installs.
     expect(dialog.textContent).toContain("Lido pela conexão do GitHub do workspace.");
-    expect(dialog.textContent).toContain("Este link tem 1 skill. Marque para instalar.");
+    expect(dialog.textContent).toContain("Este link tem 1 habilidade. Marque para instalar.");
     expect(state.calls.some((c) => c.method === "skills.importPicked")).toBe(false);
   });
 
@@ -663,7 +663,7 @@ describe("Instalar skill: private repositories", () => {
     const folder = `${CONTOSO}/tree/main/skills/deploy`;
     const back = `/org/${ORG_ID}/settings/skills?install=${encodeURIComponent(folder)}&agent=${ADA_ID}`;
     const box = () =>
-      within(screen().getByRole("dialog", { name: "Instalar skill" })).queryByRole("checkbox", {
+      within(screen().getByRole("dialog", { name: "Instalar habilidade" })).queryByRole("checkbox", {
         name: "Fica ligada para Ada",
       });
     sessionStorage.removeItem("agentes.skills.installFor");
@@ -730,7 +730,7 @@ describe("agent skills", () => {
     const seventh = await api.skills.create(ORG_ID, { name: "Extra 4", description: "x", body: "# x" });
     await act(() => services.queryClient.invalidateQueries());
     await settle(4);
-    const search = within(section()).getByRole("searchbox", { name: "Buscar skill" }) as HTMLInputElement;
+    const search = within(section()).getByRole("searchbox", { name: "Buscar habilidade" }) as HTMLInputElement;
     await type(search, "extra 4");
     expect(pills()).toEqual(["Extra 4"]);
     // Typing switches nothing on.

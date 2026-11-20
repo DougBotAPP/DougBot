@@ -247,7 +247,7 @@ describe("Missões", () => {
     const { dialog } = await openAgents();
     const atlas = screen().getByRole("option", { name: /^Atlas/ });
     expect(atlas.getAttribute("aria-disabled")).toBe("true");
-    expect(atlas.textContent).toContain("Sem computador conectado");
+    expect(atlas.textContent).toContain("Sem computador do agente");
     // The open agent list hides the rest of the dialog from the accessibility tree (a modal popover).
     const blocked = within(dialog).getByRole("list", {
       name: "Agentes que ainda não podem rodar uma missão",

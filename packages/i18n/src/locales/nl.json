@@ -1682,7 +1682,7 @@
         "agent": "Agents",
         "skill": "Skills",
         "channel": "Kanalen",
-        "routine": "Routines",
+        "routine": "Terugkerende taken",
         "note": "Geheugen"
       },
       "bringAll": "Alles uit {{group}} meenemen",
@@ -2517,13 +2517,13 @@
     "waiting": "Wacht op jou",
     "portal": "Portaal",
     "media": "Media",
-    "approvals": "Goedkeuringen",
+    "approvals": "Toestemmingsverzoeken",
     "proposals": "Verbeteringsvoorstellen",
     "issues": "Taken",
     "missionsWaiting_one": "{{count}} missie wacht op jou",
     "missionsWaiting_other": "{{count}} missies wachten op jou",
     "threads": "Threads",
-    "routines": "Routines",
+    "routines": "Terugkerende taken",
     "team": "Team",
     "dashboards": "Dashboards",
     "taskManager": "Activiteit van agents",
@@ -2774,7 +2774,7 @@
       "nobody": "Niemand",
       "none": "Geen",
       "channels": "Kanalen",
-      "routines": "Routines",
+      "routines": "Terugkerende taken",
       "leads": "Hoofd van {{name}}",
       "covers": "Vervanger bij {{name}}",
       "placeHint": "Sleep een agent naar een afdeling om hem daar te zetten.",
@@ -3278,7 +3278,7 @@
     },
     "field": {
       "model": "Model",
-      "ai_account": "AI-account",
+      "ai_account": "AI",
       "budget": "Maandbudget",
       "owner": "Verantwoordelijke",
       "audience": "Wie mag praten",
@@ -3884,7 +3884,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "Goedkeuringen",
+    "title": "Toestemmingsverzoeken",
     "lead": "Wanneer {{name}} iemand vraagt voordat er iets gebeurt.",
     "always": {
       "title": "Altijd vragen",
@@ -3940,7 +3940,7 @@
     "failed": "Opslaan mislukt. Probeer het opnieuw."
   },
   "ronda": {
-    "title": "Ronde",
+    "title": "Zelf in de gaten houden",
     "subtitle": "Hij bekijkt uit zichzelf hoe het werk loopt, zonder dat iemand het vraagt, en meldt zich alleen als het de moeite waard is.",
     "schedule": "Wanneer hij loopt",
     "scheduleHelp": "Bij elke ronde ziet hij wat er sinds de vorige veranderd is: gesprekken, vastgelopen of te late taken, fouten en vergeten goedkeuringen. Is er niets veranderd, dan kost het niets. Anders beslist hij of hij iets doet en laat hij het je weten in een privébericht.",
@@ -5713,8 +5713,8 @@
       "dm": "Direct bericht",
       "issue": "Taak #{{number}}",
       "mission": "Missie",
-      "routine": "Routine",
-      "approval": "Goedkeuring",
+      "routine": "Terugkerende taak",
+      "approval": "Toestemmingsverzoek",
       "machine": "Computer",
       "browser": "Browser",
       "members": "Leden",
@@ -5807,7 +5807,7 @@
     "more": "Meer tonen"
   },
   "approvals": {
-    "title": "Goedkeuringen",
+    "title": "Toestemmingsverzoeken",
     "tabs": {
       "requests": "Verzoeken"
     },
@@ -6022,7 +6022,7 @@
     "openIn": "Openen in #{{channel}}",
     "saveChanges": "Wijzigingen opslaan",
     "saved": "Opgeslagen",
-    "instructions": "Instructies",
+    "instructions": "Werkwijze",
     "howWorks": "Hoe {{name}} werkt",
     "howWorks_female": "Hoe {{name}} werkt",
     "instructionsHelp": "De context van {{org}} (wat het bedrijf doet, huisregels) staat in elk gesprek vóór deze instructies. Schrijf hier alleen wat specifiek voor {{name}} is.",
@@ -6084,7 +6084,7 @@
   "aiPanel": {
     "title": "AI-paneel",
     "uses": "Wie gebruikt wat",
-    "accounts": "AI-accounts",
+    "accounts": "Jouw AI's",
     "usage": "Sleutels en gebruik",
     "change": "AI wijzigen",
     "noAgents": "Nog geen agents.",
@@ -6454,7 +6454,7 @@
     "tabsLabel_female": "Onderdelen van {{name}}",
     "tabs": {
       "overview": "Overzicht",
-      "instructions": "Instructies",
+      "instructions": "Werkwijze",
       "access": "Tools en toegang",
       "memory": "Geheugen",
       "files": "Bestanden",
@@ -6487,7 +6487,7 @@
       "name": "Naam",
       "role": "Rol",
       "look": "Uiterlijk",
-      "instructions": "Instructies",
+      "instructions": "Werkwijze",
       "levels": "Toegang",
       "skills": "Skills",
       "model": "Model",
@@ -6604,7 +6604,7 @@
       "where": "Waar hij werkt",
       "where_female": "Waar zij werkt",
       "noChannels": "Geen kanalen: roep @{{handle}} of stuur een direct bericht.",
-      "routines": "Routines",
+      "routines": "Terugkerende taken",
       "nextRun": "volgende: {{when}}",
       "paused": "gepauzeerd",
       "spentOf": "{{spent}} van {{limit}} in {{month}}",
@@ -6726,7 +6726,7 @@
         "all": "Alle",
         "failed": "Mislukt",
         "waiting": "Wachtend",
-        "routines": "Routines"
+        "routines": "Terugkerende taken"
       },
       "noneFilter": "Niets met dit filter.",
       "emptyTitle": "Volg elk werk",
@@ -6734,7 +6734,7 @@
       "showing": "{{shown}} van {{total}} getoond.",
       "more": "Meer laden",
       "direct": "Direct bericht",
-      "routine": "Routine",
+      "routine": "Terugkerende taak",
       "failed": "Mislukt",
       "waiting": "Wacht op goedkeuring",
       "running": "Bezig",
@@ -7148,7 +7148,7 @@
       "title_female": "Hoe {{name}} werkt",
       "desc": "Schrijf zoals je dat voor iemand nieuw in het team zou doen.",
       "descPersonal": "Schrijf zoals je zou schrijven aan iemand die je voor het eerst helpt.",
-      "instructions": "Instructies",
+      "instructions": "Werkwijze",
       "budget": "Maandlimiet",
       "budgetHelp": "We laten het je weten bij 80%. Bij de limiet pauzeert de agent en laat het je weten.",
       "budgetHelp_female": "We laten het je weten bij 80%. Bij de limiet pauzeert de agent en laat het je weten.",
@@ -7276,7 +7276,7 @@
         "leadPersonal": "Hoe je hem noemt en herkent in de chat."
       },
       "instructions": {
-        "name": "Instructies",
+        "name": "Werkwijze",
         "title": "Wat {{name}} doet",
         "title_female": "Wat {{name}} doet",
         "lead": "Schrijf zoals je het voor een nieuwe collega zou doen: wat te doen, wat te vermijden, wie om hulp te vragen."
@@ -7482,7 +7482,7 @@
       "modelUnavailable": "Kies een model dat de werkruimte kan gebruiken."
     },
     "noAi": "De werkruimte heeft nog geen AI. Koppel er nu een, of maak de agent en koppel er daarna een.",
-    "instructions": "Instructies",
+    "instructions": "Werkwijze",
     "instructionsPlaceholder": "Bijv. Beantwoordt vragen van klanten in #support op basis van de documentatie. Als hij iets niet weet, roept hij iemand van het team erbij.",
     "startedFrom": "Gestart vanuit de tekst van {{role}}",
     "restore": "Terug naar het origineel",
@@ -7630,7 +7630,7 @@
     "proposalNoAccess": "Alleen mensen in het gesprek ervan kunnen dit voorstel zien.",
     "backToChat": "Terug naar het gesprek",
     "and": " en ",
-    "routine": "Routine",
+    "routine": "Terugkerende taak",
     "routineKeep": "De routine {{name}} maken",
     "routineNotMade": "De routine is niet gemaakt: {{reason}}",
     "hello": {
@@ -8974,7 +8974,7 @@
     "inChannel": "in #{{channel}}",
     "inThread": "in #{{channel}} (thread)",
     "inConversation": "in een gesprek",
-    "title": "Routines",
+    "title": "Terugkerende taken",
     "subtitle": "Wat de agents zelf doen, volgens een schema of als er iets gebeurt.",
     "new": "Nieuwe routine",
     "deliversTo": "{{agent}} · levert in {{target}}",
@@ -9070,7 +9070,7 @@
     },
     "panel": {
       "label": "Details: {{name}}",
-      "eyebrow": "Routine",
+      "eyebrow": "Terugkerende taak",
       "close": "Details sluiten",
       "pause": "Pauzeren",
       "what": "Wat {{name}} doet",
@@ -10638,7 +10638,7 @@
     "filter": {
       "person": "Mensen",
       "agent": "Agents",
-      "routine": "Routines",
+      "routine": "Terugkerende taken",
       "reminder": "Herinneringen",
       "deadline": "Deadlines van taken"
     },
@@ -12811,7 +12811,7 @@
     "openConnectors": "Connectors openen",
     "kindLabel": "Toon",
     "kind": {
-      "connectors": "Connectors",
+      "connectors": "Gekoppelde apps",
       "builtin": "Ingebouwd"
     },
     "agentCol": "Agent",
@@ -12851,7 +12851,7 @@
       "browser": "Browser",
       "setup": "Werkruimte inrichten",
       "desktop": "Bureaublad",
-      "vault": "Vault"
+      "vault": "Wachtwoorden en toegang"
     },
     "areaText": {
       "context": {
@@ -13012,7 +13012,7 @@
     "failed": "De kaart kwam niet door. Probeer het opnieuw.",
     "whatsapp": "WhatsApp",
     "calendar": "Agenda",
-    "approvals": "Goedkeuringen",
+    "approvals": "Toestemmingsverzoeken",
     "proposals": "Voorstellen",
     "tasks": "Taken",
     "review": "Beoordeling",
@@ -13586,7 +13586,7 @@
     "fromOnboarding": "Agents en koppelingen meenemen uit een andere werkruimte"
   },
   "connectors": {
-    "title": "Connectors",
+    "title": "Gekoppelde apps",
     "add": "Connector toevoegen",
     "mcp": {
       "title": "MCP's",
@@ -17613,21 +17613,21 @@
       "members": "Leden",
       "invites": "Uitnodigingen",
       "roles": "Rollen",
-      "vault": "Vault",
+      "vault": "Wachtwoorden en toegang",
       "access": "Agents en toegang",
-      "connectors": "Connectors en MCP's",
+      "connectors": "Gekoppelde apps",
       "skills": "Skills",
       "storage": "Opslag",
       "computers": "Computers",
       "devices": "Apparaten",
       "usage": "AI en gebruik",
-      "audit": "Auditlog",
+      "audit": "Geschiedenis",
       "import": "Importeren en exporteren",
       "billing": "Abonnement en facturatie",
       "media": "GIF's en stickers",
       "voice": "Spraak",
       "apps": "AI-apps",
-      "approvals": "Goedkeuringen",
+      "approvals": "Toestemmingsverzoeken",
       "portal": "Portaalcliënten",
       "companies": "Bedrijfsverzoeken",
       "support": "Support",
@@ -20990,7 +20990,7 @@
     "send": "{{count}} versturen",
     "card": {
       "new": "nieuw",
-      "routines": "Routines",
+      "routines": "Terugkerende taken",
       "skills": "Skills",
       "create": "Team maken",
       "adjust": "Aanpassen",
@@ -21033,7 +21033,7 @@
       "name": "Naam",
       "role": "Rol",
       "line": "Wat hij doet",
-      "instructions": "Instructies",
+      "instructions": "Werkwijze",
       "channel": "Kanaal",
       "firstTask": "Eerste taak"
     },

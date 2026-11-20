@@ -59,7 +59,7 @@ describe("Atividade", () => {
 
   test("waiting cards speak the chat card's words, decide an approval on the card, count once", () => {
     const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
-    // The kinds the chat asks keep the chat's words and icons ("Pede sua aprovação" with the shield).
+    // The kinds the chat asks keep the chat's words and icons ("Pede sua autorização" with the shield).
     expect(screen).toContain("label: t(`ask.kind.");
     expect(screen).toContain("icon: ASK_ICON[ask]");
     // One request this person may decide is decided on the card (the page's one primary on its first card); the rest
@@ -162,7 +162,7 @@ describe("Atividade", () => {
         say,
       );
     expect(approval({ kind: "routine", routineId: "rt1", routineName: "Revisar PRs" })).toBe(
-      "Pedido pela rotina «Revisar PRs» enquanto ninguém acompanhava · Fazer merge do PR #42",
+      "Pedido pela tarefa que se repete «Revisar PRs» enquanto ninguém acompanhava · Fazer merge do PR #42",
     );
     expect(approval({ kind: "unattended" })).toBe("Pedido enquanto ninguém acompanhava · Fazer merge do PR #42");
     // A person was there: only the action.

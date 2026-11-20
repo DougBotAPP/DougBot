@@ -169,7 +169,7 @@ describe("the worst case (break-ui, measured by CI's geometry step)", () => {
     // The happy-dom has no layout: the whole line, which a narrow row trades for its short form.
     expect(line.textContent).toBe("ajudando o Assistente de Atendimento ao Cliente Internacional · 1,6 h");
     expect(agentRow(ATLAS_ID).querySelector(".ac-count, .sidebar__unread, [class*='unread']")).toBeTruthy();
-    expect(agentRow(ADA_ID).querySelector(".work-line")?.textContent).toBe("esperando aprovação · 1 h");
+    expect(agentRow(ADA_ID).querySelector(".work-line")?.textContent).toBe("esperando autorização · 1 h");
   });
 });
 
@@ -322,7 +322,7 @@ describe("a thread's chip", () => {
     await act(async () => socket.open());
     await settle(8);
     const word = () => chip().querySelector(".thread-line__state")?.textContent;
-    expect(word()).toBe("Esperando aprovação");
+    expect(word()).toBe("Esperando autorização");
     // Atlas works on in the agents' DM, where nothing is posted here: the hand-off's own event says it moved.
     over = { working: true, wait: null, since: ago(1), worker: ATLAS_ID };
     await act(async () =>
@@ -342,7 +342,7 @@ describe("a thread's chip", () => {
     });
     await settle(8);
     let state = chip().querySelector(".thread-line__state") as HTMLElement;
-    expect(state.textContent).toBe("Esperando aprovação");
+    expect(state.textContent).toBe("Esperando autorização");
     expect(state.classList.contains("thread-line__state--neutral")).toBe(true);
     cleanup();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, {

@@ -146,7 +146,7 @@ describe("push text", () => {
       title: "Deploy api to production",
       highRisk: true,
     });
-    expect(risky.title).toBe("Dev precisa da sua aprovação");
+    expect(risky.title).toBe("Dev precisa da sua autorização");
     // The title is the tool's, in English: in another language the warning stands alone, never "Toque para ver".
     expect(risky.body).toBe("Pedido de alto risco. Abra o app para revisar com calma.");
     for (const locale of ["es", "de", "ja", "zh-Hans"] as const)
@@ -156,7 +156,7 @@ describe("push text", () => {
     expect(
       renderPush("pt-BR", { kind: "approval", waiting: true, actorName: "Dev", highRisk: true, routine: "Deploys" })
         .body,
-    ).toBe("Rotina «Deploys»: Pedido de alto risco. Abra o app para revisar com calma.");
+    ).toBe("Repetição «Deploys»: Pedido de alto risco. Abra o app para revisar com calma.");
     // Asked by a routine while nobody watched: the push names it.
     const fromRoutine = renderPush("en", {
       kind: "approval",
@@ -166,10 +166,10 @@ describe("push text", () => {
       highRisk: true,
       routine: "Deploys",
     });
-    expect(fromRoutine.body).toBe("Routine «Deploys»: Deploy api to production. Open the app to review it.");
+    expect(fromRoutine.body).toBe("Recurring task «Deploys»: Deploy api to production. Open the app to review it.");
     expect(renderPush("en", { kind: "dm", waiting: false, actorType: "user", text: "hi" }).title).toBe("Someone");
     expect(renderPush("pt-BR", { kind: "routine_waiting_plan", waiting: false, title: "Deploys" })).toEqual({
-      title: "Uma rotina está esperando o plano renovar",
+      title: "Uma tarefa que se repete está esperando o plano renovar",
       body: "Deploys · Ela roda quando ele renovar.",
     });
     const long = renderPush("en", { kind: "mention", waiting: false, actorName: "Ana", text: "x".repeat(500) });
@@ -524,8 +524,8 @@ describe("push delivery", () => {
     await drain();
     expect(push.sent[0]).toMatchObject({
       to: TOKEN_BIA,
-      title: "Dev precisa da sua aprovação",
-      body: "Rotina «Revisar PRs»: Toque para ver o pedido.",
+      title: "Dev precisa da sua autorização",
+      body: "Repetição «Revisar PRs»: Toque para ver o pedido.",
     });
   });
 

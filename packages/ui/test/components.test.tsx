@@ -250,7 +250,7 @@ describe("ApprovalCard", () => {
     const { container } = render(
       <ApprovalCard
         status="waiting"
-        aria-label="Pedido de aprovação"
+        aria-label="Pedido de autorização"
         who={
           <>
             <b>Ada</b> pede aprovação
@@ -262,7 +262,7 @@ describe("ApprovalCard", () => {
         actions={<Button variant="primary">Aprovar merge</Button>}
       />,
     );
-    const card = body().getByRole("group", { name: "Pedido de aprovação" });
+    const card = body().getByRole("group", { name: "Pedido de autorização" });
     expect(card.className).toBe("ac-approval");
     expect(container.querySelector(".ac-chip--waiting")?.textContent).toBe("Aguardando você");
     expect(card.textContent).toContain("Fazer merge do PR #42 em main");
@@ -948,7 +948,7 @@ describe("Logo, Icon, Meter", () => {
         title: i === 0 ? long : undefined,
         state: "done" as const,
       })),
-      { key: "asked", icon: "waiting", label: "Pediu aprovação", time: "09:18", state: "now" },
+      { key: "asked", icon: "waiting", label: "Pediu autorização", time: "09:18", state: "now" },
     ];
     const { container } = render(<StepTrack steps={steps} more={(n) => `${n} passos`} aria-label="Como chegou aqui" />);
     const line = () => container.querySelector(".ac-track__line")?.textContent;

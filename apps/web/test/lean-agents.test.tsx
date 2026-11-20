@@ -85,7 +85,7 @@ describe("Painel de IA", () => {
     await go("ai");
     expect(screen().getByRole("heading", { level: 1, name: "Painel de IA" })).toBeTruthy();
     expect(screen().getByRole("heading", { name: /Quem usa o quê/ })).toBeTruthy();
-    expect(screen().getByRole("heading", { name: "Contas de IA" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Suas IAs" })).toBeTruthy();
     for (const id of [ADA_ID, ATLAS_ID])
       expect(document.querySelector(`.aip-who[href="/org/${ORG_ID}/agents/${id}"]`)).not.toBeNull();
   });

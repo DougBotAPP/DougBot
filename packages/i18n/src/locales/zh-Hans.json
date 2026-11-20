@@ -1650,7 +1650,7 @@
         "agent": "智能体",
         "skill": "技能",
         "channel": "频道",
-        "routine": "例行工作",
+        "routine": "重复任务",
         "note": "记忆"
       },
       "bringAll": "带上 {{group}} 中的全部内容",
@@ -2460,12 +2460,12 @@
     "waiting": "等你处理",
     "portal": "门户",
     "media": "媒体",
-    "approvals": "审批",
+    "approvals": "授权请求",
     "proposals": "改进建议",
     "issues": "任务",
     "missionsWaiting_other": "{{count}} 个专项任务在等你",
     "threads": "话题",
-    "routines": "例行工作",
+    "routines": "重复任务",
     "team": "团队",
     "dashboards": "仪表盘",
     "taskManager": "智能体活动",
@@ -2698,7 +2698,7 @@
       "nobody": "无人",
       "none": "无",
       "channels": "频道",
-      "routines": "例行工作",
+      "routines": "重复任务",
       "leads": "负责 {{name}}",
       "covers": "替补 {{name}}",
       "placeHint": "把智能体拖到某个部门即可放入该部门。",
@@ -3178,7 +3178,7 @@
     },
     "field": {
       "model": "模型",
-      "ai_account": "AI 账户",
+      "ai_account": "AI",
       "budget": "每月预算",
       "owner": "负责人",
       "audience": "谁能交谈",
@@ -3752,7 +3752,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "审批",
+    "title": "授权请求",
     "lead": "{{name}} 在行动前何时询问人。",
     "always": {
       "title": "始终询问",
@@ -3806,7 +3806,7 @@
     "failed": "无法保存。请重试。"
   },
   "ronda": {
-    "title": "巡查",
+    "title": "自己留意",
     "subtitle": "它会主动查看运营情况，无需任何人要求，只在值得时才通知你。",
     "schedule": "何时运行",
     "scheduleHelp": "每次巡查都会查看自上次以来的变化：对话、停滞或逾期的任务、失败以及被遗忘的审批。没有变化就不花任何费用。有变化时，它会判断是否值得行动，并通过私信告诉你。",
@@ -5515,8 +5515,8 @@
       "dm": "私信",
       "issue": "任务 #{{number}}",
       "mission": "专项任务",
-      "routine": "例行工作",
-      "approval": "审批",
+      "routine": "重复任务",
+      "approval": "授权请求",
       "machine": "电脑",
       "browser": "浏览器",
       "members": "成员",
@@ -5602,7 +5602,7 @@
     "more": "显示更多"
   },
   "approvals": {
-    "title": "审批",
+    "title": "授权请求",
     "tabs": {
       "requests": "请求"
     },
@@ -5814,7 +5814,7 @@
     "openIn": "在 #{{channel}} 中打开",
     "saveChanges": "保存更改",
     "saved": "已保存",
-    "instructions": "指令",
+    "instructions": "工作方式",
     "howWorks": "{{name}} 的工作方式",
     "howWorks_female": "{{name}} 的工作方式",
     "instructionsHelp": "每次对话中，{{org}} 的上下文（公司做什么、内部规则）都会放在这些指令之前。这里只写 {{name}} 专属的内容。",
@@ -5871,7 +5871,7 @@
   "aiPanel": {
     "title": "AI 面板",
     "uses": "谁在用什么",
-    "accounts": "AI 账号",
+    "accounts": "你的 AI",
     "usage": "密钥和用量",
     "change": "更换 AI",
     "noAgents": "还没有智能体。",
@@ -6234,7 +6234,7 @@
     "tabsLabel_female": "{{name}} 的分区",
     "tabs": {
       "overview": "概览",
-      "instructions": "指令",
+      "instructions": "工作方式",
       "access": "工具和权限",
       "memory": "记忆",
       "files": "文件",
@@ -6266,7 +6266,7 @@
       "name": "名称",
       "role": "角色",
       "look": "形象",
-      "instructions": "指令",
+      "instructions": "工作方式",
       "levels": "权限",
       "skills": "技能",
       "model": "模型",
@@ -6374,7 +6374,7 @@
       "where": "他在哪里工作",
       "where_female": "她在哪里工作",
       "noChannels": "没有频道：@{{handle}} 或发私信即可。",
-      "routines": "例行工作",
+      "routines": "重复任务",
       "nextRun": "下次：{{when}}",
       "paused": "已暂停",
       "spentOf": "{{month}}已用 {{spent}}，共 {{limit}}",
@@ -6489,7 +6489,7 @@
         "all": "全部",
         "failed": "失败",
         "waiting": "等待中",
-        "routines": "例行工作"
+        "routines": "重复任务"
       },
       "noneFilter": "此筛选下没有内容。",
       "emptyTitle": "查看每项工作",
@@ -6497,7 +6497,7 @@
       "showing": "显示 {{shown}} / {{total}}。",
       "more": "加载更多",
       "direct": "私信",
-      "routine": "例行工作",
+      "routine": "重复任务",
       "failed": "失败",
       "waiting": "等待审批",
       "running": "进行中",
@@ -6894,7 +6894,7 @@
       "title_female": "{{name}}怎么工作",
       "desc": "就像写给团队新人那样写。",
       "descPersonal": "就像写给第一次帮你的人那样写。",
-      "instructions": "说明",
+      "instructions": "工作方式",
       "budget": "每月上限",
       "budgetHelp": "达到 80% 时我们会通知你。达到上限后，它会暂停并告诉你。",
       "budgetHelp_female": "达到 80% 时我们会通知你。达到上限后，它会暂停并告诉你。",
@@ -7020,7 +7020,7 @@
         "leadPersonal": "你在聊天中如何称呼和认出它。"
       },
       "instructions": {
-        "name": "指令",
+        "name": "工作方式",
         "title": "{{name}} 做什么",
         "lead": "像写给新同事一样：该做什么、要避免什么、找谁帮忙。"
       },
@@ -7221,7 +7221,7 @@
       "modelUnavailable": "请选择工作区可以使用的模型。"
     },
     "noAi": "工作区还没有 AI。现在连接一个，或者先创建智能体，之后再连接。",
-    "instructions": "指令",
+    "instructions": "工作方式",
     "instructionsPlaceholder": "例如：根据文档在 #support 回答客户问题。不知道时，找团队里的人。",
     "startedFrom": "基于{{role}}的文本",
     "restore": "恢复原文",
@@ -7360,7 +7360,7 @@
     "proposalNoAccess": "只有所在对话中的人能看到这个提议。",
     "backToChat": "返回对话",
     "and": "和",
-    "routine": "例行工作",
+    "routine": "重复任务",
     "routineKeep": "创建例行工作 {{name}}",
     "routineNotMade": "例行工作未创建：{{reason}}",
     "hello": {
@@ -8663,7 +8663,7 @@
     "inChannel": "在 #{{channel}}",
     "inThread": "在 #{{channel}}（话题）",
     "inConversation": "在一个对话中",
-    "title": "例行工作",
+    "title": "重复任务",
     "subtitle": "智能体按计划或在某事发生时自己完成的工作。",
     "new": "新建例行工作",
     "deliversTo": "{{agent}} · 发送到{{target}}",
@@ -8754,7 +8754,7 @@
     },
     "panel": {
       "label": "详情：{{name}}",
-      "eyebrow": "例行工作",
+      "eyebrow": "重复任务",
       "close": "关闭详情",
       "pause": "暂停",
       "what": "{{name}} 做什么",
@@ -10222,7 +10222,7 @@
     "filter": {
       "person": "成员",
       "agent": "智能体",
-      "routine": "例行工作",
+      "routine": "重复任务",
       "reminder": "提醒",
       "deadline": "任务截止日期"
     },
@@ -12312,7 +12312,7 @@
     "openConnectors": "打开连接器",
     "kindLabel": "显示",
     "kind": {
-      "connectors": "连接器",
+      "connectors": "已连接的应用",
       "builtin": "内置"
     },
     "agentCol": "智能体",
@@ -12350,7 +12350,7 @@
       "browser": "浏览器",
       "setup": "工作区设置",
       "desktop": "桌面",
-      "vault": "Vault"
+      "vault": "密码和访问权限"
     },
     "areaText": {
       "context": {
@@ -12504,7 +12504,7 @@
     "failed": "卡片没有显示出来，请重试。",
     "whatsapp": "WhatsApp",
     "calendar": "日程",
-    "approvals": "审批",
+    "approvals": "授权请求",
     "proposals": "提议",
     "tasks": "任务",
     "review": "审阅",
@@ -13060,7 +13060,7 @@
     "fromOnboarding": "从其他工作区带来智能体和连接"
   },
   "connectors": {
-    "title": "连接器",
+    "title": "已连接的应用",
     "add": "添加连接器",
     "mcp": {
       "title": "MCP",
@@ -17029,21 +17029,21 @@
       "members": "成员",
       "invites": "邀请",
       "roles": "角色",
-      "vault": "Vault",
+      "vault": "密码和访问权限",
       "access": "智能体和访问权限",
-      "connectors": "连接器和 MCP",
+      "connectors": "已连接的应用",
       "skills": "技能",
       "storage": "存储",
       "computers": "电脑",
       "devices": "设备",
       "usage": "AI 和用量",
-      "audit": "审计日志",
+      "audit": "历史记录",
       "import": "导入和导出",
       "billing": "套餐和账单",
       "media": "GIF 和贴纸",
       "voice": "语音",
       "apps": "AI 应用",
-      "approvals": "审批",
+      "approvals": "授权请求",
       "portal": "门户客户",
       "companies": "公司申请",
       "support": "支持",
@@ -20349,7 +20349,7 @@
     "send": "发送 {{count}} 项",
     "card": {
       "new": "新",
-      "routines": "例行任务",
+      "routines": "重复任务",
       "skills": "技能",
       "create": "创建团队",
       "adjust": "调整",
@@ -20389,7 +20389,7 @@
       "name": "名称",
       "role": "角色",
       "line": "做什么",
-      "instructions": "指令",
+      "instructions": "工作方式",
       "channel": "频道",
       "firstTask": "第一个任务"
     },

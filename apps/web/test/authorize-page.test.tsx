@@ -72,7 +72,7 @@ describe("/autorizar: an AI app asks to act as this person (ADR 0119)", () => {
       "Ler as respostas e o que os agentes estão fazendo.",
     ]);
     const never = page().querySelector(".consent__list--never") as HTMLElement;
-    expect(never.textContent).toContain("Aprovar ações dos agentes. Aprovações ficam com pessoas no DougBot.");
+    expect(never.textContent).toContain("Aprovar ações dos agentes. Quem autoriza são as pessoas no DougBot.");
     expect(page().textContent).toContain("Volta para claude.ai");
     expect(page().textContent).toContain("Continue só se você começou esta conexão agora.");
     expect(within(page()).queryByRole("alert")).toBeNull();
@@ -254,7 +254,7 @@ describe("/autorizar: an AI app asks to act as this person (ADR 0119)", () => {
     expect(can.textContent).toContain("Mandar mensagens como você");
     expect(can.textContent).not.toContain("Criar e editar");
     await click(within(page()).getByRole("radio", { name: /Criar e editar agentes, rotinas e skills/ }));
-    expect(can.textContent).toContain("Criar e editar agentes, rotinas e skills como você.");
+    expect(can.textContent).toContain("Criar e editar agentes, tarefas que se repetem e habilidades como você.");
     await click(within(page()).getByRole("button", { name: "Permitir" }));
     expect(calls(state, "apps.decide")).toEqual([[REQ, { decision: "allow", orgId: ORG_ID, access: "manage" }]]);
   });

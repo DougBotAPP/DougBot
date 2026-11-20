@@ -379,13 +379,13 @@ describe("Skills", () => {
     };
     const words = skillUpdateWords(t, "pt-BR", skill);
     expect(words.waiting).toMatchObject({
-      title: "O link tem uma versão nova, e os agentes também mudaram esta skill",
+      title: "O link tem uma versão nova, e os agentes também mudaram esta habilidade",
       since: "Versão nova no link há 2 min",
       apply: "Usar a versão do link",
       keep: "Manter a dos agentes",
     });
     expect(changedByText(t, "pt-BR", changesSinceLink(skill), () => "Ada")).toBe(
-      "Ada mudou esta skill, a última vez há 2 min",
+      "Ada mudou esta habilidade, a última vez há 2 min",
     );
     expect(skillPendingViews(skill).map((v) => t(`skills.diff.${v.id}`))).toEqual([
       "O que os agentes mudaram",

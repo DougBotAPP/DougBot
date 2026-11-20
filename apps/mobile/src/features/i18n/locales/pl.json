@@ -1296,7 +1296,7 @@
     "proposalsWaiting_many": "{{count}} czeka",
     "proposalsWaiting_other": "{{count}} czeka",
     "drive": "Pliki",
-    "connectors": "Konektory i MCP",
+    "connectors": "Połączone aplikacje",
     "preferences": "Preferencje",
     "editProfile": "Edytuj profil",
     "switchWorkspace": "Przełącz przestrzeń roboczą",
@@ -1792,7 +1792,7 @@
     "calendar": "Kalendarz",
     "people": "Osoby",
     "computer": "Komputer",
-    "vault": "Sejf",
+    "vault": "Hasła i dostępy",
     "settings": "Ustawienia"
   },
   "homeNow": {
@@ -2012,7 +2012,7 @@
         "calendar": "Kalendarz",
         "wiki": "Wiki",
         "skills": "Umiejętności",
-        "schedule": "Rutyny",
+        "schedule": "Zadania cykliczne",
         "sandbox": "Własny komputer",
         "browser": "Przeglądarka",
         "setup": "Konfiguracja przestrzeni roboczej",
@@ -2483,7 +2483,7 @@
     }
   },
   "connectors": {
-    "title": "Konektory",
+    "title": "Połączone aplikacje",
     "search": "Szukaj albo wklej adres",
     "mcps": "MCP",
     "mcpsNone": "Tu pojawiają się serwery MCP połączone przez ich adres.",
@@ -2777,7 +2777,7 @@
     "failed": "Nie udało się zapisać tego klucza. Sprawdź, czy jest poprawny, i spróbuj ponownie.",
     "save": "Zapisz klucz",
     "saving": "Zapisywanie…",
-    "row": "Konta AI",
+    "row": "Twoje AI",
     "rowNone": "Brak",
     "rowPlans_one": "{{count}} plan",
     "rowPlans_few": "{{count}} plany",
@@ -2824,7 +2824,7 @@
       "members": "Członkowie",
       "roles": "Role",
       "access": "Dostęp agentów",
-      "connectors": "Konektory"
+      "connectors": "Połączone aplikacje"
     },
     "ofOnline": "{{online}} z {{count}}",
     "deleteName": "Usuń {{name}}",

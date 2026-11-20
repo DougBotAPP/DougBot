@@ -244,11 +244,11 @@ describe("the row's lines", () => {
   });
 
   test("a long toast: its first sentence as the title, the rest under it", () => {
-    expect(toastParts("Rotina pausada. Ela não roda até você ligar de novo.")).toEqual({
-      title: "Rotina pausada.",
+    expect(toastParts("Tarefa que se repete pausada. Ela não roda até você ligar de novo.")).toEqual({
+      title: "Tarefa que se repete pausada.",
       subtitle: "Ela não roda até você ligar de novo.",
     });
-    expect(toastParts("Rotina apagada.")).toEqual({ title: "Rotina apagada." });
+    expect(toastParts("Tarefa que se repete apagada.")).toEqual({ title: "Tarefa que se repete apagada." });
   });
 });
 

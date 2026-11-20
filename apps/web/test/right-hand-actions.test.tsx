@@ -73,13 +73,13 @@ describe("approvals waiting for you", () => {
       params: { approvalIds: ["ap-merge"], why: "O merge da Ada espera você." },
     });
     await go(state);
-    const group = screen().getByRole("group", { name: "Aprovações esperando você" });
+    const group = screen().getByRole("group", { name: "Pedidos de autorização esperando você" });
     expect(group.textContent).toContain("O merge da Ada espera você.");
     expect(group.textContent).toContain("Fazer um merge");
     await click(within(group).getByRole("button", { name: "Aprovar merge" }));
     expect(state.calls.find((c) => c.method === "approvals.approve")?.args.slice(0, 2)).toEqual([ORG_ID, "ap-merge"]);
     expect(state.calls.find((c) => c.method === "via")?.args).toEqual(["m-card"]);
-    expect(screen().getByRole("group", { name: "Aprovações esperando você" }).textContent).toContain(
+    expect(screen().getByRole("group", { name: "Pedidos de autorização esperando você" }).textContent).toContain(
       "Aprovado por você",
     );
   });

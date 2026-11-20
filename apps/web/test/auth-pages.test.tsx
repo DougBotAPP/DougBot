@@ -1656,7 +1656,7 @@ describe("Onboarding: the workspace's name", () => {
     await click(button("trocar"), 2);
     const about = button("Sobre Fuso horário");
     const why = document.getElementById(about.getAttribute("aria-describedby") ?? "");
-    expect(why?.textContent).toBe("Para rotinas e lembretes. Detectado pelo seu navegador.");
+    expect(why?.textContent).toBe("Para tarefas que se repetem e lembretes. Detectado pelo seu navegador.");
     expect(why?.hidden).toBe(true);
     expect(document.querySelector(".ac-field__example")).toBeNull();
   });

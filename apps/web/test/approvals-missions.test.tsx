@@ -148,7 +148,7 @@ describe("Approvals: the open request", () => {
     expect(line()).toBe(first.getAttribute("aria-label") ?? "");
     expect(line()).not.toBe("");
     await act(async () => fireEvent.mouseLeave(first));
-    expect(line()).toStartWith("Pediu aprovação");
+    expect(line()).toStartWith("Pediu autorização");
     // "See each step" unfolds them as the reply's tool block.
     await act(async () => fireEvent.click(within(pane).getByRole("button", { name: "Ver cada passo" })));
     await settle(4);
@@ -199,7 +199,7 @@ describe("Approvals: a long way to the request", () => {
     expect(nodes).toHaveLength(8);
     expect(nodes[2]?.getAttribute("aria-label")).toBe("53 passos");
     expect(track.querySelector(".ac-track__label")).toBeNull();
-    expect(line()).toStartWith("Pediu aprovação");
+    expect(line()).toStartWith("Pediu autorização");
     // The first step's whole command, however long.
     await act(async () => fireEvent.mouseEnter(nodes[0] as HTMLElement));
     await settle(2);

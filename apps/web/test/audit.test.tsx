@@ -96,7 +96,7 @@ const go = async (state = seedState({ audit: AUDIT })) => {
   await settle(6);
   return { api, r, state };
 };
-const section = () => screen().getByRole("region", { name: "Auditoria" });
+const section = () => screen().getByRole("region", { name: "Histórico" });
 const titles = () => [...section().querySelectorAll(".audit-row__title")].map((e) => e.textContent);
 
 describe("Configurações → Auditoria", () => {
@@ -107,12 +107,12 @@ describe("Configurações → Auditoria", () => {
       "Ada usou a ferramenta drive delete",
       "Ada consultou o Sentry",
       "Ada criou uma tarefa",
-      "Walter criou uma rotina",
+      "Walter criou uma tarefa que se repete",
     ]);
     const first = section().querySelector(".audit-row") as HTMLElement;
     // About what in words, as the call's approval card says it, never "Railway: Deploy api".
     expect(first.textContent).toContain("Fazer um deploy · pedido por Walter · #general");
-    expect(first.textContent).toContain("Esperando aprovação");
+    expect(first.textContent).toContain("Esperando autorização");
     expect(section().textContent).toContain("rotina Follow-up");
     expect([...section().querySelectorAll(".ac-grouphead")].map((d) => d.textContent)).toEqual(["Hoje", "Ontem"]);
   });
@@ -136,7 +136,7 @@ describe("Configurações → Auditoria", () => {
   test("a row that didn't end in anything keeps its time in the last column, on a phone too", async () => {
     await go();
     const change = [...section().querySelectorAll(".audit-row")].at(-1) as HTMLElement;
-    expect(change.textContent).toContain("Walter criou uma rotina");
+    expect(change.textContent).toContain("Walter criou uma tarefa que se repete");
     // An empty box in the outcome's place takes the time's cell on a phone's three columns.
     expect([...change.children].filter((c) => c.childElementCount === 0 && !c.textContent?.trim())).toHaveLength(0);
     const css = (await Bun.file(new URL("../src/components/audit.css", import.meta.url).pathname).text()).replace(
@@ -156,14 +156,14 @@ describe("Configurações → Auditoria", () => {
     expect(titles()).toEqual(["Atlas usou o Railway"]);
     await click(within(section()).getByRole("radio", { name: "Mudanças de pessoas" }));
     await settle(4);
-    expect(titles()).toEqual(["Walter criou uma rotina"]);
+    expect(titles()).toEqual(["Walter criou uma tarefa que se repete"]);
   });
 
   test("a row opens the thread's panel: the reason, what was sent (secrets hidden), the conversation", async () => {
     await go();
     const refused = [...section().querySelectorAll<HTMLElement>(".audit-row")][1] as HTMLElement;
     await click(refused);
-    const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
+    const panel = screen().getByRole("complementary", { name: "Detalhe do histórico" });
     expect(panel.classList.contains("thread-panel")).toBe(true);
     // Why, in words; what the gateway said is the agent's English, in the technical part only.
     expect(panel.textContent).toContain("Por que foi recusado: O agente não tem acesso a isso");
@@ -178,7 +178,7 @@ describe("Configurações → Auditoria", () => {
       `/org/${ORG_ID}/c/${GENERAL_ID}`,
     );
     await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
-    expect(screen().queryByRole("complementary", { name: "Detalhe da auditoria" })).toBeNull();
+    expect(screen().queryByRole("complementary", { name: "Detalhe do histórico" })).toBeNull();
   });
 
   test("a change's details never list ids, and say each field in words", async () => {
@@ -194,7 +194,7 @@ describe("Configurações → Auditoria", () => {
     });
     await go(seedState({ audit: [change] }));
     await click(section().querySelector(".audit-row") as HTMLElement);
-    const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
+    const panel = screen().getByRole("complementary", { name: "Detalhe do histórico" });
     const details = panel.querySelector(".audit-panel__sent")?.textContent ?? "";
     expect(details).toContain("GitHub da Acme");
     expect(details).not.toMatch(/conn-1|m-9|connectionId|machineId/);
@@ -204,7 +204,7 @@ describe("Configurações → Auditoria", () => {
   test("the panel hangs from <body>, so it stays put while the list scrolls", async () => {
     await go();
     await click(section().querySelector(".audit-row") as HTMLElement);
-    const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
+    const panel = screen().getByRole("complementary", { name: "Detalhe do histórico" });
     expect(panel.closest(".shell__main")).toBeNull();
     expect(panel.parentElement).toBe(document.body);
   });
@@ -212,7 +212,7 @@ describe("Configurações → Auditoria", () => {
   test("a waiting call links to its request", async () => {
     await go();
     await click(section().querySelector(".audit-row") as HTMLElement);
-    const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
+    const panel = screen().getByRole("complementary", { name: "Detalhe do histórico" });
     expect(panel.textContent).toContain("Ainda ninguém respondeu");
     expect(within(panel).getByRole("link", { name: "Ver o pedido" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/approvals?open=ap-1`,
@@ -223,7 +223,7 @@ describe("Configurações → Auditoria", () => {
     const audit = AUDIT.map((x) => (x.approval ? { ...x, approval: { ...x.approval, id: "ap-deploy" } } : x));
     const { r } = await go(seedState({ audit }));
     await click(section().querySelector(".audit-row") as HTMLElement);
-    const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
+    const panel = screen().getByRole("complementary", { name: "Detalhe do histórico" });
     await click(within(panel).getByRole("link", { name: "Ver o pedido" }));
     await settle(4);
     expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/audit`);
@@ -232,7 +232,7 @@ describe("Configurações → Auditoria", () => {
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
     expect(document.querySelector(".ap-dialog")).toBeNull();
-    expect(screen().getByRole("complementary", { name: "Detalhe da auditoria" })).toBeTruthy();
+    expect(screen().getByRole("complementary", { name: "Detalhe do histórico" })).toBeTruthy();
   });
 
   test("a call waiting for a secret says what became of it", async () => {
@@ -251,7 +251,7 @@ describe("Configurações → Auditoria", () => {
     const delivered = section().querySelector(".audit-row") as HTMLElement;
     expect(delivered.textContent).toContain("Segredo entregue");
     await click(delivered);
-    const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
+    const panel = screen().getByRole("complementary", { name: "Detalhe do histórico" });
     expect(panel.textContent).toContain("SegredoEntregue");
   });
 
@@ -259,6 +259,6 @@ describe("Configurações → Auditoria", () => {
     const state = seedState({ audit: AUDIT });
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go(state);
-    expect(screen().queryByRole("region", { name: "Auditoria" })).toBeNull();
+    expect(screen().queryByRole("region", { name: "Histórico" })).toBeNull();
   });
 });

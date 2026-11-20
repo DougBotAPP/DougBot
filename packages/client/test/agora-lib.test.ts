@@ -101,7 +101,7 @@ describe("Agora (ADR 0128 addendum)", () => {
       tasks: [task({ runId: "r", background: true, routine: { id: "rt", name: "Backups" } })],
     }).working;
     if (!routine) throw new Error("no row");
-    expect(agoraPhrase(t, "pt-BR", routine, undefined, NOW)).toBe("numa rotina");
+    expect(agoraPhrase(t, "pt-BR", routine, undefined, NOW)).toBe("numa tarefa que se repete");
     expect(agoraContext(t, routine)).toBe("Rotina «Backups»");
   });
 

@@ -105,7 +105,7 @@ const TEMPLATES: TeamTemplate[] = [
       newChannels: ["atendimento", "pedidos", "conteudo"],
       skills: [],
       weekly: null,
-      approvals: "O que sai para os clientes espera a sua aprovação.",
+      approvals: "O que sai para os clientes espera a sua autorização.",
       invite: [],
     },
   },

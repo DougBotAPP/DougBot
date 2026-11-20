@@ -69,7 +69,7 @@ describe("Configurações do workspace", () => {
     const org = screen().getByRole("region", { name: "Workspace" });
     expect(org.querySelectorAll(".settings-row__status")).toHaveLength(0);
     expect(hintOf("Fuso horário", org)).toMatchObject({
-      text: "As rotinas e os resumos usam este fuso.",
+      text: "As tarefas que se repetem e os resumos usam este fuso.",
       hidden: true,
     });
     // The context card: what it is and how to write it, in the title's ⓘ; no line under the title or the field.
@@ -237,7 +237,7 @@ describe("Configurações do workspace", () => {
     await click(screen().getByRole("button", { name: "Adicionar conector" }));
     const add = screen().getByRole("dialog", { name: "Adicionar conector" });
     expect(add.textContent).toContain("Código, PRs, issues e Actions.");
-    await type(within(add).getByRole("searchbox", { name: "Buscar conector" }), "sentry");
+    await type(within(add).getByRole("searchbox", { name: "Buscar app" }), "sentry");
     // Sentry, and the card for any other MCP server.
     expect(within(add).getAllByRole("listitem")).toHaveLength(2);
     await pick(add, "Sentry");
@@ -279,7 +279,7 @@ describe("Configurações do workspace", () => {
     const { state } = await go(seedState({ connections: [] }), "settings/connectors");
     await click(screen().getByRole("button", { name: "Adicionar conector" }));
     const add = screen().getByRole("dialog", { name: "Adicionar conector" });
-    await type(within(add).getByRole("searchbox", { name: "Buscar conector" }), "drive");
+    await type(within(add).getByRole("searchbox", { name: "Buscar app" }), "drive");
     await pick(add, "Google Drive");
     const connect = screen().getByRole("dialog", { name: "Conectar Google Drive" });
     expect(connect.textContent).toContain("Você entra na página da Composio, em inglês, e volta para cá.");

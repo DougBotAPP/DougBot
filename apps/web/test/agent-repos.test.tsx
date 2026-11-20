@@ -114,7 +114,7 @@ describe('"Pode fazer merge sem perguntar"', () => {
     ]);
     expect(screen().queryByRole("dialog", { name: "Onde Ada faz merge sem perguntar" })).toBeNull();
     expect(row.textContent).toContain("acme/api");
-    expect(row.textContent).toContain("entra na auditoria e deixa um recibo na conversa");
+    expect(row.textContent).toContain("entra no histórico e deixa um recibo na conversa");
   });
 });
 

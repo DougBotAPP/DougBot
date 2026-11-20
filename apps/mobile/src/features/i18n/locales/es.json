@@ -1217,7 +1217,7 @@
     "proposalsWaiting_many": "{{count}} en espera",
     "proposalsWaiting_other": "{{count}} en espera",
     "drive": "Archivos",
-    "connectors": "Conectores y MCP",
+    "connectors": "Apps conectadas",
     "preferences": "Preferencias",
     "editProfile": "Editar perfil",
     "switchWorkspace": "Cambiar de espacio de trabajo",
@@ -1688,7 +1688,7 @@
     "calendar": "Agenda",
     "people": "Personas",
     "computer": "Computadora",
-    "vault": "Bóveda",
+    "vault": "Contraseñas y accesos",
     "settings": "Ajustes"
   },
   "homeNow": {
@@ -1902,7 +1902,7 @@
         "calendar": "Calendario",
         "wiki": "Wiki",
         "skills": "Habilidades",
-        "schedule": "Rutinas",
+        "schedule": "Tareas que se repiten",
         "sandbox": "Computadora propia",
         "browser": "Navegador",
         "setup": "Configuración del espacio de trabajo",
@@ -2363,7 +2363,7 @@
     }
   },
   "connectors": {
-    "title": "Conectores",
+    "title": "Apps conectadas",
     "search": "Busca o pega una dirección",
     "mcps": "MCP",
     "mcpsNone": "Aquí aparecen los servidores MCP que conectes por su dirección.",
@@ -2648,7 +2648,7 @@
     "failed": "No se pudo guardar esta clave. Revisa que sea correcta e inténtalo de nuevo.",
     "save": "Guardar la clave",
     "saving": "Guardando…",
-    "row": "Cuentas de IA",
+    "row": "Tus IA",
     "rowNone": "Ninguna",
     "rowPlans_one": "{{count}} plan",
     "rowPlans_many": "{{count}} planes",
@@ -2693,7 +2693,7 @@
       "members": "Miembros",
       "roles": "Roles",
       "access": "Acceso de los agentes",
-      "connectors": "Conectores"
+      "connectors": "Apps conectadas"
     },
     "ofOnline": "{{online}} de {{count}}",
     "deleteName": "Eliminar {{name}}",

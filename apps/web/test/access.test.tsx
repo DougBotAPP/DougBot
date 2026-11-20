@@ -225,7 +225,7 @@ describe("Configurações → Agentes e acesso: the matrix", () => {
       "Drive",
       "Tarefas",
       "Agenda",
-      "Skills",
+      "Habilidades",
     ]);
     expect(section.getByRole("button", { name: "Atlas em Skills: Ler" })).toBeTruthy();
     await click(section.getByRole("button", { name: "Atlas em Drive: Sem acesso" }));
@@ -241,7 +241,7 @@ describe("Configurações → Agentes e acesso: the matrix", () => {
     const section = await goAccess();
     const legend = document.querySelector(".level-legend") as HTMLElement;
     expect(legend.firstElementChild?.textContent).toBe("Clique numa célula para trocar:");
-    expect(legend.textContent).toBe("Clique numa célula para trocar:Sem acessoLerLer e escreverpede aprovação");
+    expect(legend.textContent).toBe("Clique numa célula para trocar:Sem acessoLerLer e escreverpede autorização");
     const about = section.getByRole("button", { name: "Sobre Acesso dos agentes" });
     const hint = document.getElementById(about.getAttribute("aria-describedby") ?? "");
     expect(hint?.textContent).toBe(
@@ -288,7 +288,7 @@ describe("Criar agente → connector levels", () => {
     return api;
   };
   const githubLevels = () =>
-    within(screen().getByRole("list", { name: "Conectores e níveis" })).getByRole("radiogroup", {
+    within(screen().getByRole("list", { name: "Apps conectados e níveis" })).getByRole("radiogroup", {
       name: "Nível em GitHub",
     });
 
