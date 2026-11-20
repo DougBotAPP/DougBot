@@ -1,6 +1,6 @@
 # DougBot (phone app)
 
-DougBot is this fork's phone app: agentes.chat by Codari Global, LLC (AGPL-3.0), with the DougBot identity
+This is DougBot's phone app (AGPL-3.0; NOTICE says where it comes from), with the DougBot identity
 (`identidade/dougbot-identidade`: IDENTIDADE.md, tokens.css, dougbot-avatar.js).
 
 - **Brand**: name DougBot, bundle id / package `app.dougbot` (`.preview`, `.development`), scheme `dougbot` (plus
@@ -8,7 +8,7 @@ DougBot is this fork's phone app: agentes.chat by Codari Global, LLC (AGPL-3.0),
   `https://dougbot.app` (`EXPO_PUBLIC_API_URL` in eas.json, fallback in app.config.ts and `src/config.ts`).
   The EAS project is not set: `eas init` creates the owner's own and writes its id into `DOUGBOT_EAS_PROJECT_ID`
   (app.config.ts), or the build's `EAS_PROJECT_ID` gives it. Step by step for TestFlight: `TESTFLIGHT.md` beside the
-  repo (`AGENTES-CHAT/doug-mobile`).
+  repo (`doug-mobile`).
 - **Tokens**: `src/brand/tokens.ts` (`--db-*` in TS, dark and light); `src/ui/palette.ts` maps them onto the app's
   colors. Green (#9CFA05) only on the Doug and the screen's main action (Button primary, the composer's send);
   a choice uses the soft green; on light, green words and edges take #3E6B00 (AA). Radii 8/12/16/22/34, no pills.
@@ -68,7 +68,7 @@ One time, in GitHub → Settings → Secrets and variables → Actions:
    `ANDROID_KEY_PASSWORD` (a PKCS12 keystore uses the same password for both). Without them the workflow stops at
    its first step.
 2. Optional: `GOOGLE_SERVICES_JSON_BASE64`, Firebase's `google-services.json` in base64, for push on Android. The
-   file must list the variant's package (`chat.agentes.app`, `chat.agentes.app.preview`); otherwise that build is
+   file must list the variant's package (`app.dougbot`, `app.dougbot.preview`); otherwise that build is
    made without push and the run says so. The server sends those pushes to Firebase itself, with a service account of
    the same Firebase project (`FIREBASE_SERVICE_ACCOUNT`); other servers send through its push relay (ADR 0152).
 3. The variable `ANDROID_VERSION_CODE_BASE` (Variables tab, not Secrets), added to the run number: the last version
@@ -108,11 +108,11 @@ Run **iOS build** (Actions → Run workflow): production only, sent to TestFligh
 an `.ipa` kept as the run's artifact). It runs `expo prebuild --platform ios --clean`, `pod install`, then
 `xcodebuild archive` and `-exportArchive` on a macOS runner. Signing is automatic: with the App Store Connect API
 key, Xcode asks Apple for the certificate and the profiles of the app and its share extension
-(`chat.agentes.app.share-extension`, app group `group.chat.agentes.app`), so no certificate or profile is stored
+(`app.dougbot.share-extension`, app group `group.app.dougbot`), so no certificate or profile is stored
 anywhere. Nothing goes through EAS.
 
 One time:
-1. In App Store Connect: the app exists for `chat.agentes.app` (an upload is refused before that), and an API key
+1. In App Store Connect: the app exists for `app.dougbot` (an upload is refused before that), and an API key
    with the **Admin** role (Users and Access → Integrations → App Store Connect API); automatic signing takes no
    lesser role.
 2. In GitHub → Settings → Secrets and variables → Actions: `APPLE_TEAM_ID` (the team's id), `ASC_API_KEY_ID` (the
@@ -121,7 +121,7 @@ One time:
 3. Optional: the variable `IOS_BUILD_NUMBER_BASE` (added to the run number) above the last build number in App
    Store Connect, if any.
 
-A build made by your own team needs your own bundle id: Apple gives `chat.agentes.app` to one team only.
+A build made by your own team needs your own bundle id: Apple gives `app.dougbot` to one team only.
 
 ## Get a build on a phone with EAS
 
@@ -144,7 +144,7 @@ on expo.dev (EAS environment variables) for EAS:
 
 | Variable | What | Default |
 | --- | --- | --- |
-| `EXPO_PUBLIC_API_URL` | The default server. **Must be the server's `PUBLIC_URL` host** (see below). | `https://app.agentes.chat` |
+| `EXPO_PUBLIC_API_URL` | The default server. **Must be the server's `PUBLIC_URL` host** (see below). | `https://dougbot.app` |
 | `EAS_PROJECT_ID` | EAS project, for those who build with EAS. | ours (`8514d5b3-…`) |
 | `GOOGLE_SERVICES_JSON` | Path to Firebase's `google-services.json` (the Android workflow writes it from a secret): push on Android (FCM). | none |
 | `ANDROID_VERSION_CODE` | The build's version code (the Android workflow's run). | from the config |
@@ -172,7 +172,7 @@ capability, and a build made by your own team is pushed by your own server's key
 
 Server side (not in this folder): Better Auth's Expo plugin trusts `agenteschat://`; Sign in with Apple needs
 `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and the native iOS button sends an ID
-token whose audience is the bundle id `chat.agentes.app` (the server's Apple provider must accept it).
+token whose audience is the bundle id `app.dougbot` (the server's Apple provider must accept it).
 
 ## How it fits together
 

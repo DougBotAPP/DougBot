@@ -1,7 +1,7 @@
 # Como contribuir com o DougBot
 
 Obrigado por ajudar. Este é o repositório oficial do DougBot: o que entra aqui chega ao dougbot.app e ao servidor de
-cada pessoa que instalou o DougBot. Como ele se encaixa entre o agentes.chat e os forks de cada empresa está em
+cada pessoa que instalou o DougBot. Como ele se encaixa acima dos forks de cada empresa está em
 [docs/adr/doug-0044-dougbot-official-repo.md](../docs/adr/doug-0044-dougbot-official-repo.md).
 
 ## O caminho de um PR
@@ -35,13 +35,13 @@ cada pessoa que instalou o DougBot. Como ele se encaixa entre o agentes.chat e o
 - **Serve para todo mundo** (correção, recurso, template, bot, tradução): PR aqui.
 - **Só da sua empresa** (marca, cliente, uma integração que ninguém mais usa): no seu próprio fork, ou atrás de uma
   variável de ambiente ou de uma pasta em `clients/` (ADR doug-0032), desligado para os outros.
-- **Problema do agentes.chat em si:** pode vir aqui também; quando fizer sentido, levamos ao projeto de lá.
+- **Problema que vem do projeto de origem:** pode vir aqui também; quando fizer sentido, levamos ao projeto de lá.
 
 ## Licença
 
-O DougBot é AGPL-3.0 (veja [LICENSE](../LICENSE) e [NOTICE](../NOTICE)): um fork do
-[agentes.chat](https://github.com/agentes-chat/agentes-chat) da Codari Global, LLC. A sua contribuição entra sob a
-mesma licença. O [CLA.md](../CLA.md) na raiz é o contrato do agentes.chat com a Codari e não vale para PRs daqui.
+O DougBot é AGPL-3.0 (veja [LICENSE](../LICENSE) e [NOTICE](../NOTICE), que diz de onde ele vem). A sua contribuição
+entra sob a mesma licença, com a sua assinatura em cada commit (passo 5). O `CLA.md` da raiz é um contrato do projeto
+de origem e não vale para PRs daqui.
 
 ## Problemas de segurança
 

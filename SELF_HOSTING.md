@@ -1,6 +1,6 @@
 # Self-hosting DougBot
 
-Self-hosting is free and always will be: AGPL-3.0, no license key. agentes.chat Cloud is the paid,
+Self-hosting is free and always will be: AGPL-3.0, no license key. dougbot.app is the paid,
 hosted option. Changing it without publishing your changes, or reselling it under your own brand,
 takes a [commercial license](COMMERCIAL.md).
 
@@ -30,7 +30,7 @@ never sent to browsers.
   Without Docker, it also runs as one program with its database built in (On this computer, without
   Docker).
 - Nothing else: the installer fetches the Bun it runs the setup on. With Node.js 18 or newer,
-  `npx @agenteschat/setup` is the same setup, and it also runs from the app's image.
+  `curl -fsSL https://dougbot.app/install | sh` is the same setup, and it also runs from the app's image.
 - Sizing has not been measured yet. As a starting point for a small team: 2 vCPUs, 4 GB of RAM and
   20 GB of disk. The image is large (about 2 GB of dependencies), and the database and the files
   volume grow with use.
@@ -59,7 +59,7 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
 4. **Install.** On the server:
 
    ```sh
-   curl -fsSL https://agentes.chat/install | sh
+   curl -fsSL https://dougbot.app/install | sh
    ```
 
    It installs what's missing, then runs the setup in `/opt/agentes` (`~/agentes` for a user who
@@ -107,7 +107,7 @@ it runs itself again with `sudo` before anything else when it has no access to D
 nothing. To read it before it runs:
 
 ```sh
-curl -fsSLo install.sh https://agentes.chat/install
+curl -fsSLo install.sh https://dougbot.app/install
 less install.sh
 sh install.sh
 ```
@@ -117,7 +117,7 @@ nothing, `--yes` installs Docker without asking, `--dir <folder>` installs elsew
 option of the setup passes through (`--network local`, `--email skip`):
 
 ```sh
-curl -fsSL https://agentes.chat/install | sh -s -- --plan
+curl -fsSL https://dougbot.app/install | sh -s -- --plan
 ```
 
 That's the installer's own plan: it runs nothing, not even the setup, so it can't show what the setup
@@ -128,11 +128,11 @@ it at its first question (Ctrl-C), then run the setup command the installer prin
 Without a terminal (cloud-init, a CI job) nothing is asked: the setup takes its defaults and the
 options given, and Docker is installed only with `--yes`.
 
-Without the installer, the same setup runs with `npx @agenteschat/setup` in an empty directory
+Without the installer, the same setup runs with `curl -fsSL https://dougbot.app/install | sh` in an empty directory
 (Node.js 18 or newer), or from the app's image, on the current directory:
 
 ```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/agentes-chat/agentes:latest setup
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup
 ```
 
 Inside a container it can't start the others, so it ends with the three commands to run; the second
@@ -169,7 +169,7 @@ one's container (Caddy or Tailscale), which `docker compose up` alone would leav
    itself).
 
 If the app can't reach the server, open the Tailscale app, check that it's connected, and try again.
-**Back to agentes.chat**, on the screen **Change** opens, goes back to agentes.chat Cloud.
+**Back to DougBot**, on the screen **Change** opens, goes back to dougbot.app.
 
 The QR code is a link, `agenteschat://connect?server=<the address, URL-encoded>`, the one the setup
 prints as **App**. The web app's adds `&token=<a one-time sign-in>`, which works once, within 3
@@ -208,7 +208,7 @@ sign-in.
   Claude Code or Codex when the computer has them, and no folders of yours. Commands are on by
   default. Turn them off in the app's **Preferences › Tools**, where each workspace on the computer
   has its own switch. Folders are added in **Preferences › Folders**. The app pairs a computer
-  with agentes.chat Cloud the same way. Until you pair it,
+  with dougbot.app the same way. Until you pair it,
   nothing of the computer is used. The app never offers the computer that runs the instance: its agents
   work there through the instance itself (This server as the agents' computer, below).
 - **Linux, a server or a VM:** **Settings › Devices › Connect a device** shows the command, and
@@ -286,7 +286,7 @@ setup's plan as JSON comes from the setup itself, with `--dry-run --json`: throu
 server the installer set up, the setup command it printed, with `--dry-run --json`.
 
 ```sh
-curl -fsSL https://agentes.chat/install | AGENTES_SETUP_TAILSCALE_KEY='tskey-client-…' sh -s -- --yes --network tailscale --email skip --json
+curl -fsSL https://dougbot.app/install | AGENTES_SETUP_TAILSCALE_KEY='tskey-client-…' sh -s -- --yes --network tailscale --email skip --json
 ```
 
 - Every answer is a flag or an `AGENTES_SETUP_<OPTION>` variable; `--help` lists them, and a flag
@@ -352,7 +352,7 @@ A failure names the check, what happened and the fix:
 
 | `check` | What happened | Fix |
 | --- | --- | --- |
-| `docker`, `docker.compose` | Docker, or Compose v2 2.23.1 or newer, is missing | Linux: the installer installs both (`curl -fsSL https://agentes.chat/install \| sh -s -- --yes`). Mac and Windows: Docker Desktop. |
+| `docker`, `docker.compose` | Docker, or Compose v2 2.23.1 or newer, is missing | Linux: the installer installs both (`curl -fsSL https://dougbot.app/install \| sh -s -- --yes`). Mac and Windows: Docker Desktop. |
 | `docker.daemon`, `docker.permission` | Docker isn't running, or this user can't use it | `sudo systemctl start docker`; `sudo usermod -aG docker $USER`, then log in again. |
 | `tailscale.key` | No key, or Tailscale refused it: expired, revoked, or a one-off key already used | A new auth key, or the OAuth client secret. |
 | `tailscale.approval` | The server waits for device approval | Machines page: the server marked **Needs approval**, its **⋯** menu, **Approve**. A pre-approved key or an OAuth client secret skips this. |
@@ -497,7 +497,7 @@ The setup's **This machine only** choice runs DougBot at http://localhost:3000, 
 laptop. By hand, in an empty directory:
 
 ```sh
-curl -fsSLO https://agentes.chat/install/docker-compose.yml
+curl -fsSLO https://dougbot.app/install/docker-compose.yml
 (umask 077 && printf 'AGENTES_SECRET=%s\nPOSTGRES_PASSWORD=%s\nPUBLIC_URL=http://localhost:3000\n' "$(openssl rand -base64 48)" "$(openssl rand -hex 24)" > .env)
 docker compose up -d
 ```
@@ -597,7 +597,7 @@ computer and opens DougBot, signed in.
   and **Stop running it here…**, which keeps its data and stops its agents here; **Start it here** there
   brings both back.
 - **Erase and start over…**, beside it: stops it, moves `~/.agentes` whole to
-  `~/agentes.chat erased <YYYY-MM-DD>` (a number after it when that name is taken), deletes its agents'
+  `~/DougBot erased <YYYY-MM-DD>` (a number after it when that name is taken), deletes its agents'
   homes for this computer in `~/.agentes-runner/orgs`, forgets its addresses and their sign-ins in the
   app, and opens the welcome window for a new setup with a new owner. Its workspaces go for everyone; the
   agents' files in `~/agentes` stay. Only for the folder the app made, never a terminal install's.
@@ -610,13 +610,13 @@ computer and opens DougBot, signed in.
   ⌘Q, on Windows and Linux from its icon by the clock; **Quit** if it asks; closing the window only hides
   it), delete the app, stop a server you installed in `~/.agentes` from the terminal with its own
   `~/.agentes/app/<version>/bin/agentes-server service uninstall` (quitting the app doesn't stop it), then
-  delete your data, `~/.agentes`, every `~/agentes.chat erased …`, `~/.agentes-runner`
+  delete your data, `~/.agentes`, every `~/DougBot erased …`, `~/.agentes-runner`
   (the agents' homes: their browsers and sign-ins) and `~/agentes` (the agents' files), and the app's own
-  settings, window sign-ins and logs: on a Mac every `chat.agentes.desktop*` in
+  settings, window sign-ins and logs: on a Mac every `app.dougbot.desktop*` in
   `~/Library/Application Support`, `Caches`, `HTTPStorages`, `Logs`, `Preferences` and `WebKit`, and
-  `~/Library/LaunchAgents/agentes.chat.plist`; on Windows `%APPDATA%\chat.agentes.desktop` and
-  `%LOCALAPPDATA%\chat.agentes.desktop`; on Linux `~/.config/chat.agentes.desktop` and
-  `~/.local/share/chat.agentes.desktop`.
+  `~/Library/LaunchAgents/DougBot.plist`; on Windows `%APPDATA%\app.dougbot.desktop` and
+  `%LOCALAPPDATA%\app.dougbot.desktop`; on Linux `~/.config/app.dougbot.desktop` and
+  `~/.local/share/app.dougbot.desktop`.
 - **Something went wrong?** **Copy details** copies what the app knows, the setup's steps and the end of
   `~/.agentes/logs/server.log`.
 - A server you installed in `~/.agentes` from the terminal stays the terminal's: while it runs, the app
@@ -624,7 +624,7 @@ computer and opens DougBot, signed in.
   running, start it the way you installed it.
 - **Moving it to a server:** quit the app, dump the database with the app's own copy of the server,
   then follow Moving to Docker (below) from step 2. On a Mac:
-  `BUN_BE_BUN=1 /Applications/agentes.chat.app/Contents/MacOS/agentes-runner ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql`
+  `BUN_BE_BUN=1 /Applications/DougBot.app/Contents/MacOS/agentes-runner ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql`
   (on Linux, the deb's `/usr/bin/agentes-runner` in its place).
 
 **Usage statistics.** Like any self-hosted install, it sends DougBot an anonymous usage report
@@ -800,7 +800,7 @@ ones a self-hosted instance usually touches:
 | `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://agentes.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
 | `AGENTES_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
-| `AGENTES_IMAGE` | `ghcr.io/agentes-chat/agentes:latest` | The image to run. A version tag or a digest holds a version. |
+| `AGENTES_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `AGENTES_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
 | `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
@@ -840,7 +840,7 @@ address as that API's SDK takes it (`http://localhost:11434/v1` for Ollama), a k
 fetch or type its models and, if you like, their prices: each model gets one test call that checks it can use
 tools. A model without prices costs nothing in budgets (its tokens are still counted). Private addresses and
 `http://` are allowed on a self-hosted server, unless `ALLOW_SIGNUP=true` lets anyone in; set
-`MODEL_ENDPOINTS_PRIVATE` to choose (`false` allows only public https ones, what agentes.chat Cloud does).
+`MODEL_ENDPOINTS_PRIVATE` to choose (`false` allows only public https ones, what dougbot.app does).
 
 **Sign-up.** The first account is allowed unless an owner link or the desktop app's owner key holds
 it (below). After it, with `ALLOW_SIGNUP=false` (the default), only invited people get in: invited by
@@ -886,7 +886,7 @@ except one a sign-in provider confirmed, which needs email to change.
 
 **Voice messages.** People hold the microphone and send audio; agents read its words, and the audio's words stay hidden until someone opens them on that message. The microphone shows only with a speech engine. As the server's owner, pick a provider and paste its key in **Settings**, or set it in the environment: `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`, `SONIOX_API_KEY`, `GROQ_API_KEY`, `OPENAI_SPEECH_API_KEY` or `DEEPINFRA_API_KEY`, with `SPEECH_ENGINES` for the order they are tried. With any of these, the audio goes to that provider to become text. DeepInfra is the cheapest of them, with the same Whisper as Groq. `LOCAL_SPEECH_URL` points at a server of your own that speaks the OpenAI format (Speaches, a local Whisper or Parakeet), and the audio stays with you: `LOCAL_SPEECH_API_KEY` if it asks for a key, and `LOCAL_SPEECH_WARM=on` if it loads its model on demand and can start when someone presses the microphone (`POST <LOCAL_SPEECH_URL>/warm`). Every request to it names the workspace in `X-Agentes-Org`, and one that takes more than half a minute plus twice the recording goes to the next engine. A self-hosted server has no limit on minutes. Engines hear the language in the audio: the app's language goes only to Soniox, as a hint.
 
-**Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as agentes.chat's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `AGENTES_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `AGENTES_SPEECH_IMAGE=agentes-speech:local`.
+**Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as DougBot's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `AGENTES_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `AGENTES_SPEECH_IMAGE=agentes-speech:local`.
 
 Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAYS` (90 by default; 0 keeps them forever). A daily sweep then deletes the audio; the message and its words stay for agents and search, and the player says the recording is gone.
 
@@ -1040,8 +1040,8 @@ for another day, `--org <workspace id>` for one workspace).
 agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive, never
 messages, files, names or sites. The first goes about an hour after the server first starts, then one a
 day at that time, restarts or not (one that came due while the server was off goes about 10 minutes
-after it starts again), as JSON in a POST to `TELEMETRY_URL` (`https://telemetry.agentes.chat/v1/report`).
-It passes through Cloudflare, which sits in front of agentes.chat and decrypts it on the way.
+after it starts again), as JSON in a POST to `TELEMETRY_URL` (`https://dougbot.app/api/telemetry`).
+It passes through Cloudflare, which sits in front of DougBot and decrypts it on the way.
 A send that fails is tried again three times within about 2.5 hours, then dropped: the next day's
 report replaces it. These are all its fields:
 
@@ -1078,7 +1078,7 @@ either way:
 agent can send one when a person asks it to or agrees to its offer. Each one
 goes to the DougBot team, who make the app, and the form says so before the person sends it.
 Nothing goes by itself: only when someone presses **Send**, and only that message, as JSON in a POST to
-`FEEDBACK_URL` (`https://app.agentes.chat/api/feedback/inbox`), through Cloudflare like the usage
+`FEEDBACK_URL` (`https://dougbot.app/api/feedback/inbox`), through Cloudflare like the usage
 report. It holds what the person wrote; their name and email address, to answer them; the workspace's
 name and their role in it; the thing they reported and its words, when they right-clicked one and left
 it in; the screen they were on (its path, with its ids), the agent open and what it thinks with, the
@@ -1090,18 +1090,18 @@ server again: the apps show no form and agents can't send any.
 
 **Downloads and updates.** Installing and updating fetch files from DougBot, and those requests
 carry nothing about the instance beyond what any download does: the installer
-(`curl -fsSL https://agentes.chat/install`), the compose file the setup fetches into a folder that has
-none (`https://agentes.chat/install/docker-compose.yml`), the packages that run it without Docker
-(`https://app.agentes.chat/api/native/latest` names them, `/api/native/download/…` serves them), and
+(`curl -fsSL https://dougbot.app/install`), the compose file the setup fetches into a folder that has
+none (`https://dougbot.app/install/docker-compose.yml`), the packages that run it without Docker
+(`https://dougbot.app/api/native/latest` names them, `/api/native/download/…` serves them), and
 the desktop app's own updates: a check at start and every 6 hours
-(`https://app.agentes.chat/api/desktop/latest`, naming its system and processor) and, when it installs
-one, `https://app.agentes.chat/api/desktop/update` (its version and package type too) and
+(`https://dougbot.app/api/desktop/latest`, naming its system and processor) and, when it installs
+one, `https://dougbot.app/api/desktop/update` (its version and package type too) and
 `/api/desktop/download/…`. The page that offers the app asks
 for its newest version from the browser (Connect a computer, above, says what that request carries).
 The instance itself downloads nothing from DougBot.
 
 **Help pages.** The app's help links ("How computers work", "About this computer") open the public docs at
-`https://agentes.chat/docs`, in the reader's language (`/pt/docs`, `/zh/docs`, `/fr/docs`…), the same pages for
+`https://dougbot.app/docs`, in the reader's language (`/pt/docs`, `/zh/docs`, `/fr/docs`…), the same pages for
 every server. They open in a new tab with no referrer and carry only the page, the language and the section, never
 your server's address. An old link to `/help/<page>` on your server answers 301 to that page on the docs site
 (`?lang=`, else the browser's language, else English), and the browser keeps the `#section`.
@@ -1125,7 +1125,7 @@ party only when you turn that service on:
 | Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on its computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
 | Composio | `COMPOSIO_API_KEY` | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
-| agentes.chat push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
+| DougBot push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
 | Firebase Cloud Messaging (Google) | An Android phone signed in to the instance (through the relay above, or directly with `FIREBASE_SERVICE_ACCOUNT`) | For each push to that phone: its FCM token, the title, the line of text and what the notification opens. Directly, also a request signed with the service account's key, for an access token. |
 | Apple Push Notification service | An iPhone signed in to the instance (through the relay above, or directly with `APNS_KEY`) | For each push to that iPhone: its device token, the app's bundle id, the title, the line of text and what the notification opens. Directly, each request also carries a token signed with the APNs key. |
 | Your browser's push service (Google, Mozilla, Apple, Microsoft) | Someone turns on **Notifications in this browser** (`WEB_PUSH=off` hides it) | For each push to that browser: the notification encrypted to that browser (RFC 8291), which the push service can't read, the instance's public key, and a contact for the instance: `PUBLIC_URL` when it is a public https address, else the `EMAIL_FROM` address, else DougBot's site. |
@@ -1167,7 +1167,7 @@ body ends with one line naming the agent and the person it works for, and commit
 used, as before.
 
 Every commit an agent makes, through GitHub or with git on its computer, ends with its own line too:
-`Co-authored-by: <agent's name> <noreply@agentes.chat>`, next to the coding CLI's own (`Co-Authored-By: Claude …`)
+`Co-authored-by: <agent's name> <noreply@dougbot.app>`, next to the coding CLI's own (`Co-Authored-By: Claude …`)
 and the person's, never twice. It is on by default; to turn it off for the whole workspace, ask any agent ("stop
 adding your co-author line to commits"), and ask again to turn it back on. On a computer the runner adds it with git
 hooks of its own, handed only to the agents' processes through their environment: your own git, outside them, is
@@ -1608,7 +1608,7 @@ asks once), or puts it in `.env` as `TYPESAFE_API_KEY`, which wins. It is stored
 provider keys and never sent back to a browser. TypeSafe bills your account: US$ 0.042 per million
 tokens read, about US$ 0.0001 per routed message. An OpenRouter key (`sk-or-…`) works too: the same
 Jev, called and billed through OpenRouter at the same price, and the open workspace's OpenRouter key
-can turn it on with one press. Without it, see https://agentes.chat/docs/jev#without.
+can turn it on with one press. Without it, see https://dougbot.app/docs/jev#without.
 
 **Plans.** An agent can think with a Claude or ChatGPT subscription instead of a key, on a connected
 computer: Claude Code or Codex signs in there with the provider's own flow. Each account is a folder
@@ -1663,15 +1663,15 @@ computer's backups: they hold sign-ins. The server's database never has them.
 
 Download the compose file again with each release, since a release can change it, then pull and
 restart. Take it from the release's tag (here `v1.2.3`, the newest on the
-[releases page](https://github.com/agentes-chat/agentes-chat/releases)), so it matches the image:
+[releases page](https://github.com/DougBotAPP/dougbot/releases)), so it matches the image:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/agentes-chat/agentes-chat/v1.2.3/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/DougBotAPP/dougbot/v1.2.3/docker-compose.yml
 docker compose pull
 docker compose up -d
 ```
 
-`https://agentes.chat/install/docker-compose.yml`, the one the setup downloads, is the file of the
+`https://dougbot.app/install/docker-compose.yml`, the one the setup downloads, is the file of the
 build DougBot runs, which follows `main` and can be ahead of the latest release.
 
 Keep your settings in `.env` and never edit `docker-compose.yml`, so replacing it loses nothing.
@@ -1679,13 +1679,13 @@ Anything a variable can't set goes in a `docker-compose.override.yml` beside it,
 on its own.
 
 Migrations run when the new version starts, so that is the whole upgrade for a small instance. The
-compose file runs `ghcr.io/agentes-chat/agentes:latest`, the latest release, for amd64 and arm64;
+compose file runs `ghcr.io/dougbotapp/dougbot:latest`, the latest release, for amd64 and arm64;
 `:1.2.3` and `:1.2` tags exist alongside it, and `:edge` is built from every push to `main` that
 passes CI. To hold a version, set `AGENTES_IMAGE` in `.env` to a version tag or a digest
-(`ghcr.io/agentes-chat/agentes@sha256:…`), and keep that version's compose file. This prints the digest you have:
+(`ghcr.io/dougbotapp/dougbot@sha256:…`), and keep that version's compose file. This prints the digest you have:
 
 ```sh
-docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/agentes-chat/agentes:latest
+docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/dougbotapp/dougbot:latest
 ```
 
 For a big jump, migrate first from a throwaway container. If a migration fails, the running version
@@ -1760,7 +1760,7 @@ app is up:
 
 ```yaml
   agentes-worker:
-    image: "${AGENTES_IMAGE:-ghcr.io/agentes-chat/agentes:latest}"
+    image: "${AGENTES_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}"
     env_file: .env
     environment:
       DATABASE_URL: "postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes"
@@ -1807,11 +1807,11 @@ setup from a checkout. You need Git, Docker and [Bun](https://bun.sh) (`packageM
 package.json names the version):
 
 ```sh
-git clone https://github.com/agentes-chat/agentes-chat.git
-cd agentes-chat
+git clone https://github.com/DougBotAPP/dougbot.git
+cd dougbot
 bun install
 bun run --filter '@dougbot/setup' build
-docker build -t ghcr.io/agentes-chat/agentes:latest .
+docker build -t ghcr.io/dougbotapp/dougbot:latest .
 mkdir -p ~/agentes && cp docker-compose.yml ~/agentes/
 AGENTES_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/agentes
 ```

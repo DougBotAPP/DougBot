@@ -72,3 +72,31 @@ under other terms, a commercial license included, would take a contributor agree
   production.
 - A company fork changes what it wants, but each change it keeps that the official one doesn't have is a conflict the
   daily merge may meet; what is good for everyone moves up.
+
+## Addendum 2026-11-20: nothing of the upstream brand reaches a person
+
+The official repository's owner decided that a person (someone using DougBot, installing it, or reading its
+repository) sees only DougBot: its name, its domain (`dougbot.app`), its icons, its screens and its folder and program
+names. The project it is based on is named in exactly these places, which the license asks for: the README's About
+line, `NOTICE`, `LICENSE`, the desktop app's About box ("Based on agentes.chat by Codari Global, LLC") and the about
+pages' "based on" link (`DOCS_SITE` in `packages/i18n/src/docs.ts`, used for nothing else). Upstream's own legal texts
+(`TRADEMARKS.md`, `COMMERCIAL.md`, `CLA.md`) stay in the tree as they came, linked from nothing of ours.
+
+- **Words** a person reads go through the brand layer (`brandText`/`brandTree`): the shared strings already did; the
+  desktop and phone apps' own strings now do too (`apps/desktop/src/i18n/index.ts`, `apps/mobile/src/i18n/merge.ts`),
+  so every language reads "DougBot" without editing the translation files. Strings built in code say "DougBot".
+- **Addresses** are ours: help, docs and download on `dougbot.app` (`BRAND_SITE`, `docsUrl`), the installer
+  `https://dougbot.app/install`, the image `ghcr.io/dougbotapp/dougbot`, the repository `DougBotAPP/dougbot`, the
+  desktop releases' default repository, the feedback inbox, the usage report's address and the outbound
+  `User-Agent`/`Referer`. The usage report has no collector on dougbot.app yet: until one exists, reports sent there
+  are dropped (the sender logs at debug level only). Relayed feedback is off by default (`FEEDBACK_RELAY`): dougbot.app
+  takes it (`POST /api/feedback/inbox`) only once its `FEEDBACK_EMAIL` is set.
+- **Pictures** are the Doug's: the terminal logo of both installers (`packages/setup/src/term.ts`, `term-sh.ts`, its
+  head from the drawer's `CABECA`, `packages/ui/test/logo-mark.test.ts` holds them equal), the macOS .dmg background,
+  the Windows installer (already), the release notes' first-open picture.
+- **Release files** are named `DougBot_<version>_…`; the server still finds releases published as `agentes_<version>_…`
+  (`findAsset` in `apps/server/src/routes/desktop.ts`).
+- **Not renamed**, because no person sees them and renaming them would make every daily merge with upstream conflict:
+  code identifiers, header names (`X-Agentes-*`), `AGENTES_*` variables, storage keys, the database's name and user,
+  crate and module names, comments, the `agenteschat://` link scheme (the server trusts it for sign-in, OAuth returns
+  and QR codes; the apps register `dougbot://` first) and `/api/instance`'s `name` (the apps check it).
