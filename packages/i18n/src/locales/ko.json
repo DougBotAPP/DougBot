@@ -14383,6 +14383,7 @@
       "vault_delete": "비밀번호 삭제",
       "vault_make_password": "비밀번호 생성",
       "get_my_usage": "내 사용량 조회",
+      "ignore_usage_limit": "사용 한도 무시",
       "send_feedback": "피드백 보내기",
       "offer_feedback": "문제 신고 제안",
       "contact_support": "지원팀에 도움 요청하기",

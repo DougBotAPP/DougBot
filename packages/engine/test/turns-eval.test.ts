@@ -122,9 +122,10 @@ const size = (r: ModelRequest) =>
  * `say_now`, one short line before slow work (ADR 0207), its definition and its line in "# How you work" add
  * 755 (49,799; 50,246 with the computer). The work of 2026-11-20 (connect and continue, parallel work, proof on delivery)
  * came to 50,602 on the Cloud, and the live files' group (ADR 0196 §6) named with the others, in the prompt and in
- * `find_tools`, adds about 155 (50,756); the ceiling leaves a little room above them.
+ * `find_tools`, adds about 155 (50,756). `ignore_usage_limit`, for a person telling the agent to go past its usage
+ * pause, adds about 356 (51,112 on the Cloud); the ceiling leaves a little room above them.
  */
-const OI_CEILING_CHARS = 50_900;
+const OI_CEILING_CHARS = 51_300;
 
 test("a DM 'oi' stays under the size ceiling", async () => {
   const [request] = await play(TURNS.find((t) => t.id === "greet-dm") as ScriptedTurn);

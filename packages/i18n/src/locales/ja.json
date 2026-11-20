@@ -14389,6 +14389,7 @@
       "vault_delete": "パスワードを削除",
       "vault_make_password": "パスワードを作成",
       "get_my_usage": "自分の使用量を表示",
+      "ignore_usage_limit": "利用上限を無視",
       "send_feedback": "フィードバックを送信",
       "offer_feedback": "問題の報告を提案",
       "contact_support": "サポートに助けを求める",

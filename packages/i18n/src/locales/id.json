@@ -14443,6 +14443,7 @@
       "vault_delete": "Hapus kata sandi",
       "vault_make_password": "Buat kata sandi",
       "get_my_usage": "Lihat pemakaian saya",
+      "ignore_usage_limit": "Abaikan batas penggunaan",
       "send_feedback": "Kirim masukan",
       "offer_feedback": "Tawarkan laporan masalah",
       "contact_support": "Minta bantuan dukungan",
