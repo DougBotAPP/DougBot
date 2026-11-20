@@ -30,9 +30,9 @@ import { SettingsPage } from "./parts";
  * Agentes e acesso (admins), as the web's matrix: agents × the connected services (or the built-in areas), each a
  * level. On the phone each agent is a group and each service a row: a tap moves its level on (Sem acesso → Ler →
  * Ler e escrever) and saves right away. Sensitive actions keep asking at any level (the row says so); fine-tuning
- * tool by tool is the connector's Ferramentas.
+ * tool by tool is the connector's Ferramentas. `agentId`: that agent alone (its page's Conectar, doug-0045).
  */
-export function AccessScreen() {
+export function AccessScreen({ agentId }: { agentId?: string } = {}) {
   const createAgent = useCreateAgent();
   const { t } = useTranslation();
   const c = useColors();
@@ -40,7 +40,8 @@ export function AccessScreen() {
   const { orgId, org } = useOrg();
   const admin = can(org, "manage_agents");
   const agents = useAgents(orgId);
-  const list = agents.data ?? [];
+  const all = agents.data ?? [];
+  const list = agentId ? all.filter((a) => a.id === agentId) : all;
   const access = useAgentsAccess(list, admin);
   const items = useConnectedById();
   const set = useSetLevels();
@@ -109,7 +110,7 @@ export function AccessScreen() {
       {agents.isLoading || (list.length > 0 && access.loading) ? (
         <ActivityIndicator color={c.muted} style={styles.loading} />
       ) : null}
-      {agents.isSuccess && list.length === 0 ? (
+      {agents.isSuccess && all.length === 0 ? (
         <FirstUse
           place="agents"
           size="panel"

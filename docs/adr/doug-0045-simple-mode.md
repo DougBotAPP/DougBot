@@ -2,7 +2,7 @@
 
 Status: accepted. This instance's own. 2026-11-20. Builds on doug-0017 (lean agents), ADR 0159 (a personal
 workspace's simpler view) and ADR 0184 (People holds the invitations). Web and desktop now (the desktop window shows the
-web, ADR 0036); the phone reads the same rule later.
+web, ADR 0036); the phone in the addendum below.
 
 ## Context
 
@@ -47,5 +47,27 @@ means nothing to someone who only wants an agent to do a job.
   their own headers and tabs.
 - "Simple" also names `simpleScreens` (how agents talk and what a message's details show, `agentStyle`). The two stay
   apart: one is about how much of an agent's work shows in the conversation, the other about how many settings show.
-- Not done here: the phone (phase 2, reusing the same rule) and moving cards out of Ajustes. Ajustes is the place for
+- Not done here: moving cards out of Ajustes. Ajustes is the place for
   everything, simple mode only decides what shows before it.
+
+## Addendum 2026-11-20: the phone
+
+The phone app reads the same rule (`packages/client/src/lib/simple-mode.ts`) and the same choice, so "Mostrar opções
+avançadas" flipped on one device holds on the other.
+
+- **The switch** is in Conta (`apps/mobile/src/features/me/AccountPage.tsx`), saved as it flips, with no row on a server
+  that sends no `chatPrefs`.
+- **The settings** (`WorkspaceScreen.tsx`): Conta, Equipe, Apps conectados and Uso e plano in one list, then Avançado, a
+  screen of its own (`AdvancedScreen.tsx`) with every other section in the phone's groups and deleting the workspace.
+  The list comes from the web's `settingsNav` with `SIMPLE_SETTINGS` (`simpleSections` in
+  `apps/mobile/src/features/settings/logic.ts`). The phone has no tabs, so of `SIMPLE_SETTINGS_PARTS` it draws only
+  Equipe's: Convites and Cargos are rows on the Members screen, for whoever opens them. Account's parts are rows of
+  Você and the phone has no billing section, so those stay under Avançado. A personal workspace keeps its own list.
+- **An agent's page** (`AgentProfileScreen.tsx`, `ProfileView.tsx`): the four blocks under the name, O que faz (Editar
+  for who manages agents, a screen of its own, `agent-instructions/[id]`), Pode usar (Conectar opens the apps gallery,
+  `/connectors`, as an agent's Connect card does, for who may connect apps; the access screen with that agent alone,
+  `/settings/access?agent=`, for an admin who may not), IA (`exactAiLine`, Trocar for its owner and who manages agents) and
+  Gasto (its share and its words, `spendWords`, tapping it opens its usage). Then Avançado, which opens the rest of the
+  page in place (Ligar, Tarefas, Ajustes, who it answers to, its day): on the phone the rest is a short page, so it opens
+  under the blocks instead of on another screen. Conversar stays at the foot either way.
+- Every address still opens what it names.

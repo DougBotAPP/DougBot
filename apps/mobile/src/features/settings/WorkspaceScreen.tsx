@@ -12,6 +12,7 @@ import {
 import { computerEdition } from "@dougbot/client/lib/computer";
 import { can } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { Fragment, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
@@ -29,6 +30,7 @@ import {
   type SettingsEntry,
   type SettingsGroup,
   type SettingsSection,
+  simpleSections,
   visibleSections,
 } from "./logic";
 import { Gap, SettingsPage } from "./parts";
@@ -50,11 +52,59 @@ const SHORT: Partial<Record<SettingsSection, string>> = {
  * area's own screen says the rest. Owners get "Apagar <nome>" alone in red at the end, behind the
  * system's alert (one firm haptic as it confirms), then the proof and the hold. Opened often, so nothing animates
  * here beyond the rows' press highlight and the platform's push. A personal workspace gets its short list instead
- * (ADR 0159 §3, `PersonalSettingsList`).
+ * (ADR 0159 §3, `PersonalSettingsList`), and a team's in simple mode its four entries (doug-0045, `SimpleSettingsList`).
  */
 export function WorkspaceScreen() {
   const { personal, others } = usePersonalView();
-  return personal ? <PersonalSettingsList others={others} /> : <TeamSettingsList />;
+  const { org } = useOrg();
+  if (personal) return <PersonalSettingsList others={others} />;
+  return showsAdvanced(org) ? <TeamSettingsList /> : <SimpleSettingsList />;
+}
+
+/**
+ * A team's settings in simple mode (docs/adr/doug-0045-simple-mode.md): Account, Team, Connected apps, Usage and plan
+ * in one list with no group names, then Advanced, a screen of its own with every other section and deleting the
+ * workspace. Each row opens the same screen as with every option shown; nothing here changes what anyone may open.
+ */
+function SimpleSettingsList() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const { main } = simpleSections(org);
+  const values = useAreaValues(main);
+  return (
+    <SettingsPage title={t("settings.title")}>
+      <Gap />
+      <GroupedList>
+        <GroupedRow
+          key="account"
+          icon="person"
+          label={t("simpleMode.settings.account")}
+          chevron
+          onPress={() => router.push("/me/account")}
+        />
+        {main.map((s) => (
+          <GroupedRow
+            key={s.id}
+            icon={s.icon}
+            label={t(`simpleMode.settings.${s.id}`)}
+            {...(values[s.id] ? { value: values[s.id] } : {})}
+            chevron
+            onPress={() => router.push(s.href as never)}
+          />
+        ))}
+      </GroupedList>
+      <Gap />
+      <GroupedList>
+        <GroupedRow
+          key="advanced"
+          icon="list"
+          label={t("settings.advanced")}
+          chevron
+          onPress={() => router.push("/settings/advanced")}
+        />
+      </GroupedList>
+    </SettingsPage>
+  );
 }
 
 /** A team's workspace settings: every section this person opens, in the phone's groups, then deleting it. */
