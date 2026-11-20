@@ -339,17 +339,26 @@ describe("the home by kind", () => {
     expect(homeSections([])).toEqual([]);
   });
 
-  test("Agentes leaves out the agents that don't answer me, and who manages agents sees all", () => {
-    const agents = [
+  test("Agentes leaves out the agents whose DM wouldn't open for me, and who manages one keeps it", () => {
+    // The server's flags are each viewer's own: A answers neither of them, and only the manager manages it.
+    const forMember = [
       { id: "a-A", canTalk: false },
+      { id: "a-B", canTalk: true },
+    ];
+    const forManager = [
+      { id: "a-A", canTalk: false, canManage: true },
       { id: "a-B", canTalk: true },
     ];
     const dms = [dm("d0", "A", 1, 5), dm("d1", "B", 0, 9), person("p1", "Ana", 1)];
     const member: OrgSummary = { id: "o1", name: "Acme", role: "member", permissions: ["read", "talk_to_agents"] };
     const manager: OrgSummary = { ...member, permissions: ["read", "talk_to_agents", "manage_agents"] };
-    expect([...hiddenAgentIds(member, agents)]).toEqual(["a-A"]);
-    expect([...hiddenAgentIds(manager, agents)]).toEqual([]);
-    const hiddenAgents = (org: OrgSummary) => hiddenAgentIds(org, agents);
+    expect([...hiddenAgentIds(member, forMember)]).toEqual(["a-A"]);
+    expect([...hiddenAgentIds(manager, forManager)]).toEqual([]);
+    // Being among its editors opens no DM (ADR 0085 addendum of 2026-11-17): its DM stays off the lists.
+    expect([...hiddenAgentIds(manager, [{ id: "a-A", canTalk: false, canManage: false, canEdit: true }])]).toEqual([
+      "a-A",
+    ]);
+    const hiddenAgents = (org: OrgSummary) => hiddenAgentIds(org, org === manager ? forManager : forMember);
     const agentRows = (org: OrgSummary) =>
       homeSections(buildConversations({ channels: [], dms, threads: [], hiddenAgents: hiddenAgents(org) })).map((x) => [
         x.key,

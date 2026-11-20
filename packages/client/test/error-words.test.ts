@@ -436,6 +436,14 @@ const PLAIN_LINE = new Set([
   "video_review.too_large",
   "video_review.too_many_pages",
   "video_review.wrong_medium",
+  // A file's conversation (ADR 0199): the apps start one only on a live file, never offer a task's or a file's
+  // conversation to join, leave or rename, and build a message's `liveRef` from the selection themselves.
+  "artifact.no_conversation",
+  "channel.file_conversation",
+  "channel.task_conversation",
+  "message.live_ref",
+  // Only an agent writes an SVG picture (ADR 0196 §8): the refusal goes back to its tool call, never to a person.
+  "live.svg_invalid",
   // Only an agent names a project by a name that isn't one, and the pickers offer only projects that exist.
   "issue_project.unknown",
   "issue_project.not_found",
@@ -494,6 +502,8 @@ const PLAIN_LINE = new Set([
   "claude_auth.invalid",
   "claude_auth.unknown_org",
   "connector.key_too_short",
+  // A one-click connection is never offered "Passar para a equipe" (`connectionActs`), so only an API client meets this.
+  "connector.move_one_click",
   "connector.oauth_only",
   "connector.sensitive_tool",
   "context.changes_permissions",

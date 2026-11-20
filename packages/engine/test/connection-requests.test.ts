@@ -11,6 +11,7 @@ import {
   HOW_YOU_WORK,
   holdsMessages,
   postPersonMessage,
+  serviceStanding,
   turnMeans,
 } from "../src";
 import { continuationVerdict } from "../src/continuation";
@@ -216,6 +217,35 @@ describe("request_connection", () => {
     expect(notices[0]?.text).toContain("«@dev list the open github issues»");
     expect(await agentReplies()).toContain("Listed the open issues.");
     expect((await cardOf())?.params.request).toMatchObject({ state: "connected", resumed: true });
+  });
+
+  test("someone else's personal connection is no connection for the request; the requester's own counts only once given", async () => {
+    await world();
+    const rui = await addMember(f.db, f.org.id, "member", "Rui Tanaka");
+    const connection = await connectGithub();
+    // Made a personal connection of Rui's by hand: the apps connect GitHub for the team only, but the rule is the same.
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ ownerUserId: rui.id })
+      .where(eq(schema.connectorConnections.id, connection.id));
+    await f.db.delete(schema.agentScopes).where(eq(schema.agentScopes.connectionId, connection.id));
+    await f.db
+      .insert(schema.agentScopes)
+      .values({ orgId: f.org.id, agentId: f.agent.id, connectionId: null, scope: "*" });
+    // The agent holds every tool of the workspace, which never covers a personal connection (ADR 0099 addendum).
+    expect(await serviceStanding(f.db, f.org.id, f.agent.id, "github", f.owner.id)).toMatchObject({
+      working: [],
+      held: null,
+    });
+    expect(await serviceStanding(f.db, f.org.id, f.agent.id, "github", rui.id)).toMatchObject({
+      working: [connection.id],
+      held: null,
+    });
+    await f.db
+      .insert(schema.agentScopes)
+      .values({ orgId: f.org.id, agentId: f.agent.id, connectionId: connection.id, scope: "repo.read" });
+    expect((await serviceStanding(f.db, f.org.id, f.agent.id, "github", rui.id)).held).toBe(connection.id);
+    expect((await serviceStanding(f.db, f.org.id, f.agent.id, "github", f.owner.id)).held).toBeNull();
   });
 
   test("a routine can't ask: only a person's own request", async () => {

@@ -1,16 +1,18 @@
 import { type AgentAudience, useAgentDetail, useAgentGroups, useModels, useSettings, useUsage } from "@dougbot/client";
 import { groupOf, NO_GROUP } from "@dougbot/client/lib/agent-groups";
-import { audienceSummary } from "@dougbot/client/lib/audience";
+import { audienceSummary, editorsMode, editorsPatch, editorsSummary } from "@dougbot/client/lib/audience";
 import { engineOfBrain } from "@dougbot/client/lib/brain";
 import { modelUnpriced } from "@dougbot/client/lib/endpoints";
 import { formatMonth, formatPercent, formatTokensShort, formatUsd } from "@dougbot/client/lib/format";
 import { addsAgentsTo } from "@dougbot/client/lib/permissions";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Card, CheckboxPill, Chip, Field, Icon, type IconName, Meter, Select, SettingNote } from "@dougbot/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentComputerPanel } from "@/components/AgentComputer";
+import { AgentEditorsDialog } from "@/components/AgentEditors";
 import {
   BudgetField,
   InPlaceText,
@@ -34,6 +36,7 @@ import {
   type AgentSection,
   type Field as EditField,
   FIELD_PLACE,
+  ownsOrManages,
 } from "@/lib/agent-edit";
 import { cleanHandle } from "@/lib/new-agent";
 import { AgentVoiceField } from "@/live-voice/LiveVoiceSettings";
@@ -50,6 +53,7 @@ const SECTION_ICON: Record<AgentSection, IconName> = {
   budget: "wallet",
   owner: "members",
   audience: "message",
+  editors: "edit",
   channels: "channel",
   computer: "computer",
   danger: "archive",
@@ -215,11 +219,13 @@ export function SettingsTab({
   const admin = viewer === "admin";
   const groups = useAgentGroups(org.id).data ?? [];
   const inGroup = groupOf(groups, agent.id);
-  // "Quem pensa" lives in the sentence under the name now (its dialog saves at once).
+  // "Quem pensa" lives in the sentence under the name now (its dialog saves at once). Nobody edits how the right hand
+  // works (ADR 0137): it has no "Quem pode editar".
   const sections = AGENT_SECTIONS.filter(
     (s) =>
       s !== "brain" &&
       (s !== "danger" || admin) &&
+      (s !== "editors" || !isRightHand(agent)) &&
       (part === "all" || ADVANCED_SECTIONS.includes(s) === (part === "advanced")),
   );
   const has = (s: AgentSection) => sections.includes(s);
@@ -341,9 +347,16 @@ export function SettingsTab({
             </Section>
           )}
 
+          {has("editors") && (
+            <Section id="editors" title={t("editors.title", g)} fields={["editors"]}>
+              <EditorsEditor />
+            </Section>
+          )}
+
           {/* The same agent in the person's other workspaces, trained as one (ADR doug-0013). */}
           <TwinsCard />
           {part !== "basic" && <RondaCard />}
+
           {part !== "basic" && <BrakesCard />}
           {part !== "basic" && <MediaAllowanceCard />}
 
@@ -367,7 +380,7 @@ export function SettingsTab({
 
           {has("computer") && (
             <Section id="computer" title={t("computer.title", g)} fields={["machine"]}>
-              {viewer === "member" ? (
+              {!ownsOrManages(viewer) ? (
                 <p className="small muted">
                   {t("agentPage.computer.hidden", { owner: ownerFirst ?? t("roles.adminLower") })}
                 </p>
@@ -532,6 +545,9 @@ export function OwnerEditor() {
               set("owner", v);
               if (v !== NO_OWNER && draft.audience.userIds.includes(v))
                 set("audience", { ...draft.audience, userIds: draft.audience.userIds.filter((id) => id !== v) });
+              // Its owner always edits it: out of "Quem pode editar" too.
+              if (v !== NO_OWNER && draft.editors.userIds.includes(v))
+                set("editors", { ...draft.editors, userIds: draft.editors.userIds.filter((id) => id !== v) });
             }}
           />
           <WasLine changeKey="owner" />
@@ -588,6 +604,53 @@ export function AudienceEditor({ layout = "cards" }: { layout?: "cards" | "rows"
           </span>
           <span className="small muted">{t("audience.notListed")}</span>
         </>
+      )}
+    </>
+  );
+}
+
+/**
+ * Who edits how it works ("Quem pode editar", ADR 0085 addendum of 2026-11-17): one line of who, and for its owner and
+ * who manages it "Mudar", the kit's shared access dialog (`AgentEditorsDialog`), whose choice joins the page's draft
+ * like any field (the save bar saves it). Everyone else reads it.
+ */
+export function EditorsEditor() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const { agent, g, draft, set, can } = useAgentEdit();
+  const [open, setOpen] = useState(false);
+  const ownerId = draft.owner === NO_OWNER ? null : draft.owner;
+  const editors = editorsPatch(draft.editors);
+  const summary = editorsSummary(
+    t,
+    { name: agent.name, ownerUserId: ownerId, editors },
+    (id) => dir.memberById.get(id)?.name,
+    dir.roleName,
+  );
+  return (
+    <>
+      <span className="agp-chips">
+        <Chip icon="edit">{summary}</Chip>
+        {can("editors") && (
+          <Button size="sm" icon="edit" onClick={() => setOpen(true)}>
+            {t("editors.change")}
+          </Button>
+        )}
+      </span>
+      <span className="small muted">{t("editors.note", g)}</span>
+      {can("editors") && <WasLine changeKey="editors" />}
+      {open && (
+        <AgentEditorsDialog
+          agentName={agent.name}
+          ownerUserId={ownerId}
+          value={editors}
+          onSave={(next) => {
+            set("editors", { mode: editorsMode(next), ...next });
+            setOpen(false);
+          }}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );

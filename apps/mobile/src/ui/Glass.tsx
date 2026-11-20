@@ -12,6 +12,8 @@ export interface GlassProps {
   solid?: boolean;
   /** The system's Liquid Glass where iOS has it (iOS 26), like the bar's own buttons; the blur before it. */
   liquid?: boolean;
+  /** Liquid Glass that answers a touch (the default); off for a surface that only holds things. */
+  interactive?: boolean;
   children?: ReactNode;
 }
 
@@ -22,7 +24,14 @@ export const liquidHere = Platform.OS === "ios" && isLiquidGlassAvailable();
  * The design system's glass (bars, sheets, toasts): a real blur under the theme's glass tint on iOS; an
  * opaque surface on Android, where blur is slow and weak.
  */
-export function Glass({ style, intensity = 60, solid = false, liquid = false, children }: GlassProps) {
+export function Glass({
+  style,
+  intensity = 60,
+  solid = false,
+  liquid = false,
+  interactive = true,
+  children,
+}: GlassProps) {
   const { colors, scheme } = useTheme();
   // The web is only the visual board (`prancha/`): it draws the iPhone's blur with the browser's own.
   if (!solid && Platform.OS === "web")
@@ -40,7 +49,12 @@ export function Glass({ style, intensity = 60, solid = false, liquid = false, ch
     return <View style={[{ backgroundColor: solid ? colors.bg : colors.glassSolid }, style]}>{children}</View>;
   if (liquid && liquidHere)
     return (
-      <GlassView glassEffectStyle="regular" isInteractive colorScheme={scheme} style={[{ overflow: "hidden" }, style]}>
+      <GlassView
+        glassEffectStyle="regular"
+        isInteractive={interactive}
+        colorScheme={scheme}
+        style={[{ overflow: "hidden" }, style]}
+      >
         {children}
       </GlassView>
     );

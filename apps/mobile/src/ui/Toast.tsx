@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { type AgentLookInput, lookOf } from "@/agent/looks";
+import { CodeWords } from "./CodeWords";
 import { Glass } from "./Glass";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
@@ -172,7 +173,7 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
           )}
           <View style={styles.words}>
             <Text variant="subhead" numberOfLines={1} style={styles.title}>
-              {item.title}
+              <CodeWords text={item.title} />
             </Text>
             {item.subtitle ? (
               <Text variant="footnote" numberOfLines={2}>

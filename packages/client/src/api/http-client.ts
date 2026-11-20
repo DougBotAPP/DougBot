@@ -4,7 +4,8 @@ import type { ChatPrefs } from "../lib/chat-look";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
-import { CLOUD_SERVER } from "../lib/server";
+import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
+import { createLiveApi } from "../live/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
 import { consultSeeds } from "../realtime/consults";
 import { steerStore } from "../realtime/steer";
@@ -139,6 +140,7 @@ import type {
   EndpointModel,
   FeedbackFile,
   FeedbackOffer,
+  FileConversationRef,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -150,6 +152,7 @@ import type {
   GitHubRepositories,
   Health,
   HostComputer,
+  HouseAi,
   IdRef,
   ImportedFile,
   ImportedSource,
@@ -177,11 +180,11 @@ import type {
   LearnedSkill,
   LegalFacts,
   LiveActivityStart,
-  LiveRoom,
   LiveSession,
   LiveSessionStart,
   LiveSpeakerPick,
   LiveVoice,
+  LiveVoiceRoom,
   Machine,
   MachineAccess,
   MachineAccount,
@@ -303,6 +306,7 @@ import type {
   ThreadPage,
   TrashedArtifact,
   UndoAllResult,
+  UnreadFile,
   UnreadTask,
   UsageQueue,
   UsageReport,
@@ -333,6 +337,8 @@ const filterQuery = (f: SearchFilterInput | undefined) =>
 
 const pageBody = (to: PageTarget) => (typeof to === "string" ? { url: to } : to);
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
+/** `?others=1`: a list that also holds everyone else's personal connections (who manages connectors gets them). */
+const othersQuery = (options?: { others?: boolean }) => (options?.others ? "?others=1" : "");
 /** The most agents one `POST …/agent-setup` takes (the server's `SETUP_AGENTS_MAX`). */
 const SETUP_AGENTS_PER_CALL = 200;
 
@@ -383,7 +389,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
   // DougBot itself, for its public answers (the desktop app's newest build): another origin, no cookie.
   const cloud = createRequester({ baseUrl: CLOUD_SERVER, ...(options.fetch ? { fetch: options.fetch } : {}) });
   /** Prefix for URLs the platform opens itself (file links); "" on the web. */
-  const base = (options.baseUrl ?? "").replace(/\/+$/, "");
+  const base = withoutTrailingSlashes(options.baseUrl ?? "");
   const nullOn = async <T>(status: number, run: () => Promise<T>): Promise<T | null> => {
     try {
       return await run();
@@ -434,6 +440,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       markThreadRead: (orgId, threadId) => request<void>(`${org(orgId)}/threads/${enc(threadId)}/read`, { json: {} }),
       unreadThreads: async (orgId) => (await request<{ count: number }>(`${org(orgId)}/unread-threads`)).count,
       unreadTasks: async (orgId) => (await request<{ tasks: UnreadTask[] }>(`${org(orgId)}/unread-tasks`)).tasks,
+      unreadFiles: async (orgId) => (await request<{ files: UnreadFile[] }>(`${org(orgId)}/unread-files`)).files,
     },
     working: {
       list: async (orgId) => (await request<{ runs: WorkingRun[] }>(`${org(orgId)}/active-runs`)).runs,
@@ -447,7 +454,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     mail: {
       providers: (orgId) => request<MailProviders>(`${org(orgId)}/mail/providers`),
-      accounts: async (orgId) => (await request<{ accounts: MailAccount[] }>(`${org(orgId)}/mail/accounts`)).accounts,
+      accounts: async (orgId, options) =>
+        (await request<{ accounts: MailAccount[] }>(`${org(orgId)}/mail/accounts${othersQuery(options)}`)).accounts,
       connectImap: async (orgId, input) =>
         (await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/imap`, { json: input })).account,
       connectComposio: (orgId, input) =>
@@ -891,6 +899,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       deleteWorkspace: async (orgId, input = {}) =>
         (await request<{ deletion: { dueAt: string } }>(`${org(orgId)}/deletion`, { json: input })).deletion,
       restore: (orgId) => request<void>(`${org(orgId)}/deletion`, { method: "DELETE" }),
+      resetCode: (orgId) => request<CodeSent>(`${org(orgId)}/reset/code`, { json: {} }),
+      reset: async (orgId, input = {}) =>
+        (await request<{ reset: { startedAt: string } }>(`${org(orgId)}/reset`, { json: input })).reset,
       setAvatar: (orgId, input) =>
         request<{ avatarUrl: string }>(`${org(orgId)}/me/avatar`, { method: "PUT", json: input }),
       removeAvatar: (orgId) => request<void>(`${org(orgId)}/me/avatar`, { method: "DELETE" }),
@@ -1290,6 +1301,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       },
       exportUrl: (orgId) => `${base}${org(orgId)}/export`,
     },
+    houseAi: {
+      get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),
+      set: (orgId, change) => request<HouseAi>(`${org(orgId)}/house-ai`, { method: "PUT", json: change }),
+    },
     liveVoice: {
       get: (orgId) => request<LiveVoice>(`${org(orgId)}/live-voice`),
       saveKey: (orgId, apiKey) => request<LiveVoice>(`${org(orgId)}/live-voice`, { method: "PUT", json: { apiKey } }),
@@ -1303,9 +1318,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       endSession: (orgId, sessionId) =>
         request<void>(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/end`, { json: {} }),
       channelRoom: (orgId, channelId) =>
-        request<{ room: LiveRoom | null }>(`${org(orgId)}/channels/${enc(channelId)}/live-room`),
+        request<{ room: LiveVoiceRoom | null }>(`${org(orgId)}/channels/${enc(channelId)}/live-room`),
       joinRoom: (orgId, channelId, agentIds, options) =>
-        request<LiveRoom>(`${org(orgId)}/channels/${enc(channelId)}/live-room`, {
+        request<LiveVoiceRoom>(`${org(orgId)}/channels/${enc(channelId)}/live-room`, {
           json: { agentIds, ...options },
         }),
       saveCallNotes: (orgId, notes) =>
@@ -1319,10 +1334,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ invited: string[]; refused: string[] }>(`${org(orgId)}/live-rooms/${enc(roomId)}/invite`, {
           json: { userIds, language },
         }),
-      ping: (orgId, roomId) => request<LiveRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
+      ping: (orgId, roomId) => request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
       leave: (orgId, roomId) => request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),
       end: (orgId, roomId) =>
-        request<{ room: LiveRoom | null }>(`${org(orgId)}/live-rooms/${enc(roomId)}/end`, { json: {} }),
+        request<{ room: LiveVoiceRoom | null }>(`${org(orgId)}/live-rooms/${enc(roomId)}/end`, { json: {} }),
       signal: (orgId, roomId, to, data) =>
         request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/signal`, { json: { to, data } }),
       lines: (orgId, roomId, lines) =>
@@ -1491,7 +1506,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     connectors: {
       catalog: () => request<ConnectorCatalog>("/api/app/connectors/catalog"),
-      list: async (orgId) => (await request<{ connections: Connection[] }>(`${org(orgId)}/connectors`)).connections,
+      list: async (orgId, options) =>
+        (await request<{ connections: Connection[] }>(`${org(orgId)}/connectors${othersQuery(options)}`)).connections,
       connectWithKey: (orgId, input) => request<Connection>(`${org(orgId)}/connectors`, { json: input }),
       startOAuth: async (orgId, connector, input) =>
         (
@@ -1509,6 +1525,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         ),
       rename: (orgId, connectionId, label) =>
         request<Connection>(`${org(orgId)}/connectors/${enc(connectionId)}`, { method: "PATCH", json: { label } }),
+      takeOffAgent: (orgId, connectionId, agentId) =>
+        request<void>(`${org(orgId)}/connectors/${enc(connectionId)}/agents/${enc(agentId)}`, { method: "DELETE" }),
+      moveToTeam: (orgId, connectionId) =>
+        request<Connection>(`${org(orgId)}/connectors/${enc(connectionId)}`, {
+          method: "PATCH",
+          json: { personal: false },
+        }),
       disconnect: (orgId, connectionId) =>
         request<void>(`${org(orgId)}/connectors/${enc(connectionId)}`, { method: "DELETE" }),
     },
@@ -1794,9 +1817,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<SkillSettings>(`${org(orgId)}/skill-settings`, { method: "PUT", json: input }),
     },
     access: {
-      get: (orgId, agentId) => request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access`),
-      set: (orgId, agentId, input) =>
-        request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access`, { method: "PUT", json: input }),
+      get: (orgId, agentId, options) =>
+        request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access${othersQuery(options)}`),
+      set: (orgId, agentId, input, options) =>
+        request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access${othersQuery(options)}`, {
+          method: "PUT",
+          json: input,
+        }),
     },
     invites: {
       createLink: (orgId, choices) => request<InviteLinkMade>(`${org(orgId)}/invite-links`, { json: choices ?? {} }),
@@ -1845,6 +1872,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<ArtifactPage>(`${org(orgId)}/artifacts`, { query: { ...artifactQuery(filters), cursor } }),
       get: (orgId, id, version) =>
         request<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}`, { query: { version } }),
+      conversation: (orgId, id) =>
+        request<FileConversationRef>(`${org(orgId)}/artifacts/${enc(id)}/conversation`, { method: "POST" }),
       keep: (orgId, id) => request<Artifact>(`${org(orgId)}/artifacts/${enc(id)}/keep`, { method: "POST" }),
       reply: (orgId, id, text, clientId) =>
         request<{ id: string }>(`${org(orgId)}/artifacts/${enc(id)}/reply`, {
@@ -2180,6 +2209,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         });
       },
     },
+    live: createLiveApi(request, { upload: files.upload, base }),
     missions: ((): HttpApi["missions"] => {
       const one = (orgId: string, missionId: string) => `${org(orgId)}/missions/${enc(missionId)}`;
       return {
@@ -2435,7 +2465,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
     },
     customConnectors: {
-      list: async (orgId) => (await request<{ servers: CustomServer[] }>(`${org(orgId)}/connectors/custom`)).servers,
+      list: async (orgId, options) =>
+        (await request<{ servers: CustomServer[] }>(`${org(orgId)}/connectors/custom${othersQuery(options)}`)).servers,
       connect: (orgId, input) => request<CustomConnectStart>(`${org(orgId)}/connectors/custom`, { json: input }),
       refresh: (orgId, serverId) =>
         request<CustomServer>(`${org(orgId)}/connectors/custom/${enc(serverId)}/refresh`, { json: {} }),

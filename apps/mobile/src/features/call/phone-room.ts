@@ -1,4 +1,4 @@
-import type { ApiClient, LiveRoom, LiveRoomLine, RealtimeConnection } from "@dougbot/client";
+import type { ApiClient, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from "@dougbot/client";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { LiveHost, type Who, whoOf } from "@dougbot/client/lib/live-host";
 import { type MediaStream, type MediaStreamTrack, mediaDevices, RTCPeerConnection } from "react-native-webrtc";
@@ -27,7 +27,7 @@ export interface Caption {
 export interface PhoneRoomState {
   phase: "joining" | "live" | "ended" | "failed";
   error: unknown;
-  room: LiveRoom | null;
+  room: LiveVoiceRoom | null;
   micOn: boolean;
   route: CallRoute;
   holder: string | null;
@@ -213,7 +213,7 @@ export class PhoneRoom {
     const room = this.state.room;
     if (!room || this.torn) return;
     if (e.type === "live.room") {
-      const next = e.room as LiveRoom;
+      const next = e.room as LiveVoiceRoom;
       if (next.id === room.id) void this.applyRoom(next);
       return;
     }
@@ -238,7 +238,7 @@ export class PhoneRoom {
     }
   }
 
-  private async applyRoom(room: LiveRoom) {
+  private async applyRoom(room: LiveVoiceRoom) {
     if (this.torn) return;
     this.set({ room });
     if (room.status === "ended") {

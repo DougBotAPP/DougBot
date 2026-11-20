@@ -231,6 +231,33 @@ describe("one agent in several workspaces (ADR doug-0013)", () => {
     expect((await liveIn(second.id)).length).toBe(1);
   });
 
+  test("a grant on a person's own connection never travels to a copy, not even to the other workspace's team one", async () => {
+    f = await setup();
+    const { organization: second } = await createOrganization(f.db, f.owner.id, { name: "Second" });
+    const out = await carryOver(carryOf(f), f.owner.id, second.id, { agentIds: [f.agent.id] });
+    const copyId = out.agents[0]?.id as string;
+    await syncAll(f, f.agent.id);
+    // The second workspace has the team's Linear; the first only the owner's own (ADR 0099 addendum 2026-11-15).
+    await createApiKeyConnection(connectorsOf(f), f.owner.id, second.id, {
+      connector: "linear",
+      apiKey: "lin_api_team_654321",
+    });
+    const own = await createApiKeyConnection(connectorsOf(f), f.owner.id, f.org.id, {
+      connector: "linear",
+      apiKey: "lin_api_own_123456",
+      personal: true,
+    });
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: own.id, scope: "linear:issues.read" }]);
+    await syncAll(f, f.agent.id);
+    const there = await listAgentScopes(f.db, second.id, copyId);
+    // Only what that workspace gave its own connection on its own (a new connection there goes on for its agents).
+    expect(there.filter((s) => s.connectionId !== null).map((s) => s.scope)).toEqual(["connector:*"]);
+    // Nor does it stand for the team's there: the first workspace still lacks the team's Linear the copy uses.
+    expect((await agentTwinView(f.db, f.owner.id, second.id, copyId)).missing).toEqual([
+      { orgName: f.org.name, kind: "connection", label: "Linear" },
+    ]);
+  });
+
   test("the craft goes to every copy, the business stays in its workspace (addendum 2026-11-19)", async () => {
     f = await setup();
     const { organization: second } = await createOrganization(f.db, f.owner.id, { name: "Second" });

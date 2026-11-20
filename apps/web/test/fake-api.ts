@@ -4,6 +4,7 @@ import type {
   Agent,
   AgentAudience,
   AgentBrain,
+  AgentEditors,
   AgentGroup,
   AgentProposal,
   AgentProposalCard,
@@ -135,6 +136,7 @@ import { createFakeDashboards, type FakeDashboards } from "./fakes/dashboards";
 import { createFakeDatabases, type FakeDatabases } from "./fakes/databases";
 import { createFakeDevices, type FakeDevices } from "./fakes/devices";
 import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
+import { createFakeLive, type FakeLive } from "./fakes/live";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
 import { createFakeMail, type FakeMail } from "./fakes/mail";
 import { createFakeMissions } from "./fakes/missions";
@@ -1361,7 +1363,8 @@ type FakedParts =
   | "mail"
   | "databases"
   | "browser"
-  | "desktop";
+  | "desktop"
+  | "live";
 
 /** The core of the fake backend, over `FakeState`. Records every call in `state.calls`. */
 /** A member as the signed-in person sees them: hidden reads as offline to everyone else (ADR 0084). */
@@ -1487,11 +1490,55 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       mode === "everyone" || a.ownerUserId === me || (mode === "people" && (a.audience?.userIds ?? []).includes(me))
     );
   };
-  // The server's `listsAgentTo`: Equipe, its sectors and the counts name only these.
-  const listed = () => {
-    const all = listsAllAgents(state.me ? withPermissions(state.me).organizations[0] : undefined);
-    return state.agents.filter((a) => all || talksToMe(a));
+  // The server's `listsAgentTo`: Equipe, its sectors, the counts and every list name only these. Who sees every agent
+  // sees all but a private one (it answers only its owner); else who it answers, who edits it and admins.
+  const listsToMe = (a: Agent) =>
+    (listsAllAgents(state.me ? withPermissions(state.me).organizations[0] : undefined) &&
+      answersOthers(audienceOf(a), a.ownerUserId)) ||
+    talksToMe(a) ||
+    rightsOf(a).canEdit ||
+    seesCost();
+  const listed = () => state.agents.filter(listsToMe);
+  /** Whether my workspace keys include `key`, as `me` resolves them (`withPermissions`). */
+  const holds = (key: string) =>
+    (state.me ? withPermissions(state.me).organizations[0]?.permissions : undefined)?.includes(key) === true;
+  /**
+   * What I may do with an agent, as the server's `agentRights` (ADR 0085 addendum of 2026-11-17): my keys over agents
+   * reach every agent for owners and administrators, else the ones with no owner and the ones whose audience takes me;
+   * "Edit agents" there manages it; its owner, who manages it and the people its "Who can edit" names edit it; "Create
+   * routines" where the keys reach sets up its routines too. A test may set any of them on the agent itself.
+   */
+  const rightsOf = (a: Agent) => {
+    const me = state.me?.user.id ?? "";
+    const myRoles = state.members.find((m) => m.userId === me)?.roleIds ?? [];
+    const mode = a.audience?.mode ?? "everyone";
+    const reach =
+      holds("administrator") ||
+      !a.ownerUserId ||
+      a.ownerUserId === me ||
+      mode === "everyone" ||
+      (mode === "people" &&
+        ((a.audience?.userIds ?? []).includes(me) || (a.audience?.roleIds ?? []).some((r) => myRoles.includes(r))));
+    const named =
+      (a.editors?.userIds ?? []).includes(me) || (a.editors?.roleIds ?? []).some((r) => myRoles.includes(r));
+    const canManage = a.canManage ?? (holds("manage_agents") && reach);
+    const canEdit = a.canEdit ?? (a.ownerUserId === me || canManage || named);
+    const canManageRoutines = a.canManageRoutines ?? (canEdit || (holds("manage_routines") && reach));
+    return { canManage, canEdit, canManageRoutines };
   };
+  /** The agent with what I may do with it and its "Who can edit", as the server sends it (`toAgent`). */
+  const withRights = (a: Agent, seesDetails: boolean) => ({
+    ...rightsOf(a),
+    // Only who sees how it works reads who edits it.
+    editors: seesDetails
+      ? { userIds: [...(a.editors?.userIds ?? [])], roleIds: [...(a.editors?.roleIds ?? [])] }
+      : { userIds: [], roleIds: [] },
+  });
+  /** "Who can edit" as the server saves it (`setAgentEditors`): each once, its owner left out (they always edit). */
+  const savedEditors = (e: AgentEditors, ownerUserId: string | null): AgentEditors => ({
+    userIds: [...new Set(e.userIds)].filter((id) => id !== ownerUserId),
+    roleIds: [...new Set(e.roleIds)],
+  });
   // A personal workspace (ADR 0159), as `me` says.
   const personalOrg = (orgId: string) => state.me?.organizations.find((o) => o.id === orgId)?.mode === "personal";
   // A new `me` with the org's logo changed, as the server answers: what the app read before stays as it was.
@@ -1659,6 +1706,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         throw new ApiError(404, "not_found", "Not found");
       },
       inviteCompany: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+    },
+    houseAi: {
+      get: async () => ({
+        available: false,
+        on: false,
+        monthlyCredits: null,
+        spentThisMonth: 0,
+        balance: null,
+        state: "unconfigured" as const,
+        editable: false,
+      }),
+      set: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },
     },
@@ -2041,6 +2102,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           organizations: me.organizations.map((o) => (o.id === orgId ? { ...o, deletion, onboarding: undefined } : o)),
         };
         return { dueAt };
+      },
+      resetCode: async (orgId) => {
+        log("orgs.resetCode", orgId);
+        if (state.codeError) throw state.codeError;
+        return { email: requireMe().user.email, resendIn: 60 };
+      },
+      reset: async (orgId, input) => {
+        log("orgs.reset", orgId, input);
+        if (state.deletionError) throw state.deletionError;
+        return { startedAt: new Date().toISOString() };
       },
       restore: async (orgId) => {
         log("orgs.restore", orgId);
@@ -2492,8 +2563,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const all = listsAllAgents(state.me ? withPermissions(state.me).organizations[0] : undefined);
         const ids = new Set(listed().map((a) => a.id));
         return structuredClone(state.agentGroups ?? [])
-          .map((g) => (all ? g : { ...g, agentIds: g.agentIds.filter((id) => ids.has(id)) }))
-          .filter((g) => all || g.agentIds.length > 0);
+          .map((g) => ({ ...g, agentIds: g.agentIds.filter((id) => ids.has(id)), was: g.agentIds.length }))
+          .filter((g) => g.agentIds.length > 0 || (all && g.was === 0))
+          .map(({ was: _was, ...g }) => g);
       },
       create: async (orgId, input) => {
         state.calls.push({ method: "agentGroups.create", args: [orgId, input] });
@@ -2620,6 +2692,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             .filter((c) => (state.channelMembers[c.id] ?? []).some((m) => m.type === "agent" && m.id === a.id))
             .map((c) => c.id),
           canTalk: true,
+          canManage: rightsOf(a).canManage,
           ...(a.seesDetails === false ? { capabilities: [], canTalk: false, seesDetails: false } : {}),
         })),
         people: state.members
@@ -2632,8 +2705,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           const mode = a.audience?.mode ?? "everyone";
           const canTalk = talksToMe(a);
           const { monthlyBudgetUsd, ...rest } = a;
-          // Same rule as the backend: how it works only for who it answers, its owner and admins.
-          const seesDetails = canTalk || seesCost();
+          // Same rule as the backend: how it works only for who it answers, who edits it and admins.
+          const seesDetails = canTalk || seesCost() || rightsOf(a).canEdit;
           return {
             ...rest,
             ...(seesCost() ? { monthlyBudgetUsd } : {}),
@@ -2641,7 +2714,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             budgetUsedPercent: percentOf(a),
             audienceMode: mode,
             canTalk,
+            ...withRights(a, seesDetails),
             seesDetails,
+            listed: listsToMe(a),
           };
         }),
       create: async (orgId, input) => {
@@ -2662,6 +2737,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           monthlyBudgetUsd: input.monthlyBudgetUsd ?? null,
           createdAt: NOW.toISOString(),
           audience: input.audience ?? { mode: "everyone", userIds: [] },
+          ...(input.editors ? { editors: savedEditors(input.editors, input.ownerUserId ?? null) } : {}),
           ...(input.appearance ? { appearance: input.appearance } : {}),
           // As the backend: every new agent starts with its setup checklist (ADR 0155 §2), who and how done.
           setup: { role: input.setup?.role ?? null, done: ["who", "how"] },
@@ -2927,7 +3003,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           agent.previousHandles = [...(agent.previousHandles ?? []).filter((h) => h !== input.handle), agent.handle];
         }
         // As the backend: a mailbox given since the person was asked refuses the save.
-        const { mailLossSeen, approvalsLevel, ...fields } = input;
+        const { mailLossSeen, approvalsLevel, editors, ...fields } = input;
         // As the backend: a level is the agent's own choice; null follows the workspace's again.
         if (approvalsLevel !== undefined)
           Object.assign(agent, {
@@ -2938,7 +3014,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           throw new ApiError(409, "agent.mail_loss_changed", "It holds a mailbox you weren't asked about");
         }
         Object.assign(agent, fields);
-        return { ...agent };
+        // "Who can edit" (ADR 0085 addendum of 2026-11-17): the whole lists, after the owner it has now.
+        if (editors) agent.editors = savedEditors(editors, agent.ownerUserId);
+        return { ...agent, ...withRights(agent, true) };
       },
       confirmSetup: async (orgId, agentId, step) => {
         log("agents.confirmSetup", orgId, agentId, step);
@@ -2969,7 +3047,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           { id: was.id, name: was.name, role: was.role, appearance: was.appearance ?? null, deleted: true },
         ];
       },
-      former: async () => state.former ?? [],
+      // An archived one says whether I manage it (who brings it back or deletes it for good): "Edit agents", unless the
+      // test says otherwise. A deleted one says nothing.
+      former: async () =>
+        (state.former ?? []).map((a) => (a.deleted ? a : { ...a, canManage: a.canManage ?? holds("manage_agents") })),
       models: async () => ({
         ...(state.planModels ? { planModels: state.planModels } : {}),
         defaultModel: "claude-sonnet-5-5",
@@ -3260,7 +3341,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           brain,
           model,
           effectiveModel: brain === "model" ? null : (model ?? option?.defaultModel ?? null),
-          fallback: input.fallback ?? b.fallback,
           // ADR 0041: another brain kind starts on the computer's own account.
           account: input.account !== undefined ? input.account : changed ? null : b.account,
           effort: input.effort !== undefined ? input.effort : b.effort,
@@ -3931,7 +4011,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     connectors: {
       catalog: async () => CATALOG,
-      list: async () => structuredClone(state.connections),
+      // As the backend: the team's and the viewer's own; everyone's with `others`.
+      list: async (_orgId, options) =>
+        structuredClone(
+          state.connections.filter(
+            (c) => options?.others || !c.ownerUserId || c.ownerUserId === (state.me?.user.id ?? null),
+          ),
+        ),
       connectWithKey: async (orgId, input) => {
         log("connectors.connectWithKey", orgId, { ...input, apiKey: "[redacted]" });
         const conn: Connection = {
@@ -3944,6 +4030,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           tokenExpiresAt: null,
           createdAt: new Date().toISOString(),
           revokedAt: null,
+          ...(input.personal ? { ownerUserId: state.me?.user.id ?? null } : {}),
         };
         state.connections.push(conn);
         return conn;
@@ -3962,6 +4049,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const conn = state.connections.find((c) => c.id === connectionId);
         if (!conn) throw new ApiError(404, "not_found", "Connection not found");
         conn.label = label;
+        return structuredClone(conn);
+      },
+      takeOffAgent: async (orgId, connectionId, agentId) => {
+        log("connectors.takeOffAgent", orgId, connectionId, agentId);
+        state.scopes[agentId] = (state.scopes[agentId] ?? []).filter((g) => g.connectionId !== connectionId);
+      },
+      moveToTeam: async (orgId, connectionId) => {
+        log("connectors.moveToTeam", orgId, connectionId);
+        const conn = state.connections.find((c) => c.id === connectionId);
+        if (!conn) throw new ApiError(404, "not_found", "Connection not found");
+        conn.ownerUserId = null;
         return structuredClone(conn);
       },
       disconnect: async (orgId, connectionId) => {
@@ -4491,6 +4589,12 @@ export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
+/**
+ * The live files fake behind each `createFakeApi` client (ADR 0196): its in-memory live server, the files' pictures,
+ * image requests (`finishImages`) and Office previews. `render.tsx` routes the app's live sockets to its server.
+ */
+export const fakeLiveOf = new WeakMap<ApiClient, FakeLive>();
+
 /** Full client: fake HTTP + the real in-memory mocks (seeded like development). */
 export function createFakeApi(state: FakeState = seedState(), options: { seed?: boolean } = {}): ApiClient {
   const http = createFakeHttpApi(state);
@@ -4516,15 +4620,23 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     (orgId, id) => machines.client.remove(orgId, id),
   );
   const agentIds = async (orgId: string) => (await http.agents.list(orgId)).map((a) => a.id);
+  const ownAgentIds = async (orgId: string) =>
+    (await http.agents.list(orgId)).filter((a) => a.ownerUserId === state.me?.user.id).map((a) => a.id);
   const customConnectors = createMockCustomConnectors(
     ctx,
     (method, ...args) => state.calls.push({ method, args }),
-    async (orgId, serverId) => access.connected(serverId, await agentIds(orgId)),
+    async (orgId, serverId) => {
+      // A personal account goes on for its person's own agents, a team one for every agent.
+      const server = (await customConnectors.list(orgId)).find((x) => x.id === serverId);
+      access.connected(serverId, server?.ownerUserId ? await ownAgentIds(orgId) : await agentIds(orgId));
+    },
+    () => state.me?.user.id ?? null,
   );
   const access = createFakeAccess(
-    (orgId) => http.connectors.list(orgId),
+    (orgId, options) => http.connectors.list(orgId, options),
     (method, ...args) => state.calls.push({ method, args }),
-    (orgId) => customConnectors.list(orgId),
+    (orgId, options) => customConnectors.list(orgId, options),
+    () => state.me?.user.id ?? null,
   );
   const mail = createFakeMail(
     (method, ...args) => state.calls.push({ method, args }),
@@ -4557,6 +4669,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     () => state.uploadFails,
   );
   state.drive = artifacts;
+  const live = createFakeLive(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
   const client: ApiClient = {
     ...http,
     apps: apps.client,
@@ -4584,8 +4697,20 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       },
     ),
     access,
+    // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
+    customConnectors: {
+      ...customConnectors,
+      list: async (orgId, options) =>
+        (await customConnectors.list(orgId, options)).map((x) =>
+          x.ownerUserId && x.ownerUserId !== state.me?.user.id ? { ...x, agentIds: access.holders(x.id) } : x,
+        ),
+    },
     connectors: {
       ...http.connectors,
+      takeOffAgent: async (orgId, connectionId, agentId) => {
+        await http.connectors.takeOffAgent(orgId, connectionId, agentId);
+        access.takeOff(connectionId, agentId);
+      },
       // Any kind: a server's account or a catalog connection. Names are unique in the workspace.
       rename: async (orgId, connectionId, label) => {
         const name = label.trim();
@@ -4611,9 +4736,11 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       },
       // A first connection of a connector is every agent's (a new key for it keeps their grants).
       connectWithKey: async (orgId, input) => {
-        const first = !(await http.connectors.list(orgId)).some((c) => c.connector === input.connector);
+        const first = !(await http.connectors.list(orgId)).some(
+          (c) => c.connector === input.connector && !c.ownerUserId === !input.personal,
+        );
         const connection = await http.connectors.connectWithKey(orgId, input);
-        if (first) access.connected(connection.id, await agentIds(orgId));
+        if (first) access.connected(connection.id, input.personal ? await ownAgentIds(orgId) : await agentIds(orgId));
         return connection;
       },
     },
@@ -4795,12 +4922,12 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     ),
     artifacts,
     ...createMockPlanning(ctx, (method, ...args) => state.calls.push({ method, args })),
-    customConnectors,
     mail: mail.client,
     databases: databases.client,
     dashboards: dashboards.client,
     kanban: kanban.client,
     portal: portal.client,
+    live: live.client,
     browser: browser.client,
     desktop: browser.desktop,
     // "Trabalhando agora" and the task manager only for a test that gives the task manager (`state.taskManager`).
@@ -4872,6 +4999,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeDashboardsOf.set(client, dashboards);
   fakeKanbanOf.set(client, kanban);
   fakePortalOf.set(client, portal);
+  fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);
   fakeAppsOf.set(client, apps);
   return client;
@@ -4884,8 +5012,6 @@ export function fakeAgentBrain(agentId: string, patch: Partial<AgentBrain> = {})
     brain: "model",
     model: null,
     effectiveModel: null,
-    fallback: true,
-    extraUsage: true,
     computer: { machineId: "machine_1", name: "MacBook", online: true },
     options: [
       { kind: "model", available: true, models: [], defaultModel: null },

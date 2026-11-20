@@ -199,10 +199,14 @@ export async function readFrameioDetails(session: McpSession, what: FrameioEvent
 
 export type FrameioDeps = ConnectorDeps & { connect?: McpConnect };
 
-/** The workspace's Frame.io connections (made from the Frame.io preset), newest first. */
+/**
+ * The workspace's Frame.io connections (made from the Frame.io preset), newest first. The team's only: what the
+ * webhook reads through one goes to any routine of the workspace, and a person's own serves only them (ADR 0099
+ * addendum 2026-11-15).
+ */
 export async function frameioConnections(db: Database, orgId: string) {
   return (await activeConnections(db, orgId))
-    .filter((c) => presetForServer(c.serverUrl)?.id === "frameio")
+    .filter((c) => !c.ownerUserId && presetForServer(c.serverUrl)?.id === "frameio")
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 

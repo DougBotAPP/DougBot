@@ -1,6 +1,7 @@
 import type { Message } from "@dougbot/client";
 import { useApi, useSettings } from "@dougbot/client";
 import { mayContinueStretch, type StretchCard, stretchCardText } from "@dougbot/client/lib/action-cards";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockAt } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
@@ -38,12 +39,13 @@ export function StretchCardView({ message, card }: { message: Message; card: Str
   const continued = card.state === "continued";
   const by = card.continuedByUserId;
   const time = card.continuedAt ? clockAt(i18n.language, card.continuedAt) : "";
-  const may = mayContinueStretch(
-    card,
-    me.user.id,
-    (id) => dir.agentById.get(id)?.ownerUserId,
-    can(org, "manage_agents"),
-  );
+  // Who manages every one of its agents (ADR 0085 addendum of 2026-11-17), as the server's `continueStretch` checks,
+  // so a private agent on the card isn't restarted by who can't manage it; a card naming no agent, "Edit agents".
+  const manages =
+    card.agentIds.length > 0
+      ? card.agentIds.every((id) => managesAgent(dir.agentById.get(id)))
+      : can(org, "manage_agents");
+  const may = mayContinueStretch(card, me.user.id, (id) => dir.agentById.get(id)?.ownerUserId, manages);
   const go = async () => {
     setPending(true);
     try {

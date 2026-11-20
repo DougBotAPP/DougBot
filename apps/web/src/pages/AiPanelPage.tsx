@@ -1,9 +1,8 @@
 import type { Agent } from "@dougbot/client";
 import { useAiStatus } from "@dougbot/client";
-import { listsAgent } from "@dougbot/client/lib/audience";
+import { listsAgent, managesAgent } from "@dougbot/client/lib/audience";
 import { mayPickModel } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Card, EmptyState, GroupHeading, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -31,7 +30,6 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
   const dir = useDirectory(org.id);
   // Asked with the page, so every chip says at once whether its agent has an AI.
   useAiStatus(org.id);
-  const manages = can(org, "manage_agents");
   const agents = dir.agents.filter((a) => listsAgent(org, a));
   // The right hand thinks with each person's own AI, set on its own page: it stays on top, without "Trocar".
   const ordered = [...agents.filter(isRightHand), ...agents.filter((a) => !isRightHand(a))];
@@ -59,7 +57,7 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
             <EmptyState icon="agent">{t("aiPanel.noAgents")}</EmptyState>
           ) : (
             ordered.map((a) => {
-              const picks = !isRightHand(a) && mayPickModel(a, me.user.id, manages);
+              const picks = !isRightHand(a) && mayPickModel(a, me.user.id, managesAgent(a));
               return (
                 <div key={a.id} className="aip-row">
                   <Link to="/org/$orgId/agents/$agentId" params={{ orgId: org.id, agentId: a.id }} className="aip-who">

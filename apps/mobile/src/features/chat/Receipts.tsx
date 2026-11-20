@@ -8,13 +8,12 @@ import {
   receiptRows,
   receiptUnder,
 } from "@dougbot/client/lib/actions";
+import { managesRoutinesOf } from "@dougbot/client/lib/audience";
 import { handedTasksOf } from "@dougbot/client/lib/issues";
-import { can } from "@dougbot/client/lib/permissions";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
-import { useOrg } from "@/providers/org";
 import { CARD_PAD, Card, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { agoOf } from "../agents/logic";
@@ -289,7 +288,7 @@ function CopyHook({ action: a }: { action: AgentAction }) {
   const api = useApi();
   const orgId = useOrgId();
   const meId = useMeId();
-  const manages = can(useOrg().org, "manage_routines");
+  const manages = managesRoutinesOf(useDirectory().agentById.get(a.agentId));
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const routineId = hookToCopy(a, { userId: meId, managesRoutines: manages });

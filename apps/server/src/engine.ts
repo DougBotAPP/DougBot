@@ -68,6 +68,8 @@ import {
   createJevKey,
   createJobHandlers,
   createKanbanToolSource,
+  createLiveDocs,
+  createLiveFileToolSource,
   createLlmJudge,
   createMachineHub,
   createMailToolSource,
@@ -115,11 +117,13 @@ import {
   type GitProxyDeps,
   GrokBrain,
   getAgentCached,
+  type HouseAi,
   hubBrainLink,
   isAgentesCloud,
   isRightHand,
   type JobDeps,
   type Judge,
+  type LiveDeps,
   type LiveVoiceDeps,
   type MailDeps,
   type McpConnect,
@@ -130,6 +134,7 @@ import {
   missionTurnPermissions,
   notifyOwnerOnBudget,
   OpencodeBrain,
+  officeLiveExporter,
   type PhoneDeps,
   platformCapJudge,
   postPersonMessage,
@@ -149,6 +154,7 @@ import {
   type ScheduleReader,
   type SkillDeps,
   type StorageDeps,
+  setLiveExporter,
   setWorkOrgCap,
   shareSavedFile,
   smallModelFor,
@@ -216,6 +222,7 @@ export interface EngineOptions {
   log?: {
     info(message: string, data?: Record<string, unknown>): void;
     warn(message: string, data?: Record<string, unknown>): void;
+    error?(message: string, data?: Record<string, unknown>): void;
   };
   /** Error reports (ADR 0104) for failures nothing logs: learning's (`reportLearnFailure`). */
   errors?: ErrorReporter;
@@ -256,11 +263,17 @@ export function buildEngine(o: EngineOptions) {
             ...tuning,
           }
         : undefined);
+  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet.
+  const house: HouseAi | null =
+    config.HOUSE_AI_DEEPSEEK_KEY && adapters.zimMedia
+      ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: adapters.zimMedia, ...(o.log ? { log: o.log } : {}) }
+      : null;
   const gateway = createModelGateway({
     db,
     keyWrappers,
     providers: o.modelProviders,
     platformCredentials: adapters.platformCredentials,
+    house,
     onBudgetThreshold: async (e) => {
       await notifyOwnerOnBudget(adapters.pubsub, db)(e);
       await queueBudgetEmail(db, config.PUBLIC_URL, e);
@@ -389,6 +402,22 @@ export function buildEngine(o: EngineOptions) {
     readyEmail: adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, gateway } : null,
     errors: o.errors,
   });
+  // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
+  // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
+  const liveDeps: LiveDeps = {
+    ...artifacts,
+    pubsub: adapters.pubsub,
+    replicaId: machineHub.replicaId,
+    // To the server's log (nowhere in tests), errors as errors where that log has them.
+    log: {
+      info: (message: string, data?: Record<string, unknown>) => o.log?.info(message, data),
+      warn: (message: string, data?: Record<string, unknown>) => o.log?.warn(message, data),
+      error: (message: string, data?: Record<string, unknown>) => (o.log?.error ?? o.log?.warn)?.(message, data),
+    },
+  };
+  const live = createLiveDocs(liveDeps);
+  // Live files' downloads as Excel, PowerPoint, CSV and PDF, versions included (ADR 0198).
+  setLiveExporter(officeLiveExporter);
   const workspaceComputer =
     config.MACHINE_PROVISIONING === "external" ? { billing: Boolean(config.BILLING_URL) } : undefined;
   const sandbox: SandboxDeps = {
@@ -492,7 +521,7 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
       }),
       createFindAgentToolSource({ machines: machineHub }),
-      createUsageToolSource(),
+      createUsageToolSource({ pubsub: adapters.pubsub }),
       // What people saved for the agent in the Vault, found before it asks them (ADR 0144).
       createVaultToolSource(vault),
       // What the agent says it is doing, next to its name (ADR 0084).
@@ -576,6 +605,9 @@ export function buildEngine(o: EngineOptions) {
             }
           : null,
       ),
+      // Spreadsheets, presentations, canvases and documents agents edit with people (ADR 0196, 0200);
+      // pictures from the web are downloaded through the public-address guard (ADR 0196 §8).
+      createLiveFileToolSource({ artifacts, live, web: { resolveHost: o.resolveHost } }),
       // Live blocks and votes in the agent's own conversation (ADR 0113).
       createBlockToolSource(artifacts),
       createChatToolSource({ pubsub: adapters.pubsub, artifacts, gif: createAgentGifPoster(adapters.gifs) }),
@@ -1096,6 +1128,10 @@ export function buildEngine(o: EngineOptions) {
     machineHub,
     browserLive,
     streams,
+    /** Live files (ADR 0196): the documents this process hosts (its sockets, agents' tools, the routes). */
+    live,
+    /** What live files' engine functions take (making one, its pictures, office files). */
+    liveDeps,
     /** Screened sessions (ADR 0076), for the operator API's review door; null where nothing is screened. */
     sessions,
     desktops,
@@ -1109,6 +1145,8 @@ export function buildEngine(o: EngineOptions) {
     speech,
     voice,
     liveVoice,
+    /** The house AI, for its settings' routes; null without its key or the wallet. */
+    house,
     phone,
     videoReviews,
     /** The number's agent thinking (drafts of a number's instructions); undefined without a gateway. */

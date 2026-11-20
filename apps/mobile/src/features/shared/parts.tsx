@@ -14,6 +14,7 @@ import {
   fonts,
   GROUPED_ROW,
   GroupedList,
+  type HeaderAction,
   HeaderCapsule,
   HeaderSlot,
   type HeaderSlotStore,
@@ -24,6 +25,7 @@ import {
   Text,
   ToggleSwitch,
   textLineOf,
+  useHeaderActionOptions,
   useHeaderSlot,
   useScrollUnderPushedOptions,
   useTheme,
@@ -195,13 +197,15 @@ const liquidGlass = IOS && !needsHeaderBlur(Platform.OS, Platform.Version);
  * the right actions float in a `HeaderCapsule` and the back button is a round plate (`usePushedOptions`);
  * its opaque bar takes the screen's color (`grouped`), so no band shows above a grouped gray screen.
  * `action` is a word on the right that saves (Conta's "OK"): the system's bar button on iOS (prominent on
- * iOS 26), our small primary button on Android.
+ * iOS 26), our small primary button on Android. `actions`: buttons as the system's own bar buttons (a live file's bar,
+ * ADR 0196), in place of `right` and `action`.
  */
 export function PushedHeader({
   title,
   subtitle,
   right,
   action,
+  actions,
   plate = false,
   solid = true,
   grouped = false,
@@ -210,6 +214,11 @@ export function PushedHeader({
   subtitle?: string;
   right?: ReactNode;
   action?: HeaderWordAction;
+  /**
+   * Buttons on the right as the system's own bar buttons (iOS; a `menu` opens the system's menu from the button), our
+   * icon buttons in a capsule on Android (`useHeaderActionOptions`).
+   */
+  actions?: HeaderAction[];
   /** Over a sky cover: a clear bar, the back button over the art. */
   plate?: boolean;
   solid?: boolean;
@@ -231,6 +240,8 @@ export function PushedHeader({
   });
   const word = action?.label ?? null;
   const wordOff = action?.disabled ?? false;
+  const actionOptions = useHeaderActionOptions({ right: actions });
+  const hasActions = (actions?.length ?? 0) > 0;
   // Stable options: `setOptions` runs when the title, subtitle or the presence of actions change, not on
   // every render of the screen (a conversation re-renders while agents stream).
   const options = useMemo<NativeStackNavigationOptions>(
@@ -272,8 +283,24 @@ export function PushedHeader({
               </View>
             )
           : undefined,
+      ...(hasActions ? actionOptions : null),
     }),
-    [plate, solid, scrollUnder, barTone, text, custom, subtitle, titleNode, hasRight, rightNode, word, wordOff],
+    [
+      plate,
+      solid,
+      scrollUnder,
+      barTone,
+      text,
+      custom,
+      subtitle,
+      titleNode,
+      hasRight,
+      rightNode,
+      word,
+      wordOff,
+      hasActions,
+      actionOptions,
+    ],
   );
   return <Stack.Screen options={options} />;
 }

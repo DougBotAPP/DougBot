@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client";
 import { formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { aiStateOf, noAiCardOf } from "@dougbot/client/lib/no-ai";
+import { aiStateOf, noAiCardShown } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { introCards, introLeadKey, isRightHand, offersTeamSetup, welcomeOpen } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -66,7 +66,7 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
     aiKnown,
     askStyle: org.agentStyle === null,
     held,
-    noAiCard: messages?.some((m) => noAiCardOf(m.meta)),
+    noAiCard: messages?.some((m) => noAiCardShown(m.meta)),
     checklist,
     answered: useTeamAnswered(org.id, team),
     welcomed,

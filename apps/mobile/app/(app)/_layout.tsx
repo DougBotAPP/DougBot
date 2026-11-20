@@ -246,6 +246,7 @@ function AppStack() {
       <Stack.Screen name="settings/advanced" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/mode" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/delete" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/reset" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/right-hand" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/zone" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/telemetry" options={{ ...pushed, ...scrollUnder }} />
@@ -316,6 +317,20 @@ function AppStack() {
       <Stack.Screen
         name="file/[id]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
+      />
+      {/* Live files (ADR 0196, a document: ADR 0200): pushed with the opaque bar, the grid, slides, plane or page and
+          their tools laid out below it. */}
+      <Stack.Screen name="spreadsheet/[id]" options={pushed} />
+      <Stack.Screen name="slides/[id]" options={pushed} />
+      <Stack.Screen name="canvas/[id]" options={pushed} />
+      <Stack.Screen name="document/[id]" options={pushed} />
+      <Stack.Screen name="slide-text/[id]" options={pushed} />
+      <Stack.Screen name="slide-layout/[id]" options={pushed} />
+      <Stack.Screen name="here/[id]" options={{ ...pushed, ...scrollUnder }} />
+      {/* Presenting: no bar, black around the slides, faded in; the edge swipe is the pager's (× leaves). */}
+      <Stack.Screen
+        name="slides-show/[id]"
+        options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#000000" } }}
       />
       <Stack.Screen
         name="computer/[agentId]"

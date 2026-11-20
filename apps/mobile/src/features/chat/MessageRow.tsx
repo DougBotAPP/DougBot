@@ -21,6 +21,7 @@ import {
 import { actionCardOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
 import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@dougbot/client/lib/agent-talk";
 import { APP_BRANDS } from "@dougbot/client/lib/apps";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
 import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
@@ -45,9 +46,8 @@ import { isMediaAfterReply, messageMediaOf } from "@dougbot/client/lib/media";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { missionSetupOf } from "@dougbot/client/lib/missions";
-import { noAiCardOf } from "@dougbot/client/lib/no-ai";
+import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
-import { can } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { replyOf } from "@dougbot/client/lib/reply";
@@ -281,11 +281,14 @@ function RowBody({
   // "@Rosa Aprovado: **Title** V1" and their own words (the review's id opens from its card).
   const decided = org && simpleScreens(org) ? reviewDecisionOf(m.body, meta) : null;
   // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended).
-  const body = decided
-    ? decidedBody(decided, reviewWords(i18n.language))
-    : m.longWork
-      ? workAnchorBody(t, said, meta, m.longWork)
-      : said;
+  // The Doug's stand-in line is its pill's sentence (`NoAiCard`): no text above it too.
+  const body = isStandInLine(meta)
+    ? ""
+    : decided
+      ? decidedBody(decided, reviewWords(i18n.language))
+      : m.longWork
+        ? workAnchorBody(t, said, meta, m.longWork)
+        : said;
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // The person's pick on a choice card (ADR 0124): one compact line, not a bubble.
   const choiceReply = meta?.choiceReply && body ? <ChoiceReply text={choiceReplyLine(body)} /> : null;
@@ -298,10 +301,10 @@ function RowBody({
       !inThread &&
       !readOnly &&
       !m.local &&
-      talksToAgent(m, (handle) => agentsByAnyHandle(dir.agents).get(handle)?.id)
+      talksToAgent(m, (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle)?.id)
         ? foldTalk(body, TALK_LINE_CHARS.phone)
         : null,
-    [isAgent, inThread, readOnly, m, body, dir.agents],
+    [isAgent, inThread, readOnly, m, body, dir.agentById],
   );
   // A GIF or a sticker (ADR 0091); with no words, the message is the picture alone (no empty bubble).
   const media = messageMediaOf(meta);
@@ -1150,7 +1153,6 @@ function StoppedLine({
   const toast = useToast();
   const meId = useMeId();
   const dir = useDirectory();
-  const org = useOrg().org;
   const { colors: c, shadows } = useTheme();
   const [busy, setBusy] = useState(false);
   // The stop's notice, when it is in this conversation: who stopped it, the reason, its time.
@@ -1178,7 +1180,12 @@ function StoppedLine({
     byMe ||
     mayStopRun(
       { agentId: m.author.id ?? "", threadId: m.threadId ?? m.id, triggerMessageId: null },
-      { meId, manageAgents: can(org, "manage_agents"), agentOwnerId: owner, messages: loaded },
+      {
+        meId,
+        manageAgents: managesAgent(m.author.id ? dir.agentById.get(m.author.id) : undefined),
+        agentOwnerId: owner,
+        messages: loaded,
+      },
     );
   // The agent works here again, or wrote after the stop: it went on, the stop offers nothing.
   const movedOn = useStopMovedOn(runId);

@@ -25,10 +25,10 @@ import {
   resourcesOf,
 } from "@dougbot/client/lib/access-levels";
 import { channelsAfter, sameAudience } from "@dougbot/client/lib/agent-edit";
-import { audienceOf, audiencePatch } from "@dougbot/client/lib/audience";
+import { audienceOf, audiencePatch, managesAgent } from "@dougbot/client/lib/audience";
 import { firstName } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { addsAgentsTo, can } from "@dougbot/client/lib/permissions";
+import { addsAgentsTo } from "@dougbot/client/lib/permissions";
 import { rolePicksInSight } from "@dougbot/client/lib/personal-view";
 import { planOf } from "@dougbot/client/lib/plans";
 import { AUTO } from "@dougbot/client/lib/providers";
@@ -593,7 +593,7 @@ function HowStep({ agent }: { agent: Agent }) {
   const g = agentGrammar(agent.name);
   const onApi = !agent.brain || agent.brain.kind === "model";
   // Money is for who sees it (admins): the agent's own limit, else the workspace's.
-  const seesBudget = onApi && agent.monthlyBudgetUsd !== undefined && can(org, "manage_agents");
+  const seesBudget = onApi && managesAgent(agent) && agent.monthlyBudgetUsd !== undefined;
   const [instructions, setInstructions] = useState(agent.instructions);
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const typed = budget.trim().replace(",", ".");

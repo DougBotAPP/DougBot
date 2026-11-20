@@ -138,7 +138,7 @@ export function myLaneTasks(issues: readonly Issue[] | null | undefined, meId: s
   if (!meId) return [];
   const out: LaneTask[] = [];
   for (const i of issues ?? []) {
-    if (i.assignee?.type !== "person" || i.assignee.id !== meId || !OPEN.has(i.status)) continue;
+    if (!i.assignees.some((a) => a.type === "person" && a.id === meId) || !OPEN.has(i.status)) continue;
     out.push({
       id: i.id,
       number: i.number,

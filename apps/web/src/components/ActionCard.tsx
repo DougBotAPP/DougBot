@@ -37,7 +37,8 @@ import {
   type UpdateSkillsCard,
 } from "@dougbot/client/lib/action-cards";
 import { delegateUndoLine } from "@dougbot/client/lib/approval-words";
-import { connectedItems, itemName } from "@dougbot/client/lib/connected";
+import { createsRoutinesFor } from "@dougbot/client/lib/audience";
+import { connectedItems, itemName, personalAllowed } from "@dougbot/client/lib/connected";
 import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames, whenAt } from "@dougbot/client/lib/format";
@@ -201,9 +202,11 @@ export function ActionCard({ message }: { message: Message }) {
 /**
  * "Connect Linear" / "Add MCP" (`offer_connect_app`) as a waiting pill: "Connect" opens the same connect dialog as
  * Settings, at the catalog entry or at connecting by address with the address filled in; the person signs in or types
- * the key there. Its why and address go under it, and who may not connect reads who does there. Done once the
- * workspace has it. An agent's request (`request_connection`, docs/adr/doug-0039) then reads "Connected, continuing"
- * (the agent goes on by itself), names who was asked when the viewer can't connect, and says when it stopped waiting.
+ * the key there. Its why and address go under it. Every member connects it, as their own when they may not add the
+ * team's ("Para quem" there); GitHub connects for the team only, so who may not reads who does. Done once the viewer
+ * has it, theirs or the team's. An agent's request (`request_connection`, docs/adr/doug-0039) then reads "Connected,
+ * continuing" (the agent goes on by itself), names who was asked when the viewer can't connect, and says when it
+ * stopped waiting.
  */
 function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
   const { t } = useTranslation();
@@ -239,7 +242,8 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
       </RequestDone>
     );
   }
-  const may = can(org, "manage_connectors");
+  const admin = can(org, "manage_connectors");
+  const may = admin || personalAllowed(card.connector);
   const asked = (card.request?.askedUserIds ?? []).flatMap(
     (id) => dir.members.find((p) => p.userId === id)?.name ?? [],
   );
@@ -253,7 +257,11 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
           may ? (
             <EventPillAction
               primary
-              onClick={() => setFlow(def ? { step: 0, def } : { step: 0, def: null, url: card.url })}
+              onClick={() =>
+                setFlow(
+                  def ? { step: 0, def, personal: !admin } : { step: 0, def: null, url: card.url, personal: !admin },
+                )
+              }
             >
               {t("actionCard.connect")}
             </EventPillAction>
@@ -598,7 +606,7 @@ export function AgentProposalCardView({
             ? delegateUndoLine(t, i18n.language, delegate, draft.name)
             : undefined,
         time: at ? whenAt(t, i18n.language, at) : undefined,
-        action: byRightHand ? <DelegateUndo d={delegate} /> : undefined,
+        action: byRightHand ? <DelegateUndo d={delegate} agentId={card.agentId} /> : undefined,
       };
   const after = status === "created" && (card.agentId || routineLeft(card)) && (
     <div className="ac-acts">
@@ -614,17 +622,20 @@ export function AgentProposalCardView({
           </Link>
         </Button>
       )}
-      {routineLeft(card) && (card.decidedByUserId === me.user.id || can(org, "manage_routines")) && (
-        // Not made with it (the agent wasn't where it reports yet): made from here once it is.
-        <Button
-          size="sm"
-          variant="ghost"
-          loading={makeRoutine.isPending}
-          onClick={() => makeRoutine.mutate(messageId, { onError: failed })}
-        >
-          {t("newAgent.routineKeep", { name: draft.routine?.name })}
-        </Button>
-      )}
+      {routineLeft(card) &&
+        // Who created it, or who may make a routine for it (`createsRoutinesFor`: the server's `createRoutine`, ADR 0085
+        // addendum of 2026-11-17).
+        (card.decidedByUserId === me.user.id || createsRoutinesFor(dir.agentById.get(card.agentId ?? ""))) && (
+          // Not made with it (the agent wasn't where it reports yet): made from here once it is.
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={makeRoutine.isPending}
+            onClick={() => makeRoutine.mutate(messageId, { onError: failed })}
+          >
+            {t("newAgent.routineKeep", { name: draft.routine?.name })}
+          </Button>
+        )}
     </div>
   );
   const end = Date.parse(card.expiresAt);

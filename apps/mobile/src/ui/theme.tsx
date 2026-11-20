@@ -1,6 +1,7 @@
 import { durations, motion as motionCurves, type ShadowLayer, radius as tokenRadii } from "@dougbot/tokens";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, Platform, useColorScheme } from "react-native";
+import { Easing } from "react-native-reanimated";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { DB_FONTES, DB_RAIO } from "../brand/tokens";
 import { type AppColors, appColors, appShadows, type Scheme } from "./palette";
@@ -65,6 +66,10 @@ export const motion = {
   out: bezier(motionCurves.out),
   ios: bezier(motionCurves.ios),
   ...durations,
+  /** Strong ease-out (Reanimated): what enters, leaves or answers a press; the live files' screens (ADR 0196). */
+  easeOut: Easing.bezier(0.23, 1, 0.32, 1),
+  /** Strong ease-in-out (Reanimated): what moves or morphs while it stays on screen. */
+  easeInOut: Easing.bezier(0.77, 0, 0.175, 1),
   /** `withSpring` config close to cubic-bezier(.34, 1.4, .5, 1): a small overshoot. */
   press: { damping: 15, stiffness: 420, mass: 0.6 },
   pop: { damping: 13, stiffness: 260, mass: 0.7 },

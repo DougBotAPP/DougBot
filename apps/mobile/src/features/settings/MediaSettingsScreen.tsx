@@ -1,5 +1,6 @@
 import type { Agent, AgentMediaLevel, GifRating, OrgSettings } from "@dougbot/client";
 import { useAgents, useSettings, useUpdateAgent, useUpdateSettings } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { shownMediaSettings } from "@dougbot/client/lib/media";
 import { can } from "@dougbot/client/lib/permissions";
@@ -156,13 +157,13 @@ export function MediaSettingsScreen() {
 }
 
 /**
- * One agent's own switch: whoever edits agents changes it. It counts at any level: at Nunca the agent sends none on
- * its own, and still sends one when asked while it is on.
+ * One agent's own switch: whoever manages that agent changes it (the server's `canManage`). It counts at any level: at
+ * Nunca the agent sends none on its own, and still sends one when asked while it is on.
  */
 function AgentMediaRow({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const { orgId, org } = useOrg();
+  const { orgId } = useOrg();
   const update = useUpdateAgent(orgId, agent.id);
   const saved = agent.mediaReplies ?? true;
   const on = (update.isPending ? update.variables?.mediaReplies : undefined) ?? saved;
@@ -173,7 +174,7 @@ function AgentMediaRow({ agent }: { agent: Agent }) {
       labelLines={2}
       {...(agent.role ? { sub: agent.role } : {})}
       toggle={on}
-      disabled={!can(org, "manage_agents")}
+      disabled={!managesAgent(agent)}
       onPress={() =>
         update.mutate({ mediaReplies: !on }, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) })
       }

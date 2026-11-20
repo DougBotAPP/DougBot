@@ -1,14 +1,19 @@
 import type { ArtifactDetail, ArtifactKind } from "@dougbot/client";
-import { fileIcon, previewType } from "@dougbot/client/lib/files";
+import { fileIcon, previewKind, previewType } from "@dougbot/client/lib/files";
 import { filePath } from "@dougbot/client/lib/message-links";
+import { opensLive } from "../live-files/routes";
 
 /**
  * Files on a message: which ones show as pictures, the card's tile and
  * line ("MD", "Documento · 4 KB"), how a viewer shows each, and the name a shared copy gets.
  */
 
-/** How the app shows a file: inline picture or video, the document screen (Markdown, text, PDF), or only its card. */
-export type FileView = "image" | "video" | "markdown" | "text" | "pdf" | "other";
+/**
+ * How the app shows a file: inline picture or video, the document screen (Markdown, text, PDF), a live file's own
+ * screen (ADR 0196), a workbook or a deck as the server read it (ADR 0198; an old table in the same grid), or only its
+ * card.
+ */
+export type FileView = "image" | "video" | "markdown" | "text" | "pdf" | "live" | "sheet" | "deck" | "other";
 
 /** The word under the name ("Imagem", "PDF", "Documento"…): `mobile.files.type.<key>`. */
 export type FileTypeKey =
@@ -23,6 +28,9 @@ export type FileTypeKey =
   | "diagram"
   | "page"
   | "text"
+  | "spreadsheet"
+  | "slides"
+  | "canvas"
   | "file";
 
 export interface FileInfo {
@@ -59,6 +67,10 @@ const KIND_EXT: Record<Exclude<ArtifactKind, "file">, string> = {
   block: "html",
   poll: "json",
   choices: "json",
+  // A live file downloads as the Office file other apps open (ADR 0198); a canvas as its shapes.
+  spreadsheet: "xlsx",
+  slides: "pptx",
+  canvas: "json",
 };
 
 const KIND_TYPE: Record<Exclude<ArtifactKind, "file">, FileTypeKey> = {
@@ -70,6 +82,9 @@ const KIND_TYPE: Record<Exclude<ArtifactKind, "file">, FileTypeKey> = {
   block: "page",
   poll: "file",
   choices: "file",
+  spreadsheet: "spreadsheet",
+  slides: "slides",
+  canvas: "canvas",
 };
 
 /** "relatorio.final.PDF" → "pdf" ("" without one). */
@@ -111,20 +126,27 @@ export function fileInfo(a: Pick<ArtifactDetail, "kind" | "title" | "content">):
     const mime = previewType(c.contentType);
     // The type says what it is; a file stored as plain bytes goes by its name.
     const untyped = !mime || mime === "application/octet-stream";
+    // Spreadsheets and decks the server reads for the app to draw (ADR 0198), CSV included.
+    const office = OFFICE_VIEW[previewKind(mime, name) ?? ""];
     let view: FileView = "other";
     if (IMAGE_TYPES.has(mime) || (untyped && IMAGE_EXT.has(ext))) view = "image";
     else if (VIDEO_TYPES.has(mime) || (untyped && VIDEO_EXT.has(ext))) view = "video";
     else if (mime === "application/pdf" || ext === "pdf") view = "pdf";
+    else if (office) view = office;
     else if (MARKDOWN_EXT.has(ext) || mime === "text/markdown") view = "markdown";
     else if (TEXT_EXT.has(ext) || mime.startsWith("text/")) view = "text";
     return { name, view, type: fileType(name, mime, view), ext: extLabel(ext), size: c.size, mime };
   }
   const ext = KIND_EXT[c.kind];
   const name = withExtension(a.title, ext);
-  const view: FileView = c.kind === "document" ? "markdown" : "other";
+  // A document is a live file (ADR 0200): it opens on its own screen as every live kind.
+  const view: FileView = opensLive(c.kind) ? "live" : c.kind === "table" ? "sheet" : "other";
   const size = c.kind === "document" ? utf8Bytes(c.markdown) : null;
   return { name, view, type: KIND_TYPE[c.kind], ext: extLabel(ext), size, mime: "" };
 }
+
+/** The Office previews the phone draws, by the kind `previewKind` names them (a Word file stays a card). */
+const OFFICE_VIEW: Record<string, FileView> = { "office-sheet": "sheet", "office-slides": "deck" };
 
 function fileType(name: string, mime: string, view: FileView): FileTypeKey {
   if (view === "image") return "image";
@@ -137,6 +159,7 @@ function fileType(name: string, mime: string, view: FileView): FileTypeKey {
   if (icon === "code") return "code";
   if (icon === "archive") return "archive";
   if (icon === "page") return "page";
+  if (icon === "slides") return "slides";
   if (icon === "document") return view === "text" ? "text" : "document";
   return view === "text" ? "text" : "file";
 }
@@ -217,12 +240,14 @@ export function resolveDownloadUrl(apiUrl: string, url: string): { uri: string; 
 
 /**
  * Where a shared copy comes from: the text the app already has (documents, diagrams, pages, small
- * text files), or a download (uploaded files, and tables and code changes as CSV / .patch exports).
+ * text files), or a download (uploaded files, tables and code changes as CSV / .patch exports, live files as the
+ * Office file other apps open).
  */
 export type ShareSource =
   | { from: "text"; text: string; name: string; mime: string }
   | { from: "download"; name: string; mime: string }
-  | { from: "export"; format: "csv" | "patch"; name: string; mime: string };
+  /** Made by the server: a table's CSV, a change's .patch, a live file as it is now (no format: a canvas's JSON). */
+  | { from: "export"; format?: "csv" | "patch" | "xlsx" | "pptx"; name: string; mime: string };
 
 export function shareSource(a: Pick<ArtifactDetail, "kind" | "title" | "content">): ShareSource {
   const info = fileInfo(a);
@@ -257,6 +282,23 @@ export function shareSource(a: Pick<ArtifactDetail, "kind" | "title" | "content"
       return { from: "export", format: "csv", name, mime: "text/csv" };
     case "diff":
       return { from: "export", format: "patch", name, mime: "text/x-patch" };
+    // A live file as the Office file other apps open, made from it as it is now (ADR 0198).
+    case "spreadsheet":
+      return {
+        from: "export",
+        format: "xlsx",
+        name,
+        mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      };
+    case "slides":
+      return {
+        from: "export",
+        format: "pptx",
+        name,
+        mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      };
+    case "canvas":
+      return { from: "export", name, mime: "application/json" };
     case "file":
       return { from: "download", name, mime: info.mime };
   }

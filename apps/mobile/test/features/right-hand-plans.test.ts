@@ -105,3 +105,14 @@ test("Connect is everyone's for Lodi, and its own AI has no Atende outras pessoa
   expect(steps).toContain('gates.view?.scope === "mine" ? null : (');
   expect(steps).toContain('t("noAi.lockedOwner")');
 });
+
+test("another plan answered for its own: a quiet pill with Change (ADR 0137 §7, amended)", () => {
+  const card = source("NoAiCard.tsx");
+  // The stand-in line: neutral (never `waiting`), its words in the reader's language, Change opens its settings.
+  expect(card).toContain("if (card.standIn) return <StandInLine standIn={card.standIn} />;");
+  expect(card).toContain("t(standInKey(standIn.why), { via: standInVia(t, standIn), plan: standIn.plan })");
+  expect(card).toContain('router.push("/settings/right-hand" as never)');
+  const row = readFileSync(join(import.meta.dir, "../../src/features/chat/MessageRow.tsx"), "utf8");
+  expect(row).toContain('isStandInLine(meta)\n    ? ""');
+  expect(card).not.toContain("Give Lodi a computer");
+});
