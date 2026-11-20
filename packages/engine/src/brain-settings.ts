@@ -1068,7 +1068,7 @@ export async function setAgentBrain(
   // the next one), so an agent born automatic is automatic on Claude Code or Codex too. A fixed model belongs to
   // its brain: another brain starts on Automático where it has one (docs/adr/doug-0052-smart-routing.md: the
   // same quality as Opus on everything at half the plan and twice as fast), else on its default.
-  const carried = isAutoModel(agent.brainModel) || AUTO_BRAINS.has(brain) ? AUTO_MODEL : null;
+  const carried = isAutoModel(agent.brainModel) || (changed && AUTO_BRAINS.has(brain)) ? AUTO_MODEL : null;
   const model =
     input.model !== undefined
       ? normalizeBrainModel(brain, input.model, changed ? null : agent.brainModel)
