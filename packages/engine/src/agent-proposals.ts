@@ -88,6 +88,37 @@ export interface AgentDraft {
   ai: SuggestedAi;
 }
 
+/**
+ * What a person changed before creating it, in the phone's "Editar antes" (ADR 0081 addendum 2026-11-20): its words,
+ * and the lines of the draft left out by key (`channel:<id>`, `app:<id>`, `mail:<id>`, `routine`, as the apps' lines
+ * read). Only narrows: nothing the draft doesn't hold can be added this way.
+ */
+export interface ProposalEdits {
+  name?: string;
+  handle?: string;
+  role?: string;
+  instructions?: string;
+  leave?: string[];
+}
+
+/** The draft with a person's edits on it (see `ProposalEdits`). */
+export function editedDraft(draft: AgentDraft, edits: ProposalEdits): AgentDraft {
+  const leave = new Set(edits.leave ?? []);
+  const name = edits.name?.trim();
+  const handle = edits.handle?.trim().replace(/^@/, "");
+  return {
+    ...draft,
+    ...(name ? { name } : {}),
+    ...(handle ? { handle: handle.toLowerCase() } : {}),
+    ...(edits.role !== undefined ? { role: edits.role.trim() } : {}),
+    ...(edits.instructions !== undefined ? { instructions: edits.instructions } : {}),
+    channelIds: draft.channelIds.filter((id) => !leave.has(`channel:${id}`)),
+    access: draft.access.filter((a) => !leave.has(`app:${a.connectionId}`)),
+    ...(draft.mail ? { mail: draft.mail.filter((m) => !leave.has(`mail:${m.accountId}`)) } : {}),
+    ...(draft.routine !== undefined ? { routine: leave.has("routine") ? null : draft.routine } : {}),
+  };
+}
+
 export interface ProposedMailbox {
   accountId: string;
   address: string;
@@ -803,10 +834,12 @@ export async function createProposedAgent(
      * new agent gets (within their cap). It thinks with the workspace's key.
      */
     delegated?: { by: string; budgetNanoUsd: number };
+    /** "Editar antes" on the phone: created as the person left it, and the card keeps that draft. */
+    edits?: ProposalEdits;
   } = {},
 ) {
   const found = await claim(deps, userId, orgId, messageId, "creating");
-  const { draft } = found.card.params;
+  const draft = options.edits ? editedDraft(found.card.params.draft, options.edits) : found.card.params.draft;
   const { delegated } = options;
   let agent: Agent;
   try {
@@ -829,9 +862,14 @@ export async function createProposedAgent(
     await setCard(deps.db, found.message, found.before, "creating");
     throw error;
   }
-  const given = await giveLines(deps, userId, found.message, agent, draft, !!delegated);
+  // The apps turned off there get no access, where an app the draft never named starts at its default.
+  const withheld = found.card.params.draft.access
+    .map((a) => a.connectionId)
+    .filter((id) => !draft.access.some((a) => a.connectionId === id));
+  const given = await giveLines(deps, userId, found.message, agent, draft, !!delegated, withheld);
   const card: AgentProposalCard = {
     ...found.card,
+    ...(options.edits ? { params: { ...found.card.params, draft } } : {}),
     state: "created",
     agentId: agent.id,
     applied: given.applied,
@@ -952,6 +990,8 @@ export async function giveApps(
   orgId: string,
   agentId: string,
   lines: AgentDraft["access"],
+  /** Apps a person turned off in "Editar antes": no access at all, not the level every new agent starts with. */
+  withheld: readonly string[] = [],
 ) {
   const [catalog, own] = await Promise.all([
     orgToolCatalog(db, orgId),
@@ -974,7 +1014,9 @@ export async function giveApps(
     else for (const scope of readScopesOf(c)) input.scopes.push({ connectionId: c.connectionId, scope });
     given.push(c.connectionId);
   }
-  const opened = catalog.filter((c) => !c.custom && !given.includes(c.connectionId));
+  const opened = catalog.filter(
+    (c) => !c.custom && !given.includes(c.connectionId) && !withheld.includes(c.connectionId),
+  );
   for (const c of opened) {
     input.connectors[c.connectionId] = true;
     given.push(c.connectionId);
@@ -995,6 +1037,7 @@ async function giveLines(
   agent: Agent,
   draft: AgentDraft,
   apiOnly = false,
+  withheld: readonly string[] = [],
 ) {
   const { db } = deps;
   const orgId = message.orgId;
@@ -1032,7 +1075,7 @@ async function giveLines(
         )
       : null;
   const channelIds = joined?.ok ? draft.channelIds : [];
-  const apps = await attempt(() => giveApps(db, userId, orgId, agent.id, draft.access));
+  const apps = await attempt(() => giveApps(db, userId, orgId, agent.id, draft.access, withheld));
   const connectionIds = apps.ok ? apps.value.given : [];
   const mailAccountIds: string[] = [];
   // Only a mailbox's owner gives an agent access to it.

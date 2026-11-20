@@ -1102,7 +1102,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       createProposed: (orgId, messageId, options) =>
         request<{ agent: Agent; proposal: AgentProposal; ai: SuggestedAi["kind"]; testChannelId?: string | null }>(
           `${org(orgId)}/agent-proposals/${enc(messageId)}/create`,
-          { json: options?.test ? { test: true } : {} },
+          { json: { ...(options?.test ? { test: true } : {}), ...(options?.edits ? { edits: options.edits } : {}) } },
         ),
       askProposal: (orgId, messageId) =>
         request<AgentProposal>(`${org(orgId)}/agent-proposals/${enc(messageId)}/ask`, { json: {} }),

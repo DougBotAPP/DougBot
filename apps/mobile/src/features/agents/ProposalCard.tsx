@@ -44,13 +44,16 @@ import { useFailed } from "../routines/hooks";
 import { proposedRoutineWhen } from "../routines/rule";
 import { useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { fullLook } from "./edit";
-import { newAgentSitePath, openSitePath } from "./elsewhere";
 import { useDelegateUndoAction } from "./RightHandDelegate";
+
+/** "Editar antes" on an agent's proposal card: its edit screen in the app (ADR 0081 addendum 2026-11-20). */
+export const openProposalEdit = (messageId: string) =>
+  router.push({ pathname: "/agent-proposal/[id]", params: { id: messageId } });
 
 /**
  * An agent's proposal of a new agent (ADR 0081): while it is open, the request card (the agent's reason, the draft
  * in the well, the AI it would think with under "Ver a mudança", what it gets a line each with who gives a line the
- * viewer can't). Criar makes it as it is in one tap, Revisar opens "Criar agente" filled in with it, Recusar says no,
+ * viewer can't). Criar makes it as it is in one tap, Revisar opens its edit screen in the app, Recusar says no,
  * for who may create agents. Then one line with what was decided; it opens the draft, the lines it got and, once
  * created, the way to the new agent's page.
  *
@@ -150,8 +153,8 @@ export function AgentProposalView({
         onError: failed,
       },
     );
-  // Changing a proposed agent before creating it is the website's "Criar agente", on the proposal's draft.
-  const edit = () => openSitePath(newAgentSitePath(orgId, { proposal: messageId }));
+  // Changing a proposed agent before creating it: its own screen in the app, on the proposal's draft.
+  const edit = () => openProposalEdit(messageId);
   const dismiss = () => deny.mutate(messageId, { onSuccess: () => asks?.settle(messageId), onError: failed });
   // Created, refused, expired or replaced by a newer one: the same card, how it ended where its buttons were, and
   // what can still be done (its page, a routine left to make) under it.
@@ -318,8 +321,11 @@ export function AgentProposalView({
   );
 }
 
-/** What the proposed agent gets, a line each; a line the viewer can't give says who does, one it got takes a check. */
-function Lines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDraft }) {
+/**
+ * How each line of a proposal reads (its icon and words, who gives it when the viewer can't), for its card and for
+ * "Editar antes".
+ */
+export function useProposalLineWords(draft: AgentDraft) {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const dir = useDirectory();
@@ -365,6 +371,14 @@ function Lines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDraft }) {
         : t("actionCard.agentProposal.needsPerson", {
             name: dir.memberById.get(l.needs.userId)?.name ?? t("actionCard.agentProposal.itsOwner"),
           });
+  return { shown, needs };
+}
+
+/** What the proposed agent gets, a line each; a line the viewer can't give says who does, one it got takes a check. */
+function Lines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDraft }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const { shown, needs } = useProposalLineWords(draft);
   return (
     <View style={styles.lines} accessibilityLabel={t("actionCard.agentProposal.lines", { name: draft.name })}>
       {lines.map((l) => {

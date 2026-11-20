@@ -166,3 +166,39 @@ test("Criar on the card: the agent as proposed in one click, with its channel an
   // The API's cap stays.
   expect((await api(`/agents/${agent.id}`, { method: "PATCH", json: { role: "r".repeat(201) } })).status).toBe(400);
 });
+
+test("Editar antes on the phone: created with the words the person left and without the lines they turned off", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  await api(`/channels/${channelId}/messages`, {
+    json: { body: "@dev cria um agente que checa meus emails todo dia" },
+  });
+  await t.drain();
+  const timeline = (await (await api(`/channels/${channelId}/messages`)).json()) as {
+    messages: { id: string; meta?: { actionCard?: { kind?: string } } }[];
+  };
+  const card = timeline.messages.find((m) => m.meta?.actionCard?.kind === "agent_proposal")?.id;
+  if (!card) throw new Error("no card");
+
+  // A name past the cap is refused before anything is made.
+  const long = await api(`/agent-proposals/${card}/create`, { json: { edits: { name: "n".repeat(81) } } });
+  expect(long.status).toBe(400);
+
+  const made = await api(`/agent-proposals/${card}/create`, {
+    json: { edits: { name: "Cora", handle: "cora", role: "Caixa de entrada", leave: ["routine"] } },
+  });
+  expect(made.status).toBe(201);
+  const { agent, proposal } = (await made.json()) as {
+    agent: { id: string; name: string; handle: string; role: string };
+    proposal: { state: string; routineId: string | null; params: { draft: { name: string; routine: unknown } } };
+  };
+  expect(agent).toMatchObject({ name: "Cora", handle: "cora", role: "Caixa de entrada" });
+  expect(proposal).toMatchObject({
+    state: "created",
+    routineId: null,
+    params: { draft: { name: "Cora", routine: null } },
+  });
+});

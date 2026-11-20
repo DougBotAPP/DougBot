@@ -1523,6 +1523,18 @@ export type AgentProposalDecision = Pick<
 >;
 
 /** `GET …/agent-proposals/{messageId}`: the card, where it is and what the viewer may do. */
+/**
+ * "Editar antes" on the phone (ADR 0081 addendum 2026-11-20): the words as the person left them, and the draft's lines
+ * left out by their key (`ProposalLine.key`: `channel:<id>`, `app:<id>`, `mail:<id>`, `routine`).
+ */
+export interface ProposalEdits {
+  name?: string;
+  handle?: string;
+  role?: string;
+  instructions?: string;
+  leave?: string[];
+}
+
 export interface AgentProposal extends AgentProposalCard {
   messageId: string;
   channelId: string;
