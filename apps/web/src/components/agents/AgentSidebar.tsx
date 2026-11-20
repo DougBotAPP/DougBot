@@ -24,7 +24,7 @@ import { computerName } from "@dougbot/client/lib/computer";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { formatPercent, formatUsd, relativeTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { STATUS_ICON } from "@dougbot/client/lib/issues";
+import { isAssignee, STATUS_ICON } from "@dougbot/client/lib/issues";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -441,7 +441,7 @@ function TasksSection({ agent }: { agent: Agent }) {
   const { org } = useOrg();
   const issues = useIssues(org.id);
   const recent = (issues.data ?? [])
-    .filter((i) => i.assignee?.type === "agent" && i.assignee.id === agent.id)
+    .filter((i) => isAssignee(i, "agent", agent.id))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, ROWS);
   if (recent.length === 0) return null;

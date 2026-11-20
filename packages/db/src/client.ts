@@ -790,6 +790,38 @@ export const EXTRA_COLUMNS = [
       WHERE i.id = q.id;
     END IF;
   END $$`,
+  // Several assignees on a task (ADR 0188; the original project's migration 0281_issue_assignees, which this fork's
+  // journal can't take): made once, when the table comes, carrying each task's assignee over as the first of its list
+  // with its place in that assignee's queue (ADR doug-0022, addendum 2026-11-20); an archived agent or a person who
+  // left is not carried. Only once: nothing writes the old columns after, so reading them again would bring back
+  // someone taken off a task.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'issue_assignees'
+    ) THEN
+      CREATE TABLE "issue_assignees" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+        "issue_id" uuid NOT NULL REFERENCES "issues"("id") ON DELETE cascade,
+        "assignee_type" text NOT NULL,
+        "assignee_id" text NOT NULL,
+        "position" integer DEFAULT 0 NOT NULL,
+        "queue_position" double precision,
+        "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+        CONSTRAINT "issue_assignees_issueId_assigneeType_assigneeId_unique" UNIQUE("issue_id","assignee_type","assignee_id")
+      );
+      CREATE INDEX "issue_assignees_org_id_assignee_type_assignee_id_index"
+        ON "issue_assignees" USING btree ("org_id","assignee_type","assignee_id");
+      INSERT INTO "issue_assignees" ("org_id", "issue_id", "assignee_type", "assignee_id", "position", "queue_position")
+      SELECT i."org_id", i."id", i."assignee_type", i."assignee_id", 0, i."queue_position"
+      FROM "issues" i
+      WHERE i."assignee_id" IS NOT NULL
+        AND ((i."assignee_type" = 'agent' AND EXISTS (SELECT 1 FROM "agents" a
+            WHERE a."id"::text = i."assignee_id" AND a."org_id" = i."org_id" AND a."archived_at" IS NULL))
+          OR (i."assignee_type" = 'person' AND EXISTS (SELECT 1 FROM "organization_members" m
+            WHERE m."user_id" = i."assignee_id" AND m."org_id" = i."org_id")));
+    END IF;
+  END $$`,
   // A separate request sent while a run worked, left for after its task (ADR 0112 addendum 2026-11-18): the
   // original project numbers it as a migration this fork's journal doesn't have yet.
   `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "after_message_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL`,

@@ -8100,7 +8100,8 @@
     "table": {
       "task": "작업",
       "github": "GitHub",
-      "sortBy": "{{column}} 기준 정렬"
+      "sortBy": "{{column}} 기준 정렬",
+      "resize": "{{column}} 열 너비 조절"
     },
     "fold": {
       "open": "{{name}} 열기",
@@ -8183,6 +8184,7 @@
       "canceled": "#{{number}}이(가) 제자리로 돌아갔어요.",
       "assigned": "#{{number}}은(는) 이제 {{name}} 담당이에요.",
       "unassigned": "#{{number}}에 이제 담당자가 없어요.",
+      "removed": "#{{number}}은(는) 이제 {{name}} 담당이 아니에요.",
       "prioritized": "#{{number}}의 우선순위가 이제 {{priority}}이에요."
     },
     "canceledColumn": "취소됨",
@@ -8325,6 +8327,10 @@
       "high": "높음"
     },
     "noAssignee": "담당자 없음",
+    "assignees": {
+      "people": "사람과 에이전트",
+      "done": "완료"
+    },
     "agentRole": "에이전트 · {{role}}",
     "pr": "PR #{{number}}",
     "open": "#{{number}} {{title}}",
@@ -8461,7 +8467,9 @@
       "status_changed": "상태를 {{status}}(으)로 바꿨어요",
       "priority_changed": "우선순위를 {{priority}}(으)로 바꿨어요",
       "assigned": "작업을 배정했어요",
-      "unassigned": "담당자를 없앴어요",
+      "unassigned": "담당자 한 명을 없앴어요",
+      "assigned_named": "작업을 {{name}}에게 배정했어요",
+      "unassigned_named": "{{name}}을(를) 작업 담당에서 뺐어요",
       "due_date_set": "마감일을 {{date}}(으)로 정했어요",
       "due_date_removed": "마감일을 없앴어요",
       "pr_linked": "PR #{{number}}을(를) 연결했어요",

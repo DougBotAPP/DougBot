@@ -29,12 +29,12 @@ describe("each assignee's queue", () => {
     const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
     const leticia = await createIssue(deps, owner, f.org.id, {
       title: "Vídeo da Leticia",
-      assignee: to(ronny.id),
+      assignees: [to(ronny.id)],
       dueDate: "2026-11-20",
     });
     const fontes = await createIssue(deps, owner, f.org.id, {
       title: "Vídeo da Fontes",
-      assignee: to(ronny.id),
+      assignees: [to(ronny.id)],
       dueDate: "2026-11-18",
       priority: "high",
     });
@@ -43,20 +43,20 @@ describe("each assignee's queue", () => {
     expect(agenda.tasks.map((t) => t.id)).toEqual([leticia.id, fontes.id]);
 
     // Given to him later: the end of his queue. Taken away: out of it.
-    await updateIssue(deps, owner, f.org.id, loose.id, { assignee: to(ronny.id) });
+    await updateIssue(deps, owner, f.org.id, loose.id, { assignees: [to(ronny.id)] });
     expect((await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" })).tasks.map((t) => t.id)).toEqual([
       leticia.id,
       fontes.id,
       loose.id,
     ]);
-    await updateIssue(deps, owner, f.org.id, leticia.id, { assignee: null });
-    const [gone] = await f.db
-      .select({ position: schema.issues.queuePosition })
-      .from(schema.issues)
-      .where(eq(schema.issues.id, leticia.id));
-    expect(gone?.position).toBeNull();
+    await updateIssue(deps, owner, f.org.id, leticia.id, { assignees: [] });
+    const gone = await f.db
+      .select({ position: schema.issueAssignees.queuePosition })
+      .from(schema.issueAssignees)
+      .where(eq(schema.issueAssignees.issueId, leticia.id));
+    expect(gone).toEqual([]);
     // Back to him: behind what he already has, not where it was.
-    await updateIssue(deps, owner, f.org.id, leticia.id, { assignee: to(ronny.id) });
+    await updateIssue(deps, owner, f.org.id, leticia.id, { assignees: [to(ronny.id)] });
     expect((await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" })).tasks.map((t) => t.id)).toEqual([
       fontes.id,
       loose.id,
@@ -72,19 +72,54 @@ describe("each assignee's queue", () => {
     ]);
   });
 
+  test("a task with several assignees has a place in each one's queue, moved apart (ADR 0188)", async () => {
+    f = await setup();
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const owner = person(f.owner.id);
+    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const hers = await createIssue(deps, owner, f.org.id, { title: "Dela", assignees: [to(bia.id)] });
+    const his = await createIssue(deps, owner, f.org.id, { title: "Dele", assignees: [to(ronny.id)] });
+    const shared = await createIssue(deps, owner, f.org.id, {
+      title: "Dos dois",
+      assignees: [to(ronny.id), to(bia.id)],
+    });
+    const lane = async (id: string) =>
+      (await teamAgenda(f.db, f.owner.id, f.org.id, { from: "2026-11-16" })).tasks
+        .filter((t) => t.assignee.id === id)
+        .map((t) => t.title);
+    expect(await lane(ronny.id)).toEqual(["Dele", "Dos dois"]);
+    expect(await lane(bia.id)).toEqual(["Dela", "Dos dois"]);
+    // Moved to the top of Bia's queue, it stays where it was in Ronny's.
+    await moveInQueue(deps, f.owner.id, f.org.id, to(bia.id), { taskId: shared.id, afterId: null });
+    expect(await lane(bia.id)).toEqual(["Dos dois", "Dela"]);
+    expect(await lane(ronny.id)).toEqual(["Dele", "Dos dois"]);
+    // Someone added later gets it at the end of their queue; whoever stays keeps their place.
+    const ana = await addMember(f.db, f.org.id, "member", "Ana");
+    await createIssue(deps, owner, f.org.id, { title: "Da Ana", assignees: [to(ana.id)] });
+    await updateIssue(deps, owner, f.org.id, shared.id, { assignees: [to(ana.id), to(bia.id), to(ronny.id)] });
+    expect(await lane(ana.id)).toEqual(["Da Ana", "Dos dois"]);
+    expect(await lane(bia.id)).toEqual(["Dos dois", "Dela"]);
+    // Taken off it, it leaves only that one's queue.
+    await updateIssue(deps, owner, f.org.id, shared.id, { assignees: [to(bia.id), to(ronny.id)] });
+    expect(await lane(ana.id)).toEqual(["Da Ana"]);
+    expect(await lane(ronny.id)).toEqual(["Dele", "Dos dois"]);
+    expect(hers.id).not.toBe(his.id);
+  });
+
   test("owners and admins move a task; it is audited, admins hear it, and the agenda follows", async () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
     const admin = await addMember(f.db, f.org.id, "admin", "Bia");
-    const make = (title: string) => createIssue(deps, owner, f.org.id, { title, assignee: to(ronny.id) });
+    const make = (title: string) => createIssue(deps, owner, f.org.id, { title, assignees: [to(ronny.id)] });
     const a = await make("A");
     const b = await make("B");
     const c = await make("C");
     const other = await createIssue(deps, owner, f.org.id, {
       title: "Do agente",
-      assignee: { type: "agent", id: f.agent.id },
+      assignees: [{ type: "agent", id: f.agent.id }],
     });
     const heard: { type: string }[] = [];
     f.pubsub.subscribe(userTopic(f.org.id, admin.id), (e) => heard.push(e as { type: string }));
@@ -138,12 +173,12 @@ describe("each assignee's queue", () => {
     const card = (cardId: string) =>
       createIssue(deps, owner, f.org.id, {
         title: cardId,
-        assignee: to(ronny.id),
+        assignees: [to(ronny.id)],
         source: { type: "portal", client: "acme", cardId },
       });
     const first = await card("c-1");
     const second = await card("c-2");
-    await createIssue(deps, owner, f.org.id, { title: "Not a card", assignee: to(ronny.id) });
+    await createIssue(deps, owner, f.org.id, { title: "Not a card", assignees: [to(ronny.id)] });
     await moveInQueue(deps, f.owner.id, f.org.id, to(ronny.id), { taskId: second.id, afterId: null });
     const places = await portalQueueOf(f.db, f.org.id, ronny.id);
     expect([...places.keys()].sort()).toEqual(["c-1", "c-2"]);
@@ -156,8 +191,8 @@ describe("each assignee's queue", () => {
     const deps = { db: f.db, pubsub: f.pubsub };
     const owner = person(f.owner.id);
     const mine = { type: "agent" as const, id: f.agent.id };
-    const first = await createIssue(deps, owner, f.org.id, { title: "Primeira", assignee: mine });
-    const second = await createIssue(deps, owner, f.org.id, { title: "Segunda", assignee: mine });
+    const first = await createIssue(deps, owner, f.org.id, { title: "Primeira", assignees: [mine] });
+    const second = await createIssue(deps, owner, f.org.id, { title: "Segunda", assignees: [mine] });
     // Activity on the second doesn't move it ahead.
     await updateIssue(deps, owner, f.org.id, second.id, { description: "mais detalhes" });
     const brief = (await openTasksBrief(f.db, f.org.id, f.agent.id, f.general.id, false)) ?? "";
