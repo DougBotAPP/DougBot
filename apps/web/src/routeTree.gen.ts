@@ -63,6 +63,8 @@ import { Route as OrgOrgIdDashboardsIndexRouteImport } from './routes/org.$orgId
 import { Route as OrgOrgIdDashboardsDashboardIdRouteImport } from './routes/org.$orgId.dashboards.$dashboardId'
 import { Route as OrgOrgIdIssuesIndexRouteImport } from './routes/org.$orgId.issues.index'
 import { Route as OrgOrgIdIssuesNumberRouteImport } from './routes/org.$orgId.issues.$number'
+import { Route as OrgOrgIdKanbanIndexRouteImport } from './routes/org.$orgId.kanban.index'
+import { Route as OrgOrgIdKanbanBoardIdRouteImport } from './routes/org.$orgId.kanban.$boardId'
 import { Route as OrgOrgIdReviewIndexRouteImport } from './routes/org.$orgId.review.index'
 import { Route as OrgOrgIdReviewReviewIdRouteImport } from './routes/org.$orgId.review.$reviewId'
 import { Route as OrgOrgIdSettingsSectionRouteImport } from './routes/org.$orgId.settings_.$section'
@@ -351,6 +353,16 @@ const OrgOrgIdIssuesNumberRoute = OrgOrgIdIssuesNumberRouteImport.update({
   path: '/issues/$number',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
+const OrgOrgIdKanbanIndexRoute = OrgOrgIdKanbanIndexRouteImport.update({
+  id: '/kanban/',
+  path: '/kanban/',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdKanbanBoardIdRoute = OrgOrgIdKanbanBoardIdRouteImport.update({
+  id: '/kanban/$boardId',
+  path: '/kanban/$boardId',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
 const OrgOrgIdReviewIndexRoute = OrgOrgIdReviewIndexRouteImport.update({
   id: '/review/',
   path: '/review/',
@@ -493,12 +505,14 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/issues/$number': typeof OrgOrgIdIssuesNumberRoute
+  '/org/$orgId/kanban/$boardId': typeof OrgOrgIdKanbanBoardIdRoute
   '/org/$orgId/review/$reviewId': typeof OrgOrgIdReviewReviewIdRoute
   '/org/$orgId/settings/$section': typeof OrgOrgIdSettingsSectionRoute
   '/org/$orgId/threads/$threadId': typeof OrgOrgIdThreadsThreadIdRoute
   '/org/$orgId/wiki/$slug': typeof OrgOrgIdWikiSlugRoute
   '/org/$orgId/dashboards/': typeof OrgOrgIdDashboardsIndexRoute
   '/org/$orgId/issues/': typeof OrgOrgIdIssuesIndexRoute
+  '/org/$orgId/kanban/': typeof OrgOrgIdKanbanIndexRoute
   '/org/$orgId/review/': typeof OrgOrgIdReviewIndexRoute
   '/org/$orgId/threads/': typeof OrgOrgIdThreadsIndexRoute
   '/org/$orgId/agents/$agentId/memory': typeof OrgOrgIdAgentsAgentIdMemoryRoute
@@ -564,12 +578,14 @@ export interface FileRoutesByTo {
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/issues/$number': typeof OrgOrgIdIssuesNumberRoute
+  '/org/$orgId/kanban/$boardId': typeof OrgOrgIdKanbanBoardIdRoute
   '/org/$orgId/review/$reviewId': typeof OrgOrgIdReviewReviewIdRoute
   '/org/$orgId/settings/$section': typeof OrgOrgIdSettingsSectionRoute
   '/org/$orgId/threads/$threadId': typeof OrgOrgIdThreadsThreadIdRoute
   '/org/$orgId/wiki/$slug': typeof OrgOrgIdWikiSlugRoute
   '/org/$orgId/dashboards': typeof OrgOrgIdDashboardsIndexRoute
   '/org/$orgId/issues': typeof OrgOrgIdIssuesIndexRoute
+  '/org/$orgId/kanban': typeof OrgOrgIdKanbanIndexRoute
   '/org/$orgId/review': typeof OrgOrgIdReviewIndexRoute
   '/org/$orgId/threads': typeof OrgOrgIdThreadsIndexRoute
   '/org/$orgId/agents/$agentId/memory': typeof OrgOrgIdAgentsAgentIdMemoryRoute
@@ -637,12 +653,14 @@ export interface FileRoutesById {
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/issues/$number': typeof OrgOrgIdIssuesNumberRoute
+  '/org/$orgId/kanban/$boardId': typeof OrgOrgIdKanbanBoardIdRoute
   '/org/$orgId/review/$reviewId': typeof OrgOrgIdReviewReviewIdRoute
   '/org/$orgId/settings_/$section': typeof OrgOrgIdSettingsSectionRoute
   '/org/$orgId/threads/$threadId': typeof OrgOrgIdThreadsThreadIdRoute
   '/org/$orgId/wiki_/$slug': typeof OrgOrgIdWikiSlugRoute
   '/org/$orgId/dashboards/': typeof OrgOrgIdDashboardsIndexRoute
   '/org/$orgId/issues/': typeof OrgOrgIdIssuesIndexRoute
+  '/org/$orgId/kanban/': typeof OrgOrgIdKanbanIndexRoute
   '/org/$orgId/review/': typeof OrgOrgIdReviewIndexRoute
   '/org/$orgId/threads/': typeof OrgOrgIdThreadsIndexRoute
   '/org/$orgId/agents/$agentId/memory': typeof OrgOrgIdAgentsAgentIdMemoryRoute
@@ -711,12 +729,14 @@ export interface FileRouteTypes {
     | '/org/$orgId/c/$channelId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/issues/$number'
+    | '/org/$orgId/kanban/$boardId'
     | '/org/$orgId/review/$reviewId'
     | '/org/$orgId/settings/$section'
     | '/org/$orgId/threads/$threadId'
     | '/org/$orgId/wiki/$slug'
     | '/org/$orgId/dashboards/'
     | '/org/$orgId/issues/'
+    | '/org/$orgId/kanban/'
     | '/org/$orgId/review/'
     | '/org/$orgId/threads/'
     | '/org/$orgId/agents/$agentId/memory'
@@ -782,12 +802,14 @@ export interface FileRouteTypes {
     | '/org/$orgId/c/$channelId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/issues/$number'
+    | '/org/$orgId/kanban/$boardId'
     | '/org/$orgId/review/$reviewId'
     | '/org/$orgId/settings/$section'
     | '/org/$orgId/threads/$threadId'
     | '/org/$orgId/wiki/$slug'
     | '/org/$orgId/dashboards'
     | '/org/$orgId/issues'
+    | '/org/$orgId/kanban'
     | '/org/$orgId/review'
     | '/org/$orgId/threads'
     | '/org/$orgId/agents/$agentId/memory'
@@ -854,12 +876,14 @@ export interface FileRouteTypes {
     | '/org/$orgId/c/$channelId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/issues/$number'
+    | '/org/$orgId/kanban/$boardId'
     | '/org/$orgId/review/$reviewId'
     | '/org/$orgId/settings_/$section'
     | '/org/$orgId/threads/$threadId'
     | '/org/$orgId/wiki_/$slug'
     | '/org/$orgId/dashboards/'
     | '/org/$orgId/issues/'
+    | '/org/$orgId/kanban/'
     | '/org/$orgId/review/'
     | '/org/$orgId/threads/'
     | '/org/$orgId/agents/$agentId/memory'
@@ -1285,6 +1309,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdIssuesNumberRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/kanban/': {
+      id: '/org/$orgId/kanban/'
+      path: '/kanban'
+      fullPath: '/org/$orgId/kanban/'
+      preLoaderRoute: typeof OrgOrgIdKanbanIndexRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/kanban/$boardId': {
+      id: '/org/$orgId/kanban/$boardId'
+      path: '/kanban/$boardId'
+      fullPath: '/org/$orgId/kanban/$boardId'
+      preLoaderRoute: typeof OrgOrgIdKanbanBoardIdRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/review/': {
       id: '/org/$orgId/review/'
       path: '/review'
@@ -1425,12 +1463,14 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdCChannelIdRoute: typeof OrgOrgIdCChannelIdRoute
   OrgOrgIdDashboardsDashboardIdRoute: typeof OrgOrgIdDashboardsDashboardIdRoute
   OrgOrgIdIssuesNumberRoute: typeof OrgOrgIdIssuesNumberRoute
+  OrgOrgIdKanbanBoardIdRoute: typeof OrgOrgIdKanbanBoardIdRoute
   OrgOrgIdReviewReviewIdRoute: typeof OrgOrgIdReviewReviewIdRoute
   OrgOrgIdSettingsSectionRoute: typeof OrgOrgIdSettingsSectionRoute
   OrgOrgIdThreadsThreadIdRoute: typeof OrgOrgIdThreadsThreadIdRoute
   OrgOrgIdWikiSlugRoute: typeof OrgOrgIdWikiSlugRoute
   OrgOrgIdDashboardsIndexRoute: typeof OrgOrgIdDashboardsIndexRoute
   OrgOrgIdIssuesIndexRoute: typeof OrgOrgIdIssuesIndexRoute
+  OrgOrgIdKanbanIndexRoute: typeof OrgOrgIdKanbanIndexRoute
   OrgOrgIdReviewIndexRoute: typeof OrgOrgIdReviewIndexRoute
   OrgOrgIdThreadsIndexRoute: typeof OrgOrgIdThreadsIndexRoute
   OrgOrgIdAgentsAgentIdMemoryRoute: typeof OrgOrgIdAgentsAgentIdMemoryRoute
@@ -1470,12 +1510,14 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdCChannelIdRoute: OrgOrgIdCChannelIdRoute,
   OrgOrgIdDashboardsDashboardIdRoute: OrgOrgIdDashboardsDashboardIdRoute,
   OrgOrgIdIssuesNumberRoute: OrgOrgIdIssuesNumberRoute,
+  OrgOrgIdKanbanBoardIdRoute: OrgOrgIdKanbanBoardIdRoute,
   OrgOrgIdReviewReviewIdRoute: OrgOrgIdReviewReviewIdRoute,
   OrgOrgIdSettingsSectionRoute: OrgOrgIdSettingsSectionRoute,
   OrgOrgIdThreadsThreadIdRoute: OrgOrgIdThreadsThreadIdRoute,
   OrgOrgIdWikiSlugRoute: OrgOrgIdWikiSlugRoute,
   OrgOrgIdDashboardsIndexRoute: OrgOrgIdDashboardsIndexRoute,
   OrgOrgIdIssuesIndexRoute: OrgOrgIdIssuesIndexRoute,
+  OrgOrgIdKanbanIndexRoute: OrgOrgIdKanbanIndexRoute,
   OrgOrgIdReviewIndexRoute: OrgOrgIdReviewIndexRoute,
   OrgOrgIdThreadsIndexRoute: OrgOrgIdThreadsIndexRoute,
   OrgOrgIdAgentsAgentIdMemoryRoute: OrgOrgIdAgentsAgentIdMemoryRoute,

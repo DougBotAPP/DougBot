@@ -14,6 +14,7 @@ import type {
   OrgDeletion,
   OrgStanding,
 } from "../api/types";
+import { applyKanbanEvent } from "../kanban/queries";
 import { pacer } from "../lib/pace";
 import { isWorkspaceMode } from "../lib/workspace-mode";
 
@@ -520,6 +521,8 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
     return true;
   }
+  // Someone changed a board (docs/adr/doug-0050-boards.md).
+  if (applyKanbanEvent(qc, orgId, event)) return true;
   // The Drive's lists and its trash; a file's own content follows its conversation (`applyConversationEvent`).
   if (event.type === "artifacts.changed") {
     readList(qc, `${orgId}:drive`, {

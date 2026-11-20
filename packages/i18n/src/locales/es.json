@@ -2466,6 +2466,8 @@
       "proposals": "Lo que los agentes proponen cambiar",
       "threads": "Conversaciones que se ramifican, y misiones",
       "issues": "El trabajo del equipo, para personas y agentes",
+      "kanban": "Cronogramas y tableros de acciones, en listas de tarjetas",
+      "kanbanPersonal": "Cronogramas y tableros de acciones, en listas de tarjetas",
       "wiki": "Lo que sabe el equipo, escrito para todos",
       "drive": "Archivos, informes y tablas",
       "routines": "Lo que los agentes hacen solos, a su hora",
@@ -2599,6 +2601,7 @@
     "routines": "Tareas que se repiten",
     "team": "Equipo",
     "dashboards": "Paneles",
+    "kanban": "Tableros",
     "taskManager": "Actividad de los agentes",
     "calendar": "Calendario",
     "drive": "Drive",
@@ -9087,6 +9090,188 @@
       "criterion_checked": "marcó el criterio \"{{text}}\"",
       "criterion_unchecked": "desmarcó el criterio \"{{text}}\"",
       "agent_asked": "le pidió a {{name}} que lo hiciera"
+    }
+  },
+  "kanban": {
+    "title": "Tableros",
+    "subtitle": "Cronogramas y tableros de acciones del equipo",
+    "new": "Nuevo tablero",
+    "empty": {
+      "title": "Aún no hay tableros",
+      "text": "Arma un cronograma, un tablero de acciones o un calendario de contenido, con listas de tarjetas que todos pueden editar."
+    },
+    "meta": {
+      "cards_one": "{{count}} tarjeta",
+      "cards_many": "{{count}} tarjetas",
+      "cards_other": "{{count}} tarjetas",
+      "done_one": "{{count}} hecha",
+      "done_many": "{{count}} hechas",
+      "done_other": "{{count}} hechas",
+      "updated": "cambió {{when}}"
+    },
+    "newBoard": {
+      "title": "Nuevo tablero",
+      "name": "Nombre",
+      "namePlaceholder": "Ej.: Lanzamiento de marzo",
+      "start": "Empezar con",
+      "create": "Crear tablero"
+    },
+    "templates": {
+      "schedule": {
+        "name": "Cronograma estratégico",
+        "about": "Una lista para cada semana del mes",
+        "lists": {
+          "week1": "Semana 1",
+          "week2": "Semana 2",
+          "week3": "Semana 3",
+          "week4": "Semana 4"
+        },
+        "labels": {
+          "priority": "Prioridad",
+          "meeting": "Reunión",
+          "delivery": "Entrega"
+        }
+      },
+      "actions": {
+        "name": "Tablero de acciones",
+        "about": "Qué hacer, qué está en marcha y qué ya está hecho",
+        "lists": {
+          "todo": "Por hacer",
+          "doing": "En curso",
+          "done": "Hecho"
+        },
+        "labels": {
+          "urgent": "Urgente",
+          "waiting": "Esperando a alguien"
+        }
+      },
+      "content": {
+        "name": "Calendario de contenido",
+        "about": "De la idea a la publicación",
+        "lists": {
+          "ideas": "Ideas",
+          "making": "En producción",
+          "approval": "Aprobación",
+          "scheduled": "Programado",
+          "posted": "Publicado"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "Carrusel",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "En blanco",
+        "about": "Sin listas, ármalo a tu manera"
+      }
+    },
+    "board": {
+      "all": "Todos los tableros",
+      "actions": "Opciones del tablero",
+      "rename": "Cambiar nombre",
+      "name": "Nombre del tablero",
+      "labels": "Etiquetas",
+      "delete": "Eliminar tablero",
+      "deleteTitle": "¿Eliminar este tablero?",
+      "deleteText": "“{{name}}” y todas sus tarjetas desaparecen para todos.",
+      "views": "Ver como",
+      "viewBoard": "Tablero",
+      "viewCalendar": "Calendario",
+      "notFound": "Este tablero ya no existe. Puede que alguien lo haya eliminado."
+    },
+    "list": {
+      "lists": "Listas",
+      "goTo": "Ir a {{name}}",
+      "name": "Nombre de la lista",
+      "actions": "Opciones de la lista {{name}}",
+      "rename": "Cambiar nombre",
+      "moveLeft": "Mover a la izquierda",
+      "moveRight": "Mover a la derecha",
+      "delete": "Eliminar lista",
+      "deleteTitle": "¿Eliminar esta lista?",
+      "deleteText": "La lista “{{name}}” desaparece, con las tarjetas que tiene.",
+      "add": "Agregar una lista",
+      "empty": "Sin tarjetas"
+    },
+    "card": {
+      "add": "Agregar una tarjeta",
+      "title": "Título de la tarjeta",
+      "actions": "Opciones de {{title}}",
+      "moveTo": "Mover a {{list}}",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace copiado",
+      "delete": "Eliminar tarjeta",
+      "deleteTitle": "¿Eliminar esta tarjeta?",
+      "deleteText": "“{{title}}” desaparece para todos.",
+      "done": "Hecho",
+      "markDone": "Marcar como hecha",
+      "markOpen": "Marcar como no hecha",
+      "due": "Vence: {{date}}",
+      "late": "Atrasada: {{date}}",
+      "checks": "{{done}} de {{total}} elementos hechos",
+      "comments_one": "{{count}} comentario",
+      "comments_many": "{{count}} comentarios",
+      "comments_other": "{{count}} comentarios",
+      "hasDescription": "Tiene descripción"
+    },
+    "detail": {
+      "list": "Lista",
+      "position": "Posición",
+      "positionOf": "{{position}}.º",
+      "due": "Fecha límite",
+      "noDue": "Sin fecha límite",
+      "labels": "Etiquetas",
+      "noLabels": "Este tablero aún no tiene etiquetas.",
+      "editLabels": "Editar etiquetas",
+      "members": "Miembros",
+      "chooseMembers": "Elegir miembros",
+      "noMembers": "Nadie todavía",
+      "description": "Descripción",
+      "descriptionPlaceholder": "Escribe los detalles",
+      "checklist": "Checklist",
+      "addCheck": "Agregar un elemento",
+      "checkText": "Texto del elemento",
+      "removeCheck": "Quitar {{text}}",
+      "comments": "Comentarios",
+      "writeComment": "Escribe un comentario",
+      "comment": "Comentar",
+      "noComments": "Aún no hay comentarios.",
+      "deleteComment": "Eliminar comentario",
+      "someone": "Alguien"
+    },
+    "labels": {
+      "title": "Etiquetas",
+      "none": "Aún no hay etiquetas.",
+      "name": "Nombre de la etiqueta",
+      "color": "Color",
+      "add": "Agregar",
+      "delete": "Eliminar {{name}}",
+      "colors": {
+        "gray": "Gris",
+        "red": "Rojo",
+        "orange": "Naranja",
+        "yellow": "Amarillo",
+        "green": "Verde",
+        "teal": "Turquesa",
+        "blue": "Azul",
+        "purple": "Morado",
+        "pink": "Rosa"
+      }
+    },
+    "calendar": {
+      "today": "Hoy",
+      "more_one": "{{count}} más",
+      "more_many": "{{count}} más",
+      "more_other": "{{count}} más",
+      "noDue": "Sin fecha límite: {{count}}"
+    },
+    "drag": {
+      "help": "Presiona Espacio para tomar la tarjeta, las flechas para moverla y Espacio otra vez para soltarla.",
+      "picked": "Tomaste {{title}}.",
+      "moved": "{{title}}: {{group}}, {{position}} de {{total}}.",
+      "dropped": "{{title}} quedó en {{group}}.",
+      "canceled": "{{title}} volvió a su lugar."
     }
   },
   "routines": {
@@ -16496,6 +16681,14 @@
       "sharingEmpty": "Elige quién lo ve.",
       "sharingTooMany": "Elige como máximo {{max}} personas y {{max}} roles.",
       "notInDrive": "Esto vive solo en su conversación, así que no se puede compartir."
+    },
+    "kanban": {
+      "name": "Ponle un nombre.",
+      "due": "La fecha límite tiene que ser una fecha.",
+      "limit": "Llegaste al límite: aquí no cabe nada más.",
+      "list": "Esa lista es de otro tablero.",
+      "comment": "Escribe algo.",
+      "notFound": "Esto ya no existe. Puede que alguien lo haya eliminado."
     },
     "drive": {
       "folderExists": "Ya hay una carpeta con ese nombre aquí.",

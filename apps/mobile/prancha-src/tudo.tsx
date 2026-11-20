@@ -15,6 +15,7 @@ const LABELS: Record<ToolKey, string> = {
   search: "Buscar",
   proposals: "Propostas",
   issues: "Tarefas",
+  kanban: "Quadros",
   review: "Revisão",
   portal: "Portal",
   team: "Agentes",

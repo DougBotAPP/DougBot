@@ -1984,7 +1984,7 @@ type LauncherTool = { key: string; to: string; label: string; icon: ReactNode; h
 const LAUNCHER_GROUPS = [
   // The calendar is the posts' plan as much as the meetings': it sits with what clients approve.
   { id: "production", keys: ["portal", "review", "media", "drive", "calendar"] },
-  { id: "work", keys: ["waiting", "issues", "whatsapp", "proposals"] },
+  { id: "work", keys: ["waiting", "issues", "kanban", "whatsapp", "proposals"] },
   { id: "team", keys: ["routines", "taskManager", "team", "wiki", "dashboards"] },
 ] as const;
 

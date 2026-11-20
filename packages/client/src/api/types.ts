@@ -7570,6 +7570,7 @@ export type SidebarItem =
   | "proposals"
   | "threads"
   | "issues"
+  | "kanban"
   | "wiki"
   | "drive"
   | "routines"

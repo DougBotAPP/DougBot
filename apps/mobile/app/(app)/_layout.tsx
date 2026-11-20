@@ -168,6 +168,11 @@ function AppStack() {
       <Stack.Screen name="media/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="media/new" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="media/[id]" options={{ ...pushed, ...scrollUnder }} />
+      {/* Quadros (docs/adr/doug-0050-boards.md): the list, a new board, one board and one card, all pushed. */}
+      <Stack.Screen name="kanban/index" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="kanban/new" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="kanban/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="kanban/card/[id]" options={{ ...pushed, ...scrollUnder }} />
       {/* The approval portal (ADR 9001): a client from the Portal tab, a card, a post. */}
       <Stack.Screen name="portal/client/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="portal/card/[id]" options={{ ...pushed, ...scrollUnder }} />

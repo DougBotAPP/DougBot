@@ -46,6 +46,7 @@ import { gifRoutes } from "./routes/app/gifs";
 import { inviteRoutes } from "./routes/app/invites";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
+import { kanbanRoutes } from "./routes/app/kanban";
 import { knowledgeRoutes } from "./routes/app/knowledge";
 import { legalRoutes } from "./routes/app/legal";
 import { liveVoiceRoutes } from "./routes/app/live-voice";
@@ -247,6 +248,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", personUsageRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
+    api.route("/app", kanbanRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", jevRoutes(deps));

@@ -2353,6 +2353,8 @@
       "proposals": "智能体提议更改的内容",
       "threads": "分支出去的对话和专项任务",
       "issues": "团队的工作，成员和智能体都有",
+      "kanban": "日程表和行动看板，以卡片列表呈现",
+      "kanbanPersonal": "日程表和行动看板，以卡片列表呈现",
       "wiki": "团队知道的事，写给所有人看",
       "drive": "文件、报告和表格",
       "routines": "智能体按时自己完成的工作",
@@ -2482,6 +2484,7 @@
     "routines": "重复任务",
     "team": "团队",
     "dashboards": "仪表盘",
+    "kanban": "看板",
     "taskManager": "智能体活动",
     "calendar": "日历",
     "drive": "Drive",
@@ -8567,6 +8570,180 @@
       "criterion_checked": "勾选了标准“{{text}}”",
       "criterion_unchecked": "取消勾选了标准“{{text}}”",
       "agent_asked": "请 {{name}} 来完成"
+    }
+  },
+  "kanban": {
+    "title": "看板",
+    "subtitle": "团队的日程表和行动看板",
+    "new": "新建看板",
+    "empty": {
+      "title": "还没有看板",
+      "text": "用大家都能编辑的卡片列表，做一份日程表、行动看板或内容日历。"
+    },
+    "meta": {
+      "cards_other": "{{count}} 张卡片",
+      "done_other": "{{count}} 张已完成",
+      "updated": "{{when}}更新"
+    },
+    "newBoard": {
+      "title": "新建看板",
+      "name": "名称",
+      "namePlaceholder": "例如：三月上新",
+      "start": "开始方式",
+      "create": "创建看板"
+    },
+    "templates": {
+      "schedule": {
+        "name": "战略日程表",
+        "about": "每月的每一周一个列表",
+        "lists": {
+          "week1": "第 1 周",
+          "week2": "第 2 周",
+          "week3": "第 3 周",
+          "week4": "第 4 周"
+        },
+        "labels": {
+          "priority": "优先",
+          "meeting": "会议",
+          "delivery": "交付"
+        }
+      },
+      "actions": {
+        "name": "行动看板",
+        "about": "要做的、进行中的和已完成的",
+        "lists": {
+          "todo": "待办",
+          "doing": "进行中",
+          "done": "已完成"
+        },
+        "labels": {
+          "urgent": "紧急",
+          "waiting": "等待他人"
+        }
+      },
+      "content": {
+        "name": "内容日历",
+        "about": "从创意到发布",
+        "lists": {
+          "ideas": "创意",
+          "making": "制作中",
+          "approval": "审核",
+          "scheduled": "已排期",
+          "posted": "已发布"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "轮播",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "空白",
+        "about": "没有列表，按你的方式搭建"
+      }
+    },
+    "board": {
+      "all": "所有看板",
+      "actions": "看板选项",
+      "rename": "重命名",
+      "name": "看板名称",
+      "labels": "标签",
+      "delete": "删除看板",
+      "deleteTitle": "要删除这个看板吗？",
+      "deleteText": "“{{name}}”及其所有卡片将对所有人消失。",
+      "views": "查看方式",
+      "viewBoard": "看板",
+      "viewCalendar": "日历",
+      "notFound": "这个看板已不存在，可能有人删除了它。"
+    },
+    "list": {
+      "lists": "列表",
+      "goTo": "前往 {{name}}",
+      "name": "列表名称",
+      "actions": "列表“{{name}}”的选项",
+      "rename": "重命名",
+      "moveLeft": "向左移",
+      "moveRight": "向右移",
+      "delete": "删除列表",
+      "deleteTitle": "要删除这个列表吗？",
+      "deleteText": "列表“{{name}}”及其中的卡片将一起消失。",
+      "add": "添加列表",
+      "empty": "没有卡片"
+    },
+    "card": {
+      "add": "添加卡片",
+      "title": "卡片标题",
+      "actions": "{{title}} 的选项",
+      "moveTo": "移到 {{list}}",
+      "copyLink": "复制链接",
+      "linkCopied": "链接已复制",
+      "delete": "删除卡片",
+      "deleteTitle": "要删除这张卡片吗？",
+      "deleteText": "“{{title}}”将对所有人消失。",
+      "done": "已完成",
+      "markDone": "标记为已完成",
+      "markOpen": "标记为未完成",
+      "due": "截止：{{date}}",
+      "late": "已逾期：{{date}}",
+      "checks": "已完成 {{done}}/{{total}} 项",
+      "comments_other": "{{count}} 条评论",
+      "hasDescription": "有描述"
+    },
+    "detail": {
+      "list": "列表",
+      "position": "位置",
+      "positionOf": "第 {{position}} 位",
+      "due": "截止日期",
+      "noDue": "无截止日期",
+      "labels": "标签",
+      "noLabels": "这个看板还没有标签。",
+      "editLabels": "编辑标签",
+      "members": "成员",
+      "chooseMembers": "选择成员",
+      "noMembers": "还没有人",
+      "description": "描述",
+      "descriptionPlaceholder": "写下详细内容",
+      "checklist": "清单",
+      "addCheck": "添加一项",
+      "checkText": "事项内容",
+      "removeCheck": "移除 {{text}}",
+      "comments": "评论",
+      "writeComment": "写评论",
+      "comment": "发表评论",
+      "noComments": "还没有评论。",
+      "deleteComment": "删除评论",
+      "someone": "某人"
+    },
+    "labels": {
+      "title": "标签",
+      "none": "还没有标签。",
+      "name": "标签名称",
+      "color": "颜色",
+      "add": "添加",
+      "delete": "删除 {{name}}",
+      "colors": {
+        "gray": "灰色",
+        "red": "红色",
+        "orange": "橙色",
+        "yellow": "黄色",
+        "green": "绿色",
+        "teal": "青色",
+        "blue": "蓝色",
+        "purple": "紫色",
+        "pink": "粉色"
+      }
+    },
+    "calendar": {
+      "today": "今天",
+      "more_other": "还有 {{count}} 张",
+      "noDue": "无截止日期：{{count}}"
+    },
+    "drag": {
+      "help": "按空格键拿起卡片，用方向键移动，再按一次空格键放下。",
+      "picked": "已拿起 {{title}}。",
+      "moved": "{{title}}：{{group}}，第 {{position}} 张，共 {{total}} 张。",
+      "dropped": "{{title}} 已放到 {{group}}。",
+      "canceled": "{{title}} 已回到原位。"
     }
   },
   "routines": {
@@ -15537,6 +15714,14 @@
       "sharingEmpty": "请选择谁能看到。",
       "sharingTooMany": "最多选择 {{max}} 个人和 {{max}} 个角色。",
       "notInDrive": "它只存在于自己的对话中，所以无法共享。"
+    },
+    "kanban": {
+      "name": "请起个名字。",
+      "due": "截止日期必须是日期。",
+      "limit": "已达上限：这里放不下更多内容了。",
+      "list": "那个列表在另一个看板上。",
+      "comment": "请写点内容。",
+      "notFound": "这项内容已不存在，可能有人删除了它。"
     },
     "drive": {
       "folderExists": "这里已有同名文件夹。",

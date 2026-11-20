@@ -7988,6 +7988,408 @@
   "empty.audit.text": {
     "value": "When an agent does something outside the conversation, it shows up here."
   },
+  "kanban.title": {
+    "value": "Boards"
+  },
+  "kanban.newBoard": {
+    "value": "New board"
+  },
+  "kanban.create": {
+    "value": "Create"
+  },
+  "kanban.created": {
+    "value": "Board created"
+  },
+  "kanban.cards": {
+    "value": {
+      "one": "{{count}} card",
+      "other": "{{count}} cards"
+    }
+  },
+  "kanban.doneCount": {
+    "value": {
+      "one": "{{count}} done",
+      "other": "{{count}} done"
+    }
+  },
+  "kanban.emptyTitle": {
+    "value": "No boards yet"
+  },
+  "kanban.emptyText": {
+    "value": "A board keeps a plan in lists and cards: a weekly schedule, an action board, a content calendar."
+  },
+  "kanban.loadFailed": {
+    "value": "Couldn't load the boards."
+  },
+  "kanban.notFound": {
+    "value": "This board doesn't exist anymore."
+  },
+  "kanban.name": {
+    "value": "Name"
+  },
+  "kanban.namePlaceholder": {
+    "value": "E.g. Strategic schedule"
+  },
+  "kanban.startFrom": {
+    "value": "Start from"
+  },
+  "kanban.blankText": {
+    "value": "No lists, start from scratch"
+  },
+  "kanban.templates.schedule": {
+    "value": "Strategic schedule"
+  },
+  "kanban.templates.actions": {
+    "value": "Action board"
+  },
+  "kanban.templates.content": {
+    "value": "Content calendar"
+  },
+  "kanban.templates.blank": {
+    "value": "Blank"
+  },
+  "kanban.lists.week1": {
+    "value": "Week 1"
+  },
+  "kanban.lists.week2": {
+    "value": "Week 2"
+  },
+  "kanban.lists.week3": {
+    "value": "Week 3"
+  },
+  "kanban.lists.week4": {
+    "value": "Week 4"
+  },
+  "kanban.lists.todo": {
+    "value": "To do"
+  },
+  "kanban.lists.doing": {
+    "value": "Doing"
+  },
+  "kanban.lists.done": {
+    "value": "Done"
+  },
+  "kanban.lists.ideas": {
+    "value": "Ideas"
+  },
+  "kanban.lists.making": {
+    "value": "Producing"
+  },
+  "kanban.lists.approval": {
+    "value": "Approval"
+  },
+  "kanban.lists.scheduled": {
+    "value": "Scheduled"
+  },
+  "kanban.lists.posted": {
+    "value": "Published"
+  },
+  "kanban.labels.priority": {
+    "value": "Priority"
+  },
+  "kanban.labels.meeting": {
+    "value": "Meeting"
+  },
+  "kanban.labels.delivery": {
+    "value": "Delivery"
+  },
+  "kanban.labels.urgent": {
+    "value": "Urgent"
+  },
+  "kanban.labels.waiting": {
+    "value": "Waiting"
+  },
+  "kanban.labels.reel": {
+    "value": "Reels"
+  },
+  "kanban.labels.carousel": {
+    "value": "Carousel"
+  },
+  "kanban.labels.story": {
+    "value": "Story"
+  },
+  "kanban.boardOptions": {
+    "value": "Board options"
+  },
+  "kanban.rename": {
+    "value": "Rename"
+  },
+  "kanban.renameBoard": {
+    "value": "Rename board"
+  },
+  "kanban.renamed": {
+    "value": "Renamed"
+  },
+  "kanban.save": {
+    "value": "Save"
+  },
+  "kanban.deleteBoard": {
+    "value": "Delete board"
+  },
+  "kanban.deleteBoardTitle": {
+    "value": "Delete “{{name}}”?"
+  },
+  "kanban.deleteBoardText": {
+    "value": "Its lists and cards go with it. This can't be undone."
+  },
+  "kanban.boardDeleted": {
+    "value": "Board deleted"
+  },
+  "kanban.delete": {
+    "value": "Delete"
+  },
+  "kanban.manageLabels": {
+    "value": "Labels"
+  },
+  "kanban.addCard": {
+    "value": "Add card"
+  },
+  "kanban.cardTitle": {
+    "value": "Card title"
+  },
+  "kanban.add": {
+    "value": "Add"
+  },
+  "kanban.addList": {
+    "value": "Add list"
+  },
+  "kanban.listName": {
+    "value": "List name"
+  },
+  "kanban.listOptions": {
+    "value": "Options for {{name}}"
+  },
+  "kanban.renameList": {
+    "value": "Rename list"
+  },
+  "kanban.moveLeft": {
+    "value": "Move left"
+  },
+  "kanban.moveRight": {
+    "value": "Move right"
+  },
+  "kanban.deleteList": {
+    "value": "Delete list"
+  },
+  "kanban.deleteListTitle": {
+    "value": "Delete “{{name}}”?"
+  },
+  "kanban.deleteListText": {
+    "value": "The cards in it go too. This can't be undone."
+  },
+  "kanban.listDeleted": {
+    "value": "List deleted"
+  },
+  "kanban.noLists": {
+    "value": "This board has no lists yet"
+  },
+  "kanban.noListsText": {
+    "value": "Add the first one to start putting cards in it."
+  },
+  "kanban.open": {
+    "value": "Open"
+  },
+  "kanban.moveToList": {
+    "value": "Move to another list"
+  },
+  "kanban.moveUp": {
+    "value": "Move up"
+  },
+  "kanban.moveDown": {
+    "value": "Move down"
+  },
+  "kanban.moveTop": {
+    "value": "To the top"
+  },
+  "kanban.moveBottom": {
+    "value": "To the bottom"
+  },
+  "kanban.markDone": {
+    "value": "Mark as done"
+  },
+  "kanban.reopen": {
+    "value": "Reopen"
+  },
+  "kanban.movePick": {
+    "value": "Move “{{title}}” to"
+  },
+  "kanban.moved": {
+    "value": "Moved to {{name}}"
+  },
+  "kanban.cardHint": {
+    "value": "Hold for quick actions"
+  },
+  "kanban.due": {
+    "value": "Due {{date}}"
+  },
+  "kanban.late": {
+    "value": "Late"
+  },
+  "kanban.checks": {
+    "value": "{{done}} of {{total}} done"
+  },
+  "kanban.commentCount": {
+    "value": {
+      "one": "{{count}} comment",
+      "other": "{{count}} comments"
+    }
+  },
+  "kanban.done": {
+    "value": "Done"
+  },
+  "kanban.card.title": {
+    "value": "Title"
+  },
+  "kanban.card.list": {
+    "value": "List"
+  },
+  "kanban.card.place": {
+    "value": "Place in the list"
+  },
+  "kanban.card.done": {
+    "value": "Done"
+  },
+  "kanban.card.due": {
+    "value": "Due date"
+  },
+  "kanban.card.noDue": {
+    "value": "No date"
+  },
+  "kanban.card.dueSet": {
+    "value": "Due {{date}}"
+  },
+  "kanban.card.dueCleared": {
+    "value": "Date removed"
+  },
+  "kanban.card.labels": {
+    "value": "Labels"
+  },
+  "kanban.card.none": {
+    "value": "None"
+  },
+  "kanban.card.noBoardLabels": {
+    "value": "This board has no labels yet. Create them in the board's menu."
+  },
+  "kanban.card.members": {
+    "value": "Members"
+  },
+  "kanban.card.nobody": {
+    "value": "Nobody"
+  },
+  "kanban.card.people": {
+    "value": "People"
+  },
+  "kanban.card.agents": {
+    "value": "Agents"
+  },
+  "kanban.card.description": {
+    "value": "Description"
+  },
+  "kanban.card.addDescription": {
+    "value": "Add a more detailed description…"
+  },
+  "kanban.card.checklist": {
+    "value": "Checklist"
+  },
+  "kanban.card.addCheck": {
+    "value": "Add an item"
+  },
+  "kanban.card.editCheck": {
+    "value": "Edit item"
+  },
+  "kanban.card.removeCheck": {
+    "value": "Remove {{text}}"
+  },
+  "kanban.card.comments": {
+    "value": "Comments"
+  },
+  "kanban.card.writeComment": {
+    "value": "Write a comment…"
+  },
+  "kanban.card.comment": {
+    "value": "Comment"
+  },
+  "kanban.card.noComments": {
+    "value": "No comments yet."
+  },
+  "kanban.card.deleteComment": {
+    "value": "Delete comment"
+  },
+  "kanban.card.someone": {
+    "value": "Someone"
+  },
+  "kanban.card.cardOptions": {
+    "value": "Card options"
+  },
+  "kanban.card.deleteCard": {
+    "value": "Delete card"
+  },
+  "kanban.card.deleteCardTitle": {
+    "value": "Delete “{{title}}”?"
+  },
+  "kanban.card.deleteCardText": {
+    "value": "Its checklist and comments go with it. This can't be undone."
+  },
+  "kanban.card.cardDeleted": {
+    "value": "Card deleted"
+  },
+  "kanban.card.notFound": {
+    "value": "This card doesn't exist anymore."
+  },
+  "kanban.labelsEdit.title": {
+    "value": "Labels"
+  },
+  "kanban.labelsEdit.none": {
+    "value": "No labels yet."
+  },
+  "kanban.labelsEdit.add": {
+    "value": "New label"
+  },
+  "kanban.labelsEdit.name": {
+    "value": "Label name"
+  },
+  "kanban.labelsEdit.color": {
+    "value": "Color"
+  },
+  "kanban.labelsEdit.rename": {
+    "value": "Rename"
+  },
+  "kanban.labelsEdit.changeColor": {
+    "value": "Change color"
+  },
+  "kanban.labelsEdit.remove": {
+    "value": "Delete label"
+  },
+  "kanban.labelsEdit.options": {
+    "value": "Options for {{name}}"
+  },
+  "kanban.labelsEdit.colors.gray": {
+    "value": "Gray"
+  },
+  "kanban.labelsEdit.colors.red": {
+    "value": "Red"
+  },
+  "kanban.labelsEdit.colors.orange": {
+    "value": "Orange"
+  },
+  "kanban.labelsEdit.colors.yellow": {
+    "value": "Yellow"
+  },
+  "kanban.labelsEdit.colors.green": {
+    "value": "Green"
+  },
+  "kanban.labelsEdit.colors.teal": {
+    "value": "Teal"
+  },
+  "kanban.labelsEdit.colors.blue": {
+    "value": "Blue"
+  },
+  "kanban.labelsEdit.colors.purple": {
+    "value": "Purple"
+  },
+  "kanban.labelsEdit.colors.pink": {
+    "value": "Pink"
+  },
   "photo.section": {
     "value": "Photo"
   },

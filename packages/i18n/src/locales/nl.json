@@ -2409,6 +2409,8 @@
       "proposals": "Wat agents willen veranderen",
       "threads": "Gesprekken die aftakken, en missies",
       "issues": "Het werk van het team, voor mensen en agents",
+      "kanban": "Planningen en actieborden, in lijsten met kaarten",
+      "kanbanPersonal": "Planningen en actieborden, in lijsten met kaarten",
       "wiki": "Wat het team weet, voor iedereen opgeschreven",
       "drive": "Bestanden, rapporten en tabellen",
       "routines": "Wat agents zelf doen, op tijd",
@@ -2540,6 +2542,7 @@
     "routines": "Terugkerende taken",
     "team": "Team",
     "dashboards": "Dashboards",
+    "kanban": "Borden",
     "taskManager": "Activiteit van agents",
     "calendar": "Agenda",
     "drive": "Drive",
@@ -8878,6 +8881,184 @@
       "criterion_checked": "heeft het criterium \"{{text}}\" aangevinkt",
       "criterion_unchecked": "heeft het criterium \"{{text}}\" uitgevinkt",
       "agent_asked": "heeft {{name}} gevraagd het te doen"
+    }
+  },
+  "kanban": {
+    "title": "Borden",
+    "subtitle": "De planningen en actieborden van het team",
+    "new": "Nieuw bord",
+    "empty": {
+      "title": "Nog geen borden",
+      "text": "Maak een planning, een actiebord of een contentkalender, met lijsten vol kaarten die iedereen kan bewerken."
+    },
+    "meta": {
+      "cards_one": "{{count}} kaart",
+      "cards_other": "{{count}} kaarten",
+      "done_one": "{{count}} klaar",
+      "done_other": "{{count}} klaar",
+      "updated": "gewijzigd {{when}}"
+    },
+    "newBoard": {
+      "title": "Nieuw bord",
+      "name": "Naam",
+      "namePlaceholder": "Bijv. Lancering in maart",
+      "start": "Beginnen met",
+      "create": "Bord maken"
+    },
+    "templates": {
+      "schedule": {
+        "name": "Strategische planning",
+        "about": "Eén lijst voor elke week van de maand",
+        "lists": {
+          "week1": "Week 1",
+          "week2": "Week 2",
+          "week3": "Week 3",
+          "week4": "Week 4"
+        },
+        "labels": {
+          "priority": "Prioriteit",
+          "meeting": "Vergadering",
+          "delivery": "Oplevering"
+        }
+      },
+      "actions": {
+        "name": "Actiebord",
+        "about": "Wat er moet gebeuren, wat loopt en wat klaar is",
+        "lists": {
+          "todo": "Te doen",
+          "doing": "Bezig",
+          "done": "Klaar"
+        },
+        "labels": {
+          "urgent": "Dringend",
+          "waiting": "Wacht op iemand"
+        }
+      },
+      "content": {
+        "name": "Contentkalender",
+        "about": "Van idee tot gepubliceerde post",
+        "lists": {
+          "ideas": "Ideeën",
+          "making": "In productie",
+          "approval": "Goedkeuring",
+          "scheduled": "Ingepland",
+          "posted": "Gepubliceerd"
+        },
+        "labels": {
+          "reel": "Reels",
+          "carousel": "Carrousel",
+          "story": "Stories"
+        }
+      },
+      "blank": {
+        "name": "Leeg",
+        "about": "Geen lijsten, richt het in zoals jij wilt"
+      }
+    },
+    "board": {
+      "all": "Alle borden",
+      "actions": "Bordopties",
+      "rename": "Naam wijzigen",
+      "name": "Naam van het bord",
+      "labels": "Labels",
+      "delete": "Bord verwijderen",
+      "deleteTitle": "Dit bord verwijderen?",
+      "deleteText": "‘{{name}}’ en al zijn kaarten verdwijnen voor iedereen.",
+      "views": "Weergeven als",
+      "viewBoard": "Bord",
+      "viewCalendar": "Kalender",
+      "notFound": "Dit bord bestaat niet meer. Misschien heeft iemand het verwijderd."
+    },
+    "list": {
+      "lists": "Lijsten",
+      "goTo": "Naar {{name}}",
+      "name": "Naam van de lijst",
+      "actions": "Opties voor lijst {{name}}",
+      "rename": "Naam wijzigen",
+      "moveLeft": "Naar links",
+      "moveRight": "Naar rechts",
+      "delete": "Lijst verwijderen",
+      "deleteTitle": "Deze lijst verwijderen?",
+      "deleteText": "De lijst ‘{{name}}’ verdwijnt, met de kaarten erin.",
+      "add": "Lijst toevoegen",
+      "empty": "Geen kaarten"
+    },
+    "card": {
+      "add": "Kaart toevoegen",
+      "title": "Titel van de kaart",
+      "actions": "Opties voor {{title}}",
+      "moveTo": "Naar {{list}} verplaatsen",
+      "copyLink": "Link kopiëren",
+      "linkCopied": "Link gekopieerd",
+      "delete": "Kaart verwijderen",
+      "deleteTitle": "Deze kaart verwijderen?",
+      "deleteText": "‘{{title}}’ verdwijnt voor iedereen.",
+      "done": "Klaar",
+      "markDone": "Markeren als klaar",
+      "markOpen": "Markeren als niet klaar",
+      "due": "Deadline: {{date}}",
+      "late": "Te laat: {{date}}",
+      "checks": "{{done}} van {{total}} items klaar",
+      "comments_one": "{{count}} reactie",
+      "comments_other": "{{count}} reacties",
+      "hasDescription": "Heeft een beschrijving"
+    },
+    "detail": {
+      "list": "Lijst",
+      "position": "Plek",
+      "positionOf": "#{{position}}",
+      "due": "Deadline",
+      "noDue": "Geen deadline",
+      "labels": "Labels",
+      "noLabels": "Dit bord heeft nog geen labels.",
+      "editLabels": "Labels bewerken",
+      "members": "Leden",
+      "chooseMembers": "Leden kiezen",
+      "noMembers": "Nog niemand",
+      "description": "Beschrijving",
+      "descriptionPlaceholder": "Schrijf de details",
+      "checklist": "Checklist",
+      "addCheck": "Item toevoegen",
+      "checkText": "Tekst van het item",
+      "removeCheck": "{{text}} weghalen",
+      "comments": "Reacties",
+      "writeComment": "Schrijf een reactie",
+      "comment": "Reageren",
+      "noComments": "Nog geen reacties.",
+      "deleteComment": "Reactie verwijderen",
+      "someone": "Iemand"
+    },
+    "labels": {
+      "title": "Labels",
+      "none": "Nog geen labels.",
+      "name": "Naam van het label",
+      "color": "Kleur",
+      "add": "Toevoegen",
+      "delete": "{{name}} verwijderen",
+      "colors": {
+        "gray": "Grijs",
+        "red": "Rood",
+        "orange": "Oranje",
+        "yellow": "Geel",
+        "green": "Groen",
+        "teal": "Turquoise",
+        "blue": "Blauw",
+        "purple": "Paars",
+        "pink": "Roze"
+      }
+    },
+    "calendar": {
+      "today": "Vandaag",
+      "more_one": "nog {{count}}",
+      "more_other": "nog {{count}}",
+      "noDue": "Zonder deadline: {{count}}"
+    },
+    "drag": {
+      "help": "Druk op Spatie om de kaart op te pakken, op de pijltjes om hem te verplaatsen en nog een keer op Spatie om hem neer te zetten.",
+      "picked": "{{title}} opgepakt.",
+      "moved": "{{title}}: {{group}}, {{position}} van {{total}}.",
+      "dropped": "{{title}} neergezet in {{group}}.",
+      "canceled": "{{title}} staat weer op zijn plek."
     }
   },
   "routines": {
@@ -16102,6 +16283,14 @@
       "sharingEmpty": "Kies wie het ziet.",
       "sharingTooMany": "Kies hoogstens {{max}} mensen en {{max}} rollen.",
       "notInDrive": "Dit bestaat alleen in zijn gesprek, dus het kan niet worden gedeeld."
+    },
+    "kanban": {
+      "name": "Geef het een naam.",
+      "due": "De deadline moet een datum zijn.",
+      "limit": "Dat is de grens: hier past niets meer bij.",
+      "list": "Die lijst hoort bij een ander bord.",
+      "comment": "Schrijf iets.",
+      "notFound": "Dit bestaat niet meer. Misschien heeft iemand het verwijderd."
     },
     "drive": {
       "folderExists": "Er bestaat hier al een map met die naam.",
