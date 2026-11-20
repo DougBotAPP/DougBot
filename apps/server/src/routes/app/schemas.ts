@@ -23,6 +23,40 @@ export const AudienceChoice = z
   ])
   .openapi("AudienceChoice");
 
+/**
+ * What a person had selected in a live file (ADR 0196 §6, ADR 0199): a sheet's range, a slide, canvas shapes, a
+ * canvas comment's pin (world units), a document's quoted words and block.
+ */
+export const LiveSelection = z
+  .object({
+    label: z.string().min(1).max(200).openapi({ description: 'How the person sees it: "Sheet 1!B2:E9", "slide 3".' }),
+    sheet: z.string().max(100).optional(),
+    range: z.string().max(100).optional(),
+    slide: z.string().max(100).optional(),
+    shapes: z.array(z.string().max(100)).max(200).optional(),
+    point: z
+      .object({ x: z.number(), y: z.number() })
+      .optional()
+      .openapi({ description: "A comment pinned on a canvas, in its world units." }),
+    text: z
+      .string()
+      .max(400)
+      .optional()
+      .openapi({ description: "A document's quoted words (kept to 200 characters)." }),
+    block: z.string().max(64).optional().openapi({ description: "A document's block id." }),
+  })
+  .openapi("LiveSelection");
+
+/** `meta.liveRef` as the chat reads it (ADR 0199): the live file a message is about and what was selected in it. */
+export const LiveRef = z
+  .object({
+    artifactId: z.string(),
+    kind: z.string().openapi({ description: "The live file's kind: `spreadsheet`, `slides`, `canvas`, `document`." }),
+    title: z.string(),
+    selection: LiveSelection.optional(),
+  })
+  .openapi("LiveRef");
+
 /** How an agent's run stands for the reader (ADR 0084 addendum): an agent's line (`work`), a task manager's row. */
 export const WorkState = z.enum(["you", "working", "approval", "answer", "computer", "outage", "queued", "later"]);
 
@@ -31,7 +65,7 @@ const ReturnPlace = {
   messageId: z.uuid().openapi({ description: "The return's line (`meta.notice.kind` `follow_up`)." }),
   agentId: z.uuid(),
   channelId: z.uuid(),
-  channelKind: z.enum(["channel", "dm", "task"]),
+  channelKind: z.enum(["channel", "dm", "task", "file"]),
   channelName: z.string().nullable().openapi({ description: "A channel's name; null for a DM or a task's." }),
   threadId: z.uuid().nullable().openapi({ description: "Null: the conversation's main timeline." }),
   at: z.string().openapi({ description: "When it comes (ISO)." }),
@@ -798,6 +832,9 @@ const MessageBase = z.object({
   mentionedUserIds: z.array(z.string()).openapi({ description: "People mentioned by handle who are in the channel." }),
   agentRunId: z.uuid().nullable(),
   clientId: z.string().nullable().openapi({ description: "Echo of the sender's `clientId`." }),
+  liveRef: LiveRef.optional().openapi({
+    description: "`meta.liveRef`: the live file the message is about and what was selected in it (ADR 0199).",
+  }),
   receipts: z
     .object({
       seenBy: z.array(z.uuid()),

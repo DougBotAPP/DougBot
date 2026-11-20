@@ -192,8 +192,11 @@ import {
 import { AgentGlow, AgentTrail, colorOf, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
 import {
+  askSidebarRoom,
   closeTabletSidebar,
   NEW_CHANNEL_EVENT,
+  onSidebarChange,
+  sidebarHandToggles,
   TABLET_QUERY,
   toggleSidebar,
   useSidebarCollapsed,
@@ -233,7 +236,16 @@ function UnshownRow() {
 export const unshownRow = () => <UnshownRow />;
 
 // Doug: these live in shell-events.ts, so the shell can use them without loading the sidebar (see there).
-export { closeTabletSidebar, NEW_CHANNEL_EVENT, TABLET_QUERY, toggleSidebar, useSidebarCollapsed };
+export {
+  askSidebarRoom,
+  closeTabletSidebar,
+  NEW_CHANNEL_EVENT,
+  onSidebarChange,
+  sidebarHandToggles,
+  TABLET_QUERY,
+  toggleSidebar,
+  useSidebarCollapsed,
+};
 
 /**
  * On the icon rail every channel would be the same "#": its initials instead ("eng-backend" → "Eb",

@@ -34,6 +34,7 @@ import {
 import { router } from "@/ui/navigation";
 import { useCreateAgent } from "../agents/elsewhere";
 import { busyAgents } from "../agents/logic";
+import { useCreateLive } from "../live-files/shared/useCreateLive";
 import { AgentFace, Face } from "../shared/Face";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -246,16 +247,21 @@ const CREATE_LOOK: Record<Exclude<CreateItem, "invite">, { icon: IconName; color
   task: { icon: "checkc", color: "green" },
   routine: { icon: "clock", color: "amber" },
   wiki: { icon: "file", color: "graphite" },
+  spreadsheet: { icon: "spreadsheet", color: "teal" },
+  slides: { icon: "slides", color: "rose" },
+  canvas: { icon: "canvas", color: "indigo" },
 };
 
 /**
  * What to start, as rows: a soft tile of its color, a short name and a hint under it. A personal workspace's channel
- * is a group conversation, and its wiki is for its person's agents (ADR 0159).
+ * is a group conversation, and its wiki is for its person's agents (ADR 0159). A spreadsheet, a presentation or a
+ * canvas is made in the Drive at once and opens on its own screen (ADR 0196 §9).
  */
 function CreateList({ items }: { items: CreateItem[] }) {
   const createAgent = useCreateAgent();
   const { t } = useTranslation();
   const { org } = useOrg();
+  const maker = useCreateLive();
   // The short names reuse labels already translated in every language (a form field's or a screen's name elsewhere).
   const spec: Record<Exclude<CreateItem, "invite">, { label: string; sub: string; onPress: () => void }> = {
     agent: { label: t("missions.new.agent"), sub: t("mobile.new.agentHint"), onPress: () => createAgent() },
@@ -275,6 +281,21 @@ function CreateList({ items }: { items: CreateItem[] }) {
       sub: t(modeKey(org, "mobile.new.wikiHint")),
       onPress: () => newWikiPage(),
     },
+    spreadsheet: {
+      label: t("live.kinds.spreadsheet"),
+      sub: t("live.kinds.spreadsheetHint"),
+      onPress: () => void maker.make("spreadsheet"),
+    },
+    slides: {
+      label: t("live.kinds.slides"),
+      sub: t("live.kinds.slidesHint"),
+      onPress: () => void maker.make("slides"),
+    },
+    canvas: {
+      label: t("live.kinds.canvas"),
+      sub: t("live.kinds.canvasHint"),
+      onPress: () => void maker.make("canvas"),
+    },
   };
   const create = items.filter((i): i is Exclude<CreateItem, "invite"> => i !== "invite");
   if (create.length === 0) return null;
@@ -283,7 +304,14 @@ function CreateList({ items }: { items: CreateItem[] }) {
       <GroupedHeader>{t("mobile.new.create")}</GroupedHeader>
       <GroupedList>
         {create.map((item) => (
-          <GroupedRow key={item} leading={<TintTile {...CREATE_LOOK[item]} />} {...spec[item]} subLines={2} chevron />
+          <GroupedRow
+            key={item}
+            leading={<TintTile {...CREATE_LOOK[item]} />}
+            {...spec[item]}
+            subLines={2}
+            chevron
+            disabled={maker.busy !== null}
+          />
         ))}
       </GroupedList>
     </>

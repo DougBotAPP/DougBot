@@ -138,6 +138,8 @@ export function requestOriginAllowed(origins: Set<string>, headers: Headers): bo
  */
 export const MULTIPART_PATHS = [
   /\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files$/,
+  // A picture dropped on a live file (ADR 0196 §8).
+  /\/organizations\/[^/]+\/artifacts\/[^/]+\/assets$/,
   /\/organizations\/[^/]+\/imports\/files$/,
   // A voice message, or a recording dictated into the field (its words come back as text).
   /\/organizations\/[^/]+\/channels\/[^/]+\/voice(\/dictate)?$/,

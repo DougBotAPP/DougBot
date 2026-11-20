@@ -76,13 +76,22 @@ export function showActionSheet(
   title: string,
   actions: readonly {
     label: string;
+    /** Its icon, leading the row (a live file's menus, ADR 0196). */
+    icon?: IconName | undefined;
     destructive?: boolean | undefined;
     checked?: boolean | undefined;
     onPress: () => void;
   }[],
 ): boolean {
   if (!present) return false;
-  const options = actions.map((a, i) => ({ key: String(i), label: a.label, destructive: a.destructive }));
+  const options = actions.map(
+    (a, i): PickOption => ({
+      key: String(i),
+      label: a.label,
+      destructive: a.destructive,
+      ...(a.icon ? { leading: { kind: "icon" as const, name: a.icon } } : {}),
+    }),
+  );
   const checkedAt = actions.findIndex((a) => a.checked);
   present({
     title,

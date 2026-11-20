@@ -6,6 +6,7 @@ import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
 import { readableChannelIds } from "./channels";
 import { threadFollowChoices } from "./follows";
+import { fileOfConversation } from "./live/conversation";
 import { type TaskEnd, taskEndLine } from "./machine-task-text";
 import { isMediaAfterReply } from "./media";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
@@ -26,7 +27,7 @@ import {
 import { maySql, type RolePermission } from "./permissions";
 import { secretLabelOf } from "./secrets";
 import { stretchCardOf } from "./stretch";
-import { adminChannelSql, taskReadersAmong } from "./task-access";
+import { adminChannelSql, fileConversationReaderSql, taskReadersAmong } from "./task-access";
 
 /**
  * Where notifications come from: each flow calls one of these after
@@ -74,10 +75,12 @@ function handlesIn(text: string): string[] {
 async function inChannel(deps: NotificationDeps, channelId: string, userIds: string[]) {
   const ids = [...new Set(userIds.filter(Boolean))];
   if (ids.length === 0) return [];
+  // A live file's conversation (ADR 0199) has no people in it: whoever reads the file is there.
   const rows = rowsOf<{ id: string }>(
     await deps.db.execute(sql`select u.id from ${schema.users} u join ${channels} on ${channels.id} = ${channelId}::uuid
       where u.id = any(${`{${ids.join(",")}}`}::text[]) and (exists (select 1 from ${channelMembers} m
-        where m.channel_id = ${channels.id} and m.user_id = u.id) or ${adminChannelSql(sql`${channels.orgId}`, sql`u.id`)})`),
+        where m.channel_id = ${channels.id} and m.user_id = u.id) or ${adminChannelSql(sql`${channels.orgId}`, sql`u.id`)}
+        or (${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`u.id`)}))`),
   );
   return rows.map((r) => r.id);
 }
@@ -177,12 +180,16 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // inbox and the push quote it as it is.
   const unasked = message.authorType === "agent" && !message.agentRunId && typeof meta.forUserId === "string";
   const latest = { text, ...(media ? { media } : {}), ...(written && !unasked ? { meta: written } : {}) };
-  const label = channel.kind === "channel" ? channel.name : undefined;
+  // A live file's conversation (ADR 0199): named by its file, and the apps open the file with it at this message.
+  const file = channel.kind === "file" ? await fileOfConversation(db, orgId, message.channelId) : null;
+  if (channel.kind === "file" && !file) return;
+  const label = channel.kind === "channel" ? channel.name : file?.title;
   const where: NotificationSource = {
     channelId: message.channelId,
     ...(message.threadId ? { threadId: message.threadId } : {}),
     messageId: message.id,
     ...(channel.kind === "dm" ? { dmId: message.channelId } : {}),
+    ...(file ? { artifactId: file.id } : {}),
   };
   const done = new Set<string>(authorUser ? [authorUser] : []);
 
@@ -259,7 +266,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     message.mentionedUserIds.filter((u) => !done.has(u)),
   );
   let threadLabel: string | undefined;
-  if (message.threadId) threadLabel = await threadTitle(deps, orgId, message.threadId);
+  if (message.threadId && !file) threadLabel = await threadTitle(deps, orgId, message.threadId);
   if (mentioned.length > 0) {
     await notify(deps, {
       orgId,

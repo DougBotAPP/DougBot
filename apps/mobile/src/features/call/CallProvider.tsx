@@ -1,4 +1,4 @@
-import { keys, type LiveRoom, useApi, useMe } from "@dougbot/client";
+import { keys, type LiveVoiceRoom, useApi, useMe } from "@dougbot/client";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { useQueryClient } from "@tanstack/react-query";
@@ -141,7 +141,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       connection?.onUserEvent((e) => {
-        const event = e as { type: string; room?: LiveRoom };
+        const event = e as { type: string; room?: LiveVoiceRoom };
         if (event.type !== "live.room" || !event.room) return;
         const room = event.room;
         qc.setQueryData(keys.liveRoom(orgId, room.channelId), room.status === "live" ? room : null);

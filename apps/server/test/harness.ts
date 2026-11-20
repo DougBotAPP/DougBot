@@ -52,6 +52,7 @@ import { type AppleTokenRevoker, createAuth } from "../src/auth";
 import { buildEngine } from "../src/engine";
 import { createHumanCheck } from "../src/http/human-check";
 import { createLogger } from "../src/logger";
+import { createLiveSockets } from "../src/realtime/live";
 import { createMachineSockets } from "../src/realtime/machines";
 import { createStreamSockets } from "../src/realtime/streams";
 import { createRealtime, type SocketData } from "../src/realtime/ws";
@@ -284,8 +285,20 @@ export async function createTestServer(
         voice: engine.voice,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
+        live: engine.live,
+        liveDeps: engine.liveDeps,
       },
     },
+    log,
+  });
+  const live = createLiveSockets({
+    db,
+    auth,
+    config,
+    pubsub: adapters.pubsub,
+    rateLimiter: adapters.rateLimiter,
+    docs: engine.live,
+    artifacts: engine.artifacts,
     log,
   });
   const realtime = createRealtime({
@@ -297,12 +310,15 @@ export async function createTestServer(
     machines: createMachineSockets(engine.machineHub),
     browserLive: engine.browserLive,
     streams: createStreamSockets({ db, auth, config, broker: engine.streams }),
+    live,
   });
   const server = {
     db,
     close: async () => {
       await engine.machineHub.stop();
       engine.streams.stop();
+      live.stop();
+      await engine.live.stop();
       await close();
       // The test file keeps this server in a variable until the process ends (the app with all its routes, some
       // 240 thousand objects, a few MB each), and a run holds a few thousand of them: once the test is over, what the

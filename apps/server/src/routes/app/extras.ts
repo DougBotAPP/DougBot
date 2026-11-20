@@ -7,6 +7,8 @@ import type {
   GitHubAppSettings,
   GitProxyDeps,
   JevKey,
+  LiveDeps,
+  LiveDocs,
   LiveVoiceDeps,
   McpConnect,
   ModelGateway,
@@ -84,4 +86,8 @@ export interface AppExtras {
    * instructions from a direction (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17); absent: no gateway.
    */
   whatsappAgent?: WhatsAppAgentDeps;
+  /** Live files (ADR 0196): the documents this process hosts; absent: their routes answer 500. */
+  live?: LiveDocs;
+  /** What the live files' engine functions take (creating one, its pictures, office files, ADR 0198). */
+  liveDeps?: LiveDeps;
 }

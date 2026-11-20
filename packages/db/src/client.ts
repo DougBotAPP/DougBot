@@ -83,6 +83,14 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
   if (upTo === undefined) for (const statement of EXTRA_COLUMNS) await session.execute(sql.raw(statement));
 }
 
+/**
+ * The original project's migration 0301_drive_files_shared (ADR 0157, amendment 2026-11-17): every file of the Drive
+ * itself made before a Drive file lived with its maker says it is shared with everyone, as it always was. Run once,
+ * with the columns of a live file's conversation in `EXTRA_COLUMNS` (docs/adr/doug-0042-live-files.md).
+ */
+export const DRIVE_FILES_SHARED = `UPDATE "artifacts" SET "share" = 'everyone', "share_user_ids" = '{}'::text[],
+        "share_role_ids" = '{}'::uuid[] WHERE "channel_id" IS NULL AND "share" <> 'everyone'`;
+
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
@@ -807,6 +815,80 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "learned_said_at" timestamp with time zone`,
   // A computer's last runner sockets that closed, why it went offline (the original project's migration 0308).
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "disconnects" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  // Live files (ADR 0196, 0199, 0200; the original project's migration 0300_live_files, without its image requests,
+  // since pictures are made by Zim Mídia here, docs/adr/doug-0042-live-files.md): the new kinds of file and channel,
+  // the documents, their changes and their pictures.
+  `ALTER TYPE "channel_kind" ADD VALUE IF NOT EXISTS 'file'`,
+  `ALTER TYPE "artifact_kind" ADD VALUE IF NOT EXISTS 'spreadsheet'`,
+  `ALTER TYPE "artifact_kind" ADD VALUE IF NOT EXISTS 'slides'`,
+  `ALTER TYPE "artifact_kind" ADD VALUE IF NOT EXISTS 'canvas'`,
+  `CREATE TABLE IF NOT EXISTS "live_docs" (
+    "artifact_id" uuid PRIMARY KEY NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "kind" text NOT NULL,
+    "state" text NOT NULL,
+    "state_bytes" integer DEFAULT 0 NOT NULL,
+    "head_seq" bigint DEFAULT 0 NOT NULL,
+    "compacted_seq" bigint DEFAULT 0 NOT NULL,
+    "preview" jsonb,
+    "edited_at" timestamp with time zone,
+    "edited_by_type" text,
+    "edited_by_id" text,
+    "edited_run_id" uuid,
+    "checkpoint_at" timestamp with time zone,
+    "checkpoint_seq" bigint DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "live_docs_org_id_index" ON "live_docs" USING btree ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "live_doc_updates" (
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "seq" bigint NOT NULL,
+    "update" text NOT NULL,
+    "bytes" integer NOT NULL,
+    "actor_type" text NOT NULL,
+    "actor_id" text,
+    "run_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "live_doc_updates_artifact_id_seq_pk" PRIMARY KEY("artifact_id","seq")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "live_doc_updates_org_id_index" ON "live_doc_updates" USING btree ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "live_assets" (
+    "id" uuid NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "storage_config_id" uuid,
+    "blob_key" text NOT NULL,
+    "content_type" text NOT NULL,
+    "size" integer NOT NULL,
+    "sha256" text NOT NULL,
+    "width" integer,
+    "height" integer,
+    "source" text NOT NULL,
+    "origin" jsonb,
+    "created_by_type" text,
+    "created_by_id" text,
+    "run_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "live_assets_artifact_id_id_pk" PRIMARY KEY("artifact_id","id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "live_assets_org_id_index" ON "live_assets" USING btree ("org_id")`,
+  // A live file's conversation (ADR 0199). Added together with the original project's 0301_drive_files_shared, run
+  // once with the columns: a file of the Drive itself now lives with its maker (ADR 0157, amendment 2026-11-17), and
+  // every Drive file made before says it is shared with everyone, as it always was.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'artifacts' AND column_name = 'conversation_channel_id'
+    ) THEN
+      ALTER TABLE "artifacts" ADD COLUMN "conversation_channel_id" uuid
+        REFERENCES "channels"("id") ON DELETE SET NULL;
+      ALTER TABLE "artifacts" ADD COLUMN "conversation_root_id" uuid;
+      ${DRIVE_FILES_SHARED};
+    END IF;
+  END $$`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "artifacts_conversation_channel_id_index" ON "artifacts" USING btree ("conversation_channel_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
