@@ -22,6 +22,7 @@ describe("the tools in Tudo", () => {
       "whatsapp",
       "proposals",
       "issues",
+      "kanban",
       "review",
       "portal",
       "team",
@@ -43,6 +44,12 @@ describe("the tools in Tudo", () => {
     const keys = keysOf({ ...ALL_ON, whatsapp: false, media: false, portal: false, member: false });
     for (const k of ["whatsapp", "media", "portal", "vault", "computer", "people"]) expect(keys).not.toContain(k);
     expect(keys).toContain("settings");
+  });
+
+  test('Quadros sits after Tarefas and an admin\'s hidden "kanban" takes it out', () => {
+    expect(keysOf(ALL_ON).indexOf("kanban")).toBe(keysOf(ALL_ON).indexOf("issues") + 1);
+    expect(toolsHere(ALL_ON).find((t) => t.key === "kanban")?.href).toBe("/kanban");
+    expect(keysOf({ ...ALL_ON, hidden: ["kanban"] })).not.toContain("kanban");
   });
 
   test("an admin's hidden tools leave, the phone's own pages stay", () => {
@@ -70,12 +77,12 @@ describe("the tools in Tudo", () => {
 describe("Início's front row", () => {
   test("before anyone chose, today's order, the next taking an absent tool's place", () => {
     expect(frontOf(toolsHere(ALL_ON), null)).toEqual(["whatsapp", "media", "search", "issues"]);
-    expect(frontOf(toolsHere({ ...ALL_ON, whatsapp: false }), null)).toEqual(["media", "search", "issues", "drive"]);
+    expect(frontOf(toolsHere({ ...ALL_ON, whatsapp: false }), null)).toEqual(["media", "search", "issues", "kanban"]);
     expect(frontOf(toolsHere({ ...ALL_ON, whatsapp: false, media: false }), null)).toEqual([
       "search",
       "issues",
+      "kanban",
       "drive",
-      "team",
     ]);
   });
 

@@ -116,6 +116,7 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     search: t("mobile.homeTools.searchTile"),
     proposals: t("shell.proposals"),
     issues: t("mobile.me.issues"),
+    kanban: t("mobile.kanban.title"),
     review: review.title,
     portal: portalWords.title,
     team: t("mobile.agents.title"),

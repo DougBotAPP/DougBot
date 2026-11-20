@@ -13,6 +13,7 @@ export type ToolKey =
   | "search"
   | "proposals"
   | "issues"
+  | "kanban"
   | "review"
   | "portal"
   | "team"
@@ -49,6 +50,8 @@ export const TOOLS: readonly ToolDef[] = [
   { key: "calendar", href: "/calendar", icon: "calendar", needs: "calendar" },
   { key: "proposals", href: "/proposals", icon: "doc" },
   { key: "issues", href: "/issues", icon: "checkc" },
+  // Quadros (docs/adr/doug-0050-boards.md): "kanban" is the web's sidebar key, so an admin's `hiddenTools` hides it.
+  { key: "kanban", href: "/kanban", icon: "list" },
   { key: "review", href: "/reviews", icon: "play", tab: true },
   { key: "portal", href: "/portal", icon: "flag", tab: true, needs: "portal" },
   // "team" is the web's key for the agents' tool: Agentes here, as Início's "Mais" had it.
@@ -72,6 +75,7 @@ export const FRONT_ORDER: readonly ToolKey[] = [
   "media",
   "search",
   "issues",
+  "kanban",
   "drive",
   "team",
   "routines",
