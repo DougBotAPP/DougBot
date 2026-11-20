@@ -53,7 +53,7 @@ import { workTitle } from "./work";
  * An agent's profile on the phone, kept light (the full setup is the website's, or the right hand's in words): its
  * face, name, what it does and what it is on now, Ligar / Tarefas / Ajustes, what it can use, its month and who it
  * answers to (read only), its day, and Conversar. Someone it doesn't answer sees what it is on and can ask for access.
- * In simple mode (docs/adr/doug-0039-simple-mode.md) four blocks come first, O que faz, Pode usar, IA and Gasto, and
+ * In simple mode (docs/adr/doug-0045-simple-mode.md) four blocks come first, O que faz, Pode usar, IA and Gasto, and
  * the rest is under "Avançado".
  */
 export function AgentProfileScreen({ id }: { id: string }) {
@@ -211,7 +211,13 @@ function Profile({ id }: { id: string }) {
                     .filter((u) => u.app)
                     .map((u) => u.label),
                   empty: t("agentPage.overview.noConnectors"),
-                  ...(manages ? { onConnect: () => openAgentAccess(id) } : {}),
+                  // Who may connect apps: the gallery, the same one-tap way as an agent's Connect card
+                  // (docs/adr/doug-0039-connect-and-continue.md); an admin who may not: its access.
+                  ...(can(org, "manage_connectors")
+                    ? { onConnect: () => router.push("/connectors") }
+                    : manages
+                      ? { onConnect: () => openAgentAccess(id) }
+                      : {}),
                 }
               : null,
           ai: {

@@ -44,7 +44,7 @@ const zoneName = (zone: string, locale: string) =>
 /**
  * Conta: the photo and "Alterar foto", Nome (editable), E-mail (read only),
  * then in this workspace your @ and the time zone (Fuso, pushed over it), as the web's Perfil. "OK" in the bar
- * saves and goes back; "Mostrar opções avançadas" (doug-0039), saved as it flips; Apagar conta at the end.
+ * saves and goes back; "Mostrar opções avançadas" (doug-0045), saved as it flips; Apagar conta at the end.
  */
 export function AccountPage() {
   const { t, i18n } = useTranslation();
@@ -605,7 +605,7 @@ const styles = StyleSheet.create({
 });
 
 /**
- * "Mostrar opções avançadas" (docs/adr/doug-0039-simple-mode.md): the person's choice in this workspace, kept on the
+ * "Mostrar opções avançadas" (docs/adr/doug-0045-simple-mode.md): the person's choice in this workspace, kept on the
  * server with their other choices, so the web and the phone show the same. Saved as it flips. A server from before
  * it sends no `chatPrefs` and can't keep it: no row.
  */

@@ -52,7 +52,7 @@ const SHORT: Partial<Record<SettingsSection, string>> = {
  * area's own screen says the rest. Owners get "Apagar <nome>" alone in red at the end, behind the
  * system's alert (one firm haptic as it confirms), then the proof and the hold. Opened often, so nothing animates
  * here beyond the rows' press highlight and the platform's push. A personal workspace gets its short list instead
- * (ADR 0159 §3, `PersonalSettingsList`), and a team's in simple mode its four entries (doug-0039, `SimpleSettingsList`).
+ * (ADR 0159 §3, `PersonalSettingsList`), and a team's in simple mode its four entries (doug-0045, `SimpleSettingsList`).
  */
 export function WorkspaceScreen() {
   const { personal, others } = usePersonalView();
@@ -62,7 +62,7 @@ export function WorkspaceScreen() {
 }
 
 /**
- * A team's settings in simple mode (docs/adr/doug-0039-simple-mode.md): Account, Team, Connected apps, Usage and plan
+ * A team's settings in simple mode (docs/adr/doug-0045-simple-mode.md): Account, Team, Connected apps, Usage and plan
  * in one list with no group names, then Advanced, a screen of its own with every other section and deleting the
  * workspace. Each row opens the same screen as with every option shown; nothing here changes what anyone may open.
  */

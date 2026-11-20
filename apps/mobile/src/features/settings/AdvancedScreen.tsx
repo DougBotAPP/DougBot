@@ -9,7 +9,7 @@ import { DeleteWorkspaceRow, SectionGroups } from "./WorkspaceScreen";
 
 /**
  * Advanced, pushed from a personal workspace's settings (ADR 0159 §3) or from a team's in simple mode
- * (docs/adr/doug-0039-simple-mode.md): every section this person opens that the short
+ * (docs/adr/doug-0045-simple-mode.md): every section this person opens that the short
  * list leaves out, in the phone's usual groups, with delegated approvals (in a team's workspace a row of You) under
  * People, and deleting the workspace at the end for its owners. The same screens and permissions as a team's: only
  * where they are listed changes.

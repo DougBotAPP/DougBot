@@ -472,7 +472,7 @@ function UsageBody() {
 
 /**
  * What an agent spent this month: its plan's limits (and the budget once it spent through the API), or the budget
- * alone, in money for admins. Also the agent's page in simple mode ("Gasto", docs/adr/doug-0039-simple-mode.md).
+ * alone, in money for admins. Also the agent's page in simple mode ("Gasto", docs/adr/doug-0045-simple-mode.md).
  */
 export function AgentSpend({ agent, viewer }: { agent: Agent; viewer: Viewer }) {
   const { t, i18n } = useTranslation();

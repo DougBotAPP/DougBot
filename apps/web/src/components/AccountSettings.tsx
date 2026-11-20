@@ -175,7 +175,7 @@ export function AccountSection() {
               }
             />
           )}
-          {/* Simple mode (docs/adr/doug-0039-simple-mode.md): theirs, per workspace, on every device. A server from
+          {/* Simple mode (docs/adr/doug-0045-simple-mode.md): theirs, per workspace, on every device. A server from
               before it sends no `chatPrefs` and can't keep it. */}
           {org.chatPrefs !== undefined && (
             <PrefRow
@@ -229,8 +229,9 @@ export function AccountSection() {
           </div>
         </Card>
       )}
-      {/* A server from before the choice sends no `chatPrefs` and can't keep one. */}
-      {org.chatPrefs !== undefined && <ChatLookSettings />}
+      {/* A server from before the choice sends no `chatPrefs` and can't keep one. In simple mode
+          (docs/adr/doug-0045-simple-mode.md) how conversations look goes under this device's choices, not first. */}
+      {org.chatPrefs !== undefined && showsAdvanced(org) && <ChatLookSettings />}
       <Card aria-labelledby="account-device">
         <CardHeader id="account-device" title={t("settings.account.device")} />
         <div className="settings-rows">
@@ -316,6 +317,7 @@ export function AccountSection() {
         </div>
         <AppIconDialog open={iconPicker} onClose={() => setIconPicker(false)} />
       </Card>
+      {org.chatPrefs !== undefined && !showsAdvanced(org) && <ChatLookSettings />}
       <LegalLinksCard />
       <Card aria-labelledby="account-delete" className="settings-danger">
         <CardHeader

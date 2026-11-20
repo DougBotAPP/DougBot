@@ -5,7 +5,7 @@ import { spendWords } from "../../src/features/agents/logic";
 import { simpleSections, visibleSections } from "../../src/features/settings/logic";
 import { translator } from "./fixtures";
 
-/* Simple mode on the phone (docs/adr/doug-0039-simple-mode.md): the web's rule, four entries and four blocks. */
+/* Simple mode on the phone (docs/adr/doug-0045-simple-mode.md): the web's rule, four entries and four blocks. */
 
 const ALL = ["read", "invite_people", "view_audit", "view_usage", "manage_agents", "configure", "create_agents"];
 const as = (role: "owner" | "member", permissions: string[]) => ({

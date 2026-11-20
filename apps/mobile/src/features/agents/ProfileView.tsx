@@ -36,7 +36,7 @@ export interface ProfileToday {
 }
 
 /**
- * The four blocks of simple mode (docs/adr/doug-0039-simple-mode.md): what it does, what it may use, its AI said
+ * The four blocks of simple mode (docs/adr/doug-0045-simple-mode.md): what it does, what it may use, its AI said
  * exactly, what it spent. Each action only for who may take it.
  */
 export interface ProfileSimple {
@@ -296,7 +296,7 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
 }
 
 /**
- * Simple mode's page (docs/adr/doug-0039-simple-mode.md): O que faz, Pode usar, IA, Gasto, then "Avançado", which shows
+ * Simple mode's page (docs/adr/doug-0045-simple-mode.md): O que faz, Pode usar, IA, Gasto, then "Avançado", which shows
  * the rest of the page under it. Nothing is gone: it is one tap away, and the choice in Conta shows it all.
  */
 function SimpleBlocks({ blocks, children }: { blocks: ProfileSimple; children: ReactNode }) {

@@ -38,7 +38,7 @@ export interface ChatPrefs {
   /** Início's sections this person hid; kept here for the same reason (theirs alone, per workspace, every device). */
   homeHidden?: HomeSection[];
   /**
-   * "Mostrar opções avançadas" (docs/adr/doug-0039-simple-mode.md): every card of an agent's page and every settings
+   * "Mostrar opções avançadas" (docs/adr/doug-0045-simple-mode.md): every card of an agent's page and every settings
    * entry show; absent, simple mode. Kept here for the same reason (theirs alone, per workspace, every device).
    */
   advanced?: boolean;

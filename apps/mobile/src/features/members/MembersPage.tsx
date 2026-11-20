@@ -36,7 +36,7 @@ import { invitersOf, memberActions, memberLine, membersByName, whenWords } from 
 /**
  * Membros (ADR 0090): whoever may invite gets "Convidar pessoas" on top (what waits on them, the links and the
  * invitations sent are Convites', its own screen beside this one); a member who may not invite suggests someone.
- * Then the people, each with their roles (ADR 0085). In a team's simple mode (docs/adr/doug-0039-simple-mode.md) this is
+ * Then the people, each with their roles (ADR 0085). In a team's simple mode (docs/adr/doug-0045-simple-mode.md) this is
  * Equipe, and Convites and Cargos are rows here, as the web's tabs, for whoever opens them.
  */
 export function MembersPage() {

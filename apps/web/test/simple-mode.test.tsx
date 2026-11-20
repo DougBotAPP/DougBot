@@ -8,7 +8,7 @@ import { ADA_ID, createFakeApi, ORG_ID, seedState, withChatPrefs } from "./fake-
 import { renderApp, screen, settle } from "./render";
 
 /*
- * Simple mode (docs/adr/doug-0039-simple-mode.md): an agent's page shows four blocks and the settings four entries,
+ * Simple mode (docs/adr/doug-0045-simple-mode.md): an agent's page shows four blocks and the settings four entries,
  * Avançado holds the rest, and "Mostrar opções avançadas" in Sua conta shows everything again.
  */
 
@@ -32,7 +32,7 @@ const STRIP = '.settings__body [role="tablist"]:not([aria-label="IA e uso"])';
 const tabs = () => [...document.querySelectorAll(`${STRIP} [role="tab"]`)].map((t) => t.textContent);
 
 describe("an agent's page", () => {
-  test("four blocks, the AI said exactly, and Avançado opens the full page", async () => {
+  test("four blocks, the AI said exactly, and Avançado opens the rest in place, Ajustes in it", async () => {
     const { router } = await go(`agents/${ADA_ID}`);
     expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
     const blocks = [...document.querySelectorAll(".agf-block h2")].map((h) => h.textContent);
@@ -44,8 +44,22 @@ describe("an agent's page", () => {
     expect(screen().getByRole("button", { name: "Conectar" })).toBeTruthy();
     expect(screen().getByRole("button", { name: "Trocar" })).toBeTruthy();
     await click(screen().getByRole("button", { name: "Avançado" }));
+    expect(router.state.location.search).not.toMatchObject({ tab: "settings" });
+    expect(screen().getByRole("button", { name: "Avançado" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen().getByRole("button", { name: "Tarefas" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Hoje" })).toBeTruthy();
+    // The blocks already say what it uses, its month and its AI: no second row of each.
+    expect(document.querySelector(".agf-facts")?.textContent).not.toContain("Pode usar");
+    await click(screen().getByRole("button", { name: "Ajustes" }));
     expect(router.state.location.search).toMatchObject({ tab: "settings" });
     expect(screen().getByRole("tablist", { name: "Seções da Ada" })).toBeTruthy();
+  });
+
+  test("Conectar opens the apps to connect right there, not a settings page", async () => {
+    const { router } = await go(`agents/${ADA_ID}`);
+    await click(screen().getByRole("button", { name: "Conectar" }));
+    expect(screen().getByRole("dialog", { name: "Adicionar conector" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
   });
 
   test("what it does is edited in place and saved", async () => {

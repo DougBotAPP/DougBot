@@ -310,7 +310,7 @@ export function usesOf(access: AgentAccess | null | undefined): { lines: UseLine
 }
 
 /**
- * Gasto's words in simple mode (docs/adr/doug-0039-simple-mode.md), as the web's `AgentSpend`: on a plan its account
+ * Gasto's words in simple mode (docs/adr/doug-0045-simple-mode.md), as the web's `AgentSpend`: on a plan its account
  * and its windows ("Claude Max · semana 40% · 5h 12%"), then the budget once it spent through the API, in money for
  * who manages agents ("US$ 12,00 de US$ 50,00 em novembro"), else its share. Null: nothing to say.
  */

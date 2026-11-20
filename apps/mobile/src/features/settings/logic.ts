@@ -151,7 +151,7 @@ export function personalAiParts(org: OrgSummary | null | undefined): SettingsEnt
   return open.filter((s) => personalSettingsHost(s.id, ids) === "keys");
 }
 
-// ── A team's settings in simple mode (docs/adr/doug-0039-simple-mode.md) ────
+// ── A team's settings in simple mode (docs/adr/doug-0045-simple-mode.md) ────
 
 /**
  * The shared rule's parts the phone draws where the web shows them as tabs: Team's (invitations and roles, rows on the

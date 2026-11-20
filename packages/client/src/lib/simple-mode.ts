@@ -13,7 +13,7 @@ import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
 export const simpleScreens = (org: Pick<OrgSummary, "agentStyle">) => org.agentStyle !== "technical";
 
 /*
- * Simple mode (docs/adr/doug-0039-simple-mode.md): what an agent's page and the settings show by default, and
+ * Simple mode (docs/adr/doug-0045-simple-mode.md): what an agent's page and the settings show by default, and
  * "Avançado" for the rest. Each person's choice ("Mostrar opções avançadas", off by default), kept with their other
  * choices in a workspace (`chatPrefs.advanced`), so it holds on every device. Pure, for the web and the phone app. Nothing
  * here changes what exists or who may do what: it only picks what shows first. Every address still opens what it names.

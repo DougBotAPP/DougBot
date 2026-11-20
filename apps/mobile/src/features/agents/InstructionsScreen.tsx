@@ -14,7 +14,7 @@ import { useColors, useDirectory, useErrorToast } from "../shared/hooks";
 import { goBack, PushedHeader, successHaptic } from "../shared/parts";
 import { overLimit, TextArea } from "../shared/TextArea";
 
-/** "O que faz" › Editar on an agent's page in simple mode (docs/adr/doug-0039-simple-mode.md). */
+/** "O que faz" › Editar on an agent's page in simple mode (docs/adr/doug-0045-simple-mode.md). */
 export const openAgentInstructions = (agentId: string) =>
   router.push({ pathname: "/agent-instructions/[id]", params: { id: agentId } });
 

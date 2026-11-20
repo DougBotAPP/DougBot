@@ -197,7 +197,7 @@ function Settings({
   const server = useAuthConfig().data;
   const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server));
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
-  // (a personal workspace's own short list, ADR 0159 §3; a team's four in simple mode, docs/adr/doug-0039-simple-mode.md).
+  // (a personal workspace's own short list, ADR 0159 §3; a team's four in simple mode, docs/adr/doug-0045-simple-mode.md).
   // A section's own address marks its entry.
   const personal = isPersonal(org);
   const advancedOn = showsAdvanced(org);
