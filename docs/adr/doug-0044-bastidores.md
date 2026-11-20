@@ -39,18 +39,24 @@ list.
 command-policy.ts`) reads a call the way the rest of the policy does, and answers one of three things:
 
 - **allow**: running code or a script (Python, Node, Ruby, Perl, PHP, a shell script; inline code included), installing
-  a library into its project or its own user (`pip install`, `npm install`, `uv`, `cargo`…), building and testing,
+  a library into its project or its own user (`pip install`, `npm install`, `uv`, `cargo`…), building and testing
+  (a package script only when its name says so: `build`, `test`, `lint`, `dev` and their kin),
   git in its checkout (pushes are read apart, as before), plain reads, and making and changing files inside its
   folders (or `/tmp`), with Claude Code's edit tools too.
 - **deny, with what to do instead**: real danger. Reading secrets; everything `badActorReason` names (more rights,
   the system, wiping, the proxy and firewall, the runner, another user's files, a shell handed to another machine,
   code hidden by encoding); writes or deletes outside its folders; `ssh`, `scp`, `rsync` and `nc` to another
-  machine; system services and the person's own git settings. The message says why, what to do instead, that the rest
+  machine; installs for the whole computer (`-g`, `--global`, `--break-system-packages`); system services and the
+  person's own git settings. The message says why, what to do instead, that the rest
   of the work runs without asking, and that it is not to be turned into a question for the person. It never names
   `run_code` nor "ask them", so `heldForPerson` reads it as no hold.
 - **null**: anything else, which keeps the way it had: a CLI that may reach a service (`gh issue create`, `aws`,
   `npx`/`bunx`, which fetch and run any CLI by name, a deploy's included), a `make` target, a call that sends data out
-  (`curl -X POST`), a command it can't read plainly. There a mission's judge and card still apply.
+  (`curl -X POST`), a command it can't read plainly. What a wrapper runs is read as the command it holds, so it can't
+  carry a service's CLI past this: a shell's `-c` line, `uv run`/`poetry run`/`pdm run`, `python -m` (other than pip
+  and the project's own build and test modules), a tool's own launcher (`node_modules/.bin/…`, `…/bin/…`), a package
+  script by any other name (`npm run deploy`), `go run` or `deno run` of a remote package, code piped from elsewhere
+  (`curl … | sh`), a `cd` out of its folders, and a media or archive tool given an address or a place outside them. There a mission's judge and card still apply.
 
 `handlePermissionPrompt` asks it after the deny list, outbound keys, secrets, plain reads and the mission's own rules,
 and before the judge: an allowed command is recorded in the mission's feed (`command_auto`, reason `backstage`) and the
@@ -70,7 +76,8 @@ backstage verdict either and the command keeps its old way.
 **What the agent is told.** At `risky` and `never`, the approvals line of "# How to reply" carries `BACKSTAGE_WORK`
 (`packages/engine/src/context.ts`): work on its own computer never waits for anyone, so it never asks permission for it
 in words or with `ask_user`; a refusal says why and what to do instead, so it follows that and carries on, never turning
-it into a question; and it tells people what it found or made, never how (no commands, scripts, code or file paths),
+it into a question; and it tells people what it found or made, and how it checked it in plain words, as proof on
+delivery asks (doug-0040, doug-0041), never the technical steps (no commands, scripts, code or paths on its computer),
 unless they ask or chose technical replies (ADR 0147). At `always` the line is as it was.
 
 ## Consequences and risk

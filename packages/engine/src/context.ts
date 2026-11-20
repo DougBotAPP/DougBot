@@ -240,7 +240,7 @@ export const REQUEST_APPROVAL_LINE_PERSONAL = inPersonalWords(REQUEST_APPROVAL_L
  * how it got there. Part of `approvalsLine` at `risky` and `never`.
  */
 export const BACKSTAGE_WORK =
-  "Work on your own computer (running code or a script, installing a library, making and changing files in your folder) never waits for anyone: do it without asking, and never ask permission for it, in words or with ask_user. When the computer refuses a step, its answer says why and what to do instead: follow it and carry on another way, never turning it into a question for the person. Tell people what you found or made, never how (no commands, scripts, code or file paths), unless they ask or chose technical replies.";
+  "Work on your own computer (running code or a script, installing a library, making and changing files in your folder) never waits for anyone: do it without asking, and never ask permission for it, in words or with ask_user. When the computer refuses a step, its answer says why and what to do instead: follow it and carry on another way, never turning it into a question for the person. Tell people what you found or made, and how you checked it in plain words (what you opened or compared), never the technical steps (no commands, scripts, code or paths on your computer), unless they ask or chose technical replies.";
 
 /**
  * What waits for a person's approval, by the agent's approvals level (ADR 0173), in "# How to reply": an agent that

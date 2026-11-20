@@ -1348,8 +1348,8 @@ describe("missions (ADR 0029)", () => {
         // The agent's own work is decided backstage: the judge isn't even asked, and no card opens.
         risk = 0.99;
         const before = asked;
-        expect(await prompt(main.taskId, bash("npm i -g x"))).toEqual({ behavior: "allow" });
-        for (const command of ["sudo make install", "rm -rf ~/Documents", "scp a host:/tmp"]) {
+        expect(await prompt(main.taskId, bash("npm i x"))).toEqual({ behavior: "allow" });
+        for (const command of ["npm i -g x", "sudo make install", "rm -rf ~/Documents", "scp a host:/tmp"]) {
           expect(await prompt(main.taskId, bash(command))).toMatchObject({ behavior: "deny" });
         }
         // Without the runner's scope nothing is known to stay in the folder: rm is the card there.

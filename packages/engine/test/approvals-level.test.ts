@@ -809,7 +809,9 @@ describe("what the agent is told", () => {
     expect(approvalsLine("risky", false)).toContain(BACKSTAGE_WORK);
     expect(never).toContain(BACKSTAGE_WORK);
     expect(always).not.toContain(BACKSTAGE_WORK);
-    expect(BACKSTAGE_WORK).toContain("never how (no commands, scripts, code or file paths)");
+    expect(BACKSTAGE_WORK).toContain(
+      "never the technical steps (no commands, scripts, code or paths on your computer)",
+    );
   });
 
   test("an agent that never asks is not told to ask before a merge or a deploy by the rules every agent reads", () => {
