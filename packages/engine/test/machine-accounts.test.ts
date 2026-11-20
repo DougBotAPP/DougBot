@@ -1447,9 +1447,9 @@ test("the agent's account: its owner's own only, on its computer, of its brain's
   expect((await agentRow()).brainAccountLentBy).toBe(admin.id);
   expect(await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "agent.plan_lent"))).toHaveLength(0);
 
-  // Another brain kind: back to the computer's own sign-in, whoever changes it.
+  // Another brain kind: back to the computer's own sign-in, whoever changes it, and on Automático (doug-0052).
   const codex = await setAgentBrain(deps, admin.id, f.org.id, f.agent.id, { brain: "codex" });
-  expect(codex).toMatchObject({ brain: "codex", account: null, effort: "low" });
+  expect(codex).toMatchObject({ brain: "codex", account: null, model: "auto", effort: "auto" });
   expect((await agentRow()).brainAccountId).toBeNull();
 
   // The owner picks the Codex one; moving the agent to another computer clears it.
