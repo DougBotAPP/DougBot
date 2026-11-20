@@ -32,6 +32,11 @@ export interface NumberDraft {
   agentOn: boolean;
   style: WhatsAppAgentStyle;
   instructions: string;
+  /**
+   * The team talks with the Doug on this number (docs/adr/doug-0043-doug-on-whatsapp.md); null: a server that doesn't
+   * offer it.
+   */
+  teamDoug: boolean | null;
 }
 
 export const draftOf = (a: WhatsAppAccount): NumberDraft => ({
@@ -40,6 +45,7 @@ export const draftOf = (a: WhatsAppAccount): NumberDraft => ({
   agentOn: a.agentOn,
   style: a.agentStyle,
   instructions: a.instructions ?? "",
+  teamDoug: a.teamDoug ?? null,
 });
 
 /** Choosing who answers: an agent for a number that had none starts answering, nobody turns it off. */
@@ -63,6 +69,7 @@ export function patchOf(saved: WhatsAppAccount, draft: NumberDraft): WhatsAppAcc
   }
   if (Object.keys(style).length > 0) patch.agentStyle = style;
   if (draft.instructions !== was.instructions) patch.instructions = draft.instructions;
+  if (draft.teamDoug !== null && draft.teamDoug !== was.teamDoug) patch.teamDoug = draft.teamDoug;
   return patch;
 }
 

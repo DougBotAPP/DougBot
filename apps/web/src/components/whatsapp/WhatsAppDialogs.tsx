@@ -60,7 +60,9 @@ export function useWhatsAppError() {
         ? w.errors.unavailable
         : error.code === "whatsapp.new_chats_limit"
           ? w.errors.newChatsLimit
-          : errorText(t, error);
+          : error.code === "whatsapp.no_doug"
+            ? w.errors.noDoug
+            : errorText(t, error);
 }
 
 /** The number's QR code and the three steps on the phone, or what stands in for the code while there is none. */

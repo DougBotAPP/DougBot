@@ -35,9 +35,11 @@ import {
   DialogFooter,
   EmptyState,
   Icon,
+  InfoHint,
   Menu,
   MenuItem,
   SearchInput,
+  Segmented,
   Select,
   Spinner,
   Switch,
@@ -923,6 +925,33 @@ export function WhatsAppPage({
             aria-label={w.search}
           />
         </div>
+        {account.manage && !waiting && account.teamDoug !== undefined && (
+          <div className="wa-side__doug ac-actline">
+            <span className="ac-hintline">
+              <span>{w.doug.ask}</span>
+              <InfoHint name={w.doug.about}>{w.doug.hint}</InfoHint>
+            </span>
+            <Segmented
+              size="sm"
+              label={w.doug.ask}
+              value={account.teamDoug ? "yes" : "no"}
+              disabled={update.isPending}
+              options={[
+                { value: "yes", label: w.doug.yes },
+                { value: "no", label: w.doug.no },
+              ]}
+              onValueChange={(v) =>
+                update.mutate(
+                  { accountId: account.id, teamDoug: v === "yes" },
+                  {
+                    onSuccess: (saved) => toast.show(saved.teamDoug ? w.doug.on : w.doug.off),
+                    onError: (e) => toast.show(say(e), "error"),
+                  },
+                )
+              }
+            />
+          </div>
+        )}
         {waiting && (
           <div className="wa-side__notice" role="status">
             <StatusDot status={account.status} />

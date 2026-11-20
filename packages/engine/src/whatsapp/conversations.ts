@@ -83,7 +83,10 @@ export interface WhatsAppMessageView {
 
 const phoneOf = (jid: string) => /^(\d{6,20})@s\.whatsapp\.net$/.exec(jid)?.[1] ?? null;
 
-type AgentOf = Pick<typeof schema.whatsappAccounts.$inferSelect, "agentId" | "agentOn" | "agentQuietMinutes">;
+type AgentOf = Pick<
+  typeof schema.whatsappAccounts.$inferSelect,
+  "agentId" | "agentOn" | "agentQuietMinutes" | "teamDoug"
+>;
 
 const chatView = (
   row: ChatRow,

@@ -49,6 +49,15 @@ describe("what Save sends", () => {
     expect(changed(a, draftOf(a))).toBe(false);
   });
 
+  test("talking with the Doug: sent when changed, never by a server that doesn't offer it", () => {
+    const a = saved({ teamDoug: false });
+    expect(patchOf(a, { ...draftOf(a), teamDoug: true })).toEqual({ teamDoug: true });
+    expect(changed(a, draftOf(a))).toBe(false);
+    const old = saved();
+    expect(draftOf(old).teamDoug).toBeNull();
+    expect(patchOf(old, draftOf(old))).toEqual({});
+  });
+
   test("only people answer: the agent goes and stops answering", () => {
     const a = saved();
     const draft = chooseAgent(draftOf(a), null);
