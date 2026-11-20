@@ -121,6 +121,25 @@ describe("inbox items", () => {
     ).toBe("/chat/c1?thread=t1");
     expect(notificationHref(notification({ id: "n", kind: "dm", source: { dmId: "d1" } }))).toBe("/chat/d1");
   });
+  test("an admin asked to connect an app for an agent opens Conectores, never the conversation (doug-0039)", () => {
+    const n = notification({
+      id: "n",
+      kind: "admin_ask",
+      waiting: true,
+      actors: [{ type: "agent", id: "a1" }],
+      source: { channelId: "dm1", messageId: "m1", agentId: "a1" },
+      latest: { reason: "connector", title: "Linear", text: "para abrir as issues" },
+    });
+    expect(notificationHref(n)).toBe("/connectors");
+    // Its push carries the reason (a word): it opens there too. An older server's, without it, opens the conversation.
+    expect(hrefForPush({ kind: "admin_ask", channelId: "dm1", messageId: "m1", reason: "connector" })).toBe(
+      "/connectors",
+    );
+    expect(hrefForPush({ kind: "admin_ask", channelId: "dm1", messageId: "m1" })).toBe("/chat/dm1?m=m1");
+    expect(pushAsNotification({ kind: "admin_ask", reason: "<b>x</b>" }).latest).toEqual({});
+    // Another ask keeps its own place.
+    expect(notificationHref({ ...n, latest: { reason: "channel_agent" } })).toBe("/chat/dm1?m=m1");
+  });
   test("a request to join opens the requests, whoever asked", () => {
     const n = notification({ id: "n", kind: "join_request", actors: [], count: 3, source: { label: "Alves Studio" } });
     expect(notificationHref({ ...n, latest: { title: "Ana Souza" } })).toBe("/join-requests");
