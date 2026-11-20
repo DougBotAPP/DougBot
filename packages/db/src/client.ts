@@ -943,6 +943,10 @@ export const EXTRA_COLUMNS = [
         ("org_id", "connector", coalesce("owner_user_id", '')) WHERE "connector_connections"."revoked_at" is null;
     END IF;
   END $$`,
+  // Resetting a workspace (ADR 0201): the original project's migration 0307_workspace_reset, the mark of a reset under
+  // way and who asked for it.
+  `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_at" timestamp with time zone`,
+  `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_by" text REFERENCES "users"("id") ON DELETE set null`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

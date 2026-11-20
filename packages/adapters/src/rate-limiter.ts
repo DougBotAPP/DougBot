@@ -13,6 +13,8 @@ export interface RateLimitResult {
  */
 export interface RateLimiter {
   consume(key: string, rule: { limit: number; windowMs: number }): Promise<RateLimitResult>;
+  /** Gives back one take of `key` in its current window, never below none (a reset that didn't start, ADR 0201). */
+  release(key: string): Promise<void>;
 }
 
 export function createMemoryRateLimiter(now: () => number = Date.now): RateLimiter {
@@ -34,6 +36,10 @@ export function createMemoryRateLimiter(now: () => number = Date.now): RateLimit
         remaining: Math.max(0, rule.limit - w.count),
         resetAt: new Date(w.resetAt),
       };
+    },
+    async release(key) {
+      const w = windows.get(key);
+      if (w && w.resetAt > now() && w.count > 0) w.count--;
     },
   };
 }

@@ -176,8 +176,9 @@ export function SectionGroups({
 }
 
 /**
- * Owners: "Delete <name>" alone in red, behind the system's alert (one firm haptic as it confirms), then the proof and
- * the hold on a screen of its own. Nothing for anyone else, nor while it is being deleted.
+ * Owners: "Recomeçar o workspace", then "Delete <name>" in red, each behind the system's alert (one firm haptic as it
+ * confirms), then the proof (and for a deletion the hold) on a screen of its own (ADR 0201, 0088). Nothing for anyone
+ * else, nor while it is being deleted.
  */
 export function DeleteWorkspaceRow() {
   const { t } = useTranslation();
@@ -197,9 +198,26 @@ export function DeleteWorkspaceRow() {
         },
       },
     ]);
+  const confirmReset = () =>
+    Alert.alert(t("resetOrg.title", { name }), t("resetOrg.now"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("resetOrg.submit"),
+        style: "destructive",
+        onPress: () => {
+          haptics.medium();
+          router.push("/settings/reset");
+        },
+      },
+    ]);
   return (
     <>
       <Gap />
+      <Gap />
+      <GroupedList>
+        <GroupedRow label={t("resetOrg.row.title")} danger onPress={confirmReset} />
+      </GroupedList>
+      <GroupedFooter>{t("resetOrg.row.text")}</GroupedFooter>
       <Gap />
       <GroupedList>
         <GroupedRow label={t("mobile.settings.deleteName", { name })} danger onPress={confirmDelete} />
