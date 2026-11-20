@@ -34,6 +34,9 @@ const SourceConnection = z.object({
       "Why it can't be brought: GitHub through the app alone (an installation belongs to one workspace), or a sign-in that stopped working.",
   }),
   here: z.boolean().openapi({ description: "This workspace already has it." }),
+  personal: z
+    .boolean()
+    .openapi({ description: "The person's own connection there: it comes as their own here, never the team's." }),
 });
 
 const SourceAgent = z.object({

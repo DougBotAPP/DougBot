@@ -46,7 +46,8 @@ export interface MachinePlanUsage {
 export interface MachineExecutors {
   /** `loggedIn`/`authMethod`/`plan`: from `claude auth status` (protocol 8; absent = unknown). */
   claude?: { version: string; loggedIn?: boolean; authMethod?: string; plan?: string };
-  codex?: { version: string };
+  /** `path`: the copy its runner starts, the newest it found. */
+  codex?: { version: string; path?: string };
   /** Cursor's CLI (protocol 36, ADR 0114) and the models its sign-in lists; `inPlan`: the CLI said the plan includes it. */
   cursor?: { version: string; models?: { id: string; label?: string; inPlan?: boolean }[] };
   /** OpenCode's CLI (protocol 39, ADR 0132) and the models it lists; `free`: OpenCode's free tier. */
@@ -158,6 +159,14 @@ export interface MachineAccess {
  */
 export type MachineKind = "connected" | "host" | "managed";
 
+/** One runner socket that closed: when it opened and closed, and the close code and reason. */
+export interface MachineDisconnect {
+  connectedAt: string;
+  at: string;
+  code: number;
+  reason: string;
+}
+
 /**
  * Connected computers (ADR 0025): machines people paired, where our runner
  * keeps one outbound WebSocket open. The token is stored as SHA-256 only;
@@ -247,6 +256,8 @@ export const machines = pgTable(
     /** The server process holding its socket. */
     connectedReplica: text(),
     lastSeenAt: timestamp({ withTimezone: true }),
+    /** Its runner's last sockets that closed, newest first (at most `MACHINE_DISCONNECTS_KEPT`): why it went offline. */
+    disconnects: jsonb().$type<MachineDisconnect[]>().notNull().default([]),
     /**
      * The operator put the workspace's own computer (`managed`) in standby (ADR 0161): asleep by design, it is woken
      * when something wants it. Its runner's next hello clears it.
@@ -359,11 +370,12 @@ export const machineAccounts = pgTable(
      */
     serves: text().notNull().default("everyone"),
     /**
-     * Its place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14): from 90% of a window the account
-     * an agent thinks with gives way to the first of these, lowest first, still under that line. Null: not in it.
-     * Only the person who connected it sets it.
+     * Its place in its owner's order of use (ADR 0041 §6, one order with the stand-in one of ADR doug-0003, addendum
+     * 2026-11-20): from 90% of a window an agent's account gives way to the first placed one with room, of any brain;
+     * at a plan's limit a run goes on with the next account of its CLI that serves its agent, lowest first, null after
+     * every placed one, oldest first. Only the person who connected it sets it.
      */
-    standInRank: integer(),
+    useOrder: integer(),
     /**
      * How it signs in (protocol 50): `cli_login`, `setup_token` or `api_key`. Set when its sign-in starts and from
      * what the runner reports, never cleared by a report that doesn't say; null: unknown.

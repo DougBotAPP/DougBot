@@ -361,6 +361,8 @@ export interface NotificationSource {
   runId?: string;
   /** `company_request`: the company's request on the installation's page (`GET …/companies/{id}`). */
   companyRequestId?: string;
+  /** A message in a live file's conversation (ADR 0199): the file, which the apps open with it at `messageId`. */
+  artifactId?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name, widget or board title. */
   label?: string;
 }

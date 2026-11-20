@@ -63,7 +63,8 @@ describe("file kind, tile and size", () => {
     expect(fileInfo(upload("notes.md", "application/octet-stream")).view).toBe("markdown");
     expect(fileInfo(upload("notes.md", "text/markdown")).type).toBe("document");
     const csv = fileInfo(upload("vendas.csv", "text/csv"));
-    expect(csv).toMatchObject({ view: "text", type: "table", ext: "CSV" });
+    // A CSV in the spreadsheet's grid (ADR 0198).
+    expect(csv).toMatchObject({ view: "sheet", type: "table", ext: "CSV" });
     expect(fileInfo(upload("log.txt", "text/plain")).type).toBe("text");
   });
 
@@ -82,9 +83,11 @@ describe("file kind, tile and size", () => {
       title: "Resumo da home",
       content: { kind: "document", markdown: "Olá é" },
     });
-    expect(doc).toMatchObject({ name: "Resumo da home.md", view: "markdown", type: "document", ext: "MD", size: 7 });
+    // A document is a live file (ADR 0200): it opens on its own screen.
+    expect(doc).toMatchObject({ name: "Resumo da home.md", view: "live", type: "document", ext: "MD", size: 7 });
     const table = fileInfo({ kind: "table", title: "Vendas", content: { kind: "table", columns: [], rows: [] } });
-    expect(table).toMatchObject({ name: "Vendas.csv", view: "other", type: "table", size: null });
+    // An old table opens read-only in the spreadsheet's grid.
+    expect(table).toMatchObject({ name: "Vendas.csv", view: "sheet", type: "table", size: null });
   });
 
   test("helpers", () => {

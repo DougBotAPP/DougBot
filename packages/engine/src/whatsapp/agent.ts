@@ -9,7 +9,7 @@ import {
   ROUTE_TIMEOUT_MAX_MS,
   type WhatsAppMessage,
 } from "@dougbot/adapters";
-import { and, desc, eq, gt, inArray, isNotNull, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { isAutoModel } from "@dougbot/providers";
 import { type Agent, getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
@@ -19,6 +19,7 @@ import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { NotFoundError } from "../errors";
 import type { ModelGateway } from "../gateway";
+import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
 import { getMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
@@ -52,7 +53,7 @@ import { sendVoiceNote, speaksNow } from "./voice-notes";
  * ChatGPT plan on its computer (`brain.route`, every tool off).
  */
 export interface WhatsAppAgentDeps extends WhatsAppFilesDeps {
-  models: Pick<ModelGateway, "stream"> & Partial<Pick<ModelGateway, "complete">>;
+  models: Pick<ModelGateway, "stream"> & Partial<Pick<ModelGateway, "complete" | "hasModelCredential">>;
   /** The Drive, for the files a member sends (`whatsapp/contacts.ts`) and the files sent back. Absent: words alone. */
   artifacts?: ArtifactDeps;
   /** The connected computers, for an agent that thinks with a plan; null: only API models answer. */
@@ -458,18 +459,21 @@ export class WhatsAppAgentBusy extends Error {
 
 const tokens = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
 
-/** One answer from the agent's own brain: its plan on its computer when it thinks with one, else its API model. */
+/**
+ * One answer from the agent's own brain (`thinkOnce`, with its stand-ins): `prompt` for an API model, `routePrompt` for
+ * a plan's route (bounded, `ROUTE_LIMITS.prompt`).
+ */
 async function ask(
   deps: WhatsAppAgentDeps,
   agent: Agent,
-  prompt: string,
+  prompts: { prompt: string; routePrompt: string },
   most: number,
   group = false,
   gif = false,
 ): Promise<WhatsAppAgentAnswer> {
   const raw = await thinkOnce(deps, agent, {
     system: systemFor(most, group, gif),
-    prompt,
+    ...prompts,
     schema: ANSWER_SCHEMA,
     maxTokens: 900,
   });
@@ -478,95 +482,237 @@ async function ask(
   return answer;
 }
 
+/** The plans `brain.route` reaches (docs/adr/doug-0004-whatsapp-bridge.md). */
+type RoutePlan = "claude_code" | "codex" | "antigravity";
+const routePlanOf = (brain: string): RoutePlan | null =>
+  brain === "claude_code" || brain === "codex" || brain === "antigravity" ? brain : null;
+
+type ThinkInput = {
+  system: string;
+  prompt: string;
+  /** The prompt a plan's route takes (`ROUTE_LIMITS.prompt`), when `prompt` is an API model's longer one. */
+  routePrompt?: string;
+  schema: Record<string, unknown>;
+  maxTokens: number;
+};
+
+/** Where a plan answers once: its CLI on that computer, signed in as that account (null: the computer's own). */
+interface RouteSeat {
+  kind: RoutePlan;
+  machineId: string;
+  account: string | null;
+  /** The agent's own model and effort, where they are its own plan's; a stand-in's CLI answers with its smallest. */
+  model?: string | null;
+  effort?: string | null;
+}
+
 /**
- * One request to the agent's own brain, with no tool: its plan on its computer (`brain.route`) when it thinks with
- * one, else its API model through the Model Gateway. Answers the plan's JSON or the model's text, for the caller to
- * check; usage is recorded either way. Throws `WhatsAppAgentBusy` while the plan's account is taken.
+ * One answer from a plan on its computer (`brain.route`, every tool off), its usage recorded as that plan's: `away`
+ * when the computer can't take it now (offline, paused, the CLI off), `busy` while the account has a process open.
+ * Throws `PermanentJobError` where that plan never answers here (a Gemini plan on an older runner, or with no account).
+ */
+async function routeOnce(
+  deps: Pick<WhatsAppAgentDeps, "db" | "machines">,
+  agent: Agent,
+  seat: RouteSeat,
+  input: ThinkInput,
+): Promise<{ json: unknown } | "away" | "busy"> {
+  const machines = deps.machines;
+  if (!machines) return "away";
+  const { kind: plan, machineId } = seat;
+  const status = await machines.status(machineId).catch(() => null);
+  const tool = plan === "codex" ? "codex" : plan === "antigravity" ? "antigravity" : "claude";
+  // A Gemini plan answers only on a runner that knows how (`GEMINI_ROUTE_PROTOCOL`), and always with an account.
+  if (plan === "antigravity" && status && (status.protocol < GEMINI_ROUTE_PROTOCOL || !seat.account)) {
+    throw new PermanentJobError(
+      seat.account
+        ? "the agent's computer runs an older runner that can't answer WhatsApp with Gemini: update it"
+        : "Gemini answers WhatsApp only with a Gemini account connected for the agent",
+    );
+  }
+  if (!status?.online || status.paused || toolOff(status, tool)) return "away";
+  const reply = await machines.call(
+    machineId,
+    {
+      op: "brain.route",
+      agent: { id: agent.id, handle: agent.handle },
+      kind: plan,
+      ...(seat.account ? { account: seat.account } : {}),
+      // The model and effort the agent is set to, where the runner takes them: anything else (Automático, a
+      // model of another kind) answers with its smallest, thinking little.
+      ...(plan === "claude_code" && ROUTE_MODELS.some((m) => m === seat.model) ? { model: seat.model as string } : {}),
+      // Gemini: the slug the plan lists (`gemini-4-hydrogen-medium`); none, the account's default.
+      ...(plan === "antigravity" && seat.model && !isAutoModel(seat.model) ? { model: seat.model } : {}),
+      ...(ROUTE_EFFORTS.some((e) => e === seat.effort) ? { effort: seat.effort as string } : {}),
+      timeoutMs: ROUTE_TIMEOUT_MAX_MS,
+      system: input.system,
+      prompt: input.routePrompt ?? input.prompt,
+      schema: input.schema,
+    },
+    { timeoutMs: ROUTE_TIMEOUT_MAX_MS + 10_000 },
+  );
+  if ("busy" in reply) return "busy";
+  await recordPlanUsage(deps.db, {
+    orgId: agent.orgId,
+    agentId: agent.id,
+    provider: plan,
+    machineId,
+    accountId: seat.account,
+    ...(reply.model ? { model: reply.model.slice(0, 100) } : {}),
+    inputTokens: tokens(reply.usage?.input),
+    outputTokens: tokens(reply.usage?.output),
+    cacheReadTokens: tokens(reply.usage?.cacheRead),
+    cacheWriteTokens: tokens(reply.usage?.cacheWrite),
+  }).catch(() => null);
+  return { json: reply.json };
+}
+
+/**
+ * The person's stand-in accounts for an agent whose own plan can't answer (ADR doug-0003, addendum 2026-11-20, item
+ * 8): the signed-in accounts of the person whose AI it thinks with (the owner of its account, else the agent's owner),
+ * in their one order of use (`use_order`, then age), that `brain.route` reaches, with room left, that may think for
+ * this agent (they serve everyone, or the person is its owner) and that no other agent was given alone.
+ */
+export async function whatsappStandIns(
+  db: WhatsAppAgentDeps["db"],
+  agent: Pick<Agent, "id" | "orgId" | "ownerUserId" | "brainAccountId">,
+  now = Date.now(),
+): Promise<RouteSeat[]> {
+  const { machineAccounts, machines, agents } = schema;
+  const [own] = agent.brainAccountId
+    ? await db
+        .select({ owner: machineAccounts.createdBy })
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, agent.brainAccountId)))
+    : [];
+  const person = own?.owner ?? agent.ownerUserId ?? null;
+  if (!person) return [];
+  const rows = await db
+    .select({
+      id: machineAccounts.id,
+      kind: machineAccounts.kind,
+      machineId: machineAccounts.machineId,
+      usage: machineAccounts.usage,
+    })
+    .from(machineAccounts)
+    .innerJoin(
+      machines,
+      and(
+        eq(machines.orgId, machineAccounts.orgId),
+        eq(machines.id, machineAccounts.machineId),
+        isNull(machines.deletedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(machineAccounts.orgId, agent.orgId),
+        eq(machineAccounts.status, "active"),
+        eq(machineAccounts.createdBy, person),
+        inArray(machineAccounts.kind, ["claude_code", "codex", "antigravity"]),
+        agent.brainAccountId ? sql`${machineAccounts.id} <> ${agent.brainAccountId}::uuid` : undefined,
+        person === agent.ownerUserId ? undefined : eq(machineAccounts.serves, "everyone"),
+        sql`(${machineAccounts.shared} or not exists (select 1 from ${agents} where ${agents.orgId} = ${machineAccounts.orgId} and ${agents.brainAccountId} = ${machineAccounts.id} and ${agents.archivedAt} is null and ${agents.id} <> ${agent.id}))`,
+      ),
+    )
+    .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
+  const { planRoom } = await import("../machine-accounts");
+  return rows
+    .filter((r) => planRoom(r.usage as Parameters<typeof planRoom>[0], now) > 0)
+    .map((r) => ({ kind: r.kind as RoutePlan, machineId: r.machineId, account: r.id }));
+}
+
+/**
+ * The agent on the workspace's API key, through the Model Gateway (budget first, usage recorded): its own model when a
+ * key serves it, else Automático's middle model on the key the API brain would pick (`autoProvider`). Null when no key
+ * of the workspace's can think (`hasModelCredential`, where the gateway has it).
+ */
+async function onTheKey(deps: Pick<WhatsAppAgentDeps, "db" | "models">, agent: Agent): Promise<Agent | null> {
+  const has = deps.models.hasModelCredential;
+  const auto = async () => {
+    const provider = await autoProvider(deps.db, agent);
+    return autoModelFor(provider, "medium", (await orgAutoModels(deps.db, agent.orgId))[provider]) ?? null;
+  };
+  // On Automático there is no run to choose a model for: the middle one of its key's line answers.
+  const first = isAutoModel(agent.model) ? await auto() : agent.model;
+  if (first && (!has || (await has({ ...agent, model: first }).catch(() => false))))
+    return { ...agent, brain: "model", model: first };
+  if (isAutoModel(agent.model) || !has) return null;
+  const other = await auto();
+  return other && (await has({ ...agent, model: other }).catch(() => false))
+    ? { ...agent, brain: "model", model: other }
+    : null;
+}
+
+/**
+ * One request to the agent's own brain, with no tool, never without an AI while one can think (ADR doug-0003, addendum
+ * 2026-11-20, item 8; docs/adr/doug-0002-whatsapp-agent.md): (a) its brain, or the number's (its plan on its computer
+ * through `brain.route`, else its API model through the Model Gateway); (b) the person's stand-in accounts in their
+ * one order (`whatsappStandIns`); (c) the workspace's API key (`onTheKey`); (d) the house AI where the workspace has
+ * it on (docs/adr/doug-0042-house-ai.md); (e) nothing: it throws, and the caller
+ * hands the conversation to its people (`handOver`). Answers the plan's JSON or the model's text, for the caller to
+ * check; usage is recorded either way. Throws `WhatsAppAgentBusy` while its own plan's account is taken.
  */
 export async function thinkOnce(
   deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
   agent: Agent,
-  input: { system: string; prompt: string; schema: Record<string, unknown>; maxTokens: number },
+  input: ThinkInput,
 ): Promise<unknown> {
-  const { system, prompt, schema: shape } = input;
-  const plan =
-    agent.brain === "claude_code" || agent.brain === "codex" || agent.brain === "antigravity" ? agent.brain : null;
-  if (plan && agent.machineId && deps.machines) {
-    const status = await deps.machines.status(agent.machineId).catch(() => null);
-    const tool = plan === "codex" ? "codex" : plan === "antigravity" ? "antigravity" : "claude";
-    // A Gemini plan answers only on a runner that knows how (`GEMINI_ROUTE_PROTOCOL`), and always with an account.
-    if (plan === "antigravity" && status && (status.protocol < GEMINI_ROUTE_PROTOCOL || !agent.brainAccountId)) {
-      throw new PermanentJobError(
-        agent.brainAccountId
-          ? "the agent's computer runs an older runner that can't answer WhatsApp with Gemini: update it"
-          : "Gemini answers WhatsApp only with a Gemini account connected for the agent",
-      );
-    }
-    const ready = status?.online && !status.paused && !toolOff(status, tool);
-    if (ready) {
-      const reply = await deps.machines.call(
-        agent.machineId,
-        {
-          op: "brain.route",
-          agent: { id: agent.id, handle: agent.handle },
-          kind: plan,
-          ...(agent.brainAccountId ? { account: agent.brainAccountId } : {}),
-          // The model and effort the agent is set to, where the runner takes them: anything else (Automático, a
-          // model of another kind) answers with its smallest, thinking little.
-          ...(plan === "claude_code" && ROUTE_MODELS.some((m) => m === agent.brainModel)
-            ? { model: agent.brainModel as string }
-            : {}),
-          // Gemini: the slug the plan lists (`gemini-4-hydrogen-medium`); none, the account's default.
-          ...(plan === "antigravity" && agent.brainModel && !isAutoModel(agent.brainModel)
-            ? { model: agent.brainModel }
-            : {}),
-          ...(ROUTE_EFFORTS.some((e) => e === agent.brainEffort) ? { effort: agent.brainEffort as string } : {}),
-          timeoutMs: ROUTE_TIMEOUT_MAX_MS,
-          system,
-          prompt,
-          schema: shape,
-        },
-        { timeoutMs: ROUTE_TIMEOUT_MAX_MS + 10_000 },
-      );
-      if ("busy" in reply) throw new WhatsAppAgentBusy();
-      await recordPlanUsage(deps.db, {
+  const stream = (thinker: Agent) =>
+    deps.models
+      .stream({
         orgId: agent.orgId,
         agentId: agent.id,
-        provider: plan,
-        machineId: agent.machineId,
-        accountId: agent.brainAccountId,
-        ...(reply.model ? { model: reply.model.slice(0, 100) } : {}),
-        inputTokens: tokens(reply.usage?.input),
-        outputTokens: tokens(reply.usage?.output),
-        cacheReadTokens: tokens(reply.usage?.cacheRead),
-        cacheWriteTokens: tokens(reply.usage?.cacheWrite),
-      }).catch(() => null);
-      return reply.json;
+        agent: thinker,
+        system: input.system,
+        messages: [{ role: "user", content: input.prompt }],
+        maxTokens: input.maxTokens,
+        onDelta() {},
+      })
+      .then((r) => r.text);
+  // (a) Its own brain.
+  const plan = routePlanOf(agent.brain);
+  let why: Error;
+  if (agent.brain === "model") {
+    const keyed = await onTheKey(deps, agent);
+    if (keyed) return stream(keyed);
+    why = new PermanentJobError("no API key of the workspace's can answer for this agent");
+  } else if (plan && agent.machineId && deps.machines) {
+    const seat = {
+      kind: plan,
+      machineId: agent.machineId,
+      account: agent.brainAccountId,
+      model: agent.brainModel,
+      effort: agent.brainEffort,
+    };
+    const own = await routeOnce(deps, agent, seat, input).catch((error: Error) => error);
+    if (own === "busy") throw new WhatsAppAgentBusy();
+    if (own !== "away" && !(own instanceof Error)) return own.json;
+    why = own instanceof Error ? own : new Error("the agent's computer isn't answering");
+  } else {
+    why = plan
+      ? new Error("the agent's computer isn't answering")
+      : new PermanentJobError(
+          "this agent's AI account can't answer WhatsApp (it needs a Claude, ChatGPT or Gemini plan, or an API model)",
+        );
+  }
+  // (b) The person's stand-in accounts, in their order.
+  if (deps.machines) {
+    for (const seat of await whatsappStandIns(deps.db, agent).catch(() => [])) {
+      const there = await routeOnce(deps, agent, seat, input).catch(() => "away" as const);
+      if (there !== "away" && there !== "busy") return there.json;
     }
-    if (!agent.brainFallback) throw new Error("the agent's computer isn't answering");
-  } else if (agent.brain !== "model" && !agent.brainFallback) {
-    throw new PermanentJobError(
-      "this agent's AI account can't answer WhatsApp (it needs a Claude, ChatGPT or Gemini plan, or an API model)",
-    );
   }
-  // On Automático there is no run to choose a model for: the middle one of its key's line answers.
-  let thinker = agent;
-  if (isAutoModel(agent.model)) {
-    const provider = await autoProvider(deps.db, agent);
-    const model = autoModelFor(provider, "medium", (await orgAutoModels(deps.db, agent.orgId))[provider]);
-    if (!model) throw new PermanentJobError("choose a model for this agent: its AI account lists none for Automático");
-    thinker = { ...agent, model };
+  // (c) The workspace's API key.
+  if (agent.brain !== "model") {
+    const keyed = await onTheKey(deps, agent).catch(() => null);
+    if (keyed) return stream(keyed);
   }
-  const result = await deps.models.stream({
-    orgId: agent.orgId,
-    agentId: agent.id,
-    agent: thinker,
-    system,
-    messages: [{ role: "user", content: prompt }],
-    maxTokens: input.maxTokens,
-    onDelta() {},
-  });
-  return result.text;
+  // (d) The house AI, where the workspace turned it on and pays for it (docs/adr/doug-0042-house-ai.md).
+  const housed = houseThinker(agent);
+  if (deps.models.hasModelCredential && (await deps.models.hasModelCredential(housed).catch(() => false)))
+    return stream(housed);
+  // (e) Nothing can think: the conversation goes to its people, saying why.
+  throw why;
 }
 
 async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
@@ -731,8 +877,9 @@ export async function answerWhatsAppChat(
       }
     : null;
   const asked = { workspace: org?.name ?? "", agent, account, chat, lines, now: now(), ...knowledge, client };
-  // A plan's route takes a bounded prompt; an API model reads it all.
-  const prompt = thinker.brain === "model" ? whatsappAgentPrompt(asked) : fitWhatsAppPrompt(asked, ROUTE_LIMITS.prompt);
+  // A plan's route takes a bounded prompt; an API model reads it all (a plan standing in for it, the bounded one).
+  const routePrompt = fitWhatsAppPrompt(asked, ROUTE_LIMITS.prompt);
+  const prompt = thinker.brain === "model" ? whatsappAgentPrompt(asked) : routePrompt;
 
   let answer: WhatsAppAgentAnswer;
   try {
@@ -741,7 +888,7 @@ export async function answerWhatsAppChat(
       !!deps.gifs?.available() &&
       !!deps.gifs.video &&
       !(await agentSentVideo(deps, chat.id, new Date(now().getTime() - WHATSAPP_GIF_EVERY_MINUTES * 60_000)));
-    answer = await ask(deps, thinker, prompt, account.agentMessages, chat.group, gifs);
+    answer = await ask(deps, thinker, { prompt, routePrompt }, account.agentMessages, chat.group, gifs);
     if (!gifs) delete answer.gif;
   } catch (error) {
     if (!options.finalAttempt && !(error instanceof PermanentJobError)) throw error;

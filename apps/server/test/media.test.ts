@@ -139,6 +139,9 @@ function fakeZim(balance = 100) {
     chargeCall: async () => {
       throw new Error("not in these tests");
     },
+    chargeAi: async () => {
+      throw new Error("not in these tests");
+    },
   };
   return { zim, state };
 }

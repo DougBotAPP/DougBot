@@ -33,6 +33,7 @@ export const keys = {
   agents: (orgId: string) => ["org", orgId, "agents"] as const,
   /** Live voice with GPT-Live (ADR doug-0006): whether it works here. */
   liveVoice: (orgId: string) => ["org", orgId, "live-voice"] as const,
+  houseAi: (orgId: string) => ["org", orgId, "house-ai"] as const,
   phoneLine: (orgId: string) => ["org", orgId, "phone-line"] as const,
   /** A conversation's live voice room (its Join banner). */
   liveRoom: (orgId: string, channelId: string) => ["org", orgId, "live-room", channelId] as const,
@@ -202,6 +203,8 @@ export const keys = {
   /** How many threads I follow have an unread reply (the Threads entry's mark). */
   unreadThreads: (orgId: string) => ["org", orgId, "threads", "unread"] as const,
   unreadTasks: (orgId: string) => ["org", orgId, "issues", "unread"] as const,
+  /** Live files whose conversation has a reply I haven't read (ADR 0199): under the Drive's, read again with it. */
+  unreadFiles: (orgId: string) => ["org", orgId, "artifacts", "unread"] as const,
   channelThreads: (orgId: string, channelId: string, tab: string) =>
     ["org", orgId, "threads", "channel", channelId, tab] as const,
   /** The messages of a thread's context range (another channel's, or this one's). */

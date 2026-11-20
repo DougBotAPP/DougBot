@@ -82,3 +82,15 @@ untouched: one hidden channel per task, deleted with it.
 - Missions keep their own model and cards (ADR 0029). Making a mission a task with a plan in the data is a later step.
 - A task with no thread still opens a room on first use. Starting a new task's talk in a channel the person picks is
   a later step.
+
+## Addendum 2026-11-20: several assignees (ADR 0188)
+
+A task now has a list of assignees, people and agents, in an order. What this ADR says holds as written:
+
+- "Pedir ao agente" (`askAgentToImplement`) puts the agent first among the assignees, everyone else staying, and
+  writes its start line where it did: in the held thread when the agent is in that conversation, else in the task's
+  room, made on first use (`conversationFor`).
+- Every assigned agent joins the task's room (`admitTaskAgents`), and only the room: a held thread's channel never
+  gets an agent for a task, whatever the list holds.
+- An agent's background work still gets its card holding the work's thread, with that agent as its one assignee
+  (`linkIssueToWork`).

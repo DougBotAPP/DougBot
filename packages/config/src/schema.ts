@@ -633,6 +633,13 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  HOUSE_AI_DEEPSEEK_KEY: {
+    schema: z.string().optional(),
+    description:
+      "DeepSeek key for the house AI, optional (docs/adr/doug-0042-house-ai.md): when every AI a workspace has fails (its plans, its stand-in accounts, its own API key), the Doug and the WhatsApp agent answer with DeepSeek Flash on this key, paid by the workspace in Zim Mídia credits by the token. Each workspace turns it on and sets a monthly limit. Needs `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`; the key never leaves this server. Unset (default): no house AI.",
+    section: "Connectors",
+    secret: true,
+  },
   GIPHY_API_KEY: {
     schema: z.string().optional(),
     description:

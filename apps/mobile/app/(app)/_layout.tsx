@@ -312,6 +312,20 @@ function AppStack() {
         name="file/[id]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
       />
+      {/* Live files (ADR 0196, a document: ADR 0200): pushed with the opaque bar, the grid, slides, plane or page and
+          their tools laid out below it. */}
+      <Stack.Screen name="spreadsheet/[id]" options={pushed} />
+      <Stack.Screen name="slides/[id]" options={pushed} />
+      <Stack.Screen name="canvas/[id]" options={pushed} />
+      <Stack.Screen name="document/[id]" options={pushed} />
+      <Stack.Screen name="slide-text/[id]" options={pushed} />
+      <Stack.Screen name="slide-layout/[id]" options={pushed} />
+      <Stack.Screen name="here/[id]" options={{ ...pushed, ...scrollUnder }} />
+      {/* Presenting: no bar, black around the slides, faded in; the edge swipe is the pager's (× leaves). */}
+      <Stack.Screen
+        name="slides-show/[id]"
+        options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#000000" } }}
+      />
       <Stack.Screen
         name="computer/[agentId]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}

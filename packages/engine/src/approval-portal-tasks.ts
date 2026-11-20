@@ -14,6 +14,7 @@ import {
 import { openPersonAgentDm } from "./dms";
 import { editorPosts, queueEditorFinals, syncEditorStages, taskReviewOf } from "./editor-delivery";
 import { publishMessageCreated } from "./events";
+import { assigneesOf, assigneesOfIssue } from "./issue-assignees";
 import { projectByName } from "./issue-projects";
 import {
   askAgentToImplement,
@@ -125,15 +126,31 @@ const cardSide = (card: PortalCard, stage: PortalColumn, note?: string | null): 
   ...(card.item ? { item: card.item } : {}),
   ...(note && stage === "adjusting" ? { note } : {}),
 });
-const issueSide = (
-  row: Pick<IssueRow, "title" | "description" | "dueDate" | "assigneeId" | "status">,
-): Synced["issue"] => ({
+/** A task as the sync reads it: `lead` is the first of whoever has it (ADR 0188), the card's first member. */
+type IssueSideRow = Pick<IssueRow, "title" | "description" | "dueDate" | "status"> & { lead: string | null };
+
+const issueSide = (row: IssueSideRow): Synced["issue"] => ({
   title: row.title,
   description: hash(row.description),
   due: row.dueDate,
-  lead: row.assigneeId,
+  lead: row.lead,
   status: row.status,
 });
+
+/** A task with its lead read from who has it: the first in their order, or nobody. */
+const withLeadOf = async <T extends IssueRow>(db: Database, row: T): Promise<T & { lead: string | null }> => ({
+  ...row,
+  lead: (await assigneesOfIssue(db, row.id))[0]?.id ?? null,
+});
+
+/**
+ * Who has a task once the card's lead is `lead`: the lead first, in place of the one before, everyone else staying
+ * (ADR 0188); nobody first when the card has none.
+ */
+const leadFirst = (had: readonly WorkActor[], lead: WorkActor | null): WorkActor[] => {
+  const rest = had.slice(1).filter((a) => !(lead && a.type === lead.type && a.id === lead.id));
+  return lead ? [lead, ...rest] : rest;
+};
 
 /**
  * The workspace the portal's tasks live in: the one that already has them, else the installation's first. One
@@ -470,7 +487,7 @@ async function onePass(
         const fresh = (await reload(db, row.id)) ?? row;
         await saveSynced(db, fresh, card.client, card.id, {
           card: cardSide(card, stage, postOf(card)?.lastNote?.at),
-          issue: issueSide(fresh),
+          issue: issueSide(await withLeadOf(db, fresh)),
         });
         continue;
       }
@@ -488,7 +505,7 @@ async function onePass(
           title: card.title,
           description: card.description,
           dueDate: card.produceOn,
-          assignee,
+          assignees: assignee ? [assignee] : [],
           projectId,
           source: { type: "portal", client: card.client, cardId: card.id },
         });
@@ -506,7 +523,7 @@ async function onePass(
         if (fresh)
           await saveSynced(db, fresh, card.client, card.id, {
             card: cardSide(tied, stage, postOf(card)?.lastNote?.at),
-            issue: issueSide(fresh),
+            issue: issueSide(await withLeadOf(db, fresh)),
           });
         result.created++;
         // Made while the client already waits on a change: said and handed on like one that came in just now.
@@ -530,7 +547,9 @@ async function onePass(
 
       const was = (row.source as { synced?: Synced }).synced ?? null;
       const noteAt = postOf(card)?.lastNote?.at ?? null;
-      const now = { card: cardSide(card, stage, noteAt), issue: issueSide(row) };
+      const had = await assigneesOfIssue(db, row.id);
+      const rowLead = had[0]?.id ?? null;
+      const now = { card: cardSide(card, stage, noteAt), issue: issueSide({ ...row, lead: rowLead }) };
       const toTask: Parameters<typeof updateIssue>[4] = {};
       const toCard: Parameters<ApprovalPortal["updateCard"]>[1] = {};
       // Each field on its own: the card's change goes to the task; else the task's goes to the card.
@@ -553,11 +572,12 @@ async function onePass(
       const lead = moved("lead");
       if (lead.card) {
         const assignee = await assigneeOf(db, orgId, now.card.lead, seen);
-        const same = (assignee?.id ?? null) === row.assigneeId;
-        // A member the task can't take (someone who left) leaves the task's assignee as it is.
-        if (!same && (assignee || !now.card.lead)) toTask.assignee = assignee;
+        const same = (assignee?.id ?? null) === rowLead;
+        // A member the task can't take (someone who left) leaves the task's assignee as it is. The card's lead is the
+        // task's first assignee; the others stay on it.
+        if (!same && (assignee || !now.card.lead)) toTask.assignees = leadFirst(had, assignee);
       } else if (lead.issue) {
-        toCard.members = withLead(card.members, row.assigneeId, was?.card.lead ?? null);
+        toCard.members = withLead(card.members, rowLead, was?.card.lead ?? null);
       }
       const stageMoved = !was || was.card.stage !== stage;
       if (stageMoved) {
@@ -582,15 +602,15 @@ async function onePass(
       const rank = scheduleRank(toTask.dueDate !== undefined ? toTask.dueDate : row.dueDate, place(card));
       const reRank = row.boardRank !== rank && row.status !== "done" && row.status !== "canceled";
       // A change the client asked for, on a post nobody has: whoever the portal says holds it takes it.
-      if (stageMoved && stage === "adjusting" && !row.assigneeId && !now.card.lead && toTask.assignee === undefined) {
+      if (stageMoved && stage === "adjusting" && !rowLead && !now.card.lead && toTask.assignees === undefined) {
         const held = await holderOf(card);
         if (held) {
-          toTask.assignee = held;
+          toTask.assignees = [held];
           toCard.members = withLead(card.members, held.id, null);
         }
       }
 
-      let issueNow: Pick<IssueRow, "title" | "description" | "dueDate" | "assigneeId" | "status"> = row;
+      let issueNow: IssueSideRow = { ...row, lead: rowLead };
       if (Object.keys(toTask).length > 0) {
         // A change of status puts a task on top of its column: its place in the schedule is given with it.
         await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, row.id, {
@@ -598,7 +618,7 @@ async function onePass(
           ...(toTask.status && toTask.status !== "done" && toTask.status !== "canceled" ? { boardRank: rank } : {}),
           ...(reRank ? { boardRank: rank } : {}),
         });
-        issueNow = (await reload(db, row.id)) ?? row;
+        issueNow = await withLeadOf(db, (await reload(db, row.id)) ?? row);
         result.toTasks++;
       } else if (reRank) {
         await rankIssue({ db, pubsub: deps.pubsub }, orgId, row.id, rank);
@@ -622,8 +642,8 @@ async function onePass(
       const again =
         !stageMoved && stage === "adjusting" && Boolean(was?.card.note && noteAt && was.card.note !== noteAt);
       if (was && (stageMoved || again)) {
-        const assignee: WorkActor | null = issueNow.assigneeId
-          ? ((await assigneeOf(db, orgId, issueNow.assigneeId, seen)) ?? null)
+        const assignee: WorkActor | null = issueNow.lead
+          ? ((await assigneeOf(db, orgId, issueNow.lead, seen)) ?? null)
           : null;
         result.changes.push({
           issueId: row.id,
@@ -672,22 +692,18 @@ export async function portalTaskRefs(db: Database, orgId: string) {
       id: issues.id,
       number: issues.number,
       source: issues.source,
-      assigneeType: issues.assigneeType,
-      assigneeId: issues.assigneeId,
     })
     .from(issues)
     .where(and(eq(issues.orgId, orgId), sql`${issues.source}->>'type' = 'portal'`));
+  // The board shows one: the first of whoever has the task (ADR 0188), the card's lead.
+  const who = await assigneesOf(
+    db,
+    rows.map((r) => r.id),
+  );
   return new Map(
     rows.map((row) => [
       (row.source as { cardId?: string }).cardId ?? "",
-      {
-        id: row.id,
-        number: row.number,
-        assignee:
-          row.assigneeId && (row.assigneeType === "agent" || row.assigneeType === "person")
-            ? { type: row.assigneeType, id: row.assigneeId }
-            : null,
-      },
+      { id: row.id, number: row.number, assignee: (who.get(row.id)?.[0] ?? null) as WorkActor | null },
     ]),
   );
 }

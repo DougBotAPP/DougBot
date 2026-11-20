@@ -1,5 +1,6 @@
 import { type Issue, type Message, useApi, useApprovals, useChannels, type WorkView } from "@dougbot/client";
 import { workApproval } from "@dougbot/client/lib/approval-card";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
 import { blockedText, workLine, workPlanProgress, workWaitsOnPerson } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
@@ -37,7 +38,6 @@ function useLine(work: WorkView, inUpdatesThread = false) {
   const orgId = useOrgId();
   const meId = useMeId();
   const dir = useDirectory();
-  const manage = can(useOrg().org, "manage_agents");
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -57,7 +57,7 @@ function useLine(work: WorkView, inUpdatesThread = false) {
     agentName: agent?.name ?? "",
     nameOf: (id) => dir.memberById.get(id)?.name ?? null,
     agentNameOf: (id) => dir.anyAgent(id)?.name,
-    canStop: manage || agent?.ownerUserId === meId || work.requestedByUserId === meId,
+    canStop: managesAgent(agent) || agent?.ownerUserId === meId || work.requestedByUserId === meId,
     inUpdatesThread,
   });
   return { view, stop, t };

@@ -328,7 +328,7 @@ test("an order holds only the caller's own accounts", async () => {
   await expect(setStandInOrder(f, f.owner.id, f.org.id, [ids.claude, ids.claude])).rejects.toThrow();
   expect(await setStandInOrder(f, f.owner.id, f.org.id, [ids.gpt])).toEqual({ accountIds: [ids.gpt] });
   await setStandInOrder(f, f.owner.id, f.org.id, []);
-  const ranks = await f.db.select({ rank: schema.machineAccounts.standInRank }).from(schema.machineAccounts);
+  const ranks = await f.db.select({ rank: schema.machineAccounts.useOrder }).from(schema.machineAccounts);
   expect(ranks.every((r) => r.rank === null)).toBe(true);
 });
 

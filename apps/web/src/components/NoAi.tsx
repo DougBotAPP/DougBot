@@ -1,11 +1,14 @@
 import type { Message } from "@dougbot/client";
-import { useAiStatus, useAuthConfig, useMessages, useThreadMessages } from "@dougbot/client";
+import { useAiStatus, useAuthConfig, useHouseAi, useMessages, useSetHouseAi, useThreadMessages } from "@dougbot/client";
 import { withoutApiKeys } from "@dougbot/client/lib/api-key-text";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import type { BillingHold } from "@dougbot/client/lib/billing";
 import { FIX_BRAIN_SCREEN, failedRunFix } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   aiStateOf,
+  cheapestWayOut,
+  houseWayOut,
   keptCardState,
   mayConnectAi,
   NO_AI,
@@ -19,14 +22,17 @@ import {
   planLinePasses,
   planOfKind,
   type RightHandPlanLine,
+  type StandIn,
   signInAgainPlan,
+  standInKey,
+  standInVia,
 } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { Button, Chip, Dialog, DialogFooter, EventPillAction, Icon, InfoHint } from "@dougbot/ui";
+import { Button, Chip, Dialog, DialogFooter, EventPill, EventPillAction, Icon, InfoHint } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
@@ -118,7 +124,9 @@ export function NoAiCard({ message }: { message: Message }) {
   const connect = useConnectAi();
   const hold = usePlanHold();
   const card = noAiCardOf(message.meta);
+  const houseWay = useHouseWay(card ? dir.agentById.get(card.agentId) : undefined);
   if (!card) return null;
+  if (card.standIn) return <StandInLine agentId={card.agentId} standIn={card.standIn} />;
   // Any card on a billing hold is the wall: a Connect or a key from before it leads nowhere until the plan.
   if (card.held || hold) return <KeptCard message={message} card={card} hold={hold} />;
   if (card.planLine)
@@ -142,8 +150,8 @@ export function NoAiCard({ message }: { message: Message }) {
   const answering = answer === "answering";
   const state = aiStateOf(status.data, card.agentId);
   const ready = state !== undefined && state !== "no_ai" && answer !== "still_missing";
-  // The same people as "Continuar": who asked, the agent's owner or an admin.
-  const mayAnswer = card.forUserId === me.user.id || agent?.ownerUserId === me.user.id || can(org, "manage_agents");
+  // The same people as "Continuar": who asked, the agent's owner or who manages it.
+  const mayAnswer = card.forUserId === me.user.id || agent?.ownerUserId === me.user.id || managesAgent(agent);
   const owner = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name.split(" ")[0] : undefined;
   const title = answering
     ? t("noAi.card.answering", { name })
@@ -170,6 +178,9 @@ export function NoAiCard({ message }: { message: Message }) {
       </RequestDone>
     );
   const mine = connect !== null && mayConnectAi(agent, me.user.id, org);
+  // The Doug with nothing at all to think with: the cheapest way out first (`cheapestWayOut`), never over Sign in again.
+  const cheap = !plan ? cheapestWayOut(agent, me.user.id, org) : null;
+  const house = !plan && mine ? houseWay : null;
   return (
     <RequestOpen
       mine={mine}
@@ -177,29 +188,79 @@ export function NoAiCard({ message }: { message: Message }) {
       label={title}
       action={
         connect && mine ? (
-          <EventPillAction
-            primary
-            onClick={() =>
-              connect.open({
-                intent: card.intent,
-                provider: card.provider,
-                agentId: card.agentId,
-                from: message.id,
-                ...(plan ? { plan } : {}),
-              })
-            }
-          >
-            {t(again ? "agentPage.work.brain.signInAgain" : "noAi.action")}
-          </EventPillAction>
+          <>
+            {cheap && (
+              <EventPillAction
+                primary
+                onClick={() => connect.open({ agentId: card.agentId, plan: cheap, from: message.id })}
+              >
+                {t("noAi.cheapest.action")}
+              </EventPillAction>
+            )}
+            {house?.pill}
+            <EventPillAction
+              primary={!cheap}
+              onClick={() =>
+                connect.open({
+                  intent: card.intent,
+                  provider: card.provider,
+                  agentId: card.agentId,
+                  from: message.id,
+                  ...(plan ? { plan } : {}),
+                })
+              }
+            >
+              {t(again ? "agentPage.work.brain.signInAgain" : "noAi.action")}
+            </EventPillAction>
+          </>
         ) : undefined
       }
       below={
-        connect && !mine ? <span>{owner ? t("noAi.locked", { name, owner }) : t("noAi.lockedAdmins")}</span> : undefined
+        connect && !mine ? (
+          <span>{owner ? t("noAi.locked", { name, owner }) : t("noAi.lockedAdmins")}</span>
+        ) : connect && house?.line ? (
+          house.line
+        ) : connect && cheap ? (
+          <span>{t("noAi.cheapest.hint")}</span>
+        ) : undefined
       }
     >
       {title}
     </RequestOpen>
   );
+}
+
+/**
+ * The house AI on the Doug's card (docs/adr/doug-0042-house-ai.md, `houseWayOut`): "Turn on the reserve AI" beside the
+ * other ways out, or where it is on and can't answer, why, with the way to credits. Null where it doesn't apply.
+ */
+function useHouseWay(agent: Parameters<typeof houseWayOut>[0], line?: RightHandPlanLine) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const house = useHouseAi(org.id, isRightHand(agent));
+  const set = useSetHouseAi(org.id);
+  const way = houseWayOut(agent, house.data, line);
+  if (!way) return null;
+  if (way === "turn_on")
+    return {
+      pill: (
+        <EventPillAction disabled={set.isPending} onClick={() => set.mutate({ on: true })}>
+          {t("noAi.house.turnOn")}
+        </EventPillAction>
+      ),
+      line: <span>{t("noAi.house.hint")}</span>,
+    };
+  return {
+    pill: null,
+    line: (
+      <span>
+        {t(way === "empty" ? "noAi.house.empty" : "noAi.house.limit")}{" "}
+        <Link to="/org/$orgId/media" params={{ orgId: org.id }}>
+          {t("noAi.house.buy")}
+        </Link>
+      </span>
+    ),
+  };
 }
 
 /**
@@ -226,7 +287,7 @@ function KeptCard({ message, card, hold }: { message: Message; card: NoAiCardMet
   const ai = aiStateOf(status.data, card.agentId);
   const state = keptCardState({ hold, paid, ready: ai !== undefined && ai !== "no_ai" });
   const answer = connect?.answered[message.id];
-  const mayAnswer = card.forUserId === me.user.id || agent?.ownerUserId === me.user.id || can(org, "manage_agents");
+  const mayAnswer = card.forUserId === me.user.id || agent?.ownerUserId === me.user.id || managesAgent(agent);
   const replied = messages?.some(
     (m) => m.author.id === card.agentId && m.createdAt > message.createdAt && !noAiCardOf(m.meta),
   );
@@ -318,6 +379,38 @@ function KeptCard({ message, card, hold }: { message: Message; card: NoAiCardMet
 }
 
 /**
+ * The right hand answered with another AI than its plan (ADR 0137 §7, amended 2026-11-15): a quiet pill under its
+ * reply saying with what and why, and "Change", which opens its page where each person sets their own AI and admins
+ * the workspace's.
+ */
+function StandInLine({ agentId, standIn }: { agentId: string; standIn: StandIn }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const navigate = useNavigate();
+  return (
+    <EventPill
+      className="noai-standin"
+      mark={<Icon name="info" size={14} />}
+      actions={
+        <EventPillAction
+          onClick={() =>
+            void navigate({
+              to: "/org/$orgId/agents/$agentId",
+              params: { orgId: org.id, agentId },
+              search: { tab: "settings" },
+            })
+          }
+        >
+          {t("chat.standIn.change")}
+        </EventPillAction>
+      }
+    >
+      {t(standInKey(standIn.why), { via: standInVia(t, standIn), plan: standIn.plan })}
+    </EventPill>
+  );
+}
+
+/**
  * The team's right hand on a plan that can't think now (ADR 0137 §7): one waiting pill saying why, with the way to an
  * API key (on a billing hold the wall stands in its place, `KeptCard`). Once it can think again, a decided pill with
  * "Answer now".
@@ -348,6 +441,7 @@ function PlanLineCard({
   const name = agent?.name ?? t("channel.unknownAgent");
   const ready = aiStateOf(status.data, agentId) === "ready" && planLinePasses(line);
   const fix = planLineFix(line, agent, me.user.id, org);
+  const houseWay = useHouseWay(agent, line);
   // It can think again: a decided request, one pill with "Answer now" in it.
   if (ready)
     return (
@@ -365,6 +459,14 @@ function PlanLineCard({
     );
   const sentence = t(planLineKey(line, why), { name, model, why, owner, plan });
   const mine = connect !== null && (fix === "connectMine" || fix === "useKey");
+  // Nothing else could think for the Doug (ADR doug-0003, addendum 2026-11-20): the cheapest way out comes first.
+  const cheap = mine ? cheapestWayOut(agent, me.user.id, org, line) : null;
+  const house = mine ? houseWay : null;
+  const cheapest = connect && cheap && (
+    <EventPillAction primary onClick={() => connect.open({ agentId, plan: cheap, from: message.id })}>
+      {t("noAi.cheapest.action")}
+    </EventPillAction>
+  );
   return (
     <RequestOpen
       mine={mine}
@@ -373,16 +475,35 @@ function PlanLineCard({
       action={
         // The workspace's plan serves only its owner: the person's own plan answers them (ADR 0137 §11).
         connect && fix === "connectMine" ? (
-          <EventPillAction primary onClick={() => connect.open({ agentId, from: message.id })}>
-            {t("rightHand.settings.connectMine")}
-          </EventPillAction>
+          <>
+            {cheapest}
+            {house?.pill}
+            <EventPillAction primary={!cheap} onClick={() => connect.open({ agentId, from: message.id })}>
+              {t("rightHand.settings.connectMine")}
+            </EventPillAction>
+          </>
         ) : connect && fix === "useKey" ? (
-          <EventPillAction primary onClick={() => connect.open({ agentId, intent: "api_key", from: message.id })}>
-            {t("noAi.rightHand.useKey")}
-          </EventPillAction>
+          <>
+            {cheapest}
+            {house?.pill}
+            <EventPillAction
+              primary={!cheap}
+              onClick={() => connect.open({ agentId, intent: "api_key", from: message.id })}
+            >
+              {t("noAi.rightHand.useKey")}
+            </EventPillAction>
+          </>
         ) : undefined
       }
-      below={connect && fix !== "connectMine" && fix !== "useKey" ? <span>{t("noAi.lockedAdmins")}</span> : undefined}
+      below={
+        connect && fix !== "connectMine" && fix !== "useKey" ? (
+          <span>{t("noAi.lockedAdmins")}</span>
+        ) : house?.line ? (
+          house.line
+        ) : cheap ? (
+          <span>{t("noAi.cheapest.hint")}</span>
+        ) : undefined
+      }
     >
       {sentence}
     </RequestOpen>
@@ -399,10 +520,11 @@ export function FailedRunFix({ code, agentId }: { code: string | undefined; agen
   const dir = useDirectory(org.id);
   const connect = useConnectAi();
   const held = usePlanHold() !== null;
+  const agent = dir.agentById.get(agentId);
   const fix = failedRunFix(code, {
     keys: can(org, "manage_credentials") && !held,
-    admin: can(org, "manage_agents"),
-    owner: dir.agentById.get(agentId)?.ownerUserId === me.user.id,
+    admin: managesAgent(agent),
+    owner: agent?.ownerUserId === me.user.id,
   });
   if (fix === "useKey" && connect)
     return (

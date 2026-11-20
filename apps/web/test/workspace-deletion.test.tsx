@@ -512,7 +512,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
       },
     });
     const { router } = await open(`/org/${ORG_ID}/settings/account`, { state });
-    const card = screen().getByRole("region", { name: "Apagar" });
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
     // The kit's Tabs wrap the strip and the panel in a box that lays nothing out (`display: contents`).
     const cards = document.querySelectorAll(".settings__body .ac-tabpanel > .ac-card");
     expect(cards[cards.length - 1]).toBe(card);
@@ -648,12 +648,13 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     expect(screen().getByRole("region", { name: "Sua conta inteira" })).toBeTruthy();
   });
 
-  test("Sua conta's last card: two plain buttons for an owner, the workspace's dialog opening in place", async () => {
+  test("Sua conta's last card: a plain button each to delete the account, reset and delete the workspace", async () => {
     const { router } = await open(`/org/${ORG_ID}/settings/account`);
-    const card = screen().getByRole("region", { name: "Apagar" });
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
     const ways = Array.from(card.querySelectorAll(".danger-pair__way"));
     expect(ways.map((w) => w.textContent)).toEqual([
       "Apaga a sua conta em 7 dias, em todos os workspaces.Apagar conta",
+      "Apaga o que foi feito nele e começa de novo, com as mesmas pessoas.Recomeçar o workspace",
       "Acme fica só para leitura para todos agora. Ele é apagado de vez depois de 7 dias.Apagar workspace",
     ]);
     // One sentence and one button each: no link out of the card, no "…" on a button.
@@ -675,6 +676,55 @@ describe("deleting your account (Configurações › Sua conta)", () => {
         .map((b) => b.textContent),
     ).toEqual(["Apagar conta"]);
     expect(within(card).queryAllByRole("link")).toEqual([]);
+  });
+
+  test("resetting: what goes and stays, the name and its own code; the card says it started", async () => {
+    const { state, services, router } = await open(`/org/${ORG_ID}/settings/account`);
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
+    await click(within(card).getByRole("button", { name: "Recomeçar o workspace" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Recomeçar Acme?" });
+    expect(dialog.textContent).toContain(
+      "Os agentes, as conversas, as DMs, os arquivos, as tarefas, as rotinas e a memória",
+    );
+    expect(dialog.textContent).toContain(
+      "As pessoas, os cargos, os convites, as contas de IA, os computadores e os conectores",
+    );
+    expect(dialog.textContent).toContain("Acontece na hora e não tem volta.");
+    await type(within(dialog).getByLabelText("Digite Acme para confirmar"), "Acme");
+    await click(within(dialog).getByRole("button", { name: "Enviar código" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "orgs.resetCode").map((c) => c.args)).toEqual([[ORG_ID]]);
+    expect(state.calls.some((c) => c.method === "orgs.deletionCode")).toBe(false);
+    const submit = within(dialog).getByRole("button", { name: "Recomeçar workspace" });
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    await type(within(dialog).getByLabelText("Código do email"), "482913");
+    expect(submit.hasAttribute("disabled")).toBe(false);
+    await click(submit);
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "orgs.reset")?.args).toEqual([ORG_ID, { code: "482913" }]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(card.textContent).toContain("Recomeçando Acme…");
+    expect(within(card).getByRole("button", { name: "Recomeçar o workspace" }).hasAttribute("disabled")).toBe(true);
+    // Done (`org.reset` reads `GET /me` again): its owner is on to the onboarding, without a click.
+    const acme = state.me?.organizations.find((o) => o.id === ORG_ID);
+    if (acme) acme.onboarding = { step: "context", generalChannelId: "c-general" };
+    await act(async () => {
+      await services.queryClient.invalidateQueries();
+    });
+    await settle(8);
+    expect(router.state.location.pathname).toBe("/onboarding");
+  });
+
+  test("the longest workspace name the server takes: the card and the reset dialog keep it whole", async () => {
+    const name = "Northwind Industries Holdings: Planejamento Estratégico e Operações Regionais (LATAM 2027)";
+    await open(`/org/${ORG_ID}/settings/account`, { name });
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
+    expect(card.textContent).toContain(name);
+    await click(within(card).getByRole("button", { name: "Recomeçar o workspace" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: `Recomeçar ${name}?` });
+    expect(within(dialog).getByLabelText(`Digite ${name} para confirmar`)).toBeTruthy();
   });
 
   test("two with the same name in the dialog: told apart in what it says and in its links", async () => {

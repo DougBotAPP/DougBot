@@ -5,6 +5,7 @@ import { portalColumnOf, portalToSchedule } from "../approval-portal";
 import { listApprovals } from "../approvals";
 import { listProposals } from "../context/proposals";
 import { cutText } from "../format";
+import { assignedSql } from "../issue-assignees";
 import { taskSeenSql } from "../task-access";
 import { listVideoReviews } from "../video-reviews";
 import { whatsappAgentState } from "../whatsapp/agent";
@@ -308,8 +309,7 @@ async function tasks(q: SectorInput): Promise<SectorCard | null> {
     .where(
       and(
         eq(issues.orgId, q.orgId),
-        eq(issues.assigneeType, "person"),
-        eq(issues.assigneeId, q.personId),
+        assignedSql("issues", "person", sql`${q.personId}`),
         inArray(issues.status, ["todo", "in_progress"]),
         lte(issues.dueDate, today),
         taskSeenSql("issues", sql`${q.personId}::text`),

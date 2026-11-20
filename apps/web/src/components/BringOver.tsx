@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { PersonalChip } from "@/components/OwnerScope";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import "./bring-over.css";
@@ -190,6 +191,7 @@ function BringOverDialog({ orgId, sources, onClose }: { orgId: string; sources: 
                         <span className="scope-row__text">
                           <span>{c.label}</span>
                           {c.accountLabel && <span className="small muted">{c.accountLabel}</span>}
+                          {c.personal && <PersonalChip />}
                           {c.here ? (
                             <Chip>{t("carry.here")}</Chip>
                           ) : c.blocked === "needs_reconnect" ? (

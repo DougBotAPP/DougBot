@@ -385,14 +385,14 @@ describe("who uses what, the reserve and the prices", () => {
 
   test("the stand-in is the first of the person's order that isn't the agent's own account", () => {
     const list = [
-      { ...MAX, standInRank: 1 },
-      { ...PRO, standInRank: 2 },
-      { ...GEM, standInRank: null },
+      { ...MAX, useOrder: 1 },
+      { ...PRO, useOrder: 2 },
+      { ...GEM, useOrder: null },
     ];
     expect(standInFor(list, "claude-max")?.id).toBe("chatgpt-pro");
     expect(standInFor(list, "gemini")?.id).toBe("claude-max");
-    expect(standInFor([{ ...PRO, standInRank: 1, status: "signed_out" as const }], "x")).toBeNull();
-    expect(standInFor([{ ...PRO, standInRank: 1, mine: false }], "x")).toBeNull();
+    expect(standInFor([{ ...PRO, useOrder: 1, status: "signed_out" as const }], "x")).toBeNull();
+    expect(standInFor([{ ...PRO, useOrder: 1, mine: false }], "x")).toBeNull();
     expect(standInOrderWith(list, "gemini")).toEqual(["gemini", "claude-max", "chatgpt-pro"]);
     expect(standInOrderWith(list, "chatgpt-pro")).toEqual(["chatgpt-pro", "claude-max"]);
   });

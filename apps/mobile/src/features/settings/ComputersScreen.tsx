@@ -8,6 +8,7 @@ import {
   useMachines,
   useSetComputerTarget,
 } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { type NoComputer, setupView } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
 import { computerState, machineTitle } from "@dougbot/client/lib/machines";
@@ -115,15 +116,14 @@ export function HostComputerOff() {
 }
 
 /**
- * "Qual computador cada agente usa": each agent and its computer. Who manages agents picks any; an agent's owner,
- * the ones they connected (the server checks again); a row anyone else can't change only says it.
+ * "Qual computador cada agente usa": each agent and its computer. Who manages the agent (the server's `canManage`)
+ * picks any; its owner, the ones they connected (the server checks again); a row anyone else can't change only says it.
  */
 export function AgentComputers() {
   const { t } = useTranslation();
   const c = useColors();
   const { orgId, org } = useOrg();
   const meId = useMeId();
-  const admin = can(org, "manage_agents");
   const agents = useAgents(orgId);
   const machines = useMachines(orgId);
   const setupQ = useComputerSetup(orgId);
@@ -139,7 +139,13 @@ export function AgentComputers() {
       ) : (
         <GroupedList>
           {list.map((a) => {
-            const pick = agentComputerPick({ agent: a, meId, admin, machines: machines.data ?? [], setup });
+            const pick = agentComputerPick({
+              agent: a,
+              meId,
+              admin: managesAgent(a),
+              machines: machines.data ?? [],
+              setup,
+            });
             return (
               <GroupedRow
                 key={a.id}
@@ -172,7 +178,6 @@ export function AgentComputerScreen({ agentId }: { agentId: string }) {
   const toast = useToast();
   const { orgId, org } = useOrg();
   const meId = useMeId();
-  const admin = can(org, "manage_agents");
   const agents = useAgents(orgId);
   const machines = useMachines(orgId);
   const setupQ = useComputerSetup(orgId);
@@ -186,7 +191,7 @@ export function AgentComputerScreen({ agentId }: { agentId: string }) {
       </SettingsPage>
     );
   }
-  const pick = agentComputerPick({ agent, meId, admin, machines: machines.data ?? [], setup });
+  const pick = agentComputerPick({ agent, meId, admin: managesAgent(agent), machines: machines.data ?? [], setup });
   const choose = (id: string) => {
     if (id === pick.value) {
       goBack();

@@ -16,12 +16,12 @@ import {
 } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { workLine } from "@dougbot/client/lib/agent-work";
+import { managesAgent, opensDm } from "@dougbot/client/lib/audience";
 import { connectedIds } from "@dougbot/client/lib/connected";
 import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { formatPercent, formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { can } from "@dougbot/client/lib/permissions";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
@@ -103,7 +103,8 @@ export function AgentFront({
   const navigate = useNavigate();
   const toast = useToast();
   const dir = useDirectory(org.id);
-  const viewer = can(org, "manage_agents") ? "admin" : agent.ownerUserId === me.user.id ? "owner" : "member";
+  // Per agent (ADR 0085 addendum of 2026-11-17): "Editar agentes" reaches only some agents.
+  const viewer = managesAgent(agent) ? "admin" : agent.ownerUserId === me.user.id ? "owner" : "member";
   const detail = useAgentDetail(org.id, agent.id);
   const channels = useChannels(org.id);
   const home = (detail.data?.channels ?? [])[0];
@@ -119,7 +120,8 @@ export function AgentFront({
   return (
     <div className={cx("page page--full agf", panel && "agf--panel")}>
       <div className="agf-top">
-        {!panel && (
+        {/* Its DM, where the server opens it: who its "Quem pode editar" names reaches this page without talking to it. */}
+        {!panel && opensDm(agent) && (
           <Button asChild size="sm">
             <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
               <Icon name="message" size={14} />

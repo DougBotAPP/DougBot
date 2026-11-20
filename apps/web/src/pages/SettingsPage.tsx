@@ -87,6 +87,7 @@ import { AuditSection } from "@/components/Audit";
 import { AutoModelsRow } from "@/components/AutoModels";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { EndpointForm } from "@/components/ai/EndpointForm";
+import { HouseAiCard } from "@/components/ai/HouseAiCard";
 import { WhoPicksSection } from "@/components/ai/Jev";
 import { StandInOrderCard } from "@/components/ai/StandInOrder";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
@@ -1282,6 +1283,7 @@ function UsageSection() {
         </Card>
       )}
       <KeysSection />
+      <HouseAiCard />
       {usesApi && <ApiCard />}
       {allowed && (
         <Card aria-labelledby="sec-usage">

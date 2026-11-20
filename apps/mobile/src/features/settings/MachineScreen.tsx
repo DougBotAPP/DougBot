@@ -4,8 +4,8 @@ import {
   isOpenHandoff,
   keys,
   machineProfiles,
-  useAgents,
   useAgentsBrowserHandoffs,
+  useAllAgents,
   useAllowMachineTool,
   useApi,
   useBrowserHandoffMutations,
@@ -18,8 +18,9 @@ import {
   useReduceMachineAccess,
 } from "@dougbot/client";
 import { computerName, setupView } from "@dougbot/client/lib/computer";
+import { offlineCauseText } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
-import { firstName, formatTime, joinNames } from "@dougbot/client/lib/format";
+import { clockAt, firstName, formatTime, joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   allowedFolders,
@@ -230,12 +231,18 @@ export function MachineScreen({ machineId }: { machineId: string }) {
     // System mode: each agent works in its own home, never in the folder the computer was connected from.
     m.mode === "system" && !managed && m.kind !== "host" ? t("machines.agentUsers") : null,
   ].filter((x): x is string => Boolean(x));
+  // Offline with a known cause: the sentence with its way out, in place of the row's short words.
+  const s = device?.status;
+  const causeLine =
+    s?.kind === "offline" && s.cause && s.lastSeenAt
+      ? offlineCauseText(t, s.cause, clockAt(i18n.language, s.lastSeenAt), "line")
+      : null;
 
   return (
     <SettingsPage title={title}>
       <View style={styles.head}>
         <ComputerPortrait kind={computerKind(m.os)} state={computerState(m)} size={96} />
-        {device ? <StatusLine status={device.status} center /> : null}
+        {device ? <StatusLine status={device.status} center text={causeLine} /> : null}
         <View style={styles.chips}>
           {chips.map((x) => (
             <Chip key={x.label} icon={x.icon} label={x.label} />
@@ -445,7 +452,7 @@ function useAskReduce(machineId: string) {
 
 /** An agent's name: from the workspace's agents, else from the computer's list. */
 function useAgentName(m: Pick<Machine, "agents"> | undefined) {
-  const agents = useAgents(useOrgId());
+  const agents = useAllAgents(useOrgId());
   return (id: string) => agents.data?.find((a) => a.id === id)?.name ?? m?.agents.find((a) => a.id === id)?.name ?? "";
 }
 

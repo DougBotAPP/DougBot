@@ -1,8 +1,7 @@
 import { type Message, useAiAccounts, useStopReason } from "@dougbot/client";
-import { seesDetails } from "@dougbot/client/lib/audience";
+import { managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { mayPickModel } from "@dougbot/client/lib/brain-picker";
 import { type StoppedNotice, stopLine, stopperOf } from "@dougbot/client/lib/notices";
-import { can } from "@dougbot/client/lib/permissions";
 import { modelStandInKey } from "@dougbot/client/lib/plan-usage";
 import { planOf } from "@dougbot/client/lib/plans";
 import { type ReactNode, useState } from "react";
@@ -167,11 +166,11 @@ export function SpeedFallbackLine({ message }: { message: Message }) {
  */
 export function ModelStandInLine({ message, text }: { message: Message; text: string }) {
   const { t } = useTranslation();
-  const { org, orgId } = useOrg();
+  const { orgId } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
   const agent = dir.agentById.get(message.author.id ?? "");
-  const may = mayPickModel(agent, meId, can(org, "manage_agents"));
+  const may = mayPickModel(agent, meId, managesAgent(agent));
   const key = may ? modelStandInKey(message.meta) : null;
   const ai = useAiAccounts(orgId, Boolean(key));
   const account = key

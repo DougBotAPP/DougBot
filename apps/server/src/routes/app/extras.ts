@@ -6,7 +6,10 @@ import type {
   GifKey,
   GitHubAppSettings,
   GitProxyDeps,
+  HouseAi,
   JevKey,
+  LiveDeps,
+  LiveDocs,
   LiveVoiceDeps,
   McpConnect,
   ModelGateway,
@@ -75,6 +78,8 @@ export interface AppExtras {
   voice?: VoiceDeps;
   /** Live voice with GPT-Live (ADR doug-0006): keys, sessions and voice rooms; absent: those routes answer 404. */
   liveVoice?: LiveVoiceDeps;
+  /** The house AI (docs/adr/doug-0042-house-ai.md); null or absent: this server has none. */
+  house?: HouseAi | null;
   /** Phone calls through owners' lines (docs/adr/doug-0035-phone-calls.md). */
   phone?: PhoneDeps;
   /** Videos sent for the team's review (docs/adr/doug-0007-video-review.md); absent: those routes answer 404. */
@@ -84,4 +89,8 @@ export interface AppExtras {
    * instructions from a direction (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17); absent: no gateway.
    */
   whatsappAgent?: WhatsAppAgentDeps;
+  /** Live files (ADR 0196): the documents this process hosts; absent: their routes answer 500. */
+  live?: LiveDocs;
+  /** What the live files' engine functions take (creating one, its pictures, office files, ADR 0198). */
+  liveDeps?: LiveDeps;
 }

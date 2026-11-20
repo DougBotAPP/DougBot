@@ -1,5 +1,6 @@
 import { useImportVaultKeys, useVault, type VaultAccess, type VaultScope } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { plainInline } from "@dougbot/client/lib/markdown";
 import {
   ENV_MAX_BYTES,
   ENV_MAX_KEYS,
@@ -96,7 +97,7 @@ export function VaultEnvScreen({ scope: asked }: { scope: VaultScope }) {
   };
   const stateOf = (row: EnvReviewRow) =>
     row.state === "problem"
-      ? t(`vault.env.problem.${row.problem}`)
+      ? plainInline(t(`vault.env.problem.${row.problem}`))
       : row.state === "exists"
         ? t("vault.env.exists")
         : t("vault.env.new");

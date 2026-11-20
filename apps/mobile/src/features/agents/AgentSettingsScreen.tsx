@@ -8,7 +8,7 @@ import {
   useRemoveApprovalRule,
 } from "@dougbot/client";
 import { approvalRuleServer, approvalRuleWords } from "@dougbot/client/lib/approval-words";
-import { seesDetails } from "@dougbot/client/lib/audience";
+import { canEditAudience, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
@@ -40,6 +40,7 @@ import { useConnectedById } from "../settings/hooks";
 import { useColors, useDirectory, useErrorToast, useMeId, useOrgId, useWhen } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
+import { openAgentEditors, useEditorsSummary } from "./AgentEditorsScreen";
 import { useAskDoug, useOpenAgentSite } from "./elsewhere";
 import { byPlaybook, canEditMemories, knownAboutMe } from "./logic";
 import { useMemoryOriginText } from "./useMemoryOriginText";
@@ -64,13 +65,15 @@ export function AgentSettingsScreen({ id }: { id: string }) {
   // The right hand by its own name ("Pedir ao Doug").
   const dougName = rightHandOf(dir.agents)?.name ?? "Doug";
   const mine = Boolean(meId && agent?.ownerUserId === meId);
-  const decides = mine || can(org, "manage_agents");
+  // Its owner or who manages it (the server's `canManage`, ADR 0085 addendum of 2026-11-17).
+  const decides = mine || managesAgent(agent);
   const details = seesDetails(agent);
   const thinks =
     agent?.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
   const aiLabel =
     thinks?.text ?? (agent?.model ? (modelLabel(agent.model) ?? agent.model) : t("mobile.agentLite.aiNone"));
   const aiMark = thinks?.mark ?? agent?.brain?.maker;
+  const editorsLine = useEditorsSummary();
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader title={t("mobile.agentLite.settingsTitle", { name })} solid={false} grouped />
@@ -88,6 +91,24 @@ export function AgentSettingsScreen({ id }: { id: string }) {
                 {...(decides && agent ? { chevron: true, onPress: () => openChangeAi(agent.id) } : {})}
               />
             </GroupedList>
+          </>
+        ) : null}
+        {/* Who else changes how it works (ADR 0085 addendum of 2026-11-17): its owner and who manages it open the
+            choice; anyone else who sees how it works reads it. Never on the right hand (ADR 0137). */}
+        {details && agent && !isRightHand(agent) ? (
+          <>
+            <GroupedHeader>{t("editors.section")}</GroupedHeader>
+            <GroupedList>
+              <GroupedRow
+                icon="pen"
+                label={editorsLine(agent)}
+                labelLines={2}
+                {...(canEditAudience(org ?? undefined, agent, meId ?? "")
+                  ? { chevron: true, onPress: () => openAgentEditors(agent.id) }
+                  : {})}
+              />
+            </GroupedList>
+            <GroupedFooter>{t("editors.note", agentGrammar(name))}</GroupedFooter>
           </>
         ) : null}
         <Memories agentId={id} name={name} />

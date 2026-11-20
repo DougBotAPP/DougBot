@@ -75,3 +75,21 @@ the editor last touched in Revisão, which is what is being done, not a queue: i
 - The agenda and an agent's task list now read the same order, set by people.
 - Queues are per assignee: moving a task to someone else puts it at the end of their queue, never in the middle.
 - A task due in a later week still holds its place in the queue: the agenda shows it in its own week.
+
+## Addendum 2026-11-20: several assignees, one place in each one's queue
+
+A task now has any number of assignees, people and agents (ADR 0188, `issue_assignees`). The queue stays per assignee,
+and a task shared by several is in each one's queue, at a place of its own there:
+
+- The place moves from `issues.queue_position` to `issue_assignees.queue_position` (made at boot by `EXTRA_COLUMNS`
+  with the table; each task's old assignee is carried over with the place it had). `issues.queue_position` is read by
+  nothing from now on and goes with the old assignee columns.
+- Someone put on a task gets it at the end of their queue (`setAssignees`, reading `queueEndSql` in the same
+  statement); whoever stays on it keeps their place when the list changes; someone taken off it leaves their queue
+  and nobody else's. A closed task opened again arrives again at the end of every assignee's queue (`requeueTask`).
+- `moveInQueue` writes the row of that one assignee: moving a shared task in Bia's queue leaves it where it was in
+  Ronny's. The route, the audit and the `issue.queue` event are unchanged.
+- The team agenda (`teamAgenda`) reads one entry per task and assignee, so a shared task shows in each one's lane at
+  their own place; an agent's "# Your open tasks" (`openTasksBrief`) reads that agent's places; "Suas tarefas" on
+  Início (`portalQueueOf`) reads the person's.
+- The phone's lanes (`myLaneTasks`) count a task as the person's when they are any of its assignees.

@@ -29,6 +29,17 @@ import {
   publishUserEvent,
 } from "./events";
 import { cutText } from "./format";
+import {
+  assignedSql,
+  assigneesNotIn,
+  assigneesOf,
+  assigneesOfIssue,
+  cleanAssignees,
+  dropAssignee,
+  isAssigned,
+  sameAssignees,
+  setAssignees,
+} from "./issue-assignees";
 import { boardColumns, columnForMove, columnOf, topRank } from "./issue-columns";
 import { type IssueProjectRef, projectForTask, projectsById } from "./issue-projects";
 import type { IssueWorkMeta } from "./issue-work";
@@ -40,7 +51,7 @@ import { membersWhoMaySql } from "./permissions";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
-import { AUDIENCE_MAX, type Audience, admitTaskAgents, taskSeenSql } from "./task-access";
+import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
 import {
   ensureTaskConversation,
   linkTaskThread,
@@ -50,7 +61,7 @@ import {
   taskConversationSummaries,
   taskOfThread,
 } from "./task-conversation";
-import { queueEndSql, queueOrder } from "./task-queue";
+import { queueJoin, queueOrder, requeueTask } from "./task-queue";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkRow, type WorkView, workViews } from "./works";
@@ -58,6 +69,7 @@ import { type WorkRow, type WorkView, workViews } from "./works";
 const {
   issues,
   issueActivity,
+  issueAssignees,
   issueCounters,
   issueProjects,
   channels,
@@ -98,7 +110,8 @@ export interface IssueView {
   priority: IssuePriority;
   /** Its one project (ADR 0171), or none. */
   project: IssueProjectRef | null;
-  assignee: WorkActor | null;
+  /** Who has it (ADR 0188), in order: people and agents. The first agent answers what names nobody in its conversation. */
+  assignees: WorkActor[];
   labels: string[];
   dueDate: string | null;
   /** `doneBy`: who checked it (an agent shows its face next to it). */
@@ -114,7 +127,7 @@ export interface IssueView {
   /** The GitHub issue or pull request it is about: only a link, nothing syncs. */
   githubUrl: string | null;
   artifacts: { id: string; title: string; createdBy: WorkActor }[];
-  /** The assigned agent's work on it, from its runs (null: a person has it, nobody, or it is closed). */
+  /** An assigned agent's work on it, from its runs (null: only people have it, nobody, or it is closed). */
   work: IssueWork | null;
   /** Long work stopped on something (ADR 0121 §4): a badge, the card stays in its stage. */
   blocked: { reason: string; since: string; text?: string } | null;
@@ -137,10 +150,11 @@ export interface IssueAudience {
 }
 
 /**
- * What the assigned agent is doing on an issue, derived from its runs (never
+ * What an assigned agent is doing on an issue, derived from its runs (never
  * a status the agent sets): `running` / `waiting_approval` / `waiting_input`
  * while a linked run is alive; `stalled` when the issue is in progress with
- * the agent and no run is alive (it ended, failed or was stopped).
+ * an agent and no run is alive (it ended, failed or was stopped). With several
+ * agents on it, the one whose run is alive, else the one whose run is the latest.
  */
 export interface IssueWork {
   agentId: string;
@@ -159,7 +173,7 @@ export interface IssueWork {
 
 /** One issue with its sub-issues. */
 export interface IssueDetailView extends IssueView {
-  subIssues: { id: string; number: number; title: string; status: IssueStatus; assignee: WorkActor | null }[];
+  subIssues: { id: string; number: number; title: string; status: IssueStatus; assignees: WorkActor[] }[];
 }
 
 export interface IssueActivityView {
@@ -171,6 +185,8 @@ export interface IssueActivityView {
   /** An event in the app's words (`issues.event.{textCode}`), with its params; `text` is the English fallback. */
   textCode?: string;
   textParams?: Record<string, string>;
+  /** An `assigned` event: who was put on the task, or taken off it (`textCode` `unassigned`). */
+  assignee?: WorkActor;
   /** The system moved it on its own (status follows the agent's runs and PRs). */
   auto?: boolean;
   /** Files attached to a comment (Drive files; they are linked to the issue too). */
@@ -182,7 +198,7 @@ export interface IssueInput {
   title: string;
   description?: string;
   criteria?: string[];
-  assignee?: WorkActor | null;
+  assignees?: WorkActor[];
   priority?: IssuePriority;
   dueDate?: string | null;
   labels?: string[];
@@ -198,7 +214,8 @@ export type IssuePatch = Partial<{
   columnId: string;
   boardRank: number;
   priority: IssuePriority;
-  assignee: WorkActor | null;
+  /** The whole list, in order: whoever is left out leaves the task. */
+  assignees: WorkActor[];
   dueDate: string | null;
   labels: string[];
   /** Null takes it out of its project. */
@@ -220,8 +237,8 @@ type AgentActor = { type: "agent"; agentId: string; channelId: string; runId?: s
 type IssueRow = typeof issues.$inferSelect;
 /** The columns that say who sees a task. */
 type TaskScope = Pick<IssueRow, "channelId" | "restricted" | "audienceUserIds">;
-/** What an agent's reach also reads of a task. */
-type TaskRef = TaskScope & Partial<Pick<IssueRow, "assigneeType" | "assigneeId" | "conversationChannelId">>;
+/** What an agent's reach also reads of a task: with its `id`, whether the agent is assigned to it. */
+type TaskRef = TaskScope & Partial<Pick<IssueRow, "id" | "conversationChannelId">>;
 
 const WORKSPACE_SCOPE: TaskScope = { channelId: null, restricted: false, audienceUserIds: [] };
 
@@ -251,14 +268,20 @@ function cleanLabels(labels: string[] | undefined) {
   return [...new Set(labels.map((l) => l.trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 20);
 }
 
+const peopleOf = (list: readonly WorkActor[]) => list.filter((a) => a.type === "person").map((a) => a.id);
+const agentsOf = (list: readonly WorkActor[]) => list.filter((a) => a.type === "agent").map((a) => a.id);
+
 /** `scope`: who sees the task, which a person assigned to it must be among. */
-async function checkAssignee(
+async function checkAssignees(
   db: Database,
   orgId: string,
-  a: WorkActor | null | undefined,
+  list: readonly WorkActor[],
   scope: TaskScope = WORKSPACE_SCOPE,
 ) {
-  if (!a) return;
+  for (const a of list) await checkAssignee(db, orgId, a, scope);
+}
+
+async function checkAssignee(db: Database, orgId: string, a: WorkActor, scope: TaskScope) {
   if (a.type === "agent") {
     const agent = await getAgent(db, orgId, a.id);
     if (!agent || agent.archivedAt) throw new ValidationError("That agent does not exist in this organization");
@@ -274,10 +297,35 @@ async function checkAssignee(
 
 /**
  * What a task made from `channelId` is limited to: the people of a DM or a private channel (`tiedTo`); from a task's
- * own conversation (`scope`), whoever sees that task. Nothing where the whole workspace may see it: a public channel,
- * and a room no person reads (a routine's), whose task would otherwise be nobody's.
+ * own conversation (`scope`), whoever sees that task; from a live file's conversation (ADR 0199), where the file lives
+ * (a file of the Drive itself, its maker: ADR 0157 amendment 2026-11-17). Nothing where the whole workspace may see
+ * it: a public channel, a file shared with everyone, and a room no person reads (a routine's), whose task would
+ * otherwise be nobody's.
  */
-async function conversationOf(db: Database, orgId: string, channelId: string) {
+async function conversationOf(
+  db: Database,
+  orgId: string,
+  channelId: string,
+  depth = 0,
+): Promise<{ tiedTo: string | null; scope: TaskScope | null }> {
+  const [file] = await db
+    .select({
+      channelId: schema.artifacts.channelId,
+      share: schema.artifacts.share,
+      createdByType: schema.artifacts.createdByType,
+      createdById: schema.artifacts.createdById,
+    })
+    .from(schema.artifacts)
+    .where(and(eq(schema.artifacts.orgId, orgId), eq(schema.artifacts.conversationChannelId, channelId)));
+  if (file) {
+    if (file.share === "everyone") return { tiedTo: null, scope: null };
+    if (!file.channelId) {
+      const maker = file.createdByType === "person" ? [file.createdById] : [];
+      return { tiedTo: null, scope: { channelId: null, restricted: true, audienceUserIds: maker } };
+    }
+    // Files made in each other's conversations go a few levels at most; past them, tied to the conversation itself.
+    return depth < 4 ? conversationOf(db, orgId, file.channelId, depth + 1) : { tiedTo: channelId, scope: null };
+  }
   const [row] = await db
     .select({
       kind: channels.kind,
@@ -306,22 +354,19 @@ async function conversationOf(db: Database, orgId: string, channelId: string) {
 
 /**
  * The columns for a chosen audience. "Only me" is a list of one. Who chooses stays in it unless they're an
- * administrator, who sees it anyway, and a person assigned to the task stays too: taking it from them is a surprise.
+ * administrator, who sees it anyway, and the people assigned to the task stay too: taking it from them is a surprise.
  */
 async function chosenScope(
   db: Database,
   actor: IssueActor,
   orgId: string,
   audience: Audience,
-  assigneeId: string | null,
+  assigned: string[],
 ): Promise<TaskScope> {
   if (audience.mode === "everyone") return WORKSPACE_SCOPE;
   const membership = actor.type === "person" ? await getMembership(db, actor.userId, orgId) : null;
   const self = actor.type === "person" && !(membership && can(membership, "administrator")) ? [actor.userId] : [];
-  const wanted = [...new Set([...self, ...(assigneeId ? [assigneeId] : []), ...audience.userIds])].slice(
-    0,
-    AUDIENCE_MAX,
-  );
+  const wanted = [...new Set([...self, ...assigned, ...audience.userIds])].slice(0, AUDIENCE_MAX);
   const members = wanted.length
     ? await db
         .select({ id: organizationMembers.userId })
@@ -363,9 +408,9 @@ async function personSees(db: Database, userId: string, orgId: string, t: TaskSc
 async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: TaskRef) {
   if (!t.restricted && !t.channelId) return true;
   if (t.conversationChannelId && actor.channelId === t.conversationChannelId) return true;
-  const assigned = t.assigneeType === "agent" && t.assigneeId === actor.agentId;
+  const assigned = async () => !!t.id && (await isAssigned(db, t.id, { type: "agent", id: actor.agentId }));
   if (t.restricted) {
-    if (!assigned) return false;
+    if (!(await assigned())) return false;
     const [row] = rowsOf<{ yes: boolean | string }>(
       await db.execute(sql`select exists (select 1
         from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
@@ -384,7 +429,7 @@ async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: T
     .innerJoin(channelMembers, and(eq(channelMembers.channelId, channelId), eq(channelMembers.agentId, actor.agentId)))
     .where(and(eq(issues.conversationChannelId, actor.channelId), eq(issues.channelId, channelId)));
   if (sibling) return true;
-  if (!assigned) return false;
+  if (!(await assigned())) return false;
   const [row] = rowsOf<{ yes: boolean | string }>(
     await db.execute(sql`select ${seenFromDmSql(orgId, actor.channelId, sql`${channelId}::uuid`)} as yes`),
   );
@@ -411,7 +456,10 @@ async function seenByConversation(db: Database, person: string | null, channelId
         and not (c.kind = 'channel' and c.visibility = 'public')
         ${person ? sql`and ${taskSeenSql("t", sql`${person}::text`)}` : sql``}
         and not exists (select 1 from ${channelMembers} h where h.channel_id = c.id and h.user_id is not null
-          and not ${taskSeenSql("t", sql`h.user_id`)})`),
+          and not ${taskSeenSql("t", sql`h.user_id`)})
+        -- A live file's conversation has no people in it: whoever reads the file reads it (ADR 0199).
+        and not (c.kind = 'file' and exists (select 1 from organization_members fh where fh.org_id = c.org_id
+          and ${fileConversationReaderSql(sql`c.id`, sql`fh.user_id`)} and not ${taskSeenSql("t", sql`fh.user_id`)}))`),
   );
   return new Set(rows.map((r) => r.id));
 }
@@ -435,10 +483,18 @@ const LIVE_RUN = new Set(["queued", "running", "waiting_approval", "waiting_inpu
 const OPEN_FOR_WORK = new Set<IssueStatus>(["todo", "in_progress", "in_review"]);
 const STEPS_SHOWN = 8;
 
-/** The assigned agents' work on these issues: their latest linked run and its last tool calls. */
-async function workOf(db: Database, rows: IssueRow[]): Promise<Map<string, IssueWork>> {
+/**
+ * The assigned agents' work on these issues: the linked run among them that is alive, else their latest, and its last
+ * tool calls. One agent's finished run never hides another's that is still going.
+ */
+async function workOf(
+  db: Database,
+  rows: IssueRow[],
+  assignees: Map<string, WorkActor[]>,
+): Promise<Map<string, IssueWork>> {
   const out = new Map<string, IssueWork>();
-  const withAgent = rows.filter((r) => r.assigneeType === "agent" && r.assigneeId && OPEN_FOR_WORK.has(r.status));
+  const firstAgent = (r: IssueRow) => agentsOf(assignees.get(r.id) ?? [])[0];
+  const withAgent = rows.filter((r) => firstAgent(r) && OPEN_FOR_WORK.has(r.status));
   if (withAgent.length === 0) return out;
   const latest = await db
     .selectDistinctOn([agentRuns.issueId], {
@@ -453,13 +509,26 @@ async function workOf(db: Database, rows: IssueRow[]): Promise<Map<string, Issue
       updatedAt: agentRuns.updatedAt,
     })
     .from(agentRuns)
+    // A run of an agent that no longer has the issue (it changed hands) is nobody's work on it.
+    .innerJoin(
+      issueAssignees,
+      and(
+        eq(issueAssignees.issueId, agentRuns.issueId),
+        eq(issueAssignees.assigneeType, "agent"),
+        sql`${issueAssignees.assigneeId} = ${agentRuns.agentId}::text`,
+      ),
+    )
     .where(
       inArray(
         agentRuns.issueId,
         withAgent.map((r) => r.id),
       ),
     )
-    .orderBy(agentRuns.issueId, desc(agentRuns.createdAt));
+    .orderBy(
+      agentRuns.issueId,
+      desc(inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"])),
+      desc(agentRuns.createdAt),
+    );
   const runOf = new Map(latest.map((r) => [r.issueId ?? "", r]));
   const runIds = latest.map((r) => r.id);
   const steps = runIds.length
@@ -494,7 +563,8 @@ async function workOf(db: Database, rows: IssueRow[]): Promise<Map<string, Issue
   for (const st of steps) {
     const name = st.kind === "tool_call" && typeof st.data.name === "string" ? st.data.name : "";
     const input = st.data.input as Record<string, unknown> | undefined;
-    if (!name) continue;
+    // A call in a person's own connection is theirs alone, and one task view goes to every reader of the task.
+    if (!name || st.data.personal === true) continue;
     const answer = name === PERMISSION_TOOL ? answers.get(st.data.toolUseId) : undefined;
     if (promptPoll(name, input)) {
       for (const asked of answer?.behavior ? (waiting.get(String(input?.request_id)) ?? []) : []) {
@@ -518,13 +588,12 @@ async function workOf(db: Database, rows: IssueRow[]): Promise<Map<string, Issue
     stepsOf.set(st.runId, list);
   }
   for (const r of withAgent) {
-    const run = runOf.get(r.id);
-    // A run of another agent (the issue changed hands) is not this agent's work.
-    const mine = run && run.agentId === r.assigneeId ? run : undefined;
+    const mine = runOf.get(r.id);
+    const agentId = mine?.agentId ?? (firstAgent(r) as string);
     const runSteps = mine ? (stepsOf.get(mine.id) ?? []).slice(-STEPS_SHOWN) : [];
     if (mine && LIVE_RUN.has(mine.status)) {
       out.set(r.id, {
-        agentId: r.assigneeId as string,
+        agentId,
         runId: mine.id,
         state: mine.status === "waiting_approval" || mine.status === "waiting_input" ? mine.status : "running",
         since: (mine.startedAt ?? mine.createdAt).toISOString(),
@@ -532,7 +601,7 @@ async function workOf(db: Database, rows: IssueRow[]): Promise<Map<string, Issue
       });
       continue;
     }
-    // Committed but not running: in progress with the agent, nothing alive.
+    // Committed but not running: in progress with an agent, nothing alive.
     if (r.status !== "in_progress") continue;
     const reason =
       mine?.status === "canceled"
@@ -543,7 +612,7 @@ async function workOf(db: Database, rows: IssueRow[]): Promise<Map<string, Issue
             : ("failed" as const)
           : undefined;
     out.set(r.id, {
-      agentId: r.assigneeId as string,
+      agentId,
       runId: mine?.id ?? null,
       state: "stalled",
       since: (mine ? (mine.finishedAt ?? mine.updatedAt) : r.updatedAt).toISOString(),
@@ -556,8 +625,12 @@ async function workOf(db: Database, rows: IssueRow[]): Promise<Map<string, Issue
 
 /** `reader`: who reads them, for what only they may get (`backgroundWorksOf`). */
 async function views(db: Database, rows: IssueRow[], reader?: string): Promise<IssueView[]> {
+  const assignees = await assigneesOf(
+    db,
+    rows.map((r) => r.id),
+  );
   const [work, works, conversations] = await Promise.all([
-    workOf(db, rows),
+    workOf(db, rows, assignees),
     backgroundWorksOf(db, rows, reader),
     taskConversationSummaries(db, rows),
   ]);
@@ -588,7 +661,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
     boardRank: r.boardRank,
     priority: r.priority,
     project: (r.projectId && projects.get(r.projectId)) || null,
-    assignee: r.assigneeType && r.assigneeId ? { type: r.assigneeType as WorkActor["type"], id: r.assigneeId } : null,
+    assignees: assignees.get(r.id) ?? [],
     labels: r.labels,
     dueDate: r.dueDate,
     criteria: r.criteria,
@@ -721,12 +794,21 @@ const activityView = (a: typeof issueActivity.$inferSelect): IssueActivityView =
   text: a.text,
   ...(a.event ? { event: a.event } : {}),
   ...(a.kind === "event" ? eventDetail(a.event, a.data as Record<string, unknown>) : {}),
+  ...(a.event === "assigned" && assignedIn(a.data) ? { assignee: assignedIn(a.data) as WorkActor } : {}),
   ...((a.data as Record<string, unknown>).auto === true ? { auto: true } : {}),
   ...(Array.isArray((a.data as Record<string, unknown>).attachments)
     ? { attachments: (a.data as { attachments: { id: string; title: string }[] }).attachments }
     : {}),
   createdAt: a.createdAt.toISOString(),
 });
+
+/** Who an `assigned` event is about. */
+function assignedIn(data: unknown): WorkActor | null {
+  const a = (data as { assignee?: { type?: unknown; id?: unknown } | null }).assignee;
+  return a && (a.type === "person" || a.type === "agent") && typeof a.id === "string"
+    ? { type: a.type, id: a.id }
+    : null;
+}
 
 /** The code and params of an activity event, from its `event` and `data` (older rows lacking a param keep `text`). */
 function eventDetail(event: string | null, data: Record<string, unknown>) {
@@ -752,7 +834,7 @@ function eventDetail(event: string | null, data: Record<string, unknown>) {
     case "priority_changed":
       return s(data.to) ? out(event, { priority: s(data.to) as string }) : {};
     case "assigned":
-      return "assignee" in data ? out(data.assignee ? "assigned" : "unassigned") : {};
+      return "assignee" in data ? out(data.assignee && data.removed !== true ? "assigned" : "unassigned") : {};
     case "due_date":
       if (!("dueDate" in data)) return {};
       return s(data.dueDate) ? out("due_date_set", { date: s(data.dueDate) as string }) : out("due_date_removed");
@@ -879,15 +961,15 @@ export async function createIssue(
   // step, its parent's.
   const madeIn = input.channelId ?? (actor.type === "agent" ? actor.channelId : null);
   const made = madeIn ? await conversationOf(db, orgId, madeIn) : null;
-  const assigned = input.assignee?.type === "person" ? input.assignee.id : null;
+  const assignees = cleanAssignees(input.assignees ?? []);
   const scope: TaskScope = parent?.restricted
     ? parent
     : parent?.channelId
       ? { ...WORKSPACE_SCOPE, channelId: parent.channelId }
       : input.audience
-        ? await chosenScope(db, actor, orgId, input.audience, assigned)
+        ? await chosenScope(db, actor, orgId, input.audience, peopleOf(assignees))
         : (made?.scope ?? { ...WORKSPACE_SCOPE, channelId: made?.tiedTo ?? input.channelId ?? null });
-  await checkAssignee(db, orgId, input.assignee, scope);
+  await checkAssignees(db, orgId, assignees, scope);
   const project = input.projectId ? await projectForTask(db, orgId, input.projectId) : null;
   const author = actorOf(actor);
   const source: IssueSource =
@@ -908,10 +990,6 @@ export async function createIssue(
         priority: input.priority ?? "normal",
         boardRank: topRank(),
         projectId: project?.id ?? null,
-        assigneeType: input.assignee?.type ?? null,
-        assigneeId: input.assignee?.id ?? null,
-        // The end of its assignee's queue (ADR doug-0022): who gets work does it in the order it came.
-        queuePosition: input.assignee ? queueEndSql(orgId, input.assignee) : null,
         labels: cleanLabels(input.labels) ?? [],
         dueDate: checkDate(input.dueDate) ?? null,
         githubUrl: checkGithubUrl(input.githubUrl),
@@ -927,6 +1005,7 @@ export async function createIssue(
       })
       .returning();
     if (!issue) throw new Error("issue insert returned nothing");
+    await setAssignees(tx, issue, assignees);
     await addActivity(tx, issue, {
       kind: "event",
       author,
@@ -948,7 +1027,9 @@ export async function createIssue(
   );
   const view = await one(db, (await reload(db, row)) ?? row);
   await announce(deps, orgId, view, "issue.created");
-  if (row.assigneeType === "person") await notifyIssueChanged(deps, author, null, row).catch(() => {});
+  if (peopleOf(assignees).length > 0) {
+    await notifyIssueChanged(deps, author, null, row, { added: assignees, removed: [] }).catch(() => {});
+  }
   // Routines on `issue.created` (ADR 0053 §6.5): never for an issue a routine or an unattended run created
   // (a routine would trigger itself), only for routines whose creator can see the issue, and with its id,
   // not its title (the run reads it with its own tools).
@@ -1017,6 +1098,10 @@ export async function getIssueDetail(
       .orderBy(asc(issues.number)),
   ]);
   const subIssues: IssueDetailView["subIssues"] = [];
+  const assignees = await assigneesOf(
+    db,
+    children.map((c) => c.id),
+  );
   for (const c of children) {
     if (!(await canSee(db, actor, orgId, c))) continue;
     subIssues.push({
@@ -1024,7 +1109,7 @@ export async function getIssueDetail(
       number: c.number,
       title: c.title,
       status: c.status,
-      assignee: c.assigneeType && c.assigneeId ? { type: c.assigneeType as WorkActor["type"], id: c.assigneeId } : null,
+      assignees: assignees.get(c.id) ?? [],
     });
   }
   return { ...view, subIssues };
@@ -1038,6 +1123,7 @@ export async function listIssues(
   filters: {
     q?: string;
     status?: IssueStatus;
+    /** Only the tasks this person or agent is on, alone or with others. */
     assignee?: WorkActor;
     parentIssueId?: string;
     /** Only that project's tasks; `none`: the ones with no project. */
@@ -1061,9 +1147,7 @@ export async function listIssues(
           : filters.projectId
             ? eq(issues.projectId, filters.projectId)
             : undefined,
-        filters.assignee
-          ? and(eq(issues.assigneeType, filters.assignee.type), eq(issues.assigneeId, filters.assignee.id))
-          : undefined,
+        filters.assignee ? assignedSql("issues", filters.assignee.type, sql`${filters.assignee.id}`) : undefined,
         q
           ? or(
               sql`${issues.title} ilike ${`%${q}%`}`,
@@ -1128,7 +1212,12 @@ export async function updateIssue(
   const current = await findVisible(db, actor, orgId, { id: issueId });
   if (patch.status && !STATUSES.includes(patch.status)) throw new ValidationError("invalid status");
   if (patch.priority && !PRIORITIES.includes(patch.priority)) throw new ValidationError("invalid priority");
-  if (patch.assignee !== undefined) await checkAssignee(db, orgId, patch.assignee, current);
+  const had = patch.assignees !== undefined ? await assigneesOfIssue(db, current.id) : [];
+  const assignees = patch.assignees !== undefined ? cleanAssignees(patch.assignees) : null;
+  const joined = assignees ? assigneesNotIn(assignees, had) : [];
+  const left = assignees ? assigneesNotIn(had, assignees) : [];
+  // Whoever is on it already stays as they are: only someone new is checked.
+  await checkAssignees(db, orgId, joined, current);
   const author = actorOf(actor);
   const set: Partial<typeof issues.$inferInsert> = { updatedAt: new Date() };
   const events: { text: string; event: string; data?: Record<string, unknown> }[] = [];
@@ -1159,14 +1248,10 @@ export async function updateIssue(
     set.priority = patch.priority;
     events.push({ text: "changed the priority", event: "priority_changed", data: { to: patch.priority } });
   }
-  if (patch.assignee !== undefined) {
-    set.assigneeType = patch.assignee?.type ?? null;
-    set.assigneeId = patch.assignee?.id ?? null;
-    events.push({
-      text: patch.assignee ? "assigned the issue" : "removed the assignee",
-      event: "assigned",
-      data: { assignee: patch.assignee },
-    });
+  // One event for each person or agent put on the task or taken off it; a new order alone is no event.
+  for (const assignee of joined) events.push({ text: "assigned the issue", event: "assigned", data: { assignee } });
+  for (const assignee of left) {
+    events.push({ text: "removed an assignee", event: "assigned", data: { assignee, removed: true } });
   }
   if (patch.dueDate !== undefined) {
     set.dueDate = checkDate(patch.dueDate) ?? null;
@@ -1257,31 +1342,14 @@ export async function updateIssue(
         data: { artifactIds: removed, files },
       });
   }
-  // Its assignee's queue (ADR doug-0022): a new assignee, or a closed task opened again, goes to the end of the queue.
-  const assigneeNow =
-    set.assigneeId !== undefined
-      ? set.assigneeId && set.assigneeType
-        ? { type: set.assigneeType as "person" | "agent", id: set.assigneeId }
-        : null
-      : current.assigneeId && current.assigneeType
-        ? { type: current.assigneeType as "person" | "agent", id: current.assigneeId }
-        : null;
-  const newAssignee =
-    set.assigneeId !== undefined &&
-    (set.assigneeId !== current.assigneeId || set.assigneeType !== current.assigneeType);
+  // Each assignee's queue (ADR doug-0022): someone new gets it at the end of theirs (`setAssignees`), and a closed
+  // task opened again arrives again at the end of every assignee's.
   const reopened = !!set.status && OPEN_FOR_WORK.has(set.status) && !OPEN_FOR_WORK.has(current.status);
-  const queue: { queuePosition?: SQL | null } = !assigneeNow
-    ? { queuePosition: null }
-    : newAssignee || reopened
-      ? { queuePosition: queueEndSql(orgId, assigneeNow) }
-      : {};
   const { row, ended } = await db.transaction(async (tx) => {
-    const [updated] = await tx
-      .update(issues)
-      .set({ ...set, ...queue })
-      .where(eq(issues.id, current.id))
-      .returning();
+    const [updated] = await tx.update(issues).set(set).where(eq(issues.id, current.id)).returning();
     if (!updated) throw new NotFoundError("Issue not found");
+    if (assignees && !sameAssignees(assignees, had)) await setAssignees(tx, updated, assignees);
+    if (reopened) await requeueTask(tx, updated);
     for (const e of events) await addActivity(tx, updated, { kind: "event", author, ...e });
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
     if (set.description !== undefined && (set.description.includes("[[") || current.description.includes("[["))) {
@@ -1296,14 +1364,14 @@ export async function updateIssue(
   });
   await linkRun(deps, actor, row);
   // A new agent assignee joins the task's conversation (ADR 0145): a mention there reaches it.
-  if (patch.assignee?.type === "agent" && row.conversationChannelId) {
-    await admitTaskAgents(db, orgId, row.conversationChannelId, { ids: [patch.assignee.id] });
+  if (agentsOf(joined).length > 0 && row.conversationChannelId) {
+    await admitTaskAgents(db, orgId, row.conversationChannelId, { ids: agentsOf(joined) });
   }
   const view = await one(db, (await reload(db, row)) ?? row);
   await announce(deps, orgId, view, "issue.updated");
   // The inbox: a new assignee, a status change for whoever follows it.
-  if (patch.assignee !== undefined || row.status !== current.status) {
-    await notifyIssueChanged(deps, author, current, row).catch(() => {});
+  if (joined.length > 0 || left.length > 0 || row.status !== current.status) {
+    await notifyIssueChanged(deps, author, current, row, { added: joined, removed: left }).catch(() => {});
   }
   // After the inbox, so the row of this change is there to be done for them. Its job tells it if this fails.
   if (ended) await tellTaskEnd(deps, orgId, ended).catch(() => {});
@@ -1351,7 +1419,7 @@ async function startedWork(deps: IssueDeps, issue: IssueRow, agentId: string, ru
     .where(and(inArray(agentRuns.id, runIds), isNull(agentRuns.issueId), eq(agentRuns.orgId, issue.orgId)));
   const [current] = await deps.db.select().from(issues).where(eq(issues.id, issue.id));
   const isMineToStart =
-    current?.status === "todo" && current.assigneeType === "agent" && current.assigneeId === agentId;
+    current?.status === "todo" && (await isAssigned(deps.db, current.id, { type: "agent", id: agentId }));
   if (!current || !isMineToStart) return;
   await deps.db.transaction(async (tx) => {
     const [updated] = await tx
@@ -1453,7 +1521,9 @@ async function liveFiles(db: Executor, orgId: string, ids: string[], by: WorkAct
 
 /**
  * A limited task's files stay with it: a file its author brings that isn't in any conversation would be the whole
- * workspace's in the Drive, so it moves to the task's conversation, read by who sees the task (ADR 0151).
+ * workspace's in the Drive, so it moves to the task's conversation, read by who sees the task (ADR 0151). One shared
+ * with everyone there is then its conversation's alone; a list it was shared with stays (ADR 0157, amendment
+ * 2026-11-17).
  */
 async function keepFilesWithTask(
   deps: IssueDeps,
@@ -1467,7 +1537,10 @@ async function keepFilesWithTask(
   const by = actorOf(actor);
   const moved = await db
     .update(artifacts)
-    .set({ channelId })
+    .set({
+      channelId,
+      share: sql`(case when ${artifacts.share} = 'everyone' then 'conversation' else ${artifacts.share} end)`,
+    })
     .where(
       and(
         eq(artifacts.orgId, task.orgId),
@@ -1692,7 +1765,7 @@ export async function issueFromMessage(
 }
 
 /**
- * "Ask Ada to implement": assigns the agent and starts its work in the task's own conversation (ADR 0145), where
+ * "Ask Ada to implement": puts the agent first among the task's assignees and starts its work in the task's own conversation (ADR 0145), where
  * everyone who sees the task follows it and talks to it, on a short line from the person ("Please implement issue
  * #N", `meta.issueWorkStart`). The instructions never show in the chat: the run's context builds them from the
  * issue (`issueWorkBrief`). Criteria, PR and status stay on the issue. An issue made from a channel message gets one
@@ -1718,10 +1791,14 @@ export async function askAgentToImplement(
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!canTalkTo(agent, userId, await speakerFor(db, orgId, userId))) throw await audienceError(db, agent);
-  const updated =
-    issue.assigneeType === "agent" && issue.assigneeId === agentId
-      ? await one(db, issue, userId)
-      : await updateIssue(deps, actor, orgId, issue.id, { assignee: { type: "agent", id: agentId } });
+  // It goes first among whoever has the task, everyone else staying: the first agent is the one the task's
+  // conversation answers with (ADR 0188).
+  const had = await assigneesOfIssue(db, issue.id);
+  const asked: WorkActor = { type: "agent", id: agentId };
+  const first = [asked, ...assigneesNotIn(had, [asked])];
+  const updated = sameAssignees(had, first)
+    ? await one(db, issue, userId)
+    : await updateIssue(deps, actor, orgId, issue.id, { assignees: first });
   // In the thread the task holds when the agent is in that conversation (ADR doug-0018), else in its room.
   const conversation = await conversationFor(db, issue, { type: "agent", agentId });
   await admitTaskAgents(db, orgId, conversation.channelId, { ids: [agentId] });
@@ -1879,8 +1956,9 @@ export async function linkRunToIssue(
     .from(issues)
     .where(and(eq(issues.id, issueId), eq(issues.orgId, run.orgId)));
   // The issue's work is its latest linked run: a run in the thread of an agent it was taken from would hide
-  // the assignee's.
-  if (issue?.assigneeType !== "agent" || issue.assigneeId !== run.agentId || !OPEN_FOR_WORK.has(issue.status)) return;
+  // its assignees'.
+  if (!issue || !OPEN_FOR_WORK.has(issue.status)) return;
+  if (!(await isAssigned(deps.db, issue.id, { type: "agent", id: run.agentId }))) return;
   await startedWork(deps, issue, run.agentId, [run.id]);
 }
 
@@ -1910,12 +1988,15 @@ export async function openTasksBrief(
       project: issueProjects.name,
     })
     .from(issues)
+    // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
+    .innerJoin(
+      schema.issueAssignees,
+      and(queueJoin, eq(schema.issueAssignees.assigneeType, "agent"), eq(schema.issueAssignees.assigneeId, agentId)),
+    )
     .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
     .where(
       and(
         eq(issues.orgId, orgId),
-        eq(issues.assigneeType, "agent"),
-        eq(issues.assigneeId, agentId),
         inArray(issues.status, [...OPEN_FOR_WORK]),
         // What `canSee` lets it read from here: an issue of a private channel or DM would leak its title.
         or(
@@ -2003,7 +2084,7 @@ export async function linkIssueToWork(
     const created = await createIssue(deps, actor, run.orgId, {
       title: work.title,
       description: input.description,
-      assignee: { type: "agent", id: run.agentId },
+      assignees: [{ type: "agent", id: run.agentId }],
       source: {
         type: "agent",
         agentId: run.agentId,
@@ -2150,8 +2231,7 @@ export async function setIssueAudience(
 ) {
   const { db } = deps;
   const current = await findVisible(db, actor, orgId, { id: issueId });
-  const assignee = current.assigneeType === "person" ? current.assigneeId : null;
-  const scope = await chosenScope(db, actor, orgId, audience, assignee);
+  const scope = await chosenScope(db, actor, orgId, audience, peopleOf(await assigneesOfIssue(db, current.id)));
   const tied = (await tiedPeople(db, [current])).has(current.channelId ?? "");
   const unchanged = current.restricted
     ? scope.restricted && sameList(scope.audienceUserIds, current.audienceUserIds)
@@ -2163,6 +2243,10 @@ export async function setIssueAudience(
       )
     : [];
   const changed = [current.id, ...steps.map((s) => s.id)];
+  const stepAssignees = await assigneesOf(
+    db,
+    steps.map((s) => s.id),
+  );
   const readers = await conversationReaders(db, orgId, changed);
   const row = await db.transaction(async (tx) => {
     const [updated] = await tx
@@ -2172,7 +2256,7 @@ export async function setIssueAudience(
       .returning();
     if (!updated) throw new NotFoundError("Issue not found");
     for (const s of steps) {
-      const assigned = s.assigneeType === "person" && s.assigneeId ? [s.assigneeId] : [];
+      const assigned = peopleOf(stepAssignees.get(s.id) ?? []);
       await tx
         .update(issues)
         .set({ ...scope, audienceUserIds: [...new Set([...scope.audienceUserIds, ...assigned])].sort() })
@@ -2211,4 +2295,16 @@ export async function setIssueAudience(
     event: { type: "issue.audience", issueId: current.id },
   });
   return one(db, (await reload(db, row)) ?? row, readerOf(actor));
+}
+
+/**
+ * Someone is gone from the workspace, a person who left it or an agent archived or deleted: they leave every task they
+ * were on (ADR 0188), and whoever sees those tasks hears it. `taken`: the tasks, when the caller took them off already
+ * (`dropAssignee`, inside its own transaction).
+ */
+export async function unassignGone(deps: IssueDeps, orgId: string, who: WorkActor, taken?: string[]) {
+  const ids = taken ?? (await dropAssignee(deps.db, orgId, who));
+  if (ids.length === 0) return;
+  const rows = await deps.db.select().from(issues).where(inArray(issues.id, ids));
+  for (const view of await views(deps.db, rows)) await announce(deps, orgId, view, "issue.updated").catch(() => {});
 }

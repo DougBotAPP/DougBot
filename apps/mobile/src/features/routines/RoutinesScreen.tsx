@@ -1,4 +1,5 @@
 import { type Routine, useRoutines } from "@dougbot/client";
+import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { routineStateTime, routineStateWords } from "@dougbot/client/lib/routine-view";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ import { routineHref, widgetHref } from "../links/logic";
 import { mayCreate } from "../new/logic";
 import { AgentFace } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
-import { useColors, useDirectory, useMeId, useNamesComputers, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useColors, useDirectory, useNamesComputers, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useRoutineMenu, useSay, useWhenText } from "./hooks";
@@ -68,7 +69,6 @@ function RoutineList() {
   const c = useColors();
   const orgId = useOrgId();
   const dir = useDirectory();
-  const meId = useMeId();
   const routines = useRoutines(orgId);
   const pull = usePullRefresh(routines.refetch);
   const now = useNow(60_000);
@@ -93,8 +93,9 @@ function RoutineList() {
     setQ("");
     setStatus("all");
   };
-  const ownsAgent = Boolean(meId) && dir.agents.some((a) => a.ownerUserId === meId);
-  const mayNew = mayCreate(useOrg().org, "routine", { ownsAgent });
+  // Some agent this person may make a routine for (`createsRoutinesFor`: they set up its routines and it answers them).
+  const createsRoutines = dir.agents.some((a) => createsRoutinesFor(a));
+  const mayNew = mayCreate(useOrg().org, "routine", { createsRoutines });
   // A routine paused, resumed, deleted or filtered out while the person watches fades, and the rest slide into place.
   const reduced = useReducedMotion();
   const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };

@@ -3210,6 +3210,7 @@
                     "channel",
                     "dm",
                     "task_conversation",
+                    "file_conversation",
                     "message",
                     "run",
                     "task",
@@ -3217,7 +3218,7 @@
                     "computer",
                     "ai_account"
                   ],
-                  "description": "`user`: an account (by its id) or a member (by handle). `dm`: a direct conversation. `task_conversation`: the channel a task's conversation is in. `file`: a file in the Drive. `computer`: a connected computer. `ai_account`: a sign-in to an AI plan on a computer."
+                  "description": "`user`: an account (by its id) or a member (by handle). `dm`: a direct conversation. `task_conversation`: the channel a task's conversation is in. `file_conversation`: the channel a live file's conversation is in. `file`: a file in the Drive. `computer`: a connected computer. `ai_account`: a sign-in to an AI plan on a computer."
                 },
                 "id": {
                   "type": "string"
@@ -3459,11 +3460,11 @@
                 },
                 "name": {
                   "type": "string",
-                  "description": "A channel's name. A direct or a task's conversation's is made up."
+                  "description": "A channel's name. A direct, a task's or a file's conversation's is made up."
                 },
                 "kind": {
                   "type": "string",
-                  "description": "`channel`, `dm` or `task`."
+                  "description": "`channel`, `dm`, `task` or `file`."
                 },
                 "visibility": {
                   "type": "string",
@@ -3544,7 +3545,7 @@
                 },
                 "model": {
                   "type": "string",
-                  "description": "The API's model: what `model` thinks with, and a CLI's fallback."
+                  "description": "The API's model: what `model` thinks with."
                 },
                 "brainModel": {
                   "type": ["string", "null"],
@@ -3656,7 +3657,7 @@
           },
           "model": {
             "type": "string",
-            "description": "The API's model: what `model` thinks with, and a CLI's fallback."
+            "description": "The API's model: what `model` thinks with."
           },
           "brainModel": {
             "type": ["string", "null"],
@@ -3716,7 +3717,9 @@
           },
           "fallback": {
             "type": "boolean",
-            "description": "When its CLI can't answer, it answers through the API."
+            "enum": [false],
+            "deprecated": true,
+            "description": "Always false: the API never answers for a computer brain (ADR 0032's 2026-11-15 addendum). Kept for v1 callers."
           },
           "provider": {
             "type": ["string", "null"],
@@ -3992,7 +3995,7 @@
           },
           "waitResetsAt": {
             "type": ["string", "null"],
-            "description": "When the limit it waits on resets, when known."
+            "description": "When the limit it waits on resets, when known. With every account of the order at its limit, the first of them."
           },
           "waitAccountId": {
             "type": ["string", "null"],
@@ -4003,6 +4006,11 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "The computer that sign-in is on. With `waitAccountId` null and this set: that computer's own sign-in is the plan it waits on."
+          },
+          "accountId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The AI account it went on with at its plan's limit (ADR 0041 §6): its plan waits and usage are that account's. Null: its agent's own (`accountId` on the agent)."
           },
           "waitingMachineId": {
             "type": ["string", "null"],
@@ -4105,6 +4113,7 @@
           "waitResetsAt",
           "waitAccountId",
           "waitAccountMachineId",
+          "accountId",
           "waitingMachineId",
           "canceled",
           "errorCode",
@@ -5076,7 +5085,7 @@
                     },
                     "waitResetsAt": {
                       "type": ["string", "null"],
-                      "description": "When the limit it waits on resets, when known."
+                      "description": "When the limit it waits on resets, when known. With every account of the order at its limit, the first of them."
                     },
                     "waitAccountId": {
                       "type": ["string", "null"],
@@ -5087,6 +5096,11 @@
                       "type": ["string", "null"],
                       "format": "uuid",
                       "description": "The computer that sign-in is on. With `waitAccountId` null and this set: that computer's own sign-in is the plan it waits on."
+                    },
+                    "accountId": {
+                      "type": ["string", "null"],
+                      "format": "uuid",
+                      "description": "The AI account it went on with at its plan's limit (ADR 0041 §6): its plan waits and usage are that account's. Null: its agent's own (`accountId` on the agent)."
                     },
                     "waitingMachineId": {
                       "type": ["string", "null"],
@@ -5191,6 +5205,7 @@
                     "waitResetsAt",
                     "waitAccountId",
                     "waitAccountMachineId",
+                    "accountId",
                     "waitingMachineId",
                     "canceled",
                     "errorCode",
@@ -6676,6 +6691,7 @@
               "public_channel",
               "administrator",
               "task_reader",
+              "file_reader",
               "shared_everyone",
               "shared_person",
               "shared_role",
@@ -6690,10 +6706,11 @@
               "not_joined",
               "not_channel_member",
               "not_task_reader",
+              "not_file_reader",
               "not_shared",
               "unknown"
             ],
-            "description": "What decided. Yes: `owner` (the agent's or the computer's), `audience_everyone`, `audience_person` (named in its audience), `audience_role` (holds a role of its audience), `workspace` (for the whole workspace: a task or a file outside any conversation, a workspace's computer nobody owns), `channel_member` (in the channel, or in the one the task or the file is in), `public_channel` (the task or the file is in one), `administrator`, `task_reader` (sees the task whose conversation it is), `shared_everyone`, `shared_person`, `shared_role` (the file's sharing), `granted_once` (a person let their agents use the computer for now). No: `not_a_member` (of the workspace), `account_closed` (blocked, or being deleted), `workspace_suspended`, `gone` (archived, deleted or removed), `no_permission` (no role of theirs lets them talk to agents), `owner_only`, `not_in_audience`, `not_joined` (a public channel they may join), `not_channel_member`, `not_task_reader`, `not_shared`. `unknown`: the server's own check answered, and no rule here explains it."
+            "description": "What decided. Yes: `owner` (the agent's or the computer's, or who made a file of the Drive itself), `audience_everyone`, `audience_person` (named in its audience), `audience_role` (holds a role of its audience), `workspace` (for the whole workspace: a task outside any conversation, a file of the Drive itself shared with everyone, a workspace's computer nobody owns), `channel_member` (in the channel, or in the one the task or the file is in), `public_channel` (the task or the file is in one), `administrator`, `task_reader` (sees the task whose conversation it is), `file_reader` (reads the live file whose conversation it is), `shared_everyone`, `shared_person`, `shared_role` (the file's sharing), `granted_once` (a person let their agents use the computer for now). No: `not_a_member` (of the workspace), `account_closed` (blocked, or being deleted), `workspace_suspended`, `gone` (archived, deleted or removed), `no_permission` (no role of theirs lets them talk to agents), `owner_only`, `not_in_audience`, `not_joined` (a public channel they may join), `not_channel_member`, `not_task_reader`, `not_file_reader`, `not_shared`. `unknown`: the server's own check answered, and no rule here explains it."
           }
         },
         "required": ["userId", "targetKind", "targetId", "allowed", "rule"]
@@ -9563,11 +9580,11 @@
           {
             "schema": {
               "type": "string",
-              "enum": ["channel", "dm", "task"],
-              "description": "`channel`, `dm` (a direct conversation) or `task` (a task's conversation). Absent: all of them."
+              "enum": ["channel", "dm", "task", "file"],
+              "description": "`channel`, `dm` (a direct conversation), `task` (a task's conversation) or `file` (a live file's conversation). Absent: all of them."
             },
             "required": false,
-            "description": "`channel`, `dm` (a direct conversation) or `task` (a task's conversation). Absent: all of them.",
+            "description": "`channel`, `dm` (a direct conversation), `task` (a task's conversation) or `file` (a live file's conversation). Absent: all of them.",
             "name": "kind",
             "in": "query"
           },

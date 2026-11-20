@@ -1,7 +1,7 @@
 import type { Agent, AgentSetupStep } from "@dougbot/client";
 import { useAgentAccess, useAgentDetail, useAiStatus, useMe } from "@dougbot/client";
 import { levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
-import { audienceOf } from "@dougbot/client/lib/audience";
+import { audienceOf, editsAgent, managesAgent } from "@dougbot/client/lib/audience";
 import { firstName, NAMES_SHOWN, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiStateOf, planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
@@ -60,12 +60,11 @@ const ARRIVED = new Set<string>();
 
 /** The steps this person sees for this agent (none: the checklist isn't theirs, or the agent has none). */
 export function useSetupSteps(agent: Agent | undefined): AgentSetupStep[] {
-  const { org } = useOrg();
   const meId = useMeId();
   const { solo } = usePersonalView();
-  return agent && meId
-    ? setupStepsInSight(setupSteps(agent, { meId, admin: can(org, "manage_agents") }), audienceOf(agent), solo)
-    : [];
+  if (!agent || !meId) return [];
+  const steps = setupSteps(agent, { meId, admin: managesAgent(agent), edits: editsAgent(agent) });
+  return setupStepsInSight(steps, audienceOf(agent), solo);
 }
 
 /**
@@ -75,7 +74,7 @@ export function useSetupSteps(agent: Agent | undefined): AgentSetupStep[] {
 function useSetupProgress(agent: Agent) {
   const { orgId, org } = useOrg();
   const dir = useDirectory();
-  const admin = can(org, "manage_agents");
+  const admin = managesAgent(agent);
   const steps = useSetupSteps(agent);
   const status = useAiStatus(orgId);
   const access = useAgentAccess(orgId, agent.id, admin && steps.includes("apps"));

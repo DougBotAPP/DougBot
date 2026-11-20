@@ -123,3 +123,10 @@ Nothing is saved: the draft replaces the text in the settings, with Undo, and th
 other change, so a misheard word never reaches a customer unread. Refusals: no agent (`whatsapp.no_agent`), a
 recording on a server that hears none (`whatsapp.voice_off`), nothing heard (`whatsapp.unheard`), the plan's account
 busy (`whatsapp.ai_busy`); at most 20 drafts an hour per person.
+
+## Addendum 2026-11-20: the number's AI has stand-ins too
+
+The number's own AI, when it has one, is step (a) of the order in ADR doug-0003, addendum 2026-11-20, item 8: the agent
+still answers (its name, instructions, memory, skills, budget), and if the number's AI can't think now, the stand-in
+accounts of the person whose AI it is (the owner of its account) answer in their order, then the workspace's API key. A
+model's long prompt reaches a plan standing in for it in the bounded form a plan's route takes (`routePrompt`).

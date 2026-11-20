@@ -72,7 +72,7 @@ const account = (
   provider: null,
   keyHint: null,
   shared: true,
-  standInRank: rank,
+  useOrder: rank,
   machineId: "m1",
   computer: "Mac mini",
 });
@@ -166,8 +166,6 @@ const BRAIN: AgentBrain = {
   brain: "claude_code",
   model: "opus",
   effectiveModel: "opus",
-  fallback: false,
-  extraUsage: false,
   computer: { machineId: "m1", name: "Mac mini", online: true },
   options: OPTIONS,
   machines: [],

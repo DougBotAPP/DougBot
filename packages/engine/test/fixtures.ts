@@ -68,6 +68,7 @@ import {
   type WorkspaceComputer,
   zonedParts,
 } from "../src";
+import type { HouseAi } from "../src/house-ai";
 import { type LiveSteeringHooks, listenLiveSteering } from "../src/live-steer";
 
 export const SECRET = "test-secret-".padEnd(48, "x");
@@ -179,6 +180,8 @@ export async function setup(
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
     platform?: PlatformCredentials;
+    /** The house AI (docs/adr/doug-0042-house-ai.md) on the gateway; absent: none. */
+    house?: HouseAi;
     /** Tool sources for the Tool Gateway (none = agents only chat). */
     toolSources?: ToolSource[];
     /** Add the built-in context tools (search_context, remember…) to the tool sources. */
@@ -259,6 +262,8 @@ export async function setup(
     workTools?: boolean;
     /** Long work's safety net (ADR 0121 §1). None: off (no test moves by accident). */
     workAuto?: { afterMs?: number; afterCalls?: number; minMs?: number; tickMs?: number };
+    /** Brains the jobs think with besides the model brain (computer brains). None: a computer brain's turn waits. */
+    brains?: RunExecutorDeps["brains"];
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
@@ -308,6 +313,7 @@ export async function setup(
     // Every provider but OpenAI answers through `provider`.
     providers: { ...Object.fromEntries(PROVIDER_IDS.map((id) => [id, provider])), openai: openaiProvider },
     platformCredentials: options.platform ?? noPlatformCredentials,
+    ...(options.house ? { house: options.house } : {}),
     embeddings: options.embeddings
       ? { provider: embeddings, apiKey: "test", ...(options.embeddings === true ? {} : options.embeddings) }
       : undefined,
@@ -438,6 +444,7 @@ export async function setup(
     workAutoAfterCalls: options.workAuto?.afterCalls ?? 100_000,
     workAutoMinMs: options.workAuto?.minMs,
     workTickMs: options.workAuto?.tickMs ?? 60_000,
+    ...(options.brains ? { brains: options.brains } : {}),
   };
   const handlers = createJobHandlers(jobDeps);
 

@@ -2,15 +2,7 @@ import { reviewLinksIn } from "@dougbot/client";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { linkPill } from "@dougbot/client/lib/link-pills";
-import {
-  codeAndBoldParts,
-  headingId,
-  INLINE,
-  MENTION,
-  parseMarkdown,
-  parseWikiToken,
-  SAFE_URL,
-} from "@dougbot/client/lib/markdown";
+import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
@@ -212,21 +204,6 @@ export function inlineWords(words: ReactNode, key = "w"): ReactNode {
   return typeof words === "string"
     ? renderInline(words, key, undefined, undefined, undefined, undefined, false)
     : words;
-}
-
-/** Code between backticks and **bold**, nothing else: words inside a control (an option, a button), where no link can go. */
-export function codeAndBold(text: string, key = "cb"): ReactNode[] {
-  return codeAndBoldParts(text).map((part, i) => {
-    const k = `${key}-${i}`;
-    if (part.mark === "code")
-      return (
-        <code key={k} className="ac-inlinecode">
-          {part.text}
-        </code>
-      );
-    if (part.mark === "bold") return <b key={k}>{part.text}</b>;
-    return part.text;
-  });
 }
 
 export interface MarkdownProps {
