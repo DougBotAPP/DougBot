@@ -51,7 +51,7 @@ function saveBrandTool(deps: { pubsub?: PubSub }): ToolDefinition {
   return {
     name: "save_brand",
     description:
-      "Save the workspace's brand, which the team's agents read before any piece (a post, a caption, a script, a video). Ask the person in the conversation first, one short question at a time and in plain words: the company's name and how it talks (its tone of voice) are all it needs; the site, the Instagram profile and who it sells to only if they have them. Then call this once with what they said, in their words. Never invent an answer they didn't give.",
+      "Save the workspace's brand, which the team's agents read before any piece (a post, a caption, a script, a video). Only when a piece the person asked for needs it, ask them in the conversation first, one short question at a time and in plain words: the company's name and how it talks (its tone of voice) are all it needs; the site, the Instagram profile and who it sells to only if they have them. Then call this once with what they said, in their words. Never invent an answer they didn't give.",
     scope: "",
     inputSchema: {
       type: "object",

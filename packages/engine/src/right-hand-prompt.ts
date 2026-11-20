@@ -8,6 +8,7 @@ import { DOUG_RIGHT_HAND, dougAgent } from "./doug-team";
 import { brandMissing } from "./doug-team/brand";
 import { can, getMembership } from "./organizations";
 import type { RolePermission } from "./permissions";
+import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
 import { type LodiLane, type LodiSwitch, liveLodiSwitches, lodiPromptBlocks } from "./right-hand-lane";
 import type { SeatState } from "./right-hand-seats";
 import { accountInUse, isBillingHold, orgStanding } from "./standing";
@@ -294,7 +295,7 @@ export async function rightHandPrompt(
     // in the DOUG's own conversation, before any work that needs it; no screen of the onboarding asks it any more, and
     // `save_brand` writes what the person said (docs/adr/doug-0042-onboarding-curto.md).
     brandWaits
-      ? "The workspace has no brand yet: the team's agents read it before any piece. When the person asks for a piece, or once the setup talk is over, ask for it here in a short, friendly question or two (the company's name and how it talks are all it needs; the site, the Instagram and who it sells to only if they have them), then save it with save_brand. Never send them to a settings screen for it."
+      ? "The workspace has no brand yet: the team's agents read it before any piece. Ask for it only when a piece the team will make needs it (a post, a caption, a script, a video), right before making it, never on its own or in the middle of other work: then, here, in a short, friendly question or two (the company's name and how it talks are all it needs; the site, the Instagram and who it sells to only if they have them), then save it with save_brand. Never send them to a settings screen for it."
       : "",
     // A personal workspace's agents may live in their DMs with the person (ADR 0159): no channel is nothing to fix.
     !personal && seen.some((a) => seatsOf(a.id).length === 0)
@@ -397,6 +398,8 @@ export async function rightHandPrompt(
       "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",
       ownCardsLine(personal, liveLodiSwitches(input.lanes)),
     ].join("\n"),
+    // Its defaults in every workspace (docs/adr/doug-0041-doug-defaults.md), never the workspace's to switch off.
+    RIGHT_HAND_RESOLVE,
     ...laneBlocks,
     rightHandTools(input.computer ?? "none"),
     input.inDm

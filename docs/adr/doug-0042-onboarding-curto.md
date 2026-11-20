@@ -38,7 +38,8 @@ company, its team, the plan); the AI and the invitations are the workspace's own
   personal workspace's team step.
 - **The brand.** No screen asks for it. The apps finish the onboarding without `holdBrand`, so the server finishes it,
   and the Doug asks for the brand in its own conversation: the prompt's line (`brandMissing`, unchanged) now tells it to
-  ask a short question or two and save the answer with `save_brand` (`packages/engine/src/doug-team/brand-tool.ts`),
+  ask a short question or two only when a piece the team will make needs it, right before making it (never on its own,
+  nor in the middle of the first task of docs/adr/doug-0041-doug-defaults.md), and save the answer with `save_brand` (`packages/engine/src/doug-team/brand-tool.ts`),
   which calls the same `saveBrand` as `PUT …/brand`, as the person behind the run. The tool is listed only to the
   workspace's Doug, in a run a person started, for someone who may manage agents, while the team has no brand. The
   server keeps `holdBrand` and `brandPending` for older phone builds that still draw the step.
@@ -53,6 +54,10 @@ its team once the context exists), `brand` as `agents` (its team was made), `com
 The column is text: every boot rewrites such rows (`EXTRA_COLUMNS`, `packages/db/src/client.ts`), and whatever is read
 or sent with an old name goes through `onboardingStepOf` (server and apps), so an older app's `PATCH …/onboarding` with
 `step: "computer"` is taken as `plan`, still only forward.
+
+**What comes after.** Finishing (the invitations sent or "Pular") opens the right hand's DM, where the Doug asks for
+the first real task and does it there (docs/adr/doug-0041-doug-defaults.md): the four steps are the whole setup, and the
+first five minutes end on a solved task, with no screen in between.
 
 ## Consequences
 
