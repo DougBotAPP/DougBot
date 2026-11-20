@@ -32,7 +32,7 @@ const pickTab = async (tab: HTMLElement) => {
 const settings = async (state = seedState(), api = createFakeApi(state)) => {
   await renderApp(`/org/${ORG_ID}/settings/skills`, { api });
   await settle(8);
-  return { state, api, section: () => screen().getByRole("region", { name: "Skills" }) };
+  return { state, api, section: () => screen().getByRole("region", { name: "Habilidades" }) };
 };
 /** The seeded library (3 skills) and `count` more: "Extra 1", "Extra 2"… */
 const withExtras = async (count: number) => {
@@ -49,7 +49,9 @@ describe("Configurações → Skills", () => {
   test("the library: name, description, source, version and how many agents use it", async () => {
     const { section } = await settings();
     // The card's head is its title and Install: what a skill is lives in Settings' own line above it.
-    expect(section().querySelector("#sec-skills")?.closest(".ac-card__head")?.textContent).toBe("SkillsInstalar skill");
+    expect(section().querySelector("#sec-skills")?.closest(".ac-card__head")?.textContent).toBe(
+      "HabilidadesInstalar habilidade",
+    );
     const rows = within(section()).getAllByRole("button", { name: /Revisão de PR|Relatório semanal|Atendimento/ });
     expect(rows.map((r) => r.textContent)).toEqual(["Revisão de PR", "Relatório semanal", "Atendimento"]);
     const review = rows[0]?.closest(".skill-row") as HTMLElement;
@@ -159,7 +161,7 @@ describe("Configurações → Skills", () => {
     const card = () => within(sheet()).getByRole("region", { name: "Atualização esperando" });
     expect(card().textContent).toContain("O link tem uma versão nova, e os agentes também mudaram esta habilidade");
     expect(card().textContent).toContain("Versão nova no link");
-    expect(card().textContent).toContain("Ada mudou esta skill, a última vez");
+    expect(card().textContent).toContain("Ada mudou esta habilidade, a última vez");
     expect(card().textContent).toContain("Escolha qual versão fica. Dá para desfazer depois.");
     // Three ways to read it: what the agents changed, what the link changed, the skill now against the link.
     const tabs = within(card())
@@ -245,7 +247,7 @@ describe("Configurações → Skills", () => {
     // One not opened before: nothing to show but why, and a way to try again.
     await click(within(section()).getByRole("button", { name: "Revisão de PR" }));
     await settle(6);
-    const failed = screen().getByRole("dialog", { name: "Skills" });
+    const failed = screen().getByRole("dialog", { name: "Habilidades" });
     expect(failed.textContent).toContain("Não foi possível carregar");
     expect(within(failed).getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
@@ -363,7 +365,7 @@ describe("Configurações → Skills", () => {
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
     await settle(6);
     // Nothing installed yet: each skill by name and what it is for, and the one that can't be installed with why.
-    expect(dialog.textContent).toContain("Este link tem 4 skills. Escolha quais instalar.");
+    expect(dialog.textContent).toContain("Este link tem 4 habilidades. Escolha quais instalar.");
     expect(dialog.textContent).toContain("Revisa um pull request.");
     const skipped = within(dialog).getByRole("checkbox", { name: /claude-api/ });
     expect(skipped.hasAttribute("disabled")).toBe(true);
@@ -379,15 +381,15 @@ describe("Configurações → Skills", () => {
       "https://github.com/acme/skills",
       ["skills/deploy", "skills/triage"],
     ]);
-    expect(screen().getByText("2 skills instaladas.")).toBeTruthy();
+    expect(screen().getByText("2 habilidades instaladas.")).toBeTruthy();
     expect(screen().queryByRole("dialog", { name: "Instalar habilidade" })).toBeNull();
   });
 
   test("long libraries: 'Ver todas' opens a search dialog", async () => {
     const { state, api } = await withExtras(5);
     const { section } = await settings(state, api);
-    await click(within(section()).getByRole("button", { name: "Ver todas as 8 skills" }));
-    const dialog = screen().getByRole("dialog", { name: "Skills" });
+    await click(within(section()).getByRole("button", { name: "Ver todas as 8 habilidades" }));
+    const dialog = screen().getByRole("dialog", { name: "Habilidades" });
     await type(within(dialog).getByRole("searchbox", { name: "Buscar habilidade" }), "extra 3");
     expect(
       within(dialog)
@@ -532,7 +534,7 @@ describe("Instalar skill: private repositories", () => {
     });
     await finishConnecting();
     expect(dialog().textContent).toContain("Lido pela conexão do GitHub do workspace.");
-    expect(dialog().textContent).toContain("Este link tem 4 skills. Escolha quais instalar.");
+    expect(dialog().textContent).toContain("Este link tem 4 habilidades. Escolha quais instalar.");
     // GitHub's own mark leads the line.
     expect(dialog().querySelector(".skill-via .connector-icon__mark")).not.toBeNull();
     // What the new connection reaches shows at once: another link offers to pick from it.
@@ -553,7 +555,7 @@ describe("Instalar skill: private repositories", () => {
     const { dialog } = await openInstall(none);
     await install(dialog(), CONTOSO);
     expect(dialog().textContent).toContain(
-      "contoso/skills parece privado ou não existe. Peça a quem administra os conectores para conectar o GitHub.",
+      "contoso/skills parece privado ou não existe. Peça a quem administra os apps conectados para conectar o GitHub.",
     );
     expect(within(dialog()).queryByRole("button", { name: "Conectar o GitHub" })).toBeNull();
     cleanup();
@@ -562,7 +564,7 @@ describe("Instalar skill: private repositories", () => {
     const { dialog: again } = await openInstall(asMember());
     await install(again(), "https://github.com/acme/secret");
     expect(again().textContent).toContain(
-      "acme/secret parece privado ou não existe. O GitHub conectado também não chega a ele. Peça a quem administra os conectores para liberar o acesso.",
+      "acme/secret parece privado ou não existe. O GitHub conectado também não chega a ele. Peça a quem administra os apps conectados para liberar o acesso.",
     );
     expect(within(again()).queryByRole("button", { name: "Conectar o GitHub" })).toBeNull();
   });
@@ -618,7 +620,7 @@ describe("Instalar skill: private repositories", () => {
     const sheet = screen().getByRole("dialog", { name: "deploy" });
     expect(sheet.textContent).toContain("Do repositório privado, pela conexão do GitHub do workspace.");
 
-    // A token GitHub no longer takes: updating says it as Instalar skill does, once.
+    // A token GitHub no longer takes: updating says it as Instalar habilidade does, once.
     state.refusedGithub = "conn-gh";
     await click(within(sheet).getByRole("button", { name: "Atualizar do link" }));
     await settle(6);
@@ -632,7 +634,7 @@ describe("Instalar skill: private repositories", () => {
     await click(within(sheet).getByRole("button", { name: "Atualizar do link" }));
     await settle(6);
     expect(document.body.textContent).toContain(
-      "A conexão do GitHub que lia contoso/skills não existe mais. Conecte o GitHub de novo para atualizar esta skill.",
+      "A conexão do GitHub que lia contoso/skills não existe mais. Conecte o GitHub de novo para atualizar esta habilidade.",
     );
   });
 
@@ -685,7 +687,7 @@ describe("agent skills", () => {
     const state = seedState();
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api: createFakeApi(state) });
     await settle(8);
-    const section = screen().getByRole("region", { name: "Skills" });
+    const section = screen().getByRole("region", { name: "Habilidades" });
     expect(
       within(section)
         .getByRole("checkbox", { name: /Revisão de PR/ })
@@ -709,7 +711,7 @@ describe("agent skills", () => {
     expect(sent).toHaveLength(3);
     expect(sent.filter((x) => x.enabled)).toHaveLength(2);
     expect(
-      within(screen().getByRole("region", { name: "Skills" }))
+      within(screen().getByRole("region", { name: "Habilidades" }))
         .getByRole("checkbox", { name: /Atendimento/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
@@ -719,7 +721,7 @@ describe("agent skills", () => {
     const { state, api } = await withExtras(3);
     const { services } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api });
     await settle(8);
-    const section = () => screen().getByRole("region", { name: "Skills" });
+    const section = () => screen().getByRole("region", { name: "Habilidades" });
     const pills = () => [...section().querySelectorAll(".ac-pill")].map((p) => p.textContent);
     const checked = (name: RegExp) => within(section()).getByRole("checkbox", { name }).getAttribute("aria-checked");
     const saveBar = () => screen().queryByRole("region", { name: "Alterações não salvas" });
@@ -746,7 +748,7 @@ describe("agent skills", () => {
     expect(pills()).toEqual(["Revisão de PR", "Relatório semanal"]);
     await type(search, "nada assim");
     expect(pills()).toEqual([]);
-    expect(section().textContent).toContain("Nenhuma skill com “nada assim”.");
+    expect(section().textContent).toContain("Nenhuma habilidade com “nada assim”.");
     await click(within(section()).getByRole("button", { name: "Limpar busca" }));
     expect(search.value).toBe("");
     expect(pills()).toHaveLength(7);
@@ -772,7 +774,7 @@ describe("agent skills", () => {
     await settle(8);
     await startAs("QA");
     await proceed(2);
-    const step = screen().getByRole("region", { name: /^Skills/ });
+    const step = screen().getByRole("region", { name: /^Habilidades/ });
     // Three skills: no search.
     expect(within(step).queryByRole("searchbox")).toBeNull();
     // "Ligar em agentes novos" skills start checked.
@@ -804,9 +806,9 @@ describe("activity bar: load_skill", () => {
       activityText(t, [
         { id: "a", type: "agent", name: "Theo", activity: toolActivity("load_skill", null, "Revisão de PR") },
       ]),
-    ).toBe("Theo está abrindo a skill Revisão de PR…");
+    ).toBe("Theo está abrindo a habilidade Revisão de PR…");
     expect(activityText(t, [{ id: "a", type: "agent", name: "Theo", activity: toolActivity("load_skill") }])).toBe(
-      "Theo está consultando uma skill…",
+      "Theo está consultando uma habilidade…",
     );
   });
 });

@@ -120,7 +120,7 @@ describe("agent page: tabs and the URL", () => {
         .getByRole("tab", { name: /^Memória/ })
         .getAttribute("aria-selected"),
     ).toBe("true");
-    expect(screen().getByRole("article", { name: "Atualizar as instruções da Ada" })).toBeTruthy();
+    expect(screen().getByRole("article", { name: "Atualizar como a Ada trabalha" })).toBeTruthy();
   });
 
   test("the cover with its actions; the face on its edge with the name and @ beside it; Como trabalha in the overview", async () => {
@@ -607,7 +607,7 @@ describe("agent page: inline editing and the save bar", () => {
     const row = github.closest("li") as HTMLElement;
     expect(row.textContent).toContain("Alterado");
     expect(row.textContent).toContain("Antes: Sem acesso");
-    const skills = screen().getByRole("radiogroup", { name: "Nível em Skills" });
+    const skills = screen().getByRole("radiogroup", { name: "Nível em Habilidades" });
     const other = within(skills)
       .getAllByRole("radio")
       .find((r) => r.getAttribute("aria-checked") !== "true") as HTMLElement;
@@ -800,7 +800,7 @@ describe("agent page: memory and proposals", () => {
 
   test("Aceitar mudança uses the proposals API", async () => {
     const { state } = await go("?tab=memory");
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(card.textContent).toContain("Aguardando você");
     await click(within(card).getByRole("button", { name: "Aceitar mudança" }));
     await settle(4);
@@ -814,7 +814,7 @@ describe("agent page: memory and proposals", () => {
     if (!prop) throw new Error("no proposal");
     prop.target = { type: "skill", agentId: prop.agentId, skillId: "sk-1", name: "relatorios" };
     await go("?tab=memory", state);
-    const card = screen().getByRole("article", { name: "Corrigir a skill relatorios" });
+    const card = screen().getByRole("article", { name: "Corrigir a habilidade relatorios" });
     expect(within(card).queryByRole("button", { name: "Editar antes" })).toBeNull();
     await click(within(card).getByRole("button", { name: "Aceitar mudança" }));
     await settle(4);
@@ -826,13 +826,13 @@ describe("agent page: memory and proposals", () => {
     const prop = state.proposals.find((p) => p.id === "prop-1");
     if (prop) Object.assign(prop, { why: "", whyCode: "seen" });
     await go("?tab=memory", state);
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(card.textContent).toContain("O agente notou isso mais de uma vez.");
   });
 
   test("Editar antes de aceitar sends the final text; Recusar refuses", async () => {
     const { state } = await go("?tab=memory");
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     await click(within(card).getByRole("button", { name: "Editar antes de aceitar" }));
     await type(within(card).getByLabelText("Texto final de como ele trabalha"), "Só PRs pequenos.");
     await click(within(card).getByRole("button", { name: "Aceitar com ajustes" }));
@@ -845,7 +845,7 @@ describe("agent page: memory and proposals", () => {
     cleanup();
     const second = await go("?tab=memory");
     await click(
-      within(screen().getByRole("article", { name: "Atualizar as instruções da Ada" })).getByRole("button", {
+      within(screen().getByRole("article", { name: "Atualizar como a Ada trabalha" })).getByRole("button", {
         name: "Recusar",
       }),
     );
@@ -859,7 +859,7 @@ describe("agent page: memory and proposals", () => {
     if (!prop) throw new Error("no prop-1");
     prop.canDecide = false;
     await go("?tab=memory", state);
-    const card = () => screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = () => screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(within(card()).queryByRole("button", { name: "Aceitar mudança" })).toBeNull();
     expect(within(card()).getByText("João decide.")).toBeTruthy();
     cleanup();
@@ -875,7 +875,7 @@ describe("agent page: memory and proposals", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(link.closest(".agp-cols")?.querySelectorAll(".agp-col")).toHaveLength(1);
     expect(link.closest(".page__note")?.textContent).toBe("Como a memória funciona");
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(card.textContent).toContain("Recusar ensina a Ada a não propor isso de novo.");
   });
 

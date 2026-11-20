@@ -54,7 +54,7 @@ describe("a personal workspace's settings list", () => {
       "Sobre você",
       "IA e uso",
       "Apps conectados",
-      "Cofre",
+      "Senhas e acessos",
       "Dispositivos",
       "Avançado",
     ]);
@@ -71,7 +71,7 @@ describe("a personal workspace's settings list", () => {
       "Pessoas",
       "IA e uso",
       "Apps conectados",
-      "Cofre",
+      "Senhas e acessos",
       "Dispositivos",
       "Avançado",
     ]);
@@ -93,9 +93,9 @@ describe("a personal workspace's settings list", () => {
     cleanup();
     await go(alone(), "settings/skills");
     expect(marked()).toBe("Apps conectados");
-    expect(screen().getByRole("tab", { name: "Skills" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen().getByRole("tab", { name: "Habilidades" }).getAttribute("aria-selected")).toBe("true");
     // The Vault has its own line in a personal workspace's list, so it is no tab here.
-    expect(screen().queryByRole("tab", { name: "Cofre" })).toBeNull();
+    expect(screen().queryByRole("tab", { name: "Senhas e acessos" })).toBeNull();
   });
 
   test("a section of Advanced opened by its address shows open in the list, marked", async () => {
@@ -115,7 +115,7 @@ describe("a personal workspace's settings list", () => {
     expect(screen().getByRole("region", { name: "Chaves de provedor" })).toBeTruthy();
     // Connectors and Skills are sections of their own: not on this page.
     expect(screen().queryByRole("heading", { level: 2, name: "Apps conectados" })).toBeNull();
-    expect(screen().queryByRole("heading", { level: 2, name: "Skills" })).toBeNull();
+    expect(screen().queryByRole("heading", { level: 2, name: "Habilidades" })).toBeNull();
   });
 
   test("AI and usage holds Plan and billing where a billing service runs", async () => {

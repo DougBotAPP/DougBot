@@ -647,7 +647,7 @@ describe("the bar above the composer speaks for a hand-off (ADR 0095 addendum)",
     const { socket } = await open(withAsk([c]));
     await push(socket, { ...asking, kind: "note" });
     await settle(2);
-    expect(bar()).toBe("O Atlas espera uma aprovação…");
+    expect(bar()).toBe("O Atlas espera uma autorização…");
     expect(typingBar().getAttribute("data-consult")).toBe("wait");
     expect(typingBar().querySelector(".ac-typing__elapsed")?.textContent).toBe("3 min");
   });

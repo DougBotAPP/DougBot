@@ -49,13 +49,13 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
     expect(block.querySelector(".ac-tools__head")).toBeNull();
     expect(block.textContent).not.toContain("Usou 1 ferramenta");
     const row = block.querySelector(".ac-tools__row") as HTMLElement;
-    expect(row.querySelector("b")?.textContent).toBe("Criou uma rotina");
+    expect(row.querySelector("b")?.textContent).toBe("Criou uma tarefa que se repete");
     expect(row.querySelector(".ac-tools__time")?.textContent).toBe("900 ms");
     expect(row.querySelector(".ac-pixdone")).not.toBeNull();
     // Still at work: the same line says what it does now.
     await rerender([call("1", "create_routine", { running: true })]);
     await settle(2);
-    expect(document.querySelector(".ac-tools__row b")?.textContent).toBe("Criando uma rotina…");
+    expect(document.querySelector(".ac-tools__row b")?.textContent).toBe("Criando uma tarefa que se repete…");
     expect(document.querySelector(".ac-tools__head")).toBeNull();
     await rerender([call("1", "create_routine"), call("2", "create_issue")], true);
     await settle(2);
@@ -79,7 +79,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
           {
             seq: 2,
             kind: "tool_result",
-            data: { toolUseId: "t1", isError: false, content: "Rotina criada." },
+            data: { toolUseId: "t1", isError: false, content: "Tarefa que se repete criada." },
             createdAt: at(2),
           },
         ],
@@ -91,7 +91,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
     const block = document.querySelector(".ac-tools") as HTMLElement;
     expect(block.querySelector(".ac-tools__head")).toBeNull();
     const row = block.querySelector("button.ac-tools__row") as HTMLElement;
-    expect(row.querySelector("b")?.textContent).toBe("Criou uma rotina");
+    expect(row.querySelector("b")?.textContent).toBe("Criou uma tarefa que se repete");
     expect(row.querySelector(".ac-tools__time")?.textContent).toBe("870 ms");
     expect(asked).toEqual([]);
     await click(row);
@@ -126,7 +126,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
     );
     await settle(2);
     const [failed, old, two] = [...document.querySelectorAll<HTMLElement>(".ac-tools")];
-    expect(failed?.querySelector(".ac-tools__row b")?.textContent).toBe("Deu erro criando uma rotina");
+    expect(failed?.querySelector(".ac-tools__row b")?.textContent).toBe("Deu erro criando uma tarefa que se repete");
     expect(failed?.querySelector(".ac-pixfail")).not.toBeNull();
     expect(old?.querySelector(".ac-tools__row b")?.textContent).toBe("Criou uma tarefa");
     expect(old?.querySelector(".ac-tools__time")?.textContent).toBe("4 s");
@@ -510,7 +510,7 @@ describe("what a reply names opens over the conversation", () => {
     await settle(3);
     expect(screen().queryByRole("dialog")).toBeNull();
 
-    await click(screen().getByRole("link", { name: /^Rotina «Relatório de pagamentos»/ }));
+    await click(screen().getByRole("link", { name: /^Repetição «Relatório de pagamentos»/ }));
     expect(router.state.location.pathname).toBe(channel);
     expect(screen().getByRole("dialog", { name: "Relatório de pagamentos" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));

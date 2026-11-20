@@ -311,7 +311,7 @@ describe("Card", () => {
           id="c-title"
           icon="document"
           title="O que o Theo faz"
-          subtitle="Instruções"
+          subtitle="Como ele trabalha"
           action={<Button>Editar</Button>}
         />
         <CardFooter>O contexto entra antes</CardFooter>
@@ -321,7 +321,7 @@ describe("Card", () => {
     expect(card?.getAttribute("aria-labelledby")).toBe("c-title");
     expect(card?.querySelector("h2#c-title")?.textContent).toBe("O que o Theo faz");
     expect(card?.querySelector(".ac-card__key svg")).not.toBeNull();
-    expect(card?.querySelector(".ac-card__sub")?.textContent).toBe("Instruções");
+    expect(card?.querySelector(".ac-card__sub")?.textContent).toBe("Como ele trabalha");
     expect(card?.querySelector(".ac-card__action button")?.textContent).toBe("Editar");
     expect(card?.querySelector(".ac-card__foot")?.textContent).toBe("O contexto entra antes");
   });
@@ -962,24 +962,24 @@ describe("Logo, Icon, Meter", () => {
       "Passo 9",
       "Passo 10",
       "Passo 11",
-      "Pediu aprovação · 09:18",
+      "Pediu autorização · 09:18",
     ]);
     expect(container.querySelectorAll(".ac-track__step .ac-track__label")).toHaveLength(0);
-    expect(line()).toBe("Pediu aprovação · 09:18");
+    expect(line()).toBe("Pediu autorização · 09:18");
     const told = () => nodes.filter((n) => n.hasAttribute("data-told")).map((n) => n.getAttribute("aria-label"));
     const current = () => nodes.filter((n) => n.getAttribute("aria-current")).map((n) => n.getAttribute("aria-label"));
-    expect(told()).toEqual(["Pediu aprovação · 09:18"]);
-    expect(current()).toEqual(["Pediu aprovação · 09:18"]);
+    expect(told()).toEqual(["Pediu autorização · 09:18"]);
+    expect(current()).toEqual(["Pediu autorização · 09:18"]);
     // The pointer previews, a press keeps, the folded node says how many it holds.
     fireEvent.mouseEnter(nodes[0] as HTMLElement);
     expect(line()).toBe(long);
     fireEvent.mouseLeave(nodes[0] as HTMLElement);
-    expect(line()).toBe("Pediu aprovação · 09:18");
+    expect(line()).toBe("Pediu autorização · 09:18");
     fireEvent.click(nodes[2] as HTMLElement);
     expect(line()).toBe("6 passos");
     // The told node is marked for the eye only: the step that waits stays the current one for a screen reader.
     expect(told()).toEqual(["6 passos"]);
-    expect(current()).toEqual(["Pediu aprovação · 09:18"]);
+    expect(current()).toEqual(["Pediu autorização · 09:18"]);
     fireEvent.focus(nodes[1] as HTMLElement);
     expect(line()).toBe("Passo 1");
     fireEvent.blur(nodes[1] as HTMLElement);

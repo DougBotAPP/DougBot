@@ -26,8 +26,8 @@ function databaseApi() {
 const openCatalog = async (api: ReturnType<typeof createFakeApi>) => {
   await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
   await settle(8);
-  await click(screen().getByRole("button", { name: "Adicionar conector" }));
-  return screen().getByRole("dialog", { name: "Adicionar conector" });
+  await click(screen().getByRole("button", { name: "Conectar um app" }));
+  return screen().getByRole("dialog", { name: "Conectar um app" });
 };
 
 describe("Conectores → Banco de dados", () => {

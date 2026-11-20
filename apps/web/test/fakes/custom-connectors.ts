@@ -1,5 +1,5 @@
 /**
- * Test fake — custom MCP servers ("Outro servidor MCP" in "Adicionar conector").
+ * Test fake — custom MCP servers ("Outro servidor MCP" in "Conectar um app").
  * Mirrors these endpoints:
  * - GET    /api/app/organizations/{orgId}/connectors/custom
  * - POST   /api/app/organizations/{orgId}/connectors/custom { serverUrl, apiKey?, label?, returnTo, connectionId?, headers? }

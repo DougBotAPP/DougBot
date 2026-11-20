@@ -113,7 +113,7 @@ describe("Configurações → Auditoria", () => {
     // About what in words, as the call's approval card says it, never "Railway: Deploy api".
     expect(first.textContent).toContain("Fazer um deploy · pedido por Walter · #general");
     expect(first.textContent).toContain("Esperando autorização");
-    expect(section().textContent).toContain("rotina Follow-up");
+    expect(section().textContent).toContain("tarefa que se repete Follow-up");
     expect([...section().querySelectorAll(".ac-grouphead")].map((d) => d.textContent)).toEqual(["Hoje", "Ontem"]);
   });
 

@@ -34,10 +34,10 @@ describe("finding the settings", () => {
       "Membros",
       "Apps conectados",
       "Agentes e acesso",
-      "Skills",
+      "Habilidades",
       "Configurações do workspace",
     ]);
-    await click(within(menu).getByRole("menuitem", { name: /^Conectores/ }));
+    await click(within(menu).getByRole("menuitem", { name: /^Apps conectados/ }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
     // The section's own title (the connectors card has a "Conectores" heading too).
@@ -84,7 +84,7 @@ describe("finding the settings", () => {
     expect(within(menu).getAllByRole("menuitem").map(itemName)).toEqual([
       "Membros",
       "Apps conectados",
-      "Skills",
+      "Habilidades",
       "Configurações do workspace",
     ]);
   });
@@ -104,7 +104,7 @@ describe("finding the settings", () => {
       ["invites", "Convites", "members"],
       ["access", "Agentes e acesso", "connectors"],
       ["connectors", "Apps conectados", "connectors"],
-      ["skills", "Skills", "connectors"],
+      ["skills", "Habilidades", "connectors"],
       ["storage", "Armazenamento", "storage"],
       ["devices", "Dispositivos", "devices"],
       ["usage", "IA e uso", "usage"],

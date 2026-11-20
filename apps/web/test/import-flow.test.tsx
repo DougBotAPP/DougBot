@@ -271,14 +271,14 @@ describe("Configurações → Importar e exportar", () => {
     ]);
     const mcp = screen().getByRole("region", { name: "Conectar pelo seu app de IA" });
     expect(mcp.querySelector("p")?.textContent).toBe(
-      "O MCP deixa o Grok Bot acessar este workspace, e ele cria os agentes aqui sozinho.",
+      "Essa conexão deixa o Grok Bot acessar este workspace, e ele cria os agentes aqui sozinho.",
     );
     // In order: the access is picked where the sign-in asks, and the server is attached before the request.
     const steps = [...mcp.querySelectorAll("ol > li")];
     expect(steps.map((li) => (li.querySelector(".apps-step > span") ?? li).textContent)).toEqual([
       "Na conversa com o seu bot, mande:",
       "Clique em Add it e depois em Authorize.",
-      "Entre com sua conta do agentes.chat na página que abrir e escolha Criar e editar agentes, rotinas e skills.",
+      "Entre com sua conta do agentes.chat na página que abrir e escolha Criar e editar agentes, tarefas que se repetem e habilidades.",
       "Na conversa, digite @ e escolha agentes.",
       "Cole este pedido no app:",
     ]);
@@ -325,7 +325,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(within(mcp).getByText(SERVER_URL)).toBeTruthy();
     expect(mcp.textContent).toContain("Não dá para adicionar pelo app do celular.");
     expect(mcp.textContent).toContain(
-      "Entre com sua conta do agentes.chat na página que abrir e escolha Criar e editar agentes, rotinas e skills.",
+      "Entre com sua conta do agentes.chat na página que abrir e escolha Criar e editar agentes, tarefas que se repetem e habilidades.",
     );
   });
 
@@ -341,7 +341,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(words()).toEqual([
       "Cole em ~/.hermes/config.yaml:",
       "Para entrar, rode hermes mcp login agentes.",
-      "Entre com sua conta do agentes.chat na página que abrir e escolha Criar e editar agentes, rotinas e skills.",
+      "Entre com sua conta do agentes.chat na página que abrir e escolha Criar e editar agentes, tarefas que se repetem e habilidades.",
       "Depois digite /reload-mcp na conversa.",
       "Cole este pedido no app:",
     ]);
@@ -580,12 +580,12 @@ describe("Configurações → Importar e exportar", () => {
     const title = screen().getByRole("heading", { name: "Corner Studio" });
     expect(document.activeElement === title).toBe(true);
     expect(text()).toContain("Veio do Paperclip");
-    for (const group of ["Agentes", "Skills", "Rotinas", "Memória"]) {
+    for (const group of ["Agentes", "Habilidades", "Repetições", "Memória"]) {
       expect(screen().getByRole("region", { name: group })).toBeTruthy();
     }
     // A new row says nothing: no chip.
     expect(chipOf("Linus · Chief Technology Officer")).toBeUndefined();
-    const routines = screen().getByRole("region", { name: "Rotinas" });
+    const routines = screen().getByRole("region", { name: "Repetições" });
     // Skills arrive on and routines active: nothing to say, nothing to switch.
     expect(text()).not.toContain("Chegam");
     expect(screen().queryByRole("switch", { name: /^Ligar para/ })).toBeNull();
@@ -654,7 +654,7 @@ describe("Configurações → Importar e exportar", () => {
     if (!importIt) throw new Error("no Importar");
     await click(importIt, 8);
     const report = screen().getByRole("region", { name: "Chegou tudo" });
-    expect(report.textContent).toMatch(/\d+ rotinas? cheg(ou|aram) pausadas?: /);
+    expect(report.textContent).toMatch(/\d+ tarefas? que se repetem? cheg(ou|aram) pausadas?: /);
   });
 
   test("dropping a file, or a whole folder (walked through its entries), reads it the same way", async () => {
@@ -724,7 +724,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(screen().queryByRole("checkbox", { name: "Trazer Daily digest" })).toBeNull();
     expect(screen().getByRole("checkbox", { name: "Trazer Scout" }).getAttribute("aria-checked")).toBe("true");
     // Skipped rows go last in their group.
-    const skills = screen().getByRole("region", { name: "Skills" });
+    const skills = screen().getByRole("region", { name: "Habilidades" });
     expect([...skills.querySelectorAll(".imp-row__title")].map((t) => t.textContent)).toEqual([
       "objection-handling",
       "pricing-policy",

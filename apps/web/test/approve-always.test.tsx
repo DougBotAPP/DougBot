@@ -95,11 +95,11 @@ describe("Aprovar sempre on a request", () => {
     expect(within(card).queryByRole("button", { name: "Aprovar sempre" })).toBeNull();
     expect(card.textContent).not.toContain("Fora desta tarefa que se repete");
     expect(
-      within(card).getByRole("button", { name: "Sempre nesta rotina" }).getAttribute("aria-description"),
+      within(card).getByRole("button", { name: "Sempre nesta tarefa que se repete" }).getAttribute("aria-description"),
     ).toContain(
       "Fora desta tarefa que se repete continua pedindo. Para desfazer: configurações da tarefa que se repete.",
     );
-    await click(within(card).getByRole("button", { name: "Sempre nesta rotina" }));
+    await click(within(card).getByRole("button", { name: "Sempre nesta tarefa que se repete" }));
     expect(approveCalls(state)).toEqual([[ORG_ID, first.id, undefined, true]]);
     const toast = screen().getByRole("status");
     expect(toast.textContent).toContain("Aprovado. Resumo da semana não pede mais para isso.");
@@ -269,7 +269,7 @@ describe("Ferramentas e acesso: Aprovado sempre", () => {
 
     await page();
     // The tab is up (its Aprovações row), with no card and no note beside it.
-    expect(screen().getByRole("region", { name: "Aprovações" })).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Pedidos de autorização" })).toBeTruthy();
     expect(document.querySelector(".newag__note")).toBeNull();
     expect(card()).toBeNull();
   });

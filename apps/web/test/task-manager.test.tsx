@@ -1083,7 +1083,7 @@ describe("an agent's tasks beside its DM", () => {
     // This conversation's says so on its line, with no chip beside the title.
     expect(cards[1]?.querySelector(".tm-here")).toBeNull();
     expect(sub(1)).toMatch(/^Nesta conversa · Claude Code · /);
-    expect(sub(2)).toMatch(/^Rotina «Backups» · /);
+    expect(sub(2)).toMatch(/^Repetição «Backups» · /);
     // Parar is the square alone, named for screen readers.
     expect(within(cards[0] as HTMLElement).getByRole("button", { name: "Parar: Revisar o PR #231" }).textContent).toBe(
       "",
@@ -1765,7 +1765,9 @@ describe("why a task waits", () => {
     const lines = [...document.querySelectorAll(".tm-waitline")];
     expect(lines).toHaveLength(1);
     const line = lines[0] as HTMLElement;
-    expect(line.textContent).toContain("2 rotinas pausadas: o plano do Claude está em 96% da semana e volta ");
+    expect(line.textContent).toContain(
+      "2 tarefas que se repetem pausadas: o plano do Claude está em 96% da semana e volta ",
+    );
     expect(line.textContent).toContain("O restante fica para as conversas.");
     await click(within(line).getByRole("button", { name: "Continuar agora" }));
     expect(state.calls.find((c) => c.method === "working.continueTasks")?.args).toEqual([ORG_ID, ["r1", "r2"]]);
@@ -1775,7 +1777,7 @@ describe("why a task waits", () => {
   test("who may not continue reads the line, with no button", async () => {
     await open(seedState({ taskManager: paused(false) }), "task-manager");
     const line = document.querySelector(".tm-waitline") as HTMLElement;
-    expect(line.textContent).toContain("2 rotinas pausadas");
+    expect(line.textContent).toContain("2 tarefas que se repetem pausadas");
     expect(within(line).queryByRole("button")).toBeNull();
   });
 });

@@ -150,7 +150,7 @@ describe("Trazer de outro workspace", () => {
     const bia = dialog.querySelector<HTMLElement>("label[for='bring-a-a-bia']");
     expect([...(bia?.querySelectorAll(".small") ?? [])].map((s) => s.textContent)).toEqual([
       LONG_ROLE,
-      "3 skills",
+      "3 habilidades",
       "Vem com Stripe (Zim Content Produções Audiovisuais Ltda)",
     ]);
 

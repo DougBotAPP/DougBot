@@ -89,7 +89,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
         timezone: "America/Sao_Paulo",
       },
     });
-    expect(screen().getByText(/Rotina salva\. Próxima: /)).toBeTruthy();
+    expect(screen().getByText(/Tarefa que se repete salva\. Próxima: /)).toBeTruthy();
     expect(screen().queryByRole("dialog", { name: "Quando" })).toBeNull();
     // The page under it says the new schedule, beside the agent and in the strip.
     expect(page.textContent).toContain("De segunda a sexta, às 08:30");
@@ -138,7 +138,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     await menu("Antiga em UTC", "Editar");
     await quando(screen().getByRole("dialog", { name: "Antiga em UTC" }));
     const dialog = screen().getByRole("dialog", { name: "Quando" });
-    expect(dialog.textContent).toContain("Esta rotina está em UTC. Quer usar o horário de Brasília?");
+    expect(dialog.textContent).toContain("Esta tarefa que se repete está em UTC. Quer usar o horário de Brasília?");
     expect(within(dialog).getByRole("combobox", { name: "Fuso horário" }).textContent).toContain(
       "Horário de Brasília · UTC−3",
     );
@@ -179,7 +179,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     expect(state.calls.some((c) => c.method === "routines.duplicate")).toBe(true);
     expect(card("Resumo da semana (cópia)").textContent).toContain("Pausada");
     await menu("Resumo da semana", "Apagar");
-    const confirm = screen().getByRole("dialog", { name: "Apagar a rotina “Resumo da semana”?" });
+    const confirm = screen().getByRole("dialog", { name: "Apagar a tarefa que se repete “Resumo da semana”?" });
     await click(within(confirm).getByRole("button", { name: "Apagar tarefa que se repete" }));
     await settle(6);
     expect(state.calls.some((c) => c.method === "routines.remove")).toBe(true);

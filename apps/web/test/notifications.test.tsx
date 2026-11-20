@@ -239,7 +239,7 @@ describe("Notificações", () => {
     const region = screen().getByRole("region", { name: "Esperando você" });
     const card = region.querySelector(".rq") as HTMLElement;
     expect(card.getAttribute("data-ask-kind")).toBe("approval");
-    expect(card.querySelector(".rq__kind")?.textContent).toBe("Atlas · Pede sua aprovação");
+    expect(card.querySelector(".rq__kind")?.textContent).toBe("Atlas · Pede sua autorização");
     expect(card.querySelector(".rq__well")).toBeTruthy();
     // Decided right here: a deploy takes a hold, and Agora não asks for the reason. Remind me later and Done end it.
     expect(within(card).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();

@@ -448,7 +448,11 @@ describe("what it says", () => {
       .from(schema.messages)
       .where(eq(schema.messages.id, id as string));
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, lodi.id);
-    expect(m).toMatchObject({ channelId: dm.id, authorAgentId: lodi.id, body: "Aprovações esperando você" });
+    expect(m).toMatchObject({
+      channelId: dm.id,
+      authorAgentId: lodi.id,
+      body: "Pedidos de autorização esperando você",
+    });
     expect(m?.meta).toMatchObject({
       bodyCode: "action_approvals",
       bodyParams: { n: 3 },

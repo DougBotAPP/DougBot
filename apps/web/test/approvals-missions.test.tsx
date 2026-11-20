@@ -140,7 +140,7 @@ describe("Approvals: the open request", () => {
     const nodes = within(track).getAllByRole("button");
     expect(nodes.at(-1)?.getAttribute("aria-current")).toBe("step");
     expect(nodes.at(-1)?.hasAttribute("data-told")).toBe(true);
-    expect(line()).toStartWith("Pediu aprovação · ");
+    expect(line()).toStartWith("Pediu autorização · ");
     expect(line()).toBe(nodes.at(-1)?.getAttribute("aria-label") ?? "");
     // Pointing at another node tells that one instead, and leaving goes back.
     const first = nodes[0] as HTMLElement;

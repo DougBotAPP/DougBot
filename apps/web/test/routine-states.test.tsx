@@ -152,7 +152,7 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
       { agentId: ATLAS_ID },
     ]);
     expect(calls).toContain("active:rt-left:true");
-    expect(screen().getByText("Atlas voltou ao grupo e a rotina está ativa de novo.")).toBeTruthy();
+    expect(screen().getByText("Atlas voltou ao grupo e a tarefa que se repete está ativa de novo.")).toBeTruthy();
   });
 
   test("paused because its creator left: someone takes it over", async () => {
@@ -712,7 +712,7 @@ describe("Approval cards: why, and asked while nobody watched", () => {
     const text = group.textContent ?? "";
     const why = text.indexOf("O PR #42 corrige o login");
     const action = text.indexOf("Fazer um merge");
-    const origin = text.indexOf("rotina «Revisar PRs»");
+    const origin = text.indexOf("tarefa que se repete «Revisar PRs»");
     expect(why).toBeGreaterThan(-1);
     expect(action).toBeGreaterThan(why);
     expect(origin).toBeGreaterThan(action);
@@ -761,7 +761,7 @@ describe("Chat: what a routine found", () => {
     const row = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("Achei 3 erros novos")) as HTMLElement;
-    const tag = within(row).getByRole("link", { name: "Rotina «Sentry diário»" });
+    const tag = within(row).getByRole("link", { name: "Repetição «Sentry diário»" });
     // A new tab still lands on Rotinas with the routine open; a click opens it here, over the conversation.
     expect(tag.getAttribute("href")).toContain("open=rt-s");
     await click(tag);
@@ -808,7 +808,7 @@ describe("Chat: what a routine found", () => {
     const { api } = withRoutines([routine({ id: "rt-bd", name: "Resumo da manhã" })], runs, state);
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(6);
-    await click(screen().getByRole("link", { name: "Rotina «Resumo da manhã»" }));
+    await click(screen().getByRole("link", { name: "Repetição «Resumo da manhã»" }));
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Resumo da manhã" });
     await runsTab(dialog);

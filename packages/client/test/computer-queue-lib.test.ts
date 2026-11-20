@@ -148,7 +148,7 @@ test("rows: what each turn is for, never its content, where, and its estimate", 
   expect(queuePurposeText(en, { kind: "person", userId: "u2" }, names)).toBe("answering Bia");
   expect(queuePurposeText(en, { kind: "person", userId: null }, names)).toBe("answering a person");
   expect(queuePurposeText(pt, { kind: "agent", agentId: "kai" }, names)).toBe("a pedido de Kai");
-  expect(queuePurposeText(en, { kind: "routine" }, names)).toBe("a routine");
+  expect(queuePurposeText(en, { kind: "routine" }, names)).toBe("a recurring task");
   expect(queueWhereText(en, { kind: "channel", name: "dev", thread: false })).toBe("#dev");
   expect(queueWhereText(en, { kind: "dm", mine: true })).toBe("your DM");
   expect(queueWhereText(en, { kind: "dm", mine: false, withName: "Theo" })).toBe("DM with Theo");
@@ -181,7 +181,7 @@ test("how long something has gone on: seconds, minutes, hours, then days past tw
 test("what fills the computer, by what each turn is for", () => {
   const of = (...kinds: ("agent" | "routine" | "work")[]) =>
     kinds.map((kind) => ({ purpose: kind === "agent" ? { kind, agentId: "ada" } : { kind } }));
-  expect(queueFillText(pt, of("agent", "agent", "routine"))).toBe("2 pedidas por agentes e 1 rotina");
+  expect(queueFillText(pt, of("agent", "agent", "routine"))).toBe("2 pedidas por agentes e 1 tarefa que se repete");
   expect(queueFillText(en, of("work"))).toBe("1 long job");
   expect(queueFillText(en, [])).toBeNull();
 });

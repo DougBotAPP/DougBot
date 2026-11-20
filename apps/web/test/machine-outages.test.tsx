@@ -155,7 +155,7 @@ describe("Trocar o computador", () => {
     expect(row("PC do escritório").textContent).toContain("Desconectado agora");
     expect(row("Servidor").hasAttribute("disabled")).toBe(true);
     // Who switches: both checked, with what waits.
-    expect(dialog.textContent).toContain("2 rotinas esperando");
+    expect(dialog.textContent).toContain("2 tarefas que se repetem esperando");
     expect(dialog.textContent).toContain("1 conversa esperando");
     await click(within(dialog).getByRole("checkbox", { name: "Atlas" }));
     await click(within(dialog).getByRole("button", { name: "Trocar 1 agente" }));
@@ -196,7 +196,7 @@ describe("in the chat and the sidebar", () => {
     expect(card).not.toBeNull();
     expect(card.textContent).toContain("Esperando o MacBook Air voltar");
     expect(card.textContent).toContain(
-      "O Claude Code roda nele. Sigo daqui assim que ele voltar · 2 rotinas esperando",
+      "O Claude Code roda nele. Sigo daqui assim que ele voltar · 2 tarefas que se repetem esperando",
     );
     expect(within(card).getByRole("button", { name: "Trocar computador" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("não está disponível agora");

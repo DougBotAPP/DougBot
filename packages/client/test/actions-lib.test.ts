@@ -295,7 +295,10 @@ describe("receipts in rows, one line each", () => {
       routine("r1", { fields: ["active"], active: false }),
       routine("r2", { fields: ["active"], active: false }),
     ];
-    expect(receiptRows(paused, pt).map((r) => words(r))).toEqual(["Pausei a rotina [r1]", "Pausei a rotina [r2]"]);
+    expect(receiptRows(paused, pt).map((r) => words(r))).toEqual([
+      "Pausei a tarefa que se repete [r1]",
+      "Pausei a tarefa que se repete [r2]",
+    ]);
     // What a routine may do alone and when it posts are one routine's words: each keeps its row.
     for (const field of ["access", "report"]) {
       const own = [routine("r3", { fields: [field] }), routine("r4", { fields: [field] })];
@@ -307,7 +310,9 @@ describe("receipts in rows, one line each", () => {
       routine("r6", { fields: ["name"], name: "Backup" }),
     ].map((r, i) => ({ ...r, id: `rn${i}` }));
     // One routine renamed twice is still one: its newest name.
-    expect(words(receiptRows(renamed, pt)[0])).toBe("Mudei o nome das rotinas [Resumo semanal] e [Backup]");
+    expect(words(receiptRows(renamed, pt)[0])).toBe(
+      "Mudei o nome das tarefas que se repetem [Resumo semanal] e [Backup]",
+    );
     const settings = (id: string, field: string) =>
       action({
         id,
@@ -317,7 +322,7 @@ describe("receipts in rows, one line each", () => {
       });
     expect(
       receiptRows([settings("a1", "instructions"), settings("a2", "instructions")], pt).map((r) => words(r)),
-    ).toEqual(["Mudei as instruções de [a1]", "Mudei as instruções de [a2]"]);
+    ).toEqual(["Mudei como [a1] trabalha", "Mudei como [a2] trabalha"]);
   });
 
   test("a language without a context's sentence falls back to the kind's, alone or several", () => {

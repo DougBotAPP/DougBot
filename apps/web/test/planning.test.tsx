@@ -1025,7 +1025,7 @@ describe("Rotinas", () => {
     // Where events come from: the Event field's ⓘ, which also describes the select.
     const about = within(dialog).getByRole("button", { name: "Sobre Evento" });
     expect(document.getElementById(about.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "Vem pelos conectores da Acme. O agente recebe o evento como contexto.",
+      "Vem pelos apps conectados da Acme. O agente recebe o evento como contexto.",
     );
     await pick(within(dialog).getByRole("combobox", { name: "Evento" }), "Deploy concluído");
     await type(within(dialog).getByLabelText("O que fazer"), "Confira os erros depois do deploy.");
@@ -1053,10 +1053,10 @@ describe("Calendário", () => {
     expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
     expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
-    expect(screen().getAllByRole("button", { name: "Rotina Erros do Sentry do dia, 18:00" })).toHaveLength(5);
+    expect(screen().getAllByRole("button", { name: "Repetição Erros do Sentry do dia, 18:00" })).toHaveLength(5);
     expect(screen().getByRole("button", { name: "#133 Fechar a release, dia todo" })).toBeTruthy();
     // A routine's run is a row at its time with its agent's face and name, never a pixel dot; a click opens it.
-    const routine = screen().getByRole("button", { name: "Rotina Resumo da semana, 09:00" });
+    const routine = screen().getByRole("button", { name: "Repetição Resumo da semana, 09:00" });
     expect(routine.classList.contains("cal-chip--run")).toBe(true);
     expect(routine.querySelector(".ac-run-mark")).toBeNull();
     expect(routine.querySelector(".cal-chip__title")?.textContent).toBe("Resumo da semana");
@@ -1073,7 +1073,7 @@ describe("Calendário", () => {
 
     await openPanel();
     const filters = screen().getByRole("group", { name: "Filtros" });
-    await click(within(filters).getByRole("button", { name: /^Rotinas/ }));
+    await click(within(filters).getByRole("button", { name: /^Repetições/ }));
     expect(screen().queryByRole("button", { name: /Resumo da semana/ })).toBeNull();
     await click(within(filters).getByRole("button", { name: /^Prazos de tarefas/ }));
     expect(screen().queryByRole("button", { name: /Fechar a release/ })).toBeNull();
@@ -1117,7 +1117,7 @@ describe("sidebar", () => {
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
     for (const [name, path] of [
       ["Tarefas", "issues"],
-      ["Rotinas", "routines"],
+      ["Repetições", "routines"],
       ["Calendário", "calendar"],
     ]) {
       expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(`/org/${ORG_ID}/${path}`);

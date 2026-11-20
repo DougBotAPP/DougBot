@@ -313,10 +313,12 @@ describe("one request, one card: what it gets, created in one click", () => {
     expect(lines(card).at(-1)).toBe(
       "E-mails do dia · Todos os dias, às 12:00 (horário de Brasília) · um admin libera · não criada",
     );
-    await click(within(card).getByRole("button", { name: "Criar a rotina E-mails do dia" }), 6);
+    await click(within(card).getByRole("button", { name: "Criar a tarefa que se repete E-mails do dia" }), 6);
     expect(state.calls.find((c) => c.method === "agents.proposalRoutine")?.args).toEqual([ORG_ID, "p-1"]);
     const [made] = cardOf("Nina");
-    expect(within(made as HTMLElement).queryByRole("button", { name: "Criar a rotina E-mails do dia" })).toBeNull();
+    expect(
+      within(made as HTMLElement).queryByRole("button", { name: "Criar a tarefa que se repete E-mails do dia" }),
+    ).toBeNull();
   });
 
   test("Criar opens Connect when the agent got nothing to think with, whatever the card suggested", async () => {
@@ -374,7 +376,9 @@ describe("one request, one card: what it gets, created in one click", () => {
     expect(review).toContain("walter@acme.com.br · só consulta");
     expect(review).not.toContain("joao@acme.com.br");
     expect(
-      within(dialog).getByRole("switch", { name: "Criar a rotina E-mails do dia" }).getAttribute("aria-checked"),
+      within(dialog)
+        .getByRole("switch", { name: "Criar a tarefa que se repete E-mails do dia" })
+        .getAttribute("aria-checked"),
     ).toBe("true");
     await click(within(dialog).getByRole("button", { name: "Criar Nina" }), 12);
     expect(state.calls.find((c) => c.method === "agents.create")?.args[1]).toMatchObject({ proposal: "p-1" });

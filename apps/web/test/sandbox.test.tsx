@@ -68,8 +68,8 @@ describe("activity bar: the PC", () => {
     expect(say("write_file")).toBe("Theo está mexendo nos arquivos do PC…");
     expect(say("export_file")).toBe("Theo está salvando um arquivo no Drive…");
     expect(say("import_file")).toBe("Theo está trazendo um arquivo do Drive…");
-    expect(say("run_skill_script", "Revisão de PR")).toBe("Theo está rodando um script da skill Revisão de PR…");
-    expect(say("run_skill_script")).toBe("Theo está rodando um script de skill…");
+    expect(say("run_skill_script", "Revisão de PR")).toBe("Theo está rodando um script da habilidade Revisão de PR…");
+    expect(say("run_skill_script")).toBe("Theo está rodando um script de habilidade…");
     expect(say("share_artifact")).toBe("Theo está trazendo um arquivo…");
   });
 });

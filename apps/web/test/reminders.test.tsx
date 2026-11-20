@@ -186,6 +186,6 @@ describe("reminder messages and activity", () => {
     const say = (tool: string) =>
       activityText(t, [{ id: "a", type: "agent", name: "Theo", activity: toolActivity(tool) }]);
     expect(say("schedule_reminder")).toBe("Theo está agendando um lembrete…");
-    expect(say("create_routine")).toBe("Theo está criando uma rotina…");
+    expect(say("create_routine")).toBe("Theo está criando uma tarefa que se repete…");
   });
 });

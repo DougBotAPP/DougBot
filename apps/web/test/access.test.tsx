@@ -189,7 +189,7 @@ describe("Configurações → Agentes e acesso: the matrix", () => {
     const whole = puts().at(-1)?.args[2] as AccessInput;
     expect(whole.connectors["conn-gh"]).toBe(true);
     const write = section.getByRole("button", {
-      name: "Ada em GitHub: Ler e escrever, ações sensíveis pedem aprovação",
+      name: "Ada em GitHub: Ler e escrever, ações sensíveis pedem autorização",
     });
     expect(write.getAttribute("data-level")).toBe("write");
     await click(write);
@@ -227,7 +227,7 @@ describe("Configurações → Agentes e acesso: the matrix", () => {
       "Agenda",
       "Habilidades",
     ]);
-    expect(section.getByRole("button", { name: "Atlas em Skills: Ler" })).toBeTruthy();
+    expect(section.getByRole("button", { name: "Atlas em Habilidades: Ler" })).toBeTruthy();
     await click(section.getByRole("button", { name: "Atlas em Drive: Sem acesso" }));
     await settle(6);
     const put = state.calls.filter((c) => c.method === "access.set").at(-1);
@@ -245,7 +245,7 @@ describe("Configurações → Agentes e acesso: the matrix", () => {
     const about = section.getByRole("button", { name: "Sobre Acesso dos agentes" });
     const hint = document.getElementById(about.getAttribute("aria-describedby") ?? "");
     expect(hint?.textContent).toBe(
-      "Por padrão, ações sensíveis (merge, deploy, compartilhar, pagar) pedem aprovação. Para ajustar ferramenta por ferramenta, abra o conector. Abrir Conectores",
+      "Por padrão, ações sensíveis (merge, deploy, compartilhar, pagar) pedem autorização. Para ajustar ferramenta por ferramenta, abra o app em Apps conectados. Abrir Apps conectados",
     );
     // The way there is a link in the ⓘ, not a path to follow.
     expect(hint?.querySelector("a")?.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/connectors`);

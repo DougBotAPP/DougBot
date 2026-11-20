@@ -73,12 +73,12 @@ test("the summary's first line counts what waits, and how it splits into routine
     careful: 2,
   });
   expect(line([ask("a"), ask("b"), ask("c"), risky("d"), risky("e")])).toBe(
-    "5 aprovações esperando. 3 de rotina, 2 para olhar com calma.",
+    "5 pedidos de autorização esperando. 3 de rotina, 2 para olhar com calma.",
   );
-  expect(line([ask("a"), ask("b")])).toBe("2 aprovações esperando. Todas de rotina.");
+  expect(line([ask("a"), ask("b")])).toBe("2 pedidos de autorização esperando. Todos de rotina.");
   // One routine request is no group: nothing splits.
-  expect(line([ask("a"), risky("b")])).toBe("2 aprovações esperando.");
-  expect(line([risky("a")])).toBe("1 aprovação esperando.");
+  expect(line([ask("a"), risky("b")])).toBe("2 pedidos de autorização esperando.");
+  expect(line([risky("a")])).toBe("1 pedido de autorização esperando.");
   // Decided or past its deadline, a request no longer waits. With none left, the line goes.
   expect(line([ask("a", { status: "approved" }), ask("b", { expiresAt: new Date(NOW - 1).toISOString() })])).toBe("");
 });

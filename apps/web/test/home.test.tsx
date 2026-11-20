@@ -223,7 +223,7 @@ describe("Início", () => {
     expect(waiting[0]).toContain("Atlas fez uma pergunta");
     expect(waiting[0]).toContain("Qual tom uso no e-mail?");
     expect(waiting[0]).toEndWith("Responder");
-    expect(waiting[1]).toContain("Ada pediu uma aprovação");
+    expect(waiting[1]).toContain("Ada pediu autorização");
     expect(waiting[1]).toContain("Publicar o post no LinkedIn");
     expect(waiting[1]).toContain("para decidir");
     expect(waiting[1]).toEndWith("Revisar");

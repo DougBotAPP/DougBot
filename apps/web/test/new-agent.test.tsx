@@ -88,7 +88,7 @@ describe("Criar agente: steps", () => {
     ).toEqual([
       "1Função",
       "2Identidade",
-      "3Instruções",
+      "3Como ele trabalha",
       "4Ferramentas e acesso",
       "5Onde e quem",
       "6Modelo e orçamento",
@@ -155,14 +155,14 @@ describe("Criar agente: steps", () => {
         ?.textContent;
     // On the field's own label, never in the step's big title.
     expect(screen().getByRole("heading", { level: 1 }).closest(".ac-hintline")).toBeNull();
-    expect(hint("Sobre Instruções")).toBe(
-      "O contexto da Acme (o que a empresa faz, regras da casa) entra antes destas instruções em toda conversa: escreva aqui só o que é da Iris.",
+    expect(hint("Sobre Como ele trabalha")).toBe(
+      "O contexto da Acme (o que a empresa faz, regras da casa) entra antes deste texto em toda conversa: escreva aqui só o que é da Iris.",
     );
     expect(document.querySelector(".newag__note")).toBeNull();
     await proceed();
     expect(document.querySelector(".onb__lead")?.textContent).toBe("Escolha até onde a Iris vai em cada app.");
     expect(document.querySelector(".newag__note")?.textContent).toBe(
-      "Merge, deploy e rollback pedem aprovação no chat, a não ser que o agente nunca pergunte. Quem aprova é Walter.",
+      "Merge, deploy e rollback pedem autorização no chat, a não ser que o agente nunca pergunte. Quem aprova é Walter.",
     );
     await proceed(2);
     expect(title()).toBe("Modelo e orçamento");
@@ -224,7 +224,7 @@ describe("Criar agente: steps", () => {
 
     await proceed();
     expect(title()).toBe("O que a Iris faz");
-    expect((screen().getByLabelText("Instruções") as HTMLTextAreaElement).value).toStartWith(
+    expect((screen().getByLabelText("Como ele trabalha") as HTMLTextAreaElement).value).toStartWith(
       "Reproduz cada bug relatado antes de abrir uma tarefa.",
     );
 
@@ -330,7 +330,7 @@ describe("Criar agente: steps", () => {
     expect((screen().getByLabelText("No chat") as HTMLInputElement).value).toBe("nina");
     await proceed();
     expect(title()).toBe("O que a Nina faz");
-    expect((screen().getByLabelText("Instruções") as HTMLTextAreaElement).value).toContain(
+    expect((screen().getByLabelText("Como ele trabalha") as HTMLTextAreaElement).value).toContain(
       "Enviar mensagem ao cliente, reembolso e desconto só com autorização.",
     );
   });
@@ -455,7 +455,7 @@ describe("Criar agente: steps", () => {
     await press(screen().getByLabelText("Nome"), "Enter");
     expect(title()).toBe("O que o Theo faz");
     // A plain Enter in the instructions is a new line; ⌘↵ / Ctrl+↵ continues.
-    const ta = screen().getByLabelText("Instruções");
+    const ta = screen().getByLabelText("Como ele trabalha");
     await press(ta, "Enter");
     expect(title()).toBe("O que o Theo faz");
     await press(ta, "Enter", { ctrlKey: true });
@@ -503,7 +503,7 @@ describe("Criar agente: steps", () => {
     await click(within(content()).getByRole("button", { name: "Editar Modelo e custo" }));
     expect(title()).toBe("Modelo e orçamento");
     await proceed();
-    await click(within(content()).getByRole("button", { name: "Editar Instruções" }));
+    await click(within(content()).getByRole("button", { name: "Editar Como ele trabalha" }));
     expect(title()).toBe("O que o Theo faz");
   });
 });
@@ -519,7 +519,7 @@ describe("Criar agente: what gets created", () => {
     await click(within(github).getByRole("radio", { name: "Ler e escrever" }));
     // Writing: the sensitive action shows as asking for approval.
     expect(screen().getByRole("list", { name: "Apps conectados e níveis" }).textContent).toContain(
-      "Pede aprovação: Fazer merge",
+      "Pede autorização: Fazer merge",
     );
     await proceed(3);
     await click(screen().getByRole("button", { name: "Criar Iris" }));
@@ -1625,8 +1625,8 @@ describe("Criar agente: nothing leaves the steps", () => {
     expect(window.location.search).toBe("");
     expect(title()).toBe("Ferramentas e acesso");
     expect(sessionStorage.getItem("agentes.newAgent.draft")).toBeNull();
-    await click(railStep("Instruções"));
-    expect((screen().getByLabelText("Instruções") as HTMLTextAreaElement).value).toBe("Testa antes de liberar.");
+    await click(railStep("Como ele trabalha"));
+    expect((screen().getByLabelText("Como ele trabalha") as HTMLTextAreaElement).value).toBe("Testa antes de liberar.");
     await click(railStep("Identidade"));
     expect((screen().getByLabelText("Nome") as HTMLInputElement).value).toBe("Lia");
   });
@@ -1635,7 +1635,7 @@ describe("Criar agente: nothing leaves the steps", () => {
     await open();
     await startAs("QA");
     await proceed(2);
-    const skills = screen().getByRole("region", { name: /^Skills do workspace/ });
+    const skills = screen().getByRole("region", { name: /^Habilidades do workspace/ });
     expect(hintOf("Habilidades do workspace", skills).text).toBe("Manuais que a Iris abre quando precisa.");
     expect(skills.querySelector(".newag__sect > .small")).toBeNull();
     await click(within(skills).getByRole("button", { name: "Instalar habilidade" }));
@@ -1653,7 +1653,7 @@ describe("Criar agente: nothing leaves the steps", () => {
     await settle(8);
     // Still on the step, the new skill ticked.
     expect(title()).toBe("Ferramentas e acesso");
-    const pill = within(screen().getByRole("region", { name: /^Skills do workspace/ })).getByRole("checkbox", {
+    const pill = within(screen().getByRole("region", { name: /^Habilidades do workspace/ })).getByRole("checkbox", {
       name: "Roteiro de testes",
     });
     expect(pill.getAttribute("aria-checked") ?? String((pill as HTMLInputElement).checked)).toBe("true");

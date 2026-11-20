@@ -326,7 +326,7 @@ describe("what the viewer sees", () => {
           (await list(orgId)).map((r) => (r.name === "Faltas" ? { ...r, canManage: false } : r));
       },
     });
-    const rows = section("Rotinas") as HTMLElement;
+    const rows = section("Repetições") as HTMLElement;
     expect(rows.querySelector(".ac-grouphead__count")?.textContent).toBe("4");
     const switches = within(rows).getAllByRole("switch") as HTMLButtonElement[];
     expect(switches.map((s) => s.disabled)).toEqual([false, true, false]);

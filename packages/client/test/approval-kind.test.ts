@@ -367,12 +367,12 @@ describe('"Sempre nesta rotina" on a routine\'s card', () => {
 
   test("its button, and what it covers and where it's undone, in the person's language", async () => {
     const pt = await routine("pt-BR");
-    expect(approveAlwaysLabel(pt, card)).toBe("Sempre nesta rotina");
+    expect(approveAlwaysLabel(pt, card)).toBe("Sempre nesta tarefa que se repete");
     expect(approveAlwaysHint(pt, card, "Ada")).toBe(
-      "Resumo da semana faz Enviar e-mail (Gmail) sozinha de agora em diante, com qualquer valor. Fora desta rotina continua pedindo. Para desfazer: configurações da rotina.",
+      "Resumo da semana faz Enviar e-mail (Gmail) sozinha de agora em diante, com qualquer valor. Fora desta tarefa que se repete continua pedindo. Para desfazer: configurações da tarefa que se repete.",
     );
     const en = await routine("en");
-    expect(approveAlwaysLabel(en, card)).toBe("Always in this routine");
+    expect(approveAlwaysLabel(en, card)).toBe("Always in this recurring task");
     expect(approveAlwaysHint(en, card, "Ada")).toContain("To undo: the recurring task's settings.");
   });
 

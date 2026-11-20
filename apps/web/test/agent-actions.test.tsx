@@ -202,7 +202,7 @@ describe("receipts under the agent's reply", () => {
     const sentence = row.querySelector(".ag-rc__sentence") as HTMLElement;
     // The sentence is its words alone: nothing ends it.
     expect(sentence.textContent).toBe("Mudei o pedido da tarefa que se repete Resumo da semana");
-    expect(sentence.querySelector(".ag-rc__target")?.previousSibling?.textContent).toEndWith("rotina ");
+    expect(sentence.querySelector(".ag-rc__target")?.previousSibling?.textContent).toEndWith("tarefa que se repete ");
     expect((row.querySelector(".ag-rc__ic svg") as SVGElement).style.width).toBe("16px");
   });
 

@@ -36,9 +36,9 @@ const open = async (state = seedState(), search = "") => {
 };
 const openReconnect = async (state: ReturnType<typeof seedState>) => {
   await open(state);
-  await click(screen().getByRole("button", { name: "Adicionar conector" }));
+  await click(screen().getByRole("button", { name: "Conectar um app" }));
   await click(
-    within(screen().getByRole("dialog", { name: "Adicionar conector" })).getByRole("button", {
+    within(screen().getByRole("dialog", { name: "Conectar um app" })).getByRole("button", {
       name: "GitHub, conectado",
     }),
   );

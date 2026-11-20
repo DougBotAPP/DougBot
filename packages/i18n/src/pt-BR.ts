@@ -3424,7 +3424,7 @@ export const ptBR = {
       waiting_one: "{{count}} pedido de autorização esperando.",
       waiting_other: "{{count}} pedidos de autorização esperando.",
       split: "{{routine}} de rotina, {{careful}} para olhar com calma.",
-      allRoutine: "Todas de rotina.",
+      allRoutine: "Todos de rotina.",
       /** Under the first rows of a long routine group: shows the rest in place. `count`: the requests it hides. */
       more_one: "Ver mais {{count}}",
       more_other: "Ver os outros {{count}}",

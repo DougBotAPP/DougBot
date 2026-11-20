@@ -1,7 +1,7 @@
 import { act, fireEvent, within } from "@testing-library/react";
 import { screen, settle } from "./render";
 
-/** A service opened from "Adicionar conector": its dialog over the catalog, named after it. */
+/** A service opened from "Conectar um app": its dialog over the catalog, named after it. */
 export const service = (name: string) => screen().getByRole("dialog", { name });
 
 /** Conectores: every connected row opened (each is one line until pressed), so its details and actions are in reach. */
@@ -23,7 +23,7 @@ export async function rowMenu(name: string) {
   return screen().getByRole("menu");
 }
 
-/** Picks a service in "Adicionar conector" (its tile or suggestion) and presses Conectar in its dialog. */
+/** Picks a service in "Conectar um app" (its tile or suggestion) and presses Conectar in its dialog. */
 export async function pick(catalog: HTMLElement, name: string) {
   await act(async () => fireEvent.click(within(catalog).getByRole("button", { name })));
   await act(async () => fireEvent.click(within(service(name)).getByRole("button", { name: `Conectar ${name}` })));

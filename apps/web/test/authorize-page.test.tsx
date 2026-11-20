@@ -253,7 +253,9 @@ describe("/autorizar: an AI app asks to act as this person (ADR 0119)", () => {
     const can = page().querySelector(".consent__list--can") as HTMLElement;
     expect(can.textContent).toContain("Mandar mensagens como você");
     expect(can.textContent).not.toContain("Criar e editar");
-    await click(within(page()).getByRole("radio", { name: /Criar e editar agentes, rotinas e skills/ }));
+    await click(
+      within(page()).getByRole("radio", { name: /Criar e editar agentes, tarefas que se repetem e habilidades/ }),
+    );
     expect(can.textContent).toContain("Criar e editar agentes, tarefas que se repetem e habilidades como você.");
     await click(within(page()).getByRole("button", { name: "Permitir" }));
     expect(calls(state, "apps.decide")).toEqual([[REQ, { decision: "allow", orgId: ORG_ID, access: "manage" }]]);

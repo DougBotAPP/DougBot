@@ -74,8 +74,8 @@ function mailApi(accounts: Partial<MailAccount>[] = []) {
 const openCatalog = async (api: ReturnType<typeof createFakeApi>, url = `/org/${ORG_ID}/settings/connectors`) => {
   await renderApp(url, { api });
   await settle(8);
-  await click(screen().getByRole("button", { name: "Adicionar conector" }));
-  return screen().getByRole("dialog", { name: "Adicionar conector" });
+  await click(screen().getByRole("button", { name: "Conectar um app" }));
+  return screen().getByRole("dialog", { name: "Conectar um app" });
 };
 
 describe("Conectores → Email", () => {
@@ -540,11 +540,11 @@ describe("the agent's email rules", () => {
     await click(within(level).getByRole("radio", { name: "Ler e escrever" }));
     const row = level.closest("li") as HTMLElement;
     // Sends ask by default.
-    expect(row.querySelector(".level-row__asks")?.textContent).toBe("Pede aprovação: Enviar, Responder, Encaminhar");
+    expect(row.querySelector(".level-row__asks")?.textContent).toBe("Pede autorização: Enviar, Responder, Encaminhar");
     await click(within(row).getByRole("switch", { name: /Pode apagar emails/ }));
     await click(within(row).getByLabelText("Regras de ana@example.com"));
     await settle(4);
-    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir aprovação/ });
+    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir autorização/ });
     expect(auto.hasAttribute("disabled")).toBe(true);
     expect(row.textContent).toContain("Preencha “Só enviar para” antes.");
     // Folders come from the mailbox.
@@ -715,7 +715,7 @@ describe("the agent's email rules", () => {
     // 4 rules: senders, window, recipients, send without asking.
     expect(within(row).getByLabelText("Regras de ana@example.com").parentElement?.textContent).toBe("Regras4");
     await click(within(row).getByLabelText("Regras de ana@example.com"));
-    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir aprovação/ });
+    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir autorização/ });
     expect(auto.getAttribute("aria-checked")).toBe("true");
     const recipients = within(row).getByRole("list", { name: "Só enviar para" });
     await click(within(recipients).getByRole("button", { name: "Remover @acme.com.br" }));

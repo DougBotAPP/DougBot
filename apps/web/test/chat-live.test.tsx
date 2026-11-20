@@ -619,7 +619,7 @@ describe("receipts: a check with a popover", () => {
     expect(check().getAttribute("aria-label")).toBe("Vista por Ada. Ada está respondendo");
     expect(icon(check())).toBe("m5.5 10.5 3 3 6-7");
     await push(socket, { type: "agent.run", ...run, status: "waiting_approval" });
-    expect(check().getAttribute("aria-label")).toBe("Vista por Ada. Ada está esperando aprovação");
+    expect(check().getAttribute("aria-label")).toBe("Vista por Ada. Ada está esperando autorização");
     expect(icon(check())).toBe("m5.5 10.5 3 3 6-7");
     await push(socket, {
       type: "message.handled",

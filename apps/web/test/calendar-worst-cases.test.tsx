@@ -194,14 +194,14 @@ describe("Calendário at its worst", () => {
       s.textContent?.includes("Conferência 1"),
     ) as HTMLElement;
     expect(stack.querySelectorAll(".cal-chip--run")).toHaveLength(2);
-    expect(within(stack).getByRole("button", { name: "+5 rotinas" })).toBeTruthy();
+    expect(within(stack).getByRole("button", { name: "+5 tarefas que se repetem" })).toBeTruthy();
     // Beside the meeting, never under it: the runs are the narrow column, the meeting keeps room for its name.
     const meeting = within(tuesday).getByRole("button", { name: "Planejamento trimestral, 09:00–10:00" });
     expect(stack.style.getPropertyValue("--cols")).toBe("2");
     expect(meeting.style.getPropertyValue("--col")).not.toBe(stack.style.getPropertyValue("--col"));
     expect(stack.hasAttribute("data-thin")).toBe(true);
     // Never "…": the whole name is there to wrap.
-    expect(within(col(3)).getByRole("button", { name: `Rotina ${LONG_ROUTINE}, 07:00` }).textContent).toContain(
+    expect(within(col(3)).getByRole("button", { name: `Repetição ${LONG_ROUTINE}, 07:00` }).textContent).toContain(
       LONG_ROUTINE,
     );
     // A quarter of an hour apart: one stack of two rows, not two stacks over each other.

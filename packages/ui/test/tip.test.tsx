@@ -60,7 +60,7 @@ describe("a button's tip (`button`)", () => {
       <div className="row">
         <Tip tip={HINT} look="ac-hint__bubble ac-glass" button delay={0}>
           <button type="button" onClick={onClick}>
-            Sempre nesta rotina
+            Sempre nesta tarefa que se repete
           </button>
         </Tip>
       </div>,
