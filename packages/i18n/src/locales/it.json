@@ -21979,6 +21979,9 @@
       "software": "Software e app",
       "support": "Assistenza clienti",
       "services": "Studio di servizi",
+      "realestate": "Agenzia immobiliare",
+      "infoproduct": "Corsi online",
+      "creator": "Creator di contenuti",
       "other": "Altro"
     },
     "step": "Domanda {{step}} di {{of}}",
@@ -22229,28 +22232,43 @@
     },
     "store": {
       "name": "Negozio online",
-      "sub": "Ordini, magazzino e social",
+      "sub": "Annunci, grafiche, social e finanze",
       "desc": "Per un negozio che vende online e risponde a chi compra."
     },
     "clinic": {
       "name": "Clinica o studio",
-      "sub": "Appuntamenti su WhatsApp, pagamenti e controlli",
+      "sub": "Social, grafiche e finanze",
       "desc": "Per una clinica o uno studio che prenota i pazienti e li segue."
     },
     "software": {
       "name": "Software e app",
-      "sub": "Assistenza clienti, pagamenti e codice",
+      "sub": "Sito e app, strategia e social",
       "desc": "Per chi vende un software e segue i propri clienti."
     },
     "support": {
       "name": "Assistenza e supporto",
-      "sub": "Coda dei clienti e base di risposte",
+      "sub": "Pagamenti e social",
       "desc": "Per un team che risponde a molti clienti ogni giorno."
     },
     "services": {
       "name": "Studio di servizi",
       "sub": "Contabilità, legale, consulenza",
       "desc": "Per uno studio che prenota clienti, invia proposte e incassa."
+    },
+    "realestate": {
+      "name": "Agenzia immobiliare",
+      "sub": "Reel degli immobili, grafiche e social",
+      "desc": "Per un'agenzia o un agente che presenta immobili sui social."
+    },
+    "infoproduct": {
+      "name": "Corsi online",
+      "sub": "Lanci, annunci e video",
+      "desc": "Per chi vende un corso, una mentorship o un prodotto digitale e fa lanci."
+    },
+    "creator": {
+      "name": "Creator di contenuti",
+      "sub": "Clip, copioni e calendario dei post",
+      "desc": "Per chi crea contenuti e vuole pubblicare ogni giorno senza perdere qualità."
     },
     "hello": {
       "lodi": {

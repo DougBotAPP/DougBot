@@ -7,6 +7,7 @@ import {
   answerAfter,
   answerPicks,
   answerText,
+  dougOffFor,
   firstTasks,
   LIFE_AREA_TEMPLATE,
   LIFE_AREAS,
@@ -191,4 +192,19 @@ test("agents with no channel live in their DM: a map column each, no channel cou
     ["@clara", "", false],
     ["@duda", "", false],
   ]);
+});
+
+test("the team step starts from the business's agents, and checks every one where it can't tell", () => {
+  const doug = {
+    members: [{ handle: "doug" }, { handle: "rosa" }, { handle: "sony" }, { handle: "kiara" }],
+    picks: { clinic: ["doug", "rosa", "kiara"], agency: ["doug", "rosa", "sony", "kiara"] },
+  };
+  expect([...dougOffFor(doug, "clinic")]).toEqual(["sony"]);
+  expect([...dougOffFor(doug, "agency")]).toEqual([]);
+  // "Outra coisa", no answer yet, a type the server doesn't know, or a server that sends no picks: everyone checked.
+  expect([...dougOffFor(doug, "other")]).toEqual([]);
+  expect([...dougOffFor(doug, null)]).toEqual([]);
+  expect([...dougOffFor(doug, "creator")]).toEqual([]);
+  expect([...dougOffFor({ members: doug.members }, "clinic")]).toEqual([]);
+  expect([...dougOffFor(null, "clinic")]).toEqual([]);
 });

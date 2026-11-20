@@ -31,7 +31,7 @@ import {
 } from "@dougbot/client/lib/onboarding";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
 import { browserTimezone, timezoneName } from "@dougbot/client/lib/routines";
-import { teamFailureText } from "@dougbot/client/lib/team-plan";
+import { dougOffFor, teamFailureText } from "@dougbot/client/lib/team-plan";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   AgentSticker,
@@ -329,6 +329,17 @@ export function OnboardingPage() {
   const [dougFailed, setDougFailed] = useState<string | null>(null);
   // The handles unchecked on the team step, at the page so a step gone back to keeps them.
   const [dougOff, setDougOff] = useState<ReadonlySet<string>>(() => new Set());
+  // Until the person checks or unchecks someone, the step starts from the business's agents
+  // (docs/adr/doug-0051-team-by-business.md): a company that changes its type on step 1 sees the new type's team.
+  const dougTouched = useRef(false);
+  const pickDoug = useCallback((next: ReadonlySet<string>) => {
+    dougTouched.current = true;
+    setDougOff(next);
+  }, []);
+  const dougData = template.doug;
+  useEffect(() => {
+    if (!dougTouched.current && dougData) setDougOff(dougOffFor(dougData, company.business));
+  }, [dougData, company.business]);
   // A second press never makes a second team: a ref, so two presses in one tick both see it on, then the button's own
   // `pending` says it from the next render on.
   const [dougMaking, setDougMaking] = useState(false);
@@ -1040,7 +1051,7 @@ export function OnboardingPage() {
                     orgId={orgId}
                     members={template.doug.members}
                     off={dougOff}
-                    onOff={setDougOff}
+                    onOff={pickDoug}
                     pending={makeDoug.isPending || dougMaking || arriving}
                     failed={dougFailed}
                     onCreate={(handles) => {
@@ -1066,6 +1077,7 @@ export function OnboardingPage() {
                                   ? teamFailureText(t, out.error, i18n.language)
                                   : t("teamPlan.templates.failed"),
                               );
+                            dougTouched.current = true;
                             setDougOff(new Set());
                             // The team is in the list and the rail on its next step.
                             void qc.invalidateQueries({ queryKey: keys.agents(orgId) });

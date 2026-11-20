@@ -455,5 +455,8 @@ const BUSINESS_ICONS: Record<BusinessType, IconName> = {
   software: "code",
   support: "message",
   services: "document",
+  realestate: "home",
+  infoproduct: "book",
+  creator: "video",
   other: "more",
 };

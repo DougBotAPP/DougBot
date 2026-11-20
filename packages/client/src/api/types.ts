@@ -1421,6 +1421,11 @@ export interface DougTeamTemplate extends TeamTemplate {
   members: DougTemplateMember[];
   /** Handles of the agents that work on a computer, for the notice and its "connect a computer" button. */
   needsComputer: string[];
+  /**
+   * The handles each business type starts with (docs/adr/doug-0051-team-by-business.md): the team step checks those of
+   * the type the company picked. Absent from an older server, which checks every one.
+   */
+  picks?: Partial<Record<string, string[]>>;
 }
 
 /** One agent of the Doug team's template, as the gallery lists it (docs/adr/doug-0030-time-doug.md). */

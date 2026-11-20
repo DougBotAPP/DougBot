@@ -22544,6 +22544,9 @@
       "software": "Oprogramowanie i aplikacje",
       "support": "Obsługa klienta",
       "services": "Biuro usługowe",
+      "realestate": "Nieruchomości",
+      "infoproduct": "Kursy online",
+      "creator": "Twórca treści",
       "other": "Coś innego"
     },
     "step": "Pytanie {{step}} z {{of}}",
@@ -22801,28 +22804,43 @@
     },
     "store": {
       "name": "Sklep internetowy",
-      "sub": "Zamówienia, magazyn i media społecznościowe",
+      "sub": "Reklamy, grafiki, social media i finanse",
       "desc": "Dla sklepu, który sprzedaje online i odpowiada kupującym."
     },
     "clinic": {
       "name": "Klinika lub gabinet",
-      "sub": "Wizyty przez WhatsApp, płatności i kontrole",
+      "sub": "Social media, grafiki i finanse",
       "desc": "Dla kliniki lub gabinetu, który umawia pacjentów i prowadzi kontrole."
     },
     "software": {
       "name": "Oprogramowanie i aplikacje",
-      "sub": "Obsługa klienta, płatności i kod",
+      "sub": "Strona i aplikacja, strategia i social media",
       "desc": "Dla firmy, która sprzedaje oprogramowanie i dba o własnych klientów."
     },
     "support": {
       "name": "Obsługa klienta",
-      "sub": "Kolejka klientów i baza odpowiedzi",
+      "sub": "Rozliczenia i social media",
       "desc": "Dla zespołu, który codziennie odpowiada wielu klientom."
     },
     "services": {
       "name": "Biuro usługowe",
       "sub": "Księgowość, prawo, doradztwo",
       "desc": "Dla biura, które umawia klientów, wysyła oferty i wystawia rachunki."
+    },
+    "realestate": {
+      "name": "Nieruchomości",
+      "sub": "Rolki z nieruchomościami, grafiki i social media",
+      "desc": "Dla biura lub agenta, który pokazuje nieruchomości w social mediach."
+    },
+    "infoproduct": {
+      "name": "Kursy online",
+      "sub": "Premiery, reklamy i filmy",
+      "desc": "Dla osób, które sprzedają kurs, mentoring lub produkt cyfrowy i robią premiery."
+    },
+    "creator": {
+      "name": "Twórca treści",
+      "sub": "Klipy, scenariusze i kalendarz publikacji",
+      "desc": "Dla twórców, którzy chcą publikować codziennie bez utraty jakości."
     },
     "hello": {
       "lodi": {
