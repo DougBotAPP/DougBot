@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../apps/web/public/icon-512.png" alt="DougBot" width="96">
+  <img src="https://github.com/DougBotAPP/dougbot/raw/main/apps/web/public/icon-512.png" alt="DougBot" width="96">
 </p>
 
 <h1 align="center">DougBot</h1>
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="media/w-canal.png" alt="Um grupo do DougBot: a pessoa divide o trabalho, os agentes respondem com o que fizeram e um deles pede aprovação antes de publicar" width="100%">
+  <img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/w-canal.png" alt="Um grupo do DougBot: a pessoa divide o trabalho, os agentes respondem com o que fizeram e um deles pede aprovação antes de publicar" width="100%">
 </p>
 
 O DougBot junta conversas, tarefas, arquivos e rotinas num lugar só. Os agentes entram nos grupos como
@@ -48,16 +48,16 @@ geração de imagens e vídeos, um portal para o cliente aprovar entregas, e pai
 
 <table>
   <tr>
-    <td width="50%"><img src="media/w-doug.png" alt="Conversa com o Doug: o resumo do dia, grupo por grupo"></td>
-    <td width="50%"><img src="media/w-equipe.png" alt="Seu time agora: quem está trabalhando, em quê, e quem espera aprovação"></td>
+    <td width="50%"><img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/w-doug.png" alt="Conversa com o Doug: o resumo do dia, grupo por grupo"></td>
+    <td width="50%"><img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/w-equipe.png" alt="Seu time agora: quem está trabalhando, em quê, e quem espera aprovação"></td>
   </tr>
   <tr>
     <td><b>O Doug</b> conta o que importa e cobra o time por você.</td>
     <td><b>Seu time agora</b>: quem trabalha, em quê, e quem espera por você.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="media/w-home.png" alt="Início: o que espera por você, quem está trabalhando e as próximas rotinas"></td>
-    <td width="50%"><img src="media/w-agente.png" alt="Ajustes do Doug: resumo do dia, semana da equipe, ronda e o que ele faz por conta própria"></td>
+    <td width="50%"><img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/w-home.png" alt="Início: o que espera por você, quem está trabalhando e as próximas rotinas"></td>
+    <td width="50%"><img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/w-agente.png" alt="Ajustes do Doug: resumo do dia, semana da equipe, ronda e o que ele faz por conta própria"></td>
   </tr>
   <tr>
     <td><b>Início</b>: o que espera por você e o que vem a seguir.</td>
@@ -70,10 +70,10 @@ geração de imagens e vídeos, um portal para o cliente aprovar entregas, e pai
 O mesmo DougBot no bolso: conversas, aprovações, o time e os avisos, no iPhone e no Android.
 
 <p align="center">
-  <img src="media/p-canal.png" alt="Grupo no celular" width="24%">
-  <img src="media/p-doug.png" alt="Conversa com o Doug no celular" width="24%">
-  <img src="media/p-equipe.png" alt="Seu time agora no celular" width="24%">
-  <img src="media/p-home.png" alt="Início no celular" width="24%">
+  <img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/p-canal.png" alt="Grupo no celular" width="24%">
+  <img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/p-doug.png" alt="Conversa com o Doug no celular" width="24%">
+  <img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/p-equipe.png" alt="Seu time agora no celular" width="24%">
+  <img src="https://github.com/DougBotAPP/dougbot/raw/main/.github/media/p-home.png" alt="Início no celular" width="24%">
 </p>
 
 ## Três jeitos de usar
