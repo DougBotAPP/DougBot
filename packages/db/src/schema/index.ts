@@ -14,6 +14,7 @@ export * from "./feedback";
 export * from "./forum";
 export * from "./imports";
 export * from "./instance-secrets";
+export * from "./kanban";
 export * from "./live-voice";
 export * from "./machines";
 export * from "./mail";

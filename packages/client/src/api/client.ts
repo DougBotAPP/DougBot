@@ -1,6 +1,7 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import type { DashboardsApi } from "../dashboards/api";
+import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
@@ -1741,6 +1742,8 @@ export interface ApiClient {
   };
   /** Boards and widgets (ADR 0135). */
   dashboards: DashboardsApi;
+  /** Boards (Quadros, docs/adr/doug-0050-boards.md). */
+  kanban: KanbanApi;
   /**
    * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Optional: a
    * client built before it has none. Every call answers 404 `portal.off` on a server without a portal

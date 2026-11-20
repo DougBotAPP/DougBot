@@ -193,6 +193,8 @@ export * from "./issues-view";
 export * from "./jev-key";
 export * from "./jobs";
 export * from "./judge";
+export * from "./kanban";
+export * from "./kanban-tools";
 export * from "./key-line";
 export * from "./learned-line";
 export * from "./learned-words";

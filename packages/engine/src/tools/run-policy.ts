@@ -92,6 +92,7 @@ export type InternalArea =
   | "browser"
   | "desktop"
   | "dashboards"
+  | "kanban"
   | "vault"
   | "skills"
   | "media";
@@ -230,6 +231,8 @@ const READS = new Set([
   "web_search",
   "web_fetch",
   "list_dashboards",
+  "list_boards",
+  "read_board",
   "phone_screenshot",
   "phone_logs",
   "portal_board",
@@ -311,6 +314,11 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   create_dashboard: "dashboards",
   create_widget: "dashboards",
   share_dashboard: "dashboards",
+  // The workspace's boards (docs/adr/doug-0050-boards.md): every member edits them, and nothing here deletes.
+  create_board: "kanban",
+  add_board_list: "kanban",
+  save_board_card: "kanban",
+  comment_board_card: "kanban",
   // Images and videos paid from the workspace's wallet (ADR doug-0011): the agent's monthly cap and its approval
   // threshold are the brakes, so a routine may make them like any Drive file.
   generate_image: "media",

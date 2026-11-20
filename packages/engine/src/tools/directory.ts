@@ -364,6 +364,7 @@ export function presentTools(
 export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"> & { name?: string }) {
   if (tool.name && RARE_TOOLS.has(tool.name)) return RARE_GROUP;
   if (tool.name && DASHBOARD_TOOLS.has(tool.name) && !tool.connectionId) return DASHBOARD_GROUP;
+  if (tool.name && KANBAN_TOOLS.has(tool.name) && !tool.connectionId) return KANBAN_GROUP;
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
 }
@@ -418,6 +419,16 @@ export const DASHBOARD_TOOLS: ReadonlySet<string> = new Set([
   "share_dashboard",
 ]);
 const DASHBOARD_GROUP = "dashboards";
+/** Boards (docs/adr/doug-0050-boards.md, `kanban-tools.ts`): built in for every agent, a group of their own. */
+export const KANBAN_TOOLS: ReadonlySet<string> = new Set([
+  "list_boards",
+  "read_board",
+  "create_board",
+  "add_board_list",
+  "save_board_card",
+  "comment_board_card",
+]);
+const KANBAN_GROUP = "kanban";
 
 export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   !RARE_TOOLS.has(tool.name) && (CORE_GROUPS.has(toolGroupKey(tool)) || CORE_TOOLS.has(tool.name));
@@ -436,6 +447,7 @@ const GROUP_LABELS: Record<string, string> = {
   drive: "Files (Drive)",
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   issues: "Issues",
+  [KANBAN_GROUP]: "Boards (quadros: strategic schedules and action boards as lists of cards, like Trello)",
   calendar: "Calendar",
   schedule: "Schedule, reminders and routines",
   wiki: "Organization wiki (writing)",

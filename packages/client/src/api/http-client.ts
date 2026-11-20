@@ -1,4 +1,5 @@
 import { createDashboardsApi } from "../dashboards/api";
+import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -2008,6 +2009,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}/${action}`, { json: {} }),
     },
     dashboards: createDashboardsApi(request),
+    kanban: createKanbanApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),
       generations: async (orgId, mine) =>

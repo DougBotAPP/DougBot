@@ -813,6 +813,49 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "connection_requests_run_id_index" ON "connection_requests" ("run_id")`,
   // When an agent said "Aprendi a fazer isso" about a skill (ADR 0120, addendum 2026-11-20): once per skill.
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "learned_said_at" timestamp with time zone`,
+  // Boards (Quadros, docs/adr/doug-0050-boards.md): a workspace's lists of cards (`schema/kanban.ts`).
+  `CREATE TABLE IF NOT EXISTS "kanban_boards" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "name" text NOT NULL,
+    "description" text NOT NULL DEFAULT '',
+    "labels" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "created_by_type" text NOT NULL,
+    "created_by_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "kanban_boards_org" ON "kanban_boards" ("org_id", "updated_at")`,
+  `CREATE TABLE IF NOT EXISTS "kanban_lists" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "board_id" uuid NOT NULL REFERENCES "kanban_boards"("id") ON DELETE CASCADE,
+    "name" text NOT NULL,
+    "position" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "kanban_lists_board" ON "kanban_lists" ("board_id", "position")`,
+  `CREATE TABLE IF NOT EXISTS "kanban_cards" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "board_id" uuid NOT NULL REFERENCES "kanban_boards"("id") ON DELETE CASCADE,
+    "list_id" uuid NOT NULL REFERENCES "kanban_lists"("id") ON DELETE CASCADE,
+    "title" text NOT NULL,
+    "description" text NOT NULL DEFAULT '',
+    "position" integer NOT NULL DEFAULT 0,
+    "due" text,
+    "labels" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "members" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "checklist" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "comments" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "done" boolean NOT NULL DEFAULT false,
+    "created_by_type" text NOT NULL,
+    "created_by_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "kanban_cards_list" ON "kanban_cards" ("list_id", "position")`,
+  `CREATE INDEX IF NOT EXISTS "kanban_cards_board" ON "kanban_cards" ("board_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
