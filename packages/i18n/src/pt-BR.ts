@@ -3717,6 +3717,13 @@ export const ptBR = {
       action: "Usar o OpenCode grátis",
       hint: "O jeito mais barato: os modelos grátis do OpenCode, sem conta.",
     },
+    house: {
+      turnOn: "Ligar a IA reserva",
+      hint: "A IA reserva responde quando todas as IAs caem, paga com créditos.",
+      empty: "A IA reserva está sem créditos.",
+      limit: "A IA reserva chegou ao limite deste mês.",
+      buy: "Comprar créditos",
+    },
     lockedOwner: "Só o dono do agente conecta um plano para ele.",
     rightHand: {
       computer_away: "{{name}} não consegue responder agora: o computador do plano está fora do ar.",
@@ -11791,6 +11798,24 @@ export const ptBR = {
     },
   },
   /** Voz ao vivo com GPT-Live (ADR doug-0006): salas de voz com pessoas e agentes, e Ouvir numa mensagem. */
+  houseAi: {
+    title: "IA reserva",
+    lead: "Quando todas as IAs daqui caem, o Doug e o WhatsApp seguem respondendo com a DeepSeek, paga em créditos.",
+    on: "Usar a IA reserva",
+    price: "Paga por uso com os créditos da Mídia.",
+    buy: "Comprar créditos",
+    monthly: "Limite por mês em créditos",
+    monthlyNone: "Sem limite",
+    spent: "{{spent}} de {{limit}} créditos usados neste mês.",
+    spentNoLimit: "{{spent}} créditos usados neste mês.",
+    state: {
+      ready: "Pronta para entrar.",
+      balance: "Pronta para entrar · {{balance}} créditos.",
+      empty: "Sem créditos: ela não consegue entrar.",
+      limit: "O limite deste mês acabou.",
+    },
+    unavailable: "A IA reserva não está disponível aqui.",
+  },
   liveVoice: {
     you: "Você",
     invite: {

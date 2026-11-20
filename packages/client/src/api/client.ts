@@ -201,6 +201,7 @@ import type {
   GitHubRepositories,
   Health,
   HostComputer,
+  HouseAi,
   IdRef,
   ImportedFile,
   ImportedSource,
@@ -543,6 +544,11 @@ export interface ApiClient {
         attachments?: string[];
       },
     ): Promise<{ clipId: string }>;
+  };
+  /** The house AI (docs/adr/doug-0042-house-ai.md): whether it stands in here, its switch and monthly limit. */
+  houseAi: {
+    get(orgId: string): Promise<HouseAi>;
+    set(orgId: string, change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi>;
   };
   /** Live voice with GPT-Live (ADR doug-0006): the workspace's key, sessions, and voice rooms with people and agents. */
   liveVoice: {

@@ -3697,6 +3697,13 @@
       "action": "Usar OpenCode gratis",
       "hint": "La forma más barata: los modelos gratuitos de OpenCode, sin cuenta."
     },
+    "house": {
+      "turnOn": "Activar la IA de reserva",
+      "hint": "La IA de reserva responde cuando todas las IA fallan, pagada con créditos.",
+      "empty": "La IA de reserva se quedó sin créditos.",
+      "limit": "La IA de reserva alcanzó el límite de este mes.",
+      "buy": "Comprar créditos"
+    },
     "lockedOwner": "Solo el dueño del agente conecta un plan para él.",
     "rightHand": {
       "computer_away": "{{name}} no puede responder ahora: la computadora del plan no está disponible.",
@@ -11721,6 +11728,24 @@
       "leaves": "El audio de los mensajes de voz va a {{name}} para convertirse en texto.",
       "invalid": "La clave guardada no se puede abrir en este servidor. Pégala de nuevo."
     }
+  },
+  "houseAi": {
+    "title": "IA de reserva",
+    "lead": "Cuando todas las IA de aquí fallan, el Doug y WhatsApp siguen respondiendo con DeepSeek, pagada con créditos.",
+    "on": "Usar la IA de reserva",
+    "price": "Se paga por uso con los créditos de Medios.",
+    "buy": "Comprar créditos",
+    "monthly": "Límite mensual en créditos",
+    "monthlyNone": "Sin límite",
+    "spent": "{{spent}} de {{limit}} créditos usados este mes.",
+    "spentNoLimit": "{{spent}} créditos usados este mes.",
+    "state": {
+      "ready": "Lista para entrar.",
+      "balance": "Lista para entrar · quedan {{balance}} créditos.",
+      "empty": "Sin créditos: no puede entrar.",
+      "limit": "Se alcanzó el límite de este mes."
+    },
+    "unavailable": "La IA de reserva no está disponible aquí."
   },
   "liveVoice": {
     "you": "Tú",

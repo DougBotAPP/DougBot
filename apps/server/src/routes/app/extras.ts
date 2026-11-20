@@ -6,6 +6,7 @@ import type {
   GifKey,
   GitHubAppSettings,
   GitProxyDeps,
+  HouseAi,
   JevKey,
   LiveDeps,
   LiveDocs,
@@ -77,6 +78,8 @@ export interface AppExtras {
   voice?: VoiceDeps;
   /** Live voice with GPT-Live (ADR doug-0006): keys, sessions and voice rooms; absent: those routes answer 404. */
   liveVoice?: LiveVoiceDeps;
+  /** The house AI (docs/adr/doug-0042-house-ai.md); null or absent: this server has none. */
+  house?: HouseAi | null;
   /** Phone calls through owners' lines (docs/adr/doug-0035-phone-calls.md). */
   phone?: PhoneDeps;
   /** Videos sent for the team's review (docs/adr/doug-0007-video-review.md); absent: those routes answer 404. */

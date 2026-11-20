@@ -3818,6 +3818,14 @@ export const en = {
       action: "Use OpenCode for free",
       hint: "The cheapest way: OpenCode's free models, with no account.",
     },
+    /** The house AI on the Doug's card (docs/adr/doug-0042-house-ai.md): turn it on, or why it can't step in. */
+    house: {
+      turnOn: "Turn on the reserve AI",
+      hint: "The reserve AI answers when every AI fails, paid in credits.",
+      empty: "The reserve AI has no credits left.",
+      limit: "The reserve AI reached this month's limit.",
+      buy: "Buy credits",
+    },
     /** A plan signs in only for its own agents: whoever opened this isn't the agent's owner. */
     lockedOwner: "Only the agent's owner connects a plan for it.",
     /** The team's right hand on a plan that can't think now (ADR 0137 §7): one line, and the way to an API key. */
@@ -11793,6 +11801,28 @@ export const en = {
     },
   },
   /** Live voice with GPT-Live (ADR doug-0006): voice rooms with people and agents, and Listen on a message. */
+  /**
+   * The house AI (docs/adr/doug-0042-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
+   * WhatsApp agent when every AI of the workspace fails, paid in the Media credits by the token. Settings › Usage.
+   */
+  houseAi: {
+    title: "Reserve AI",
+    lead: "When every AI here fails, the Doug and WhatsApp keep answering with DeepSeek, paid in credits.",
+    on: "Use the reserve AI",
+    price: "Paid per use from the Media credits.",
+    buy: "Buy credits",
+    monthly: "Monthly limit in credits",
+    monthlyNone: "No limit",
+    spent: "{{spent}} of {{limit}} credits used this month.",
+    spentNoLimit: "{{spent}} credits used this month.",
+    state: {
+      ready: "Ready to step in.",
+      balance: "Ready to step in · {{balance}} credits left.",
+      empty: "No credits left: it can't step in.",
+      limit: "This month's limit was reached.",
+    },
+    unavailable: "The reserve AI isn't available here.",
+  },
   liveVoice: {
     you: "You",
     invite: {

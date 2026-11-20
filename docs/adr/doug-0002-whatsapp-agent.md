@@ -74,4 +74,5 @@ The agent's own AI comes first, as above; when it can't answer (its computer awa
 older runner, a model with no key), the person's stand-in accounts answer in their one order, then the workspace's API
 key, through the Model Gateway. Only with none of them does the conversation go to its people, saying why, as before.
 The order and what each step checks are in ADR doug-0003, addendum 2026-11-20, item 8. The hidden `brain_fallback`
-switch is no longer read here.
+switch is no longer read here. After the key, where the workspace turned it on, the house AI answers last
+(docs/adr/doug-0042-house-ai.md).

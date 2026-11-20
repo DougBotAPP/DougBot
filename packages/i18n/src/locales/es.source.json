@@ -8737,6 +8737,21 @@
   "noAi.cheapest.hint": {
     "value": "The cheapest way: OpenCode's free models, with no account."
   },
+  "noAi.house.turnOn": {
+    "value": "Turn on the reserve AI"
+  },
+  "noAi.house.hint": {
+    "value": "The reserve AI answers when every AI fails, paid in credits."
+  },
+  "noAi.house.empty": {
+    "value": "The reserve AI has no credits left."
+  },
+  "noAi.house.limit": {
+    "value": "The reserve AI reached this month's limit."
+  },
+  "noAi.house.buy": {
+    "value": "Buy credits"
+  },
   "noAi.lockedOwner": {
     "value": "Only the agent's owner connects a plan for it."
   },
@@ -27542,6 +27557,48 @@
   },
   "voice.settings.invalid": {
     "value": "The saved key doesn't open on this server. Paste it again."
+  },
+  "houseAi.title": {
+    "value": "Reserve AI"
+  },
+  "houseAi.lead": {
+    "value": "When every AI here fails, the Doug and WhatsApp keep answering with DeepSeek, paid in credits."
+  },
+  "houseAi.on": {
+    "value": "Use the reserve AI"
+  },
+  "houseAi.price": {
+    "value": "Paid per use from the Media credits."
+  },
+  "houseAi.buy": {
+    "value": "Buy credits"
+  },
+  "houseAi.monthly": {
+    "value": "Monthly limit in credits"
+  },
+  "houseAi.monthlyNone": {
+    "value": "No limit"
+  },
+  "houseAi.spent": {
+    "value": "{{spent}} of {{limit}} credits used this month."
+  },
+  "houseAi.spentNoLimit": {
+    "value": "{{spent}} credits used this month."
+  },
+  "houseAi.state.ready": {
+    "value": "Ready to step in."
+  },
+  "houseAi.state.balance": {
+    "value": "Ready to step in · {{balance}} credits left."
+  },
+  "houseAi.state.empty": {
+    "value": "No credits left: it can't step in."
+  },
+  "houseAi.state.limit": {
+    "value": "This month's limit was reached."
+  },
+  "houseAi.unavailable": {
+    "value": "The reserve AI isn't available here."
   },
   "liveVoice.you": {
     "value": "You"

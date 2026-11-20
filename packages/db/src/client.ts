@@ -947,6 +947,19 @@ export const EXTRA_COLUMNS = [
   // way and who asked for it.
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_at" timestamp with time zone`,
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_by" text REFERENCES "users"("id") ON DELETE set null`,
+  // The house AI (docs/adr/doug-0042-house-ai.md): the workspace's switch and monthly limit, and each call's charge.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "house_ai" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "house_ai_monthly_credits" integer`,
+  `CREATE TABLE IF NOT EXISTS "house_ai_uses" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid,
+    "model" text NOT NULL,
+    "credits" integer NOT NULL DEFAULT 0,
+    "charged_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

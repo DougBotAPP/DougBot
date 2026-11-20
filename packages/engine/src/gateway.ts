@@ -41,6 +41,7 @@ import { decryptCredential, usableCredentialRow } from "./credentials";
 import { loadEndpointModels } from "./endpoints";
 import { BudgetExceededError, MissingCredentialError, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
+import { chargeHouseAi, type HouseAi, houseAiState, onHouseAi } from "./house-ai";
 import { maySql, type RolePermission } from "./permissions";
 import { addPersonSpend, assertPersonUnderLimit, personSpendAdded } from "./person-usage";
 import { assertCanWork, standingRefusal } from "./standing";
@@ -63,6 +64,11 @@ export interface ModelGatewayDeps {
   keyWrappers: KeyWrapper[];
   providers: Record<string, ModelProvider>;
   platformCredentials: PlatformCredentials;
+  /**
+   * The house AI (docs/adr/doug-0042-house-ai.md): its key answers an agent whose `credentialId` is
+   * `HOUSE_AI_CREDENTIAL`, and each call is charged to the workspace's wallet. Absent: no house AI.
+   */
+  house?: HouseAi | null;
   now?: () => Date;
   /** Embeddings for search (optional: without it search is full-text only). */
   embeddings?: GatewayEmbeddings;
@@ -241,6 +247,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     /** A workspace endpoint's address and API style (ADR 0146). */
     endpoint?: Endpoint;
     credentialId: string | null;
+    /** The house AI's key: its calls are billed to the workspace's wallet (`chargeHouseAi`). */
+    house?: true;
   };
   const label = (provider: string) => (PROVIDERS as Record<string, { label: string }>)[provider]?.label ?? provider;
   const noKey = (provider: string) =>
@@ -266,6 +274,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
    * key for that provider, only if configured. Never a silent failure.
    */
   async function resolveKey(orgId: string, provider: string, agentCredentialId?: string | null): Promise<Key> {
+    // The house AI (docs/adr/doug-0042-house-ai.md): only while the workspace has it on, under its limit and paid for.
+    if (agentCredentialId && onHouseAi({ credentialId: agentCredentialId })) {
+      if (!deps.house || (await houseAiState(db, deps.house, orgId)) !== "ready") throw noKey(provider);
+      return { apiKey: deps.house.apiKey, credentialId: null, house: true };
+    }
     if (agentCredentialId) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, agentCredentialId);
       if (!credential) {
@@ -601,6 +614,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     model: string;
     usage: ModelUsage;
     reportedCost?: number;
+    /** `house`: the house AI's call, paid from the workspace's wallet; absent: the usual `org`. */
+    billedTo?: "house";
   }) {
     const { agent, usage } = input;
     const pricedModel = isKnownModel(input.model) ? input.model : agent.model;
@@ -615,11 +630,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           delete from ${budgetReservations} where id = ${input.reservation?.id ?? null}::uuid returning amount_nano_usd
         ), u as (
           insert into ${usageRecords} (id, org_id, agent_id, kind, run_id, credential_id, provider, model, requested_model,
-            input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_nano_usd, partial, person_id, created_at)
+            input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_nano_usd, partial, person_id, billed_to, created_at)
           values (${id}::uuid, ${agent.orgId}::uuid, ${agent.id}::uuid, 'agent', ${input.runId ?? null}::uuid,
             ${input.credentialId}::uuid, ${input.provider}, ${input.model}, ${agent.model}, ${usage.inputTokens},
             ${usage.outputTokens}, ${usage.cacheReadTokens}, ${usage.cacheWriteTokens}, ${cost}, false,
-            ${input.personId ?? null}, ${at}::timestamptz)
+            ${input.personId ?? null}, ${input.billedTo ?? "org"}, ${at}::timestamptz)
           returning id
         ), p as (
           insert into ${agentBudgetPeriods} (org_id, agent_id, period_start, spent_nano_usd, reserved_nano_usd, updated_at)
@@ -688,7 +703,31 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     if (first) await deps.onBudgetThreshold({ agent, level: "exhausted", spentNanoUsd: spent, budgetNanoUsd: budget });
   }
 
+  /**
+   * A house AI call's charge (docs/adr/doug-0042-house-ai.md): its row now, the wallet beside the run (retried there), so
+   * the reply never waits on the wallet. `settledHouseCharges` lets tests wait for it.
+   */
+  const houseCharge = async (agent: Agent, usageRecordId: string, usage: ModelUsage) => {
+    const house = deps.house;
+    if (!house) return;
+    const charge = chargeHouseAi(db, house, {
+      orgId: agent.orgId,
+      agentId: agent.id,
+      usageRecordId,
+      inputTokens: usage.inputTokens,
+      cacheReadTokens: usage.cacheReadTokens ?? 0,
+      cacheWriteTokens: usage.cacheWriteTokens ?? 0,
+      outputTokens: usage.outputTokens,
+    }).catch(() => null);
+    houseCharges.add(charge);
+    void charge.finally(() => houseCharges.delete(charge));
+  };
+  const houseCharges = new Set<Promise<unknown>>();
+
   return {
+    /** Waits for the house AI's charges in flight (tests). */
+    settledHouseCharges: () => Promise.all([...houseCharges]).then(() => undefined),
+
     /**
      * Whether the agent's model brain can be called at all: its model is in
      * the catalog or is OpenRouter's, its provider is registered and a key would
@@ -705,6 +744,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       if (!provider || !deps.providers[provider]) return false;
       const usable = async (id: string) => (await usableCredentialRow(db, agent.orgId, id))?.provider === provider;
       try {
+        if (onHouseAi(agent)) return (await houseAiState(db, deps.house, agent.orgId)) === "ready";
         const own = pinnedKey(agent.model) ?? agent.credentialId;
         if (own) return await usable(own);
         const defaultId = await orgDefaultCredentialId(agent.orgId, provider);
@@ -781,6 +821,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       } catch (error) {
         const usage = error instanceof ProviderError ? await partialUsage(error, provider, request, key) : null;
         let actual = 0;
+        let houseRecord: string | null = null;
         await db.transaction(async (tx) => {
           if (usage) {
             const record = await recordUsage(tx, {
@@ -797,9 +838,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
               partial: true,
             });
             actual = record.cost;
+            if (key.house) houseRecord = record.id;
           }
           await settle(tx, reservation, actual, agent);
         });
+        if (houseRecord && usage) await houseCharge(agent, houseRecord, usage);
         if (personId && usage)
           await addPersonSpend(db, { orgId: agent.orgId, personId, amountNanoUsd: actual, at: now() });
         throw masked(error, label(providerId), key);
@@ -815,7 +858,9 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         model: result.model,
         usage: result.usage,
         reportedCost: result.costNanoUsd,
+        ...(key.house ? { billedTo: "house" as const } : {}),
       });
+      if (key.house && deps.house) await houseCharge(agent, record.id, result.usage);
       await checkThresholds(agent, spent, record.cost);
       if (personId && personSpent !== null)
         await personSpendAdded(

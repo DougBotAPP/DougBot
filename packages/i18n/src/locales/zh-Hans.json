@@ -3453,6 +3453,13 @@
       "action": "免费使用 OpenCode",
       "hint": "最省钱的方式：OpenCode 的免费模型，无需账号。"
     },
+    "house": {
+      "turnOn": "开启备用 AI",
+      "hint": "所有 AI 都失效时，备用 AI 会回复，用积分付费。",
+      "empty": "备用 AI 的积分用完了。",
+      "limit": "备用 AI 已达到本月上限。",
+      "buy": "购买积分"
+    },
     "lockedOwner": "只有智能体的所有者才能为它连接套餐。",
     "rightHand": {
       "computer_away": "{{name}} 现在无法回答：套餐所在的电脑不可用。",
@@ -10993,6 +11000,24 @@
       "leaves": "语音消息的音频会发送到 {{name}} 转成文字。",
       "invalid": "保存的密钥无法在这台服务器上打开。请重新粘贴。"
     }
+  },
+  "houseAi": {
+    "title": "备用 AI",
+    "lead": "这里的所有 AI 都失效时，Doug 和 WhatsApp 会继续用 DeepSeek 回复，用积分付费。",
+    "on": "使用备用 AI",
+    "price": "按用量从媒体积分中扣费。",
+    "buy": "购买积分",
+    "monthly": "每月积分上限",
+    "monthlyNone": "不设上限",
+    "spent": "本月已用 {{spent}} / {{limit}} 积分。",
+    "spentNoLimit": "本月已用 {{spent}} 积分。",
+    "state": {
+      "ready": "随时可以顶上。",
+      "balance": "随时可以顶上 · 剩余 {{balance}} 积分。",
+      "empty": "积分用完了：无法顶上。",
+      "limit": "本月上限已用完。"
+    },
+    "unavailable": "这里无法使用备用 AI。"
   },
   "liveVoice": {
     "you": "你",

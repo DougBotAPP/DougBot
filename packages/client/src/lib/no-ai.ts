@@ -8,6 +8,7 @@ import type {
   BrainUnavailable,
   ConnectIntent,
   Edition,
+  HouseAi,
   Machine,
   MachineAccount,
   MachineAccountKind,
@@ -282,6 +283,22 @@ export function cheapestWayOut(
 ): "zen" | null {
   if (!isRightHand(agent) || line === "plan_unattended") return null;
   return mayConnectAi(agent, meId, org) ? "zen" : null;
+}
+
+/**
+ * The house AI on the Doug's no-AI card (docs/adr/doug-0042-house-ai.md), beside the cheapest way out: `turn_on` where
+ * the server has it and the workspace hasn't turned it on, `empty` where it is on and the wallet has no credits,
+ * `limit` where it reached the month's limit. Only the Doug's card, only to who may change it (`editable`), never for
+ * work nobody asked for (`plan_unattended`). Null otherwise.
+ */
+export function houseWayOut(
+  agent: ConnectingAgent | null | undefined,
+  house: Pick<HouseAi, "available" | "on" | "state" | "editable"> | null | undefined,
+  line?: RightHandPlanLine | null,
+): "turn_on" | "empty" | "limit" | null {
+  if (!isRightHand(agent) || line === "plan_unattended" || !house?.available || !house.editable) return null;
+  if (!house.on) return "turn_on";
+  return house.state === "empty" ? "empty" : house.state === "limit" ? "limit" : null;
 }
 
 /**

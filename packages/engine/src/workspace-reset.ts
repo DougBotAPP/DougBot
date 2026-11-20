@@ -89,6 +89,8 @@ export const RESET_KEEPS = [
   // keep the address they were given).
   "live_voice_keys",
   "live_voice_sessions",
+  // The house AI's calls (docs/adr/doug-0042-house-ai.md): usage, the month's credits are summed from them.
+  "house_ai_uses",
   "portal_clients",
   "portal_client_links",
   "portal_client_settings",

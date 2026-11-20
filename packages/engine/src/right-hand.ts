@@ -474,7 +474,8 @@ export async function servingPlans(
  * What thinks for the Doug while its own plan can't (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum
  * 2026-11-20, item 7), in this order: another plan that serves the person, with room, on a computer online now
  * (`servingPlans`, their own in their order of use), else the workspace's API key (`modelReady`, the key the API brain
- * would pick, `autoLine`'s order). The Doug never stays without an AI while one can think. `via` names what answered
+ * would pick, `autoLine`'s order), else the house AI where the workspace has it on (docs/adr/doug-0042-house-ai.md).
+ * The Doug never stays without an AI while one can think. `via` names what answered
  * and `plan` the plan that couldn't, for the line under the reply (`postStandInLine`); `code` is why. `keyOnly`:
  * mid-turn or in a mission's turn, where only the key can take over the same transcript. Null: nothing can, and the run
  * fails `no_ai` with its card, which offers the cheapest way out first (`noAiCheapest`).
@@ -487,6 +488,8 @@ export interface RightHandStandIn {
   via: string;
   plan: string;
   code: string;
+  /** The house AI answers (docs/adr/doug-0042-house-ai.md): the run thinks with `houseThinker`. */
+  house?: true;
 }
 
 export async function rightHandStandIn(
@@ -539,8 +542,14 @@ export async function rightHandStandIn(
     model: agent.model ?? AUTO_MODEL,
     credentialId: agent.credentialId ?? null,
   };
-  if (!(await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))) return null;
-  return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+  if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
+    return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+  // Last, the house AI, where the workspace turned it on and pays for it (docs/adr/doug-0042-house-ai.md).
+  const { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL } = await import("./house-ai");
+  const house = { orgId: agent.orgId, model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
+  if (await deps.gateway.hasModelCredential(house).catch(() => false))
+    return { brain: "model", via: HOUSE_AI_LABEL, plan, code, house: true };
+  return null;
 }
 
 /** The key the API answers with, by its name ("Acme OpenAI"), else its maker's ("Claude"). */

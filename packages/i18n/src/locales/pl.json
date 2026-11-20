@@ -3824,6 +3824,13 @@
       "action": "Użyj OpenCode za darmo",
       "hint": "Najtańszy sposób: darmowe modele OpenCode, bez konta."
     },
+    "house": {
+      "turnOn": "Włącz zapasową AI",
+      "hint": "Zapasowa AI odpowiada, gdy wszystkie AI zawiodą, płatne kredytami.",
+      "empty": "Zapasowej AI skończyły się kredyty.",
+      "limit": "Zapasowa AI osiągnęła limit na ten miesiąc.",
+      "buy": "Kup kredyty"
+    },
     "lockedOwner": "Plan dla agenta łączy tylko jego właściciel.",
     "rightHand": {
       "computer_away": "{{name}} nie może teraz odpowiedzieć: komputer planu jest niedostępny.",
@@ -12184,6 +12191,24 @@
       "leaves": "Dźwięk z wiadomości głosowych trafia do {{name}}, aby stać się tekstem.",
       "invalid": "Zapisany klucz nie otwiera się na tym serwerze. Wklej go ponownie."
     }
+  },
+  "houseAi": {
+    "title": "Zapasowa AI",
+    "lead": "Gdy wszystkie AI tutaj zawiodą, Doug i WhatsApp dalej odpowiadają przez DeepSeek, płatne kredytami.",
+    "on": "Używaj zapasowej AI",
+    "price": "Płatne za użycie z kredytów Mediów.",
+    "buy": "Kup kredyty",
+    "monthly": "Miesięczny limit w kredytach",
+    "monthlyNone": "Bez limitu",
+    "spent": "Wykorzystano {{spent}} z {{limit}} kredytów w tym miesiącu.",
+    "spentNoLimit": "Wykorzystano {{spent}} kredytów w tym miesiącu.",
+    "state": {
+      "ready": "Gotowa, by zastąpić.",
+      "balance": "Gotowa, by zastąpić · zostało {{balance}} kredytów.",
+      "empty": "Brak kredytów: nie może zastąpić.",
+      "limit": "Osiągnięto limit na ten miesiąc."
+    },
+    "unavailable": "Zapasowa AI nie jest tu dostępna."
   },
   "liveVoice": {
     "you": "Ty",

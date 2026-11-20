@@ -9368,6 +9368,25 @@ export type PhoneEngine = "gpt-live" | "qwen";
 
 export type LiveVoiceEngine = "house" | "gpt-live";
 
+/**
+ * The house AI (docs/adr/doug-0042-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
+ * WhatsApp agent when every AI of the workspace fails, paid in the Mídia credits by the token.
+ */
+export interface HouseAi {
+  /** This server has it (its key and the wallet). */
+  available: boolean;
+  on: boolean;
+  /** The most credits it may spend in a month here; null: no limit but the wallet. */
+  monthlyCredits: number | null;
+  spentThisMonth: number;
+  /** The wallet's credits now; null when it didn't answer. */
+  balance: number | null;
+  /** Whether it may answer now. */
+  state: "unconfigured" | "off" | "limit" | "empty" | "ready";
+  /** The person may change it (`configure`). */
+  editable: boolean;
+}
+
 export interface LiveVoice {
   /** `ok`: calls with agents and "Ouvir" work. */
   state: "off" | "ok";

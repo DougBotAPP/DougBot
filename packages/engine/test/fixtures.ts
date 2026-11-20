@@ -68,6 +68,7 @@ import {
   type WorkspaceComputer,
   zonedParts,
 } from "../src";
+import type { HouseAi } from "../src/house-ai";
 import { type LiveSteeringHooks, listenLiveSteering } from "../src/live-steer";
 
 export const SECRET = "test-secret-".padEnd(48, "x");
@@ -179,6 +180,8 @@ export async function setup(
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
     platform?: PlatformCredentials;
+    /** The house AI (docs/adr/doug-0042-house-ai.md) on the gateway; absent: none. */
+    house?: HouseAi;
     /** Tool sources for the Tool Gateway (none = agents only chat). */
     toolSources?: ToolSource[];
     /** Add the built-in context tools (search_context, remember…) to the tool sources. */
@@ -310,6 +313,7 @@ export async function setup(
     // Every provider but OpenAI answers through `provider`.
     providers: { ...Object.fromEntries(PROVIDER_IDS.map((id) => [id, provider])), openai: openaiProvider },
     platformCredentials: options.platform ?? noPlatformCredentials,
+    ...(options.house ? { house: options.house } : {}),
     embeddings: options.embeddings
       ? { provider: embeddings, apiKey: "test", ...(options.embeddings === true ? {} : options.embeddings) }
       : undefined,

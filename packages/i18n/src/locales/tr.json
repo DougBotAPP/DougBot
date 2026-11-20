@@ -3572,6 +3572,13 @@
       "action": "OpenCode'u ücretsiz kullan",
       "hint": "En ucuz yol: OpenCode'un ücretsiz modelleri, hesap gerekmez."
     },
+    "house": {
+      "turnOn": "Yedek yapay zekâyı aç",
+      "hint": "Yedek yapay zekâ, tüm yapay zekâlar devre dışı kalınca kredilerle ödenerek yanıt verir.",
+      "empty": "Yedek yapay zekânın kredisi kalmadı.",
+      "limit": "Yedek yapay zekâ bu ayın sınırına ulaştı.",
+      "buy": "Kredi satın al"
+    },
     "lockedOwner": "Ajana planı yalnızca sahibi bağlar.",
     "rightHand": {
       "computer_away": "{{name}} şu an yanıt veremiyor: planın bilgisayarına ulaşılamıyor.",
@@ -11302,6 +11309,24 @@
       "leaves": "Sesli mesajların sesi metne dönüşmek için {{name}} hizmetine gider.",
       "invalid": "Kayıtlı anahtar bu sunucuda açılmıyor. Tekrar yapıştırın."
     }
+  },
+  "houseAi": {
+    "title": "Yedek yapay zekâ",
+    "lead": "Buradaki tüm yapay zekâlar devre dışı kalınca Doug ve WhatsApp, kredilerle ödenen DeepSeek ile yanıt vermeye devam eder.",
+    "on": "Yedek yapay zekâyı kullan",
+    "price": "Kullandıkça Medya kredilerinden ödenir.",
+    "buy": "Kredi satın al",
+    "monthly": "Kredi cinsinden aylık sınır",
+    "monthlyNone": "Sınır yok",
+    "spent": "Bu ay {{limit}} krediden {{spent}} kredi kullanıldı.",
+    "spentNoLimit": "Bu ay {{spent}} kredi kullanıldı.",
+    "state": {
+      "ready": "Devreye girmeye hazır.",
+      "balance": "Devreye girmeye hazır · {{balance}} kredi kaldı.",
+      "empty": "Kredi kalmadı: devreye giremez.",
+      "limit": "Bu ayın sınırına ulaşıldı."
+    },
+    "unavailable": "Yedek yapay zekâ burada kullanılamıyor."
   },
   "liveVoice": {
     "you": "Siz",

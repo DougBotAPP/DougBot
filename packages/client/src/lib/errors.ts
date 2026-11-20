@@ -35,6 +35,7 @@ const KNOWN = {
   "live_voice.month_limit": "liveVoice.errors.monthLimit",
   "live_voice.update_app": "liveVoice.errors.updateApp",
   "live_voice.no_house": "liveVoice.errors.noHouse",
+  "house_ai.unavailable": "houseAi.unavailable",
   "live_voice.bad_limit": "liveVoice.errors.badLimit",
   "live_room.ended": "liveVoice.errors.ended",
   "live_room.bad_audio": "liveVoice.errors.badAudio",

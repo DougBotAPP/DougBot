@@ -235,6 +235,7 @@ import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
+import { houseThinker } from "./house-ai";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
 import { type Judge, judgeCallOf } from "./judge";
@@ -748,6 +749,8 @@ export interface Transcript {
    * run went back to its own brain, and no key stands in for it again.
    */
   standInRefused?: true;
+  /** The house AI stands in for this run (docs/adr/doug-0042-house-ai.md): it keeps it when the run resumes. */
+  house?: true;
   /** Fast was refused on a turn of this run, which went on at standard speed (`meta.speedFallback`). */
   speedFallback?: boolean;
   /**
@@ -3324,6 +3327,11 @@ async function executeRunInner(
       later(() => saveTranscript(db, t));
     }
   }
+  // The house AI stands in (docs/adr/doug-0042-house-ai.md): its model on its key, kept when the run resumes.
+  if (brainPlan.kind === "model" && isRightHand(agent) && (brainPlan.standIn?.house || transcript.house)) {
+    thinker = houseThinker(thinker);
+    transcript.house = true;
+  }
   // The context budget reads the model's window: an OpenRouter model's comes with its list.
   await modelInfoFor(db, thinker.model, run.orgId);
   let plan: BrainPlan = brainPlan;
@@ -3826,7 +3834,11 @@ async function executeRunInner(
             () => null,
           )
         : null;
-    if (rightHandKey && (await deps.gateway.hasModelCredential(thinker).catch(() => false))) {
+    // Last, the house AI (docs/adr/doug-0042-house-ai.md): its model on its key.
+    const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
+    if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
+      thinker = keyThinker;
+      if (rightHandKey.house) t.house = true;
       await leaveLine();
       standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
       t.fallback = {
@@ -4046,6 +4058,7 @@ async function executeRunInner(
     tools = presentTools(granted, isSensitive, ctx.loadedGroups);
     standIn = null;
     delete t.fallback;
+    delete t.house;
     t.standInRefused = true;
     await recordRunBrain(db, run.id, plan.kind);
     run = { ...run, brain: plan.kind };

@@ -145,6 +145,7 @@ import type {
   ForeignMailbox,
   GifCategory,
   GifKey,
+  HouseAi,
   InstallableCli,
   InviteBatch,
   InviteLinkChoices,
@@ -544,6 +545,31 @@ export const useInviteCompany = () => {
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "companies" && q.queryKey.length === 2 });
     },
     meta: { silent: true },
+  });
+};
+
+/** Whether the house AI stands in here, its switch and its monthly limit (docs/adr/doug-0042-house-ai.md). */
+export const useHouseAi = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.houseAi(orgId),
+    queryFn: () => api.houseAi.get(orgId),
+    staleTime: 60_000,
+    enabled,
+  });
+};
+/** Turns the house AI on or off here, or sets its monthly limit (`configure`). */
+export const useSetHouseAi = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi> =>
+      api.houseAi.set(orgId, change),
+    onSuccess: (view) => {
+      qc.setQueryData(keys.houseAi(orgId), view);
+      // The Doug may think again with it: its no-AI cards read the AI status.
+      void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+    },
   });
 };
 

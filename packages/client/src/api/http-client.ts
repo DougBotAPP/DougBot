@@ -151,6 +151,7 @@ import type {
   GitHubRepositories,
   Health,
   HostComputer,
+  HouseAi,
   IdRef,
   ImportedFile,
   ImportedSource,
@@ -1298,6 +1299,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         return files.upload<ImportedFile>(`${org(orgId)}/imports/files`, form);
       },
       exportUrl: (orgId) => `${base}${org(orgId)}/export`,
+    },
+    houseAi: {
+      get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),
+      set: (orgId, change) => request<HouseAi>(`${org(orgId)}/house-ai`, { method: "PUT", json: change }),
     },
     liveVoice: {
       get: (orgId) => request<LiveVoice>(`${org(orgId)}/live-voice`),

@@ -283,6 +283,7 @@ export async function createTestServer(
         githubApp: engine.githubApp,
         speech: engine.speech,
         voice: engine.voice,
+        house: engine.house,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
         live: engine.live,

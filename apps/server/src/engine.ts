@@ -115,6 +115,7 @@ import {
   type GitProxyDeps,
   GrokBrain,
   getAgentCached,
+  type HouseAi,
   hubBrainLink,
   isAgentesCloud,
   isRightHand,
@@ -260,11 +261,17 @@ export function buildEngine(o: EngineOptions) {
             ...tuning,
           }
         : undefined);
+  // The house AI (docs/adr/doug-0042-house-ai.md): with the server's DeepSeek key and the credit wallet.
+  const house: HouseAi | null =
+    config.HOUSE_AI_DEEPSEEK_KEY && adapters.zimMedia
+      ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: adapters.zimMedia, ...(o.log ? { log: o.log } : {}) }
+      : null;
   const gateway = createModelGateway({
     db,
     keyWrappers,
     providers: o.modelProviders,
     platformCredentials: adapters.platformCredentials,
+    house,
     onBudgetThreshold: async (e) => {
       await notifyOwnerOnBudget(adapters.pubsub, db)(e);
       await queueBudgetEmail(db, config.PUBLIC_URL, e);
@@ -1133,6 +1140,8 @@ export function buildEngine(o: EngineOptions) {
     speech,
     voice,
     liveVoice,
+    /** The house AI, for its settings' routes; null without its key or the wallet. */
+    house,
     phone,
     videoReviews,
     /** The number's agent thinking (drafts of a number's instructions); undefined without a gateway. */

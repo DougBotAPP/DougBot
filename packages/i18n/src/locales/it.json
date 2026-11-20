@@ -3703,6 +3703,13 @@
       "action": "Usa OpenCode gratis",
       "hint": "Il modo più economico: i modelli gratuiti di OpenCode, senza account."
     },
+    "house": {
+      "turnOn": "Attiva l'IA di riserva",
+      "hint": "L'IA di riserva risponde quando tutte le IA cadono, pagata in crediti.",
+      "empty": "L'IA di riserva ha finito i crediti.",
+      "limit": "L'IA di riserva ha raggiunto il limite di questo mese.",
+      "buy": "Compra crediti"
+    },
     "lockedOwner": "Solo il proprietario dell'agente collega un piano per lui.",
     "rightHand": {
       "computer_away": "{{name}} non può rispondere ora: il computer del piano non è disponibile.",
@@ -11814,6 +11821,24 @@
       "leaves": "L'audio dei messaggi vocali va a {{name}} per diventare testo.",
       "invalid": "La chiave salvata non si apre su questo server. Incollala di nuovo."
     }
+  },
+  "houseAi": {
+    "title": "IA di riserva",
+    "lead": "Quando tutte le IA di qui cadono, il Doug e WhatsApp continuano a rispondere con DeepSeek, pagata in crediti.",
+    "on": "Usa l'IA di riserva",
+    "price": "Pagata a consumo con i crediti dei Media.",
+    "buy": "Compra crediti",
+    "monthly": "Limite mensile in crediti",
+    "monthlyNone": "Nessun limite",
+    "spent": "{{spent}} di {{limit}} crediti usati questo mese.",
+    "spentNoLimit": "{{spent}} crediti usati questo mese.",
+    "state": {
+      "ready": "Pronta a subentrare.",
+      "balance": "Pronta a subentrare · {{balance}} crediti rimasti.",
+      "empty": "Crediti finiti: non può subentrare.",
+      "limit": "Il limite di questo mese è stato raggiunto."
+    },
+    "unavailable": "L'IA di riserva non è disponibile qui."
   },
   "liveVoice": {
     "you": "Tu",

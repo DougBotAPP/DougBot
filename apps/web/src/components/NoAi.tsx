@@ -1,5 +1,5 @@
 import type { Message } from "@dougbot/client";
-import { useAiStatus, useAuthConfig, useMessages, useThreadMessages } from "@dougbot/client";
+import { useAiStatus, useAuthConfig, useHouseAi, useMessages, useSetHouseAi, useThreadMessages } from "@dougbot/client";
 import { withoutApiKeys } from "@dougbot/client/lib/api-key-text";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import type { BillingHold } from "@dougbot/client/lib/billing";
@@ -8,6 +8,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   aiStateOf,
   cheapestWayOut,
+  houseWayOut,
   keptCardState,
   mayConnectAi,
   NO_AI,
@@ -122,6 +123,7 @@ export function NoAiCard({ message }: { message: Message }) {
   const connect = useConnectAi();
   const hold = usePlanHold();
   const card = noAiCardOf(message.meta);
+  const houseWay = useHouseWay(card ? dir.agentById.get(card.agentId) : undefined);
   if (!card) return null;
   if (card.standIn) return <StandInLine agentId={card.agentId} standIn={card.standIn} />;
   // Any card on a billing hold is the wall: a Connect or a key from before it leads nowhere until the plan.
@@ -177,6 +179,7 @@ export function NoAiCard({ message }: { message: Message }) {
   const mine = connect !== null && mayConnectAi(agent, me.user.id, org);
   // The Doug with nothing at all to think with: the cheapest way out first (`cheapestWayOut`), never over Sign in again.
   const cheap = !plan ? cheapestWayOut(agent, me.user.id, org) : null;
+  const house = !plan && mine ? houseWay : null;
   return (
     <RequestOpen
       mine={mine}
@@ -193,6 +196,7 @@ export function NoAiCard({ message }: { message: Message }) {
                 {t("noAi.cheapest.action")}
               </EventPillAction>
             )}
+            {house?.pill}
             <EventPillAction
               primary={!cheap}
               onClick={() =>
@@ -213,6 +217,8 @@ export function NoAiCard({ message }: { message: Message }) {
       below={
         connect && !mine ? (
           <span>{owner ? t("noAi.locked", { name, owner }) : t("noAi.lockedAdmins")}</span>
+        ) : connect && house?.line ? (
+          house.line
         ) : connect && cheap ? (
           <span>{t("noAi.cheapest.hint")}</span>
         ) : undefined
@@ -221,6 +227,39 @@ export function NoAiCard({ message }: { message: Message }) {
       {title}
     </RequestOpen>
   );
+}
+
+/**
+ * The house AI on the Doug's card (docs/adr/doug-0042-house-ai.md, `houseWayOut`): "Turn on the reserve AI" beside the
+ * other ways out, or where it is on and can't answer, why, with the way to credits. Null where it doesn't apply.
+ */
+function useHouseWay(agent: Parameters<typeof houseWayOut>[0], line?: RightHandPlanLine) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const house = useHouseAi(org.id, isRightHand(agent));
+  const set = useSetHouseAi(org.id);
+  const way = houseWayOut(agent, house.data, line);
+  if (!way) return null;
+  if (way === "turn_on")
+    return {
+      pill: (
+        <EventPillAction disabled={set.isPending} onClick={() => set.mutate({ on: true })}>
+          {t("noAi.house.turnOn")}
+        </EventPillAction>
+      ),
+      line: <span>{t("noAi.house.hint")}</span>,
+    };
+  return {
+    pill: null,
+    line: (
+      <span>
+        {t(way === "empty" ? "noAi.house.empty" : "noAi.house.limit")}{" "}
+        <Link to="/org/$orgId/media" params={{ orgId: org.id }}>
+          {t("noAi.house.buy")}
+        </Link>
+      </span>
+    ),
+  };
 }
 
 /**
@@ -401,6 +440,7 @@ function PlanLineCard({
   const name = agent?.name ?? t("channel.unknownAgent");
   const ready = aiStateOf(status.data, agentId) === "ready" && planLinePasses(line);
   const fix = planLineFix(line, agent, me.user.id, org);
+  const houseWay = useHouseWay(agent, line);
   // It can think again: a decided request, one pill with "Answer now" in it.
   if (ready)
     return (
@@ -420,6 +460,7 @@ function PlanLineCard({
   const mine = connect !== null && (fix === "connectMine" || fix === "useKey");
   // Nothing else could think for the Doug (ADR doug-0003, addendum 2026-11-20): the cheapest way out comes first.
   const cheap = mine ? cheapestWayOut(agent, me.user.id, org, line) : null;
+  const house = mine ? houseWay : null;
   const cheapest = connect && cheap && (
     <EventPillAction primary onClick={() => connect.open({ agentId, plan: cheap, from: message.id })}>
       {t("noAi.cheapest.action")}
@@ -435,6 +476,7 @@ function PlanLineCard({
         connect && fix === "connectMine" ? (
           <>
             {cheapest}
+            {house?.pill}
             <EventPillAction primary={!cheap} onClick={() => connect.open({ agentId, from: message.id })}>
               {t("rightHand.settings.connectMine")}
             </EventPillAction>
@@ -442,6 +484,7 @@ function PlanLineCard({
         ) : connect && fix === "useKey" ? (
           <>
             {cheapest}
+            {house?.pill}
             <EventPillAction
               primary={!cheap}
               onClick={() => connect.open({ agentId, intent: "api_key", from: message.id })}
@@ -454,6 +497,8 @@ function PlanLineCard({
       below={
         connect && fix !== "connectMine" && fix !== "useKey" ? (
           <span>{t("noAi.lockedAdmins")}</span>
+        ) : house?.line ? (
+          house.line
         ) : cheap ? (
           <span>{t("noAi.cheapest.hint")}</span>
         ) : undefined

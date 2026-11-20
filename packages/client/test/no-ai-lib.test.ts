@@ -34,6 +34,7 @@ import {
   gateDims,
   gateLine,
   gateRechecks,
+  houseWayOut,
   isStandInLine,
   keptCardState,
   kindOf,
@@ -958,6 +959,16 @@ describe("a card says the real cause, not that the agent has no AI", () => {
     expect(cheapestWayOut(lodi, "u2", { permissions: [] }, "plan_unattended")).toBeNull();
     expect(cheapestWayOut(lodi, null, { permissions: [] })).toBeNull();
     expect(cheapestWayOut({ ...lodi, builtin: null }, "u1", { permissions: [] })).toBeNull();
+    // The house AI (docs/adr/doug-0042-house-ai.md): turned on from the card by who may change it, or why it can't.
+    const house = { available: true, on: false, state: "off" as const, editable: true };
+    expect(houseWayOut(lodi, house)).toBe("turn_on");
+    expect(houseWayOut(lodi, { ...house, on: true, state: "empty" })).toBe("empty");
+    expect(houseWayOut(lodi, { ...house, on: true, state: "limit" })).toBe("limit");
+    expect(houseWayOut(lodi, { ...house, on: true, state: "ready" })).toBeNull();
+    expect(houseWayOut(lodi, { ...house, editable: false })).toBeNull();
+    expect(houseWayOut(lodi, { ...house, available: false })).toBeNull();
+    expect(houseWayOut(lodi, house, "plan_unattended")).toBeNull();
+    expect(houseWayOut({ ...lodi, builtin: null }, house)).toBeNull();
   });
 
   test("its computer with no such CLI, or no computer: the card and the agent's note each say so", () => {

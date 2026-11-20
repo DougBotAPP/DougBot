@@ -3582,6 +3582,13 @@
       "action": "OpenCode kostenlos nutzen",
       "hint": "Der günstigste Weg: die kostenlosen Modelle von OpenCode, ohne Konto."
     },
+    "house": {
+      "turnOn": "Reserve-KI einschalten",
+      "hint": "Die Reserve-KI antwortet, wenn jede KI ausfällt, bezahlt mit Credits.",
+      "empty": "Die Reserve-KI hat keine Credits mehr.",
+      "limit": "Die Reserve-KI hat das Limit dieses Monats erreicht.",
+      "buy": "Credits kaufen"
+    },
     "lockedOwner": "Nur die Person, der der Agent gehört, verbindet ein Abo für ihn.",
     "rightHand": {
       "computer_away": "{{name}} kann gerade nicht antworten: Der Computer, auf dem das Abo angemeldet ist, ist nicht erreichbar.",
@@ -11360,6 +11367,24 @@
       "leaves": "Audio aus Sprachnachrichten geht an {{name}}, um zu Text zu werden.",
       "invalid": "Der gespeicherte Schlüssel lässt sich auf diesem Server nicht öffnen. Füge ihn noch mal ein."
     }
+  },
+  "houseAi": {
+    "title": "Reserve-KI",
+    "lead": "Wenn hier jede KI ausfällt, antworten der Doug und WhatsApp weiter mit DeepSeek, bezahlt mit Credits.",
+    "on": "Reserve-KI nutzen",
+    "price": "Pro Nutzung mit den Medien-Credits bezahlt.",
+    "buy": "Credits kaufen",
+    "monthly": "Monatslimit in Credits",
+    "monthlyNone": "Kein Limit",
+    "spent": "{{spent}} von {{limit}} Credits diesen Monat genutzt.",
+    "spentNoLimit": "{{spent}} Credits diesen Monat genutzt.",
+    "state": {
+      "ready": "Bereit einzuspringen.",
+      "balance": "Bereit einzuspringen · noch {{balance}} Credits.",
+      "empty": "Keine Credits mehr: Sie kann nicht einspringen.",
+      "limit": "Das Limit dieses Monats ist erreicht."
+    },
+    "unavailable": "Die Reserve-KI ist hier nicht verfügbar."
   },
   "liveVoice": {
     "you": "Du",

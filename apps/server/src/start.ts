@@ -693,6 +693,7 @@ async function boot(
         speech: engine.speech,
         voice: engine.voice,
         liveVoice: engine.liveVoice,
+        house: engine.house,
         phone: engine.phone,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,

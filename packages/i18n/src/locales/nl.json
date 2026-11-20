@@ -3581,6 +3581,13 @@
       "action": "OpenCode gratis gebruiken",
       "hint": "De goedkoopste manier: de gratis modellen van OpenCode, zonder account."
     },
+    "house": {
+      "turnOn": "Reserve-AI aanzetten",
+      "hint": "De reserve-AI antwoordt als elke AI uitvalt, betaald met credits.",
+      "empty": "De reserve-AI heeft geen credits meer.",
+      "limit": "De reserve-AI heeft de limiet van deze maand bereikt.",
+      "buy": "Credits kopen"
+    },
     "lockedOwner": "Alleen de eigenaar van de agent koppelt er een abonnement aan.",
     "rightHand": {
       "computer_away": "{{name}} kan nu niet antwoorden: de computer van het abonnement is niet bereikbaar.",
@@ -11431,6 +11438,24 @@
       "leaves": "Audio van spraakberichten gaat naar {{name}} om tekst te worden.",
       "invalid": "De opgeslagen sleutel opent niet op deze server. Plak hem opnieuw."
     }
+  },
+  "houseAi": {
+    "title": "Reserve-AI",
+    "lead": "Als hier elke AI uitvalt, blijven de Doug en WhatsApp antwoorden met DeepSeek, betaald met credits.",
+    "on": "Reserve-AI gebruiken",
+    "price": "Per gebruik betaald met de Media-credits.",
+    "buy": "Credits kopen",
+    "monthly": "Maandlimiet in credits",
+    "monthlyNone": "Geen limiet",
+    "spent": "{{spent}} van {{limit}} credits gebruikt deze maand.",
+    "spentNoLimit": "{{spent}} credits gebruikt deze maand.",
+    "state": {
+      "ready": "Klaar om in te vallen.",
+      "balance": "Klaar om in te vallen · nog {{balance}} credits.",
+      "empty": "Geen credits meer: ze kan niet invallen.",
+      "limit": "De limiet van deze maand is bereikt."
+    },
+    "unavailable": "De reserve-AI is hier niet beschikbaar."
   },
   "liveVoice": {
     "you": "Jij",

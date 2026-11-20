@@ -22,6 +22,7 @@ import {
   type WhatsAppAgentDeps,
   whatsappAgentState,
 } from "../src";
+import { forgetHouseBalances, HOUSE_AI_MODEL, type HouseAi, setHouseAi } from "../src/house-ai";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 
@@ -505,8 +506,8 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
   const FIRST = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0012";
   const SECOND = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0013";
 
-  async function onPlan(online: (machineId: string) => boolean) {
-    f = await setup({ reply: answerOf({ messages: ["Pela chave."] }) });
+  async function onPlan(online: (machineId: string) => boolean, house?: HouseAi) {
+    f = await setup({ reply: answerOf({ messages: ["Pela chave."] }), ...(house ? { house } : {}) });
     const pair = async (name: string) =>
       (await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name, ...RUNNER, exec: true }))
         .machineId;
@@ -572,6 +573,33 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
     const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.agentId, f.agent.id));
     expect(usage.length).toBeGreaterThan(0);
     expect(usage.every((u) => u.orgId === f.org.id && u.brainAccountId === null)).toBe(true);
+  });
+
+  test("no account and no key, the house AI on: it answers, on the house key, charged to the wallet", async () => {
+    // docs/adr/doug-0042-house-ai.md: the last stand-in, only where the workspace turned it on.
+    const charged: string[] = [];
+    const house: HouseAi = {
+      apiKey: "house-key",
+      media: {
+        balance: async () => ({ balance: 100 }),
+        chargeAi: async (_org, input) => {
+          charged.push(input.idempotencyKey);
+          return { credits: 1, unpaid: 0, balance: 99, repeated: false };
+        },
+      },
+    };
+    forgetHouseBalances();
+    const { gateway, deps, hears } = await onPlan(() => false, house);
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    await setHouseAi(f.db, house, f.owner.id, f.org.id, { on: true });
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("reply");
+    expect(gateway.last("send")?.text).toBe("Pela chave.");
+    expect(f.provider.calls.map((c) => [c.request.model, c.apiKey])).toEqual([[HOUSE_AI_MODEL, "house-key"]]);
+    await f.gateway.settledHouseCharges();
+    const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.billedTo, "house"));
+    expect(charged).toEqual(usage.map((u) => u.id));
   });
 
   test("nothing can think: it stays quiet and, at its last try, hands the conversation to its people", async () => {

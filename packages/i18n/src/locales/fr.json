@@ -3702,6 +3702,13 @@
       "action": "Utiliser OpenCode gratuitement",
       "hint": "Le moyen le moins cher : les modèles gratuits d’OpenCode, sans compte."
     },
+    "house": {
+      "turnOn": "Activer l'IA de secours",
+      "hint": "L'IA de secours répond quand toutes les IA tombent, payée en crédits.",
+      "empty": "L'IA de secours n'a plus de crédits.",
+      "limit": "L'IA de secours a atteint la limite de ce mois.",
+      "buy": "Acheter des crédits"
+    },
     "lockedOwner": "Seul le propriétaire de l'agent connecte un forfait pour lui.",
     "rightHand": {
       "computer_away": "{{name}} ne peut pas répondre maintenant : l'ordinateur de l'abonnement n'est pas disponible.",
@@ -11795,6 +11802,24 @@
       "leaves": "L'audio des messages vocaux est envoyé à {{name}} pour devenir du texte.",
       "invalid": "La clé enregistrée ne s'ouvre pas sur ce serveur. Collez-la à nouveau."
     }
+  },
+  "houseAi": {
+    "title": "IA de secours",
+    "lead": "Quand toutes les IA d'ici tombent, le Doug et WhatsApp continuent de répondre avec DeepSeek, payée en crédits.",
+    "on": "Utiliser l'IA de secours",
+    "price": "Payée à l'usage avec les crédits Médias.",
+    "buy": "Acheter des crédits",
+    "monthly": "Limite mensuelle en crédits",
+    "monthlyNone": "Sans limite",
+    "spent": "{{spent}} crédits sur {{limit}} utilisés ce mois-ci.",
+    "spentNoLimit": "{{spent}} crédits utilisés ce mois-ci.",
+    "state": {
+      "ready": "Prête à prendre le relais.",
+      "balance": "Prête à prendre le relais · {{balance}} crédits restants.",
+      "empty": "Plus de crédits : elle ne peut pas prendre le relais.",
+      "limit": "La limite de ce mois est atteinte."
+    },
+    "unavailable": "L'IA de secours n'est pas disponible ici."
   },
   "liveVoice": {
     "you": "Vous",

@@ -3460,6 +3460,13 @@
       "action": "Pakai OpenCode gratis",
       "hint": "Cara termurah: model gratis OpenCode, tanpa akun."
     },
+    "house": {
+      "turnOn": "Nyalakan AI cadangan",
+      "hint": "AI cadangan menjawab saat semua AI gagal, dibayar dengan kredit.",
+      "empty": "Kredit AI cadangan sudah habis.",
+      "limit": "AI cadangan sudah mencapai batas bulan ini.",
+      "buy": "Beli kredit"
+    },
     "lockedOwner": "Hanya pemilik agen yang menghubungkan paket untuknya.",
     "rightHand": {
       "computer_away": "{{name}} tidak bisa menjawab sekarang: komputer paketnya sedang tidak tersedia.",
@@ -10972,6 +10979,24 @@
       "leaves": "Audio dari pesan suara dikirim ke {{name}} untuk diubah menjadi teks.",
       "invalid": "Kunci yang tersimpan tidak bisa dibuka di server ini. Tempel lagi."
     }
+  },
+  "houseAi": {
+    "title": "AI cadangan",
+    "lead": "Saat semua AI di sini gagal, Doug dan WhatsApp tetap menjawab dengan DeepSeek, dibayar dengan kredit.",
+    "on": "Gunakan AI cadangan",
+    "price": "Dibayar per pemakaian dari kredit Media.",
+    "buy": "Beli kredit",
+    "monthly": "Batas bulanan dalam kredit",
+    "monthlyNone": "Tanpa batas",
+    "spent": "{{spent}} dari {{limit}} kredit terpakai bulan ini.",
+    "spentNoLimit": "{{spent}} kredit terpakai bulan ini.",
+    "state": {
+      "ready": "Siap menggantikan.",
+      "balance": "Siap menggantikan · sisa {{balance}} kredit.",
+      "empty": "Kredit habis: tidak bisa menggantikan.",
+      "limit": "Batas bulan ini sudah tercapai."
+    },
+    "unavailable": "AI cadangan tidak tersedia di sini."
   },
   "liveVoice": {
     "you": "Kamu",
