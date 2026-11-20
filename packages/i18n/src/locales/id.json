@@ -3456,6 +3456,10 @@
     "action": "Hubungkan",
     "locked": "Siapa yang menghubungkan AI {{name}}: admin, dengan kunci API, atau {{owner}}, dengan paketnya sendiri.",
     "lockedAdmins": "Hanya admin yang bisa menghubungkan AI.",
+    "cheapest": {
+      "action": "Pakai OpenCode gratis",
+      "hint": "Cara termurah: model gratis OpenCode, tanpa akun."
+    },
     "lockedOwner": "Hanya pemilik agen yang menghubungkan paket untuknya.",
     "rightHand": {
       "computer_away": "{{name}} tidak bisa menjawab sekarang: komputer paketnya sedang tidak tersedia.",

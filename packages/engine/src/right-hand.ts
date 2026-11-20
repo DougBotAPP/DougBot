@@ -8,6 +8,7 @@ import { recordAudit } from "./audit";
 import { accountablePerson, fedByRoutine, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { ForbiddenError } from "./errors";
+import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
 import type { NoAiCardReason } from "./no-ai";
 import { personBehindCall } from "./requester";
@@ -470,17 +471,19 @@ export async function servingPlans(
 }
 
 /**
- * What thinks for the Doug while its own plan can't (ADR 0137 §7, amended 2026-11-15): another plan that serves the
- * person, with room, on a computer online now (`servingPlans`). Never the workspace's API key: here the API never
- * stands in for a computer brain, the Doug's included (ADR doug-0003, addendum 2026-11-20). `via` names what answered
- * and `plan` the plan that couldn't, for the line under the reply (`postStandInLine`); `code` is why. Null: nothing
- * can, and the run fails `no_ai` with its card, whose way out is the workspace's (payment on a hold, else Connect).
+ * What thinks for the Doug while its own plan can't (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum
+ * 2026-11-20, item 7), in this order: another plan that serves the person, with room, on a computer online now
+ * (`servingPlans`, their own in their order of use), else the workspace's API key (`modelReady`, the key the API brain
+ * would pick, `autoLine`'s order). The Doug never stays without an AI while one can think. `via` names what answered
+ * and `plan` the plan that couldn't, for the line under the reply (`postStandInLine`); `code` is why. `keyOnly`:
+ * mid-turn or in a mission's turn, where only the key can take over the same transcript. Null: nothing can, and the run
+ * fails `no_ai` with its card, which offers the cheapest way out first (`noAiCheapest`).
  */
 export interface RightHandStandIn {
   brain: string;
-  brainAccountId: string;
-  machineId: string;
-  ownerUserId: string | null;
+  brainAccountId?: string;
+  machineId?: string;
+  ownerUserId?: string | null;
   via: string;
   plan: string;
   code: string;
@@ -489,27 +492,17 @@ export interface RightHandStandIn {
 export async function rightHandStandIn(
   deps: {
     db: Executor;
+    /** The API key's check; absent: no key stands in. */
+    gateway?: Pick<ModelGateway, "hasModelCredential">;
     /** The computers' live status; absent: what their rows last said. */
     machines?: { status(machineId: string): Promise<MachineStatus | null> } | null;
   },
-  agent: Pick<Agent, "orgId" | "brainAccountId"> & Partial<Pick<Agent, "brain">>,
+  agent: Pick<Agent, "orgId" | "brainAccountId"> & Partial<Pick<Agent, "brain" | "model" | "credentialId">>,
   person: string | null,
   code: string,
+  options: { keyOnly?: boolean } = {},
 ): Promise<RightHandStandIn | null> {
   const { db } = deps;
-  const plans = await servingPlans(db, agent.orgId, person, {
-    exclude: agent.brainAccountId,
-    room: true,
-    online: !deps.machines,
-  });
-  let other: (typeof plans)[number] | undefined;
-  for (const p of plans) {
-    const status = deps.machines ? await deps.machines.status(p.machineId).catch(() => null) : null;
-    if (deps.machines && (!status?.online || status.paused)) continue;
-    other = p;
-    break;
-  }
-  if (!other) return null;
   const [failing] = agent.brainAccountId
     ? await db
         .select({ label: machineAccounts.label })
@@ -518,15 +511,58 @@ export async function rightHandStandIn(
     : [];
   const { planName } = await import("./brains/types");
   const plan = failing?.label ?? planName((agent.brain ?? "claude_code") as Parameters<typeof planName>[0]);
-  return {
-    brain: other.kind,
-    brainAccountId: other.id,
-    machineId: other.machineId,
-    ownerUserId: other.ownerId,
-    via: other.label,
-    plan,
-    code,
+  if (!options.keyOnly) {
+    const plans = await servingPlans(db, agent.orgId, person, {
+      exclude: agent.brainAccountId,
+      room: true,
+      online: !deps.machines,
+    });
+    for (const p of plans) {
+      const status = deps.machines ? await deps.machines.status(p.machineId).catch(() => null) : null;
+      if (deps.machines && (!status?.online || status.paused)) continue;
+      return {
+        brain: p.kind,
+        brainAccountId: p.id,
+        machineId: p.machineId,
+        ownerUserId: p.ownerId,
+        via: p.label,
+        plan,
+        code,
+      };
+    }
+  }
+  if (!deps.gateway || (agent.brain ?? "model") === "model") return null;
+  const { modelReady } = await import("./ai-status");
+  const asKey = {
+    ...agent,
+    brain: "model",
+    model: agent.model ?? AUTO_MODEL,
+    credentialId: agent.credentialId ?? null,
   };
+  if (!(await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))) return null;
+  return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+}
+
+/** The key the API answers with, by its name ("Acme OpenAI"), else its maker's ("Claude"). */
+async function keyLabel(db: Executor, agent: Pick<Agent, "orgId" | "credentialId">) {
+  const { providerCredentials } = schema;
+  const { autoProvider } = await import("./auto-model");
+  const provider = await autoProvider(db, agent).catch(() => "anthropic");
+  const [key] = await db
+    .select({ label: providerCredentials.label })
+    .from(providerCredentials)
+    .where(
+      and(
+        eq(providerCredentials.orgId, agent.orgId),
+        isNull(providerCredentials.revokedAt),
+        agent.credentialId
+          ? eq(providerCredentials.id, agent.credentialId)
+          : eq(providerCredentials.provider, provider),
+      ),
+    )
+    .limit(1);
+  const { PROVIDERS, isKnownProvider } = await import("@dougbot/providers");
+  return key?.label ?? (isKnownProvider(provider) ? PROVIDERS[provider].label : "Claude");
 }
 
 /** The line a stand-in's reason takes (`chat.standIn.*`): why the right hand's own plan didn't answer. */

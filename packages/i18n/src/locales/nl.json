@@ -3577,6 +3577,10 @@
     "action": "Koppelen",
     "locked": "Wie de AI van {{name}} koppelt: een beheerder, met een API-sleutel, of {{owner}}, met een eigen abonnement.",
     "lockedAdmins": "Alleen een beheerder kan een AI koppelen.",
+    "cheapest": {
+      "action": "OpenCode gratis gebruiken",
+      "hint": "De goedkoopste manier: de gratis modellen van OpenCode, zonder account."
+    },
     "lockedOwner": "Alleen de eigenaar van de agent koppelt er een abonnement aan.",
     "rightHand": {
       "computer_away": "{{name}} kan nu niet antwoorden: de computer van het abonnement is niet bereikbaar.",

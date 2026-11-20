@@ -143,3 +143,31 @@ would have fought, so they are one:
    computer online stands in (`rightHandStandIn`), with one line under the reply. That picks the computer and the
    account to start with; on that computer the order of use above goes on unchanged. The official's last step, the
    workspace's API key, is not brought: the API never stands in for a computer brain here, the Doug's included.
+
+### Later the same day: the person never stays without an AI
+
+The owner's decision: "a person can never be left without AI; the right thing is several fallbacks, and the person's
+own fallbacks always come first". Item 6's "not the key" and item 5's WhatsApp line change to this:
+
+7. **The Doug's order.** (a) Its plan (the person's own AI, else the workspace's, ADR 0137 §11); (b) at the limit the
+   person's next account (`nextAccountPlan`, item 2), then another plan that serves the person on a computer online
+   (`rightHandStandIn` over `servingPlans`, the person's own first in their `use_order`); (c) the workspace's API key,
+   the one the API brain would pick (`modelReady` with `autoLine`'s order of the workspace's keys, or the key chosen for
+   it), through the Model Gateway like any API turn (budget before, usage recorded with `org_id` and `agent_id`), also
+   mid-turn when its CLI or computer fails (`rightHandKey` in the executor's `brainUnavailable`, not for a turn whose
+   tools ran there nor for `tools_not_locked`); (d) only when none of these exists, its no-AI card, which now offers the
+   cheapest way out first: OpenCode's free models (`cheapestWayOut`, "Use OpenCode for free", which opens Connect on
+   OpenCode's page). Every stand-in keeps the one line under the reply ("Answered with …", with "Change",
+   `postStandInLine`), once per conversation every 6 hours; the status reads `ready` with `standIn`, and "Your AI" names
+   the key for a person a plan kept to its owner doesn't serve. A mission's turn keeps its session's computer: only the
+   key may take it over.
+8. **WhatsApp's order** (docs/adr/doug-0002-whatsapp-agent.md, doug-0004-whatsapp-bridge.md, `thinkOnce` in
+   `whatsapp/agent.ts`): (a) the agent's brain, or the number's; (b) the stand-in accounts of the person whose AI it
+   thinks with (the owner of its account, else the agent's owner) in their one order (`whatsappStandIns`: `use_order`,
+   then age; a plan `brain.route` reaches, with room, on a computer that takes it now, that may think for this agent);
+   (c) the workspace's API key through the Model Gateway (`onTheKey`: the agent's model where a key serves it, else
+   Automático's middle model on the key the API brain would pick); (d) nothing: it says nothing on WhatsApp and the
+   conversation goes to its people with why (`handOver`, as before). The stored `brain_fallback`, out of the screens
+   since this addendum's item 5, is no longer read here: no switch nobody sees decides it. Its own plan's account busy
+   still waits and tries again: it is there, just taken for a moment.
+

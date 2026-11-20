@@ -43,6 +43,11 @@ const depsOf = (fx: Fixture, extra: Partial<ConnectorDeps> = {}): CarryDeps => (
   skills: () => skillDeps(fx),
 });
 
+/** `userId` as a plain member of `orgId`. */
+async function addMemberTo(fx: Fixture, orgId: string, userId: string) {
+  await fx.db.insert(schema.organizationMembers).values({ orgId, userId, role: "member" });
+}
+
 /** A second workspace of `userId`. */
 async function otherWorkspace(fx: Fixture, userId: string, name = "Second") {
   const { organization } = await createOrganization(fx.db, userId, { name });
@@ -116,15 +121,50 @@ describe("bringing connections from another workspace", () => {
     expect(await connectionHeaders(connectorsOf(f), copy)).toEqual({ authorization: "Bearer ghp_secret_123456" });
   });
 
-  test("a person's own connection never leaves its workspace, nor stands for the team's there", async () => {
+  test("a person's own connection comes with that same person, as their own there, never the team's", async () => {
     f = await setup();
-    const second = await otherWorkspace(f, f.owner.id);
-    // ADR 0099 addendum 2026-11-15: a personal connection serves only its person, in its own workspace.
-    const own = await createApiKeyConnection(connectorsOf(f), f.owner.id, f.org.id, {
+    // ADR 0099 addenda 2026-11-15 and 2026-11-20: a personal connection serves only its person; they may bring it to
+    // another workspace of theirs, where it is their personal connection again.
+    const member = await addMember(f.db, f.org.id, "member", "joana");
+    const own = await createApiKeyConnection(connectorsOf(f), member.id, f.org.id, {
       connector: "linear",
       apiKey: "lin_api_own_123456",
       personal: true,
     });
+    // Her second workspace, where she is a plain member too: adding her own needs no right to manage connectors.
+    const second = await otherWorkspace(f, f.owner.id);
+    await addMemberTo(f, second.id, member.id);
+    const [listed] = await carrySources(f.db, member.id, second.id);
+    expect(listed?.connections.map((c) => [c.id, c.personal, c.here])).toEqual([[own.id, true, false]]);
+    expect(JSON.stringify(listed)).not.toContain("lin_api_own");
+
+    const out = await carryOver(depsOf(f), member.id, second.id, { connectionIds: [own.id] });
+    expect(out.connections.map((c) => c.outcome)).toEqual(["brought"]);
+    const [copy] = await live(f, second.id);
+    expect(copy).toMatchObject({ ownerUserId: member.id, carriedFromId: own.id, createdByUserId: member.id });
+    if (!copy) throw new Error("no copy");
+    expect(await connectionHeaders(connectorsOf(f), copy)).toEqual({ authorization: "Bearer lin_api_own_123456" });
+    // Only her agents there get it: the workspace's agent (the owner's) doesn't.
+    const grants = await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.connectionId, copy.id));
+    const theirs = await f.db.select({ id: agents.id, owner: agents.ownerUserId }).from(agents);
+    expect(grants.every((g) => theirs.find((a) => a.id === g.agentId)?.owner === member.id)).toBe(true);
+    // Again: the same one, here.
+    const again = await carryOver(depsOf(f), member.id, second.id, { connectionIds: [own.id] });
+    expect(again.connections).toEqual([{ sourceId: own.id, id: copy.id, label: copy.label, outcome: "here" }]);
+    expect((await carrySources(f.db, member.id, second.id))[0]?.connections[0]?.here).toBe(true);
+    expect(await live(f, second.id)).toHaveLength(1);
+  });
+
+  test("a person's own connection never serves anyone else: not listed, not brought, never the team's", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member", "joana");
+    const own = await createApiKeyConnection(connectorsOf(f), member.id, f.org.id, {
+      connector: "linear",
+      apiKey: "lin_api_own_123456",
+      personal: true,
+    });
+    // The owner of both workspaces, who manages everything: Joana's connection isn't theirs to bring.
+    const second = await otherWorkspace(f, f.owner.id);
     const listed = await carrySources(f.db, f.owner.id, second.id);
     expect(listed.flatMap((w) => w.connections.map((c) => c.id))).not.toContain(own.id);
     const out = await carryOver(depsOf(f), f.owner.id, second.id, { connectionIds: [own.id] });
@@ -132,8 +172,21 @@ describe("bringing connections from another workspace", () => {
     expect(out.skipped).toEqual([{ kind: "connection", id: own.id, label: "", reason: "gone" }]);
     expect(await live(f, second.id)).toEqual([]);
 
-    // The other way: the second workspace's own one is no copy of the first's team connection.
+    // Her own, brought by her, never stands for the team's there: the team's copy still comes as a copy of its own.
+    await addMemberTo(f, second.id, member.id);
+    await carryOver(depsOf(f), member.id, second.id, { connectionIds: [own.id] });
     const team = await createApiKeyConnection(connectorsOf(f), f.owner.id, f.org.id, {
+      connector: "linear",
+      apiKey: "lin_api_team_654321",
+    });
+    const [source] = await carrySources(f.db, f.owner.id, second.id);
+    expect(source?.connections.find((c) => c.id === team.id)?.here).toBe(false);
+    await carryOver(depsOf(f), f.owner.id, second.id, { connectionIds: [team.id] });
+    const there = await live(f, second.id);
+    expect(there.map((c) => c.ownerUserId).sort()).toEqual([member.id, null].sort());
+
+    // The other way: the second workspace's own one is no copy of the first's team connection.
+    const sentry = await createApiKeyConnection(connectorsOf(f), f.owner.id, f.org.id, {
       connector: "sentry",
       apiKey: "sntrys_team_123456",
     });
@@ -142,8 +195,32 @@ describe("bringing connections from another workspace", () => {
       apiKey: "sntrys_own_654321",
       personal: true,
     });
-    const [source] = await carrySources(f.db, f.owner.id, second.id);
-    expect(source?.connections.find((c) => c.id === team.id)?.here).toBe(false);
+    const [again] = await carrySources(f.db, f.owner.id, second.id);
+    expect(again?.connections.find((c) => c.id === sentry.id)?.here).toBe(false);
+  });
+
+  test("a team's connection still needs who manages connectors there; a member brings only their own", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member", "joana");
+    const own = await createApiKeyConnection(connectorsOf(f), member.id, f.org.id, {
+      connector: "linear",
+      apiKey: "lin_api_own_123456",
+      personal: true,
+    });
+    const team = await createApiKeyConnection(connectorsOf(f), f.owner.id, f.org.id, {
+      connector: "sentry",
+      apiKey: "sntrys_team_123456",
+    });
+    const second = await otherWorkspace(f, f.owner.id);
+    await addMemberTo(f, second.id, member.id);
+    // She sees only her own (the team's isn't hers to bring), and naming the team's is refused.
+    expect((await carrySources(f.db, member.id, second.id)).flatMap((w) => w.connections.map((c) => c.id))).toEqual([
+      own.id,
+    ]);
+    await expect(
+      carryOver(depsOf(f), member.id, second.id, { connectionIds: [team.id, own.id] }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await live(f, second.id)).toEqual([]);
   });
 
   test("only whoever connected it, or the owner of its workspace, brings it", async () => {

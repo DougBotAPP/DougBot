@@ -4,6 +4,7 @@ import type { BillingHold } from "@dougbot/client/lib/billing";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   aiStateOf,
+  cheapestWayOut,
   keptCardState,
   mayConnectAi,
   type NoAiCard as NoAiCardMeta,
@@ -162,12 +163,23 @@ export function NoAiCard({ message: m }: { message: Message }) {
         }
       />
     );
+  // The Doug with nothing at all to think with (ADR doug-0003, addendum 2026-11-20): the cheapest way out first,
+  // OpenCode's free models on that plan's page, never over Sign in again.
+  const cheap = (planLine ? fix !== null : mayConnect && !plan) ? cheapestWayOut(agent, meId, org, planLine) : null;
+  const cheapest = cheap ? (
+    <EventPillAction
+      key="cheapest"
+      primary
+      label={t("noAi.cheapest.action")}
+      onPress={() => openConnectAi({ from: m.id, agentId: card.agentId, plan: cheap })}
+    />
+  ) : null;
   // Still waiting for an AI: the waiting pill, Connect (or the plan's fix) tinted for who may press it.
   const action = planLine ? (
     fix ? (
       <EventPillAction
         key="connect"
-        primary
+        primary={!cheap}
         label={t(fix === "connectMine" ? "rightHand.settings.connectMine" : "noAi.rightHand.useKey")}
         onPress={() =>
           openConnectAi({
@@ -181,7 +193,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   ) : mayConnect ? (
     <EventPillAction
       key="connect"
-      primary
+      primary={!cheap}
       label={t(again ? "agentPage.work.brain.signInAgain" : "noAi.action")}
       onPress={() =>
         openConnectAi({
@@ -194,8 +206,21 @@ export function NoAiCard({ message: m }: { message: Message }) {
       }
     />
   ) : null;
+  const hint = cheap ? (
+    <EventPillText>
+      <Text variant="footnote" tone="muted">
+        {t("noAi.cheapest.hint")}
+      </Text>
+    </EventPillText>
+  ) : null;
   return (
-    <AskWaiting forMe={action !== null} mark="bolt" words={title} actions={action} below={action ? null : locked} />
+    <AskWaiting
+      forMe={action !== null}
+      mark="bolt"
+      words={title}
+      actions={action && cheapest ? [cheapest, action] : action}
+      below={action ? hint : locked}
+    />
   );
 }
 

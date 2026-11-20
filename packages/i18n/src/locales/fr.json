@@ -3698,6 +3698,10 @@
     "action": "Connecter",
     "locked": "Qui connecte l'IA de {{name}} : un admin, avec une clé API, ou {{owner}}, avec son propre abonnement.",
     "lockedAdmins": "Seul un admin peut connecter une IA.",
+    "cheapest": {
+      "action": "Utiliser OpenCode gratuitement",
+      "hint": "Le moyen le moins cher : les modèles gratuits d’OpenCode, sans compte."
+    },
     "lockedOwner": "Seul le propriétaire de l'agent connecte un forfait pour lui.",
     "rightHand": {
       "computer_away": "{{name}} ne peut pas répondre maintenant : l'ordinateur de l'abonnement n'est pas disponible.",

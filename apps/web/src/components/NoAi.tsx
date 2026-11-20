@@ -7,6 +7,7 @@ import { FIX_BRAIN_SCREEN, failedRunFix } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   aiStateOf,
+  cheapestWayOut,
   keptCardState,
   mayConnectAi,
   NO_AI,
@@ -174,6 +175,8 @@ export function NoAiCard({ message }: { message: Message }) {
       </RequestDone>
     );
   const mine = connect !== null && mayConnectAi(agent, me.user.id, org);
+  // The Doug with nothing at all to think with: the cheapest way out first (`cheapestWayOut`), never over Sign in again.
+  const cheap = !plan ? cheapestWayOut(agent, me.user.id, org) : null;
   return (
     <RequestOpen
       mine={mine}
@@ -181,24 +184,38 @@ export function NoAiCard({ message }: { message: Message }) {
       label={title}
       action={
         connect && mine ? (
-          <EventPillAction
-            primary
-            onClick={() =>
-              connect.open({
-                intent: card.intent,
-                provider: card.provider,
-                agentId: card.agentId,
-                from: message.id,
-                ...(plan ? { plan } : {}),
-              })
-            }
-          >
-            {t(again ? "agentPage.work.brain.signInAgain" : "noAi.action")}
-          </EventPillAction>
+          <>
+            {cheap && (
+              <EventPillAction
+                primary
+                onClick={() => connect.open({ agentId: card.agentId, plan: cheap, from: message.id })}
+              >
+                {t("noAi.cheapest.action")}
+              </EventPillAction>
+            )}
+            <EventPillAction
+              primary={!cheap}
+              onClick={() =>
+                connect.open({
+                  intent: card.intent,
+                  provider: card.provider,
+                  agentId: card.agentId,
+                  from: message.id,
+                  ...(plan ? { plan } : {}),
+                })
+              }
+            >
+              {t(again ? "agentPage.work.brain.signInAgain" : "noAi.action")}
+            </EventPillAction>
+          </>
         ) : undefined
       }
       below={
-        connect && !mine ? <span>{owner ? t("noAi.locked", { name, owner }) : t("noAi.lockedAdmins")}</span> : undefined
+        connect && !mine ? (
+          <span>{owner ? t("noAi.locked", { name, owner }) : t("noAi.lockedAdmins")}</span>
+        ) : connect && cheap ? (
+          <span>{t("noAi.cheapest.hint")}</span>
+        ) : undefined
       }
     >
       {title}
@@ -401,6 +418,13 @@ function PlanLineCard({
     );
   const sentence = t(planLineKey(line, why), { name, model, why, owner, plan });
   const mine = connect !== null && (fix === "connectMine" || fix === "useKey");
+  // Nothing else could think for the Doug (ADR doug-0003, addendum 2026-11-20): the cheapest way out comes first.
+  const cheap = mine ? cheapestWayOut(agent, me.user.id, org, line) : null;
+  const cheapest = connect && cheap && (
+    <EventPillAction primary onClick={() => connect.open({ agentId, plan: cheap, from: message.id })}>
+      {t("noAi.cheapest.action")}
+    </EventPillAction>
+  );
   return (
     <RequestOpen
       mine={mine}
@@ -409,16 +433,31 @@ function PlanLineCard({
       action={
         // The workspace's plan serves only its owner: the person's own plan answers them (ADR 0137 §11).
         connect && fix === "connectMine" ? (
-          <EventPillAction primary onClick={() => connect.open({ agentId, from: message.id })}>
-            {t("rightHand.settings.connectMine")}
-          </EventPillAction>
+          <>
+            {cheapest}
+            <EventPillAction primary={!cheap} onClick={() => connect.open({ agentId, from: message.id })}>
+              {t("rightHand.settings.connectMine")}
+            </EventPillAction>
+          </>
         ) : connect && fix === "useKey" ? (
-          <EventPillAction primary onClick={() => connect.open({ agentId, intent: "api_key", from: message.id })}>
-            {t("noAi.rightHand.useKey")}
-          </EventPillAction>
+          <>
+            {cheapest}
+            <EventPillAction
+              primary={!cheap}
+              onClick={() => connect.open({ agentId, intent: "api_key", from: message.id })}
+            >
+              {t("noAi.rightHand.useKey")}
+            </EventPillAction>
+          </>
         ) : undefined
       }
-      below={connect && fix !== "connectMine" && fix !== "useKey" ? <span>{t("noAi.lockedAdmins")}</span> : undefined}
+      below={
+        connect && fix !== "connectMine" && fix !== "useKey" ? (
+          <span>{t("noAi.lockedAdmins")}</span>
+        ) : cheap ? (
+          <span>{t("noAi.cheapest.hint")}</span>
+        ) : undefined
+      }
     >
       {sentence}
     </RequestOpen>

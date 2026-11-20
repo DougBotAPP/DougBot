@@ -2575,6 +2575,8 @@ export interface CarrySourceConnection {
   blocked: "github_app" | "needs_reconnect" | null;
   /** The workspace asking already has it. */
   here: boolean;
+  /** The person's own connection there: it comes as their own personal connection here, never the team's. */
+  personal?: boolean;
 }
 
 /** An agent of another workspace of the person's: its profile, its skills and the connections that come with it. */

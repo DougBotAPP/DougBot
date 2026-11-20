@@ -3568,6 +3568,10 @@
     "action": "Bağla",
     "locked": "{{name}} için yapay zekayı kim bağlar: API anahtarıyla bir yönetici ya da kendi planıyla {{owner}}.",
     "lockedAdmins": "Yapay zekayı yalnızca bir yönetici bağlayabilir.",
+    "cheapest": {
+      "action": "OpenCode'u ücretsiz kullan",
+      "hint": "En ucuz yol: OpenCode'un ücretsiz modelleri, hesap gerekmez."
+    },
     "lockedOwner": "Ajana planı yalnızca sahibi bağlar.",
     "rightHand": {
       "computer_away": "{{name}} şu an yanıt veremiyor: planın bilgisayarına ulaşılamıyor.",

@@ -902,6 +902,28 @@ describe("the agent's no-AI card", () => {
     expect(within(cardRow()).queryByRole("button", { name: "Conectar" })).toBeNull();
   });
 
+  test("the Doug with nothing at all to think with: OpenCode's free models first, then Connect", async () => {
+    // ADR doug-0003, addendum 2026-11-20, item 7: its card shows only when no plan or key could stand in.
+    const state = withCard();
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) ada.builtin = "right_hand";
+    await open(state);
+    const row = cardRow();
+    const buttons = within(row)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(buttons.indexOf("Usar o OpenCode grátis")).toBeLessThan(buttons.indexOf("Conectar"));
+    expect(buttons.indexOf("Usar o OpenCode grátis")).toBeGreaterThanOrEqual(0);
+    expect(row.textContent).toContain("O jeito mais barato: os modelos grátis do OpenCode, sem conta.");
+    await click(within(row).getByRole("button", { name: "Usar o OpenCode grátis" }));
+    expect(screen().getByRole("dialog").textContent).toContain("OpenCode");
+  });
+
+  test("any other agent's card offers no OpenCode line", async () => {
+    await open(withCard());
+    expect(within(cardRow()).queryByRole("button", { name: "Usar o OpenCode grátis" })).toBeNull();
+  });
+
   test("the right hand's plan line offers a key only to who can add one", async () => {
     const state = withCard({ reason: "plan_limit" });
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";

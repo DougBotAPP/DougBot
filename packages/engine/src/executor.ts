@@ -303,6 +303,7 @@ import {
   type RightHandStandIn,
   rightHandNoAiReason,
   rightHandPerson,
+  rightHandStandIn,
   scrubRightHandReply,
   thinkingAgent,
   withPersonalBrain,
@@ -3166,14 +3167,17 @@ async function executeRunInner(
   });
   if (brainPlan.standIn) {
     standInUsed = brainPlan.standIn;
-    // Another plan thinks for the Doug (never the key, ADR doug-0003 addendum 2026-11-20): the step says which and why.
-    await addRunStep(db, run, "context", {
-      brainFallback: {
-        from: brainOf(agent.brain),
-        code: brainPlan.standIn.code,
-        message: `${brainPlan.standIn.via} stood in`,
-      },
-    });
+    // Another plan, else the workspace's key, thinks for the Doug (ADR doug-0003, addendum 2026-11-20, item 7): the
+    // step says which and why, and its own line under the reply says it (`postStandInLine`), never a fallback note.
+    const fallback = {
+      from: brainOf(agent.brain),
+      code: brainPlan.standIn.code,
+      message: `${brainPlan.standIn.via} stood in`,
+      quiet: true as const,
+    };
+    // On the key it keeps the key when it resumes, as a fallback does: its transcript is the model's.
+    if (brainPlan.kind === "model") transcript.fallback = fallback;
+    await addRunStep(db, run, "context", { brainFallback: fallback });
   }
   // The agent's model left its plan's live list, so this turn runs another: its owner hears it, never silently.
   const dropped =
@@ -3776,7 +3780,7 @@ async function executeRunInner(
   /**
    * The computer brain can't answer. At the run's start (`look`), a computer in standby is woken and waited for, and on
    * its first look one just gone too (`computerBackSoon`). Still away: the run waits for the computer (the API never
-   * stands in, ADR 0032's 2026-11-15 addendum, but for the right hand's key, ADR 0137 §7 amended 2026-11-15), or
+   * stands in, ADR 0032's 2026-11-15 addendum, but for the Doug's key, ADR doug-0003 addendum 2026-11-20 item 7), or
    * (nothing to think with) it fails with `no_ai`. A computer with no
    * room for the turn (`busy`) is asked again every `COMPUTER_BUSY_RETRY_MS` until it runs.
    */
@@ -3807,9 +3811,47 @@ async function executeRunInner(
     }
     // Only the computer that cut the turn may finish it, so the run waits for it.
     const onlyThisComputer = turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause);
-    // The team's right hand on a plan (ADR 0137 §7): with no next account of the person it answers (above), one line
-    // says why, with the way to an API key; it never stands in on a key nor waits for the computer. Only waiting its
-    // turn for room stays a wait.
+    // The Doug on a plan (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum 2026-11-20, item 7): with no next
+    // account of the person it answers (above), the workspace's key takes the turn over when it can (its reply gets
+    // one line saying so); else one line says why. Only waiting its turn for room stays a wait.
+    const rightHandKey =
+      isRightHand(agent) &&
+      u.code !== "busy" &&
+      // Its CLI killed for tools of its own: the turn stops there, nothing takes it over.
+      u.code !== "tools_not_locked" &&
+      !u.queued &&
+      !onlyThisComputer &&
+      !t.standInRefused
+        ? await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, u.code, { keyOnly: true }).catch(
+            () => null,
+          )
+        : null;
+    if (rightHandKey && (await deps.gateway.hasModelCredential(thinker).catch(() => false))) {
+      await leaveLine();
+      standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
+      t.fallback = {
+        from,
+        code: u.code,
+        message: u.message,
+        ...(u.resetsAt ? { resetsAt: u.resetsAt } : {}),
+        quiet: true,
+      };
+      // On "Automático" the API answers with the model and effort chosen for this run.
+      const autoEffort = isAutoModel(agent.model) ? t.autoModel?.effort : undefined;
+      plan = {
+        kind: "model",
+        ...(plan.missionId ? { missionId: plan.missionId } : {}),
+        ...(autoEffort ? { effort: autoEffort } : {}),
+      };
+      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      onDemandForOtherBrain(t);
+      await saveTranscript(db, t);
+      await recordRunBrain(db, run.id, "model");
+      run = { ...run, brain: "model" };
+      await addRunStep(db, run, "context", { brainFallback: { from, code: u.code, message: u.message } });
+      standInUsed = rightHandKey;
+      return "fallback";
+    }
     if (isRightHand(agent) && u.code !== "busy" && !u.queued) {
       const ownModel = u.scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
       const line = rightHandNoAiReason(u.code, ownModel ? u.scope : undefined);

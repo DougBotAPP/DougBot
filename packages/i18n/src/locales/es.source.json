@@ -8731,6 +8731,12 @@
   "noAi.lockedAdmins": {
     "value": "Only an admin can connect an AI."
   },
+  "noAi.cheapest.action": {
+    "value": "Use OpenCode for free"
+  },
+  "noAi.cheapest.hint": {
+    "value": "The cheapest way: OpenCode's free models, with no account."
+  },
   "noAi.lockedOwner": {
     "value": "Only the agent's owner connects a plan for it."
   },

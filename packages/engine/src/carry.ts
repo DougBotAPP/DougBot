@@ -1,5 +1,5 @@
 import type { KeyWrapper, PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNotNull, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { linkTwins } from "./agent-twins";
 import { type Agent, createAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
@@ -41,6 +41,10 @@ import { grantScopes } from "./tools/scopes";
  * the second workspace's. A service through Composio keeps Composio's account, under the Composio user it was made
  * for. GitHub through the app alone stays where it is: an installation belongs to one workspace.
  *
+ * A person's own connection (ADR 0099 addendum 2026-11-15) comes only with that same person, by name, and stays
+ * theirs here: their personal connection, never the team's and never anyone else's (addendum 2026-11-20). It needs no
+ * right to manage connectors, as adding one doesn't, and no agent brings it along.
+ *
  * An agent comes as its profile (name, role, instructions, look), its skills and its access to the connections that
  * came with it. Never its conversations, memory, model key, computer or routines.
  */
@@ -77,6 +81,8 @@ export interface CarrySourceConnection {
   blocked: CarryBlock | null;
   /** The workspace asking already has it (brought before, or the same account connected there). */
   here: boolean;
+  /** The person's own connection there: it comes as their personal connection here. */
+  personal: boolean;
 }
 
 export interface CarrySourceAgent {
@@ -142,9 +148,14 @@ const mayBringKey = (m: Membership) => can(m, "manage_credentials");
 const blockOf = (c: ConnectorConnection): CarryBlock | null =>
   c.authType === GITHUB_APP_AUTH ? "github_app" : c.status === "needs_reconnect" ? "needs_reconnect" : null;
 
-/** The person brings what they connected; a workspace's owner, anything in it. */
+/**
+ * The person brings what they connected; a workspace's owner, anything of the team's in it. A personal connection only
+ * its own person, who needs no right to manage connectors there (they made it without one).
+ */
 const mayBring = (m: Membership, userId: string, c: ConnectorConnection) =>
-  can(m, "manage_connectors") && (m.role === "owner" || c.createdByUserId === userId);
+  c.ownerUserId
+    ? c.ownerUserId === userId
+    : can(m, "manage_connectors") && (m.role === "owner" || c.createdByUserId === userId);
 
 /** Its owner or who manages it here (`ownsOrManagesAgent`, ADR 0085 addendum of 2026-11-17): a private agent stays theirs. */
 const mayBringAgent = (m: Membership, userId: string, a: Agent) => ownsOrManagesAgent(a, userId, m);
@@ -170,9 +181,13 @@ async function carryRoots(db: Database, ids: string[]): Promise<Map<string, stri
   return new Map(rows.map((r) => [r.id, r.root]));
 }
 
-/** The live connections of `orgId` and where each of them and `also` was first made (`carryRoots`). */
+/**
+ * The live connections of `orgId` a copy of `also` may find itself in (the team's; for a personal one, its person's
+ * own there) and where each of them and `also` was first made (`carryRoots`).
+ */
 async function liveWithRoots(db: Database, orgId: string, also: ConnectorConnection[]) {
-  const here = await liveConnections(db, [orgId]);
+  const owner = also[0]?.ownerUserId ?? null;
+  const here = await liveConnections(db, [orgId], owner, { only: Boolean(owner) });
   return {
     here,
     roots: await carryRoots(
@@ -204,7 +219,17 @@ function twinOf(target: ConnectorConnection[], c: ConnectorConnection, roots?: M
   );
 }
 
-const liveConnections = (db: Database, orgIds: string[]) =>
+/**
+ * The live connections of `orgIds`: the team's, and with `personOf` that person's own too (`only`: theirs alone). A
+ * person's own connection never leaves its workspace but with that same person, nor is it the one a copy of the team's
+ * finds already here (ADR 0099 addenda 2026-11-15 and 2026-11-20).
+ */
+const liveConnections = (
+  db: Database,
+  orgIds: string[],
+  personOf: string | null = null,
+  options: { only?: boolean } = {},
+) =>
   orgIds.length === 0
     ? Promise.resolve([] as ConnectorConnection[])
     : db
@@ -214,9 +239,11 @@ const liveConnections = (db: Database, orgIds: string[]) =>
           and(
             inArray(connectorConnections.orgId, orgIds),
             isNull(connectorConnections.revokedAt),
-            // The team's only: a person's own connection never leaves its workspace, nor is it the one a copy finds
-            // already here (ADR 0099 addendum 2026-11-15).
-            isNull(connectorConnections.ownerUserId),
+            personOf && options.only
+              ? eq(connectorConnections.ownerUserId, personOf)
+              : personOf
+                ? or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, personOf))
+                : isNull(connectorConnections.ownerUserId),
           ),
         )
         .orderBy(asc(connectorConnections.createdAt));
@@ -243,21 +270,23 @@ async function sourceMemberships(db: Database, userId: string, targetOrgId: stri
 export async function carrySources(db: Database, userId: string, targetOrgId: string): Promise<CarrySource[]> {
   const membership = await requirePermission(db, userId, targetOrgId, "read");
   const keysHere = can(membership, "manage_credentials");
-  if (!can(membership, "manage_connectors") && !can(membership, "create_agents") && !keysHere)
-    throw new ForbiddenError();
+  // Any member brings their own personal connections (adding one needs no more); the team's, who manages connectors.
+  const teamHere = can(membership, "manage_connectors");
+  const agentsHere = can(membership, "create_agents");
   const sources = await sourceMemberships(db, userId, targetOrgId);
   const orgIds = sources.map((m) => m.orgId);
-  const [connections, team, here, hereAgents, keys, hereKeys] = await Promise.all([
-    liveConnections(db, orgIds),
-    liveAgents(db, orgIds),
+  const [connections, team, here, mineHere, hereAgents, keys, hereKeys] = await Promise.all([
+    liveConnections(db, orgIds, userId),
+    agentsHere ? liveAgents(db, orgIds) : Promise.resolve([] as Agent[]),
     liveConnections(db, [targetOrgId]),
+    liveConnections(db, [targetOrgId], userId, { only: true }),
     liveAgents(db, [targetOrgId]),
     keysHere ? liveKeys(db, orgIds) : Promise.resolve([] as KeyRow[]),
     keysHere ? liveKeys(db, [targetOrgId]) : Promise.resolve([] as KeyRow[]),
   ]);
   const roots = await carryRoots(
     db,
-    [...here, ...connections].map((c) => c.id),
+    [...here, ...mineHere, ...connections].map((c) => c.id),
   );
   const agentIds = team.map((a) => a.id);
   const [grants, agentSkillRows] = await Promise.all([
@@ -279,8 +308,11 @@ export async function carrySources(db: Database, userId: string, targetOrgId: st
   const handlesHere = new Set(hereAgents.map((a) => a.handle));
   return sources
     .map((m) => {
-      const mine = connections.filter((c) => c.orgId === m.orgId && mayBring(m, userId, c));
-      const bringable = new Set(mine.filter((c) => !blockOf(c)).map((c) => c.id));
+      const mine = connections.filter(
+        (c) => c.orgId === m.orgId && (c.ownerUserId !== null || teamHere) && mayBring(m, userId, c),
+      );
+      // An agent takes along the team's connections only: a personal one never comes with it.
+      const bringable = new Set(mine.filter((c) => !blockOf(c) && !c.ownerUserId).map((c) => c.id));
       return {
         id: m.orgId,
         name: m.orgName,
@@ -294,7 +326,9 @@ export async function carrySources(db: Database, userId: string, targetOrgId: st
           accountLabel: c.accountLabel,
           icon: c.icon,
           blocked: blockOf(c),
-          here: Boolean(twinOf(here, c, roots)),
+          // A personal one is here when its person has it here; the team's, when the team has.
+          here: Boolean(twinOf(c.ownerUserId ? mineHere : here, c, roots)),
+          personal: c.ownerUserId !== null,
         })),
         agents: team
           .filter((a) => a.orgId === m.orgId && !isRightHand(a) && mayBringAgent(m, userId, a))
@@ -419,7 +453,8 @@ async function carryConnection(
           eq(connectorConnections.id, sourceId),
           eq(connectorConnections.orgId, source.orgId),
           isNull(connectorConnections.revokedAt),
-          isNull(connectorConnections.ownerUserId),
+          // The team's, or the person's own: theirs alone, and theirs again here.
+          or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, actorId)),
         ),
       )
       .for("update");
@@ -445,7 +480,7 @@ async function carryConnection(
         id,
         orgId: target.orgId,
         connector: custom ? `${CUSTOM_PREFIX}${id}` : c.connector,
-        label: await freeLabel(tx, target.orgId, c.label, null),
+        label: await freeLabel(tx, target.orgId, c.label, c.ownerUserId),
         toolPrefix: custom
           ? await freeToolPrefix(tx, target.orgId, prefixService(toolPrefixOfConnection(c)), deps.oauthApps)
           : await freeToolPrefix(tx, target.orgId, c.connector, deps.oauthApps, c.connector),
@@ -467,6 +502,8 @@ async function carryConnection(
         signInId,
         carriedFromId: c.id,
         createdByUserId: actorId,
+        // A person's own connection stays theirs: never the team's, never anyone else's.
+        ownerUserId: c.ownerUserId,
       })
       .returning();
     if (!made) throw new Error("connection insert returned nothing");
@@ -492,14 +529,25 @@ async function carryConnection(
       actor,
       action: "connector.carried",
       target: { type: "connector", id: made.id },
-      details: { connector: c.connector.split(":")[0], label: made.label, auth: c.authType, from: source.orgName },
+      details: {
+        connector: c.connector.split(":")[0],
+        label: made.label,
+        auth: c.authType,
+        from: source.orgName,
+        ...(c.ownerUserId ? { personal: true, personalOf: c.ownerUserId } : {}),
+      },
     });
     await recordAudit(tx, {
       orgId: source.orgId,
       actor,
       action: "connector.carried_out",
       target: { type: "connector", id: c.id },
-      details: { label: c.label, to: target.orgName, sharedSignIn: Boolean(signInId) },
+      details: {
+        label: c.label,
+        to: target.orgName,
+        sharedSignIn: Boolean(signInId),
+        ...(c.ownerUserId ? { personal: true } : {}),
+      },
     });
     await grantToEveryAgent(tx, target.orgId, actorId, made);
     return made;
@@ -557,6 +605,8 @@ export async function connectionIn(
   targetOrgId: string,
   c: ConnectorConnection,
 ): Promise<string | null> {
+  // A person's own connection is never an agent's way to a copy's (ADR 0099 addendum 2026-11-15).
+  if (c.ownerUserId) return null;
   const live = await liveWithRoots(deps.connectors.db, targetOrgId, [c]);
   const here = twinOf(live.here, c, live.roots);
   if (here) return here.id;
@@ -697,8 +747,12 @@ export async function carryOver(
   // Source connection → the target's.
   const brought = new Map<string, ConnectorConnection>();
   if (wanted.size > 0) {
-    if (!can(target, "manage_connectors")) throw new ForbiddenError();
-    const candidates = (await liveConnections(db, orgIds)).filter((c) => wanted.has(c.id));
+    // The person's own connections come only when asked for by name, never along with an agent.
+    const candidates = (await liveConnections(db, orgIds, actorId)).filter((c) =>
+      c.ownerUserId ? asked.has(c.id) : wanted.has(c.id),
+    );
+    // The team's need who manages connectors here; a person's own, only that they are a member (checked above).
+    if (candidates.some((c) => !c.ownerUserId) && !can(target, "manage_connectors")) throw new ForbiddenError();
     for (const id of asked) {
       if (!candidates.some((c) => c.id === id)) {
         result.skipped.push({ kind: "connection", id, label: "", reason: "gone" });
@@ -775,7 +829,10 @@ export async function carryOver(
     // Its access to what came with it, at the level it had: a server's own scopes name the connection they are of.
     const access = grants.flatMap((g) => {
       const here = g.agentId === a.id && g.connectionId ? brought.get(g.connectionId) : undefined;
-      return here ? [{ connectionId: here.id, scope: g.scope.replace(g.connectionId as string, here.id) }] : [];
+      // Never over a person's own connection: a copy of an agent gets the team's only.
+      return here && !here.ownerUserId
+        ? [{ connectionId: here.id, scope: g.scope.replace(g.connectionId as string, here.id) }]
+        : [];
     });
     await grantScopes(db, targetOrgId, made.id, access, actorId);
     const theirs = await db

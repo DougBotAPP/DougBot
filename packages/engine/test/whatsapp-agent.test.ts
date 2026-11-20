@@ -498,6 +498,94 @@ describe("an agent that thinks with a plan", () => {
   });
 });
 
+describe("never without an AI: the person's stand-in accounts, then the workspace's key", () => {
+  // ADR doug-0003, addendum 2026-11-20, item 8: (a) its own plan, (b) the person's other accounts in their order of use,
+  // (c) the workspace's API key, (d) the conversation handed to its people.
+  const OWN = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0011";
+  const FIRST = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0012";
+  const SECOND = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0013";
+
+  async function onPlan(online: (machineId: string) => boolean) {
+    f = await setup({ reply: answerOf({ messages: ["Pela chave."] }) });
+    const pair = async (name: string) =>
+      (await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name, ...RUNNER, exec: true }))
+        .machineId;
+    const laptop = await pair("Laptop");
+    const office = await pair("Escritório");
+    const account = (id: string, machineId: string, kind: string, useOrder: number | null) =>
+      f.db.insert(schema.machineAccounts).values({
+        id,
+        orgId: f.org.id,
+        machineId,
+        kind,
+        label: id === OWN ? "Claude Max" : id === FIRST ? "ChatGPT Plus" : "Claude Pro",
+        createdBy: f.owner.id,
+        useOrder,
+      });
+    await account(OWN, laptop, "claude_code", null);
+    // The order of use puts the ChatGPT account before the other Claude one.
+    await account(SECOND, office, "claude_code", 2);
+    await account(FIRST, office, "codex", 1);
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", machineId: laptop, brainAccountId: OWN, ownerUserId: f.owner.id })
+      .where(eq(schema.agents.id, f.agent.id));
+    const asked: Record<string, unknown>[] = [];
+    const machines = {
+      status: async (id: string) => ({
+        online: online(id === laptop ? "laptop" : "office"),
+        paused: false,
+        execAllowed: true,
+        access: { tools: { claude: true, codex: true } },
+      }),
+      call: async (id: string, request: Record<string, unknown>) => {
+        asked.push({ ...request, machineId: id });
+        return {
+          json: { action: "reply", messages: [`Por ${String(request.account)}.`], note: "" },
+          usage: { input: 50, output: 5, cacheRead: 0, cacheWrite: 0 },
+        };
+      },
+    } as unknown as NonNullable<WhatsAppAgentDeps["machines"]>;
+    return { ...(await answering({ machines })), asked, laptop, office };
+  }
+
+  test("its computer away: the person's first account in their order answers on its own computer", async () => {
+    const { gateway, deps, hears, asked, office } = await onPlan((which) => which === "office");
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("reply");
+    expect(gateway.last("send")?.text).toBe(`Por ${FIRST}.`);
+    expect(asked.map((a) => [a.op, a.kind, a.account, a.machineId])).toEqual([["brain.route", "codex", FIRST, office]]);
+    expect(f.provider.calls).toHaveLength(0);
+    const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.agentId, f.agent.id));
+    expect(usage.map((u) => [u.provider, u.brainAccountId])).toEqual([["codex", FIRST]]);
+  });
+
+  test("no account of the person's can answer: the workspace's key does, through the Model Gateway", async () => {
+    const { gateway, deps, hears, asked } = await onPlan(() => false);
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("reply");
+    expect(gateway.last("send")?.text).toBe("Pela chave.");
+    expect(asked).toHaveLength(0);
+    expect(f.provider.calls).toHaveLength(1);
+    const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.agentId, f.agent.id));
+    expect(usage.length).toBeGreaterThan(0);
+    expect(usage.every((u) => u.orgId === f.org.id && u.brainAccountId === null)).toBe(true);
+  });
+
+  test("nothing can think: it stays quiet and, at its last try, hands the conversation to its people", async () => {
+    const { gateway, deps, hears, chat } = await onPlan(() => false);
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    await expect(answerWhatsAppChat(deps, job)).rejects.toThrow("isn't answering");
+    expect(await answerWhatsAppChat(deps, job, { finalAttempt: true })).toBe("failed");
+    expect((await chat())?.agent).toBe("person");
+    expect(gateway.calls.some((c) => c.op === "send")).toBe(false);
+  });
+});
+
 describe("an agent that thinks with a Gemini plan", () => {
   const GEMINI = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0002";
 
@@ -574,8 +662,10 @@ describe("an agent that thinks with a Gemini plan", () => {
 
   const noteOf = async () => (await f.db.select().from(schema.whatsappChats))[0]?.agentNote ?? "";
 
-  test("an older runner, or no Gemini account, hands the conversation over saying why, without asking the computer", async () => {
+  test("an older runner, or no Gemini account, and no key: hands the conversation over saying why, without asking the computer", async () => {
     const old = await onGemini(GEMINI_ROUTE_PROTOCOL - 1);
+    // Nothing else can think: the workspace's key is gone (with one, it answers: "falls back" below).
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
     const job = await old.hears("oi");
     if (!job) throw new Error("no job queued");
     expect(await answerWhatsAppChat(old.deps, job)).toBe("failed");
@@ -583,6 +673,7 @@ describe("an agent that thinks with a Gemini plan", () => {
     expect(old.asked).toHaveLength(0);
     f.close();
     const none = await onGemini(GEMINI_ROUTE_PROTOCOL, null);
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
     const again = await none.hears("oi");
     if (!again) throw new Error("no job queued");
     expect(await answerWhatsAppChat(none.deps, again)).toBe("failed");

@@ -178,12 +178,18 @@ test("its turns think on the plan's computer and owner; another person's DM whil
   const onCaios = await resolveBrain({ db: fx.db, machines }, open, theirs.run, theirs.dm.id);
   expect(onCaios).toMatchObject({ account: { id: CAIOS } });
   expect(onCaios.unavailable).toBeUndefined();
-  // Caio too: no plan serves Bia, and the workspace's key never stands in for a plan here (ADR doug-0003, addendum
-  // 2026-11-20): her line names whose the plans are, with no plan of hers to connect yet.
+  // Caio too: no plan serves Bia, so the workspace's key answers her, its reply saying why (ADR doug-0003, addendum
+  // 2026-11-20, item 7).
   await setAccountServes({ db: fx.db }, caio.id, fx.org.id, CAIOS, "owner");
   expect((await resolveBrain({ db: fx.db, machines }, open, theirs.run, theirs.dm.id)).unavailable).toMatchObject({
     code: "plan_not_shared",
   });
+  expect(await agentAiState({ db: fx.db, gateway: fx.gateway, machines }, open, undefined, bia.id)).toMatchObject({
+    state: "ready",
+    standIn: { via: "main", code: "plan_not_shared" },
+  });
+  // With no key either, her line names whose the plans are, with no plan of hers to connect yet.
+  await fx.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
   expect(await agentAiState({ db: fx.db, gateway: fx.gateway, machines }, open, undefined, bia.id)).toMatchObject({
     state: "no_ai",
     reason: "plans_not_yours",

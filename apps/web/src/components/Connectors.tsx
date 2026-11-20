@@ -341,7 +341,7 @@ export function ConnectorsSection({
             mayAdd &&
             !noneYet && (
               <div className="bring-over__acts">
-                <BringOver orgId={org.id} allowed={admin} size="sm" />
+                <BringOver orgId={org.id} allowed={admin || personal} size="sm" />
                 <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
                   {t("connectors.add")}
                 </Button>
@@ -370,7 +370,7 @@ export function ConnectorsSection({
                   <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
                     {t("connectors.add")}
                   </Button>
-                  <BringOver orgId={org.id} allowed={admin} />
+                  <BringOver orgId={org.id} allowed={admin || personal} />
                 </>
               )
             }

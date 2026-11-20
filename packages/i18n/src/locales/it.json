@@ -3699,6 +3699,10 @@
     "action": "Collega",
     "locked": "Chi collega l'IA di {{name}}: un admin, con una chiave API, oppure {{owner}}, con il proprio piano.",
     "lockedAdmins": "Solo un admin può collegare un'IA.",
+    "cheapest": {
+      "action": "Usa OpenCode gratis",
+      "hint": "Il modo più economico: i modelli gratuiti di OpenCode, senza account."
+    },
     "lockedOwner": "Solo il proprietario dell'agente collega un piano per lui.",
     "rightHand": {
       "computer_away": "{{name}} non può rispondere ora: il computer del piano non è disponibile.",

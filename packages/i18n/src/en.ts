@@ -3810,6 +3810,14 @@ export const en = {
     action: "Connect",
     locked: "Who connects {{name}}'s AI: an admin, with an API key, or {{owner}}, with their own plan.",
     lockedAdmins: "Only an admin can connect an AI.",
+    /**
+     * The Doug's no-AI card, first (ADR doug-0003, addendum 2026-11-20): the cheapest way out, OpenCode's free models,
+     * which open "Connect an AI" on OpenCode's page. Shown only when it has no plan and no key at all.
+     */
+    cheapest: {
+      action: "Use OpenCode for free",
+      hint: "The cheapest way: OpenCode's free models, with no account.",
+    },
     /** A plan signs in only for its own agents: whoever opened this isn't the agent's owner. */
     lockedOwner: "Only the agent's owner connects a plan for it.",
     /** The team's right hand on a plan that can't think now (ADR 0137 §7): one line, and the way to an API key. */

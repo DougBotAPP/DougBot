@@ -3820,6 +3820,10 @@
     "action": "Podłącz",
     "locked": "Kto podłącza AI agenta {{name}}: administrator, kluczem API, albo {{owner}}, własnym planem.",
     "lockedAdmins": "AI może podłączyć tylko administrator.",
+    "cheapest": {
+      "action": "Użyj OpenCode za darmo",
+      "hint": "Najtańszy sposób: darmowe modele OpenCode, bez konta."
+    },
     "lockedOwner": "Plan dla agenta łączy tylko jego właściciel.",
     "rightHand": {
       "computer_away": "{{name}} nie może teraz odpowiedzieć: komputer planu jest niedostępny.",

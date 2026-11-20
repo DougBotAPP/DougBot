@@ -25,6 +25,7 @@ import {
   CLOUD_AWAY_MS,
   CLOUD_INSTALL_WAIT_MS,
   catchUp,
+  cheapestWayOut,
   defaultChoice,
   defaultTarget,
   dimmedLine,
@@ -950,6 +951,13 @@ describe("a card says the real cause, not that the agent has no AI", () => {
     );
     expect(planLineFix("plan_limit", lodi, "u2", { permissions: [] })).toBe("connectMine");
     expect(planLineFix("plan_limit", null, "u2", { permissions: [] })).toBeNull();
+    // Its card means nothing else could think (ADR doug-0003, addendum 2026-11-20): OpenCode's free models first, for
+    // who may connect, never for work nobody asked for, nor on any other agent's card.
+    expect(cheapestWayOut(lodi, "u2", { permissions: [] })).toBe("zen");
+    expect(cheapestWayOut(lodi, "u2", { permissions: [] }, "plan_limit")).toBe("zen");
+    expect(cheapestWayOut(lodi, "u2", { permissions: [] }, "plan_unattended")).toBeNull();
+    expect(cheapestWayOut(lodi, null, { permissions: [] })).toBeNull();
+    expect(cheapestWayOut({ ...lodi, builtin: null }, "u1", { permissions: [] })).toBeNull();
   });
 
   test("its computer with no such CLI, or no computer: the card and the agent's note each say so", () => {

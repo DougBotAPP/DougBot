@@ -24,6 +24,7 @@ import {
 } from "@dougbot/providers/plans";
 import { PLAN_CRITICAL, planFull, planState } from "@dougbot/ui/plan-state";
 import type { Agent } from "../agents";
+import type { ModelGateway } from "../gateway";
 import type { MachineStatus } from "../machine-hub";
 import { pausedMessage } from "../machines";
 import { missionTurnFor } from "../missions-engine";
@@ -1055,6 +1056,8 @@ export async function resolveBrain(
   deps: {
     db: Executor;
     machines?: { status(machineId: string): Promise<MachineStatus | null> };
+    /** The API key's check, for the Doug's last stand-in on it (`rightHandStandIn`); absent: no key stands in. */
+    gateway?: Pick<ModelGateway, "hasModelCredential">;
   },
   given: Agent,
   run: AgentRun,
@@ -1127,8 +1130,8 @@ export async function resolveBrain(
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           isAutoModel(runs) ? autoPlanModel(account?.provider, runs, usage) : runs,
         ));
-  // The Doug's plan can't think now: another plan that serves the person, on a computer online now, thinks for it (ADR
-  // 0137 §7, amended 2026-11-15). Never the workspace's key (ADR doug-0003, addendum 2026-11-20). Not while its
+  // The Doug's plan can't think now: another plan that serves the person, on a computer online now, thinks for it, else
+  // the workspace's key (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum 2026-11-20, item 7). Not while its
   // computer is coming back (`computerBackSoon` waits for it, as `agentAiState` says): one in standby, which the run
   // wakes, or one gone less than the outage grace (a server restart, its runner redialing).
   const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
@@ -1160,8 +1163,8 @@ export async function resolveBrain(
       ).plan,
     );
   if (unavailable && isRightHand(agent) && !mission && !options.thinker && !backSoon && !movesOn) {
-    const standIn = await rightHandStandIn(deps, agent, person, unavailable.code).catch(() => null);
-    if (standIn) {
+    let standIn = await rightHandStandIn(deps, agent, person, unavailable.code).catch(() => null);
+    if (standIn?.brainAccountId) {
       const thinker: Agent = {
         ...agent,
         brain: standIn.brain,
@@ -1169,14 +1172,17 @@ export async function resolveBrain(
         brainEffort: null,
         brainAccountId: standIn.brainAccountId,
         brainAccountLentBy: null,
-        machineId: standIn.machineId,
-        ownerUserId: standIn.ownerUserId,
+        machineId: standIn.machineId ?? null,
+        ownerUserId: standIn.ownerUserId ?? null,
         planForOthers: true,
       };
       const there = await resolveBrain(deps, given, run, conversation, { ...options, thinker });
-      // That plan can't think either (a runner too old there, say): the Doug's own plan says why.
       if (!there.unavailable) return { ...there, standIn };
+      // That plan can't think either (a runner too old there, say): only the key is left.
+      standIn = await rightHandStandIn(deps, agent, person, unavailable.code, { keyOnly: true }).catch(() => null);
     }
+    // The workspace's key, through the Model Gateway like any API turn (budget first, usage recorded).
+    if (standIn?.brain === "model") return { kind: "model", ...base, standIn };
   }
   // A mission's main session stays (its decisions, inbox and items point at it): `settingsChanged` brings the edit.
   const settingsChanged =

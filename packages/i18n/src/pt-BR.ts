@@ -3713,6 +3713,10 @@ export const ptBR = {
     action: "Conectar",
     locked: "Quem conecta a IA de {{name}}: um admin, com uma chave de API, ou {{owner}}, com o próprio plano.",
     lockedAdmins: "Só um admin pode conectar uma IA.",
+    cheapest: {
+      action: "Usar o OpenCode grátis",
+      hint: "O jeito mais barato: os modelos grátis do OpenCode, sem conta.",
+    },
     lockedOwner: "Só o dono do agente conecta um plano para ele.",
     rightHand: {
       computer_away: "{{name}} não consegue responder agora: o computador do plano está fora do ar.",

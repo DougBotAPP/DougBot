@@ -136,12 +136,12 @@ export async function agentAiState(
   // A ronda's own model thinks for its run, in place of the agent's brain (ADR 9004 §5).
   const agent = run ? await withRondaModel(deps.db, thinker, run) : thinker;
   const mission = run ? await missionTurnFor(deps.db, run).catch(() => null) : null;
-  // The Doug never stays without an AI while another plan can think for it (ADR 0137 §7, amended 2026-11-15). Never
-  // the workspace's key here (ADR doug-0003, addendum 2026-11-20), and never for a mission's turn, which keeps its
-  // session's computer (`resolveBrain`).
+  // The Doug never stays without an AI while another can think for it (ADR 0137 §7, amended 2026-11-15): another plan
+  // of the person's, else the workspace's key (ADR doug-0003, addendum 2026-11-20, item 7). A mission's turn keeps its
+  // session's computer (`resolveBrain`): only the key may take it over.
   const standIn = async (code: string): Promise<AgentAi | null> => {
-    if (!isRightHand(agent) || mission) return null;
-    const s = await rightHandStandIn(deps, agent, person, code).catch(() => null);
+    if (!isRightHand(agent)) return null;
+    const s = await rightHandStandIn(deps, agent, person, code, { keyOnly: Boolean(mission) }).catch(() => null);
     return s ? { state: "ready", standIn: { via: s.via, plan: s.plan, code: s.code } } : null;
   };
   // The workspace's plan while it serves only its owner: it thinks for nobody else, so for no work nobody is behind

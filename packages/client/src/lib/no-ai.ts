@@ -269,6 +269,22 @@ export function planLineFix(
 }
 
 /**
+ * The cheapest way out of the Doug's no-AI card, offered before the others (ADR doug-0003, addendum 2026-11-20,
+ * item 7): OpenCode's free models (`zen`, ADR 0132), connected on the plan's own page of "Conectar uma IA". Only the
+ * Doug's card says it (it never stays without an AI while one exists, so its card means there is none), only to who may
+ * connect its AI, and never for work nobody asked for (`plan_unattended`), which only a key answers. Null otherwise.
+ */
+export function cheapestWayOut(
+  agent: ConnectingAgent | null | undefined,
+  meId: string | null | undefined,
+  org: Parameters<typeof can>[0],
+  line?: RightHandPlanLine | null,
+): "zen" | null {
+  if (!isRightHand(agent) || line === "plan_unattended") return null;
+  return mayConnectAi(agent, meId, org) ? "zen" : null;
+}
+
+/**
  * Where Connect opens for a widget waiting on the right hand's plan (`reason` one of its plan lines): the key step,
  * since a build is nobody's ask and that plan never waits, so only a key builds it (`planLineFix`'s `useKey`).
  */
