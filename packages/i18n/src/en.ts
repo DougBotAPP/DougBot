@@ -6460,6 +6460,33 @@ export const en = {
     notFound: "This agent doesn't exist or was archived.",
   },
   /** An agent's page as it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now, its day; Settings holds the rest. */
+  /** Simple mode (docs/adr/doug-0045-simple-mode.md): an agent's page and the settings by default, Advanced for the rest. */
+  simpleMode: {
+    agent: {
+      does: "What it does",
+      connect: "Connect",
+      change: "Change",
+      spend: "Spending",
+    },
+    /** The AI, said exactly: "AI Claude · Model Opus 5.5 · Effort high". */
+    ai: {
+      ai: "AI {{ai}}",
+      model: "Model {{model}}",
+      effort: "Effort {{effort}}",
+    },
+    /** A team's settings entries in simple mode. */
+    settings: {
+      account: "Account",
+      members: "Team",
+      connectors: "Connected apps",
+      usage: "Usage and plan",
+    },
+    toggle: {
+      label: "Show advanced options",
+      hint: "Shows every agent setting and every settings section in this workspace. Off, the rest stays under Advanced.",
+      failed: "Couldn't save. Try again.",
+    },
+  },
   agentFront: {
     call: "Call",
     tasks: "Tasks",
@@ -18844,6 +18871,9 @@ export const en = {
       /** The tool block (one per reply): its name, its closed line once done, a line's open view. */
       block: "What he did",
       block_female: "What she did",
+      /** Under a reply, its work folded (ADR doug-0046): opens and closes its steps. */
+      details: "See details",
+      hideDetails: "Hide details",
       used_one: "Used {{count}} tool",
       used_other: "Used {{count}} tools",
       times: "×{{count}}",

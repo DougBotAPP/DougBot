@@ -6058,6 +6058,30 @@
     "budgetInvalid": "Gib einen Wert über null ein.",
     "notFound": "Diesen Agenten gibt es nicht oder er wurde archiviert."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "Was er macht",
+      "connect": "Verbinden",
+      "change": "Ändern",
+      "spend": "Ausgaben"
+    },
+    "ai": {
+      "ai": "KI {{ai}}",
+      "model": "Modell {{model}}",
+      "effort": "Aufwand {{effort}}"
+    },
+    "settings": {
+      "account": "Konto",
+      "members": "Team",
+      "connectors": "Verbundene Apps",
+      "usage": "Nutzung und Tarif"
+    },
+    "toggle": {
+      "label": "Erweiterte Optionen anzeigen",
+      "hint": "Zeigt alle Einstellungen der Agenten und alle Bereiche der Einstellungen in diesem Workspace. Aus, bleibt der Rest unter Erweitert.",
+      "failed": "Konnte nicht speichern. Versuche es noch einmal."
+    }
+  },
   "agentFront": {
     "call": "Anrufen",
     "tasks": "Aufgaben",
@@ -18418,6 +18442,8 @@
       "failed": "Die Schritte konnten nicht geladen werden.",
       "block": "Was er getan hat",
       "block_female": "Was sie getan hat",
+      "details": "Details ansehen",
+      "hideDetails": "Details ausblenden",
       "used_one": "{{count}} Tool genutzt",
       "used_other": "{{count}} Tools genutzt",
       "times": "×{{count}}",

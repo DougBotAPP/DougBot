@@ -6234,6 +6234,30 @@
     "budgetInvalid": "Usa un valor mayor que cero.",
     "notFound": "Este agente no existe o fue archivado."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "Qué hace",
+      "connect": "Conectar",
+      "change": "Cambiar",
+      "spend": "Gasto"
+    },
+    "ai": {
+      "ai": "IA {{ai}}",
+      "model": "Modelo {{model}}",
+      "effort": "Esfuerzo {{effort}}"
+    },
+    "settings": {
+      "account": "Cuenta",
+      "members": "Equipo",
+      "connectors": "Apps conectadas",
+      "usage": "Uso y plan"
+    },
+    "toggle": {
+      "label": "Mostrar opciones avanzadas",
+      "hint": "Muestra todos los ajustes de los agentes y todas las secciones de la configuración en este workspace. Apagado, el resto queda en Avanzado.",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    }
+  },
   "agentFront": {
     "call": "Llamar",
     "tasks": "Tareas",
@@ -18914,6 +18938,8 @@
       "failed": "No se pudieron cargar los pasos.",
       "block": "Lo que hizo",
       "block_female": "Lo que hizo",
+      "details": "Ver detalles",
+      "hideDetails": "Ocultar detalles",
       "used_one": "Usó {{count}} herramienta",
       "used_many": "Usó {{count}} herramientas",
       "used_other": "Usó {{count}} herramientas",

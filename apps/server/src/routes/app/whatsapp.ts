@@ -150,6 +150,10 @@ const Account = z
       description:
         "The number answers with an AI of its own (`GET …/brain`), its agent's untouched; false: with its agent's own.",
     }),
+    teamDoug: z.boolean().openapi({
+      description:
+        "The team talks with the workspace's Doug on this number: a member's messages go to their own conversation with it, with all it can do there; everyone else stays with the number's agent or its people.",
+    }),
     mine: z.boolean().openapi({ description: "The asker is on its list." }),
     manage: z.boolean().openapi({ description: "The asker may change or remove it." }),
     createdAt: z.string(),
@@ -318,6 +322,10 @@ export function whatsappRoutes(deps: AppDeps) {
             instructions: z.string().max(WHATSAPP_INSTRUCTIONS_MAX).optional(),
             agentOn: z.boolean().optional().openapi({ description: "400 to turn it on with no agent chosen." }),
             agentStyle: AgentStyle.partial().optional(),
+            teamDoug: z
+              .boolean()
+              .optional()
+              .openapi({ description: "Talk with the Doug on this number. 400 `whatsapp.no_doug` without one." }),
           }),
         ),
       },

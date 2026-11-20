@@ -5849,6 +5849,30 @@
     "budgetInvalid": "0より大きい値を入力してください。",
     "notFound": "このエージェントは存在しないか、アーカイブされています。"
   },
+  "simpleMode": {
+    "agent": {
+      "does": "していること",
+      "connect": "接続",
+      "change": "変更",
+      "spend": "利用額"
+    },
+    "ai": {
+      "ai": "AI {{ai}}",
+      "model": "モデル {{model}}",
+      "effort": "思考量 {{effort}}"
+    },
+    "settings": {
+      "account": "アカウント",
+      "members": "チーム",
+      "connectors": "接続済みアプリ",
+      "usage": "使用量とプラン"
+    },
+    "toggle": {
+      "label": "詳細オプションを表示",
+      "hint": "このワークスペースで、エージェントのすべての設定と設定のすべてのセクションを表示します。オフの場合、残りは「詳細設定」にあります。",
+      "failed": "保存できませんでした。もう一度お試しください。"
+    }
+  },
   "agentFront": {
     "call": "通話",
     "tasks": "タスク",
@@ -17815,6 +17839,8 @@
       "failed": "ステップを読み込めませんでした。",
       "block": "行ったこと",
       "block_female": "行ったこと",
+      "details": "詳細を見る",
+      "hideDetails": "詳細を隠す",
       "used_other": "{{count}}個のツールを使用",
       "times": "×{{count}}",
       "erred": "{{activity}}にエラー",

@@ -5847,6 +5847,30 @@
     "budgetInvalid": "0보다 큰 값을 입력하세요.",
     "notFound": "이 에이전트는 존재하지 않거나 보관되었어요."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "하는 일",
+      "connect": "연결",
+      "change": "변경",
+      "spend": "지출"
+    },
+    "ai": {
+      "ai": "AI {{ai}}",
+      "model": "모델 {{model}}",
+      "effort": "노력 {{effort}}"
+    },
+    "settings": {
+      "account": "계정",
+      "members": "팀",
+      "connectors": "연결된 앱",
+      "usage": "사용량 및 요금제"
+    },
+    "toggle": {
+      "label": "고급 옵션 표시",
+      "hint": "이 워크스페이스에서 에이전트의 모든 설정과 설정의 모든 섹션을 보여 줍니다. 끄면 나머지는 고급에 있습니다.",
+      "failed": "저장하지 못했습니다. 다시 시도하세요."
+    }
+  },
   "agentFront": {
     "call": "통화",
     "tasks": "작업",
@@ -17807,6 +17831,8 @@
       "failed": "단계를 불러오지 못했어요.",
       "block": "한 일",
       "block_female": "한 일",
+      "details": "자세히 보기",
+      "hideDetails": "자세히 숨기기",
       "used_other": "도구 {{count}}개 사용",
       "times": "×{{count}}",
       "erred": "{{activity}} 오류 발생",

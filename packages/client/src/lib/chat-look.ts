@@ -39,6 +39,8 @@ export interface ChatPrefs {
   feedbackAuto?: boolean;
   /** Início's sections I hid ("Personalizar"). */
   homeHidden?: HomeSection[];
+  /** "Mostrar opções avançadas" (`showsAdvanced` in simple-mode.ts); absent: simple mode. */
+  advanced?: boolean;
 }
 
 /**

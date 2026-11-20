@@ -19,6 +19,8 @@ import { folderName, hostDescKey, isPaused } from "@dougbot/client/lib/machines"
 import { can } from "@dougbot/client/lib/permissions";
 import { type ModeSwitchLine, personalSettingsHost, personalSettingsNav } from "@dougbot/client/lib/personal-view";
 import { zoneDisplayName } from "@dougbot/client/lib/routines";
+import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
+import { SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS } from "@dougbot/client/lib/simple-mode";
 import { skillWaitingChip } from "@dougbot/client/lib/skills";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
@@ -147,6 +149,42 @@ export function personalAiParts(org: OrgSummary | null | undefined): SettingsEnt
   const open = visibleSections(org);
   const ids = new Set<string>(open.map((s) => s.id));
   return open.filter((s) => personalSettingsHost(s.id, ids) === "keys");
+}
+
+// ── A team's settings in simple mode (docs/adr/doug-0045-simple-mode.md) ────
+
+/**
+ * The shared rule's parts the phone draws where the web shows them as tabs: Team's (invitations and roles, rows on the
+ * Members screen). Account's are rows of Você and the phone has no billing section, so on the phone the other parts
+ * stay under Advanced, where they can be opened.
+ */
+const PHONE_SIMPLE_PARTS = Object.fromEntries(
+  Object.entries(SIMPLE_SETTINGS_PARTS).filter(([, host]) => host === "members"),
+);
+
+export interface SimpleSettings {
+  /** Team, Connected apps, Usage and plan, in that order, those this person opens (Account comes before them). */
+  main: SettingsEntry[];
+  /** What Team holds (Convites, Cargos), on the Members screen. */
+  team: SettingsEntry[];
+  /** Every other section this person opens, on the Advanced screen in the phone's groups. */
+  advanced: SettingsEntry[];
+}
+
+/**
+ * A team's settings in simple mode on the phone, from the web's rule (`SIMPLE_SETTINGS`, `settingsNav`): four entries
+ * (Account is the screen's own row) and Advanced. Who opens what is unchanged: only where a section is listed changes.
+ */
+export function simpleSections(org: OrgSummary | null | undefined): SimpleSettings {
+  const open = visibleSections(org);
+  const { main, advanced } = settingsNav(open, SIMPLE_SETTINGS, PHONE_SIMPLE_PARTS);
+  const held = settingsTabs(
+    "members",
+    open.map((s) => s.id),
+    SIMPLE_SETTINGS,
+    PHONE_SIMPLE_PARTS,
+  );
+  return { main, team: open.filter((s) => s.id !== "members" && held.includes(s.id)), advanced };
 }
 
 /** The icon a section has in a personal workspace's short list, where it differs from its usual one. */

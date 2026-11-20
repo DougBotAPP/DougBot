@@ -20,13 +20,16 @@ import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { NotFoundError } from "../errors";
 import type { ModelGateway } from "../gateway";
 import type { MachineCaller } from "../machine-hub";
+import { getMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
+import { rightHandId } from "../right-hand";
 import { enabledSkills } from "../skills";
 import { untrustedBlock } from "../untrusted";
 import {
   accountToken,
   publishWhatsAppChanged,
   requireWhatsAppUse,
+  teamDougHere,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
@@ -98,11 +101,12 @@ type ChatRow = typeof schema.whatsappChats.$inferSelect;
 export type WhatsAppAgentState = "on" | "quiet" | "off" | "person" | null;
 
 export function whatsappAgentState(
-  account: Pick<WhatsAppAccountRow, "agentId" | "agentOn" | "agentQuietMinutes">,
-  chat: Pick<ChatRow, "group" | "agentOff" | "needsPerson" | "personAt">,
+  account: Pick<WhatsAppAccountRow, "agentId" | "agentOn" | "agentQuietMinutes"> &
+    Partial<Pick<WhatsAppAccountRow, "teamDoug">>,
+  chat: Pick<ChatRow, "group" | "agentOff" | "needsPerson" | "personAt"> & Partial<Pick<ChatRow, "memberUserId">>,
   now = new Date(),
 ): { state: WhatsAppAgentState; quietUntil: Date | null } {
-  if (!account.agentId || !account.agentOn) return { state: null, quietUntil: null };
+  if (!teamDougHere(account, chat) && (!account.agentId || !account.agentOn)) return { state: null, quietUntil: null };
   if (chat.agentOff) return { state: "off", quietUntil: null };
   if (chat.needsPerson) return { state: "person", quietUntil: null };
   const until = chat.personAt ? new Date(chat.personAt.getTime() + account.agentQuietMinutes * 60_000) : null;
@@ -646,10 +650,19 @@ export async function answerWhatsAppChat(
   };
   const found = await standing();
   if (typeof found === "string") return found;
-  const { account, chat } = found;
+  const { account } = found;
+  // Someone who left the workspace, or whose account is blocked, is no member here any more: the number's own rule
+  // answers them, never a conversation in the app (docs/adr/doug-0043-doug-on-whatsapp.md).
+  const chat =
+    found.chat.memberUserId && !(await getMembership(deps.db, found.chat.memberUserId, account.orgId))
+      ? { ...found.chat, memberUserId: null }
+      : found.chat;
   const gateway = deps.gateway;
-  if (!gateway || !account.agentId) return "not_on";
-  const agent = await getAgent(deps.db, account.orgId, account.agentId);
+  // A member on a number with the Doug on for the team talks with the Doug (docs/adr/doug-0043-doug-on-whatsapp.md);
+  // anyone else with the number's agent.
+  const answererId = teamDougHere(account, chat) ? await rightHandId(deps.db, account.orgId) : account.agentId;
+  if (!gateway || !answererId) return "not_on";
+  const agent = await getAgent(deps.db, account.orgId, answererId);
   if (!agent || agent.archivedAt) return "no_agent";
 
   const messages = schema.whatsappMessages;
@@ -667,7 +680,7 @@ export async function answerWhatsAppChat(
       .orderBy(desc(messages.at))
       .limit(Math.min(Math.max(chat.unread, 1), 50));
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
-    return (await relayToMember(deps, account, chat, deps.relay)) ? "relayed" : "stale";
+    return (await relayToMember(deps, account, chat, deps.relay, agent.id)) ? "relayed" : "stale";
   }
   const day = new Date(now().getTime() - 24 * 3600_000);
   const [inChat, onNumber] = await Promise.all([
@@ -927,7 +940,7 @@ export async function setWhatsAppChatAgent(
     .set(on ? { agentOff: false, personAt: null, needsPerson: false, agentNote: "" } : { agentOff: true })
     .where(eq(chats.id, chatId));
   // A group waits to be called again: giving it back answers nothing there by itself.
-  if (on && account.agentId && account.agentOn && !chat.group) {
+  if (on && ((account.agentId && account.agentOn) || teamDougHere(account, chat)) && !chat.group) {
     const latest = await latestMessage(deps, chatId);
     if (latest && !latest.fromMe) {
       await enqueue(deps.db, {

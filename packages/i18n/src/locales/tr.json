@@ -6041,6 +6041,30 @@
     "budgetInvalid": "Sıfırdan büyük bir değer girin.",
     "notFound": "Bu ajan yok ya da arşivlendi."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "Ne yapar",
+      "connect": "Bağla",
+      "change": "Değiştir",
+      "spend": "Harcama"
+    },
+    "ai": {
+      "ai": "Yapay zeka {{ai}}",
+      "model": "Model {{model}}",
+      "effort": "Çaba {{effort}}"
+    },
+    "settings": {
+      "account": "Hesap",
+      "members": "Ekip",
+      "connectors": "Bağlı uygulamalar",
+      "usage": "Kullanım ve plan"
+    },
+    "toggle": {
+      "label": "Gelişmiş seçenekleri göster",
+      "hint": "Bu çalışma alanında ajanların tüm ayarlarını ve ayarların tüm bölümlerini gösterir. Kapalıyken geri kalanı Gelişmiş altında durur.",
+      "failed": "Kaydedilemedi. Tekrar dene."
+    }
+  },
   "agentFront": {
     "call": "Ara",
     "tasks": "Görevler",
@@ -18349,6 +18373,8 @@
       "failed": "Adımlar yüklenemedi.",
       "block": "Yaptıkları",
       "block_female": "Yaptıkları",
+      "details": "Ayrıntıları gör",
+      "hideDetails": "Ayrıntıları gizle",
       "used_one": "{{count}} araç kullandı",
       "used_other": "{{count}} araç kullandı",
       "times": "×{{count}}",

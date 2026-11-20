@@ -2,7 +2,7 @@ import type { Message } from "@dougbot/client";
 import { type ProofItem, type ProofKind, proofLine, proofOf } from "@dougbot/client/lib/proof";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { Icon, type IconName, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openLink } from "../portal/PostPanel";
@@ -20,15 +20,16 @@ const ICONS: Record<ProofKind, IconName> = {
  * Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md) on the phone: under an agent's reply, one quiet line of
  * what its run really delivered, each opening what it names (a file's screen, the task, the page in the browser). The
  * first few, then "+N", which shows the rest. The web's `ProofLine`, with the same rules (`proofOf`, `proofLine`).
+ * `style`: its place inside another line (the folded work's, `WorkDetails`).
  */
-export function ProofLine({ message }: { message: Message }) {
+export function ProofLine({ message, style }: { message: Message; style?: StyleProp<ViewStyle> }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const items = proofOf(message.meta);
   if (message.author.type !== "agent" || items.length === 0) return null;
   const { shown, more } = proofLine(items, open);
   return (
-    <View style={[styles.line, open && styles.open]} accessibilityLabel={t("deliveryProof.group")}>
+    <View style={[styles.line, open && styles.open, style]} accessibilityLabel={t("deliveryProof.group")}>
       {shown.map((item) => (
         <Chip key={`${item.kind}:${item.ref ?? item.label}`} item={item} />
       ))}

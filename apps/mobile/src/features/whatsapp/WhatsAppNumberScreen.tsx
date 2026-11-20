@@ -156,6 +156,16 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
   return (
     <PushedLargeTitle title={account.label} grouped keyboard>
       <View style={styles.in}>
+        {draft.teamDoug !== null ? (
+          <GroupedList>
+            <GroupedRow
+              label={s.doug}
+              hint={{ name: t("common.about", { label: s.doug }), text: s.dougHint }}
+              toggle={draft.teamDoug}
+              onPress={() => set({ teamDoug: !draft.teamDoug })}
+            />
+          </GroupedList>
+        ) : null}
         <View>
           <GroupedHeader hint={{ name: t("common.about", { label: s.agent }), text: s.agentHint }}>
             {s.whoAnswers}

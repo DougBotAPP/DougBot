@@ -14,6 +14,7 @@ import { namesText } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { removalLines } from "@dougbot/client/lib/removal";
 import { isBelow, leaves, removes } from "@dougbot/client/lib/roles";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -25,6 +26,7 @@ import { openAgentAi } from "../ai/AgentAiScreen";
 import { Page } from "../me/parts";
 import { useOpenDm } from "../new/useOpenDm";
 import { rolesHref } from "../roles/parts";
+import { simpleSections } from "../settings/logic";
 import { chooseAction } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { useColors, useMeId } from "../shared/hooks";
@@ -34,7 +36,8 @@ import { invitersOf, memberActions, memberLine, membersByName, whenWords } from 
 /**
  * Membros (ADR 0090): whoever may invite gets "Convidar pessoas" on top (what waits on them, the links and the
  * invitations sent are Convites', its own screen beside this one); a member who may not invite suggests someone.
- * Then the people, each with their roles (ADR 0085).
+ * Then the people, each with their roles (ADR 0085). In a team's simple mode (docs/adr/doug-0045-simple-mode.md) this is
+ * Equipe, and Convites and Cargos are rows here, as the web's tabs, for whoever opens them.
  */
 export function MembersPage() {
   const { t, i18n } = useTranslation();
@@ -50,6 +53,7 @@ export function MembersPage() {
   const viewer = { role: org?.role ?? "member", rank: org?.rank, userId: meId ?? "", permissions: org?.permissions };
   // Being deleted, inviting and removing are greyed out, as on the web; leaving stays (the server takes it then too).
   const frozen = settingsFrozen(org, "members");
+  const team = isPersonal(org) || showsAdvanced(org) ? [] : simpleSections(org).team;
   // Remover do workspace for whoever may, Sair on one's own row (not the last owner); the server checks it again.
   const removable = (m: Person) =>
     m.userId === meId ? leaves(viewer, list ?? []) : !frozen && removes(viewer, m, roles);
@@ -77,6 +81,22 @@ export function MembersPage() {
           <Suggestions />
         )}
       </Locked>
+      {team.length > 0 ? (
+        <>
+          <View style={styles.gap} />
+          <GroupedList>
+            {team.map((s) => (
+              <GroupedRow
+                key={s.id}
+                icon={s.icon}
+                label={t(s.id === "roles" ? "mobile.settings.section.roles" : `settings.section.${s.id}`)}
+                chevron
+                onPress={() => router.push(s.href as never)}
+              />
+            ))}
+          </GroupedList>
+        </>
+      ) : null}
 
       <GroupedHeader>{list ? `${t("members.people")} · ${list.length}` : t("members.people")}</GroupedHeader>
       {list ? (

@@ -25,6 +25,11 @@ export interface WhatsAppAccount {
   agentStyle: WhatsAppAgentStyle;
   /** The number answers with an AI of its own (`brain` calls); false: with its agent's. Absent on older servers. */
   ownAi?: boolean;
+  /**
+   * The team talks with the workspace's Doug on this number (docs/adr/doug-0043-doug-on-whatsapp.md). Absent on older
+   * servers: the choice isn't offered there.
+   */
+  teamDoug?: boolean;
   /** The person is on its list. */
   mine: boolean;
   /** The person may change or remove it. */
@@ -164,6 +169,7 @@ export interface WhatsAppAccountPatch {
   instructions?: string;
   agentOn?: boolean;
   agentStyle?: Partial<WhatsAppAgentStyle>;
+  teamDoug?: boolean;
 }
 
 export interface WhatsAppSendInput {
