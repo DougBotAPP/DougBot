@@ -369,7 +369,7 @@ describe('"Sempre nesta rotina" on a routine\'s card', () => {
     const pt = await routine("pt-BR");
     expect(approveAlwaysLabel(pt, card)).toBe("Sempre nesta tarefa que se repete");
     expect(approveAlwaysHint(pt, card, "Ada")).toBe(
-      "Resumo da semana faz Enviar e-mail (Gmail) sozinha de agora em diante, com qualquer valor. Fora desta tarefa que se repete continua pedindo. Para desfazer: configurações da tarefa que se repete.",
+      "Resumo da semana faz Enviar e-mail (Gmail) sozinha de agora em diante, com qualquer valor. Fora dela, continua pedindo. Para desfazer: nas configurações dela.",
     );
     const en = await routine("en");
     expect(approveAlwaysLabel(en, card)).toBe("Always in this recurring task");

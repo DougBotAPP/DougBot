@@ -841,7 +841,7 @@ export const ptBR = {
         note: "Instalado pelo nosso time, num servidor só seu.",
       },
       chat: {
-        label: "Exemplo de conversa: Ana pede a campanha, o Doug divide o trabalho, a Rosa entrega as artes e o Mark pede aprovação para publicar.",
+        label: "Exemplo de conversa: Ana pede a campanha, o Doug divide o trabalho, a Rosa entrega as artes e o Mark pede autorização para publicar.",
         channel: "lançamento",
         ask: "@Doug preciso da campanha de sexta pronta até amanhã.",
         plan: "Fechado. A Rosa faz as artes, o Sony corta o vídeo e o Mark monta os anúncios.",
@@ -926,7 +926,7 @@ export const ptBR = {
         composer: "Escreva para o time…",
         done: "feito",
         working: "trabalhando",
-        waiting: "pede aprovação",
+        waiting: "pede autorização",
       },
       activity: {
         label: "O que o time está fazendo",
@@ -949,7 +949,7 @@ export const ptBR = {
           doug: { role: "Seu braço direito", text: "Toca a operação, comanda o time e te chama só para decidir." },
           rosa: { role: "Design", text: "Posts, carrosséis e capas na marca do cliente." },
           sony: { role: "Vídeo", text: "Edita Reels e vídeos de anúncio." },
-          mark: { role: "Tráfego", text: "Anúncios pagos, com teto e a sua aprovação." },
+          mark: { role: "Tráfego", text: "Anúncios pagos, com teto e a sua autorização." },
           chess: { role: "Estratégia", text: "Pesquisa o nicho e escreve a copy." },
           kiara: { role: "Financeiro", text: "Cobranças, contas e relatório de vendas." },
           junin: { role: "Sites e automações", text: "Sites, integrações e automações." },
@@ -4322,8 +4322,8 @@ export const ptBR = {
     blocked_female: "Não consegui chamar a <b>{{name}}</b>: só quem cuida dela pode",
     routineRead: "Não consegui chamar o <b>{{name}}</b>: esta tarefa que se repete só olha e conta",
     routineRead_female: "Não consegui chamar a <b>{{name}}</b>: esta tarefa que se repete só olha e conta",
-    routinePost: "Não chamei o <b>{{name}}</b>: uma tarefa que se repete e só olha e conta não acorda ninguém",
-    routinePost_female: "Não chamei a <b>{{name}}</b>: uma tarefa que se repete e só olha e conta não acorda ninguém",
+    routinePost: "Não chamei o <b>{{name}}</b>: uma tarefa que se repete só para olhar e contar não acorda ninguém",
+    routinePost_female: "Não chamei a <b>{{name}}</b>: uma tarefa que se repete só para olhar e contar não acorda ninguém",
     outside: "Não está {{place}}",
     routine: "Repetição {{name}}",
     add: "Adicionar ao grupo",
@@ -5522,7 +5522,7 @@ export const ptBR = {
       routine: "Sempre nesta tarefa que se repete",
       thisRoutine: "Esta tarefa que se repete",
       noteRoutine:
-        "{{routine}} faz {{actions}} sozinha de agora em diante, com qualquer valor. Fora desta tarefa que se repete continua pedindo. Para desfazer: configurações da tarefa que se repete.",
+        "{{routine}} faz {{actions}} sozinha de agora em diante, com qualquer valor. Fora dela, continua pedindo. Para desfazer: nas configurações dela.",
       doneRoutine: "Aprovado. {{routine}} não pede mais para isso.",
       undoRoutine: "Para desfazer, vá nas configurações da tarefa que se repete.",
     },
@@ -5572,7 +5572,7 @@ export const ptBR = {
     viewDiff: "Ver diff",
     viewInChannel: "Ver no grupo",
     group: "Pedido de autorização",
-    groupDone: "Autorização concluída",
+    groupDone: "Pedido aprovado",
     groupRefused: "Pedido recusado",
     groupExpired: "Pedido expirado",
     groupCanceled: "Pedido cancelado",
@@ -9747,9 +9747,9 @@ export const ptBR = {
     },
     reachWarning: {
       blocked:
-        "Esta tarefa que se repete não vai conseguir chamar o <b>{{name}}</b>: só quem cuida dele pode. O resto da tarefa que se repete roda normalmente.",
+        "Esta tarefa que se repete não vai conseguir chamar o <b>{{name}}</b>: só quem cuida dele pode. O resto dela roda normalmente.",
       blocked_female:
-        "Esta tarefa que se repete não vai conseguir chamar a <b>{{name}}</b>: só quem cuida dela pode. O resto da tarefa que se repete roda normalmente.",
+        "Esta tarefa que se repete não vai conseguir chamar a <b>{{name}}</b>: só quem cuida dela pode. O resto dela roda normalmente.",
     },
     report: {
       always: "Toda vez",
@@ -11107,7 +11107,7 @@ export const ptBR = {
     assetLimit: "Uma habilidade guarda até {{max}} MB de imagens e outros arquivos.",
     moreFiles_one: "E mais {{count}} arquivo",
     moreFiles_other: "E mais {{count}} arquivos",
-    runsOnPc: "roda no PC do agente",
+    runsOnPc: "roda no computador do agente",
     reinstall: "Reinstale a habilidade para os agentes usarem este arquivo.",
     edit: "Editar",
     save: "Salvar",

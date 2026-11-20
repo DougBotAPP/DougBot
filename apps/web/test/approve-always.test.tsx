@@ -64,7 +64,7 @@ describe("Aprovar sempre on a request", () => {
     expect(document.querySelector(".ac-tip")?.textContent).toBe(HINT);
     await click(within(card).getByRole("button", { name: "Aprovar sempre" }));
     expect(approveCalls(state)).toEqual([[ORG_ID, "ap-merge", undefined, true]]);
-    expect(screen().getByRole("group", { name: "Autorização concluída" })).toBeTruthy();
+    expect(screen().getByRole("group", { name: "Pedido aprovado" })).toBeTruthy();
     const toast = screen().getByRole("status");
     expect(toast.textContent).toContain("Aprovado. Ada não pede mais para isso.");
     expect(toast.textContent).toContain("Para desfazer, vá em Ferramentas e acesso, na página da Ada.");
@@ -93,12 +93,10 @@ describe("Aprovar sempre on a request", () => {
     await settle(4);
     const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(within(card).queryByRole("button", { name: "Aprovar sempre" })).toBeNull();
-    expect(card.textContent).not.toContain("Fora desta tarefa que se repete");
+    expect(card.textContent).not.toContain("Fora dela, continua pedindo");
     expect(
       within(card).getByRole("button", { name: "Sempre nesta tarefa que se repete" }).getAttribute("aria-description"),
-    ).toContain(
-      "Fora desta tarefa que se repete continua pedindo. Para desfazer: configurações da tarefa que se repete.",
-    );
+    ).toContain("Fora dela, continua pedindo. Para desfazer: nas configurações dela.");
     await click(within(card).getByRole("button", { name: "Sempre nesta tarefa que se repete" }));
     expect(approveCalls(state)).toEqual([[ORG_ID, first.id, undefined, true]]);
     const toast = screen().getByRole("status");

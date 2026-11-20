@@ -110,7 +110,7 @@ describe("Configurações → Skills", () => {
     const files = within(sheet).getByRole("navigation", { name: "Arquivos" });
     // Scripts run on the agent's PC; a file an older import only listed says how to get it.
     const script = within(files).getByText("scripts/lint.sh").closest(".skill-file") as HTMLElement;
-    expect(script.textContent).toContain("roda no PC do agente");
+    expect(script.textContent).toContain("roda no computador do agente");
     const old = within(files).getByText("scripts/old.py").closest(".skill-file") as HTMLElement;
     expect(old.textContent).toContain("não guardado");
     expect(old.textContent).toContain("Reinstale a habilidade");

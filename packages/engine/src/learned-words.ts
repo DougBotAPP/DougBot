@@ -240,7 +240,7 @@ export const SKIP_ACT = "skip";
 export function offerButtons(cadence: Cadence | null, lang: LearnedLang): OfferButton[] {
   const skip = { act: SKIP_ACT, label: lang === "pt" ? "Agora não" : "Not now", cadence: null };
   if (cadence)
-    return [{ act: "yes", label: lang === "pt" ? "Sim, criar rotina" : "Yes, make it a routine", cadence }, skip];
+    return [{ act: "yes", label: lang === "pt" ? "Sim, fazer sempre" : "Yes, make it recurring", cadence }, skip];
   return [
     ...OFFERED_CADENCES.map((o) => ({ act: o.act, label: cadenceButton(o.cadence, lang), cadence: o.cadence })),
     skip,
@@ -266,8 +266,8 @@ export function offerSpec(buttons: OfferButton[], lang: LearnedLang): { parts: R
         when: `_acted.${b.act}`,
         text: b.cadence
           ? lang === "pt"
-            ? `Rotina criada: ${cadenceWords(b.cadence, "pt")}. Ela está em Rotinas.`
-            : `Routine made: ${cadenceWords(b.cadence, "en")}. It's in Routines.`
+            ? `Tarefa que se repete criada: ${cadenceWords(b.cadence, "pt")}. Ela está em Repetições.`
+            : `Recurring task made: ${cadenceWords(b.cadence, "en")}. It's in Recurring tasks.`
           : lang === "pt"
             ? "Combinado. Fica guardado para quando você pedir."
             : "Okay. It's saved for when you ask.",
@@ -277,7 +277,7 @@ export function offerSpec(buttons: OfferButton[], lang: LearnedLang): { parts: R
 }
 
 /** The offer card's title (its artifact's). */
-export const offerTitle = (lang: LearnedLang) => (lang === "pt" ? "Virar rotina" : "Make it a routine");
+export const offerTitle = (lang: LearnedLang) => (lang === "pt" ? "Fazer sempre" : "Make it recurring");
 
 /** The routine's instructions: the skill to use, and the person's request it came from. */
 export function routinePrompt(skill: { slug: string }, request: string, lang: LearnedLang): string {

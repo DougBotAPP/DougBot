@@ -67,7 +67,7 @@ describe("an action approved ahead, in the conversation", () => {
     const state = withAhead("approved");
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Autorização concluída" });
+    const card = screen().getByRole("group", { name: "Pedido aprovado" });
     expect(card.textContent).toContain(`Agendado para ${WHEN}`);
     await click(within(card).getByRole("button", { name: "Cancelar" }));
     expect(state.calls.filter((c) => c.method === "approvals.cancel").map((c) => c.args)).toEqual([

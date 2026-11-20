@@ -283,7 +283,7 @@ const ptBR: WhatsAppWords = {
     offTitle: "O WhatsApp não está configurado neste servidor",
     noneTitle: "Nenhum número conectado",
     noneWeb: "Conecte um número na web, em WhatsApp, lendo o QR code com o celular do número.",
-    noneAsk: "Peça a quem gerencia conectores para colocar você em um número.",
+    noneAsk: "Peça a quem cuida dos apps conectados para colocar você em um número.",
     noChatsTitle: "Nenhuma conversa ainda",
     noChatsText: "As mensagens aparecem aqui a partir do momento em que o número conecta.",
     notMineTitle: "Você não está na lista deste número",
@@ -314,7 +314,7 @@ const ptBR: WhatsAppWords = {
   settings: {
     title: "Ajustes do número",
     open: (name: string) => `Ajustes de ${name}`,
-    notManager: "Só quem gerencia conectores muda este número.",
+    notManager: "Só quem cuida dos apps conectados muda este número.",
     whoAnswers: "Quem responde",
     agent: "Agente responsável",
     agentHint:

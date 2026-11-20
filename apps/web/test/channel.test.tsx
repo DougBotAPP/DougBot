@@ -199,7 +199,7 @@ describe("Grupo", () => {
     if (!approve) throw new Error("no approve button");
     await act(async () => fireEvent.click(approve));
     await settle(4);
-    const done = screen().getByRole("group", { name: "Autorização concluída" });
+    const done = screen().getByRole("group", { name: "Pedido aprovado" });
     expect(done.textContent).toContain("Aprovado por você");
     expect(done.textContent).toContain("Month: 2026-10");
   });
@@ -415,7 +415,7 @@ describe("Grupo", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "approvals.approve")?.args).toEqual([ORG_ID, "ap-merge", undefined]);
     // The same card: what it asked and its action stay, and who approved, and when, stand where the buttons were.
-    const done = screen().getByRole("group", { name: "Autorização concluída" });
+    const done = screen().getByRole("group", { name: "Pedido aprovado" });
     expect(done.classList.contains("rq")).toBe(true);
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__lead")?.textContent).toBe("Preciso de um ok para seguir:");
