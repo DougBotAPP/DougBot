@@ -93,9 +93,12 @@ export function exactAi(
   }
   const auto = isAuto(agent.model);
   const maker = brain?.maker ?? autoMakerOf(status, agent.id) ?? apiProviderOf(agent.model, models);
-  const label = models.find((m) => m.id === agent.model)?.label ?? agent.model;
+  const ai = maker ? providerLabel(maker) : t("brain.auto.label");
+  // "Claude Opus 5.5" beside "IA Claude" reads as "Modelo Opus 5.5": the AI is said once.
+  const full = models.find((m) => m.id === agent.model)?.label ?? agent.model;
+  const label = full.startsWith(`${ai} `) ? full.slice(ai.length + 1) : full;
   return {
-    ai: maker ? providerLabel(maker) : t("brain.auto.label"),
+    ai,
     model: auto ? (brain?.answered ?? null) : label,
     effort: auto ? null : effortOf("model", effort),
   };

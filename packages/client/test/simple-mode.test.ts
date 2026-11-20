@@ -126,13 +126,13 @@ describe("an agent's page in simple mode", () => {
     expect(ai).toMatchObject({ model: "Sonnet 5.5", effort: null });
   });
 
-  test("on a key: the maker and the model's label; a stored xhigh reads as high", () => {
+  test("on a key: the maker and the model's label without it; a stored xhigh reads as high", () => {
     const ai = exactAi(agent({ model: "claude-opus-5-5", brain: { kind: "model", model: null } }), {
       t,
       models,
       effort: "xhigh",
     });
-    expect(ai).toEqual({ ai: "Claude", model: "Claude Opus 5.5", effort: "high" });
+    expect(ai).toEqual({ ai: "Claude", model: "Opus 5.5", effort: "high" });
   });
 
   test("on Automático with nothing known: the AI and model say Automático, and no effort", () => {
