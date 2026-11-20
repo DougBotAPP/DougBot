@@ -50,7 +50,10 @@ import {
   reactionName,
   reactionPills,
   readMark,
+  runRequest,
+  soloRunCount,
   standsAlone,
+  stopNeedsChoice,
   stoppableInLine,
   TABLE_COL_MAX,
   TABLE_COL_MIN,
@@ -589,10 +592,54 @@ describe("working line", () => {
     const line = lines.slice(lines.indexOf("export function WorkingLine("), lines.indexOf("type LinePiece"));
     expect(line).not.toContain("seeable");
     expect(line).toContain("const stopHere = stop?.runs ?? [];");
-    expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} place="word" />');
+    expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />');
     const screen = await source("features/chat/ChatScreen.tsx");
     expect(screen).toContain("const busy = busyRuns.length > 0;");
     expect(screen).toContain("const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);");
+  });
+
+  test("one agent on two things at once (doug-0038): the line says how many, and its stop asks which", async () => {
+    const en = await translator("en");
+    const now = 1_000_000;
+    const task = run({
+      runId: "r1",
+      agentId: "ada",
+      status: "running",
+      startedAt: now - 300_000,
+      triggerMessageId: "m1",
+    });
+    const beside = run({ runId: "r2", agentId: "ada", status: "thinking", threadId: "m2", triggerMessageId: "m2" });
+    const entries = workingEntries([task, beside], [], name);
+    // One face, one name, but no one run's step or time: how many it is on instead.
+    expect(entries.filter((e) => e.type === "agent")).toHaveLength(1);
+    expect(awayRun(entries, [task, beside])).toBeUndefined();
+    expect(soloRunCount(entries, [task, beside])).toBe(2);
+    expect(en("taskManager.tasks", { count: 2 })).toBe("2 tasks");
+    // A guess before its run, a failed or ended one aren't a second thing at work.
+    const guess = run({ runId: "pending:ada:m3", agentId: "ada", provisional: true });
+    const failed = run({ runId: "r0", agentId: "ada", status: "failed" });
+    expect(awayRun(workingEntries([task, guess, failed], [], name), [task, guess, failed])?.runId).toBe("r1");
+    // Both are the line's to stop, and a tap asks which: each choice its own run.
+    expect(lineStops(entries, [task, beside], () => true).map((r) => r.runId)).toEqual(["r1", "r2"]);
+    expect(stopNeedsChoice([task, beside])).toBe(true);
+    expect(stopNeedsChoice([task, run({ runId: "s", agentId: "atlas" })])).toBe(false);
+    expect(stopNeedsChoice([task])).toBe(false);
+    // Each told apart by what it was asked, on one short line.
+    const messages = [
+      { id: "m1", body: "**Monta** a planilha de\n\nvendas do mês" },
+      { id: "m2", body: "e me manda o link do relatório de ontem que ficou pendente na pasta do financeiro" },
+    ];
+    expect(runRequest(task, messages)).toBe("Monta a planilha de vendas do mês");
+    expect(runRequest(beside, messages, 24)).toBe("e me manda o link do re…");
+    expect(runRequest(run({ runId: "x", agentId: "ada" }), messages)).toBeNull();
+    const lines = await source("features/chat/LiveRows.tsx");
+    const stop = lines.slice(lines.indexOf("export function LineStop("), lines.indexOf("export type RunAbout"));
+    expect(stop).toContain("const choice = stopNeedsChoice(live);");
+    expect(stop).toContain("onPress: () => stopNow(r)");
+    expect(stop).toContain('t("taskManager.actions.stopAllOf", { name: only })');
+    const screen = await source("features/chat/ChatScreen.tsx");
+    expect(screen).toContain("const aboutRun = useCallback((r: LiveRun) => runRequest(r, list), [list]);");
+    expect(screen).toContain("about={aboutRun}");
   });
 
   test("no row of its own while it works, writing or not: the line speaks; the reply rises in whole once posted", async () => {

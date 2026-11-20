@@ -474,6 +474,10 @@ export async function deliverPush(
   for (const key of PUSH_PLACE_KEYS) {
     if (source[key] != null && source[key] !== "") data[key] = String(source[key]);
   }
+  // What an admin is asked for, a word of a list (never text): the phone opens where it is done, as its inbox row
+  // does (an app to connect: Conectores, never a DM the admin can't open; docs/adr/doug-0039-connect-and-continue.md).
+  if (row.kind === "admin_ask" && typeof latest.reason === "string" && /^[a-z_]{1,40}$/.test(latest.reason))
+    data.reason = latest.reason;
   // A message whose live block has buttons: the phones show them (docs/adr/doug-0021-lock-screen.md). Its ids ride in
   // the data, so a press names the block whatever path the push took.
   let block: PushBlock | null = null;

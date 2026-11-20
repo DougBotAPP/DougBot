@@ -621,6 +621,27 @@ describe("Android push (FCM)", () => {
     expect(push.sent[1]).toMatchObject({ data: { orgId: f.org.id, kind: "mention", notificationId: id } });
   });
 
+  test("an admin asked to connect an app: the push says the reason, a word, so the phone opens Conectores", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "pt-BR" });
+    const [n] = await notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "admin_ask",
+      groupKey: "admin_ask:connector",
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source: { channelId: f.general.id, agentId: f.agent.id },
+      latest: { reason: "connector", title: "Linear", text: "para abrir as issues" },
+    });
+    const push = createFakePushSender();
+    await deliverPush({ db: f.db, push }, n?.id ?? "");
+    expect(push.sent[0]?.data).toMatchObject({ kind: "admin_ask", reason: "connector", channelId: f.general.id });
+    // Only the word: the service's name and the agent's why never ride in the data.
+    expect(JSON.stringify(push.sent[0]?.data)).not.toContain("Linear");
+  });
+
   test("a server that sends no Android push: the phone stays registered, and it is no failure", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
