@@ -24166,9 +24166,6 @@
   "missions.new.who": {
     "value": "Who programs"
   },
-  "missions.new.codexOld": {
-    "value": "Codex on {{computer}} is too old for missions: update it there."
-  },
   "missions.commandApproval.label": {
     "value": "Autonomy"
   },
@@ -26743,9 +26740,6 @@
   },
   "aiAccounts.connect.needsCloud.installing": {
     "value": "{{program}} is being installed on {{computer}}. This changes by itself when it's done."
-  },
-  "aiAccounts.connect.needsCloud.updating": {
-    "value": "{{program}} is being updated on {{computer}}. This changes by itself when it's done."
   },
   "aiAccounts.connect.needsCloud.runnerOld": {
     "value": "The agentes.chat program on {{computer}} is out of date and an update is on its way. This changes by itself when it's done."
@@ -30680,21 +30674,6 @@
   },
   "brain.reasons.not_reported": {
     "value": "{{computer}} is still checking which programs it has. This changes by itself when it's done."
-  },
-  "brain.reasons.outdated": {
-    "value": "The version on {{computer}} is old. Update Codex to use it."
-  },
-  "brain.reasons.outdatedCodex": {
-    "value": "Codex CLI {{detected}} was found on {{computer}}. Update it to {{minimum}} or later."
-  },
-  "brain.reasons.codexUpdateGuide": {
-    "value": "How to update Codex CLI"
-  },
-  "brain.reasons.codexRecheckHere": {
-    "value": "After updating, choose Check again for Codex in Preferences › Tools."
-  },
-  "brain.reasons.codexRecheckThere": {
-    "value": "Update Codex CLI on {{computer}}. If it runs the desktop app, choose Check again for Codex in Preferences › Tools."
   },
   "brain.reasons.system": {
     "value": "{{program}} doesn't run on {{computer}}'s system yet."
