@@ -151,8 +151,13 @@ export async function clientWorkFor(deps: Pick<WhatsAppDeps, "db">, orgId: strin
     .join("\n");
 }
 
-/** The latest messages a member sent from WhatsApp since the number last wrote, oldest first. */
-async function unanswered(deps: Pick<WhatsAppDeps, "db">, chat: ChatRow) {
+/**
+ * The latest messages a member sent from WhatsApp since the number last wrote, oldest first, less those already relayed
+ * (`meta.whatsapp.relayed` on the last relayed message): a second message while the agent still works on the first
+ * brings only itself, so the first is never asked twice (with parallel work, docs/adr/doug-0038-parallel-work.md, a
+ * repeated request would start a second run of the same work).
+ */
+async function unanswered(deps: Pick<WhatsAppDeps, "db">, account: WhatsAppAccountRow, chat: ChatRow, dmId: string) {
   const messages = schema.whatsappMessages;
   const [lastOut] = await deps.db
     .select({ at: messages.at })
@@ -160,15 +165,47 @@ async function unanswered(deps: Pick<WhatsAppDeps, "db">, chat: ChatRow) {
     .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, true)))
     .orderBy(desc(messages.at))
     .limit(1);
+  const posted = schema.messages;
+  const [lastRelay] = await deps.db
+    .select({ meta: posted.meta })
+    .from(posted)
+    .where(
+      and(
+        eq(posted.orgId, account.orgId),
+        eq(posted.channelId, dmId),
+        eq(posted.authorType, "person"),
+        sql`${posted.meta}->'whatsapp'->>'chatId' = ${chat.id}`,
+      ),
+    )
+    .orderBy(desc(posted.createdAt))
+    .limit(1);
+  const relayed = relayedOf(lastRelay?.meta);
+  const since = relayed && (!lastOut || relayed.upTo > lastOut.at) ? relayed : null;
   const rows = await deps.db
     .select()
     .from(messages)
     .where(
-      and(eq(messages.chatId, chat.id), eq(messages.fromMe, false), lastOut ? gt(messages.at, lastOut.at) : undefined),
+      and(
+        eq(messages.chatId, chat.id),
+        eq(messages.fromMe, false),
+        lastOut ? gt(messages.at, lastOut.at) : undefined,
+        // The same second as the last one relayed may hold one that wasn't: its id tells.
+        since ? sql`${messages.at} >= ${since.upTo.toISOString()}` : undefined,
+      ),
     )
     .orderBy(desc(messages.at))
     .limit(10);
-  return rows.reverse();
+  return rows.reverse().filter((m) => !since?.ids.includes(m.waId));
+}
+
+/** What the last relayed message carried from WhatsApp: its newest message's time and the ids at that time. */
+function relayedOf(meta: unknown): { upTo: Date; ids: string[] } | null {
+  const r = (meta as { whatsapp?: { relayed?: { upTo?: unknown; ids?: unknown } } } | null | undefined)?.whatsapp
+    ?.relayed;
+  if (!r || typeof r.upTo !== "string" || !Array.isArray(r.ids)) return null;
+  const upTo = new Date(r.upTo);
+  if (Number.isNaN(upTo.getTime())) return null;
+  return { upTo, ids: r.ids.filter((id): id is string => typeof id === "string") };
 }
 
 /** How a file reads in the member's conversation with the agent, beside the file itself. */
@@ -215,9 +252,9 @@ export async function relayToMember(
   agentId: string | null = account.agentId,
 ) {
   if (!chat.memberUserId || !agentId) return null;
-  const rows = await unanswered(deps, chat);
-  if (rows.length === 0) return null;
   const dm = await openPersonAgentDm(deps.db, account.orgId, chat.memberUserId, agentId);
+  const rows = await unanswered(deps, account, chat, dm.id);
+  if (rows.length === 0) return null;
   const attachments: string[] = [];
   const said: string[] = [];
   for (const row of rows) {
@@ -232,9 +269,11 @@ export async function relayToMember(
   if (said.length === 0 && attachments.length === 0) return null;
   // They spoke: the agent's answer goes back as a voice note when it is short and sayable (`whatsapp/voice-notes.ts`).
   const spoke = rows.some((m) => m.kind === "audio");
+  const last = rows[rows.length - 1] as (typeof rows)[number];
+  const relayed = { upTo: last.at.toISOString(), ids: rows.filter((m) => m.at >= last.at).map((m) => m.waId) };
   await post(chat.memberUserId, account.orgId, dm.id, {
     body: said.join("\n"),
-    meta: { whatsapp: { accountId: account.id, chatId: chat.id, ...(spoke ? { voice: true } : {}) } },
+    meta: { whatsapp: { accountId: account.id, chatId: chat.id, relayed, ...(spoke ? { voice: true } : {}) } },
     ...(attachments.length > 0 ? { attachments } : {}),
   });
   return dm.id;
@@ -283,9 +322,12 @@ export async function mirrorAgentReply(
   now = new Date(),
 ) {
   // The files the agent attached go too (docs/adr/doug-0034-whatsapp-files.md): a picture, a video, an audio, a document.
-  const files = filesOf(message.meta);
   if (message.authorType !== "agent" || !message.authorAgentId || message.threadId) return 0;
-  if (!message.body.trim() && files.length === 0) return 0;
+  // A card lives in the app: a plain line says so instead of its text (`cardLine`); a note for the agent goes nowhere.
+  const card = cardLine(message.meta);
+  if (card === null) return 0;
+  const files = card ? [] : filesOf(message.meta);
+  if (!card && !message.body.trim() && files.length === 0) return 0;
   const { messages } = schema;
   const [asked] = await deps.db
     .select({ meta: messages.meta, at: messages.createdAt, userId: messages.authorUserId })
@@ -326,8 +368,9 @@ export async function mirrorAgentReply(
     return 0;
   }
   // They asked by voice: a short, sayable answer goes back as a voice note; a voice that fails is written.
-  const said = whatsappText(message.body);
+  const said = card ?? whatsappText(message.body);
   if (
+    !card &&
     files.length === 0 &&
     from.voice === true &&
     (await speaksNow(deps, account, chat.id, { text: said, wanted: false })) &&
@@ -435,6 +478,35 @@ export async function mirrorAgentReply(
   }
   await publishWhatsAppChanged(deps, account, { chatId: chat.id });
   return sent;
+}
+
+/**
+ * What a message of the agent's says on WhatsApp when it is more than words (docs/adr/doug-0043-doug-on-whatsapp.md):
+ * undefined, a plain answer (its own text goes); null, nothing for the person there (a note for the agent, a card for
+ * someone else's click); else the line that goes instead. A card is decided only in the app, so its line says what
+ * waits and where, in lay words, never the card's own text (a tool's title, an English preview).
+ */
+export function cardLine(meta: unknown): string | null | undefined {
+  const m = (meta ?? {}) as Record<string, unknown>;
+  if (m.notice || m.noAi || m.autonomyNote || m.movedOn) return null;
+  if (typeof m.approvalId === "string") {
+    return "Isso precisa de uma aprovação antes de eu seguir. Está na nossa conversa no app: assim que for aprovado, eu continuo.";
+  }
+  if (typeof m.secretRequestId === "string") {
+    return "Para seguir, preciso de uma senha ou chave. Por segurança, não mande por aqui: abra nossa conversa no app e coloque lá.";
+  }
+  const action = m.actionCard as { kind?: unknown; params?: { request?: { askedUserIds?: unknown } } } | undefined;
+  if (action) {
+    if (action.kind !== "connect_app") return null;
+    const params = m.bodyParams as { name?: unknown } | undefined;
+    const name = typeof params?.name === "string" && params.name.trim() ? params.name.trim() : "um aplicativo";
+    // Someone else was asked to connect it when this person can't (`requestConnection`).
+    const asked = action.params?.request?.askedUserIds;
+    return Array.isArray(asked) && asked.length > 0
+      ? `Para seguir, preciso que ${name} esteja conectado. Já pedi a quem cuida disso na equipe: assim que estiver, eu continuo.`
+      : `Para seguir, preciso que ${name} esteja conectado. Abra nossa conversa no app para conectar: assim que estiver, eu continuo.`;
+  }
+  return undefined;
 }
 
 /** Who answers a member's conversation on this number: the Doug while it is on for the team, else the number's agent. */

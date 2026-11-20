@@ -34,6 +34,7 @@ export function useWhatsAppSay() {
   const ours: Record<string, string> = {
     "whatsapp.unavailable": w.errors.unavailable,
     "whatsapp.new_chats_limit": w.errors.newChatsLimit,
+    "whatsapp.no_doug": w.errors.noDoug,
     "whatsapp.voice_off": w.errors.voiceOff,
     "whatsapp.unheard": w.errors.unheard,
     "whatsapp.recording_long": w.errors.recordingLong,

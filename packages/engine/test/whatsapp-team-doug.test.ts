@@ -3,6 +3,7 @@ import { createFakeWhatsAppGateway } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   answerWhatsAppChat,
+  cardLine,
   createWhatsAppAccount,
   handleWhatsAppEvent,
   listWhatsAppAccounts,
@@ -17,7 +18,7 @@ import {
   type WhatsAppAgentDeps,
   whatsappAgentState,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 /**
  * The team talks with the Doug on a number (docs/adr/doug-0043-doug-on-whatsapp.md): with it on, a member's messages
@@ -116,7 +117,7 @@ describe("talking with the Doug on a number", () => {
       .from(schema.messages)
       .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.authorType, "person")));
     expect(relayed?.body).toContain("cria uma tarefa para revisar o reel");
-    expect(relayed?.meta.whatsapp).toEqual({ accountId: account.id, chatId: first.chatId });
+    expect(relayed?.meta.whatsapp).toMatchObject({ accountId: account.id, chatId: first.chatId });
 
     const says = async (agentId: string, body: string) => {
       const [m] = await f.db
@@ -170,6 +171,108 @@ describe("talking with the Doug on a number", () => {
         .where(and(eq(schema.messages.channelId, channelId), eq(schema.messages.authorType, "person")));
     expect((await inDm(withDoug.id)).map((m) => m.body).join("\n")).toContain("como está a semana?");
     expect(await inDm(withAgent.id)).toHaveLength(0);
+  });
+
+  test("a second message while the Doug still works brings only itself: the first is never asked twice", async () => {
+    f = await setup({ reply, rightHand: true });
+    const doug = (await rightHandId(f.db, f.org.id)) as string;
+    const { deps, account, hears } = await number(false);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    const first = await hears(ANA, "oi");
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    const one = await hears(ANA, "faz o relatório da semana");
+    expect(await answerWhatsAppChat(deps, one.job as { chatId: string; messageId: string })).toBe("relayed");
+    // No answer yet on WhatsApp, and another request comes in.
+    const two = await hears(ANA, "e manda o resumo para a Bia");
+    expect(await answerWhatsAppChat(deps, two.job as { chatId: string; messageId: string })).toBe("relayed");
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug);
+    const bodies = (
+      await f.db
+        .select({ body: schema.messages.body, at: schema.messages.createdAt })
+        .from(schema.messages)
+        .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.authorType, "person")))
+    )
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+      .map((m) => m.body);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toContain("faz o relatório da semana");
+    expect(bodies[1]).toBe("e manda o resumo para a Bia");
+  });
+
+  test("someone who left the workspace no longer reaches the Doug", async () => {
+    f = await setup({ reply, rightHand: true });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const { deps, account, hears } = await number(false);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    const first = await hears(ANA, "oi");
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: bia.id });
+    await f.db
+      .delete(schema.organizationMembers)
+      .where(and(eq(schema.organizationMembers.orgId, f.org.id), eq(schema.organizationMembers.userId, bia.id)));
+    const asked = await hears(ANA, "me passa os números do mês");
+    expect(await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string })).toBe("not_on");
+    const posted = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.authorType, "person")));
+    expect(posted.filter((m) => m.authorUserId === bia.id)).toHaveLength(0);
+  });
+
+  test("a card goes to WhatsApp as a plain line that it waits in the app, never as the card's text", async () => {
+    f = await setup({ reply, rightHand: true });
+    const doug = (await rightHandId(f.db, f.org.id)) as string;
+    const { gateway, deps, account, hears } = await number(false);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    const first = await hears(ANA, "oi");
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    const asked = await hears(ANA, "manda um email para o cliente");
+    await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug);
+    let at = 1000;
+    const says = async (body: string, meta: Record<string, unknown>) => {
+      at += 10;
+      const [m] = await f.db
+        .insert(schema.messages)
+        .values({
+          orgId: f.org.id,
+          channelId: dm.id,
+          authorType: "agent",
+          authorAgentId: doug,
+          body,
+          meta,
+          createdAt: new Date(Date.now() + at),
+        })
+        .returning();
+      if (!m) throw new Error("no message");
+      return mirrorAgentReply(deps, m);
+    };
+    expect(await says("Approval request: gmail_send_email", { approvalId: "a1", bodyCode: "approval_request" })).toBe(
+      1,
+    );
+    expect(gateway.last("send")?.text).toContain("aprovação");
+    expect(gateway.last("send")?.text).not.toContain("gmail");
+    expect(
+      await says("Connect Gmail: to send the email", {
+        bodyCode: "action_connect_app",
+        bodyParams: { name: "Gmail" },
+        actionCard: { kind: "connect_app", params: { connector: "gmail", request: { askedUserIds: [] } } },
+      }),
+    ).toBe(1);
+    expect(gateway.last("send")?.text).toContain("Gmail esteja conectado");
+    expect(gateway.last("send")?.text).not.toContain("Connect");
+    expect(await says("Bob asked for a key: API key", { secretRequestId: "s1" })).toBe(1);
+    expect(gateway.last("send")?.text).toContain("não mande por aqui");
+    // A note for the agent, or another kind of card, says nothing there.
+    expect(await says("run stopped", { notice: { kind: "run_stopped" } })).toBe(0);
+    expect(await says("Proposal", { actionCard: { kind: "agent_proposal" } })).toBe(0);
+  });
+
+  test("the card lines: what each says", () => {
+    expect(cardLine({})).toBeUndefined();
+    expect(cardLine({ notice: {} })).toBeNull();
+    expect(cardLine({ actionCard: { kind: "connect_app", params: { request: { askedUserIds: ["u2"] } } } })).toContain(
+      "Já pedi a quem cuida disso",
+    );
   });
 
   test("only in a workspace with its Doug", async () => {

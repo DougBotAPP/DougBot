@@ -20,6 +20,7 @@ import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { NotFoundError } from "../errors";
 import type { ModelGateway } from "../gateway";
 import type { MachineCaller } from "../machine-hub";
+import { getMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
 import { enabledSkills } from "../skills";
@@ -649,7 +650,13 @@ export async function answerWhatsAppChat(
   };
   const found = await standing();
   if (typeof found === "string") return found;
-  const { account, chat } = found;
+  const { account } = found;
+  // Someone who left the workspace, or whose account is blocked, is no member here any more: the number's own rule
+  // answers them, never a conversation in the app (docs/adr/doug-0043-doug-on-whatsapp.md).
+  const chat =
+    found.chat.memberUserId && !(await getMembership(deps.db, found.chat.memberUserId, account.orgId))
+      ? { ...found.chat, memberUserId: null }
+      : found.chat;
   const gateway = deps.gateway;
   // A member on a number with the Doug on for the team talks with the Doug (docs/adr/doug-0043-doug-on-whatsapp.md);
   // anyone else with the number's agent.

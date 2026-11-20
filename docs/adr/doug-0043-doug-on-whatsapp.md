@@ -36,7 +36,19 @@ is the Doug's (`teamDougHere` in `whatsapp/accounts.ts`):
 The smallest safe step is to reuse the bridge rather than give WhatsApp's own answer tools: the member's message is a
 message of theirs in the app, so the Doug runs there with the same tools, approvals and rights, and nothing from
 WhatsApp reaches an action that wouldn't from the app. An approval the Doug asks for is the app's card in that
-conversation: the Doug says on WhatsApp that it waits for it, and the person approves in the app.
+conversation; on WhatsApp the person reads a plain line that it waits in the app (`cardLine` in
+`whatsapp/contacts.ts`), never the card's own text: an approval, a key asked for (never typed on WhatsApp), and the
+card to connect an app (doug-0039), which says whether they connect it or someone on the team was asked. A note for
+the agent or any other card sends nothing there.
+
+**Each message is asked once.** A relayed message carries the WhatsApp messages it brought (`meta.whatsapp.relayed`):
+a second message while the Doug still works on the first brings only itself, so it reaches the run in progress as a
+new message, or starts a second run beside it as any message in the app does (doug-0038), and the first is never
+asked twice. Each answer goes back once (one `message.posted` per message), as long as the person's latest message in
+the conversation came from WhatsApp.
+
+**A member who left is no member.** A contact marked as someone no longer in the workspace (or whose account is
+blocked) is answered by the number's own rule, never relayed into the app.
 
 **Clients are untouched.** A contact not marked as a member keeps the number's rule: its agent's WhatsApp answer, with
 no tools, or only people. The switch changes nothing for them.

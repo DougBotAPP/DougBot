@@ -187,6 +187,7 @@ const en = {
   errors: {
     unavailable: "WhatsApp isn't answering right now",
     newChatsLimit: "This number already started 20 conversations today. More than that risks a ban.",
+    noDoug: "There is no active Doug here, so no one would answer on this number.",
     tooLarge: "A file has at most 32 MB",
     voiceOff: "This server doesn't hear recordings: write what changes",
     unheard: "Nothing could be heard in the recording",
@@ -380,6 +381,7 @@ const ptBR: WhatsAppWords = {
   errors: {
     unavailable: "O WhatsApp não está respondendo agora",
     newChatsLimit: "Este número já começou 20 conversas hoje. Mais do que isso arrisca um banimento.",
+    noDoug: "Não há um Doug ativo aqui, então ninguém responderia por este número.",
     tooLarge: "Um arquivo tem no máximo 32 MB",
     voiceOff: "Este servidor não ouve gravações: escreva o que muda",
     unheard: "Não deu para ouvir nada na gravação",
