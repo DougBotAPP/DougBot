@@ -109,6 +109,13 @@ const KNOWN = {
   "drive.folder_too_deep": "errors.drive.folderTooDeep",
   "drive.folders_full": "errors.drive.foldersFull",
   "drive.folder_name": "errors.drive.folderName",
+  // Boards (docs/adr/doug-0050-boards.md).
+  "kanban.name": "errors.kanban.name",
+  "kanban.due": "errors.kanban.due",
+  "kanban.limit": "errors.kanban.limit",
+  "kanban.list": "errors.kanban.list",
+  "kanban.comment": "errors.kanban.comment",
+  "kanban.not_found": "errors.kanban.notFound",
   "machine.forbidden": "errors.machine.forbidden",
   "device.forbidden": "errors.machine.forbidden",
   "device.link_not_found": "errors.machine.pairingInvalid",

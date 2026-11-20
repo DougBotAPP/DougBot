@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../api/context";
-import { moveListIn, patchCardIn } from "./lib";
+import { moveCardIn, moveListIn, patchCardIn } from "./lib";
 import type {
   CreateKanbanBoardInput,
   CreateKanbanCardInput,
@@ -121,8 +121,19 @@ export function useDeleteKanbanBoard(orgId: string) {
 
 export function useCreateKanbanList(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<{ name: string; position?: number }>(orgId, boardId, (input) =>
-    api.kanban.createList(orgId, boardId, input),
+  return useBoardChange<{ name: string; position?: number }>(
+    orgId,
+    boardId,
+    (input) => api.kanban.createList(orgId, boardId, input),
+    (b, input) => {
+      const list = {
+        id: `pending-list-${b.lists.length}`,
+        name: input.name.trim(),
+        position: b.lists.length,
+        cards: [],
+      };
+      return moveListIn({ ...b, lists: [...b.lists, list] }, list.id, input.position ?? b.lists.length);
+    },
   );
 }
 
@@ -152,7 +163,40 @@ export function useDeleteKanbanList(orgId: string, boardId: string) {
 
 export function useCreateKanbanCard(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<CreateKanbanCardInput>(orgId, boardId, (input) => api.kanban.createCard(orgId, boardId, input));
+  return useBoardChange<CreateKanbanCardInput>(
+    orgId,
+    boardId,
+    (input) => api.kanban.createCard(orgId, boardId, input),
+    // Shows at once under a stand-in id; the board read after the answer brings the real card.
+    (b, input) => {
+      const list = b.lists.find((l) => l.id === input.listId);
+      if (!list) return b;
+      const now = new Date().toISOString();
+      const card: KanbanCard = {
+        id: `pending-${list.cards.length}-${now}`,
+        boardId,
+        listId: list.id,
+        title: input.title.trim(),
+        description: input.description ?? "",
+        position: list.cards.length,
+        due: input.due ?? null,
+        labels: input.labels ?? [],
+        members: input.members ?? [],
+        checklist: (input.checklist ?? []).map((i, n) => ({
+          id: i.id ?? `new-${n}`,
+          text: i.text,
+          done: i.done === true,
+        })),
+        comments: [],
+        done: input.done ?? false,
+        createdBy: { type: "person", id: "" },
+        createdAt: now,
+        updatedAt: now,
+      };
+      const lists = b.lists.map((l) => (l.id === list.id ? { ...l, cards: [...l.cards, card] } : l));
+      return moveCardIn({ ...b, lists }, card.id, list.id, input.position);
+    },
+  );
 }
 
 /** Edits and moves (`listId`, `position`) alike. */

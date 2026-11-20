@@ -134,6 +134,7 @@ import { createMockCustomConnectors } from "./fakes/custom-connectors";
 import { createFakeDashboards, type FakeDashboards } from "./fakes/dashboards";
 import { createFakeDatabases, type FakeDatabases } from "./fakes/databases";
 import { createFakeDevices, type FakeDevices } from "./fakes/devices";
+import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
 import { createFakeMail, type FakeMail } from "./fakes/mail";
 import { createFakeMissions } from "./fakes/missions";
@@ -1354,6 +1355,7 @@ type FakedParts =
   | "threads"
   | "missions"
   | "dashboards"
+  | "kanban"
   | "calendar"
   | "customConnectors"
   | "mail"
@@ -4484,6 +4486,8 @@ export const fakeAppsOf = new WeakMap<ApiClient, FakeApps>();
 
 /** The boards and widgets fake behind each `createFakeApi` client (tests add boards and finish widgets with it). */
 export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
+/** The boards fake (Quadros, docs/adr/doug-0050-boards.md) behind each `createFakeApi` client. */
+export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
 export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
 
@@ -4533,6 +4537,11 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     ctx.now,
     () => state.me?.user.id ?? null,
     (agentId) => state.agents.find((a) => a.id === agentId)?.name ?? "",
+  );
+  const kanban = createFakeKanban(
+    (method, ...args) => state.calls.push({ method, args }),
+    ctx.now,
+    () => state.me?.user.id ?? null,
   );
   const browser = createFakeBrowser((method, ...args) => state.calls.push({ method, args }), ctx.now);
   // On only where the test's server says it has a portal (`authConfig.approvalPortal`), as the real one.
@@ -4790,6 +4799,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     mail: mail.client,
     databases: databases.client,
     dashboards: dashboards.client,
+    kanban: kanban.client,
     portal: portal.client,
     browser: browser.client,
     desktop: browser.desktop,
@@ -4860,6 +4870,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeMailOf.set(client, mail);
   fakeDatabasesOf.set(client, databases);
   fakeDashboardsOf.set(client, dashboards);
+  fakeKanbanOf.set(client, kanban);
   fakePortalOf.set(client, portal);
   fakeBrowserOf.set(client, browser);
   fakeAppsOf.set(client, apps);

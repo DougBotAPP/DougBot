@@ -201,10 +201,10 @@ describe("the tools on top", () => {
     state.sidebarItems = { wiki: "always" };
     const dialog = await openSetup();
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
-    expect(listed()).toEqual(["Tarefas", "Wiki"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki"]);
     await choose(dialog, "Drive", "Sempre");
     expect(state.sidebarItems).toEqual({ wiki: "always", drive: "always" });
-    expect(listed()).toEqual(["Tarefas", "Wiki", "Drive"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive"]);
   });
 
   test("Painéis and the task manager are tools like the rest: Sempre brings them into the list, each line one row", async () => {
@@ -236,7 +236,7 @@ describe("the tools on top", () => {
     await choose(dialog, "Drive", "Sempre");
     expect(state.sidebarItems).toEqual({ wiki: "always", routines: "always", drive: "always" });
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
-    expect(listed()).toEqual(["Tarefas", "Wiki", "Drive", "Repetições"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive", "Repetições"]);
   });
 
   test("proposals waiting count on Esperando você, and on their own row once a person gives them one", async () => {
@@ -250,11 +250,11 @@ describe("the tools on top", () => {
       [...nav().querySelectorAll(".sidebar__tools > a.sidebar__item")].find(
         (a) => a.querySelector(".sidebar__item-label")?.textContent === name,
       );
-    expect(listed()).toEqual(["Esperando você", "Tarefas"]);
+    expect(listed()).toEqual(["Esperando você", "Tarefas", "Quadros"]);
     expect(row("Esperando você")?.textContent).toContain("2");
     cleanup();
     await go({ ...waiting(), sidebarItems: { proposals: "auto" } });
-    expect(listed()).toEqual(["Propostas de melhoria", "Tarefas"]);
+    expect(listed()).toEqual(["Propostas de melhoria", "Tarefas", "Quadros"]);
     expect(row("Propostas de melhoria")?.textContent).toContain("2");
     expect(row("Propostas de melhoria")?.getAttribute("href")).toBe(`/org/${ORG_ID}/proposals`);
     cleanup();
@@ -283,7 +283,7 @@ describe("the tools on top", () => {
     const dialog = await openSetup();
     await choose(dialog, "Wiki", "Sempre");
     await settle(3);
-    expect(listed()).toEqual(["Esperando você", "Tarefas"]);
+    expect(listed()).toEqual(["Esperando você", "Tarefas", "Quadros"]);
     expect(chosen(dialog, "Wiki")).toBe("Em Mais");
   });
 
@@ -307,11 +307,11 @@ describe("the tools on top", () => {
     await choose(dialog, "Wiki", "Sempre");
     // The second waits for the first, and shows at once.
     await choose(dialog, "Drive", "Sempre");
-    expect(listed()).toEqual(["Esperando você", "Tarefas", "Wiki", "Drive"]);
+    expect(listed()).toEqual(["Esperando você", "Tarefas", "Quadros", "Wiki", "Drive"]);
     await act(async () => release());
     await settle(6);
     expect(calls).toBe(2);
-    expect(listed()).toEqual(["Esperando você", "Tarefas"]);
+    expect(listed()).toEqual(["Esperando você", "Tarefas", "Quadros"]);
     expect(chosen(dialog, "Wiki")).toBe("Em Mais");
   });
 
