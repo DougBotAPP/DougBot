@@ -1,6 +1,9 @@
 # DougBot image: API, WebSocket, workers and the web app in one Bun process.
 # Self-hosting runs it with docker-compose.yml; agentes.chat Cloud runs the same image.
 FROM oven/bun:1.4.4
+# DougBot: the published image belongs to the official repository, so whoever can read the repository can pull it
+# (docs/adr/doug-0044-dougbot-official-repo.md).
+LABEL org.opencontainers.image.source="https://github.com/dougbot-app/dougbot"
 WORKDIR /app
 # ffmpeg makes the light copy of a video in review for phones (docs/adr/doug-0007-video-review.md); without it the
 # apps play the original.
@@ -11,6 +14,9 @@ COPY . .
 RUN bun install --frozen-lockfile \
  && bun run --filter '@dougbot/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
+# DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
+# (docs/adr/doug-0044-dougbot-official-repo.md).
+RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
 ENV NODE_ENV=production \

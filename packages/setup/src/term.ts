@@ -9,6 +9,7 @@
  * when the output isn't a terminal (logs, pipes, --json's stderr in a file).
  */
 import { emitKeypressEvents } from "node:readline";
+import { brandText } from "./lib";
 
 export type Depth = 1 | 4 | 8 | 24;
 
@@ -339,7 +340,7 @@ export function createTerm(o: TermOptions = {}) {
   /** URLs in a line of prose, in the accent color: trailing punctuation left out, and none with a <placeholder>. */
   const links = (line: string) => line.replace(/https?:\/\/[^\s<>"]+?(?=[.,:;)"]*(?:\s|$))/g, (url) => accent(url));
 
-  const write = (text: string) => out.write(text);
+  const write = (text: string) => out.write(brandText(text));
   /** The line, or nothing when the output isn't a terminal (logs keep the marks, not the frame). */
   const bar = (color = dim) => (tty ? color(S.bar) : " ");
   const lineOf = (lead: string, text: string) => `${lead}  ${text}`.trimEnd();
@@ -540,7 +541,7 @@ export function createTerm(o: TermOptions = {}) {
     refuse(error: string) {
       stopActive();
       if (tty) term.fail(error);
-      else err.write(`${lineOf(S.fail, error)}\n`);
+      else err.write(brandText(`${lineOf(S.fail, error)}\n`));
     },
     /** └ The end of the frame, its text wrapped beside it (a log gets the text alone). */
     end(text = "") {

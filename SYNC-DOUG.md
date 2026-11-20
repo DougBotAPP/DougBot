@@ -2,6 +2,19 @@
 
 Doug é um fork do [agentes.chat](https://github.com/agentes-chat/agentes-chat) ("Based on agentes.chat by Codari Global, LLC").
 
+## Três níveis (docs/adr/doug-0044-dougbot-official-repo.md)
+- **agentes.chat** (público) → **`dougbot-app/dougbot`**, o repositório oficial do DougBot (privado, por convite: PRs de
+  todo mundo entram aqui; roda no dougbot.app e em cada self-hosted) → **forks de empresas**, como o da Zim
+  (`zimcontent/dougbot`), com o que é só delas.
+- A mesma Action (`acompanhar-oficial.yml`) roda nos dois níveis: no oficial ela puxa o agentes.chat; num fork ela puxa o
+  oficial, com o segredo `DOUGBOT_OFICIAL_TOKEN` do fork (fine-grained, Contents: read do oficial).
+- Correção boa para todos: PR no oficial. Mudança só de uma empresa: PR no fork dela.
+- Instalação: `curl -fsSL https://dougbot.app/install | sh` (imagem `ghcr.io/dougbot-app/dougbot`, publicada pela
+  atualização diária do dougbot.app depois de rodar saudável lá). Guia de quem é convidado: `docs/self-host-convidados.md`;
+  como contribuir: `.github/CONTRIBUTING.md`.
+
+O resto deste arquivo descreve o oficial acompanhando o agentes.chat; um fork acompanha o oficial do mesmo jeito.
+
 ## Branches
 - `main`: o que roda em produção (https://time.zimcontent.com) = `main` do oficial + as nossas mudanças. A Action diária avança o `main` sozinha quando a mistura passa no portão; produção só muda quando alguém sobe a imagem.
 - `doug-ui`: piloto da UI Doug (paleta do portal mydoug.io + estrutura/vidro do Nordus). Só entra no `main` depois de aprovado.

@@ -1,17 +1,18 @@
 #!/bin/sh
-# agentes.chat installer: a self-hosted agentes.chat on this computer, in one command.
+# DougBot installer: a self-hosted DougBot on this computer, in one command.
 #
-#   curl -fsSL https://agentes.chat/install | sh
-#   curl -fsSL https://agentes.chat/install | sh -s -- --plan      prints what it would do, does nothing
+#   curl -fsSL https://dougbot.app/install | sh
+#   curl -fsSL https://dougbot.app/install | sh -s -- --plan      prints what it would do, does nothing
 #
 # --plan (--dry-run too) is this installer's own plan: it runs nothing, the setup included. The setup
 # writes and starts nothing until its last question is answered: for its plan, stop it at its first
 # question (Ctrl-C), then run the setup command this printed again with --dry-run (with sudo if this
 # ran itself again with sudo).
 #
-# To read it before it runs: curl -fsSLo install.sh https://agentes.chat/install, then sh install.sh.
+# To read it before it runs: curl -fsSLo install.sh https://dougbot.app/install, then sh install.sh.
 #
-# It gets this computer ready, then hands over to the setup (@agenteschat/setup), which asks its few
+# It gets this computer ready, then hands over to the setup (packages/setup, the build the server at INSTALL_URL
+# serves as $INSTALL_URL/setup.js, so it always matches that server's image), which asks its few
 # questions, writes .env and starts everything. On Linux it makes sure of Docker and its Compose
 # plugin, and starts the engine when it's stopped. On a Mac it starts the Docker it finds (Docker
 # Desktop, OrbStack or Colima), or installs Colima with Homebrew; each after asking (--yes doesn't
@@ -23,20 +24,24 @@
 main() {
   set -eu
 
-  # The setup this installer hands over to, the Bun it runs on, and the Compose plugin it installs
+  # The Bun the setup runs on, and the Compose plugin this installs
   # when Docker has none (or one older than the 2.23.1 the compose file needs).
-  SETUP_VERSION=0.1.1
   BUN_VERSION=1.4.4
   COMPOSE_VERSION=5.5.1
   MIN_COMPOSE=2.23.1
-  INSTALL_URL=https://agentes.chat/install
-  GUIDE=https://agentes.chat/docs/install-on-a-server
+  INSTALL_URL=https://dougbot.app/install
+  # DougBot's image is private while the official repository is by invitation (docs/adr/doug-0044-dougbot-official-repo.md):
+  # Docker signs in to its registry with the invited person's GitHub token first. 0 once the image is public.
+  REGISTRY=ghcr.io
+  REGISTRY_PRIVATE=1
+  GUIDE=https://dougbot.app/docs/install-on-a-server
   DOCKER_DOCS=https://docs.docker.com/engine/install/
   BREW_INSTALL=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
 
   # Refusals below go to stderr, drawn for stdout until the options say where the rest goes.
   t_init 1
   PLAN=0 YES=0 DIR='' DIR_FLAG='' OUT=1 COMPUTER='' prev=''
+  GITHUB_LOGIN=${DOUGBOT_GITHUB:-}
   n=$#
   while [ "$n" -gt 0 ]; do
     arg=$1
@@ -50,8 +55,8 @@ main() {
       --plan | --dry-run) PLAN=1 ;;
       --yes | -y) YES=1 ;;
       --native)
-        die "This installer can't run agentes.chat without Docker yet (--native)." \
-          "On a Mac, the agentes.chat app runs it without Docker (Use your own server, then Run agentes.chat on this Mac). Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up."
+        die "This installer can't run DougBot without Docker yet (--native)." \
+          "On a Mac, the DougBot app runs it without Docker (Use your own server, then Run DougBot on this Mac). Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up."
         ;;
       --dir)
         [ "$n" -gt 0 ] || die "--dir needs a folder, like --dir /srv/agentes."
@@ -60,6 +65,13 @@ main() {
         n=$((n - 1))
         ;;
       --dir=*) DIR=${arg#--dir=} DIR_FLAG=${arg#--dir=} ;;
+      --github)
+        [ "$n" -gt 0 ] || die "--github needs your GitHub user and token, like --github you:ghp_…"
+        GITHUB_LOGIN=$1
+        shift
+        n=$((n - 1))
+        ;;
+      --github=*) GITHUB_LOGIN=${arg#--github=} ;;
       -h | --help)
         usage
         return 0
@@ -104,7 +116,7 @@ main() {
       BUN_SHA256=c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510
       ;;
     *)
-      die "agentes.chat installs on macOS or Linux, on x64 or arm64, and this is $OS on $ARCH." \
+      die "DougBot installs on macOS or Linux, on x64 or arm64, and this is $OS on $ARCH." \
         "On Windows, run it in WSL 2. Elsewhere, the manual steps: $GUIDE"
       ;;
   esac
@@ -191,7 +203,9 @@ main() {
   fi
   case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
 
-  SETUP="@agenteschat/setup@$SETUP_VERSION"
+  registry_login
+
+  SETUP=''
   if [ -n "${AGENTES_INSTALL_SETUP:-}" ]; then
     case $AGENTES_INSTALL_SETUP in /*) ;; *) AGENTES_INSTALL_SETUP=$PWD/$AGENTES_INSTALL_SETUP ;; esac
     [ -f "$AGENTES_INSTALL_SETUP" ] ||
@@ -202,11 +216,12 @@ main() {
 
   get_bun
 
-  if [ -n "${AGENTES_INSTALL_SETUP:-}" ]; then
-    set -- "$BUN" "$SETUP" "$@"
-  else
-    set -- "$BUN" x --bun "$SETUP" "$@"
+  if [ -z "$SETUP" ]; then
+    SETUP=$DIR/.runtime/setup.js
+    run mkdir -p "$DIR/.runtime"
+    fetch "$INSTALL_URL/setup.js" "$SETUP" "Downloading the setup"
   fi
+  set -- "$BUN" "$SETUP" "$@"
   if [ "$PLAN" = 1 ]; then
     t_step "The setup, in $DIR:"
     t_shell "mkdir -p $DIR"
@@ -230,13 +245,62 @@ main() {
   exec "$@" <"$SETUP_IN"
 }
 
-usage() {
-  printf '%s\n' "agentes.chat installer: a self-hosted agentes.chat on this computer, in one command.
+# Signs Docker in to DougBot's registry with the invited person's GitHub token (--github, DOUGBOT_GITHUB, or asked
+# for), once: Docker keeps it in this user's ~/.docker/config.json for every pull after, updates included.
+registry_login() {
+  if [ "$REGISTRY_PRIVATE" != 1 ]; then return 0; fi
+  if [ -z "$GITHUB_LOGIN" ] && [ -f "${HOME:-}/.docker/config.json" ]; then
+    # Shell built-ins only: Docker keeps the registry's name as a key of "auths" once it signed in there.
+    while IFS= read -r line || [ -n "$line" ]; do
+      case $line in
+        *\"$REGISTRY\"*)
+          t_step "Docker is signed in to $REGISTRY"
+          return 0
+          ;;
+      esac
+    done <"$HOME/.docker/config.json"
+  fi
+  if [ -z "$GITHUB_LOGIN" ] && [ "$TTY" = /dev/tty ] && [ "$PLAN" = 0 ]; then
+    t_info "DougBot's image is for invited people: your GitHub user and a token with read:packages (github.com/settings/tokens)"
+    printf '%s  GitHub user: ' "$T_B" >/dev/tty
+    read -r gh_user </dev/tty || gh_user=''
+    printf '%s  Token (not shown): ' "$T_B" >/dev/tty
+    stty -echo </dev/tty 2>/dev/null || :
+    read -r gh_token </dev/tty || gh_token=''
+    stty echo </dev/tty 2>/dev/null || :
+    printf '\n' >/dev/tty
+    GITHUB_LOGIN=$gh_user:$gh_token
+  fi
+  case $GITHUB_LOGIN in
+    ?*:?*) ;;
+    *)
+      die "DougBot's image needs a GitHub sign-in, and none was given." \
+        "Run this again with --github you:ghp_… (a token with read:packages), or sign in yourself: docker login $REGISTRY"
+      ;;
+  esac
+  if [ "$PLAN" = 1 ]; then
+    t_shell "docker login $REGISTRY -u ${GITHUB_LOGIN%%:*} --password-stdin"
+    return 0
+  fi
+  printf '%s' "${GITHUB_LOGIN#*:}" | docker login "$REGISTRY" -u "${GITHUB_LOGIN%%:*}" --password-stdin >"$WORK/login.log" 2>&1 || {
+    t_tail "$WORK/login.log"
+    die "GitHub didn't accept that user and token for $REGISTRY." \
+      "Check that the token has read:packages and that your account was invited to DougBot, then run this again."
+  }
+  GITHUB_LOGIN=''
+  t_step "Docker signed in to $REGISTRY"
+}
 
-Usage: curl -fsSL https://agentes.chat/install | sh -s -- [options] [setup options]
+usage() {
+  printf '%s\n' "DougBot installer: a self-hosted DougBot on this computer, in one command.
+
+Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options] [setup options]
        sh install.sh [options] [setup options]
 
-  --dir <folder>      Where agentes.chat lives: /opt/agentes as root, ~/agentes otherwise.
+  --dir <folder>      Where DougBot lives: /opt/agentes as root, ~/agentes otherwise.
+  --github <user:token>
+                      Your GitHub user and a token that reads packages (read:packages), for
+                      DougBot's image; DOUGBOT_GITHUB does the same. Asked for when missing.
   --yes               Start or install Docker without asking first: on Linux with Docker's own
                       script; on a Mac the Docker Desktop, OrbStack or Colima it finds, or
                       Colima with Homebrew.
@@ -295,7 +359,7 @@ verify() {
   if [ "${sum%% *}" != "$2" ]; then
     rm -f "$1"
     die "The download of ${1##*/} isn't the file this installer expects (its SHA-256 differs), so it was deleted, not run." \
-      "Run this again. If it happens again, open an issue: https://github.com/agentes-chat/agentes-chat/issues"
+      "Run this again. If it happens again, open an issue: https://github.com/dougbot-app/dougbot/issues"
   fi
 }
 
@@ -356,7 +420,7 @@ linux_docker() {
   else
     t_gap
     t_ask "Docker isn't installed. Install it now with Docker's own script (get.docker.com)?" ||
-      die "agentes.chat runs on Docker here." "Install Docker yourself ($DOCKER_DOCS) and run this again."
+      die "DougBot runs on Docker here." "Install Docker yourself ($DOCKER_DOCS) and run this again."
   fi
   fetch https://get.docker.com "$WORK/get-docker.sh" "Downloading Docker's install script"
   if [ "$PLAN" = 1 ]; then
@@ -461,8 +525,8 @@ mac_start() {
 # No Docker at all: Colima, its docker command and Compose with Homebrew (Homebrew first), then Colima started.
 mac_colima() {
   agree "This Mac has no Docker. Install Colima (Docker's engine, open source, no window) with Homebrew and start it?" \
-    "This installer runs agentes.chat on Docker, and this Mac doesn't have it." \
-    "Install Docker Desktop, OrbStack or Colima, start it, and run this again (--yes installs Colima with Homebrew). Or, with no Docker, open the agentes.chat app: Use your own server, then Run agentes.chat on this Mac."
+    "This installer runs DougBot on Docker, and this Mac doesn't have it." \
+    "Install Docker Desktop, OrbStack or Colima, start it, and run this again (--yes installs Colima with Homebrew). Or, with no Docker, open the DougBot app: Use your own server, then Run DougBot on this Mac."
   BREW=$(command -v brew 2>/dev/null) || BREW=''
   for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
     if [ -z "$BREW" ] && [ -x "$b" ]; then BREW=$b; fi
@@ -522,7 +586,7 @@ compose_plugin() {
     plugins=${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins
   fi
   if [ "$PLAN" = 0 ]; then
-    if [ -n "$have" ]; then t_warn "Compose $have is older than the $MIN_COMPOSE agentes.chat needs"; fi
+    if [ -n "$have" ]; then t_warn "Compose $have is older than the $MIN_COMPOSE DougBot needs"; fi
   elif [ -n "$have" ]; then
     t_step "Compose $have is older than $MIN_COMPOSE: installing Compose $COMPOSE_VERSION (SHA-256 checked) in $plugins"
   else
@@ -563,7 +627,9 @@ as_root() {
   if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/agentes/.env" ]; then DIR_FLAG=$HOME/agentes; fi
   if [ -n "$DIR_FLAG" ]; then set -- --dir "$DIR_FLAG" "$@"; fi
   if [ "$YES" = 1 ]; then set -- --yes "$@"; fi
-  t_shell "sudo sh $script $*"
+  t_shell "sudo sh $script $*${GITHUB_LOGIN:+ --github ${GITHUB_LOGIN%%:*}:…}"
+  # Docker's sign-in goes on with it, to the root run that uses Docker (the token itself is never printed).
+  if [ -n "$GITHUB_LOGIN" ]; then set -- "$@" --github "$GITHUB_LOGIN"; fi
   if [ "$PLAN" = 1 ]; then
     t_gap
     t_end "With --plan it stops here. As root, --plan shows the rest."
@@ -577,7 +643,7 @@ as_root() {
 is_installer() {
   [ -f "$1" ] || return 1
   { IFS= read -r _ && IFS= read -r second; } <"$1" || return 1
-  [ "$second" = "# agentes.chat installer: a self-hosted agentes.chat on this computer, in one command." ]
+  [ "$second" = "# DougBot installer: a self-hosted DougBot on this computer, in one command." ]
 }
 
 get_bun() {
@@ -618,7 +684,7 @@ get_bun() {
 }
 
 # --- term.sh: packages/setup/src/term-sh.ts, kept equal by a test ---
-# The agentes.chat look for the POSIX installers, as packages/setup/src/term.ts draws it: plain where a
+# The DougBot look for the POSIX installers, as packages/setup/src/term.ts draws it: plain where a
 # terminal can't take it (no color with NO_COLOR or TERM=dumb, ASCII marks and no logo on the Linux console), and
 # no line, logo or animation when the output isn't a terminal (cloud-init, CI, the setup reading it). Only
 # function definitions, so a download cut short runs nothing.
@@ -735,12 +801,12 @@ t_end() {
 # t_intro TITLE: the logo where it fits, then ┌ and the badge, and the line from here on. A log gets the title.
 t_intro() {
   if [ "$T_FRAME" = 0 ]; then
-    printf 'agentes.chat %s\n' "$1" >&"$T_FD"
+    printf 'DougBot %s\n' "$1" >&"$T_FD"
     return 0
   fi
   if [ "$T_UNI" = 1 ] && [ "$T_COLS" -ge 64 ]; then t_logo; fi
-  t_b=agentes.chat
-  if [ "$T_DEPTH" != 0 ]; then t_b="$C_BADGE agentes.chat $C_OFF"; fi
+  t_b=DougBot
+  if [ "$T_DEPTH" != 0 ]; then t_b="$C_BADGE DougBot $C_OFF"; fi
   T_OPEN=1
   t_style
   # The title beside the badge's columns, its wrap under the line.

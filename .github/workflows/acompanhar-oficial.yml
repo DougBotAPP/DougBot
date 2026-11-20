@@ -1,4 +1,8 @@
-# Doug: acompanha o agentes.chat oficial (upstream) todo dia, sozinho (fluxo em SYNC-DOUG.md).
+# Doug: acompanha o nível de cima todo dia, sozinho (fluxo em SYNC-DOUG.md; os três níveis em
+# docs/adr/doug-0044-dougbot-official-repo.md):
+#   - no repositório oficial do DougBot (OFICIAL abaixo), o de cima é o agentes.chat;
+#   - num fork dele (o DougBot da Zim, ou o de qualquer um), o de cima é o DougBot oficial. Ele é privado: o fork
+#     guarda um token que o lê no segredo DOUGBOT_OFICIAL_TOKEN (fine-grained, só Contents: read do oficial).
 #
 #   1. Se o upstream/main já está contido no main, termina.
 #   2. Mistura o upstream/main num branch `atualizacao/oficial-AAAA-MM-DD` a partir do main.
@@ -14,7 +18,7 @@
 #
 # Ensaio: rodado à mão fora do main (ex.: `gh workflow run acompanhar-oficial.yml --ref <branch> -f base=<branch>`)
 # ou com `ensaio=true`, faz tudo, inclusive o portão, mas não grava nada: nem main, nem tag, nem issue.
-name: Acompanhar o agentes.chat oficial
+name: Acompanhar o oficial
 on:
   schedule:
     - cron: "0 6 * * *"
@@ -42,7 +46,9 @@ defaults:
     shell: bash
 
 env:
-  UPSTREAM_URL: https://github.com/agentes-chat/agentes-chat.git
+  OFICIAL: dougbot-app/dougbot
+  UPSTREAM_URL: ${{ github.repository == 'dougbot-app/dougbot' && 'https://github.com/agentes-chat/agentes-chat.git' || 'https://github.com/dougbot-app/dougbot.git' }}
+  UPSTREAM_TOKEN: ${{ github.repository != 'dougbot-app/dougbot' && secrets.DOUGBOT_OFICIAL_TOKEN || '' }}
   BASE: ${{ inputs.base || 'main' }}
   # Grava só quando roda a partir do main, sem ensaio e com base main.
   ENSAIO: ${{ (inputs.ensaio || github.ref != 'refs/heads/main' || (inputs.base || 'main') != 'main') && 'true' || 'false' }}
@@ -69,6 +75,10 @@ jobs:
           git config user.name "Doug (acompanhar oficial)"
           git config user.email "info@zimcontent.com"
           git remote add upstream "$UPSTREAM_URL"
+          if [ -n "$UPSTREAM_TOKEN" ]; then
+            # O oficial privado, lido pelo fork com o token dele (só neste remoto, nunca impresso).
+            git config "http.$UPSTREAM_URL.extraheader" "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$UPSTREAM_TOKEN" | base64 -w0)"
+          fi
           git fetch --quiet --no-tags upstream main
           git fetch --quiet upstream 'refs/tags/*:refs/tags/upstream/*'
           base_sha=$(git rev-parse HEAD)

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { MisconfiguredError } from "@dougbot/engine";
 import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
@@ -409,6 +410,17 @@ export function createApp(options: AppOptions) {
     // Client-side routing: unknown non-API paths render the web app.
     const spa = serveStatic({ root: options.webDir, path: "index.html", precompressed: true });
     const isApi = (path: string) => path.startsWith("/api/");
+    // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
+    // app, so a server hands out the setup of its own build. Never the SPA when missing.
+    const setupFile = join(options.webDir, "install", "setup.js");
+    app.get("/install/setup.js", async (c) => {
+      const file = Bun.file(setupFile);
+      if (!(await file.exists())) return c.text("Not found", 404);
+      return c.body(await file.text(), 200, {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "no-cache",
+      });
+    });
     // The runner bundle (ADR 0025): always revalidated, JavaScript, and never the SPA when missing.
     app.get("/runner/*", async (c) => {
       const res = await assets(c, async () => {});
