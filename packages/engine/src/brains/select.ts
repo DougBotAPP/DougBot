@@ -11,7 +11,7 @@ import {
   type PlanUsage,
 } from "@dougbot/adapters";
 import { and, desc, type Executor, eq, isNotNull, ne, or, schema, sql } from "@dougbot/db";
-import { isAutoModel } from "@dougbot/providers";
+import { AUTO_MODEL, isAutoModel } from "@dougbot/providers";
 import {
   autoPlanModel,
   claudeCodeModel,
@@ -27,7 +27,14 @@ import type { Agent } from "../agents";
 import type { MachineStatus } from "../machine-hub";
 import { pausedMessage } from "../machines";
 import { missionTurnFor } from "../missions-engine";
-import { isRightHand, rightHandPerson, rightHandPlanRefusal, thinkingAgent } from "../right-hand";
+import {
+  isRightHand,
+  type RightHandStandIn,
+  rightHandPerson,
+  rightHandPlanRefusal,
+  rightHandStandIn,
+  thinkingAgent,
+} from "../right-hand";
 import { withRondaModel } from "../ronda";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
@@ -506,6 +513,8 @@ export interface BrainPlan {
   usage?: PlanUsage;
   /** A mission's main session goes on although the agent's `promptKey` changed since its last run there. */
   settingsChanged?: boolean;
+  /** The right hand's own plan can't think now: this thinks for it (`rightHandStandIn`), and its reply says so. */
+  standIn?: RightHandStandIn;
 }
 
 /** What a Claude Code brain's model is when nobody chose one (Codex: its own default). */
@@ -1054,14 +1063,15 @@ export async function resolveBrain(
    * `fresh`: a new computer session whatever the conversation had (routine runs). `promptKey`: the run's
    * (`Transcript.promptKey`); the conversation's session is picked up only when it started with the same.
    */
-  options: { fresh?: boolean; now?: Date; promptKey?: string } = {},
+  options: { fresh?: boolean; now?: Date; promptKey?: string; thinker?: Agent } = {},
 ): Promise<BrainPlan> {
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);
   // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
   const person = await rightHandPerson(deps.db, given, run);
-  const thinker = await thinkingAgent(deps.db, given, person);
-  // A ronda's own model thinks for its run, in place of the agent's brain (ADR 9004 §5).
-  const agent = await withRondaModel(deps.db, thinker, run);
+  const thinker = options.thinker ?? (await thinkingAgent(deps.db, given, person));
+  // A ronda's own model thinks for its run, in place of the agent's brain (ADR 9004 §5). A stand-in plan is the
+  // thinker already.
+  const agent = options.thinker ? thinker : await withRondaModel(deps.db, thinker, run);
   let kind = brainFor(agent, run, mission);
   const base = mission ? { missionId: mission.missionId } : {};
   if (kind === "model") {
@@ -1103,7 +1113,7 @@ export async function resolveBrain(
     kind === "claude_code" && model && !isAutoModel(model) ? claudeCodeModel(planOf(account?.provider), model) : model;
   const effort = brainEffortFor(agent, kind);
   const unavailable =
-    (isRightHand(agent) ? await rightHandPlanRefusal(deps.db, agent, run, status) : null) ??
+    (isRightHand(agent) && agent.brainAccountId ? await rightHandPlanRefusal(deps.db, agent, run, status) : null) ??
     (machineId && !deps.machines
       ? null
       : computerBrainUnavailable(
@@ -1117,6 +1127,57 @@ export async function resolveBrain(
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           isAutoModel(runs) ? autoPlanModel(account?.provider, runs, usage) : runs,
         ));
+  // The Doug's plan can't think now: another plan that serves the person, on a computer online now, thinks for it (ADR
+  // 0137 §7, amended 2026-11-15). Never the workspace's key (ADR doug-0003, addendum 2026-11-20). Not while its
+  // computer is coming back (`computerBackSoon` waits for it, as `agentAiState` says): one in standby, which the run
+  // wakes, or one gone less than the outage grace (a server restart, its runner redialing).
+  const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
+  const backSoon =
+    status?.standby ||
+    (unavailable?.code === "machine_offline" && gone < (await import("../machine-tasks")).TASK_OFFLINE_GRACE_MS);
+  // At its account's limit, the next account of the person it answers goes first (ADR 0041 §6, the executor's move,
+  // in the order of use of ADR doug-0003's addendum of 2026-11-20): nothing stands in while one has room, so the two
+  // never pick differently.
+  const movesOn =
+    unavailable?.code === "plan_limit" &&
+    !unavailable.scope &&
+    machineId &&
+    account &&
+    !options.thinker &&
+    !agent.brainAccountPinned &&
+    isRightHand(agent) &&
+    Boolean(
+      (
+        await (
+          await import("../spill")
+        ).nextAccountPlan(
+          deps,
+          agent,
+          { kind, account, ...(runs ? { model: runs } : {}), session: { id: "", resume: false, machineId, cwd: "" } },
+          [account.id],
+          { forPerson: person },
+        )
+      ).plan,
+    );
+  if (unavailable && isRightHand(agent) && !mission && !options.thinker && !backSoon && !movesOn) {
+    const standIn = await rightHandStandIn(deps, agent, person, unavailable.code).catch(() => null);
+    if (standIn) {
+      const thinker: Agent = {
+        ...agent,
+        brain: standIn.brain,
+        brainModel: AUTO_MODEL,
+        brainEffort: null,
+        brainAccountId: standIn.brainAccountId,
+        brainAccountLentBy: null,
+        machineId: standIn.machineId,
+        ownerUserId: standIn.ownerUserId,
+        planForOthers: true,
+      };
+      const there = await resolveBrain(deps, given, run, conversation, { ...options, thinker });
+      // That plan can't think either (a runner too old there, say): the Doug's own plan says why.
+      if (!there.unavailable) return { ...there, standIn };
+    }
+  }
   // A mission's main session stays (its decisions, inbox and items point at it): `settingsChanged` brings the edit.
   const settingsChanged =
     mission?.session?.resume && options.promptKey !== undefined

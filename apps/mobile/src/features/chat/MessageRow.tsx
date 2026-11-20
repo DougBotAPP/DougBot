@@ -45,7 +45,7 @@ import { isMediaAfterReply, messageMediaOf } from "@dougbot/client/lib/media";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { missionSetupOf } from "@dougbot/client/lib/missions";
-import { noAiCardOf } from "@dougbot/client/lib/no-ai";
+import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { can } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
@@ -279,11 +279,14 @@ function RowBody({
   // "@Rosa Aprovado: **Title** V1" and their own words (the review's id opens from its card).
   const decided = org && simpleScreens(org) ? reviewDecisionOf(m.body, meta) : null;
   // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended).
-  const body = decided
-    ? decidedBody(decided, reviewWords(i18n.language))
-    : m.longWork
-      ? workAnchorBody(t, said, meta, m.longWork)
-      : said;
+  // The Doug's stand-in line is its pill's sentence (`NoAiCard`): no text above it too.
+  const body = isStandInLine(meta)
+    ? ""
+    : decided
+      ? decidedBody(decided, reviewWords(i18n.language))
+      : m.longWork
+        ? workAnchorBody(t, said, meta, m.longWork)
+        : said;
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // The person's pick on a choice card (ADR 0124): one compact line, not a bubble.
   const choiceReply = meta?.choiceReply && body ? <ChoiceReply text={choiceReplyLine(body)} /> : null;

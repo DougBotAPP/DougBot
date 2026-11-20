@@ -270,7 +270,7 @@ import {
   unreachedPeople,
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
-import { type NoAiCardReason, postNoAiCard } from "./no-ai";
+import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
 import {
   notifyCatchUpClosed,
   notifyCatchUpClosedAsker,
@@ -300,6 +300,7 @@ import { routineCreatorOf, wikiPersonOf } from "./requester";
 import {
   isRightHand,
   RIGHT_HAND_AUTO,
+  type RightHandStandIn,
   rightHandNoAiReason,
   rightHandPerson,
   scrubRightHandReply,
@@ -1519,6 +1520,8 @@ async function executeRunInner(
   let transcript = run.transcript as unknown as Transcript | null;
   /** Who thinks for this run (set before the first turn). */
   let brainPlan: BrainPlan | null = null;
+  /** What thought for the right hand in place of its own plan (`rightHandStandIn`): its reply gets one line saying so. */
+  let standInUsed: RightHandStandIn | null = null;
   /** How its last turn ended (`decideTurnEnd`); every other way to `done` is recorded as `ended` (I2). */
   let turnEnd: TurnEndDecision | null = null;
   /** A failure's own code when the run error's prefix is too broad (`brain_unavailable: …`), and the plan it names. */
@@ -1561,6 +1564,13 @@ async function executeRunInner(
     if (brainPlan && brainPlan.kind !== "model") await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
     if (status === "done" || status === "failed" || status === "canceled")
       await deps.releaseRunPhones?.(run).catch(() => {});
+    if (status === "done" && standInUsed && !run.background) {
+      const line = standInUsed;
+      standInUsed = null;
+      await postStandInLine({ db, pubsub: deps.pubsub }, run, line).catch((error) =>
+        addRunStep(db, run, "error", { reason: "stand_in_line", message: String(error) }),
+      );
+    }
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
     await publishChannelEvent(deps.pubsub, {
       type: "run.finished",
@@ -1902,11 +1912,10 @@ async function executeRunInner(
   /** What the run's policy refused of the tools the agent's scopes grant: who is behind it held them back. */
   const heldBack: string[] = [];
   const stored = await getAgentCached(db, run.orgId, run.agentId);
+  /** Whose AI the right hand's run thinks with (ADR 0137 §11); null for any other agent. */
+  const thinksFor = stored ? await rightHandPerson(db, stored, run) : null;
   // The right hand thinks with the AI of the person whose DM this is, when they chose their own (ADR 0137 §11).
-  const asStored =
-    stored && isRightHand(stored)
-      ? (await withPersonalBrain(db, stored, await rightHandPerson(db, stored, run))).agent
-      : stored;
+  const asStored = stored && isRightHand(stored) ? (await withPersonalBrain(db, stored, thinksFor)).agent : stored;
   // A ronda's own model thinks for its run, in place of the agent's brain (ADR 9004 §5).
   const agent = asStored ? await withRondaModel(db, asStored, run) : asStored;
   // Claude Code defers our tools itself (its ToolSearch): a new run lists every tool the agent has, the same in every
@@ -3151,6 +3160,17 @@ async function executeRunInner(
     fresh: Boolean(viaRoutine) || run.background,
     promptKey: transcript.promptKey,
   });
+  if (brainPlan.standIn) {
+    standInUsed = brainPlan.standIn;
+    // Another plan thinks for the Doug (never the key, ADR doug-0003 addendum 2026-11-20): the step says which and why.
+    await addRunStep(db, run, "context", {
+      brainFallback: {
+        from: brainOf(agent.brain),
+        code: brainPlan.standIn.code,
+        message: `${brainPlan.standIn.via} stood in`,
+      },
+    });
+  }
   // The agent's model left its plan's live list, so this turn runs another: its owner hears it, never silently.
   const dropped =
     brainPlan.kind === "claude_code" && !brainPlan.missionId && agent.brain === "claude_code"

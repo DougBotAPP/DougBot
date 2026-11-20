@@ -345,73 +345,196 @@ export async function personalBrain(db: Executor, orgId: string, userId: string)
 
 /**
  * The plan that thinks for `person` when they chose none and the workspace's AI can't answer them (ADR 0059 §3): a
- * model with no key of the workspace's, or a plan that serves only someone else. A signed-in plan that serves them:
- * their own first, else the one that serves everyone with the most room left in its tightest window. Null when there is none, or none is needed.
+ * model with no key of the workspace's, a plan with no account (a computer's own sign-in, which it never thinks with),
+ * or a plan that serves only someone else. A signed-in plan that serves them (`servingPlans`). `person` null: work nobody is behind, which only a plan that serves everyone answers. Null when
+ * there is none, or none is needed.
  */
 export async function servingPlanFor(
   db: Executor,
   agent: Pick<Agent, "orgId"> & Partial<Pick<Agent, "brain" | "credentialId" | "brainAccountId">>,
-  person: string,
+  person: string | null,
 ) {
-  const { providerCredentials, machines } = schema;
   if ((agent.brain ?? "model") === "model") {
     if (agent.credentialId) return null;
     const [key] = await db
-      .select({ id: providerCredentials.id })
-      .from(providerCredentials)
-      .where(and(eq(providerCredentials.orgId, agent.orgId), isNull(providerCredentials.revokedAt)))
+      .select({ id: schema.providerCredentials.id })
+      .from(schema.providerCredentials)
+      .where(and(eq(schema.providerCredentials.orgId, agent.orgId), isNull(schema.providerCredentials.revokedAt)))
       .limit(1);
     if (key) return null;
-  } else {
-    if (!agent.brainAccountId) return null;
+  } else if (agent.brainAccountId) {
     const [workspace] = await db
       .select({ serves: machineAccounts.serves, ownerId: machineAccounts.createdBy })
       .from(machineAccounts)
       .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, agent.brainAccountId)));
-    if (!workspace || workspace.serves === "everyone" || workspace.ownerId === person) return null;
+    if (!workspace || workspace.serves === "everyone" || (person && workspace.ownerId === person)) return null;
   }
-  const rows = await db
-    .select({
-      id: machineAccounts.id,
-      kind: machineAccounts.kind,
-      usage: machineAccounts.usage,
-      ownerId: machineAccounts.createdBy,
-    })
-    .from(machineAccounts)
-    .innerJoin(
-      organizationMembers,
-      and(
-        eq(organizationMembers.orgId, machineAccounts.orgId),
-        eq(organizationMembers.userId, machineAccounts.createdBy),
-      ),
-    )
-    .innerJoin(
-      machines,
-      and(
-        eq(machines.orgId, machineAccounts.orgId),
-        eq(machines.id, machineAccounts.machineId),
-        isNull(machines.deletedAt),
-      ),
-    )
-    .where(
-      and(
-        eq(machineAccounts.orgId, agent.orgId),
-        eq(machineAccounts.status, "active"),
-        sql`(${machineAccounts.serves} = 'everyone' or ${machineAccounts.createdBy} = ${person})`,
-        // A login made for one agent thinks for that one only (as `setPersonalBrain` keeps it).
-        sql`(${machineAccounts.shared} or not exists (select 1 from ${agents} where ${agents.orgId} = ${machineAccounts.orgId} and ${agents.brainAccountId} = ${machineAccounts.id} and ${agents.archivedAt} is null and ${agents.builtin} is distinct from ${RIGHT_HAND}))`,
-      ),
-    )
-    .orderBy(machineAccounts.createdAt);
+  const [best] = await servingPlans(db, agent.orgId, person);
+  return best ? planBrain(best) : null;
+}
+
+const planBrain = (p: { kind: string; id: string }) => ({
+  brain: p.kind,
+  brainModel: AUTO_MODEL,
+  brainEffort: null,
+  brainAccountId: p.id,
+  brainAccountLentBy: null,
+});
+
+/**
+ * The signed-in plans that may think for `person` (null: for work nobody is behind, those that serve everyone), best
+ * first: on the workspace's own computer (in Cloud the always-on one, so a plan signed in there thinks for the Doug
+ * without anyone choosing it), then on a computer online now, then their own (in their order of use,
+ * `machine_accounts.use_order`, the one order ADR doug-0003's addendum of 2026-11-20 keeps), then the most room left in
+ * its tightest window. Where it thinks is picked here; on that computer, at 90% or at the limit, the order of use goes
+ * on (`chainStandIn`, `nextAccountPlan`). `exclude`: a plan that can't think now; `room`: only those with room left (`online`: and whose
+ * computer says it is online).
+ */
+export async function servingPlans(
+  db: Executor,
+  orgId: string,
+  person: string | null,
+  options: { exclude?: string | null; room?: boolean; online?: boolean } = {},
+) {
+  const { machines } = schema;
+  const { workspaceHomeId } = await import("./agents");
+  const { machineOnline } = await import("./machines");
   const { planRoom } = await import("./machine-accounts");
+  const [rows, home] = await Promise.all([
+    db
+      .select({
+        id: machineAccounts.id,
+        kind: machineAccounts.kind,
+        label: machineAccounts.label,
+        usage: machineAccounts.usage,
+        ownerId: machineAccounts.createdBy,
+        useOrder: machineAccounts.useOrder,
+        machineId: machineAccounts.machineId,
+        online: machines.online,
+        lastSeenAt: machines.lastSeenAt,
+        deletedAt: machines.deletedAt,
+      })
+      .from(machineAccounts)
+      .innerJoin(
+        organizationMembers,
+        and(
+          eq(organizationMembers.orgId, machineAccounts.orgId),
+          eq(organizationMembers.userId, machineAccounts.createdBy),
+        ),
+      )
+      .innerJoin(
+        machines,
+        and(
+          eq(machines.orgId, machineAccounts.orgId),
+          eq(machines.id, machineAccounts.machineId),
+          isNull(machines.deletedAt),
+        ),
+      )
+      .where(
+        and(
+          eq(machineAccounts.orgId, orgId),
+          eq(machineAccounts.status, "active"),
+          person
+            ? sql`(${machineAccounts.serves} = 'everyone' or ${machineAccounts.createdBy} = ${person})`
+            : eq(machineAccounts.serves, "everyone"),
+          options.exclude ? sql`${machineAccounts.id} <> ${options.exclude}::uuid` : undefined,
+          // A login made for one agent thinks for that one only (as `setPersonalBrain` keeps it).
+          sql`(${machineAccounts.shared} or not exists (select 1 from ${agents} where ${agents.orgId} = ${machineAccounts.orgId} and ${agents.brainAccountId} = ${machineAccounts.id} and ${agents.archivedAt} is null and ${agents.builtin} is distinct from ${RIGHT_HAND}))`,
+        ),
+      )
+      .orderBy(machineAccounts.createdAt),
+    workspaceHomeId(db, orgId),
+  ]);
   const now = Date.now();
-  // Their own plan first, then the one with the most room.
-  const [best] = rows
-    .map((r) => ({ ...r, mine: r.ownerId === person, room: planRoom(r.usage as Parameters<typeof planRoom>[0], now) }))
-    .sort((a, b) => Number(b.mine) - Number(a.mine) || b.room - a.room);
-  return best
-    ? { brain: best.kind, brainModel: AUTO_MODEL, brainEffort: null, brainAccountId: best.id, brainAccountLentBy: null }
-    : null;
+  return rows
+    .map((r) => ({
+      ...r,
+      home: r.machineId === home,
+      online: machineOnline(r, new Date(now)),
+      mine: person !== null && r.ownerId === person,
+      room: planRoom(r.usage as Parameters<typeof planRoom>[0], now),
+    }))
+    .filter((r) => (!options.room || r.room > 0) && (!options.online || r.online))
+    .sort(
+      (a, b) =>
+        Number(b.home) - Number(a.home) ||
+        Number(b.online) - Number(a.online) ||
+        Number(b.mine) - Number(a.mine) ||
+        (a.mine ? (a.useOrder ?? Number.MAX_SAFE_INTEGER) - (b.useOrder ?? Number.MAX_SAFE_INTEGER) : 0) ||
+        b.room - a.room,
+    );
+}
+
+/**
+ * What thinks for the Doug while its own plan can't (ADR 0137 §7, amended 2026-11-15): another plan that serves the
+ * person, with room, on a computer online now (`servingPlans`). Never the workspace's API key: here the API never
+ * stands in for a computer brain, the Doug's included (ADR doug-0003, addendum 2026-11-20). `via` names what answered
+ * and `plan` the plan that couldn't, for the line under the reply (`postStandInLine`); `code` is why. Null: nothing
+ * can, and the run fails `no_ai` with its card, whose way out is the workspace's (payment on a hold, else Connect).
+ */
+export interface RightHandStandIn {
+  brain: string;
+  brainAccountId: string;
+  machineId: string;
+  ownerUserId: string | null;
+  via: string;
+  plan: string;
+  code: string;
+}
+
+export async function rightHandStandIn(
+  deps: {
+    db: Executor;
+    /** The computers' live status; absent: what their rows last said. */
+    machines?: { status(machineId: string): Promise<MachineStatus | null> } | null;
+  },
+  agent: Pick<Agent, "orgId" | "brainAccountId"> & Partial<Pick<Agent, "brain">>,
+  person: string | null,
+  code: string,
+): Promise<RightHandStandIn | null> {
+  const { db } = deps;
+  const plans = await servingPlans(db, agent.orgId, person, {
+    exclude: agent.brainAccountId,
+    room: true,
+    online: !deps.machines,
+  });
+  let other: (typeof plans)[number] | undefined;
+  for (const p of plans) {
+    const status = deps.machines ? await deps.machines.status(p.machineId).catch(() => null) : null;
+    if (deps.machines && (!status?.online || status.paused)) continue;
+    other = p;
+    break;
+  }
+  if (!other) return null;
+  const [failing] = agent.brainAccountId
+    ? await db
+        .select({ label: machineAccounts.label })
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, agent.brainAccountId)))
+    : [];
+  const { planName } = await import("./brains/types");
+  const plan = failing?.label ?? planName((agent.brain ?? "claude_code") as Parameters<typeof planName>[0]);
+  return {
+    brain: other.kind,
+    brainAccountId: other.id,
+    machineId: other.machineId,
+    ownerUserId: other.ownerId,
+    via: other.label,
+    plan,
+    code,
+  };
+}
+
+/** The line a stand-in's reason takes (`chat.standIn.*`): why the right hand's own plan didn't answer. */
+export type StandInWhy = "needsComputer" | "away" | "notShared" | "limit" | "cant";
+
+export function standInWhy(code: string): StandInWhy {
+  if (code === "machine_offline" || code === "machine_paused") return "away";
+  if (code === "plan_limit") return "limit";
+  if (code === "plan_not_shared" || code === "plan_not_owner" || code === "plan_unattended") return "notShared";
+  if (code === "no_computer" || code === "no_session" || code === "not_logged_in" || code === "no_key")
+    return "needsComputer";
+  return code === "cli_missing" || code.endsWith("_missing") ? "needsComputer" : "cant";
 }
 
 /**
@@ -434,10 +557,10 @@ export async function withPersonalBrain<T extends ThinkingAgent>(
   agent: T,
   person: string | null | undefined,
 ): Promise<{ agent: T; own: boolean }> {
-  const own =
-    person && isRightHand(agent)
-      ? ((await personalBrain(db, agent.orgId, person)) ?? (await servingPlanFor(db, agent, person)))
-      : null;
+  const own = isRightHand(agent)
+    ? ((person ? await personalBrain(db, agent.orgId, person) : null) ??
+      (await servingPlanFor(db, agent, person ?? null)))
+    : null;
   if (!own) return { agent, own: false };
   return {
     agent: {

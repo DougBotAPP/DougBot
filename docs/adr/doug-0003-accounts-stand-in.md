@@ -137,3 +137,9 @@ would have fought, so they are one:
    turn at 90% stays quiet, as before. The API never stands in for a computer brain any more (ADR 0032, addendum
    2026-11-15), so the step "then its API key" of the 2026-11-14 addendum is gone; WhatsApp's own answers still read the
    stored `brain_fallback` (`whatsapp/agent.ts`).
+6. **The Doug's plans (the official's ADR 0137 amendment of 2026-11-15, brought on 2026-11-20).** Where the Doug thinks
+   when nobody chose for a person is `servingPlans` (the workspace's own computer, then one online, then the person's
+   own in their order of use, then room); while its plan can't think, another plan that serves the person on a
+   computer online stands in (`rightHandStandIn`), with one line under the reply. That picks the computer and the
+   account to start with; on that computer the order of use above goes on unchanged. The official's last step, the
+   workspace's API key, is not brought: the API never stands in for a computer brain here, the Doug's included.

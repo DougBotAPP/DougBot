@@ -64,6 +64,33 @@ export interface NoAiCard {
   /** With `plans_not_yours`: whose the workspace's plans are (first name) and what they are ("Claude"). */
   owner?: string;
   plan?: string;
+  /**
+   * Not a card: the right hand answered with another AI than its plan (`postStandInLine`), a quiet line under its reply
+   * with "Change" (`isStandInLine`). No banner, Connect or "Answer now" goes with it.
+   */
+  standIn?: StandIn;
+}
+
+/** Why the right hand's own plan didn't answer, as its stand-in line says it (`chat.standIn.{why}`). */
+export type StandInWhy = "needsComputer" | "away" | "notShared" | "limit" | "cant";
+const STAND_IN_WHYS: ReadonlySet<string> = new Set<StandInWhy>(["needsComputer", "away", "notShared", "limit", "cant"]);
+
+/** The plan that answered for the Doug (`via`, "Claude da Ana"), the plan that couldn't ("Claude Max") and why. */
+export interface StandIn {
+  via: string;
+  plan: string;
+  why: StandInWhy;
+}
+
+function standInOf(raw: unknown): StandIn | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.via !== "string" || typeof o.plan !== "string") return null;
+  return {
+    via: o.via,
+    plan: o.plan,
+    why: typeof o.why === "string" && STAND_IN_WHYS.has(o.why) ? (o.why as StandInWhy) : "cant",
+  };
 }
 
 /** Why the right hand's plan can't think for this message (`NoAiCard.planLine`). */
@@ -107,6 +134,8 @@ export function noAiCardOf(meta: Record<string, unknown> | null | undefined): No
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   if (typeof o.agentId !== "string") return null;
+  const standIn = standInOf(o.standIn);
+  if (standIn) return { agentId: o.agentId, forUserId: null, intent: "task", standIn };
   const signedOut = o.reason === "not_signed_in";
   const own =
     signedOut &&
@@ -137,6 +166,19 @@ export function noAiCardOf(meta: Record<string, unknown> | null | undefined): No
       : {}),
   };
 }
+
+/** An agent's message is the right hand's stand-in line (`NoAiCard.standIn`), not a card that it has no AI. */
+export const isStandInLine = (meta: Record<string, unknown> | null | undefined) =>
+  noAiCardOf(meta)?.standIn !== undefined;
+
+/** A real no-AI card: one that says the agent has no AI, never the stand-in line. */
+export const noAiCardShown = (meta: Record<string, unknown> | null | undefined) => {
+  const card = noAiCardOf(meta);
+  return card && !card.standIn ? card : null;
+};
+
+/** The stand-in line's words (`chat.standIn.{why}`, with `via` and `plan`). */
+export const standInKey = (why: StandInWhy) => `chat.standIn.${why}` as const;
 
 /**
  * "O Claude daqui é só de Walter" (`plans_not_yours`, ADR 0059 §3): whose the workspace's plans are when none serves

@@ -17777,6 +17777,14 @@
       "text": "ChatGPT 拒绝了此账号或模型的快速模式，因此这条回复以标准速度发送。",
       "action": "打开智能体"
     },
+    "standIn": {
+      "needsComputer": "已用{{via}}回答：{{plan}}需要一台电脑。",
+      "away": "已用{{via}}回答：{{plan}}所在的电脑当前离开。",
+      "notShared": "已用{{via}}回答：{{plan}}只为连接它的人服务。",
+      "limit": "已用{{via}}回答：{{plan}}已达上限。",
+      "cant": "已用{{via}}回答：{{plan}}现在无法思考。",
+      "change": "更改"
+    },
     "modelStandIn": {
       "text": "{{plan}} 用此密钥拒绝了 {{from}}。我改用可用的 {{to}} 回复了。",
       "useAll": "全部使用 {{model}}",

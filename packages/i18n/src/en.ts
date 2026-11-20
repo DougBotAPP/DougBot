@@ -18730,6 +18730,18 @@ export const en = {
       text: "ChatGPT refused Fast speed on this account or model, so this reply came at standard speed.",
       action: "Open agent",
     },
+    /**
+     * Under the right hand's reply when another AI answered for its plan (`meta.noAi.standIn`): `via` is what answered
+     * (another plan's name, "Claude da Ana"), `plan` the plan that couldn't ("Claude Max"). "Change" opens its page.
+     */
+    standIn: {
+      needsComputer: "Answered with {{via}}: {{plan}} needs a computer.",
+      away: "Answered with {{via}}: the computer {{plan}} is on is away.",
+      notShared: "Answered with {{via}}: {{plan}} serves only its owner.",
+      limit: "Answered with {{via}}: {{plan}} reached its limit.",
+      cant: "Answered with {{via}}: {{plan}} can't think right now.",
+      change: "Change",
+    },
     /** Under a reply "Automático" gave with another model because the plan refused the one it maps to (`meta.modelStandIn`). */
     modelStandIn: {
       text: "{{plan}} refused {{from}} with this key. I answered with {{to}}, which works with it.",

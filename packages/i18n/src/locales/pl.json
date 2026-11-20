@@ -19451,6 +19451,14 @@
       "text": "ChatGPT odrzucił szybkość Szybka dla tego konta lub modelu, więc ta odpowiedź przyszła ze standardową szybkością.",
       "action": "Otwórz agenta"
     },
+    "standIn": {
+      "needsComputer": "Odpowiedziałem przez {{via}}: {{plan}} potrzebuje komputera.",
+      "away": "Odpowiedziałem przez {{via}}: komputer z {{plan}} jest nieobecny.",
+      "notShared": "Odpowiedziałem przez {{via}}: {{plan}} służy tylko osobie, która go połączyła.",
+      "limit": "Odpowiedziałem przez {{via}}: {{plan}} osiągnął limit.",
+      "cant": "Odpowiedziałem przez {{via}}: {{plan}} nie może teraz myśleć.",
+      "change": "Zmień"
+    },
     "modelStandIn": {
       "text": "{{plan}} odrzucił {{from}} z tym kluczem. Odpowiedziałem przez {{to}}, który z nim działa.",
       "useAll": "Użyj {{model}} dla wszystkich",

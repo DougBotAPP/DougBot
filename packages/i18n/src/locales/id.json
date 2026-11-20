@@ -17774,6 +17774,14 @@
       "text": "ChatGPT menolak kecepatan Cepat untuk akun atau model ini, jadi jawaban ini memakai kecepatan standar.",
       "action": "Buka agen"
     },
+    "standIn": {
+      "needsComputer": "Dijawab dengan {{via}}: {{plan}} perlu komputer.",
+      "away": "Dijawab dengan {{via}}: komputer {{plan}} sedang tidak aktif.",
+      "notShared": "Dijawab dengan {{via}}: {{plan}} hanya melayani pemiliknya.",
+      "limit": "Dijawab dengan {{via}}: {{plan}} sudah mencapai batasnya.",
+      "cant": "Dijawab dengan {{via}}: {{plan}} tidak bisa berpikir sekarang.",
+      "change": "Ubah"
+    },
     "modelStandIn": {
       "text": "{{plan}} menolak {{from}} dengan kunci ini. Aku menjawab dengan {{to}}, yang berfungsi dengannya.",
       "useAll": "Gunakan {{model}} untuk semua",

@@ -44936,6 +44936,24 @@
   "chat.speedFallback.action": {
     "value": "Open agent"
   },
+  "chat.standIn.needsComputer": {
+    "value": "Answered with {{via}}: {{plan}} needs a computer."
+  },
+  "chat.standIn.away": {
+    "value": "Answered with {{via}}: the computer {{plan}} is on is away."
+  },
+  "chat.standIn.notShared": {
+    "value": "Answered with {{via}}: {{plan}} serves only its owner."
+  },
+  "chat.standIn.limit": {
+    "value": "Answered with {{via}}: {{plan}} reached its limit."
+  },
+  "chat.standIn.cant": {
+    "value": "Answered with {{via}}: {{plan}} can't think right now."
+  },
+  "chat.standIn.change": {
+    "value": "Change"
+  },
   "chat.modelStandIn.text": {
     "value": "{{plan}} refused {{from}} with this key. I answered with {{to}}, which works with it."
   },
