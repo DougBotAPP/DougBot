@@ -393,7 +393,7 @@ describe("the agents' files to the Drive", () => {
   });
 });
 
-describe("Conectar com MCP", () => {
+describe("Conectar pelo seu app de IA", () => {
   test("the default way in: MCP where the app takes it and apps reach this server; a dot asks first", () => {
     const pick = (reachable: boolean) => IMPORT_CARDS.filter((c) => defaultMethod(c, reachable) === "mcp");
     expect(pick(true)).toEqual(["grok-bot", "openbotrun", "openmausbot", "hermes", "openclaw", "other"]);

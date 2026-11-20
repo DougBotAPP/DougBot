@@ -1140,7 +1140,7 @@
     "proposalsWaiting_one": "{{count}} bekliyor",
     "proposalsWaiting_other": "{{count}} bekliyor",
     "drive": "Dosyalar",
-    "connectors": "Bağlayıcılar ve MCP'ler",
+    "connectors": "Bağlı uygulamalar",
     "preferences": "Tercihler",
     "editProfile": "Profili düzenle",
     "switchWorkspace": "Çalışma alanını değiştir",
@@ -1596,7 +1596,7 @@
     "calendar": "Takvim",
     "people": "Kişiler",
     "computer": "Bilgisayar",
-    "vault": "Kasa",
+    "vault": "Şifreler ve erişimler",
     "settings": "Ayarlar"
   },
   "homeNow": {
@@ -1804,7 +1804,7 @@
         "calendar": "Takvim",
         "wiki": "Wiki",
         "skills": "Beceriler",
-        "schedule": "Rutinler",
+        "schedule": "Tekrarlanan görevler",
         "sandbox": "Kendi bilgisayarı",
         "browser": "Tarayıcı",
         "setup": "Çalışma alanı kurulumu",
@@ -2255,7 +2255,7 @@
     }
   },
   "connectors": {
-    "title": "Bağlayıcılar",
+    "title": "Bağlı uygulamalar",
     "search": "Arayın veya bir adres yapıştırın",
     "mcps": "MCP'ler",
     "mcpsNone": "Adresiyle bağladığınız MCP sunucuları burada görünür.",
@@ -2537,7 +2537,7 @@
     "failed": "Bu anahtar kaydedilemedi. Doğru olduğunu kontrol edip tekrar deneyin.",
     "save": "Anahtarı kaydet",
     "saving": "Kaydediliyor…",
-    "row": "Yapay zeka hesapları",
+    "row": "Yapay zekâlarınız",
     "rowNone": "Yok",
     "rowPlans_one": "{{count}} plan",
     "rowPlans_other": "{{count}} plan",
@@ -2580,7 +2580,7 @@
       "members": "Üyeler",
       "roles": "Roller",
       "access": "Ajanların erişimi",
-      "connectors": "Bağlayıcılar"
+      "connectors": "Bağlı uygulamalar"
     },
     "ofOnline": "{{online}} / {{count}}",
     "deleteName": "{{name}} çalışma alanını sil",

@@ -72,14 +72,14 @@ describe("an agent's list line (ADR 0084 addendum)", () => {
     expect(line(work({ channelKind: "dm", channelName: null }))?.text).toBe("trabalhando");
     // Where the viewer reads nothing: the bare state.
     expect(line(work({ channelId: null, channelKind: null, channelName: null }))?.text).toBe("trabalhando");
-    expect(line(work({ routine: true, channelId: null }))?.text).toBe("numa rotina");
+    expect(line(work({ routine: true, channelId: null }))?.text).toBe("numa tarefa que se repete");
     expect(line(work({ state: "you", ask: "approval", since: ago(3) }))).toEqual({
       text: "esperando você",
       short: "esperando",
       time: "3 min",
       tone: "you",
     });
-    expect(line(work({ state: "approval" }))?.text).toBe("esperando aprovação");
+    expect(line(work({ state: "approval" }))?.text).toBe("esperando autorização");
     expect(line(work({ state: "answer" }))?.text).toBe("esperando uma resposta");
     expect(line(work({ state: "computer" }))?.text).toBe("esperando o computador");
     expect(line(work({ state: "outage" }))?.text).toBe("IA fora do ar");
@@ -97,7 +97,7 @@ describe("an agent's list line (ADR 0084 addendum)", () => {
 
   test("the profile card's detail: whom it helps, what waits on you", () => {
     expect(workDetail(t, work({ forAgentId: "ada" }), names)).toBe("ajudando a Ada");
-    expect(workDetail(t, work({ state: "you", ask: "approval" }), names)).toBe("sua aprovação");
+    expect(workDetail(t, work({ state: "you", ask: "approval" }), names)).toBe("sua autorização");
     expect(workDetail(t, work({ state: "you", ask: "answer" }), names)).toBe("sua resposta");
     expect(workDetail(t, work({ channelKind: "dm", channelName: null }), names)).toBeNull();
     expect(workDetail(t, work({ state: "queued" }), names)).toBeNull();
@@ -303,8 +303,8 @@ describe("the bar's hand-off (ADR 0095 addendum)", () => {
   test("the other agent's step, its wait, or what waits on you, with the lists' clock", () => {
     expect(sentence({ step: "lendo o Drive" })).toBe("Atlas lendo o Drive…");
     expect(sentence({})).toBe("Atlas está trabalhando…");
-    expect(sentence({ yours: "approval" })).toBe("Atlas espera sua aprovação…");
-    expect(sentence({ wait: "approval" })).toBe("O Atlas espera uma aprovação…");
+    expect(sentence({ yours: "approval" })).toBe("Atlas espera sua autorização…");
+    expect(sentence({ wait: "approval" })).toBe("O Atlas espera uma autorização…");
     expect(sentence({ wait: "queued" })).toBe("Atlas está na fila…");
     expect(sentence({ status: "answered" })).toBe("Atlas terminou. Ada está escrevendo…");
     expect(sentence({ status: "failed" })).toBe("Atlas não terminou. Ada está escrevendo…");

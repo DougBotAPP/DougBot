@@ -22,8 +22,8 @@ const type = (el: Element, value: string) => act(async () => fireEvent.change(el
 const open = async (state = seedState({ connections: [] }), api = createFakeApi(state)) => {
   await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
   await settle(8);
-  await click(screen().getByRole("button", { name: "Adicionar conector" }));
-  return { state, dialog: screen().getByRole("dialog", { name: "Adicionar conector" }) };
+  await click(screen().getByRole("button", { name: "Conectar um app" }));
+  return { state, dialog: screen().getByRole("dialog", { name: "Conectar um app" }) };
 };
 /** The names of the tiles in the grid (the suggestions on top aren't tiles). */
 const names = (dialog: HTMLElement) => [...dialog.querySelectorAll(".catalog-tile__name")].map((el) => el.textContent);
@@ -124,7 +124,7 @@ describe("Adicionar conector: one catalog", () => {
     expect([...list.querySelectorAll(".catalog__cat-name")].map((el) => el.textContent)).toEqual(order);
     await click(within(cats).getByRole("radio", { name: /^Docs/ }));
     expect(names(dialog)).toEqual(["Google Drive", "Notion", "Não achou?"]);
-    await type(within(dialog).getByRole("searchbox", { name: "Buscar conector" }), "notion");
+    await type(within(dialog).getByRole("searchbox", { name: "Buscar app" }), "notion");
     expect(names(dialog)).toEqual(["Notion", "Não achou?"]);
   });
 
@@ -155,7 +155,7 @@ describe("Adicionar conector: one catalog", () => {
 
   test("nothing found: one of our agents searching, with the way in by address", async () => {
     const { dialog } = await open();
-    const search = within(dialog).getByRole("searchbox", { name: "Buscar conector" });
+    const search = within(dialog).getByRole("searchbox", { name: "Buscar app" });
     const empty = () => dialog.querySelector<HTMLElement>(".catalog__empty");
     await type(search, " zzz ");
     // No grid behind it, not even "Não achou?": the empty state carries the way in.
@@ -179,7 +179,7 @@ describe("Adicionar conector: one catalog", () => {
     const cats = within(dialog).getByRole("radiogroup", { name: "Categorias" });
     await click(within(cats).getByRole("radio", { name: /^Conectados/ }));
     expect(names(dialog)).toEqual([]);
-    expect(empty()?.querySelector(".ac-empty__title")?.textContent).toBe("Nenhum conector nesta categoria ainda");
+    expect(empty()?.querySelector(".ac-empty__title")?.textContent).toBe("Nenhum app nesta categoria ainda");
     expect(within(empty() as HTMLElement).getByRole("button", { name: "Conectar pelo endereço" })).toBeTruthy();
   });
 
@@ -251,25 +251,25 @@ describe("Adicionar conector: one catalog", () => {
     const github = service("GitHub");
     // What always asks for approval is marked.
     const asks = github.querySelector("[data-asks]");
-    expect(asks?.textContent).toBe("Por padrão, merge e deploy pedem sua aprovação");
+    expect(asks?.textContent).toBe("Por padrão, merge e deploy pedem sua autorização");
     expect(github.textContent).toContain("Você autoriza na página do serviço, ou usa uma chave de API");
     // Esc: the service closes, the catalog stays; again: the catalog closes.
     await pressEsc(github);
     expect(screen().queryByRole("dialog", { name: "GitHub" })).toBeNull();
-    expect(screen().getByRole("dialog", { name: "Adicionar conector" })).toBe(dialog);
+    expect(screen().getByRole("dialog", { name: "Conectar um app" })).toBe(dialog);
     await pressEsc(dialog);
-    expect(screen().queryByRole("dialog", { name: "Adicionar conector" })).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Conectar um app" })).toBeNull();
   });
 
   test("from the keyboard: focus lands in the service; Esc closes only it, back on its tile, the catalog as it was", async () => {
     const { dialog } = await open();
-    const search = within(dialog).getByRole("searchbox", { name: "Buscar conector" }) as HTMLInputElement;
+    const search = within(dialog).getByRole("searchbox", { name: "Buscar app" }) as HTMLInputElement;
     const docs = within(within(dialog).getByRole("radiogroup", { name: "Categorias" })).getByRole("radio", {
       name: /^Docs/,
     });
     await click(docs);
     await type(search, "notion");
-    const list = within(dialog).getByRole("region", { name: "Conectores disponíveis" });
+    const list = within(dialog).getByRole("region", { name: "Apps disponíveis" });
     list.scrollTop = 48;
     const tile = within(dialog).getByRole("button", { name: "Notion" });
     // Enter on a tile presses it with the focus on it.
@@ -289,7 +289,7 @@ describe("Adicionar conector: one catalog", () => {
     await pick(dialog, "Notion");
     expect(screen().getByRole("dialog", { name: "Conectar Notion" })).toBeTruthy();
     expect(screen().queryByRole("dialog", { name: "Notion" })).toBeNull();
-    expect(screen().queryByRole("dialog", { name: "Adicionar conector" })).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Conectar um app" })).toBeNull();
   });
 
   test("what's connected has a check; then an MCP server adds an account, a catalog connector signs in again", async () => {
@@ -302,8 +302,8 @@ describe("Adicionar conector: one catalog", () => {
     });
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Adicionar conector" }));
-    const dialog = screen().getByRole("dialog", { name: "Adicionar conector" });
+    await click(screen().getByRole("button", { name: "Conectar um app" }));
+    const dialog = screen().getByRole("dialog", { name: "Conectar um app" });
     const github = within(dialog).getByRole("button", { name: "GitHub, conectado" });
     expect(github.querySelector(".catalog-icon__check")).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Zapier, conectado" })).toBeTruthy();
@@ -337,8 +337,8 @@ describe("Adicionar conector: one catalog", () => {
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
     const catalog = async () => {
-      await click(screen().getByRole("button", { name: "Adicionar conector" }));
-      return screen().getByRole("dialog", { name: "Adicionar conector" });
+      await click(screen().getByRole("button", { name: "Conectar um app" }));
+      return screen().getByRole("dialog", { name: "Conectar um app" });
     };
     let dialog = await catalog();
     const detail = async (tile: string, name: string) => {
@@ -436,7 +436,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     // The confirmation: no steps, one sentence. No one gave this server's tools a level yet, and it says so.
     expect(screen().getByRole("dialog", { name: "Linear conectado" })).toBe(flow());
     expect(within(flow()).queryByRole("list", { name: "Passos" })).toBeNull();
-    expect(flow().querySelector(".cflow__text")?.textContent).toBe(`${WAITING} 1 ação pede aprovação no chat.`);
+    expect(flow().querySelector(".cflow__text")?.textContent).toBe(`${WAITING} 1 ação pede autorização no chat.`);
     expect(document.body.textContent).not.toContain("Linear conectado.");
     await adjust();
 
@@ -452,17 +452,17 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     expect(within(flow()).queryByRole("region", { name: /Precisam da sua decisão/ })).toBeNull();
     const done = within(flow()).getByRole("region", { name: "Pronto. Tudo revisado." });
     expect(done.textContent).toContain("2 só consultam");
-    expect(done.textContent).toContain("1 pede sua aprovação");
+    expect(done.textContent).toContain("1 pede sua autorização");
     expect(flow().textContent).toContain("Dá para mudar tudo isso depois.");
 
-    // Sensitive: only "Aprovação" or "Desligada".
+    // Sensitive: only "Autorização" or "Desligada".
     await click(within(flow()).getByRole("button", { name: /^Clientes/ }));
     const del = within(flow()).getByRole("radiogroup", { name: "Nível de Apagar cliente" });
     expect(
       within(del)
         .getAllByRole("radio")
         .map((r) => r.textContent),
-    ).toEqual(["Aprovação", "Desligada"]);
+    ).toEqual(["Autorização", "Desligada"]);
     await click(within(del).getByRole("radio", { name: "Desligada" }));
     await click(within(flow()).getByRole("button", { name: /^Chamados/ }));
     const create = within(flow()).getByRole("radiogroup", { name: "Nível de Criar chamado" });
@@ -470,8 +470,8 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
       within(create)
         .getAllByRole("radio")
         .map((r) => r.textContent),
-    ).toEqual(["Consulta", "Muda", "Aprovação", "Desligada"]);
-    await click(within(create).getByRole("radio", { name: "Aprovação" }));
+    ).toEqual(["Consulta", "Muda", "Autorização", "Desligada"]);
+    await click(within(create).getByRole("radio", { name: "Autorização" }));
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
     await settle(4);
     const saved = state.calls.find((c) => c.method === "customConnectors.saveTools")?.args[2] as {
@@ -495,7 +495,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     ]);
     await click(levelIn(flow(), "Nível de todos os agentes", "Ler"));
     await click(levelIn(flow(), "Nível de Ada", "Sem acesso"));
-    expect(flow().textContent).toContain("1 ação sempre pede aprovação no chat.");
+    expect(flow().textContent).toContain("1 ação sempre pede autorização no chat.");
     await click(within(flow()).getByRole("button", { name: "Liberar" }));
     await settle(8);
     const serverId = state.calls.find((c) => c.method === "customConnectors.saveTools")?.args[1] as string;
@@ -511,7 +511,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
 
     // The row: state, account, tools, who uses it.
     expect(screen().queryByRole("dialog")).toBeNull();
-    const section = screen().getByRole("region", { name: "Conectores" });
+    const section = screen().getByRole("region", { name: "Apps conectados" });
     expect(section.textContent).toContain("Linear");
     expect(section.textContent).toContain("Ativo");
     expect(section.textContent).toContain("Conectado como mcp.linear.app");
@@ -626,7 +626,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
       "Ler e escrever",
     ]);
     // Sensitive actions still ask, and the dialog says so.
-    expect(flow().textContent).toContain("1 ação sempre pede aprovação no chat.");
+    expect(flow().textContent).toContain("1 ação sempre pede autorização no chat.");
     await click(within(flow()).getByRole("button", { name: "Liberar" }));
     await settle(8);
     expect(state.calls.filter((c) => c.method === "access.set")).toEqual([]);
@@ -700,8 +700,8 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     };
     const { services } = await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Adicionar conector" }));
-    await pick(screen().getByRole("dialog", { name: "Adicionar conector" }), "GitHub");
+    await click(screen().getByRole("button", { name: "Conectar um app" }));
+    await pick(screen().getByRole("dialog", { name: "Conectar um app" }), "GitHub");
     const flow = () => screen().getAllByRole("dialog").at(-1) as HTMLElement;
     const note = () => flow().querySelector(".ac-dialog__foot-note")?.textContent;
     await click(within(flow()).getByText("Conectar com uma chave de API"));
@@ -732,7 +732,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     // Ours are classified by scope: read-only, by subject; each tool shows its level.
     await type(within(flow()).getByRole("searchbox", { name: "Buscar ferramenta" }), "merge");
     const merge = flow().querySelector('[data-row="merge_pull_request"]') as HTMLElement;
-    expect(merge.textContent).toContain("Pede sua aprovação");
+    expect(merge.textContent).toContain("Pede sua autorização");
     expect(merge.getAttribute("title")).toContain("merge_pull_request");
     expect(within(flow()).queryByRole("radiogroup")).toBeNull();
     await type(within(flow()).getByRole("searchbox", { name: "Buscar ferramenta" }), "");
@@ -778,7 +778,9 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     };
     const { router } = await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    expect(screen().getByRole("region", { name: "Conectores" }).textContent).toContain("Conecte os apps do seu time");
+    expect(screen().getByRole("region", { name: "Apps conectados" }).textContent).toContain(
+      "Conecte os apps do seu time",
+    );
     // The window moves in the page (no reload): the lists read before the sign-in are still cached.
     await act(async () => router.history.push(`/desktop/connector?org=${ORG_ID}&state=s1&code=c1`));
     await settle(12);
@@ -893,7 +895,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     const api = createFakeApi(state);
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Conectores e MCPs");
+    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Apps conectados");
     const mcps = () => screen().getByRole("region", { name: "MCPs" });
     expect(mcps().textContent).toContain("Os servidores MCP que você conectar pelo endereço aparecem aqui.");
     await click(within(mcps()).getByRole("button", { name: "Adicionar MCP" }));
@@ -907,7 +909,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     );
     await settle(4);
     expect(mcps().textContent).toContain("Suporte");
-    expect(screen().getByRole("region", { name: "Conectores" }).textContent).not.toContain("Suporte");
+    expect(screen().getByRole("region", { name: "Apps conectados" }).textContent).not.toContain("Suporte");
   });
 });
 
@@ -942,7 +944,7 @@ describe("several accounts of one service", () => {
     await settle(8);
     return { state, api, first, second };
   };
-  const section = () => screen().getByRole("region", { name: "Conectores" });
+  const section = () => screen().getByRole("region", { name: "Apps conectados" });
   const flow = () => screen().getAllByRole("dialog").at(-1) as HTMLElement;
 
   test("each account is a row with its own name; only an MCP server's ⋯ adds another account", async () => {
@@ -1016,7 +1018,7 @@ describe("several accounts of one service", () => {
     await type(name, "zapier 2");
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
     await settle(4);
-    expect(flow().textContent).toContain("Já existe um conector com esse nome.");
+    expect(flow().textContent).toContain("Já existe um app conectado com esse nome.");
     expect(state.calls.some((c) => c.method === "customConnectors.saveTools")).toBe(false);
     await type(name, "Zapier Loja");
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
@@ -1056,7 +1058,7 @@ describe("several accounts of one service", () => {
     await type(name, "GitHub");
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(4);
-    expect(dialog.textContent).toContain("Já existe um conector com esse nome.");
+    expect(dialog.textContent).toContain("Já existe um app conectado com esse nome.");
     await type(name, "Zapier Loja");
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(6);
@@ -1113,7 +1115,7 @@ describe("the confirmation that ends connecting", () => {
     await click(within(flow()).getByRole("button", { name: "Conectar com a chave" }));
     await settle(4);
     expect(screen().getByRole("dialog", { name: "GitHub conectado" })).toBe(flow());
-    expect(sentence()).toBe("Todos os agentes podem usar. 1 ação pede aprovação no chat.");
+    expect(sentence()).toBe("Todos os agentes podem usar. 1 ação pede autorização no chat.");
     expect(buttons()).toEqual(["Ajustar", "Pronto"]);
     await click(within(flow()).getByRole("button", { name: "Pronto" }));
     await settle(4);
@@ -1122,7 +1124,7 @@ describe("the confirmation that ends connecting", () => {
       [],
     );
     // Its detail stays one click away on its row.
-    const section = screen().getByRole("region", { name: "Conectores" });
+    const section = screen().getByRole("region", { name: "Apps conectados" });
     await openConnected();
     expect(within(section).getByRole("button", { name: "Quem usa GitHub" })).toBeTruthy();
   });
@@ -1143,7 +1145,7 @@ describe("the confirmation that ends connecting", () => {
     await type(within(flow()).getByLabelText("Nome"), "Suporte");
     await click(within(flow()).getByRole("button", { name: "Conectar" }));
     await settle(4);
-    expect(sentence()).toBe(`${WAITING} 1 ação pede aprovação no chat.`);
+    expect(sentence()).toBe(`${WAITING} 1 ação pede autorização no chat.`);
     expect(buttons()).toEqual(["Ajustar", "Continuar"]);
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
     await settle(6);
@@ -1181,7 +1183,7 @@ describe("the confirmation that ends connecting", () => {
     });
     await renderApp(`/org/${ORG_ID}/settings/connectors?connected=custom:${res.server.id}`, { api });
     await settle(8);
-    expect(sentence()).toBe("Todos os agentes podem usar. 3 ações pedem aprovação no chat.");
+    expect(sentence()).toBe("Todos os agentes podem usar. 3 ações pedem autorização no chat.");
     expect(buttons()).toEqual(["Ajustar", "Pronto"]);
   });
 
@@ -1215,8 +1217,8 @@ describe("the confirmation that ends connecting", () => {
       });
     expect([0, 1, 2].map((n) => of("pt-BR", n))).toEqual([
       "Todos os agentes podem usar.",
-      "Todos os agentes podem usar. 1 ação pede aprovação no chat.",
-      "Todos os agentes podem usar. 2 ações pedem aprovação no chat.",
+      "Todos os agentes podem usar. 1 ação pede autorização no chat.",
+      "Todos os agentes podem usar. 2 ações pedem autorização no chat.",
     ]);
     expect([0, 1, 2].map((n) => of("en", n))).toEqual([
       "Every agent can use it.",
@@ -1278,11 +1280,13 @@ describe("a server whose tools can't be read", () => {
     // The confirmation says it too, under who can use it.
     const done = screen().getByRole("dialog", { name: "Suporte conectado" });
     expect(done.querySelector(".cflow__text")?.textContent).toBe("Todos os agentes podem usar.");
-    expect(within(done).getByRole("alert").textContent).toBe(`Não deu para ler as ferramentas do conector: ${reason}`);
+    expect(within(done).getByRole("alert").textContent).toBe(
+      `Não deu para ler as ferramentas do app conectado: ${reason}`,
+    );
     await adjust();
     const review = () => screen().getByRole("dialog", { name: REVIEW });
     expect(within(review()).getByRole("alert").textContent).toBe(
-      `Não deu para ler as ferramentas do conector: ${reason}`,
+      `Não deu para ler as ferramentas do app conectado: ${reason}`,
     );
     expect(review().textContent).not.toContain("Classificamos");
     expect(review().textContent).not.toContain("O servidor não ofereceu nenhuma ferramenta.");

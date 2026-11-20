@@ -256,8 +256,8 @@ describe("request headers for a server by address", () => {
   test("a catalog connector has none", async () => {
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api: createFakeApi(seedState({ connections: [] })) });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Adicionar conector" }));
-    await pick(screen().getByRole("dialog", { name: "Adicionar conector" }), "Linear");
+    await click(screen().getByRole("button", { name: "Conectar um app" }));
+    await pick(screen().getByRole("dialog", { name: "Conectar um app" }), "Linear");
     expect(flow().textContent).toContain("Conectar Linear");
     expect(flow().textContent).not.toContain("Cabeçalhos da requisição");
   });

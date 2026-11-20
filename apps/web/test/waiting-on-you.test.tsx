@@ -84,16 +84,16 @@ describe("Esperando você", () => {
     await settle(10);
     const tools = [...nav().querySelectorAll(".sidebar__tools .sidebar__item-label")].map((l) => l.textContent);
     expect(tools).toContain("Esperando você");
-    expect(tools).not.toContain("Aprovações");
+    expect(tools).not.toContain("Pedidos de autorização");
     const row = within(nav()).getByRole("link", { name: /Esperando você/ });
     expect(row.querySelector(".ac-count")?.textContent).toBe("6");
-    // On Aprovações, a tab of its page, its row is the one lit.
+    // On Pedidos de autorização, a tab of its page, its row is the one lit.
     expect(row.getAttribute("data-status")).toBe("active");
     expect(
       screen()
         .getAllByRole("tab")
         .map((tab) => tab.textContent?.replace(/\s*\d+$/, "")),
-    ).toEqual(["Esperando você", "Aprovações", "Propostas de melhoria"]);
+    ).toEqual(["Esperando você", "Pedidos de autorização", "Propostas de melhoria"]);
   });
 
   test("nothing waiting: the entry waits in More, and the page says so in one sentence", async () => {

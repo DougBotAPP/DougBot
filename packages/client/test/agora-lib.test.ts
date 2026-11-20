@@ -101,8 +101,8 @@ describe("Agora (ADR 0128 addendum)", () => {
       tasks: [task({ runId: "r", background: true, routine: { id: "rt", name: "Backups" } })],
     }).working;
     if (!routine) throw new Error("no row");
-    expect(agoraPhrase(t, "pt-BR", routine, undefined, NOW)).toBe("numa rotina");
-    expect(agoraContext(t, routine)).toBe("Rotina «Backups»");
+    expect(agoraPhrase(t, "pt-BR", routine, undefined, NOW)).toBe("numa tarefa que se repete");
+    expect(agoraContext(t, routine)).toBe("Repetição «Backups»");
   });
 
   test("the button: at rest, the longest-running agent's orbit, amber over it once something waits on you", () => {

@@ -1062,7 +1062,7 @@
     "issuesWithMe_other": "あなた担当: {{count}}件",
     "proposalsWaiting_other": "{{count}} 件待ち",
     "drive": "ファイル",
-    "connectors": "コネクタとMCP",
+    "connectors": "連携アプリ",
     "preferences": "環境設定",
     "editProfile": "プロフィールを編集",
     "switchWorkspace": "ワークスペースを切り替え",
@@ -1498,7 +1498,7 @@
     "calendar": "カレンダー",
     "people": "メンバー",
     "computer": "コンピューター",
-    "vault": "保管庫",
+    "vault": "パスワードとアクセス",
     "settings": "設定"
   },
   "homeNow": {
@@ -1700,7 +1700,7 @@
         "calendar": "カレンダー",
         "wiki": "Wiki",
         "skills": "スキル",
-        "schedule": "ルーティン",
+        "schedule": "繰り返しのタスク",
         "sandbox": "専用コンピューター",
         "browser": "ブラウザ",
         "setup": "ワークスペースの設定",
@@ -2141,7 +2141,7 @@
     }
   },
   "connectors": {
-    "title": "コネクタ",
+    "title": "連携アプリ",
     "search": "検索、またはアドレスを貼り付け",
     "mcps": "MCP",
     "mcpsNone": "アドレスで接続したMCPサーバーがここに表示されます。",
@@ -2417,7 +2417,7 @@
     "failed": "このキーを保存できませんでした。正しいか確認して、もう一度お試しください。",
     "save": "キーを保存",
     "saving": "保存中…",
-    "row": "AIアカウント",
+    "row": "あなたのAI",
     "rowNone": "なし",
     "rowPlans_other": "{{count}}個のプラン",
     "rowKeys_other": "{{count}}個のキー",
@@ -2458,7 +2458,7 @@
       "members": "メンバー",
       "roles": "ロール",
       "access": "エージェントのアクセス",
-      "connectors": "コネクタ"
+      "connectors": "連携アプリ"
     },
     "ofOnline": "{{count}}台中{{online}}台",
     "deleteName": "{{name}}を削除",

@@ -189,7 +189,7 @@ describe("Grupo", () => {
       params: { role: "seller", month: "2026-10", revenue_goal: 97000 },
     });
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.textContent).toContain("Role: seller · Month: 2026-10 · Revenue goal: 97.000");
     // The raw call stays under "Ver detalhes" only.
     expect(card.textContent).not.toContain("role=seller");
@@ -199,7 +199,7 @@ describe("Grupo", () => {
     if (!approve) throw new Error("no approve button");
     await act(async () => fireEvent.click(approve));
     await settle(4);
-    const done = screen().getByRole("group", { name: "Aprovação concluída" });
+    const done = screen().getByRole("group", { name: "Pedido aprovado" });
     expect(done.textContent).toContain("Aprovado por você");
     expect(done.textContent).toContain("Month: 2026-10");
   });
@@ -222,8 +222,8 @@ describe("Grupo", () => {
     const cardMessage = state.messages.find((m) => m.id === "msg-card");
     if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-g1" };
     const { socket } = await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
-    expect(screen().getAllByRole("group", { name: "Pedido de aprovação" })).toHaveLength(1);
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    expect(screen().getAllByRole("group", { name: "Pedido de autorização" })).toHaveLength(1);
     // Folded: the run said as one, its buttons in the footer.
     const head = card.querySelector(".rq__well b")?.textContent ?? "";
     expect(head).toMatch(/^3 pedidos de Ada para /);
@@ -261,7 +261,7 @@ describe("Grupo", () => {
       "approve",
     ]);
     // Decided ones fold into the card with how they ended; the one still waiting keeps it open.
-    const after = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const after = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(after.querySelectorAll(".rq__item--done")).toHaveLength(3);
     expect(after.textContent).toContain("Aprovado por você");
   });
@@ -285,7 +285,7 @@ describe("Grupo", () => {
     const cardMessage = state.messages.find((m) => m.id === "msg-card");
     if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-g1" };
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     const [run, single] = [...card.querySelectorAll(".rq__items > .rq__item")] as HTMLElement[];
     if (!run || !single) throw new Error("no items");
     expect(run.classList.contains("rq__run")).toBe(true);
@@ -337,7 +337,7 @@ describe("Grupo", () => {
     const cardMessage = state.messages.find((m) => m.id === "msg-card");
     if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-g1" };
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     const foot = card.querySelector(".rq__foot") as HTMLElement;
     expect([...foot.querySelectorAll(":scope > button")].map((b) => b.textContent)).toEqual([
       "Aprovar todos",
@@ -404,7 +404,7 @@ describe("Grupo", () => {
     const r0 = await open();
     const { state, socket } = r0;
     // It lives on the agent message with meta.approvalId: the agent asking, the action in one line.
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.closest("article")?.textContent).toContain("Ada");
     expect(card.textContent).toContain("Preciso do seu ok para seguir:");
     expect(card.textContent).toContain("Fazer um merge");
@@ -415,7 +415,7 @@ describe("Grupo", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "approvals.approve")?.args).toEqual([ORG_ID, "ap-merge", undefined]);
     // The same card: what it asked and its action stay, and who approved, and when, stand where the buttons were.
-    const done = screen().getByRole("group", { name: "Aprovação concluída" });
+    const done = screen().getByRole("group", { name: "Pedido aprovado" });
     expect(done.classList.contains("rq")).toBe(true);
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__lead")?.textContent).toBe("Preciso de um ok para seguir:");
@@ -460,11 +460,11 @@ describe("Grupo", () => {
       const { socket, state } = await open();
       // The card registers with the conversation as it comes (its approval loads after the page).
       await settle(2);
-      const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+      const card = screen().getByRole("group", { name: "Pedido de autorização" });
       expect(card.getAttribute("data-ask-id")).toBe("ap-merge");
       const bar = document.querySelector(".ac-typing") as HTMLElement;
       expect(bar.hasAttribute("data-ask")).toBe(true);
-      expect(bar.textContent).toContain("Ada espera sua aprovação");
+      expect(bar.textContent).toContain("Ada espera sua autorização");
       expect(bar.textContent).toContain("Fazer um merge");
       await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Ver" })));
       expect(card.classList.contains("rq--flash")).toBe(true);
@@ -472,7 +472,7 @@ describe("Grupo", () => {
       const run = { type: "agent.run", channelId: ENG_ID, threadId: null, runId: "r-live", agentId: ADA_ID };
       await act(async () => socket.push({ type: "event", channelId: ENG_ID, event: { ...run, status: "running" } }));
       await settle(2);
-      expect(bar.textContent).toContain("Ada espera sua aprovação");
+      expect(bar.textContent).toContain("Ada espera sua autorização");
       const stop = within(bar).getByRole("button", { name: "Parar" });
       expect(bar.lastElementChild?.contains(stop)).toBe(true);
       await act(async () => fireEvent.click(stop));
@@ -493,7 +493,7 @@ describe("Grupo", () => {
       await open(state);
       await settle(2);
       const line = document.querySelector(".ac-typing__text") as HTMLElement;
-      expect(line.textContent).toBe("Ada espera sua aprovação · Fazer merge de <b>PR</b> #42");
+      expect(line.textContent).toBe("Ada espera sua autorização · Fazer merge de <b>PR</b> #42");
       // Only the agent's name is bold.
       expect(Array.from(line.querySelectorAll("b"), (b) => b.textContent)).toEqual(["Ada"]);
     } finally {
@@ -508,7 +508,7 @@ describe("Grupo", () => {
     const expiresAt = Date.now() + 3_000;
     if (merge) merge.expiresAt = new Date(expiresAt).toISOString();
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.hasAttribute("data-ask-mine")).toBe(true);
     await until(expiresAt);
     await settle(2);

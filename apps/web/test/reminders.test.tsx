@@ -152,7 +152,7 @@ describe("reminder messages and activity", () => {
     expect(row.textContent).not.toContain("Reminder:");
     expect(reminderBody("@ana Lembrete: pagar", { reminder: true })).toBe("@ana pagar");
     expect(reminderBody("Reminder: x", {})).toBe("Reminder: x");
-    expect(row.textContent).not.toContain("Rotina «");
+    expect(row.textContent).not.toContain("Repetição «");
     const agent = { type: "agent" };
     expect(routineReplyOf({ author: agent, meta: { reminder: true, routine: { id: "r", name: "x" } } })).toBeNull();
     expect(routineReplyOf({ author: agent, meta: { routine: { id: "r", name: "x" } } })).toMatchObject({ id: "r" });
@@ -186,6 +186,6 @@ describe("reminder messages and activity", () => {
     const say = (tool: string) =>
       activityText(t, [{ id: "a", type: "agent", name: "Theo", activity: toolActivity(tool) }]);
     expect(say("schedule_reminder")).toBe("Theo está agendando um lembrete…");
-    expect(say("create_routine")).toBe("Theo está criando uma rotina…");
+    expect(say("create_routine")).toBe("Theo está criando uma tarefa que se repete…");
   });
 });

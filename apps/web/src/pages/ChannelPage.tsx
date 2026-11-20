@@ -1881,6 +1881,8 @@ function ChannelView({
           label: t("composer.routine"),
           description: t("composer.routineText"),
           leading: <Icon name="routines" size={16} />,
+          // The command's names before the lay words (`/rotina`, `/routine`) still find it for people used to them.
+          aliases: ["/rotina", "/routine"],
           insert: "",
           onPick: () => void navigateTo({ to: "/org/$orgId/routines", params: { orgId: org.id } }),
         },

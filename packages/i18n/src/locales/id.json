@@ -1664,7 +1664,7 @@
         "agent": "Agen",
         "skill": "Skill",
         "channel": "Kanal",
-        "routine": "Rutinitas",
+        "routine": "Tugas berulang",
         "note": "Memori"
       },
       "bringAll": "Bawa semua di {{group}}",
@@ -2474,12 +2474,12 @@
     "waiting": "Menunggumu",
     "portal": "Portal",
     "media": "Media",
-    "approvals": "Persetujuan",
+    "approvals": "Permintaan izin",
     "proposals": "Usulan perbaikan",
     "issues": "Tugas",
     "missionsWaiting_other": "{{count}} misi menunggumu",
     "threads": "Utas",
-    "routines": "Rutinitas",
+    "routines": "Tugas berulang",
     "team": "Tim",
     "dashboards": "Dasbor",
     "taskManager": "Aktivitas agen",
@@ -2712,7 +2712,7 @@
       "nobody": "Tidak ada",
       "none": "Tidak ada",
       "channels": "Kanal",
-      "routines": "Rutinitas",
+      "routines": "Tugas berulang",
       "leads": "Memimpin {{name}}",
       "covers": "Menggantikan di {{name}}",
       "placeHint": "Seret agen ke sebuah departemen untuk menaruhnya di sana.",
@@ -3193,7 +3193,7 @@
     },
     "field": {
       "model": "Model",
-      "ai_account": "Akun AI",
+      "ai_account": "AI",
       "budget": "Anggaran bulanan",
       "owner": "Penanggung jawab",
       "audience": "Siapa yang bisa bicara",
@@ -3773,7 +3773,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "Persetujuan",
+    "title": "Permintaan izin",
     "lead": "Kapan {{name}} bertanya kepada seseorang sebelum bertindak.",
     "always": {
       "title": "Selalu tanya",
@@ -3827,7 +3827,7 @@
     "failed": "Tidak dapat menyimpan. Coba lagi."
   },
   "ronda": {
-    "title": "Patroli",
+    "title": "Pantau sendiri",
     "subtitle": "Ia memeriksa operasional sendiri, tanpa diminta siapa pun, dan hanya memanggilmu saat memang perlu.",
     "schedule": "Kapan berjalan",
     "scheduleHelp": "Setiap patroli, ia melihat apa yang berubah sejak patroli terakhir: percakapan, tugas yang macet atau terlambat, kegagalan, dan persetujuan yang terlupa. Jika tidak ada yang berubah, tidak ada biaya. Jika ada, ia memutuskan apakah perlu bertindak dan memberitahumu lewat DM.",
@@ -5540,8 +5540,8 @@
       "dm": "Pesan langsung",
       "issue": "Tugas #{{number}}",
       "mission": "Misi",
-      "routine": "Rutinitas",
-      "approval": "Persetujuan",
+      "routine": "Tugas berulang",
+      "approval": "Permintaan izin",
       "machine": "Komputer",
       "browser": "Browser",
       "members": "Anggota",
@@ -5628,7 +5628,7 @@
     "more": "Tampilkan lebih banyak"
   },
   "approvals": {
-    "title": "Persetujuan",
+    "title": "Permintaan izin",
     "tabs": {
       "requests": "Permintaan"
     },
@@ -5835,7 +5835,7 @@
     "openIn": "Buka di #{{channel}}",
     "saveChanges": "Simpan perubahan",
     "saved": "Tersimpan",
-    "instructions": "Instruksi",
+    "instructions": "Cara kerja",
     "howWorks": "Cara kerja {{name}}",
     "instructionsHelp": "Konteks {{org}} (apa yang dikerjakan perusahaan, aturan internal) masuk sebelum instruksi ini di setiap percakapan: tulis di sini hanya yang khusus untuk {{name}}.",
     "instructionsHelpPersonal": "Yang kamu ceritakan tentang dirimu masuk sebelum instruksi ini di setiap percakapan: tulis di sini hanya yang khusus untuk {{name}}.",
@@ -5913,7 +5913,7 @@
   "aiPanel": {
     "title": "Panel AI",
     "uses": "Siapa memakai apa",
-    "accounts": "Akun AI",
+    "accounts": "AI kamu",
     "usage": "Kunci dan penggunaan",
     "change": "Ganti AI",
     "noAgents": "Belum ada agen.",
@@ -6258,7 +6258,7 @@
     "tabsLabel": "Bagian {{name}}",
     "tabs": {
       "overview": "Ringkasan",
-      "instructions": "Instruksi",
+      "instructions": "Cara kerja",
       "access": "Alat dan akses",
       "memory": "Memori",
       "files": "File",
@@ -6290,7 +6290,7 @@
       "name": "Nama",
       "role": "Peran",
       "look": "Tampilan",
-      "instructions": "Instruksi",
+      "instructions": "Cara kerja",
       "levels": "Akses",
       "skills": "Skill",
       "model": "Model",
@@ -6394,7 +6394,7 @@
       "where": "Tempatnya bekerja",
       "where_female": "Tempatnya bekerja",
       "noChannels": "Tanpa kanal: panggil @{{handle}} atau kirim pesan langsung.",
-      "routines": "Rutinitas",
+      "routines": "Tugas berulang",
       "nextRun": "berikutnya: {{when}}",
       "paused": "dijeda",
       "spentOf": "{{spent}} dari {{limit}} di {{month}}",
@@ -6507,7 +6507,7 @@
         "all": "Semua",
         "failed": "Kegagalan",
         "waiting": "Menunggu",
-        "routines": "Rutinitas"
+        "routines": "Tugas berulang"
       },
       "noneFilter": "Tidak ada apa pun dengan filter ini.",
       "emptyTitle": "Pantau setiap pekerjaan",
@@ -6515,7 +6515,7 @@
       "showing": "Menampilkan {{shown}} dari {{total}}.",
       "more": "Muat lebih banyak",
       "direct": "Pesan langsung",
-      "routine": "Rutinitas",
+      "routine": "Tugas berulang",
       "failed": "Gagal",
       "waiting": "Menunggu persetujuan",
       "running": "Sedang berjalan",
@@ -6911,7 +6911,7 @@
       "title_female": "Cara kerja {{name}}",
       "desc": "Tulis seperti untuk orang baru di tim.",
       "descPersonal": "Tulis seperti untuk orang yang baru pertama kali membantumu.",
-      "instructions": "Instruksi",
+      "instructions": "Cara kerja",
       "budget": "Batas bulanan",
       "budgetHelp": "Kami kabari di 80%. Saat mencapai batas, dia berhenti sementara dan memberi tahumu.",
       "budgetHelp_female": "Kami kabari di 80%. Saat mencapai batas, dia berhenti sementara dan memberi tahumu.",
@@ -7037,7 +7037,7 @@
         "leadPersonal": "Cara kamu memanggil dan mengenalinya di chat."
       },
       "instructions": {
-        "name": "Instruksi",
+        "name": "Cara kerja",
         "title": "Apa yang dikerjakan {{name}}",
         "title_female": "Apa yang dikerjakan {{name}}",
         "lead": "Tulis seperti untuk rekan kerja baru: apa yang dikerjakan, apa yang dihindari, kepada siapa minta bantuan."
@@ -7243,7 +7243,7 @@
       "modelUnavailable": "Pilih model yang bisa dipakai ruang kerja."
     },
     "noAi": "Ruang kerja ini belum punya AI. Hubungkan satu sekarang, atau buat agennya lalu hubungkan nanti.",
-    "instructions": "Instruksi",
+    "instructions": "Cara kerja",
     "instructionsPlaceholder": "Misalnya, menjawab pertanyaan pelanggan di #support berdasarkan dokumentasi. Saat tidak tahu, memanggil seseorang di tim.",
     "startedFrom": "Dimulai dari teks {{role}}",
     "restore": "Kembali ke aslinya",
@@ -7387,7 +7387,7 @@
     "proposalNoAccess": "Hanya orang di percakapannya yang bisa melihat usulan ini.",
     "backToChat": "Kembali ke percakapan",
     "and": " dan ",
-    "routine": "Rutinitas",
+    "routine": "Tugas berulang",
     "routineKeep": "Buat rutinitas {{name}}",
     "routineNotMade": "Rutinitas tidak dibuat: {{reason}}",
     "hello": {
@@ -8691,7 +8691,7 @@
     "inChannel": "di #{{channel}}",
     "inThread": "di #{{channel}} (utas)",
     "inConversation": "di sebuah percakapan",
-    "title": "Rutinitas",
+    "title": "Tugas berulang",
     "subtitle": "Yang dikerjakan agen sendiri, sesuai jadwal atau saat sesuatu terjadi.",
     "new": "Rutinitas baru",
     "deliversTo": "{{agent}} · dikirim ke {{target}}",
@@ -8782,7 +8782,7 @@
     },
     "panel": {
       "label": "Detail: {{name}}",
-      "eyebrow": "Rutinitas",
+      "eyebrow": "Tugas berulang",
       "close": "Tutup detail",
       "pause": "Jeda",
       "what": "Yang dilakukan {{name}}",
@@ -10264,7 +10264,7 @@
     "filter": {
       "person": "Orang",
       "agent": "Agen",
-      "routine": "Rutinitas",
+      "routine": "Tugas berulang",
       "reminder": "Pengingat",
       "deadline": "Tenggat tugas"
     },
@@ -12336,7 +12336,7 @@
     "openConnectors": "Buka Konektor",
     "kindLabel": "Tampilkan",
     "kind": {
-      "connectors": "Konektor",
+      "connectors": "Aplikasi terhubung",
       "builtin": "Bawaan"
     },
     "agentCol": "Agen",
@@ -12374,7 +12374,7 @@
       "browser": "Browser",
       "setup": "Pengaturan ruang kerja",
       "desktop": "Desktop",
-      "vault": "Vault"
+      "vault": "Kata sandi dan akses"
     },
     "areaText": {
       "context": {
@@ -12528,7 +12528,7 @@
     "failed": "Kartunya tidak muncul. Coba lagi.",
     "whatsapp": "WhatsApp",
     "calendar": "Agenda",
-    "approvals": "Persetujuan",
+    "approvals": "Permintaan izin",
     "proposals": "Usulan",
     "tasks": "Tugas",
     "review": "Tinjauan",
@@ -13088,7 +13088,7 @@
     "fromOnboarding": "Bawa agen dan koneksi dari ruang kerja lain"
   },
   "connectors": {
-    "title": "Konektor",
+    "title": "Aplikasi terhubung",
     "add": "Tambah konektor",
     "mcp": {
       "title": "MCP",
@@ -17057,21 +17057,21 @@
       "members": "Anggota",
       "invites": "Undangan",
       "roles": "Peran",
-      "vault": "Vault",
+      "vault": "Kata sandi dan akses",
       "access": "Agen dan akses",
-      "connectors": "Konektor dan MCP",
+      "connectors": "Aplikasi terhubung",
       "skills": "Skill",
       "storage": "Penyimpanan",
       "computers": "Komputer",
       "devices": "Perangkat",
       "usage": "AI dan pemakaian",
-      "audit": "Log audit",
+      "audit": "Riwayat",
       "import": "Impor dan ekspor",
       "billing": "Paket dan tagihan",
       "media": "GIF dan stiker",
       "voice": "Suara",
       "apps": "Aplikasi AI",
-      "approvals": "Persetujuan",
+      "approvals": "Permintaan izin",
       "portal": "Klien portal",
       "companies": "Permintaan perusahaan",
       "support": "Dukungan",
@@ -20312,7 +20312,7 @@
     "send": "Kirim {{count}}",
     "card": {
       "new": "baru",
-      "routines": "Rutinitas",
+      "routines": "Tugas berulang",
       "skills": "Skill",
       "create": "Buat tim",
       "adjust": "Sesuaikan",
@@ -20352,7 +20352,7 @@
       "name": "Nama",
       "role": "Peran",
       "line": "Apa yang dikerjakan",
-      "instructions": "Instruksi",
+      "instructions": "Cara kerja",
       "channel": "Kanal",
       "firstTask": "Tugas pertama"
     },

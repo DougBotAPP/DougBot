@@ -1186,7 +1186,7 @@ describe("automatic lines (notices) and fast replies", () => {
       answer: false,
     });
     const fromOnly = eventLineOf(
-      agentMsg("n2", { notice: { kind: "routine_handoff", text: "x", from: "Rotina «Bom dia»" } }),
+      agentMsg("n2", { notice: { kind: "routine_handoff", text: "x", from: "Repetição «Bom dia»" } }),
       names,
     );
     expect(fromOnly?.values).toEqual({ routine: "Bom dia" });

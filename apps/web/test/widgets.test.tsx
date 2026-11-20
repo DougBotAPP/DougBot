@@ -485,14 +485,16 @@ describe("My Home as a mural (ADR 0135)", () => {
     await click(within(widget("Pedidos por status")).getByRole("button", { name: "Tirar do Início" }));
     await settle(3);
     const confirm = screen().getByRole("dialog", { name: "Tirar “Pedidos por status”?" });
-    expect(confirm.textContent).toContain("A rotina de Ada que o atualiza para");
+    expect(confirm.textContent).toContain("Ada para de atualizá-lo");
     expect(calls(state, "dashboards.removeWidget")).toHaveLength(0);
     await click(within(confirm).getByRole("button", { name: "Tirar" }));
     await settle(4);
     expect(last(state, "dashboards.removeWidget")).toEqual([ORG_ID, orders.id]);
     expect(screen().queryByRole("dialog", { name: "Tirar “Pedidos por status”?" })).toBeNull();
     expect(within(mural()).queryByRole("article", { name: "Pedidos por status" })).toBeNull();
-    expect(document.body.textContent).toContain("“Pedidos por status” saiu do Início e a rotina de Ada parou");
+    expect(document.body.textContent).toContain(
+      "“Pedidos por status” saiu do Início e a tarefa que se repete de Ada parou",
+    );
 
     await click(within(mural()).getByRole("button", { name: "Pronto" }));
     expect(within(mural()).getByRole("button", { name: "Organizar" })).toBeTruthy();
@@ -511,7 +513,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     await click(within(menu).getByRole("menuitem", { name: "Tirar do Início" }));
     await settle(3);
     const confirm = screen().getByRole("dialog", { name: "Tirar “Tempo de build”?" });
-    expect(confirm.textContent).toContain("A rotina de Ada que o atualiza para");
+    expect(confirm.textContent).toContain("Ada para de atualizá-lo");
     await click(within(confirm).getByRole("button", { name: "Cancelar" }));
     await settle(3);
     expect(screen().queryByRole("dialog", { name: "Tirar “Tempo de build”?" })).toBeNull();
@@ -624,7 +626,7 @@ describe("a widget's side panel", () => {
     );
     const how = within(panel).getByRole("region", { name: "Como atualiza" });
     expect(how.textContent).toContain("A cada hora");
-    expect(how.textContent).toContain("Rotina de Ada · próxima");
+    expect(how.textContent).toContain("Repetição de Ada · próxima");
     expect(how.textContent).toContain("Avisar se cair 20% abaixo de ontem");
     expect(how.textContent).toContain("Loja · Planilha de metas");
     const history = within(within(panel).getByRole("region", { name: "Últimas atualizações" })).getAllByRole(

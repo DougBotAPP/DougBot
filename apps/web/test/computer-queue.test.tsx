@@ -259,7 +259,7 @@ describe("a computer's line", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(10);
     // A routine goes before an agent's ask.
-    await click(within(turns()[0] as HTMLElement).getByRole("button", { name: "Parar a rotina" }));
+    await click(within(turns()[0] as HTMLElement).getByRole("button", { name: "Parar a tarefa que se repete" }));
     await settle(4);
     const call = state.calls.find((c) => c.method === "agents.cancelRun");
     expect(call?.args.slice(1)).toEqual(["r-nova", undefined, "chain"]);

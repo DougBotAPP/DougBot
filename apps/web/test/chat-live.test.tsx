@@ -619,7 +619,7 @@ describe("receipts: a check with a popover", () => {
     expect(check().getAttribute("aria-label")).toBe("Vista por Ada. Ada está respondendo");
     expect(icon(check())).toBe("m5.5 10.5 3 3 6-7");
     await push(socket, { type: "agent.run", ...run, status: "waiting_approval" });
-    expect(check().getAttribute("aria-label")).toBe("Vista por Ada. Ada está esperando aprovação");
+    expect(check().getAttribute("aria-label")).toBe("Vista por Ada. Ada está esperando autorização");
     expect(icon(check())).toBe("m5.5 10.5 3 3 6-7");
     await push(socket, {
       type: "message.handled",
@@ -1258,7 +1258,7 @@ describe("memory changes and proposals in the chat", () => {
     expect(card.querySelectorAll(".ac-diff__block--add").length).toBeGreaterThan(0);
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Editar" })));
     await act(async () =>
-      fireEvent.change(within(card).getByLabelText("Texto final das instruções"), {
+      fireEvent.change(within(card).getByLabelText("Texto final de como ele trabalha"), {
         target: { value: "Só PRs pequenos." },
       }),
     );

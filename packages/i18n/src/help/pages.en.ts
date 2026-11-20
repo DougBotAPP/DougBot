@@ -281,7 +281,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
   import: {
     title: "Bring your agents",
     summary:
-      "Bring agents from another app, or from another agentes.chat workspace, with their instructions, skills, routines and memory.",
+      "Bring agents from another app, or from another agentes.chat workspace, with their way of working, skills, recurring tasks and memory.",
     sections: [
       {
         id: "comes",
@@ -292,7 +292,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "Agents, with their name, role, instructions and look.",
               "Skills, on for the agents that had them.",
               "Public channels, with the agents in them.",
-              "Routines, active and on their schedule. Pause them in **Routines** if you want.",
+              "Recurring tasks, active and on their schedule. Pause them in **Recurring tasks** if you want.",
               "Memory: what each agent remembers.",
               "Each agent's own files (OpenBot.run's files folder, an OpenClaw workspace), in a folder with its name in the **Drive**. Keys, logins and system files stay behind, and nothing already there is replaced.",
             ],
@@ -311,11 +311,11 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "mcp",
         heading: "Connect with MCP",
         blocks: [
-          "MCP lets your AI app reach this workspace, so it creates the agents here itself, with their instructions, skills and routines. Choose your app, pick **Connect with MCP**, then:",
+          "This connection lets your AI app reach this workspace, so it creates the agents here itself, with their way of working, skills and recurring tasks. Choose your app, pick **Connect from your AI app**, then:",
           {
             list: [
               "Connect the address the step shows, in that app's own steps. [How to connect, app by app](/help/apps-de-ia#connect)",
-              "On the sign-in page, pick **Create and edit agents, routines and skills**.",
+              "On the sign-in page, pick **Create and edit agents, recurring tasks and skills**.",
               "Paste the request into the app. The agents show up on the step as they arrive.",
             ],
           },
@@ -349,7 +349,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "Agents, with their instructions, model and look",
               "Skills, with the whole SKILL.md",
               "Public channels, with their agents",
-              "Scheduled routines (they arrive active on the other side)",
+              "Scheduled recurring tasks (they arrive active on the other side)",
               "The memory everyone in the workspace can see",
             ],
           },
@@ -357,7 +357,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "API keys and passwords",
-              "Connectors and logins",
+              "Connected apps and logins",
               "Computers",
               "Conversations, messages and private channels",
               "Usage, costs and activity history",
@@ -417,14 +417,14 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
     ],
   },
   approvals: {
-    title: "Approvals",
+    title: "Permission requests",
     summary: "Sensitive actions wait for a person, once or for good.",
     sections: [
       {
         id: "what",
         heading: "What asks first",
         blocks: [
-          "When an agent wants to merge, deploy, roll back, send something outside or delete data, it asks first. That is **Only what is risky**, the level every agent starts at. On the agent's page, under **Approvals**, **Always ask** makes it ask before changing anything, and **Never ask** makes it ask for nothing, merge, deploy, payments and routines included. The request shows up in **Approvals** and in the conversation, with the exact action and why.",
+          "When an agent wants to merge, deploy, roll back, send something outside or delete data, it asks first. That is **Only what is risky**, the level every agent starts at. On the agent's page, under **Permission requests**, **Always ask** makes it ask before changing anything, and **Never ask** makes it ask for nothing, merge, deploy, payments and recurring tasks included. The request shows up in **Permission requests** and in the conversation, with the exact action and why.",
         ],
       },
       {
@@ -432,7 +432,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         heading: "Once, or always",
         blocks: [
           "Approving covers one exact action, with its values. If the agent changes anything, it asks again.",
-          "**Always approve** lets the agent do that kind of action from now on, with any values, without asking. On a routine's request, **Always in this routine** does the same for that routine only. **Always approve** is there for any kind of action, merge and deploy too, while the agent is at **Only what is risky**. **Always in this routine** is not offered for merge, deploy, roll back and the like. To undo it, go to **Tools and access** on the agent's page, or to the routine's settings.",
+          "**Always approve** lets the agent do that kind of action from now on, with any values, without asking. On a recurring task's request, **Always in this recurring task** does the same for that recurring task only. **Always approve** is there for any kind of action, merge and deploy too, while the agent is at **Only what is risky**. **Always in this recurring task** is not offered for merge, deploy, roll back and the like. To undo it, go to **Tools and access** on the agent's page, or to the recurring task's settings.",
         ],
       },
       {
@@ -621,7 +621,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "**Claude** (claude.ai, Claude Desktop and phone): in **Customize\u00a0›\u00a0Connectors**, click **+ Add**, then **Add custom connector**, name it agentes.chat, paste the address and click **Continue**. Choose **Sign in now**, click **Add** and authorize. On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings\u00a0›\u00a0Connectors, and each person clicks **Connect** in Customize\u00a0›\u00a0Connectors. Claude's free plan has room for one custom connector.",
+              "**Claude** (claude.ai, Claude Desktop and phone): in **Customize\u00a0›\u00a0Connectors**, click **+ Add**, then **Add custom connector**, name it agentes.chat, paste the address and click **Continue**. Choose **Sign in now**, click **Add** and authorize. On Team and Enterprise plans, the Claude organization's Owner adds the connected app in Organization settings\u00a0›\u00a0Connectors, and each person clicks **Connect** in Customize\u00a0›\u00a0Connectors. Claude's free plan has room for one custom connected app.",
               "**Claude Code:** run `claude mcp add --transport http --scope user agentes <address>`, then type `/mcp`, pick agentes and **Authenticate**. For the current folder only, drop `--scope user`.",
               "**Cursor:** **Add to Cursor** in **Settings\u00a0›\u00a0AI apps**, or the address in `~/.cursor/mcp.json`. Cursor asks you to sign in the first time you use it.",
               '**VS Code:** **Add to VS Code**, or the address in `.vscode/mcp.json` with `"type": "http"`.',
@@ -653,7 +653,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         heading: "One workspace per connection",
         blocks: [
           "Each connection covers the workspace picked when signing in. To use another workspace, connect the app again and pick the other one.",
-          "In **Settings\u00a0›\u00a0AI apps** you see the connected apps, when each was used, and disconnect any of them. People who manage members see the whole workspace's apps and can disconnect them too. Every message sent from an app shows in the Audit.",
+          "In **Settings\u00a0›\u00a0AI apps** you see the connected apps, when each was used, and disconnect any of them. People who manage members see the whole workspace's apps and can disconnect them too. Every message sent from an app shows in the History.",
         ],
       },
       {
@@ -758,7 +758,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             ],
           },
           "On Tailscale, the server leaves your network when its key expires, after 180 days. To keep it, open the server's **⋯** menu at https://console.tailscale.com/admin/machines and choose **Disable Key Expiry**.",
-          "Webhooks that start routines, and AI apps that call from their own servers, need a public address. On Tailscale, Funnel opens the same address to the internet: add Funnel to your tailnet's policy at https://console.tailscale.com/admin/acls and set `TAILSCALE_FUNNEL=true` in `.env`, then run `docker compose up -d`.",
+          "Webhooks that start recurring tasks, and AI apps that call from their own servers, need a public address. On Tailscale, Funnel opens the same address to the internet: add Funnel to your tailnet's policy at https://console.tailscale.com/admin/acls and set `TAILSCALE_FUNNEL=true` in `.env`, then run `docker compose up -d`.",
         ],
       },
       {

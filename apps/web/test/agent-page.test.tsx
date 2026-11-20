@@ -58,7 +58,7 @@ const hintText = (inside: HTMLElement, label: string) => {
   return document.getElementById(about.getAttribute("aria-describedby") ?? "")?.textContent;
 };
 const CONTEXT_RULE =
-  "O contexto da Acme (o que a empresa faz, regras da casa) entra antes destas instruções em toda conversa: escreva aqui só o que é da Ada.";
+  "O contexto da Acme (o que a empresa faz, regras da casa) entra antes deste texto em toda conversa: escreva aqui só o que é da Ada.";
 const asMember = (state = seedState()) => {
   if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
   return state;
@@ -81,7 +81,7 @@ describe("agent page: tabs and the URL", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Configurações", "Instruções", "Ferramentas e acesso", "Memória1", "Atividade", "Visão geral"]);
+    ).toEqual(["Configurações", "Como ele trabalha", "Ferramentas e acesso", "Memória1", "Atividade", "Visão geral"]);
     // The rest are in More; the one opened from there shows in the bar, and More keeps the others.
     await openTab(/^Uso/);
     expect(router.state.location.search).toMatchObject({ tab: "usage" });
@@ -89,7 +89,7 @@ describe("agent page: tabs and the URL", () => {
       within(screen().getByRole("tablist", { name: "Seções da Ada" }))
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Configurações", "Instruções", "Ferramentas e acesso", "Memória1", "Atividade", "Uso"]);
+    ).toEqual(["Configurações", "Como ele trabalha", "Ferramentas e acesso", "Memória1", "Atividade", "Uso"]);
     await act(async () =>
       fireEvent.pointerDown(
         within(screen().getByRole("tablist", { name: "Seções da Ada" })).getByRole("button", { name: /^Mais/ }),
@@ -120,7 +120,7 @@ describe("agent page: tabs and the URL", () => {
         .getByRole("tab", { name: /^Memória/ })
         .getAttribute("aria-selected"),
     ).toBe("true");
-    expect(screen().getByRole("article", { name: "Atualizar as instruções da Ada" })).toBeTruthy();
+    expect(screen().getByRole("article", { name: "Atualizar como a Ada trabalha" })).toBeTruthy();
   });
 
   test("the cover with its actions; the face on its edge with the name and @ beside it; Como trabalha in the overview", async () => {
@@ -128,7 +128,7 @@ describe("agent page: tabs and the URL", () => {
     const hero = document.querySelector(".agp-hero") as HTMLElement;
     const cover = hero.querySelector(".agp-cover") as HTMLElement;
     // No status pill.
-    expect(hero.textContent).not.toContain("Esperando aprovação");
+    expect(hero.textContent).not.toContain("Esperando autorização");
     expect(hero.querySelector(".agp-face")).toBeTruthy();
     // How it works is the overview's Ficha, never under the name; its usage row says the money.
     const work = screen().getByRole("region", { name: "Como trabalha" });
@@ -489,9 +489,9 @@ describe("agent page: who edits what", () => {
     expect(document.body.textContent).toContain("Você é responsável da Ada");
     // DougBot: what the owner picks for its face is a photo (the bot comes from its trade).
     expect(screen().getByRole("button", { name: /Enviar foto/ })).toBeTruthy();
-    await openTab(/^Instruções/);
-    expect(screen().queryByRole("textbox", { name: "Instruções" })).toBeNull();
-    expect(document.body.textContent).toContain("Só admins editam as instruções.");
+    await openTab(/^Como ele trabalha/);
+    expect(screen().queryByRole("textbox", { name: "Como ele trabalha" })).toBeNull();
+    expect(document.body.textContent).toContain("Só admins editam como ele trabalha.");
     // Access is an admin's call, like the agent's scopes: the owner reads it.
     await openTab(/^Ferramentas/);
     expect(screen().queryByRole("radiogroup", { name: "Nível em GitHub" })).toBeNull();
@@ -531,7 +531,7 @@ describe("agent page: who edits what", () => {
 describe("agent page: inline editing and the save bar", () => {
   test("changes add up in one bar: count, names, Ver (old → new, Desfazer), Alterado on the card, Descartar", async () => {
     await go("?tab=instructions");
-    const box = screen().getByRole("textbox", { name: "Instruções" });
+    const box = screen().getByRole("textbox", { name: "Como ele trabalha" });
     // Nothing typed or pasted is cut: the limit shows near it, never a native cap.
     expect(box.getAttribute("maxlength")).toBeNull();
     await type(box, "Instruções de Ada.\nAbre PRs pequenos.");
@@ -539,13 +539,13 @@ describe("agent page: inline editing and the save bar", () => {
     expect(card.getAttribute("data-changed")).toBe("true");
     expect(card.textContent).toContain("Alterado");
     await click(within(card).getByRole("button", { name: "Ver o que mudou" }));
-    expect(within(card).getByRole("group", { name: "O que mudou nas instruções" }).textContent).toContain(
+    expect(within(card).getByRole("group", { name: "O que mudou em como ele trabalha" }).textContent).toContain(
       "Abre PRs pequenos.",
     );
     expect(
-      within(screen().getByRole("tablist", { name: "Seções da Ada" })).getByRole("tab", { name: /^Instruções/ })
+      within(screen().getByRole("tablist", { name: "Seções da Ada" })).getByRole("tab", { name: /^Como ele trabalha/ })
         .textContent,
-    ).toBe("Instruções1");
+    ).toBe("Como ele trabalha1");
     await openTab(/^Configurações/);
     // The name edits in place: its button opens the field, Enter keeps what was typed.
     await click(screen().getByRole("button", { name: /^Editar nome/ }));
@@ -554,7 +554,7 @@ describe("agent page: inline editing and the save bar", () => {
     const bar = saveBar() as HTMLElement;
     // A new name moves the @ too.
     expect(bar.textContent).toContain("3 alterações");
-    expect(bar.textContent).toContain("Nome, Menções e Instruções");
+    expect(bar.textContent).toContain("Nome, Menções e Como ele trabalha");
     await click(within(bar).getByRole("button", { name: "Ver" }));
     const list = screen().getByRole("dialog", { name: "O que mudou" });
     expect(list.textContent).toContain("1 linha nova");
@@ -607,7 +607,7 @@ describe("agent page: inline editing and the save bar", () => {
     const row = github.closest("li") as HTMLElement;
     expect(row.textContent).toContain("Alterado");
     expect(row.textContent).toContain("Antes: Sem acesso");
-    const skills = screen().getByRole("radiogroup", { name: "Nível em Skills" });
+    const skills = screen().getByRole("radiogroup", { name: "Nível em Habilidades" });
     const other = within(skills)
       .getAllByRole("radio")
       .find((r) => r.getAttribute("aria-checked") !== "true") as HTMLElement;
@@ -740,7 +740,7 @@ describe("agent page: inline editing and the save bar", () => {
 
   test("leaving with unsaved changes asks first", async () => {
     const { router } = await go("?tab=instructions");
-    await type(screen().getByRole("textbox", { name: "Instruções" }), "Outra coisa.");
+    await type(screen().getByRole("textbox", { name: "Como ele trabalha" }), "Outra coisa.");
     await act(async () => {
       router.history.push(`/org/${ORG_ID}/approvals`);
     });
@@ -749,7 +749,7 @@ describe("agent page: inline editing and the save bar", () => {
     expect(ask.textContent).toContain("Há 1 alteração não salva da Ada.");
     await click(within(ask).getByRole("button", { name: "Continuar editando" }));
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
-    expect(screen().getByRole("textbox", { name: "Instruções" })).toBeTruthy();
+    expect(screen().getByRole("textbox", { name: "Como ele trabalha" })).toBeTruthy();
     await act(async () => {
       router.history.push(`/org/${ORG_ID}/approvals`);
     });
@@ -800,12 +800,12 @@ describe("agent page: memory and proposals", () => {
 
   test("Aceitar mudança uses the proposals API", async () => {
     const { state } = await go("?tab=memory");
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(card.textContent).toContain("Aguardando você");
     await click(within(card).getByRole("button", { name: "Aceitar mudança" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "proposals.accept")?.args).toEqual([ORG_ID, "prop-1", undefined]);
-    expect(document.body.textContent).toContain("Mudança aceita. As instruções foram atualizadas.");
+    expect(document.body.textContent).toContain("Mudança aceita. Como ele trabalha foi atualizado.");
   });
 
   test("a skill it asked to change counts on its page, and is decided there as proposed", async () => {
@@ -814,7 +814,7 @@ describe("agent page: memory and proposals", () => {
     if (!prop) throw new Error("no proposal");
     prop.target = { type: "skill", agentId: prop.agentId, skillId: "sk-1", name: "relatorios" };
     await go("?tab=memory", state);
-    const card = screen().getByRole("article", { name: "Corrigir a skill relatorios" });
+    const card = screen().getByRole("article", { name: "Corrigir a habilidade relatorios" });
     expect(within(card).queryByRole("button", { name: "Editar antes" })).toBeNull();
     await click(within(card).getByRole("button", { name: "Aceitar mudança" }));
     await settle(4);
@@ -826,15 +826,15 @@ describe("agent page: memory and proposals", () => {
     const prop = state.proposals.find((p) => p.id === "prop-1");
     if (prop) Object.assign(prop, { why: "", whyCode: "seen" });
     await go("?tab=memory", state);
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(card.textContent).toContain("O agente notou isso mais de uma vez.");
   });
 
   test("Editar antes de aceitar sends the final text; Recusar refuses", async () => {
     const { state } = await go("?tab=memory");
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     await click(within(card).getByRole("button", { name: "Editar antes de aceitar" }));
-    await type(within(card).getByLabelText("Texto final das instruções"), "Só PRs pequenos.");
+    await type(within(card).getByLabelText("Texto final de como ele trabalha"), "Só PRs pequenos.");
     await click(within(card).getByRole("button", { name: "Aceitar com ajustes" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "proposals.accept")?.args).toEqual([
@@ -845,7 +845,7 @@ describe("agent page: memory and proposals", () => {
     cleanup();
     const second = await go("?tab=memory");
     await click(
-      within(screen().getByRole("article", { name: "Atualizar as instruções da Ada" })).getByRole("button", {
+      within(screen().getByRole("article", { name: "Atualizar como a Ada trabalha" })).getByRole("button", {
         name: "Recusar",
       }),
     );
@@ -859,7 +859,7 @@ describe("agent page: memory and proposals", () => {
     if (!prop) throw new Error("no prop-1");
     prop.canDecide = false;
     await go("?tab=memory", state);
-    const card = () => screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = () => screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(within(card()).queryByRole("button", { name: "Aceitar mudança" })).toBeNull();
     expect(within(card()).getByText("João decide.")).toBeTruthy();
     cleanup();
@@ -875,7 +875,7 @@ describe("agent page: memory and proposals", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(link.closest(".agp-cols")?.querySelectorAll(".agp-col")).toHaveLength(1);
     expect(link.closest(".page__note")?.textContent).toBe("Como a memória funciona");
-    const card = screen().getByRole("article", { name: "Atualizar as instruções da Ada" });
+    const card = screen().getByRole("article", { name: "Atualizar como a Ada trabalha" });
     expect(card.textContent).toContain("Recusar ensina a Ada a não propor isso de novo.");
   });
 

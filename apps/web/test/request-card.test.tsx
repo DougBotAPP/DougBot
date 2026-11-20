@@ -64,7 +64,7 @@ describe("a request card on the compact rhythm", () => {
         id="r1"
         kind="approval"
         agent={undefined}
-        label="Pedido de aprovação"
+        label="Pedido de autorização"
         mine
         lead="Posso rodar `bun test` no `main` agora?"
         object={{ logo: null, title: "Rodar comando", detail: "em `apps/web`", more: "Ver detalhes" }}
@@ -90,7 +90,7 @@ describe("a request card on the compact rhythm", () => {
         id="r2"
         kind="approval"
         agent={undefined}
-        label="Pedido de aprovação"
+        label="Pedido de autorização"
         mine
         actions={<button type="button">Aprovar</button>}
         end="24 h para decidir"

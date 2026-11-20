@@ -1140,7 +1140,7 @@
     "proposalsWaiting_one": "{{count}} wacht",
     "proposalsWaiting_other": "{{count}} wachten",
     "drive": "Bestanden",
-    "connectors": "Connectors en MCP's",
+    "connectors": "Gekoppelde apps",
     "preferences": "Voorkeuren",
     "editProfile": "Profiel bewerken",
     "switchWorkspace": "Van werkruimte wisselen",
@@ -1596,7 +1596,7 @@
     "calendar": "Agenda",
     "people": "Mensen",
     "computer": "Computer",
-    "vault": "Kluis",
+    "vault": "Wachtwoorden en toegang",
     "settings": "Instellingen"
   },
   "homeNow": {
@@ -1804,7 +1804,7 @@
         "calendar": "Agenda",
         "wiki": "Wiki",
         "skills": "Skills",
-        "schedule": "Routines",
+        "schedule": "Terugkerende taken",
         "sandbox": "Eigen computer",
         "browser": "Browser",
         "setup": "Werkruimte instellen",
@@ -2255,7 +2255,7 @@
     }
   },
   "connectors": {
-    "title": "Connectors",
+    "title": "Gekoppelde apps",
     "search": "Zoek of plak een adres",
     "mcps": "MCP's",
     "mcpsNone": "MCP-servers die je via hun adres koppelt, verschijnen hier.",
@@ -2537,7 +2537,7 @@
     "failed": "Deze sleutel kon niet worden opgeslagen. Controleer of hij klopt en probeer het opnieuw.",
     "save": "De sleutel opslaan",
     "saving": "Opslaan…",
-    "row": "AI-accounts",
+    "row": "Jouw AI's",
     "rowNone": "Geen",
     "rowPlans_one": "{{count}} abonnement",
     "rowPlans_other": "{{count}} abonnementen",
@@ -2580,7 +2580,7 @@
       "members": "Leden",
       "roles": "Rollen",
       "access": "Toegang van agents",
-      "connectors": "Connectors"
+      "connectors": "Gekoppelde apps"
     },
     "ofOnline": "{{online}} van {{count}}",
     "deleteName": "{{name}} verwijderen",

@@ -1062,7 +1062,7 @@
     "issuesWithMe_other": "{{count}} bersamamu",
     "proposalsWaiting_other": "{{count}} menunggu",
     "drive": "File",
-    "connectors": "Konektor dan MCP",
+    "connectors": "Aplikasi terhubung",
     "preferences": "Preferensi",
     "editProfile": "Ubah profil",
     "switchWorkspace": "Ganti ruang kerja",
@@ -1498,7 +1498,7 @@
     "calendar": "Kalender",
     "people": "Orang",
     "computer": "Komputer",
-    "vault": "Brankas",
+    "vault": "Kata sandi dan akses",
     "settings": "Pengaturan"
   },
   "homeNow": {
@@ -1700,7 +1700,7 @@
         "calendar": "Kalender",
         "wiki": "Wiki",
         "skills": "Skill",
-        "schedule": "Rutinitas",
+        "schedule": "Tugas berulang",
         "sandbox": "Komputer sendiri",
         "browser": "Browser",
         "setup": "Pengaturan ruang kerja",
@@ -2141,7 +2141,7 @@
     }
   },
   "connectors": {
-    "title": "Konektor",
+    "title": "Aplikasi terhubung",
     "search": "Cari atau tempel alamat",
     "mcps": "MCP",
     "mcpsNone": "Server MCP yang kamu hubungkan lewat alamatnya muncul di sini.",
@@ -2417,7 +2417,7 @@
     "failed": "Tidak bisa menyimpan kunci ini. Pastikan kuncinya benar lalu coba lagi.",
     "save": "Simpan kunci",
     "saving": "Menyimpan…",
-    "row": "Akun AI",
+    "row": "AI kamu",
     "rowNone": "Tidak ada",
     "rowPlans_other": "{{count}} paket",
     "rowKeys_other": "{{count}} kunci",
@@ -2458,7 +2458,7 @@
       "members": "Anggota",
       "roles": "Peran",
       "access": "Akses agen",
-      "connectors": "Konektor"
+      "connectors": "Aplikasi terhubung"
     },
     "ofOnline": "{{online}} dari {{count}}",
     "deleteName": "Hapus {{name}}",

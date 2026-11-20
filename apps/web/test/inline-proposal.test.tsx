@@ -115,7 +115,7 @@ describe("a change proposed for several agents in the chat", () => {
   test("one card: the change shown once, a row per agent, 'Aceitar para todos' accepts each row", async () => {
     const state = await openCard([row("p-ada"), atlas("p-atlas")]);
     const card = screen().getByRole("group", { name: "Proposta de mudança de Atlas para 2 agentes" });
-    expect(card.textContent).toContain("Atlas propõe · instruções de 2 agentes");
+    expect(card.textContent).toContain("Atlas propõe · como 2 agentes trabalham");
     // The change once, behind "Ver a mudança", its first line in the well.
     expect(card.querySelector(".rq__wt")?.textContent).toContain("Responder em português.");
     await click(within(card).getByRole("button", { name: "Ver a mudança" }));
@@ -131,7 +131,7 @@ describe("a change proposed for several agents in the chat", () => {
     // Decided: the same card. What it was, its rows with how each ended, and who decided where the buttons were.
     const done = screen().getByRole("group", { name: "Proposta de mudança de Atlas para 2 agentes" });
     expect(done.classList.contains("rq--ended")).toBe(true);
-    expect(done.querySelector(".rq__lead")?.textContent).toBe("Atlas propõe · instruções de 2 agentes");
+    expect(done.querySelector(".rq__lead")?.textContent).toBe("Atlas propõe · como 2 agentes trabalham");
     expect(done.querySelector(".rq__answer-text")?.textContent).toBe("Aplicado por você");
     expect(done.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
     expect([...done.querySelectorAll(".proposal-row__status")].map((s) => s.textContent)).toEqual(["Aceita", "Aceita"]);

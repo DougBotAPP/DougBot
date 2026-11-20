@@ -169,7 +169,7 @@ describe("the tools step", () => {
     const track = within(g).getByRole("radiogroup", { name: "Nível de Registrar pixel" });
     expect(checked(track)).toBe("Muda");
     expect(row("pixel_track")?.textContent).toContain("Sugestão: muda coisas (não apaga nada nem gasta dinheiro)");
-    expect(row("report_task_run")?.textContent).toContain("Sugestão: pede aprovação (não deu para saber pelo nome)");
+    expect(row("report_task_run")?.textContent).toContain("Sugestão: pede autorização (não deu para saber pelo nome)");
     // The sparkle sits in the reason; the technical name only on hover.
     expect(row("pixel_track")?.querySelector(".tr-row__why .ac-toolpx-spark")).toBeTruthy();
     expect(row("pixel_track")?.textContent).not.toContain("pixel_track");
@@ -184,7 +184,7 @@ describe("the tools step", () => {
     const g = group() as HTMLElement;
     await click(
       within(within(g).getByRole("radiogroup", { name: "Nível de Registrar pixel" })).getByRole("radio", {
-        name: "Aprovação",
+        name: "Autorização",
       }),
     );
     expect(moved).toEqual(["“Registrar pixel” foi para Pixels"]);
@@ -193,7 +193,7 @@ describe("the tools step", () => {
     // In its subject now, with the chosen level.
     await click(screen().getByRole("button", { name: /^Pixels/ }));
     const subject = screen().getByRole("region", { name: "Pixels" });
-    expect(checked(within(subject).getByRole("radiogroup", { name: "Nível de Registrar pixel" }))).toBe("Aprovação");
+    expect(checked(within(subject).getByRole("radiogroup", { name: "Nível de Registrar pixel" }))).toBe("Autorização");
 
     await click(screen().getByRole("button", { name: "Confirmar Gerar tarefa do relatório" }));
     expect(ref.state.decided.has("report_task_run")).toBe(true);
@@ -210,10 +210,10 @@ describe("the tools step", () => {
     expect(done.querySelector(".ac-toolpx-agent")).toBeTruthy();
     expect(done.textContent).toContain("O agente já sabe o que pode fazer sozinho no Ads.");
     const bar = within(done).getByRole("img");
-    expect(bar.getAttribute("aria-label")).toBe("2 consultam · 3 mudam · 2 pedem aprovação");
+    expect(bar.getAttribute("aria-label")).toBe("2 consultam · 3 mudam · 2 pedem autorização");
     expect(done.textContent).toContain("2 só consultam");
     expect(done.textContent).toContain("3 mudam coisas");
-    expect(done.textContent).toContain("2 pedem sua aprovação");
+    expect(done.textContent).toContain("2 pedem sua autorização");
     await click(within(done).getByRole("button", { name: "Rever as 2 sugestões" }));
     expect((group() as HTMLElement).getAttribute("aria-label")).toBe("Precisam da sua decisão · 2");
   });
@@ -221,8 +221,8 @@ describe("the tools step", () => {
   test("subjects: strip and summary; four options, two for sensitive tools", async () => {
     await mount();
     const head = screen().getByRole("button", { name: /^Campanhas/ });
-    expect(head.textContent).toContain("3 ferramentas · 1 consulta · 1 muda · 1 pede aprovação");
-    expect(within(head).getByRole("img").getAttribute("aria-label")).toBe("1 consulta · 1 muda · 1 pede aprovação");
+    expect(head.textContent).toContain("3 ferramentas · 1 consulta · 1 muda · 1 pede autorização");
+    expect(within(head).getByRole("img").getAttribute("aria-label")).toBe("1 consulta · 1 muda · 1 pede autorização");
     expect(head.getAttribute("aria-expanded")).toBe("false");
     await click(head);
     const subject = screen().getByRole("region", { name: "Campanhas" });
@@ -231,13 +231,13 @@ describe("the tools step", () => {
       within(budget)
         .getAllByRole("radio")
         .map((r) => r.textContent),
-    ).toEqual(["Consulta", "Muda", "Aprovação", "Desligada"]);
+    ).toEqual(["Consulta", "Muda", "Autorização", "Desligada"]);
     const del = within(subject).getByRole("radiogroup", { name: "Nível de Apagar campanha" });
     expect(
       within(del)
         .getAllByRole("radio")
         .map((r) => r.textContent),
-    ).toEqual(["Aprovação", "Desligada"]);
+    ).toEqual(["Autorização", "Desligada"]);
     await click(within(budget).getByRole("radio", { name: "Desligada" }));
     expect(screen().getByRole("button", { name: /^Campanhas/ }).textContent).toContain("1 desligada");
     expect(row("campaign_budget_update")?.hasAttribute("data-off")).toBe(true);
@@ -313,18 +313,18 @@ describe("the agent page: one line, never a paragraph of tool names", () => {
       { api: createFakeApi(seedState()) },
     );
     const line = document.querySelector(".agp-asks") as HTMLElement;
-    expect(line.textContent).toBe("2 ações pedem sua aprovação antes Ver");
+    expect(line.textContent).toBe("2 ações pedem sua autorização antes Ver");
     expect(line.textContent).not.toContain(",");
-    await click(screen().getByRole("button", { name: "Ver o que pede aprovação" }));
+    await click(screen().getByRole("button", { name: "Ver o que pede autorização" }));
     const dialog = screen().getByRole("dialog", { name: "O que Dev pode usar" });
     const conn = within(dialog).getByRole("region", { name: "Ads" });
-    expect(conn.textContent).toContain("2 pedem aprovação");
+    expect(conn.textContent).toContain("2 pedem autorização");
     // Read-only: levels shown, no controls; technical names on hover.
     await click(within(conn).getByRole("button", { name: /^Campanhas/ }));
     expect(within(dialog).queryByRole("radiogroup")).toBeNull();
     const del = dialog.querySelector('[data-row="campaign_delete"]') as HTMLElement;
     expect(del.textContent).toContain("Apagar campanha");
-    expect(del.textContent).toContain("Pede sua aprovação");
+    expect(del.textContent).toContain("Pede sua autorização");
     expect(del.getAttribute("title")).toContain("campaign_delete");
     await click(within(dialog).getByRole("button", { name: "Mudar acessos" }));
     expect(changed).toBe(1);

@@ -339,7 +339,7 @@ export async function composioFailure(
     await markToReconnect(deps.db, connection, error.message);
     return fail(
       "connector.needs_reconnect",
-      `The ${connection.label} account stopped working (its sign-in expired or was removed). Someone who manages connectors must reconnect it in Settings › Connectors and MCPs.`,
+      `The ${connection.label} account stopped working (its sign-in expired or was removed). Someone who manages connectors must reconnect it in Settings › Connected apps.`,
     );
   }
   if (error instanceof ComposioKeyError) {

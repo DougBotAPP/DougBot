@@ -69,7 +69,7 @@ describe("Configurações do workspace", () => {
     const org = screen().getByRole("region", { name: "Workspace" });
     expect(org.querySelectorAll(".settings-row__status")).toHaveLength(0);
     expect(hintOf("Fuso horário", org)).toMatchObject({
-      text: "As rotinas e os resumos usam este fuso.",
+      text: "As tarefas que se repetem e os resumos usam este fuso.",
       hidden: true,
     });
     // The context card: what it is and how to write it, in the title's ⓘ; no line under the title or the field.
@@ -181,10 +181,10 @@ describe("Configurações do workspace", () => {
       seedState({ githubApp: { installable: true, installations: [] } }),
       "settings/connectors",
     );
-    const section = screen().getByRole("region", { name: "Conectores" });
+    const section = screen().getByRole("region", { name: "Apps conectados" });
     // The card's head is its title and Add; the GitHub app's purpose is its title's ⓘ.
     expect(section.querySelector("#sec-conn")?.closest(".ac-card__head")?.textContent).toBe(
-      "ConectoresAdicionar conector",
+      "Apps conectadosConectar um app",
     );
     const github = screen().getByRole("region", { name: "Repositórios do GitHub" });
     expect(hintOf("Repositórios do GitHub", github).text).toBe(
@@ -229,15 +229,17 @@ describe("Configurações do workspace", () => {
     await click(within(dialog).getByRole("button", { name: "Desconectar" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "connectors.disconnect")?.args).toEqual([ORG_ID, "conn-gh"]);
-    expect(screen().getByRole("region", { name: "Conectores" }).textContent).toContain("Conecte os apps do seu time");
+    expect(screen().getByRole("region", { name: "Apps conectados" }).textContent).toContain(
+      "Conecte os apps do seu time",
+    );
   });
 
   test("add a connector from the searchable catalog with an API key, then review what it does", async () => {
     const { state } = await go(seedState(), "settings/connectors");
-    await click(screen().getByRole("button", { name: "Adicionar conector" }));
-    const add = screen().getByRole("dialog", { name: "Adicionar conector" });
+    await click(screen().getByRole("button", { name: "Conectar um app" }));
+    const add = screen().getByRole("dialog", { name: "Conectar um app" });
     expect(add.textContent).toContain("Código, PRs, issues e Actions.");
-    await type(within(add).getByRole("searchbox", { name: "Buscar conector" }), "sentry");
+    await type(within(add).getByRole("searchbox", { name: "Buscar app" }), "sentry");
     // Sentry, and the card for any other MCP server.
     expect(within(add).getAllByRole("listitem")).toHaveLength(2);
     await pick(add, "Sentry");
@@ -270,16 +272,16 @@ describe("Configurações do workspace", () => {
     expect(hit.textContent).toContain("search_issues");
     await click(within(tools).getByRole("button", { name: "Cancelar" }));
     await settle(2);
-    expect(screen().getByRole("region", { name: "Conectores" }).textContent).toContain("Sentry");
+    expect(screen().getByRole("region", { name: "Apps conectados" }).textContent).toContain("Sentry");
   });
 
   test("Google Drive connects through Composio: its page, no address or key of ours", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
     const { state } = await go(seedState({ connections: [] }), "settings/connectors");
-    await click(screen().getByRole("button", { name: "Adicionar conector" }));
-    const add = screen().getByRole("dialog", { name: "Adicionar conector" });
-    await type(within(add).getByRole("searchbox", { name: "Buscar conector" }), "drive");
+    await click(screen().getByRole("button", { name: "Conectar um app" }));
+    const add = screen().getByRole("dialog", { name: "Conectar um app" });
+    await type(within(add).getByRole("searchbox", { name: "Buscar app" }), "drive");
     await pick(add, "Google Drive");
     const connect = screen().getByRole("dialog", { name: "Conectar Google Drive" });
     expect(connect.textContent).toContain("Você entra na página da Composio, em inglês, e volta para cá.");
@@ -667,7 +669,7 @@ describe("Configurações do workspace", () => {
       // The AI accounts and their meters, in percentages (ADR 0063).
       "IA e uso",
       // With the Vault as a tab: their own logins, keys and contacts (ADR 0144).
-      "Conectores",
+      "Apps conectados",
     ]);
     // What no entry holds is under Advanced: the devices on a self-hosted server, and AGPL's legal notices and the
     // attribution, for everyone (the section 7(b) term in NOTICE).
@@ -683,7 +685,7 @@ describe("Configurações do workspace", () => {
     expect(document.body.textContent).not.toContain("Acme builds rockets");
     cleanup();
     await go(state, "settings/connectors");
-    expect(screen().queryByRole("button", { name: "Adicionar conector" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Conectar um app" })).toBeNull();
     cleanup();
     // IA e uso: the plans in percentages, never the workspace's keys, money or report.
     await go(state, "settings/usage");

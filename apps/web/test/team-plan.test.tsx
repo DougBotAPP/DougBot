@@ -157,7 +157,7 @@ describe("the team card", () => {
     expect(card.textContent).toContain("Tom de voz · como a Acme fala");
     expect(card.textContent).toContain("As respostas da Iara esperam a sua aprovação.");
     expect(card.textContent).toContain("eu conto aqui como foi a semana do time");
-    expect(card.textContent).toContain("2 agentes · 1 grupo novo · 2 rotinas");
+    expect(card.textContent).toContain("2 agentes · 1 grupo novo · 2 tarefas que se repetem");
     for (const name of ["Criar o time", "Ver como mapa", "Descartar", "Ajustar Iara", "Ajustar Ada"])
       expect(within(card).getByRole("button", { name })).toBeTruthy();
     // Each agent a MediaRow: the face, the name and the role on one line, its channel and Ajustar at that line's end

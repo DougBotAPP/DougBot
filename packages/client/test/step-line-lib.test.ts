@@ -55,5 +55,5 @@ test("a computer brain's own call, which no agent.tool told, says what it did un
 
 test("a call waiting on a person says so before any words", () => {
   const held = { type: "agent.tool", ...base, tool: null, toolUseId: "q1", held: true };
-  expect(stepAfter([call("q1", "ask_user", "Vou perguntar"), held], 9000)).toBe("esperando aprovação…");
+  expect(stepAfter([call("q1", "ask_user", "Vou perguntar"), held], 9000)).toBe("esperando autorização…");
 });

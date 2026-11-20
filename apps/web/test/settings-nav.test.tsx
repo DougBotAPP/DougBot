@@ -32,16 +32,16 @@ describe("finding the settings", () => {
     expect(within(menu).getAllByRole("menuitem").map(itemName)).toEqual([
       "Convidar pessoas",
       "Membros",
-      "Conectores e MCPs",
+      "Apps conectados",
       "Agentes e acesso",
-      "Skills",
+      "Habilidades",
       "Configurações do workspace",
     ]);
-    await click(within(menu).getByRole("menuitem", { name: /^Conectores/ }));
+    await click(within(menu).getByRole("menuitem", { name: /^Apps conectados/ }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
     // The section's own title (the connectors card has a "Conectores" heading too).
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Conectores e MCPs");
+    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Apps conectados");
   });
 
   test("the workspace menu lists my workspaces (this one marked) and a digit opens an option", async () => {
@@ -83,8 +83,8 @@ describe("finding the settings", () => {
     const menu = await openWorkspaceMenu();
     expect(within(menu).getAllByRole("menuitem").map(itemName)).toEqual([
       "Membros",
-      "Conectores e MCPs",
-      "Skills",
+      "Apps conectados",
+      "Habilidades",
       "Configurações do workspace",
     ]);
   });
@@ -103,8 +103,8 @@ describe("finding the settings", () => {
       ["members", "Membros", "members"],
       ["invites", "Convites", "members"],
       ["access", "Agentes e acesso", "connectors"],
-      ["connectors", "Conectores e MCPs", "connectors"],
-      ["skills", "Skills", "connectors"],
+      ["connectors", "Apps conectados", "connectors"],
+      ["skills", "Habilidades", "connectors"],
       ["storage", "Armazenamento", "storage"],
       ["devices", "Dispositivos", "devices"],
       ["usage", "IA e uso", "usage"],

@@ -74,8 +74,8 @@ function mailApi(accounts: Partial<MailAccount>[] = []) {
 const openCatalog = async (api: ReturnType<typeof createFakeApi>, url = `/org/${ORG_ID}/settings/connectors`) => {
   await renderApp(url, { api });
   await settle(8);
-  await click(screen().getByRole("button", { name: "Adicionar conector" }));
-  return screen().getByRole("dialog", { name: "Adicionar conector" });
+  await click(screen().getByRole("button", { name: "Conectar um app" }));
+  return screen().getByRole("dialog", { name: "Conectar um app" });
 };
 
 describe("Conectores → Email", () => {
@@ -435,8 +435,8 @@ describe("Conectores → Email", () => {
         .getAllByRole("radio")
         .map((r) => r.textContent);
     expect(levels("Ler emails")).toEqual(["Consulta", "Desligada"]);
-    expect(levels("Enviar")).toEqual(["Aprovação", "Desligada"]);
-    expect(levels("Organizar")).toEqual(["Muda", "Aprovação", "Desligada"]);
+    expect(levels("Enviar")).toEqual(["Autorização", "Desligada"]);
+    expect(levels("Organizar")).toEqual(["Muda", "Autorização", "Desligada"]);
     const pick = (name: string, level: string) =>
       click(
         within(within(dialog).getByRole("radiogroup", { name: `Nível de ${name}` })).getByRole("radio", {
@@ -444,7 +444,7 @@ describe("Conectores → Email", () => {
         }),
       );
     await pick("Enviar", "Desligada");
-    await pick("Organizar", "Aprovação");
+    await pick("Organizar", "Autorização");
     await click(within(dialog).getByRole("button", { name: "Continuar" }));
     expect(state.calls.find((c) => c.method === "mail.update")?.args.slice(1)).toEqual([
       "mail-1",
@@ -540,11 +540,11 @@ describe("the agent's email rules", () => {
     await click(within(level).getByRole("radio", { name: "Ler e escrever" }));
     const row = level.closest("li") as HTMLElement;
     // Sends ask by default.
-    expect(row.querySelector(".level-row__asks")?.textContent).toBe("Pede aprovação: Enviar, Responder, Encaminhar");
+    expect(row.querySelector(".level-row__asks")?.textContent).toBe("Pede autorização: Enviar, Responder, Encaminhar");
     await click(within(row).getByRole("switch", { name: /Pode apagar emails/ }));
     await click(within(row).getByLabelText("Regras de ana@example.com"));
     await settle(4);
-    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir aprovação/ });
+    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir autorização/ });
     expect(auto.hasAttribute("disabled")).toBe(true);
     expect(row.textContent).toContain("Preencha “Só enviar para” antes.");
     // Folders come from the mailbox.
@@ -631,7 +631,7 @@ describe("the agent's email rules", () => {
       const sw = within(row).getByRole("switch", { name: /Pode apagar emails/ });
       expect(sw.getAttribute("aria-checked")).toBe("true");
       expect(document.getElementById(sw.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-        "Mesmo ligado, cada exclusão pede aprovação.",
+        "Mesmo ligado, cada exclusão pede autorização.",
       );
       await click(sw);
       expect(
@@ -656,7 +656,7 @@ describe("the agent's email rules", () => {
     expect(connecting.textContent).toContain("GmailConectando");
     expect(connecting.textContent).toContain("Ainda não terminou de conectar.");
     expect(within(connecting).queryByRole("radiogroup")).toBeNull();
-    const link = within(connecting).getByRole("link", { name: "Abrir Conectores" });
+    const link = within(connecting).getByRole("link", { name: "Abrir Apps conectados" });
     expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/connectors`);
     // Needing reconnection: still a level to pick, and what it means.
     expect(reconnect.textContent).toContain("Precisa reconectar");
@@ -687,7 +687,7 @@ describe("the agent's email rules", () => {
       said.push(within(row).getByRole("alert").textContent);
     }
     expect(said).toEqual([
-      "Esta caixa de email não está mais conectada. Conecte de novo em Conectores.",
+      "Esta caixa de email não está mais conectada. Conecte de novo em Apps conectados.",
       "“Enviar como” precisa ser um endereço desta caixa. Escolha outro.",
       "Você não tem permissão para isso.",
       "Não deu para salvar. Tente de novo.",
@@ -715,7 +715,7 @@ describe("the agent's email rules", () => {
     // 4 rules: senders, window, recipients, send without asking.
     expect(within(row).getByLabelText("Regras de ana@example.com").parentElement?.textContent).toBe("Regras4");
     await click(within(row).getByLabelText("Regras de ana@example.com"));
-    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir aprovação/ });
+    const auto = within(row).getByRole("switch", { name: /Enviar sem pedir autorização/ });
     expect(auto.getAttribute("aria-checked")).toBe("true");
     const recipients = within(row).getByRole("list", { name: "Só enviar para" });
     await click(within(recipients).getByRole("button", { name: "Remover @acme.com.br" }));
@@ -736,8 +736,8 @@ describe("Rotinas: quando chegar um email", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     await click(within(dialog).getByRole("radio", { name: "Email" }));
     await settle(4);
@@ -747,7 +747,7 @@ describe("Rotinas: quando chegar um email", () => {
     await click(within(dialog).getByRole("button", { name: "Adicionar em De" }));
     await type(within(dialog).getByLabelText("Assunto contém"), " pedido ");
     await type(within(dialog).getByLabelText("O que fazer"), "Responda com o status do pedido.");
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(6);
     expect(created[0]?.trigger).toEqual({
       type: "email",
@@ -773,8 +773,8 @@ describe("Rotinas: quando chegar um email", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     await click(within(dialog).getByRole("radio", { name: "Email" }));
     await settle(6);
@@ -800,8 +800,8 @@ describe("Rotinas: quando chegar um email", () => {
     const none = mailApi([{ address: "ana@example.com" }]);
     await renderApp(`/org/${ORG_ID}/routines`, { api: none.api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const again = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const again = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     await click(within(again).getByRole("radio", { name: "Email" }));
     await settle(6);
@@ -872,15 +872,15 @@ describe("Rotinas: quando chegar um email no MillionSend (ADR 0130)", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     await click(within(dialog).getByRole("radio", { name: "Email no MillionSend" }));
     await settle(4);
     await type(within(dialog).getByLabelText("Endereço da caixa"), " Vendas@Loja.example ");
     await type(within(dialog).getByLabelText("Assunto contém"), "pedido");
     await type(within(dialog).getByLabelText("O que fazer"), "Responda o pedido.");
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(6);
     expect(created[0]?.trigger).toEqual({
       type: "connector",
@@ -912,8 +912,8 @@ describe("Rotinas: quando chegar um email no MillionSend (ADR 0130)", () => {
     ];
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     await click(within(dialog).getByRole("radio", { name: "Email no MillionSend" }));
     await settle(6);
@@ -929,8 +929,8 @@ describe("Rotinas: quando chegar um email no MillionSend (ADR 0130)", () => {
     const { api } = mailApi([]);
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     expect(within(dialog).queryByRole("radio", { name: "Email no MillionSend" })).toBeNull();
   });

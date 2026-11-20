@@ -792,7 +792,7 @@ describe("Velocidade (ADR 0149)", () => {
     expect(standard?.getAttribute("aria-checked")).toBe("true");
     expect(fast?.textContent).toBe("Rápida");
     expect(d.textContent).toContain(
-      "Responde mais rápido nas conversas e gasta o plano 2,5× mais depressa. Rotinas e tarefas longas seguem no padrão.",
+      "Responde mais rápido nas conversas e gasta o plano 2,5× mais depressa. Tarefas que se repetem e trabalhos longos seguem no padrão.",
     );
     await click(fast as HTMLElement);
     expect(lineOf(d, "Velocidade")).toBe("Rápida");

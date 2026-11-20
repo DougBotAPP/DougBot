@@ -672,11 +672,11 @@ describe("an agent's card to install or update a skill", () => {
     const link = "https://github.com/acme/skills/tree/main/deploy";
     state.messages.push(offer("c-skill", "install_skill", { url: link, why: "Faz deploys." }));
     await open(state);
-    const row = cardRow("Instalar uma skill");
+    const row = cardRow("Instalar uma habilidade");
     expect(row.textContent).toContain("Faz deploys.");
     expect(row.textContent).toContain(link);
     await click(within(row).getByRole("button", { name: "Instalar" }), 8);
-    const install = dialog("Instalar skill") as HTMLElement;
+    const install = dialog("Instalar habilidade") as HTMLElement;
     expect((within(install).getByRole("textbox", { name: "Link do GitHub" }) as HTMLInputElement).value).toBe(link);
     // Reading the link installs nothing, so it names no agent.
     expect(state.calls.filter((c) => c.method === "skills.import").map((c) => c.args[1])).toEqual([
@@ -707,9 +707,9 @@ describe("an agent's card to install or update a skill", () => {
     state.messages.push(offer("c-skill", "install_skill", { url: link, why: "Faz deploys." }));
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(5);
-    await click(within(cardRow("Instalar uma skill")).getByRole("button", { name: "Instalar" }), 8);
-    const install = () => within(dialog("Instalar skill") as HTMLElement);
-    expect(dialog("Instalar skill")?.textContent).toContain("Substitui a skill deploy já instalada");
+    await click(within(cardRow("Instalar uma habilidade")).getByRole("button", { name: "Instalar" }), 8);
+    const install = () => within(dialog("Instalar habilidade") as HTMLElement);
+    expect(dialog("Instalar habilidade")?.textContent).toContain("Substitui a habilidade deploy já instalada");
     const retype = async (value: string) => {
       await act(async () =>
         fireEvent.change(install().getByRole("textbox", { name: "Link do GitHub" }), { target: { value } }),
@@ -737,12 +737,12 @@ describe("an agent's card to install or update a skill", () => {
     state.messages.push(offer("c-skill", "install_skill", { url: link, why: "Faz deploys." }));
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(5);
-    const openIt = () => click(within(cardRow("Instalar uma skill")).getByRole("button", { name: "Instalar" }), 8);
+    const openIt = () => click(within(cardRow("Instalar uma habilidade")).getByRole("button", { name: "Instalar" }), 8);
     await openIt();
-    expect(dialog("Instalar skill")?.textContent).toContain("Substitui a skill deploy removida");
-    await click(within(dialog("Instalar skill") as HTMLElement).getByRole("button", { name: "Cancelar" }), 4);
+    expect(dialog("Instalar habilidade")?.textContent).toContain("Substitui a habilidade deploy removida");
+    await click(within(dialog("Instalar habilidade") as HTMLElement).getByRole("button", { name: "Cancelar" }), 4);
     await openIt();
-    expect(dialog("Instalar skill")?.textContent).toContain("Substitui a skill deploy removida");
+    expect(dialog("Instalar habilidade")?.textContent).toContain("Substitui a habilidade deploy removida");
     expect(state.calls.filter((c) => c.method === "skills.import").map((c) => c.args[1])).toEqual([
       { url: link, list: true },
       { url: link, list: true },
@@ -757,8 +757,8 @@ describe("an agent's card to install or update a skill", () => {
         author: { type: "agent", id: author },
       });
       await open(state);
-      await click(within(cardRow("Instalar uma skill")).getByRole("button", { name: "Instalar" }), 8);
-      const install = within(dialog("Instalar skill") as HTMLElement);
+      await click(within(cardRow("Instalar uma habilidade")).getByRole("button", { name: "Instalar" }), 8);
+      const install = within(dialog("Instalar habilidade") as HTMLElement);
       expect(install.queryByRole("checkbox", { name: /Fica ligada/ })).toBeNull();
       await click(install.getByRole("checkbox", { name: /deploy/ }));
       await click(install.getByRole("button", { name: "Instalar" }));
@@ -785,8 +785,8 @@ describe("an agent's card to install or update a skill", () => {
     const typedOver = seedState();
     typedOver.messages.push(offer("c-skill", "install_skill", { url: link, why: "Faz deploys." }));
     await open(typedOver);
-    await click(within(cardRow("Instalar uma skill")).getByRole("button", { name: "Instalar" }), 8);
-    const install = () => within(dialog("Instalar skill") as HTMLElement);
+    await click(within(cardRow("Instalar uma habilidade")).getByRole("button", { name: "Instalar" }), 8);
+    const install = () => within(dialog("Instalar habilidade") as HTMLElement);
     const other = "https://github.com/acme/other";
     await act(async () =>
       fireEvent.change(install().getByRole("textbox", { name: "Link do GitHub" }), { target: { value: other } }),
@@ -819,7 +819,7 @@ describe("an agent's card to install or update a skill", () => {
     };
     fromGithub.messages.push(offer("c-skill", "install_skill", { url: link, why: "Faz deploys." }));
     await open(fromGithub);
-    await click(within(cardRow("Instalar uma skill")).getByRole("button", { name: "Instalar" }), 8);
+    await click(within(cardRow("Instalar uma habilidade")).getByRole("button", { name: "Instalar" }), 8);
     // The card's link read lists its skill; cleared, the connected GitHub's repositories are offered.
     await act(async () =>
       fireEvent.change(install().getByRole("textbox", { name: "Link do GitHub" }), { target: { value: "" } }),
@@ -844,8 +844,11 @@ describe("an agent's card to install or update a skill", () => {
     const link = "https://github.com/contoso/skills";
     state.messages.push(offer("c-skill", "install_skill", { url: link, why: "Lê o repositório privado." }));
     await open(state);
-    await click(within(cardRow("Instalar uma skill")).getByRole("button", { name: "Instalar" }), 8);
-    await click(within(dialog("Instalar skill") as HTMLElement).getByRole("button", { name: "Conectar o GitHub" }), 2);
+    await click(within(cardRow("Instalar uma habilidade")).getByRole("button", { name: "Instalar" }), 8);
+    await click(
+      within(dialog("Instalar habilidade") as HTMLElement).getByRole("button", { name: "Conectar o GitHub" }),
+      2,
+    );
     const flow = screen().getByRole("dialog", { name: "Conectar GitHub" });
     await click(within(flow).getByRole("button", { name: "Continuar no GitHub" }), 4);
     expect(state.calls.find((c) => c.method === "connectors.startOAuth")?.args[2]).toEqual({
@@ -860,9 +863,9 @@ describe("an agent's card to install or update a skill", () => {
     const link = "https://github.com/acme/skills/tree/main/deploy";
     state.messages.push(offer("c-skill", "install_skill", { url: link, why: "Faz deploys." }));
     await open(state);
-    await click(within(cardRow("Instalar uma skill")).getByRole("button", { name: "Instalar" }), 8);
-    const install = dialog("Instalar skill") as HTMLElement;
-    expect(install.textContent).toContain("Só quem gerencia agentes adiciona skills da equipe.");
+    await click(within(cardRow("Instalar uma habilidade")).getByRole("button", { name: "Instalar" }), 8);
+    const install = dialog("Instalar habilidade") as HTMLElement;
+    expect(install.textContent).toContain("Só quem gerencia agentes adiciona habilidades da equipe.");
     expect(state.calls.filter((c) => c.method === "skills.import").map((c) => c.args[1])).toEqual([
       { url: link, list: true, personal: true },
     ]);
@@ -890,7 +893,7 @@ describe("an agent's card to install or update a skill", () => {
     state.messages.push(offer("c-up", "update_skills", { skillIds: [review.id], why: "Script novo." }));
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(5);
-    const row = cardRow("Atualizar uma skill");
+    const row = cardRow("Atualizar uma habilidade");
     await click(within(row).getByRole("button", { name: "Revisar" }), 8);
     const sheet = dialog(review.name) as HTMLElement;
     expect(sheet.textContent).toContain("A atualização do link muda arquivos que rodam: scripts/lint.sh");

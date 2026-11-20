@@ -1217,7 +1217,7 @@
     "proposalsWaiting_many": "{{count}} en attente",
     "proposalsWaiting_other": "{{count}} en attente",
     "drive": "Fichiers",
-    "connectors": "Connecteurs et MCP",
+    "connectors": "Apps connectées",
     "preferences": "Préférences",
     "editProfile": "Modifier le profil",
     "switchWorkspace": "Changer d'espace de travail",
@@ -1688,7 +1688,7 @@
     "calendar": "Agenda",
     "people": "Personnes",
     "computer": "Ordinateur",
-    "vault": "Coffre",
+    "vault": "Mots de passe et accès",
     "settings": "Réglages"
   },
   "homeNow": {
@@ -1902,7 +1902,7 @@
         "calendar": "Calendrier",
         "wiki": "Wiki",
         "skills": "Compétences",
-        "schedule": "Routines",
+        "schedule": "Tâches répétées",
         "sandbox": "Son propre ordinateur",
         "browser": "Navigateur",
         "setup": "Configuration de l'espace de travail",
@@ -2363,7 +2363,7 @@
     }
   },
   "connectors": {
-    "title": "Connecteurs",
+    "title": "Apps connectées",
     "search": "Rechercher ou coller une adresse",
     "mcps": "MCP",
     "mcpsNone": "Les serveurs MCP que vous connectez par leur adresse s'affichent ici.",
@@ -2648,7 +2648,7 @@
     "failed": "Impossible d'enregistrer cette clé. Vérifiez qu'elle est correcte et réessayez.",
     "save": "Enregistrer la clé",
     "saving": "Enregistrement…",
-    "row": "Comptes IA",
+    "row": "Vos IA",
     "rowNone": "Aucun",
     "rowPlans_one": "{{count}} abonnement",
     "rowPlans_many": "{{count}} abonnements",
@@ -2693,7 +2693,7 @@
       "members": "Membres",
       "roles": "Rôles",
       "access": "Accès des agents",
-      "connectors": "Connecteurs"
+      "connectors": "Apps connectées"
     },
     "ofOnline": "{{online}} sur {{count}}",
     "deleteName": "Supprimer {{name}}",

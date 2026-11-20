@@ -69,7 +69,7 @@ describe("who can't act gets an honest line and no button that fails", () => {
     for (const a of other.agents) a.ownerUserId = "u-joao";
     await go(other, "routines");
     expect(title()).toBe("Veja o que roda sozinho");
-    expect(screen().queryByRole("button", { name: "Nova rotina" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Nova tarefa que se repete" })).toBeNull();
   });
 
   test("Drive without upload_files", async () => {
@@ -237,7 +237,7 @@ describe("a head button and a shortcut follow the empty state's gate", () => {
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
     expect(document.body.textContent).toContain("Resumo");
-    expect(screen().queryByRole("button", { name: "Nova rotina" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Nova tarefa que se repete" })).toBeNull();
   });
 });
 

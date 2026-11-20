@@ -18,7 +18,7 @@ async function openCard(change: (a: FakeState["approvals"][number]) => void) {
   change(first);
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(4);
-  return screen().getByRole("group", { name: "Pedido de aprovação" });
+  return screen().getByRole("group", { name: "Pedido de autorização" });
 }
 
 const click = async (el: Element) => {

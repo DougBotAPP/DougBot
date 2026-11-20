@@ -64,7 +64,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     const { state } = await open();
     await menu("Resumo da semana", "Editar");
     const page = screen().getByRole("dialog", { name: "Resumo da semana" });
-    expect(screen().queryByRole("dialog", { name: "Editar rotina" })).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Editar tarefa que se repete" })).toBeNull();
     await quando(page);
     const dialog = screen().getByRole("dialog", { name: "Quando" });
     // Only the schedule: what it does, its name and its agent stay on the page.
@@ -89,7 +89,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
         timezone: "America/Sao_Paulo",
       },
     });
-    expect(screen().getByText(/Rotina salva\. Próxima: /)).toBeTruthy();
+    expect(screen().getByText(/Tarefa que se repete salva\. Próxima: /)).toBeTruthy();
     expect(screen().queryByRole("dialog", { name: "Quando" })).toBeNull();
     // The page under it says the new schedule, beside the agent and in the strip.
     expect(page.textContent).toContain("De segunda a sexta, às 08:30");
@@ -103,14 +103,14 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     expect(within(page).getByRole("list", { name: "Faz sozinha" }).textContent).toBe("Enviar mensagem (Slack)");
     expect(shownText(page)).toContain("Cada execução faz isso sem pedir.");
     expect(hintOf("Faz sozinha", page).text).toContain(
-      "Outros envios, exclusões, pagamentos e convites pedem aprovação antes",
+      "Outros envios, exclusões, pagamentos e convites pedem autorização antes",
     );
     await click(within(page).getByRole("button", { name: "Fechar detalhes" }));
     await settle(3);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
     await settle(3);
-    const fresh = screen().getByRole("dialog", { name: "Nova rotina" });
-    expect(shownText(fresh)).toContain("Só pede aprovação antes de apagar, enviar ou pagar.");
+    const fresh = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
+    expect(shownText(fresh)).toContain("Só pede autorização antes de apagar, enviar ou pagar.");
     expect(hintOf("Faz sozinha", fresh).text).toContain("Nos apps conectados, ela faz as mudanças comuns sem pedir");
   });
 
@@ -138,7 +138,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     await menu("Antiga em UTC", "Editar");
     await quando(screen().getByRole("dialog", { name: "Antiga em UTC" }));
     const dialog = screen().getByRole("dialog", { name: "Quando" });
-    expect(dialog.textContent).toContain("Esta rotina está em UTC. Quer usar o horário de Brasília?");
+    expect(dialog.textContent).toContain("Esta tarefa que se repete está em UTC. Quer usar o horário de Brasília?");
     expect(within(dialog).getByRole("combobox", { name: "Fuso horário" }).textContent).toContain(
       "Horário de Brasília · UTC−3",
     );
@@ -167,7 +167,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     const dialog = screen().getByRole("dialog", { name: "Quando" });
     await click(within(dialog).getByRole("button", { name: "Manter em UTC" }));
     await settle(3);
-    expect(dialog.textContent).not.toContain("Esta rotina está em UTC");
+    expect(dialog.textContent).not.toContain("Esta tarefa que se repete está em UTC");
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "routines.update")).toBe(false);
@@ -179,12 +179,12 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     expect(state.calls.some((c) => c.method === "routines.duplicate")).toBe(true);
     expect(card("Resumo da semana (cópia)").textContent).toContain("Pausada");
     await menu("Resumo da semana", "Apagar");
-    const confirm = screen().getByRole("dialog", { name: "Apagar a rotina “Resumo da semana”?" });
-    await click(within(confirm).getByRole("button", { name: "Apagar rotina" }));
+    const confirm = screen().getByRole("dialog", { name: "Apagar a tarefa que se repete “Resumo da semana”?" });
+    await click(within(confirm).getByRole("button", { name: "Apagar tarefa que se repete" }));
     await settle(6);
     expect(state.calls.some((c) => c.method === "routines.remove")).toBe(true);
     expect(screen().queryByRole("article", { name: "Resumo da semana" })).toBeNull();
-    expect(screen().getByText("Rotina apagada.")).toBeTruthy();
+    expect(screen().getByText("Tarefa que se repete apagada.")).toBeTruthy();
   });
 
   test("the card's agent is the living symbol with its look", async () => {
@@ -271,7 +271,7 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     const { state } = await open();
     const dialog = await page();
     await click(within(dialog).getByRole("heading", { level: 1, name: "Resumo da semana" }));
-    const field = within(dialog).getByRole("textbox", { name: "Nome da rotina" }) as HTMLInputElement;
+    const field = within(dialog).getByRole("textbox", { name: "Nome da tarefa que se repete" }) as HTMLInputElement;
     expect(field.value).toBe("Resumo da semana");
     await type(field, "Resumo de segunda");
     await key(field, "Enter");
@@ -285,7 +285,7 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     const { state } = await open();
     const dialog = await page();
     await click(within(dialog).getByRole("button", { name: "Editar o nome" }));
-    const field = within(dialog).getByRole("textbox", { name: "Nome da rotina" });
+    const field = within(dialog).getByRole("textbox", { name: "Nome da tarefa que se repete" });
     await type(field, "   ");
     await act(async () => fireEvent.blur(field));
     await settle(3);
@@ -317,7 +317,7 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     expect(state.calls.some((c) => c.method === "routines.setActive" && c.args[1] === false)).toBe(true);
     expect(within(aside(dialog)).getByRole("switch", { name: "No ar" }).getAttribute("aria-checked")).toBe("false");
     expect(aside(dialog).textContent).toContain("Não roda até você ligar");
-    expect(screen().getByText(/Rotina pausada\./)).toBeTruthy();
+    expect(screen().getByText(/Tarefa que se repete pausada\./)).toBeTruthy();
   });
 
   test("Onde entrega changes at once from the strip, with who sees it as its meaning", async () => {

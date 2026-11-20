@@ -153,7 +153,7 @@ describe('"Quem entra no seu time?", a company\'s team step', () => {
 
   test("an agent that needs a computer says so, with no way to connect one here", async () => {
     await openTeam(atTeam());
-    expect(rowOf("ROSA").textContent).toContain("precisa de um computador conectado");
+    expect(rowOf("ROSA").textContent).toContain("precisa de um computador do agente");
     // The computer comes up when an agent needs it, never as part of the onboarding (doug-0042).
     expect(screen().queryByRole("button", { name: "Conectar computador" })).toBeNull();
   });
@@ -227,7 +227,7 @@ describe('"Quem entra no seu time?", a company\'s team step', () => {
       requests: [],
     });
     await openTeam(state, app);
-    expect(rowOf("ROSA").textContent).not.toContain("precisa de um computador conectado");
+    expect(rowOf("ROSA").textContent).not.toContain("precisa de um computador do agente");
   });
 });
 

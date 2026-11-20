@@ -119,7 +119,7 @@ describe("a shared computer's line on the phone", () => {
     expect(queueStoppable({ working: [reply] })).toBeUndefined();
     const freeing = queueStoppable({ working: [reply, { ...ask, canStop: true }, routine] });
     expect(freeing?.runId).toBe("w3");
-    expect(freeing && queueStopText(pt, freeing, "Ada")).toBe("Parar a rotina");
+    expect(freeing && queueStopText(pt, freeing, "Ada")).toBe("Parar a tarefa que se repete");
     expect(queueStopText(pt, { purpose: { kind: "agent", agentId: "kai" } }, "Ada")).toBe("Parar Ada");
   });
 

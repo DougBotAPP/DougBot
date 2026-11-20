@@ -210,7 +210,7 @@ describe("Tarefas at their worst", () => {
       "agentes-chat#4521",
       "128412",
     ]);
-    expect(all.querySelector(".issue-card__state")?.textContent).toBe("Pede aprovação");
+    expect(all.querySelector(".issue-card__state")?.textContent).toBe("Pede autorização");
     expect(facts(cardOf(7))).toEqual(["#7"]);
     expect(facts(cardOf(137))).toEqual(["#137", `${LONGER_REPO}#10942`]);
     expect(cardOf(7).querySelector(".issue-card__state")?.textContent).toBe("Trabalhando");
@@ -235,7 +235,7 @@ describe("Tarefas at their worst", () => {
     const text = line.textContent ?? "";
     expect(text).toMatch(/\d+ tarefas? paradas?/);
     expect(text).toContain("Ada");
-    for (const word of ["Trabalhando", "Pede aprovação", "Pergunta algo", "Nenhuma execução", "Pedir para continuar"])
+    for (const word of ["Trabalhando", "Pede autorização", "Pergunta algo", "Nenhuma execução", "Pedir para continuar"])
       expect(text).not.toContain(word);
     // The same tasks on every fetch (the worst cases are built anew each time, a stall's time with them): a task
     // counts as asked while its stall is the one it was asked on.

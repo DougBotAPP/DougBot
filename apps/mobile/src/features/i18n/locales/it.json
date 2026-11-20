@@ -1217,7 +1217,7 @@
     "proposalsWaiting_many": "{{count}} in attesa",
     "proposalsWaiting_other": "{{count}} in attesa",
     "drive": "File",
-    "connectors": "Connettori e MCP",
+    "connectors": "App collegate",
     "preferences": "Preferenze",
     "editProfile": "Modifica profilo",
     "switchWorkspace": "Cambia spazio di lavoro",
@@ -1688,7 +1688,7 @@
     "calendar": "Calendario",
     "people": "Persone",
     "computer": "Computer",
-    "vault": "Cassaforte",
+    "vault": "Password e accessi",
     "settings": "Impostazioni"
   },
   "homeNow": {
@@ -1902,7 +1902,7 @@
         "calendar": "Calendario",
         "wiki": "Wiki",
         "skills": "Skill",
-        "schedule": "Routine",
+        "schedule": "Attività ricorrenti",
         "sandbox": "Computer proprio",
         "browser": "Browser",
         "setup": "Configurazione dello spazio di lavoro",
@@ -2363,7 +2363,7 @@
     }
   },
   "connectors": {
-    "title": "Connettori",
+    "title": "App collegate",
     "search": "Cerca o incolla un indirizzo",
     "mcps": "MCP",
     "mcpsNone": "Qui compaiono i server MCP che colleghi tramite il loro indirizzo.",
@@ -2648,7 +2648,7 @@
     "failed": "Non è stato possibile salvare questa chiave. Controlla che sia giusta e riprova.",
     "save": "Salva la chiave",
     "saving": "Salvataggio…",
-    "row": "Account IA",
+    "row": "Le tue IA",
     "rowNone": "Nessuno",
     "rowPlans_one": "{{count}} piano",
     "rowPlans_many": "{{count}} piani",
@@ -2693,7 +2693,7 @@
       "members": "Membri",
       "roles": "Ruoli",
       "access": "Accesso degli agenti",
-      "connectors": "Connettori"
+      "connectors": "App collegate"
     },
     "ofOnline": "{{online}} di {{count}}",
     "deleteName": "Elimina {{name}}",

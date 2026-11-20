@@ -77,7 +77,7 @@ test("what the right hand found: the problem itself as the headline, in the read
   expect(apps.querySelector(".nt-wr__sub")).toBeNull();
   expect(apps.querySelector(".rq__who")?.textContent).toBe("Ada");
   expect(apps.querySelector(".rq__lead")?.textContent).not.toContain("Ada");
-  expect(apps.querySelector(".nt-wr__src")?.textContent).toBe("Conectores e MCPs");
+  expect(apps.querySelector(".nt-wr__src")?.textContent).toBe("Apps conectados");
   // The row's one button is the way out of its cause, never a plain Abrir.
   const button = (id: string) => row(id).querySelector(".nt-wr__open")?.textContent;
   expect(button("n-apps")).toBe("Reconectar");

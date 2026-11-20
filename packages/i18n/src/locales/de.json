@@ -1696,7 +1696,7 @@
         "agent": "Agenten",
         "skill": "Skills",
         "channel": "Kanäle",
-        "routine": "Routinen",
+        "routine": "Wiederkehrende Aufgaben",
         "note": "Gedächtnis"
       },
       "bringAll": "Alles aus {{group}} mitbringen",
@@ -2531,13 +2531,13 @@
     "waiting": "Wartet auf dich",
     "portal": "Portal",
     "media": "Medien",
-    "approvals": "Freigaben",
+    "approvals": "Freigabeanfragen",
     "proposals": "Verbesserungsvorschläge",
     "issues": "Aufgaben",
     "missionsWaiting_one": "{{count}} Mission wartet auf dich",
     "missionsWaiting_other": "{{count}} Missionen warten auf dich",
     "threads": "Threads",
-    "routines": "Routinen",
+    "routines": "Wiederkehrende Aufgaben",
     "team": "Team",
     "dashboards": "Dashboards",
     "taskManager": "Agentenaktivität",
@@ -2788,7 +2788,7 @@
       "nobody": "Niemand",
       "none": "Keine",
       "channels": "Kanäle",
-      "routines": "Routinen",
+      "routines": "Wiederkehrende Aufgaben",
       "leads": "Leitet {{name}}",
       "covers": "Vertritt in {{name}}",
       "placeHint": "Zieh einen Agenten auf eine Abteilung, um ihn dort einzuordnen.",
@@ -3293,7 +3293,7 @@
     },
     "field": {
       "model": "Modell",
-      "ai_account": "KI-Konto",
+      "ai_account": "KI",
       "budget": "Monatliches Budget",
       "owner": "Verantwortlich",
       "audience": "Wer sprechen darf",
@@ -3895,7 +3895,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "Freigaben",
+    "title": "Freigabeanfragen",
     "lead": "Wann {{name}} vor dem Handeln eine Person fragt.",
     "always": {
       "title": "Immer fragen",
@@ -3951,7 +3951,7 @@
     "failed": "Speichern fehlgeschlagen. Versuch es noch einmal."
   },
   "ronda": {
-    "title": "Rundgang",
+    "title": "Selbst im Blick behalten",
     "subtitle": "Er schaut sich den Betrieb von selbst an, ohne dass jemand fragt, und meldet sich nur, wenn es sich lohnt.",
     "schedule": "Wann er läuft",
     "scheduleHelp": "Bei jedem Rundgang sieht er, was sich seit dem letzten geändert hat: Unterhaltungen, hängende oder überfällige Aufgaben, Fehler und vergessene Freigaben. Hat sich nichts geändert, kostet es nichts. Sonst entscheidet er, ob sich Handeln lohnt, und sagt es dir per Direktnachricht.",
@@ -5724,8 +5724,8 @@
       "dm": "Direktnachricht",
       "issue": "Aufgabe #{{number}}",
       "mission": "Mission",
-      "routine": "Routine",
-      "approval": "Freigabe",
+      "routine": "Wiederkehrende Aufgabe",
+      "approval": "Freigabeanfrage",
       "machine": "Computer",
       "browser": "Browser",
       "members": "Mitglieder",
@@ -5818,7 +5818,7 @@
     "more": "Mehr anzeigen"
   },
   "approvals": {
-    "title": "Freigaben",
+    "title": "Freigabeanfragen",
     "tabs": {
       "requests": "Anfragen"
     },
@@ -6028,7 +6028,7 @@
     "openIn": "In #{{channel}} öffnen",
     "saveChanges": "Änderungen speichern",
     "saved": "Gespeichert",
-    "instructions": "Anweisungen",
+    "instructions": "Arbeitsweise",
     "howWorks": "So arbeitet {{name}}",
     "instructionsHelp": "Der Kontext von {{org}} (was das Unternehmen macht, Hausregeln) steht in jeder Unterhaltung vor diesen Anweisungen: Schreib hier nur, was {{name}} betrifft.",
     "instructionsHelpPersonal": "Was du über dich erzählt hast, steht in jeder Unterhaltung vor diesen Anweisungen: Schreib hier nur, was {{name}} betrifft.",
@@ -6111,7 +6111,7 @@
   "aiPanel": {
     "title": "KI-Panel",
     "uses": "Wer nutzt was",
-    "accounts": "KI-Konten",
+    "accounts": "Deine KIs",
     "usage": "Schlüssel und Nutzung",
     "change": "KI wechseln",
     "noAgents": "Noch keine Agenten.",
@@ -6463,7 +6463,7 @@
     "tabsLabel": "Bereiche von {{name}}",
     "tabs": {
       "overview": "Übersicht",
-      "instructions": "Anweisungen",
+      "instructions": "Arbeitsweise",
       "access": "Tools und Zugriff",
       "memory": "Gedächtnis",
       "files": "Dateien",
@@ -6496,7 +6496,7 @@
       "name": "Name",
       "role": "Rolle",
       "look": "Aussehen",
-      "instructions": "Anweisungen",
+      "instructions": "Arbeitsweise",
       "levels": "Zugriff",
       "skills": "Skills",
       "model": "Modell",
@@ -6609,7 +6609,7 @@
       "where": "Wo er arbeitet",
       "where_female": "Wo sie arbeitet",
       "noChannels": "Keine Kanäle: Ruf @{{handle}} oder schick eine Direktnachricht.",
-      "routines": "Routinen",
+      "routines": "Wiederkehrende Aufgaben",
       "nextRun": "nächste: {{when}}",
       "paused": "pausiert",
       "spentOf": "{{spent}} von {{limit}} im {{month}}",
@@ -6729,7 +6729,7 @@
         "all": "Alle",
         "failed": "Fehler",
         "waiting": "Wartend",
-        "routines": "Routinen"
+        "routines": "Wiederkehrende Aufgaben"
       },
       "noneFilter": "Nichts mit diesem Filter.",
       "emptyTitle": "Verfolge jede Arbeit",
@@ -6737,7 +6737,7 @@
       "showing": "{{shown}} von {{total}} angezeigt.",
       "more": "Mehr laden",
       "direct": "Direktnachricht",
-      "routine": "Routine",
+      "routine": "Wiederkehrende Aufgabe",
       "failed": "Fehlgeschlagen",
       "waiting": "Wartet auf Freigabe",
       "running": "Läuft",
@@ -7146,7 +7146,7 @@
       "title_female": "Wie {{name}} arbeitet",
       "desc": "Schreib so, wie du es jemand Neuem im Team schreiben würdest.",
       "descPersonal": "Schreib so, wie du es jemandem schreiben würdest, der dir zum ersten Mal hilft.",
-      "instructions": "Anweisungen",
+      "instructions": "Arbeitsweise",
       "budget": "Monatslimit",
       "budgetHelp": "Wir sagen dir bei 80 % Bescheid. Beim Limit pausiert er und meldet sich.",
       "budgetHelp_female": "Wir sagen dir bei 80 % Bescheid. Beim Limit pausiert sie und meldet sich.",
@@ -7274,7 +7274,7 @@
         "leadPersonal": "Wie du ihn im Chat rufst und erkennst."
       },
       "instructions": {
-        "name": "Anweisungen",
+        "name": "Arbeitsweise",
         "title": "Was {{name}} macht",
         "title_female": "Was {{name}} macht",
         "lead": "Schreib wie für einen neuen Kollegen: was zu tun ist, was zu vermeiden ist und wen man um Hilfe bittet."
@@ -7480,7 +7480,7 @@
       "modelUnavailable": "Wähle ein Modell, das der Workspace nutzen kann."
     },
     "noAi": "Der Workspace hat noch keine KI. Verbinde jetzt eine, oder erstelle den Agenten und verbinde sie danach.",
-    "instructions": "Anweisungen",
+    "instructions": "Arbeitsweise",
     "instructionsPlaceholder": "Z. B. Beantwortet Kundenfragen in #support anhand der Doku. Wenn er etwas nicht weiß, ruft er jemanden aus dem Team.",
     "startedFrom": "Ausgehend vom Text für {{role}}",
     "restore": "Zurück zum Original",
@@ -7628,7 +7628,7 @@
     "proposalNoAccess": "Nur Personen aus der zugehörigen Unterhaltung sehen diesen Vorschlag.",
     "backToChat": "Zurück zur Unterhaltung",
     "and": " und ",
-    "routine": "Routine",
+    "routine": "Wiederkehrende Aufgabe",
     "routineKeep": "Routine {{name}} erstellen",
     "routineNotMade": "Die Routine wurde nicht erstellt: {{reason}}",
     "hello": {
@@ -8964,7 +8964,7 @@
     "inChannel": "in #{{channel}}",
     "inThread": "in #{{channel}} (Thread)",
     "inConversation": "in einer Unterhaltung",
-    "title": "Routinen",
+    "title": "Wiederkehrende Aufgaben",
     "subtitle": "Was die Agenten selbst erledigen, nach Zeitplan oder wenn etwas passiert.",
     "new": "Neue Routine",
     "deliversTo": "{{agent}} · liefert an {{target}}",
@@ -9060,7 +9060,7 @@
     },
     "panel": {
       "label": "Details: {{name}}",
-      "eyebrow": "Routine",
+      "eyebrow": "Wiederkehrende Aufgabe",
       "close": "Details schließen",
       "pause": "Pausieren",
       "what": "Was {{name}} tut",
@@ -10630,7 +10630,7 @@
     "filter": {
       "person": "Personen",
       "agent": "Agenten",
-      "routine": "Routinen",
+      "routine": "Wiederkehrende Aufgaben",
       "reminder": "Erinnerungen",
       "deadline": "Fälligkeiten von Aufgaben"
     },
@@ -12781,7 +12781,7 @@
     "openConnectors": "Konnektoren öffnen",
     "kindLabel": "Anzeigen",
     "kind": {
-      "connectors": "Konnektoren",
+      "connectors": "Verbundene Apps",
       "builtin": "Integriert"
     },
     "agentCol": "Agent",
@@ -12821,7 +12821,7 @@
       "browser": "Browser",
       "setup": "Workspace einrichten",
       "desktop": "Desktop",
-      "vault": "Vault"
+      "vault": "Passwörter und Zugänge"
     },
     "areaText": {
       "context": {
@@ -12982,7 +12982,7 @@
     "failed": "Die Karte kam nicht an. Versuch es noch einmal.",
     "whatsapp": "WhatsApp",
     "calendar": "Kalender",
-    "approvals": "Freigaben",
+    "approvals": "Freigabeanfragen",
     "proposals": "Vorschläge",
     "tasks": "Aufgaben",
     "review": "Prüfung",
@@ -13560,7 +13560,7 @@
     "fromOnboarding": "Agenten und Verbindungen aus einem anderen Workspace holen"
   },
   "connectors": {
-    "title": "Konnektoren",
+    "title": "Verbundene Apps",
     "add": "Konnektor hinzufügen",
     "mcp": {
       "title": "MCP",
@@ -17587,21 +17587,21 @@
       "members": "Mitglieder",
       "invites": "Einladungen",
       "roles": "Rollen",
-      "vault": "Vault",
+      "vault": "Passwörter und Zugänge",
       "access": "Agenten und Zugriff",
-      "connectors": "Konnektoren und MCP",
+      "connectors": "Verbundene Apps",
       "skills": "Skills",
       "storage": "Speicher",
       "computers": "Computer",
       "devices": "Geräte",
       "usage": "KI und Verbrauch",
-      "audit": "Audit-Log",
+      "audit": "Verlauf",
       "import": "Import und Export",
       "billing": "Tarif und Abrechnung",
       "media": "GIFs und Sticker",
       "voice": "Sprachnachrichten",
       "apps": "KI-Apps",
-      "approvals": "Freigaben",
+      "approvals": "Freigabeanfragen",
       "portal": "Portal-Kunden",
       "companies": "Unternehmensanfragen",
       "support": "Support",
@@ -20851,7 +20851,7 @@
     "send": "{{count}} senden",
     "card": {
       "new": "neu",
-      "routines": "Routinen",
+      "routines": "Wiederkehrende Aufgaben",
       "skills": "Skills",
       "create": "Team erstellen",
       "adjust": "Anpassen",
@@ -20894,7 +20894,7 @@
       "name": "Name",
       "role": "Rolle",
       "line": "Was er macht",
-      "instructions": "Anweisungen",
+      "instructions": "Arbeitsweise",
       "channel": "Kanal",
       "firstTask": "Erste Aufgabe"
     },

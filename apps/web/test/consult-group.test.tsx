@@ -291,7 +291,7 @@ describe("the pair row before the reply that asked (ConsultPairRow)", () => {
 
   test("waiting on a person, for its computer, on what it handed on: a short word in the same slot, quiet", async () => {
     await open(withAsk([consultation({ waiting: "approval" })]));
-    expect(row()?.querySelector(".consult-pair__word")?.textContent).toBe("esperando aprovação");
+    expect(row()?.querySelector(".consult-pair__word")?.textContent).toBe("esperando autorização");
     cleanup();
     await open(withAsk([consultation({ waiting: "computer" })]));
     expect(row()?.querySelector(".consult-pair__word")?.textContent).toBe("esperando o computador");
@@ -647,7 +647,7 @@ describe("the bar above the composer speaks for a hand-off (ADR 0095 addendum)",
     const { socket } = await open(withAsk([c]));
     await push(socket, { ...asking, kind: "note" });
     await settle(2);
-    expect(bar()).toBe("O Atlas espera uma aprovação…");
+    expect(bar()).toBe("O Atlas espera uma autorização…");
     expect(typingBar().getAttribute("data-consult")).toBe("wait");
     expect(typingBar().querySelector(".ac-typing__elapsed")?.textContent).toBe("3 min");
   });

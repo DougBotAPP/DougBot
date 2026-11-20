@@ -1730,7 +1730,7 @@
         "agent": "Agents",
         "skill": "Compétences",
         "channel": "Canaux",
-        "routine": "Routines",
+        "routine": "Tâches répétées",
         "note": "Mémoire"
       },
       "bringAll": "Tout amener dans {{group}}",
@@ -2590,14 +2590,14 @@
     "waiting": "Vous attend",
     "portal": "Portail",
     "media": "Médias",
-    "approvals": "Approbations",
+    "approvals": "Demandes d'autorisation",
     "proposals": "Propositions d'amélioration",
     "issues": "Tâches",
     "missionsWaiting_one": "{{count}} mission vous attend",
     "missionsWaiting_many": "{{count}} missions vous attendent",
     "missionsWaiting_other": "{{count}} missions vous attendent",
     "threads": "Fils",
-    "routines": "Routines",
+    "routines": "Tâches répétées",
     "team": "Équipe",
     "dashboards": "Tableaux de bord",
     "taskManager": "Activité des agents",
@@ -2867,7 +2867,7 @@
       "nobody": "Personne",
       "none": "Aucun",
       "channels": "Canaux",
-      "routines": "Routines",
+      "routines": "Tâches répétées",
       "leads": "Responsable de {{name}}",
       "covers": "Suppléant dans {{name}}",
       "placeHint": "Faites glisser un agent sur un service pour l'y mettre.",
@@ -3397,7 +3397,7 @@
     },
     "field": {
       "model": "Modèle",
-      "ai_account": "Compte d’IA",
+      "ai_account": "IA",
       "budget": "Budget mensuel",
       "owner": "Responsable",
       "audience": "Qui peut parler",
@@ -4021,7 +4021,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "Approbations",
+    "title": "Demandes d'autorisation",
     "lead": "Quand {{name}} demande à une personne avant d’agir.",
     "always": {
       "title": "Toujours demander",
@@ -4079,7 +4079,7 @@
     "failed": "Enregistrement impossible. Réessayez."
   },
   "ronda": {
-    "title": "Ronde",
+    "title": "Suivre de lui-même",
     "subtitle": "Il surveille l'activité de lui-même, sans qu'on le lui demande, et ne vous appelle que quand ça vaut le coup.",
     "schedule": "Quand elle passe",
     "scheduleHelp": "À chaque ronde, il voit ce qui a changé depuis la précédente : conversations, tâches bloquées ou en retard, échecs et validations oubliées. Si rien n'a changé, cela ne coûte rien. Sinon, il décide s'il faut agir et vous le dit en message privé.",
@@ -5897,8 +5897,8 @@
       "dm": "Message direct",
       "issue": "Tâche #{{number}}",
       "mission": "Mission",
-      "routine": "Routine",
-      "approval": "Approbation",
+      "routine": "Tâche répétée",
+      "approval": "Demande d'autorisation",
       "machine": "Ordinateur",
       "browser": "Navigateur",
       "members": "Membres",
@@ -5996,7 +5996,7 @@
     "more": "Afficher plus"
   },
   "approvals": {
-    "title": "Approbations",
+    "title": "Demandes d'autorisation",
     "tabs": {
       "requests": "Demandes"
     },
@@ -6214,7 +6214,7 @@
     "openIn": "Ouvrir dans #{{channel}}",
     "saveChanges": "Enregistrer les modifications",
     "saved": "Enregistré",
-    "instructions": "Instructions",
+    "instructions": "Sa façon de travailler",
     "howWorks": "Comment {{name}} travaille",
     "howWorks_female": "Comment {{name}} travaille",
     "instructionsHelp": "Le contexte de {{org}} (ce que fait l'entreprise, les règles maison) passe avant ces instructions dans chaque conversation : n'écrivez ici que ce qui est propre à {{name}}.",
@@ -6305,7 +6305,7 @@
   "aiPanel": {
     "title": "Panneau de l'IA",
     "uses": "Qui utilise quoi",
-    "accounts": "Comptes d'IA",
+    "accounts": "Vos IA",
     "usage": "Clés et utilisation",
     "change": "Changer d'IA",
     "noAgents": "Aucun agent pour l'instant.",
@@ -6683,7 +6683,7 @@
     "tabsLabel_female": "Sections de {{name}}",
     "tabs": {
       "overview": "Vue d'ensemble",
-      "instructions": "Instructions",
+      "instructions": "Sa façon de travailler",
       "access": "Outils et accès",
       "memory": "Mémoire",
       "files": "Fichiers",
@@ -6717,7 +6717,7 @@
       "name": "Nom",
       "role": "Rôle",
       "look": "Apparence",
-      "instructions": "Instructions",
+      "instructions": "Sa façon de travailler",
       "levels": "Accès",
       "skills": "Compétences",
       "model": "Modèle",
@@ -6843,7 +6843,7 @@
       "where": "Où il travaille",
       "where_female": "Où elle travaille",
       "noChannels": "Aucun canal : appelez @{{handle}} ou envoyez un message direct.",
-      "routines": "Routines",
+      "routines": "Tâches répétées",
       "nextRun": "prochaine : {{when}}",
       "paused": "en pause",
       "spentOf": "{{spent}} sur {{limit}} en {{month}}",
@@ -6972,7 +6972,7 @@
         "all": "Toutes",
         "failed": "Échecs",
         "waiting": "En attente",
-        "routines": "Routines"
+        "routines": "Tâches répétées"
       },
       "noneFilter": "Rien avec ce filtre.",
       "emptyTitle": "Suivez chaque travail",
@@ -6980,7 +6980,7 @@
       "showing": "{{shown}} sur {{total}} affichées.",
       "more": "Charger plus",
       "direct": "Message direct",
-      "routine": "Routine",
+      "routine": "Tâche répétée",
       "failed": "Échec",
       "waiting": "En attente d'approbation",
       "running": "En cours",
@@ -7411,7 +7411,7 @@
       "title_female": "Comment {{name}} travaille",
       "desc": "Écrivez comme pour quelqu'un de nouveau dans l'équipe.",
       "descPersonal": "Écrivez comme à quelqu'un qui vous aide pour la première fois.",
-      "instructions": "Instructions",
+      "instructions": "Sa façon de travailler",
       "budget": "Limite mensuelle",
       "budgetHelp": "Nous vous prévenons à 80 %. À la limite, il se met en pause et vous le dit.",
       "budgetHelp_female": "Nous vous prévenons à 80 %. À la limite, elle se met en pause et vous le dit.",
@@ -7540,7 +7540,7 @@
         "leadPersonal": "Comment vous l'appelez et le reconnaissez dans la discussion."
       },
       "instructions": {
-        "name": "Instructions",
+        "name": "Sa façon de travailler",
         "title": "Ce que fait {{name}}",
         "lead": "Écrivez comme pour un nouveau collègue : quoi faire, quoi éviter, à qui demander de l'aide."
       },
@@ -7741,7 +7741,7 @@
       "modelUnavailable": "Choisissez un modèle que l'espace de travail peut utiliser."
     },
     "noAi": "L'espace de travail n'a pas encore d'IA. Connectez-en une maintenant, ou créez l'agent et connectez-la ensuite.",
-    "instructions": "Instructions",
+    "instructions": "Sa façon de travailler",
     "instructionsPlaceholder": "Par ex. Répond aux questions des clients dans #support en s'appuyant sur la doc. Quand il ne sait pas, appelle quelqu'un de l'équipe.",
     "startedFrom": "Démarré à partir du texte {{role}}",
     "restore": "Revenir à l'original",
@@ -7888,7 +7888,7 @@
     "proposalNoAccess": "Seules les personnes de sa conversation peuvent voir cette proposition.",
     "backToChat": "Retour à la conversation",
     "and": " et ",
-    "routine": "Routine",
+    "routine": "Tâche répétée",
     "routineKeep": "Créer la routine {{name}}",
     "routineNotMade": "La routine n'a pas été créée : {{reason}}",
     "hello": {
@@ -9274,7 +9274,7 @@
     "inChannel": "dans #{{channel}}",
     "inThread": "dans #{{channel}} (fil)",
     "inConversation": "dans une conversation",
-    "title": "Routines",
+    "title": "Tâches répétées",
     "subtitle": "Ce que les agents font seuls, selon un horaire ou quand quelque chose se produit.",
     "new": "Nouvelle routine",
     "deliversTo": "{{agent}} · livre dans {{target}}",
@@ -9375,7 +9375,7 @@
     },
     "panel": {
       "label": "Détails : {{name}}",
-      "eyebrow": "Routine",
+      "eyebrow": "Tâche répétée",
       "close": "Fermer les détails",
       "pause": "Mettre en pause",
       "what": "Ce que fait {{name}}",
@@ -11021,7 +11021,7 @@
     "filter": {
       "person": "Personnes",
       "agent": "Agents",
-      "routine": "Routines",
+      "routine": "Tâches répétées",
       "reminder": "Rappels",
       "deadline": "Échéances des tâches"
     },
@@ -13246,7 +13246,7 @@
     "openConnectors": "Ouvrir Connecteurs",
     "kindLabel": "Afficher",
     "kind": {
-      "connectors": "Connecteurs",
+      "connectors": "Apps connectées",
       "builtin": "Intégrés"
     },
     "agentCol": "Agent",
@@ -13288,7 +13288,7 @@
       "browser": "Navigateur",
       "setup": "Configuration de l'espace de travail",
       "desktop": "Bureau",
-      "vault": "Vault"
+      "vault": "Mots de passe et accès"
     },
     "areaText": {
       "context": {
@@ -13456,7 +13456,7 @@
     "failed": "La carte n'est pas arrivée. Réessayez.",
     "whatsapp": "WhatsApp",
     "calendar": "Agenda",
-    "approvals": "Approbations",
+    "approvals": "Demandes d'autorisation",
     "proposals": "Propositions",
     "tasks": "Tâches",
     "review": "Relecture",
@@ -14052,7 +14052,7 @@
     "fromOnboarding": "Récupérer des agents et des connexions depuis un autre espace de travail"
   },
   "connectors": {
-    "title": "Connecteurs",
+    "title": "Apps connectées",
     "add": "Ajouter un connecteur",
     "mcp": {
       "title": "MCP",
@@ -18135,21 +18135,21 @@
       "members": "Membres",
       "invites": "Invitations",
       "roles": "Rôles",
-      "vault": "Vault",
+      "vault": "Mots de passe et accès",
       "access": "Agents et accès",
-      "connectors": "Connecteurs et MCP",
+      "connectors": "Apps connectées",
       "skills": "Compétences",
       "storage": "Stockage",
       "computers": "Ordinateurs",
       "devices": "Appareils",
       "usage": "IA et utilisation",
-      "audit": "Journal d'audit",
+      "audit": "Historique",
       "import": "Importer et exporter",
       "billing": "Abonnement et facturation",
       "media": "GIF et stickers",
       "voice": "Voix",
       "apps": "Applications d'IA",
-      "approvals": "Approbations",
+      "approvals": "Demandes d'autorisation",
       "portal": "Clients du portail",
       "companies": "Demandes d’entreprises",
       "support": "Support",
@@ -21577,7 +21577,7 @@
     "send": "Envoyer {{count}}",
     "card": {
       "new": "nouveau",
-      "routines": "Routines",
+      "routines": "Tâches répétées",
       "skills": "Skills",
       "create": "Créer l'équipe",
       "adjust": "Ajuster",
@@ -21620,7 +21620,7 @@
       "name": "Nom",
       "role": "Rôle",
       "line": "Ce qu'il fait",
-      "instructions": "Instructions",
+      "instructions": "Sa façon de travailler",
       "channel": "Canal",
       "firstTask": "Première tâche"
     },

@@ -29,7 +29,7 @@ const chosen = () => document.querySelector(`${STRIP} [role="tab"][aria-selected
 describe("the list", () => {
   test("a self-hosted team's: six entries with no group names, then Advanced, closed, with Devices under it", async () => {
     await go("settings", seedState({ authConfig: { cloud: false } }));
-    expect(rows()).toEqual(["Sua conta", "Workspace", "Pessoas", "Cargos", "IA e uso", "Conectores", "Avançado"]);
+    expect(rows()).toEqual(["Sua conta", "Workspace", "Pessoas", "Cargos", "IA e uso", "Apps conectados", "Avançado"]);
     expect(marked()).toBe("Workspace");
     const advanced = within(nav()).getByRole("button", { name: "Avançado" });
     expect(advanced.getAttribute("aria-expanded")).toBe("false");
@@ -38,7 +38,7 @@ describe("the list", () => {
       "Dispositivos",
       "Armazenamento",
       "Importar e exportar",
-      "Auditoria",
+      "Histórico",
       "Sobre o DougBot",
     ]);
   });
@@ -51,20 +51,20 @@ describe("the list", () => {
       "Pessoas",
       "Cargos",
       "IA e uso",
-      "Conectores",
+      "Apps conectados",
       "Dispositivos",
       "Avançado",
     ]);
     await act(async () => fireEvent.click(within(nav()).getByRole("button", { name: "Avançado" })));
-    expect(rows().slice(8)).toEqual(["Armazenamento", "Importar e exportar", "Auditoria"]);
+    expect(rows().slice(8)).toEqual(["Armazenamento", "Importar e exportar", "Histórico"]);
   });
 
   test("a member keeps the entries they open, each with only their tabs", async () => {
     const state = seedState({ authConfig: { cloud: true } });
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("settings/connectors", state);
-    expect(rows()).toEqual(["Sua conta", "Pessoas", "IA e uso", "Conectores", "Dispositivos"]);
-    expect(tabs()).toEqual(["Conectores e MCPs", "Skills", "Cofre"]);
+    expect(rows()).toEqual(["Sua conta", "Pessoas", "IA e uso", "Apps conectados", "Dispositivos"]);
+    expect(tabs()).toEqual(["Apps conectados", "Habilidades", "Senhas e acessos"]);
   });
 
   test("the tile grid is gone from Geral", async () => {
@@ -78,7 +78,7 @@ describe("every old address opens its new home", () => {
   const homes: [section: string, entry: string, tab: string | undefined][] = [
     ["account", "Sua conta", "Perfil"],
     ["notifications", "Sua conta", "Notificações"],
-    ["approvals", "Sua conta", "Aprovações"],
+    ["approvals", "Sua conta", "Pedidos de autorização"],
     ["apps", "Sua conta", "Apps de IA"],
     ["general", "Workspace", "Geral"],
     ["media", "Workspace", "GIFs e figurinhas"],
@@ -87,14 +87,14 @@ describe("every old address opens its new home", () => {
     ["invites", "Pessoas", "Convites"],
     ["roles", "Cargos", undefined],
     ["usage", "IA e uso", undefined],
-    ["connectors", "Conectores", "Conectores e MCPs"],
-    ["skills", "Conectores", "Skills"],
-    ["vault", "Conectores", "Cofre"],
-    ["access", "Conectores", "Agentes e acesso"],
+    ["connectors", "Apps conectados", "Apps conectados"],
+    ["skills", "Apps conectados", "Habilidades"],
+    ["vault", "Apps conectados", "Senhas e acessos"],
+    ["access", "Apps conectados", "Agentes e acesso"],
     ["devices", "Dispositivos", undefined],
     ["storage", "Armazenamento", undefined],
     ["import", "Importar e exportar", undefined],
-    ["audit", "Auditoria", undefined],
+    ["audit", "Histórico", undefined],
     ["about", "Sobre o DougBot", undefined],
   ];
   for (const [section, entry, tab] of homes)
@@ -107,7 +107,7 @@ describe("every old address opens its new home", () => {
 
   test("the tabs of an entry are its sections, and a tab opens that section's address", async () => {
     const { router } = await go("settings/account");
-    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do agentes.chat", "Aprovações", "Apps de IA"]);
+    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do agentes.chat", "Pedidos de autorização", "Apps de IA"]);
     await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Notificações" }), { button: 0 }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/notifications`);

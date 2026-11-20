@@ -107,7 +107,7 @@ export function createUsageToolSource(): ToolSource {
             : "No plan thinks for you right now.",
         tokensText(view),
         api && (onApi || view.sources.some((s) => s.type === "api")) ? budgetText(api, zone, now) : "",
-        "People see the same on your page's Usage tab and in Settings › Budget and usage (in Portuguese, Uso and Configurações › Orçamento e uso). Amounts in US$ are there too, for people allowed to see the workspace's costs, never here.",
+        "People see the same on your page's Usage tab and in Settings › AI and usage (in Portuguese, Uso and Configurações › IA e uso). Amounts in US$ are there too, for people allowed to see the workspace's costs, never here.",
       ];
       return { content: parts.filter(Boolean).join("\n\n") };
     },

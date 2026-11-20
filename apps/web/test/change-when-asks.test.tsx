@@ -24,10 +24,10 @@ const following = (state = seedState()) => {
   if (atlas) Object.assign(atlas, { approvalsLevel: "always", approvalsLevelOwn: true });
   return state;
 };
-const card = () => screen().getByRole("group", { name: "Pedido de aprovação" });
+const card = () => screen().getByRole("group", { name: "Pedido de autorização" });
 const openChoices = async (where: HTMLElement) => {
   await click(within(where).getByRole("button", { name: "Mudar quando perguntar" }));
-  return screen().getByRole("dialog", { name: "Aprovações" });
+  return screen().getByRole("dialog", { name: "Pedidos de autorização" });
 };
 
 describe("Mudar quando perguntar", () => {
@@ -50,7 +50,7 @@ describe("Mudar quando perguntar", () => {
     expect(calls(state, "agents.update")).toEqual([[ORG_ID, ADA_ID, { approvalsLevel: "never" }]]);
     expect(calls(state, "approvals.approve")).toEqual([]);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
-    expect(screen().queryByRole("dialog", { name: "Aprovações" })).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Pedidos de autorização" })).toBeNull();
     const toast = screen().getByRole("status");
     expect(toast.textContent).toContain("Ada agora: Nunca perguntar.");
     // Desfazer at the end of the toast's words: Ada follows the workspace again.
@@ -147,7 +147,8 @@ describe("Mudar quando perguntar", () => {
 });
 
 describe("Settings → Aprovações", () => {
-  const row = () => screen().getByText("Aprovações", { selector: ".settings-row__label" }).closest(".settings-row");
+  const row = () =>
+    screen().getByText("Pedidos de autorização", { selector: ".settings-row__label" }).closest(".settings-row");
 
   test("the workspace's level, its three choices, how many agents keep their own; agents follow it", async () => {
     const state = following();
@@ -155,9 +156,9 @@ describe("Settings → Aprovações", () => {
     await settle(6);
     const line = row() as HTMLElement;
     expect(line.textContent).toContain("Só o arriscado");
-    expect(within(line).getByRole("button", { name: /Sobre Aprovações/ })).toBeTruthy();
+    expect(within(line).getByRole("button", { name: /Sobre Pedidos de autorização/ })).toBeTruthy();
     await click(within(line).getByRole("button", { name: "Mudar" }));
-    const dialog = screen().getByRole("dialog", { name: "Aprovações" });
+    const dialog = screen().getByRole("dialog", { name: "Pedidos de autorização" });
     expect(dialog.textContent).toContain("Quando os agentes perguntam a uma pessoa antes de agir.");
     expect(dialog.textContent).toContain("1 agente tem a própria escolha e não muda.");
     expect(within(dialog).queryByRole("checkbox")).toBeNull();
@@ -173,20 +174,26 @@ describe("Settings → Aprovações", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await renderApp(`/org/${ORG_ID}/settings/general`, { api: createFakeApi(state) });
     await settle(6);
-    expect(screen().queryByText("Aprovações", { selector: ".settings-row__label" })).toBeNull();
+    expect(screen().queryByText("Pedidos de autorização", { selector: ".settings-row__label" })).toBeNull();
   });
 
   test("an agent's own row says it follows the workspace until someone picks its own choice", async () => {
     const state = following();
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api: createFakeApi(state) });
     await settle(8);
-    const section = screen().getByRole("region", { name: "Aprovações" });
-    expect(within(section).getByRole("button", { name: /Aprovações/ }).textContent).toBe("AprovaçõesSegue o workspace");
+    const section = screen().getByRole("region", { name: "Pedidos de autorização" });
+    expect(within(section).getByRole("button", { name: /Pedidos de autorização/ }).textContent).toBe(
+      "Pedidos de autorizaçãoSegue o workspace",
+    );
     // Under the name, never beside it: in a narrow column the longer words would push the chevron to its own line.
     expect(document.getElementById("agent-approvals-level-status")?.textContent).toBe("Segue o workspace");
     expect(section.querySelector(".settings-row__value")).toBeNull();
-    await click(within(section).getByRole("button", { name: /Aprovações/ }));
-    await click(within(screen().getByRole("dialog", { name: "Aprovações" })).getByRole("radio", { name: /Nunca/ }));
-    expect(within(section).getByRole("button", { name: /Aprovações/ }).textContent).toBe("AprovaçõesNunca perguntar");
+    await click(within(section).getByRole("button", { name: /Pedidos de autorização/ }));
+    await click(
+      within(screen().getByRole("dialog", { name: "Pedidos de autorização" })).getByRole("radio", { name: /Nunca/ }),
+    );
+    expect(within(section).getByRole("button", { name: /Pedidos de autorização/ }).textContent).toBe(
+      "Pedidos de autorizaçãoNunca perguntar",
+    );
   });
 });

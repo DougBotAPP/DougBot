@@ -43,7 +43,7 @@ describe("Aprovar sempre on a request", () => {
     const state = withComposio();
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     // Beside Aprovar and Agora não, without opening Ver detalhes.
     expect(card.querySelector(".rq__details")).toBeNull();
     // One row of buttons under the text, in this order, and no line of words among them.
@@ -64,7 +64,7 @@ describe("Aprovar sempre on a request", () => {
     expect(document.querySelector(".ac-tip")?.textContent).toBe(HINT);
     await click(within(card).getByRole("button", { name: "Aprovar sempre" }));
     expect(approveCalls(state)).toEqual([[ORG_ID, "ap-merge", undefined, true]]);
-    expect(screen().getByRole("group", { name: "Aprovação concluída" })).toBeTruthy();
+    expect(screen().getByRole("group", { name: "Pedido aprovado" })).toBeTruthy();
     const toast = screen().getByRole("status");
     expect(toast.textContent).toContain("Aprovado. Ada não pede mais para isso.");
     expect(toast.textContent).toContain("Para desfazer, vá em Ferramentas e acesso, na página da Ada.");
@@ -91,17 +91,17 @@ describe("Aprovar sempre on a request", () => {
     });
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(within(card).queryByRole("button", { name: "Aprovar sempre" })).toBeNull();
-    expect(card.textContent).not.toContain("Fora desta rotina");
+    expect(card.textContent).not.toContain("Fora dela, continua pedindo");
     expect(
-      within(card).getByRole("button", { name: "Sempre nesta rotina" }).getAttribute("aria-description"),
-    ).toContain("Fora desta rotina continua pedindo. Para desfazer: configurações da rotina.");
-    await click(within(card).getByRole("button", { name: "Sempre nesta rotina" }));
+      within(card).getByRole("button", { name: "Sempre nesta tarefa que se repete" }).getAttribute("aria-description"),
+    ).toContain("Fora dela, continua pedindo. Para desfazer: nas configurações dela.");
+    await click(within(card).getByRole("button", { name: "Sempre nesta tarefa que se repete" }));
     expect(approveCalls(state)).toEqual([[ORG_ID, first.id, undefined, true]]);
     const toast = screen().getByRole("status");
     expect(toast.textContent).toContain("Aprovado. Resumo da semana não pede mais para isso.");
-    expect(toast.textContent).toContain("Para desfazer, vá nas configurações da rotina.");
+    expect(toast.textContent).toContain("Para desfazer, vá nas configurações da tarefa que se repete.");
   });
 
   test("a SQL read: Aprovar sempre leituras on the face, for that project's reads only", async () => {
@@ -119,7 +119,7 @@ describe("Aprovar sempre on a request", () => {
     });
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(within(card).getByRole("button", { name: "Aprovar sempre leituras" }).getAttribute("aria-description")).toBe(
       "Cobre só leituras de Rodar SQL, neste projeto (project_id=proj-a), de agora em diante. O que muda dados continua pedindo. Para desfazer: Ferramentas e acesso, na página da Ada.",
     );
@@ -132,7 +132,7 @@ describe("Aprovar sempre on a request", () => {
     const state = seedState();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     await seeDetails(card);
     expect(within(card).queryByRole("button", { name: "Aprovar sempre" })).toBeNull();
     expect(card.querySelector("[aria-description]")).toBeNull();
@@ -267,7 +267,7 @@ describe("Ferramentas e acesso: Aprovado sempre", () => {
 
     await page();
     // The tab is up (its Aprovações row), with no card and no note beside it.
-    expect(screen().getByRole("region", { name: "Aprovações" })).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Pedidos de autorização" })).toBeTruthy();
     expect(document.querySelector(".newag__note")).toBeNull();
     expect(card()).toBeNull();
   });
@@ -305,7 +305,7 @@ describe("a custom server's own tool, as Higgsfield's", () => {
     if (first) first.connector = `custom:${connected.server.id}`;
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.querySelector(".rq__wt b")?.textContent).toBe("Gerar imagem");
     expect(card.textContent).not.toContain("generate_image");
     const always = within(card).getByRole("button", { name: "Aprovar sempre" });
@@ -370,7 +370,7 @@ describe("git requests", () => {
     const state = withGit(push);
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de aprovação" });
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.textContent).toContain("Enviar para ana/fix em acme/app (24 h, sem force push)");
     const always = within(card).getByRole("button", { name: "Aprovar sempre" });
     expect(always.getAttribute("aria-description")).toBe(

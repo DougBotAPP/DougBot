@@ -284,7 +284,7 @@ describe("grammar", () => {
     expect(te("noAi.agent", ada)).toBe("Ada won't reply because she has no AI\u00a0connected.");
     expect(te("dm.emptyAgent", ada)).toBe("Ask her to remember, forget or work differently.");
     expect(te("agentPage.work.cell.label", ada)).toBe("How she works");
-    expect(te("agentPage.overview.proposes", ada)).toBe("Ada proposes changing her instructions");
+    expect(te("agentPage.overview.proposes", ada)).toBe("Ada proposes changing how she works");
     expect(te("chat.work.block", theo)).toBe("What he did");
     expect(te("chat.joined.tip", theo)).toBe("Nobody called Theo. He joined to help.");
     expect(te("channelMembers.removeAgentBody", ada)).toBe(

@@ -1062,7 +1062,7 @@
     "issuesWithMe_other": "{{count}} 个与你有关",
     "proposalsWaiting_other": "{{count}} 条待处理",
     "drive": "文件",
-    "connectors": "连接器和 MCP",
+    "connectors": "已连接的应用",
     "preferences": "偏好设置",
     "editProfile": "编辑资料",
     "switchWorkspace": "切换工作区",
@@ -1498,7 +1498,7 @@
     "calendar": "日历",
     "people": "人员",
     "computer": "电脑",
-    "vault": "保险库",
+    "vault": "密码和访问权限",
     "settings": "设置"
   },
   "homeNow": {
@@ -1700,7 +1700,7 @@
         "calendar": "日历",
         "wiki": "Wiki",
         "skills": "技能",
-        "schedule": "例行工作",
+        "schedule": "重复任务",
         "sandbox": "自己的电脑",
         "browser": "浏览器",
         "setup": "工作区设置",
@@ -2141,7 +2141,7 @@
     }
   },
   "connectors": {
-    "title": "连接器",
+    "title": "已连接的应用",
     "search": "搜索或粘贴地址",
     "mcps": "MCP",
     "mcpsNone": "通过地址连接的 MCP 服务器会显示在这里。",
@@ -2417,7 +2417,7 @@
     "failed": "无法保存此密钥。请确认它是否正确，然后重试。",
     "save": "保存密钥",
     "saving": "正在保存…",
-    "row": "AI 账号",
+    "row": "你的 AI",
     "rowNone": "无",
     "rowPlans_other": "{{count}} 个套餐",
     "rowKeys_other": "{{count}} 个密钥",
@@ -2458,7 +2458,7 @@
       "members": "成员",
       "roles": "角色",
       "access": "智能体的权限",
-      "connectors": "连接器"
+      "connectors": "已连接的应用"
     },
     "ofOnline": "{{online}}/{{count}} 台在线",
     "deleteName": "删除 {{name}}",

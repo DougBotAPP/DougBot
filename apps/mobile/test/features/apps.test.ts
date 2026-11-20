@@ -90,7 +90,7 @@ describe("Apps de IA on the phone (ADR 0119)", () => {
       latest: { title: "Claude", created: { agent: 3, routine: 2 } },
       source: { agentId: "0192f0a0-0000-7000-8000-0000000000aa" },
     });
-    expect(appCreatedLine(pt, n)).toBe("Claude criou 3 agentes e 2 rotinas pelo app");
+    expect(appCreatedLine(pt, n)).toBe("Claude criou 3 agentes e 2 tarefas que se repetem pelo app");
     expect(appCreatedLine(en, { latest: { title: "Claude", created: { skill: 1 } } })).toBe(
       "Claude created 1 skill through the app",
     );

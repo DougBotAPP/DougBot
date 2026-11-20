@@ -798,7 +798,7 @@ describe("Rotinas", () => {
     await settle(5);
     expect(weekly().getAttribute("data-paused")).toBe("true");
     expect(within(weekly()).getByText("Pausada")).toBeTruthy();
-    expect(screen().getByText(/Rotina pausada\./)).toBeTruthy();
+    expect(screen().getByText(/Tarefa que se repete pausada\./)).toBeTruthy();
     await click(within(weekly()).getByRole("switch", { name: "Ativa: Resumo da semana" }));
     await settle(5);
     expect(weekly().hasAttribute("data-paused")).toBe(false);
@@ -830,8 +830,8 @@ describe("Rotinas", () => {
 
   test("Nova rotina: natural-language schedule is parsed before creating", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     expect(dialog.textContent).toContain("Toda semana, seg, às 09:00");
     // The zone has its own select, so the person can change it.
@@ -841,15 +841,17 @@ describe("Rotinas", () => {
     await type(within(dialog).getByLabelText("Frequência"), "quando der");
     await settle(4);
     expect(dialog.textContent).toContain("Não entendi.");
-    expect(within(dialog).getByRole("button", { name: "Criar rotina" }).hasAttribute("disabled")).toBe(true);
+    expect(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }).hasAttribute("disabled")).toBe(
+      true,
+    );
     await type(within(dialog).getByLabelText("Frequência"), "dias úteis às 8h30");
     await settle(4);
     expect(dialog.textContent).toContain("De segunda a sexta, às 08:30");
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     expect(dialog.textContent).toContain("Diga o que o agente deve fazer.");
     await type(within(dialog).getByLabelText("O que fazer"), "Liste os PRs abertos há mais de 2 dias.");
     await type(within(dialog).getByLabelText("Nome (opcional)"), "PRs parados");
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(5);
     const card = screen().getByRole("article", { name: "PRs parados" });
     expect(card.textContent).toContain("De segunda a sexta, às 08:30");
@@ -858,8 +860,8 @@ describe("Rotinas", () => {
 
   test("Nova rotina: a template from one search fills the form, and all of it stays editable", async () => {
     const { api } = await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     const select = within(dialog).getByRole("combobox", { name: "Começar de um modelo" });
     expect(select.textContent).toContain("Escolher um modelo");
@@ -886,7 +888,7 @@ describe("Rotinas", () => {
     expect(within(dialog).getByRole("radio", { name: "Toda vez" }).getAttribute("aria-checked")).toBe("true");
     expect(select.textContent).toContain("Fechamento da semana");
     await type(within(dialog).getByLabelText("Nome (opcional)"), "Sexta da equipe");
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(5);
     const card = screen().getByRole("article", { name: "Sexta da equipe" });
     expect(card.textContent).toContain("Toda semana, sex, às 17:00");
@@ -896,14 +898,14 @@ describe("Rotinas", () => {
 
   test("Nova rotina: a template's app says so once picked, with a way to connect one not connected", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Vigiar erros novos/);
     expect(dialog.textContent).toContain("Precisa deste app: Sentry");
     expect(dialog.textContent).toContain("A cada hora");
     // The fake workspace has Sentry on neither list, so its page is one click away.
-    expect(within(dialog).getByRole("link", { name: "Abrir Conectores" }).getAttribute("href")).toBe(
+    expect(within(dialog).getByRole("link", { name: "Abrir Apps conectados" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/settings/connectors`,
     );
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Resumo diário de um grupo/);
@@ -915,14 +917,16 @@ describe("Rotinas", () => {
     // A mailbox is the email trigger's own: the workspace has none, so its note and its link say what to do.
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Preparar respostas de email/);
     expect(within(dialog).getByRole("radio", { name: "Email" }).getAttribute("aria-checked")).toBe("true");
-    expect(dialog.textContent).toContain("Conecte uma caixa de email em Conectores primeiro.");
-    expect(within(dialog).getByRole("button", { name: "Criar rotina" }).hasAttribute("disabled")).toBe(true);
+    expect(dialog.textContent).toContain("Conecte uma caixa de email em Apps conectados primeiro.");
+    expect(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }).hasAttribute("disabled")).toBe(
+      true,
+    );
   });
 
   test("Nova rotina: a template never writes over the person's words unasked", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     const what = within(dialog).getByLabelText("O que fazer") as HTMLTextAreaElement;
     const select = () => within(dialog).getByRole("combobox", { name: "Começar de um modelo" });
@@ -949,25 +953,25 @@ describe("Rotinas", () => {
 
   test("Nova rotina: a template's part in brackets holds the routine back, and says so", async () => {
     const { api } = await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Vigiar uma página/);
     const before = (await api.routines.list(ORG_ID)).length;
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(3);
     expect(dialog.textContent).toContain("Troque o texto entre parênteses primeiro.");
     expect((await api.routines.list(ORG_ID)).length).toBe(before);
     await type(within(dialog).getByLabelText("O que fazer"), "Abra exemplo.com e diga se o preço mudou.");
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(5);
     expect((await api.routines.list(ORG_ID)).length).toBe(before + 1);
   });
 
   test("Nova rotina: the search finds templates by words of their instructions, without accents", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     const select = within(dialog).getByRole("combobox", { name: "Começar de um modelo" });
     select.focus();
@@ -989,8 +993,8 @@ describe("Rotinas", () => {
 
   test("Nova rotina: the templates work from the keyboard alone, and Esc leaves the form open", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await settle(4);
     const select = within(dialog).getByRole("combobox", { name: "Começar de um modelo" });
     select.focus();
@@ -1000,7 +1004,7 @@ describe("Rotinas", () => {
     await key(search, "Escape");
     await settle(3);
     expect(screen().queryByRole("listbox")).toBeNull();
-    expect(screen().getByRole("dialog", { name: "Nova rotina" })).toBe(dialog);
+    expect(screen().getByRole("dialog", { name: "Nova tarefa que se repete" })).toBe(dialog);
     await key(select, "ArrowDown");
     await settle(3);
     const again = screen().getByRole("combobox", { name: "Buscar modelos" });
@@ -1015,17 +1019,17 @@ describe("Rotinas", () => {
 
   test("an event-driven routine", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
+    await click(screen().getByRole("button", { name: "Nova tarefa que se repete" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa que se repete" });
     await click(within(dialog).getByRole("radio", { name: "Evento" }));
     // Where events come from: the Event field's ⓘ, which also describes the select.
     const about = within(dialog).getByRole("button", { name: "Sobre Evento" });
     expect(document.getElementById(about.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "Vem pelos conectores da Acme. O agente recebe o evento como contexto.",
+      "Vem pelos apps conectados da Acme. O agente recebe o evento como contexto.",
     );
     await pick(within(dialog).getByRole("combobox", { name: "Evento" }), "Deploy concluído");
     await type(within(dialog).getByLabelText("O que fazer"), "Confira os erros depois do deploy.");
-    await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa que se repete" }));
     await settle(5);
     expect(
       screen()
@@ -1049,10 +1053,10 @@ describe("Calendário", () => {
     expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
     expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
-    expect(screen().getAllByRole("button", { name: "Rotina Erros do Sentry do dia, 18:00" })).toHaveLength(5);
+    expect(screen().getAllByRole("button", { name: "Repetição Erros do Sentry do dia, 18:00" })).toHaveLength(5);
     expect(screen().getByRole("button", { name: "#133 Fechar a release, dia todo" })).toBeTruthy();
     // A routine's run is a row at its time with its agent's face and name, never a pixel dot; a click opens it.
-    const routine = screen().getByRole("button", { name: "Rotina Resumo da semana, 09:00" });
+    const routine = screen().getByRole("button", { name: "Repetição Resumo da semana, 09:00" });
     expect(routine.classList.contains("cal-chip--run")).toBe(true);
     expect(routine.querySelector(".ac-run-mark")).toBeNull();
     expect(routine.querySelector(".cal-chip__title")?.textContent).toBe("Resumo da semana");
@@ -1061,13 +1065,15 @@ describe("Calendário", () => {
     const runs = screen().getByRole("region", { name: "Resumo da semana" });
     expect(runs.querySelector(".cal-details__owner")?.textContent).toBe("Atlas · Ops");
     expect(runs.textContent).toContain("última: respondeu");
-    expect(within(runs).getByRole("link", { name: "Abrir rotina" }).getAttribute("href")).toContain("?open=");
+    expect(within(runs).getByRole("link", { name: "Abrir tarefa que se repete" }).getAttribute("href")).toContain(
+      "?open=",
+    );
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
 
     await openPanel();
     const filters = screen().getByRole("group", { name: "Filtros" });
-    await click(within(filters).getByRole("button", { name: /^Rotinas/ }));
+    await click(within(filters).getByRole("button", { name: /^Repetições/ }));
     expect(screen().queryByRole("button", { name: /Resumo da semana/ })).toBeNull();
     await click(within(filters).getByRole("button", { name: /^Prazos de tarefas/ }));
     expect(screen().queryByRole("button", { name: /Fechar a release/ })).toBeNull();
@@ -1111,7 +1117,7 @@ describe("sidebar", () => {
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
     for (const [name, path] of [
       ["Tarefas", "issues"],
-      ["Rotinas", "routines"],
+      ["Repetições", "routines"],
       ["Calendário", "calendar"],
     ]) {
       expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(`/org/${ORG_ID}/${path}`);

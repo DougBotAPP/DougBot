@@ -558,7 +558,7 @@ describe("HTTP client: drive, storage, issues, routines, calendar, custom MCP, i
     expect(await api.routines.parseSchedule("o1", "quando der")).toEqual({ ok: false, error: "?" });
     await api.routines.setActive("o1", "r1", false);
     await api.routines.runNow("o1", "r1");
-    // ADR 0053: Parar, and "Assumir rotina".
+    // ADR 0053: Parar, and "Assumir tarefa que se repete".
     await api.routines.stop("o1", "r1");
     await api.routines.takeOver("o1", "r1");
     expect((await api.routines.runs("o1", "r1"))[0]?.id).toBe("run");

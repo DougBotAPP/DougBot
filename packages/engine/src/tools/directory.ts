@@ -633,14 +633,14 @@ export function compactSchema(schema: JsonSchema) {
 /** How a person gets a connector the agent lacks, in the app's words (and the Portuguese the app shows). */
 export const HOW_TO_GET: Record<MissingConnector["state"], (label: string) => string> = {
   not_connected: (label) =>
-    `Not connected in this workspace: an admin connects it in Settings › Connectors and MCPs › Add connector › ${label} (in Portuguese, Configurações › Conectores e MCPs › Adicionar conector › ${label}).`,
+    `Not connected in this workspace: an admin connects it in Settings › Connected apps › Connect an app › ${label} (in Portuguese, Configurações › Apps conectados › Conectar um app › ${label}).`,
   not_given: () =>
     "Connected in this workspace but not given to you: an admin gives you access on your page, in Tools and access (in Portuguese, Ferramentas e acesso).",
   unavailable: () => "Not available on this installation: whoever runs the installation has to turn it on first.",
   soon: () =>
-    "Not open to agentes.chat yet: it only lets apps it approved connect in one click. If it gives an API key, an admin connects it with that by its address, in Settings › Connectors and MCPs › Add MCP (in Portuguese, Configurações › Conectores e MCPs › Adicionar MCP).",
+    "Not open to agentes.chat yet: it only lets apps it approved connect in one click. If it gives an API key, an admin connects it with that by its address, in Settings › Connected apps › Add MCP (in Portuguese, Configurações › Apps conectados › Adicionar MCP).",
   needs_reconnect: () =>
-    "Connected in this workspace but needs reconnecting: an admin clicks Reconnect on its row in Settings › Connectors and MCPs (in Portuguese, Configurações › Conectores e MCPs › Reconectar).",
+    "Connected in this workspace but needs reconnecting: an admin clicks Reconnect on its row in Settings › Connected apps (in Portuguese, Configurações › Apps conectados › Reconectar).",
 };
 
 /** The connectors the agent lacks that the query names (every word of a label or of an id), with how to get each. */

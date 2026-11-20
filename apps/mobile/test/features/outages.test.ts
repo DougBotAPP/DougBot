@@ -76,7 +76,7 @@ describe("Computador desconectado (phone)", () => {
 
   test("the sheet: who waits for what, the targets' lines, the line under the title (who, not the computer again)", async () => {
     const t = await translator("pt-BR");
-    expect(waitingText(t, air.agents[0] as MachineOutage["agents"][number])).toBe("2 rotinas esperando");
+    expect(waitingText(t, air.agents[0] as MachineOutage["agents"][number])).toBe("2 tarefas que se repetem esperando");
     expect(waitingText(t, air.agents[1] as MachineOutage["agents"][number])).toBe("1 conversa esperando");
     expect(sheetDesc(t, air, new Set(["ada", "theo"]))).toBe("Escolha onde Ada e Theo passam a trabalhar.");
     expect(sheetDesc(t, air, new Set(["ada"]))).toBe("Escolha onde Ada passa a trabalhar.");
@@ -128,7 +128,7 @@ describe("Computador desconectado (phone)", () => {
     );
     expect(waiting).toEqual({
       title: "Esperando o MacBook Air voltar",
-      body: "O Claude Code roda nele. Sigo daqui assim que ele voltar · 2 rotinas esperando",
+      body: "O Claude Code roda nele. Sigo daqui assim que ele voltar · 2 tarefas que se repetem esperando",
       done: false,
     });
     expect(waitCardText(t, { kind: "back", machineId: "air" }, "claude_code", "MacBook Air")).toMatchObject({

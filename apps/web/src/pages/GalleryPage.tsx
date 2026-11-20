@@ -71,7 +71,7 @@ const WIDGETS: { title: string; spec: WidgetSpec | null; status: WidgetStatus; w
     spec: null,
     status: "building",
     w: 2,
-    building: "Montando o widget e a rotina que vai atualizar…",
+    building: "Montando o widget e a tarefa que vai atualizá-lo sempre…",
   },
   {
     title: "Atualizando",
@@ -271,7 +271,10 @@ export function GalleryPage() {
           <Field
             label="Fuso horário"
             id="g-zone"
-            hint={{ name: about("Fuso horário"), text: "Rotinas, lembretes e o calendário seguem este fuso." }}
+            hint={{
+              name: about("Fuso horário"),
+              text: "Tarefas que se repetem, lembretes e o calendário seguem este fuso.",
+            }}
           >
             <Input defaultValue="America/Sao_Paulo" />
           </Field>

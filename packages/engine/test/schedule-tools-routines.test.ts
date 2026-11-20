@@ -393,8 +393,8 @@ describe("schedule tools: routines", () => {
     expect(mail).toMatchObject({ isError: true });
     expect(mail.content).toContain("can't read any mailbox");
     // Where a person connects one, in both languages.
-    expect(mail.content).toContain("Settings › Connectors and MCPs › Add connector › Email");
-    expect(mail.content).toContain("Configurações › Conectores e MCPs › Adicionar conector › Email");
+    expect(mail.content).toContain("Settings › Connected apps › Connect an app › Email");
+    expect(mail.content).toContain("Configurações › Apps conectados › Conectar um app › Email");
     expect(mail.content).not.toContain("MillionSend");
     const unknown = await call("create_routine", { prompt: "x", trigger: { type: "event", event: "email.received" } });
     expect(unknown.content).toContain("Say which event");

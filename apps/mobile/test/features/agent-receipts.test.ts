@@ -417,7 +417,7 @@ describe("the agents' receipt line under a person's message", () => {
     const two = handled(handled(routed({}, { pickedBy: ["ada", "theo"] }), "ada", "done"), "theo", "done").m1;
     expect(markLabel(en, markOf(null, null, two) as ReceiptMarkView, names)).toBe("Ada and Theo answered");
     const approval = markOf(null, null, handled(routed({}), "ada", "waiting_approval").m1) as ReceiptMarkView;
-    expect(markLabel(pt, approval, names)).toBe("Ada está esperando aprovação");
+    expect(markLabel(pt, approval, names)).toBe("Ada está esperando autorização");
     const plan = markOf(null, null, picking(seedReceipt({}, message({ id: "m1" }))).m1) as ReceiptMarkView;
     expect(markLabel(en, plan, names)).toBe("Picking who answers");
     expect(markLabel(pt, plan, names)).toBe("Escolhendo quem responde");

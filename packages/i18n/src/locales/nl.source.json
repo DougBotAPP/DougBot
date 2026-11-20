@@ -4056,7 +4056,7 @@
     "value": "Channels"
   },
   "onboarding.import.groups.routine": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "onboarding.import.groups.note": {
     "value": "Memory"
@@ -6135,7 +6135,7 @@
     "value": "Media"
   },
   "shell.approvals": {
-    "value": "Approvals"
+    "value": "Permission requests"
   },
   "shell.proposals": {
     "value": "Improvement proposals"
@@ -6153,7 +6153,7 @@
     "value": "Threads"
   },
   "shell.routines": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "shell.team": {
     "value": "Team"
@@ -6813,7 +6813,7 @@
     "value": "Channels"
   },
   "team.sectors.routines": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "team.sectors.leads": {
     "value": "Leads {{name}}"
@@ -8082,7 +8082,7 @@
     "value": "Model"
   },
   "rightHand.field.ai_account": {
-    "value": "AI account"
+    "value": "AI"
   },
   "rightHand.field.budget": {
     "value": "Monthly budget"
@@ -9446,7 +9446,7 @@
     "value": "{{name}} said never for this"
   },
   "approvalsLevel.title": {
-    "value": "Approvals"
+    "value": "Permission requests"
   },
   "approvalsLevel.lead": {
     "value": "When {{name}} asks a person before acting."
@@ -9578,7 +9578,7 @@
     "value": "Couldn't save. Try again."
   },
   "ronda.title": {
-    "value": "Ronda"
+    "value": "Keep an eye on its own"
   },
   "ronda.subtitle": {
     "value": "It looks at the operation on its own, with nobody asking, and calls you only when it's worth it."
@@ -13921,10 +13921,10 @@
     "value": "Mission"
   },
   "notifications.source.routine": {
-    "value": "Routine"
+    "value": "Recurring task"
   },
   "notifications.source.approval": {
-    "value": "Approval"
+    "value": "Permission request"
   },
   "notifications.source.machine": {
     "value": "Computer"
@@ -14167,7 +14167,7 @@
     "value": "Show more"
   },
   "approvals.title": {
-    "value": "Approvals"
+    "value": "Permission requests"
   },
   "approvals.tabs.requests": {
     "value": "Requests"
@@ -14717,7 +14717,7 @@
     "value": "Saved"
   },
   "agent.instructions": {
-    "value": "Instructions"
+    "value": "Way of working"
   },
   "agent.howWorks": {
     "value": "How {{name}} works"
@@ -14918,7 +14918,7 @@
     "value": "Who uses what"
   },
   "aiPanel.accounts": {
-    "value": "AI accounts"
+    "value": "Your AIs"
   },
   "aiPanel.usage": {
     "value": "Keys and usage"
@@ -15798,7 +15798,7 @@
     "value": "Overview"
   },
   "agentPage.tabs.instructions": {
-    "value": "Instructions"
+    "value": "Way of working"
   },
   "agentPage.tabs.access": {
     "value": "Tools and access"
@@ -15879,7 +15879,7 @@
     "value": "Look"
   },
   "agentPage.fields.instructions": {
-    "value": "Instructions"
+    "value": "Way of working"
   },
   "agentPage.fields.levels": {
     "value": "Access"
@@ -16165,7 +16165,7 @@
     "value": "No channels: call @{{handle}} or send a direct message."
   },
   "agentPage.overview.routines": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "agentPage.overview.nextRun": {
     "value": "next: {{when}}"
@@ -16485,7 +16485,7 @@
     "value": "Waiting"
   },
   "agentPage.activity.filters.routines": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "agentPage.activity.noneFilter": {
     "value": "Nothing with this filter."
@@ -16506,7 +16506,7 @@
     "value": "Direct message"
   },
   "agentPage.activity.routine": {
-    "value": "Routine"
+    "value": "Recurring task"
   },
   "agentPage.activity.failed": {
     "value": "Failed"
@@ -17517,7 +17517,7 @@
     "value": "Write as you would to someone helping you for the first time."
   },
   "agentSetup.how.instructions": {
-    "value": "Instructions"
+    "value": "Way of working"
   },
   "agentSetup.how.budget": {
     "value": "Monthly limit"
@@ -17805,7 +17805,7 @@
     "value": "How you call and recognize it in chat."
   },
   "newAgent.steps.instructions.name": {
-    "value": "Instructions"
+    "value": "Way of working"
   },
   "newAgent.steps.instructions.title": {
     "value": "What {{name}} does"
@@ -18198,7 +18198,7 @@
     "value": "This workspace has no AI yet. Connect one now, or create the agent and connect one after."
   },
   "newAgent.instructions": {
-    "value": "Instructions"
+    "value": "Way of working"
   },
   "newAgent.instructionsPlaceholder": {
     "value": "E.g. Answers customer questions in #support based on the docs. When it doesn't know, calls someone on the team."
@@ -18577,7 +18577,7 @@
     "value": " and "
   },
   "newAgent.routine": {
-    "value": "Routine"
+    "value": "Recurring task"
   },
   "newAgent.routineKeep": {
     "value": "Create the routine {{name}}"
@@ -21740,7 +21740,7 @@
     "value": "in a conversation"
   },
   "routines.title": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "routines.subtitle": {
     "value": "What the agents do on their own, on a schedule or when something happens."
@@ -21989,7 +21989,7 @@
     "value": "Details: {{name}}"
   },
   "routines.panel.eyebrow": {
-    "value": "Routine"
+    "value": "Recurring task"
   },
   "routines.panel.close": {
     "value": "Close details"
@@ -25743,7 +25743,7 @@
     "value": "Agents"
   },
   "calendar.filter.routine": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "calendar.filter.reminder": {
     "value": "Reminders"
@@ -31168,7 +31168,7 @@
     "value": "Show"
   },
   "access.kind.connectors": {
-    "value": "Connectors"
+    "value": "Connected apps"
   },
   "access.kind.builtin": {
     "value": "Built-in"
@@ -31274,7 +31274,7 @@
     "value": "Desktop"
   },
   "access.area.vault": {
-    "value": "Vault"
+    "value": "Passwords and access"
   },
   "access.areaText.context.read": {
     "value": "Searches messages, summaries and facts in the channels."
@@ -31652,7 +31652,7 @@
     "value": "Calendar"
   },
   "sectorPills.approvals": {
-    "value": "Approvals"
+    "value": "Permission requests"
   },
   "sectorPills.proposals": {
     "value": "Proposals"
@@ -33156,7 +33156,7 @@
     "value": "Bring agents and connections from another workspace"
   },
   "connectors.title": {
-    "value": "Connectors"
+    "value": "Connected apps"
   },
   "connectors.add": {
     "value": "Add connector"
@@ -43227,13 +43227,13 @@
     "value": "Roles"
   },
   "settings.section.vault": {
-    "value": "Vault"
+    "value": "Passwords and access"
   },
   "settings.section.access": {
     "value": "Agents and access"
   },
   "settings.section.connectors": {
-    "value": "Connectors and MCPs"
+    "value": "Connected apps"
   },
   "settings.section.skills": {
     "value": "Skills"
@@ -43251,7 +43251,7 @@
     "value": "AI and usage"
   },
   "settings.section.audit": {
-    "value": "Audit log"
+    "value": "History"
   },
   "settings.section.import": {
     "value": "Import and export"
@@ -43269,7 +43269,7 @@
     "value": "AI apps"
   },
   "settings.section.approvals": {
-    "value": "Approvals"
+    "value": "Permission requests"
   },
   "settings.section.portal": {
     "value": "Portal clients"
@@ -51043,7 +51043,7 @@
     "value": "new"
   },
   "teamPlan.card.routines": {
-    "value": "Routines"
+    "value": "Recurring tasks"
   },
   "teamPlan.card.skills": {
     "value": "Skills"
@@ -51157,7 +51157,7 @@
     "value": "What it does"
   },
   "teamPlan.adjust.instructions": {
-    "value": "Instructions"
+    "value": "Way of working"
   },
   "teamPlan.adjust.channel": {
     "value": "Channel"

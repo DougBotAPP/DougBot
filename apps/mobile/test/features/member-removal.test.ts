@@ -50,7 +50,7 @@ test("the confirmation, fact by fact, in Portuguese and English", async () => {
     "Os agentes de Lia passam a ter você como responsável: Nina e Otto.",
     "Nina pensava com um plano de Lia e fica sem ele. Escolha quem pensa na página do agente.",
     "O computador que Lia conectou sai do workspace: MacBook.",
-    "2 rotinas criadas por Lia ficam pausadas.",
+    "2 tarefas que se repetem criadas por Lia ficam pausadas.",
     "As mensagens de Lia ficam onde estão.",
   ]);
   const en = await translator("en");

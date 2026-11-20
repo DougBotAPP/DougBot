@@ -303,7 +303,7 @@ const ptBR: typeof en = {
     offTitle: "O WhatsApp não está configurado neste servidor",
     noneTitle: "Conecte seu primeiro número",
     noneText: "Leia um QR code com o celular e as conversas aparecem aqui.",
-    noneAsk: "Peça a quem gerencia conectores para colocar você em um número.",
+    noneAsk: "Peça a quem cuida dos apps conectados para colocar você em um número.",
     connect: "Conectar número",
     noChatsTitle: "Nenhuma conversa ainda",
     noChatsText: "As mensagens aparecem aqui a partir do momento em que o número conecta.",

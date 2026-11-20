@@ -520,6 +520,13 @@ describe("composer", () => {
               onPick: () => onCommand("report"),
             },
             { key: "pc", label: "/pc", description: "rodar no PC do Theo", onPick: () => onCommand("pc") },
+            {
+              key: "routine",
+              label: "/repetir",
+              description: "repetir toda semana",
+              aliases: ["/rotina"],
+              onPick: () => onCommand("routine"),
+            },
           ],
         }}
       />
@@ -531,13 +538,27 @@ describe("composer", () => {
     const box = body().getByRole("combobox", { name: "Mensagem para Theo" });
     await act(async () => fireEvent.change(box, { target: { value: "/", selectionStart: 1 } }));
     const menu = body().getByRole("listbox", { name: "Comandos" });
-    expect(within(menu).getAllByRole("option")).toHaveLength(2);
-    await act(async () => fireEvent.change(box, { target: { value: "/p", selectionStart: 2 } }));
+    expect(within(menu).getAllByRole("option")).toHaveLength(3);
+    await act(async () => fireEvent.change(box, { target: { value: "/pc", selectionStart: 3 } }));
     expect(within(body().getByRole("listbox", { name: "Comandos" })).getAllByRole("option")).toHaveLength(1);
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     expect(commands).toEqual(["pc"]);
     expect((box as HTMLTextAreaElement).value).toBe("/pc ");
     expect(body().queryByRole("listbox", { name: "Comandos" })).toBeNull();
+  });
+
+  test("an older name finds its command, shown by its own name only", async () => {
+    const commands: string[] = [];
+    render(<Harness onSend={() => {}} onCommand={(k) => commands.push(k)} />);
+    const box = body().getByRole("combobox", { name: "Mensagem para Theo" });
+    expect(body().queryByText("/rotina")).toBeNull();
+    await act(async () => fireEvent.change(box, { target: { value: "/rotina", selectionStart: 7 } }));
+    const options = within(body().getByRole("listbox", { name: "Comandos" })).getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]?.textContent).toContain("/repetir");
+    expect(options[0]?.textContent).not.toContain("/rotina");
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+    expect(commands).toEqual(["routine"]);
   });
 
   test("send: the compact primary square, off without text; same accessible name", async () => {

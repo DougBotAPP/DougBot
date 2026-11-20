@@ -129,7 +129,7 @@ describe("Conectores › GitHub with the agentes.chat app", () => {
       githubApp: { installable: true, installations: [ACME, OCTO] },
     });
     await go(state);
-    const conectores = screen().getByRole("region", { name: "Conectores" });
+    const conectores = screen().getByRole("region", { name: "Apps conectados" });
     expect(conectores.textContent).toContain("Pelo app agentes.chat em acme e octo-labs");
     expect(conectores.textContent).not.toContain("Conectado como");
     const menu = await rowMenu("GitHub");
@@ -174,7 +174,7 @@ describe("Conectores › GitHub with the agentes.chat app", () => {
     const admin = seedState({ githubApp: { installable: false, installations: [], ownerCreates: true } });
     meAsAdmin(admin);
     await go(admin);
-    expect(panel().textContent).toContain("O dono deste servidor pode criar o app do GitHub aqui em Conectores.");
+    expect(panel().textContent).toContain("O dono deste servidor pode criar o app do GitHub aqui em Apps conectados.");
     expect(within(panel()).queryByRole("button", { name: /Instalar/ })).toBeNull();
     expect(screen().queryByRole("region", { name: "App do GitHub deste servidor" })).toBeNull();
     cleanup();
@@ -188,8 +188,8 @@ describe("Conectores › GitHub with the agentes.chat app", () => {
 describe("Conectar GitHub: the agentes.chat app first", () => {
   const connect = async (state: FakeState) => {
     const r = await go(state);
-    await click(screen().getAllByRole("button", { name: "Adicionar conector" })[0] as HTMLElement);
-    const add = screen().getByRole("dialog", { name: "Adicionar conector" });
+    await click(screen().getAllByRole("button", { name: "Conectar um app" })[0] as HTMLElement);
+    const add = screen().getByRole("dialog", { name: "Conectar um app" });
     await click(within(add).getByRole("button", { name: "GitHub" }));
     await click(
       within(screen().getByRole("dialog", { name: "GitHub" })).getByRole("button", { name: "Conectar GitHub" }),

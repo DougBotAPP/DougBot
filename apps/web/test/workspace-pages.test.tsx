@@ -159,11 +159,11 @@ describe("Aprovações", () => {
     expect(open.querySelector(".ap-review__why")?.textContent).toBe("O relatório da manhã precisa do total aprovado.");
     // A routine asks every time it runs: the answer that ends the asking leads, this one time is beside it.
     const bar = [...open.querySelectorAll(".ap-bar__acts button")].map((b) => b.textContent);
-    expect(bar.at(-1)).toBe("Sempre nesta rotina");
+    expect(bar.at(-1)).toBe("Sempre nesta tarefa que se repete");
     expect(bar).toContain("Só desta vez");
-    expect(open.querySelector(".ap-bar__acts .ac-btn--primary")?.textContent).toBe("Sempre nesta rotina");
+    expect(open.querySelector(".ap-bar__acts .ac-btn--primary")?.textContent).toBe("Sempre nesta tarefa que se repete");
     expect([...open.querySelectorAll(".ap-exact__rows dt")].map((d) => d.textContent)).toEqual([
-      "Chaves do Cofre usadas",
+      "Chaves usadas de Senhas e acessos",
     ]);
     // A link to the failed one opens it though it no longer waits: what to do, and no raw return.
     await go("approvals?open=ap-failed", state);
@@ -184,9 +184,9 @@ describe("Aprovações", () => {
     await go("approvals", state);
     const empty = document.querySelector(".ac-empty") as HTMLElement;
     expect(empty.querySelector(".ac-empty__title")?.textContent).toBe("Tudo decidido");
-    const link = within(empty).getByRole("link", { name: "Como as aprovações funcionam" });
+    const link = within(empty).getByRole("link", { name: "Como os pedidos de autorização funcionam" });
     expectHelpLink(link, "approvals");
-    expect(empty.querySelector(".ac-empty__text")?.textContent).toBe("Como as aprovações funcionam");
+    expect(empty.querySelector(".ac-empty__text")?.textContent).toBe("Como os pedidos de autorização funcionam");
     expect(document.querySelector(".ac-pagehead")?.querySelectorAll("p")).toHaveLength(1);
   });
 
@@ -318,12 +318,12 @@ describe("Memória e propostas", () => {
 
   test("proposals: the change drawn as Markdown, green and red, edit before accepting, accept", async () => {
     const r = await go(`proposals?agent=${ADA_ID}`);
-    expect(screen().getByRole("heading", { level: 1, name: "Aprovações" })).toBeTruthy();
+    expect(screen().getByRole("heading", { level: 1, name: "Pedidos de autorização" })).toBeTruthy();
     expect(screen().getByRole("tab", { name: /Propostas de melhoria/, selected: true }).textContent).toContain("2");
     expect(screen().getByRole("link", { name: "O que a Ada sabe" })).toBeTruthy();
     const detail = screen().getByRole("article");
     // Who proposes and what it changes, on the requests' head; that it waits on me, in its list row, as words.
-    expect(detail.querySelector(".ap-review__by")?.textContent).toContain("Adainstruções da Ada");
+    expect(detail.querySelector(".ap-review__by")?.textContent).toContain("Adacomo a Ada trabalha");
     expect(detail.querySelector(".ac-chip")).toBeNull();
     expect(
       within(screen().getByRole("navigation", { name: "Propostas" })).getAllByRole("button")[0]?.textContent,
@@ -338,7 +338,7 @@ describe("Memória e propostas", () => {
     expect(detail.querySelector(".ac-diff__mark")).toBeNull();
     expect(detail.textContent).toContain("Recusar ensina a Ada a não propor isso de novo.");
     await click(within(detail).getByRole("button", { name: "Editar antes de aceitar" }));
-    const text = within(detail).getByLabelText("Texto final das instruções");
+    const text = within(detail).getByLabelText("Texto final de como ele trabalha");
     expect(text.getAttribute("aria-describedby")).toBeNull();
     await type(text, "Programa em branches, nunca direto na main.");
     await click(within(detail).getByRole("button", { name: "Aceitar com ajustes" }));
@@ -395,7 +395,9 @@ describe("Memória e propostas (fase 5)", () => {
     await settle(6);
     expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/proposals`);
     expect(screen().getByRole("article").textContent).toContain("Uma pessoa corrigiu: Remover o sistema antigo.");
-    await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: /Aprovações/ }), { button: 0 }));
+    await act(async () =>
+      fireEvent.mouseDown(screen().getByRole("tab", { name: /Pedidos de autorização/ }), { button: 0 }),
+    );
     await settle(6);
     expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
   });
@@ -436,7 +438,7 @@ describe("Memória e propostas (fase 5)", () => {
     state.approvals = [];
     for (const p of state.proposals) p.canDecide = false;
     await go("proposals", state);
-    expect(screen().getByRole("tab", { name: /Aprovações/ }).textContent).toBe("Aprovações");
+    expect(screen().getByRole("tab", { name: /Pedidos de autorização/ }).textContent).toBe("Pedidos de autorização");
   });
 
   test("Aceitar todas at the tabs' right asks once, then decides every waiting proposal oldest first", async () => {
@@ -610,7 +612,7 @@ describe("Criar agente", () => {
     await type(screen().getByLabelText("No chat"), "iris");
     expect(screen().getByText("Mencione @iris para chamar.")).toBeTruthy();
     await click(screen().getByRole("button", { name: "Continuar" }));
-    expect((screen().getByLabelText("Instruções") as HTMLTextAreaElement).value).toStartWith(
+    expect((screen().getByLabelText("Como ele trabalha") as HTMLTextAreaElement).value).toStartWith(
       "Investiga primeiro: lê o código e as tarefas e erros relacionados antes de responder",
     );
     for (let i = 0; i < 3; i++) await click(screen().getByRole("button", { name: "Continuar" }));

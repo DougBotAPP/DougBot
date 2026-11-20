@@ -1763,7 +1763,7 @@
         "agent": "Agenci",
         "skill": "Umiejętności",
         "channel": "Kanały",
-        "routine": "Rutyny",
+        "routine": "Zadania cykliczne",
         "note": "Pamięć"
       },
       "bringAll": "Przenieś wszystko z grupy {{group}}",
@@ -2648,7 +2648,7 @@
     "waiting": "Czeka na ciebie",
     "portal": "Portal",
     "media": "Media",
-    "approvals": "Zatwierdzenia",
+    "approvals": "Prośby o zgodę",
     "proposals": "Propozycje ulepszeń",
     "issues": "Zadania",
     "missionsWaiting_one": "{{count}} misja czeka na ciebie",
@@ -2656,7 +2656,7 @@
     "missionsWaiting_many": "{{count}} misji czeka na ciebie",
     "missionsWaiting_other": "{{count}} misje czekają na ciebie",
     "threads": "Wątki",
-    "routines": "Rutyny",
+    "routines": "Zadania cykliczne",
     "team": "Zespół",
     "dashboards": "Dashboardy",
     "taskManager": "Aktywność agentów",
@@ -2945,7 +2945,7 @@
       "nobody": "Nikt",
       "none": "Brak",
       "channels": "Kanały",
-      "routines": "Rutyny",
+      "routines": "Zadania cykliczne",
       "leads": "Kieruje działem {{name}}",
       "covers": "Zastępuje w dziale {{name}}",
       "placeHint": "Przeciągnij agenta na dział, żeby go tam umieścić.",
@@ -3497,7 +3497,7 @@
     },
     "field": {
       "model": "Model",
-      "ai_account": "Konto AI",
+      "ai_account": "AI",
       "budget": "Budżet miesięczny",
       "owner": "Opiekun",
       "audience": "Kto może rozmawiać",
@@ -4143,7 +4143,7 @@
     }
   },
   "approvalsLevel": {
-    "title": "Zatwierdzenia",
+    "title": "Prośby o zgodę",
     "lead": "Kiedy {{name}} pyta człowieka przed działaniem.",
     "always": {
       "title": "Zawsze pytaj",
@@ -4203,7 +4203,7 @@
     "failed": "Nie udało się zapisać. Spróbuj ponownie."
   },
   "ronda": {
-    "title": "Obchód",
+    "title": "Pilnuj samodzielnie",
     "subtitle": "Sam przegląda, jak idzie praca, bez niczyjej prośby, i daje znać tylko wtedy, gdy warto.",
     "schedule": "Kiedy działa",
     "scheduleHelp": "Przy każdym obchodzie sprawdza, co zmieniło się od poprzedniego: rozmowy, zablokowane lub spóźnione zadania, błędy i zapomniane akceptacje. Jeśli nic się nie zmieniło, nic nie kosztuje. Jeśli coś się zmieniło, decyduje, czy warto działać, i pisze do ciebie w wiadomości prywatnej.",
@@ -6096,8 +6096,8 @@
       "dm": "Wiadomość bezpośrednia",
       "issue": "Zadanie #{{number}}",
       "mission": "Misja",
-      "routine": "Rutyna",
-      "approval": "Zatwierdzenie",
+      "routine": "Zadanie cykliczne",
+      "approval": "Prośba o zgodę",
       "machine": "Komputer",
       "browser": "Przeglądarka",
       "members": "Członkowie",
@@ -6201,7 +6201,7 @@
     "more": "Pokaż więcej"
   },
   "approvals": {
-    "title": "Zatwierdzenia",
+    "title": "Prośby o zgodę",
     "tabs": {
       "requests": "Prośby"
     },
@@ -6422,7 +6422,7 @@
     "openIn": "Otwórz na #{{channel}}",
     "saveChanges": "Zapisz zmiany",
     "saved": "Zapisano",
-    "instructions": "Instrukcje",
+    "instructions": "Sposób pracy",
     "howWorks": "Jak pracuje {{name}}",
     "howWorks_female": "Jak pracuje {{name}}",
     "instructionsHelp": "Kontekst {{org}} (czym zajmuje się firma, zasady domu) trafia przed te instrukcje w każdej rozmowie: wpisz tu tylko to, co dotyczy agenta {{name}}.",
@@ -6518,7 +6518,7 @@
   "aiPanel": {
     "title": "Panel AI",
     "uses": "Kto używa czego",
-    "accounts": "Konta AI",
+    "accounts": "Twoje AI",
     "usage": "Klucze i użycie",
     "change": "Zmień AI",
     "noAgents": "Nie ma jeszcze agentów.",
@@ -6902,7 +6902,7 @@
     "tabsLabel_female": "Sekcje agentki {{name}}",
     "tabs": {
       "overview": "Przegląd",
-      "instructions": "Instrukcje",
+      "instructions": "Sposób pracy",
       "access": "Narzędzia i dostęp",
       "memory": "Pamięć",
       "files": "Pliki",
@@ -6937,7 +6937,7 @@
       "name": "Nazwa",
       "role": "Rola",
       "look": "Wygląd",
-      "instructions": "Instrukcje",
+      "instructions": "Sposób pracy",
       "levels": "Dostęp",
       "skills": "Umiejętności",
       "model": "Model",
@@ -7072,7 +7072,7 @@
       "where": "Gdzie pracuje",
       "where_female": "Gdzie pracuje",
       "noChannels": "Brak kanałów: zawołaj @{{handle}} albo wyślij wiadomość bezpośrednią.",
-      "routines": "Rutyny",
+      "routines": "Zadania cykliczne",
       "nextRun": "następna: {{when}}",
       "paused": "wstrzymana",
       "spentOf": "{{spent}} z {{limit}} w {{month}}",
@@ -7208,7 +7208,7 @@
         "all": "Wszystkie",
         "failed": "Błędy",
         "waiting": "Oczekujące",
-        "routines": "Rutyny"
+        "routines": "Zadania cykliczne"
       },
       "noneFilter": "Nic dla tego filtra.",
       "emptyTitle": "Śledź każde zadanie",
@@ -7216,7 +7216,7 @@
       "showing": "Pokazano {{shown}} z {{total}}.",
       "more": "Wczytaj więcej",
       "direct": "Wiadomość bezpośrednia",
-      "routine": "Rutyna",
+      "routine": "Zadanie cykliczne",
       "failed": "Błąd",
       "waiting": "Czeka na zatwierdzenie",
       "running": "W toku",
@@ -7648,7 +7648,7 @@
       "title_female": "Jak pracuje {{name}}",
       "desc": "Pisz tak, jak do kogoś nowego w zespole.",
       "descPersonal": "Pisz tak, jak do kogoś, kto pierwszy raz ci pomaga.",
-      "instructions": "Instrukcje",
+      "instructions": "Sposób pracy",
       "budget": "Limit miesięczny",
       "budgetHelp": "Damy znać przy 80%. Po osiągnięciu limitu wstrzymuje pracę i da ci znać.",
       "budgetHelp_female": "Damy znać przy 80%. Po osiągnięciu limitu wstrzymuje pracę i da ci znać.",
@@ -7780,7 +7780,7 @@
         "leadPersonal": "Jak go wołasz i rozpoznajesz na czacie."
       },
       "instructions": {
-        "name": "Instrukcje",
+        "name": "Sposób pracy",
         "title": "Czym zajmuje się {{name}}",
         "lead": "Pisz tak, jak dla nowego współpracownika: co robić, czego unikać, kogo prosić o pomoc."
       },
@@ -7981,7 +7981,7 @@
       "modelUnavailable": "Wybierz model, którego może używać przestrzeń robocza."
     },
     "noAi": "Przestrzeń robocza nie ma jeszcze AI. Połącz je teraz albo utwórz agenta i połącz je później.",
-    "instructions": "Instrukcje",
+    "instructions": "Sposób pracy",
     "instructionsPlaceholder": "Np. Odpowiada na pytania klientów na #support na podstawie dokumentacji. Gdy czegoś nie wie, woła kogoś z zespołu.",
     "startedFrom": "Na podstawie tekstu roli {{role}}",
     "restore": "Przywróć oryginał",
@@ -8132,7 +8132,7 @@
     "proposalNoAccess": "Tę propozycję widzą tylko osoby z jej rozmowy.",
     "backToChat": "Wróć do rozmowy",
     "and": " i ",
-    "routine": "Rutyna",
+    "routine": "Zadanie cykliczne",
     "routineKeep": "Utwórz rutynę {{name}}",
     "routineNotMade": "Nie utworzono rutyny: {{reason}}",
     "hello": {
@@ -9549,7 +9549,7 @@
     "inChannel": "na #{{channel}}",
     "inThread": "na #{{channel}} (wątek)",
     "inConversation": "w rozmowie",
-    "title": "Rutyny",
+    "title": "Zadania cykliczne",
     "subtitle": "Co agenci robią sami, według harmonogramu albo gdy coś się wydarzy.",
     "new": "Nowa rutyna",
     "deliversTo": "{{agent}} · dostarcza do: {{target}}",
@@ -9655,7 +9655,7 @@
     },
     "panel": {
       "label": "Szczegóły: {{name}}",
-      "eyebrow": "Rutyna",
+      "eyebrow": "Zadanie cykliczne",
       "close": "Zamknij szczegóły",
       "pause": "Wstrzymaj",
       "what": "Co robi {{name}}",
@@ -11387,7 +11387,7 @@
     "filter": {
       "person": "Osoby",
       "agent": "Agenci",
-      "routine": "Rutyny",
+      "routine": "Zadania cykliczne",
       "reminder": "Przypomnienia",
       "deadline": "Terminy zadań"
     },
@@ -13720,7 +13720,7 @@
     "openConnectors": "Otwórz Konektory",
     "kindLabel": "Pokaż",
     "kind": {
-      "connectors": "Konektory",
+      "connectors": "Połączone aplikacje",
       "builtin": "Wbudowane"
     },
     "agentCol": "Agent",
@@ -13764,7 +13764,7 @@
       "browser": "Przeglądarka",
       "setup": "Konfiguracja przestrzeni roboczej",
       "desktop": "Pulpit",
-      "vault": "Vault"
+      "vault": "Hasła i dostępy"
     },
     "areaText": {
       "context": {
@@ -13939,7 +13939,7 @@
     "failed": "Karta nie dotarła. Spróbuj ponownie.",
     "whatsapp": "WhatsApp",
     "calendar": "Kalendarz",
-    "approvals": "Zatwierdzenia",
+    "approvals": "Prośby o zgodę",
     "proposals": "Propozycje",
     "tasks": "Zadania",
     "review": "Przegląd",
@@ -14549,7 +14549,7 @@
     "fromOnboarding": "Przenieś agentów i połączenia z innej przestrzeni roboczej"
   },
   "connectors": {
-    "title": "Konektory",
+    "title": "Połączone aplikacje",
     "add": "Dodaj konektor",
     "mcp": {
       "title": "MCP",
@@ -18693,21 +18693,21 @@
       "members": "Członkowie",
       "invites": "Zaproszenia",
       "roles": "Role",
-      "vault": "Vault",
+      "vault": "Hasła i dostępy",
       "access": "Agenci i dostęp",
-      "connectors": "Konektory i MCP",
+      "connectors": "Połączone aplikacje",
       "skills": "Umiejętności",
       "storage": "Miejsce na dane",
       "computers": "Komputery",
       "devices": "Urządzenia",
       "usage": "AI i zużycie",
-      "audit": "Dziennik audytu",
+      "audit": "Historia",
       "import": "Import i eksport",
       "billing": "Plan i płatności",
       "media": "GIF-y i naklejki",
       "voice": "Głos",
       "apps": "Aplikacje AI",
-      "approvals": "Zatwierdzenia",
+      "approvals": "Prośby o zgodę",
       "portal": "Klienci portalu",
       "companies": "Zgłoszenia firm",
       "support": "Pomoc",
@@ -22144,7 +22144,7 @@
     "send": "Wyślij {{count}}",
     "card": {
       "new": "nowy",
-      "routines": "Rutyny",
+      "routines": "Zadania cykliczne",
       "skills": "Skille",
       "create": "Utwórz zespół",
       "adjust": "Dostosuj",
@@ -22193,7 +22193,7 @@
       "name": "Nazwa",
       "role": "Rola",
       "line": "Co robi",
-      "instructions": "Instrukcje",
+      "instructions": "Sposób pracy",
       "channel": "Kanał",
       "firstTask": "Pierwsze zadanie"
     },

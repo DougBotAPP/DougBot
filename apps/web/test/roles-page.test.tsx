@@ -476,7 +476,7 @@ describe("a cargo's page (W2, W3, W4)", () => {
 
   test("a key of its own saves at once, the cargo's whole list", async () => {
     const state = await open(`roles/${SUPORTE}`);
-    await click(within(permRow("Ver a auditoria")).getByRole("switch"));
+    await click(within(permRow("Ver o histórico")).getByRole("switch"));
     const saved = last(state, "roles.update");
     expect(saved?.[1]).toBe(SUPORTE);
     expect(sentPermissions(state, "roles.update").sort()).toEqual(

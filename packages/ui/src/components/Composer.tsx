@@ -93,6 +93,8 @@ export interface ComposerCommand {
   /** Text that replaces the box (e.g. "/relatório "). Defaults to `${label} `. */
   insert?: string;
   onPick?: () => void;
+  /** Older names that still find this command ("/rotina" for "/repetir"), never shown as items of their own. */
+  aliases?: string[];
 }
 
 export interface ComposerCommands {
@@ -615,7 +617,10 @@ export function Composer({
   const slashItems: ComposerSuggestion[] =
     slash && dismissed !== -1
       ? (commands?.list
-          .filter((c) => c.label.toLowerCase().includes((slash[1] ?? "").toLowerCase()))
+          .filter((c) => {
+            const query = (slash[1] ?? "").toLowerCase();
+            return [c.label, ...(c.aliases ?? [])].some((name) => name.toLowerCase().includes(query));
+          })
           .map((c) => ({
             key: c.key,
             insert: c.insert ?? `${c.label} `,

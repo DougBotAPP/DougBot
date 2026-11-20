@@ -30,8 +30,8 @@ describe("back from a provider's sign-in that didn't connect", () => {
     const said = {
       "pt-BR": {
         cancelled: "A conexão foi cancelada. Nada mudou.",
-        expired: "Esse link expirou. Comece de novo em Conectores.",
-        used: "Esse link já foi usado. Se não conectou, comece de novo em Conectores.",
+        expired: "Esse link expirou. Comece de novo em Apps conectados.",
+        used: "Esse link já foi usado. Se não conectou, comece de novo em Apps conectados.",
         other_account: "Termine com a conta que começou. Este navegador entrou com outra.",
         not_allowed: "Você não tem permissão para isso.",
         not_visible: "Sua conta do GitHub não vê essa instalação. Instale com uma conta que tenha acesso a ela.",
@@ -40,7 +40,7 @@ describe("back from a provider's sign-in that didn't connect", () => {
         installed_outside:
           "O app foi instalado nessa conta do GitHub fora do agentes.chat. Remova o app no GitHub e instale de novo em Conectores › GitHub.",
         owner_required:
-          "Só o dono da conta do GitHub pode instalar o app. Peça para essa pessoa instalar em Conectores › GitHub neste workspace.",
+          "Só o dono da conta do GitHub pode instalar o app. Peça para essa pessoa instalar em Apps conectados › GitHub neste workspace.",
         owner_unknown:
           "O GitHub não disse quem é dono dessa organização. Quem cuida do servidor precisa adicionar a permissão de organização Members (somente leitura) ao app do GitHub, e depois você instala de novo.",
         failed: "Não deu para conectar. Tente de novo em instantes.",
@@ -48,8 +48,8 @@ describe("back from a provider's sign-in that didn't connect", () => {
       },
       en: {
         cancelled: "The connection was cancelled. Nothing changed.",
-        expired: "That link expired. Start again from Connectors.",
-        used: "That link was already used. If it didn't connect, start again from Connectors.",
+        expired: "That link expired. Start again from Connected apps.",
+        used: "That link was already used. If it didn't connect, start again from Connected apps.",
         other_account: "Finish with the account that started it. This browser is signed in with another one.",
         not_allowed: "You don't have permission for this.",
         not_visible:
@@ -59,7 +59,7 @@ describe("back from a provider's sign-in that didn't connect", () => {
         installed_outside:
           "The app was installed on that GitHub account outside agentes.chat. Remove it on GitHub and install it again from Connectors › GitHub.",
         owner_required:
-          "Only the GitHub account's owner can install the app. Ask them to install it from Connectors › GitHub in this workspace.",
+          "Only the GitHub account's owner can install the app. Ask them to install it from Connected apps › GitHub in this workspace.",
         owner_unknown:
           "GitHub didn't say who owns that organization. Whoever runs the server needs to add the organization permission Members (read-only) to the GitHub app, then you install it again.",
         failed: "Couldn't connect. Try again in a moment.",
@@ -123,7 +123,7 @@ describe("back from a provider's sign-in that didn't connect", () => {
     expect(open(`${CONNECTORS}?github_app_error=requested`)).toEqual({
       shown: [
         [
-          "Só o dono da conta do GitHub pode instalar o app. Peça para essa pessoa instalar em Conectores › GitHub neste workspace.",
+          "Só o dono da conta do GitHub pode instalar o app. Peça para essa pessoa instalar em Apps conectados › GitHub neste workspace.",
           "info",
         ],
       ],
@@ -131,7 +131,7 @@ describe("back from a provider's sign-in that didn't connect", () => {
     });
     expect(open("/?github_app_error=requested", "en").shown).toEqual([
       [
-        "Only the GitHub account's owner can install the app. Ask them to install it from Connectors › GitHub in this workspace.",
+        "Only the GitHub account's owner can install the app. Ask them to install it from Connected apps › GitHub in this workspace.",
         "info",
       ],
     ]);
@@ -174,7 +174,7 @@ describe("back from a provider's sign-in that didn't connect", () => {
     const { router } = await renderApp(`/desktop/connector?org=${ORG_ID}&state=s1&code=c1`, { api });
     await settle(8);
     expect(document.querySelector(".ac-toast")?.textContent).toContain(
-      "Esse link expirou. Comece de novo em Conectores.",
+      "Esse link expirou. Comece de novo em Apps conectados.",
     );
     expect(document.body.textContent).not.toContain("invalid or expired");
     expect(router.state.location.pathname).toBe(CONNECTORS);

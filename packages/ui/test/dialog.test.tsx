@@ -181,7 +181,7 @@ describe("Dialog", () => {
     function Nested() {
       const [inner, setInner] = useState(false);
       return (
-        <Dialog open onOpenChange={() => {}} title="Adicionar conector" closeLabel="Fechar">
+        <Dialog open onOpenChange={() => {}} title="Conectar um app" closeLabel="Fechar">
           <Button onClick={() => setInner(true)}>GitHub</Button>
           <Dialog open={inner} onOpenChange={setInner} title="GitHub" closeLabel="Fechar" width={440}>
             <p>Código, PRs, issues e Actions.</p>
@@ -195,7 +195,7 @@ describe("Dialog", () => {
     const order = [...document.body.querySelectorAll(".ac-dialog__scrim, .ac-dialog")].map((el) =>
       el.classList.contains("ac-dialog__scrim") ? "scrim" : el.querySelector(".ac-dialog__title")?.textContent,
     );
-    expect(order).toEqual(["scrim", "Adicionar conector", "scrim", "GitHub"]);
+    expect(order).toEqual(["scrim", "Conectar um app", "scrim", "GitHub"]);
   });
 
   test("one opened over another starts on its initialFocus field", async () => {

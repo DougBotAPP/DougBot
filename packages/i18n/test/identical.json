@@ -2813,6 +2813,7 @@
       "companies.landing.stage.team",
       "companies.landing.team.members.rosa.role",
       "companies.landing.team.members.sony.role",
+      "rightHand.field.ai_account",
       "simpleMode.ai.ai",
       "simpleMode.ai.model",
       "simpleMode.settings.account",
@@ -3042,6 +3043,7 @@
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
       "companies.landing.compare.them",
+      "rightHand.field.ai_account",
       "simpleMode.ai.ai"
     ],
     "ko": [
@@ -3262,6 +3264,7 @@
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
       "companies.landing.compare.them",
+      "rightHand.field.ai_account",
       "simpleMode.ai.ai"
     ],
     "zh-Hans": [
@@ -3473,6 +3476,7 @@
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
       "companies.landing.compare.them",
+      "rightHand.field.ai_account",
       "simpleMode.ai.ai"
     ],
     "id": [
@@ -3845,6 +3849,7 @@
       "companies.landing.compare.them",
       "companies.landing.scenes.whatsapp.online",
       "companies.landing.team.members.sony.role",
+      "rightHand.field.ai_account",
       "simpleMode.ai.ai",
       "simpleMode.ai.model"
     ],
@@ -4446,6 +4451,7 @@
       "companies.list.clientCodePlaceholder",
       "portalClients.email",
       "companies.landing.compare.them",
+      "rightHand.field.ai_account",
       "simpleMode.ai.ai",
       "simpleMode.ai.model"
     ],

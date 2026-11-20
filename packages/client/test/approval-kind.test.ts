@@ -367,18 +367,18 @@ describe('"Sempre nesta rotina" on a routine\'s card', () => {
 
   test("its button, and what it covers and where it's undone, in the person's language", async () => {
     const pt = await routine("pt-BR");
-    expect(approveAlwaysLabel(pt, card)).toBe("Sempre nesta rotina");
+    expect(approveAlwaysLabel(pt, card)).toBe("Sempre nesta tarefa que se repete");
     expect(approveAlwaysHint(pt, card, "Ada")).toBe(
-      "Resumo da semana faz Enviar e-mail (Gmail) sozinha de agora em diante, com qualquer valor. Fora desta rotina continua pedindo. Para desfazer: configurações da rotina.",
+      "Resumo da semana faz Enviar e-mail (Gmail) sozinha de agora em diante, com qualquer valor. Fora dela, continua pedindo. Para desfazer: nas configurações dela.",
     );
     const en = await routine("en");
-    expect(approveAlwaysLabel(en, card)).toBe("Always in this routine");
-    expect(approveAlwaysHint(en, card, "Ada")).toContain("To undo: the routine's settings.");
+    expect(approveAlwaysLabel(en, card)).toBe("Always in this recurring task");
+    expect(approveAlwaysHint(en, card, "Ada")).toContain("To undo: the recurring task's settings.");
   });
 
   test("a routine's name that isn't known reads as this routine; any other card has none", async () => {
     const pt = await routine("pt-BR");
-    expect(alwaysRoutineName(pt, { ...card, origin: null })).toBe("Esta rotina");
+    expect(alwaysRoutineName(pt, { ...card, origin: null })).toBe("Esta tarefa que se repete");
     expect(alwaysRoutineName(pt, card)).toBe("Resumo da semana");
     expect(alwaysRoutineName(pt, { ...card, approveAlways: { tool: "t", actions: [] } })).toBeNull();
   });
@@ -399,8 +399,8 @@ describe("a request as someone it isn't waiting on reads it", () => {
   const t = instance.t;
 
   test("its kind and lead have no 'you'; a kind with no 'you' in it keeps its words", () => {
-    expect(askKindWords(t, "approval", true)).toBe("Pede sua aprovação");
-    expect(askKindWords(t, "approval", false)).toBe("Pede aprovação");
+    expect(askKindWords(t, "approval", true)).toBe("Pede sua autorização");
+    expect(askKindWords(t, "approval", false)).toBe("Pede autorização");
     expect(askKindWords(t, "browser", false)).toBe("Precisa de alguém no navegador");
     expect(askKindWords(t, "secret", false)).toBe("Pede um segredo");
     expect(approvalAskLine(t, true)).toBe("Preciso do seu ok para seguir:");

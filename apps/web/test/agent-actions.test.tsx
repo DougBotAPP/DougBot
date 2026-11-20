@@ -166,7 +166,7 @@ describe("receipts under the agent's reply", () => {
       ]),
     );
     const row = receipts().querySelector(".ag-rc") as HTMLElement;
-    expect(row.textContent).toContain("Criei a rotina Resumo da semana");
+    expect(row.textContent).toContain("Criei a tarefa que se repete Resumo da semana");
     expect(row.textContent).toContain("Faz sozinha, sem pedir: Enviar mensagem (Slack) e Enviar e-mail (Gmail)");
   });
 
@@ -183,7 +183,7 @@ describe("receipts under the agent's reply", () => {
     );
     const row = receipts().querySelector(".ag-rc") as HTMLElement;
     const sentence = row.querySelector(".ag-rc__sentence") as HTMLElement;
-    expect(sentence.textContent).toStartWith(`Criei a rotina ${name} · Todos os dias`);
+    expect(sentence.textContent).toStartWith(`Criei a tarefa que se repete ${name} · Todos os dias`);
     // Nothing on the card cuts its words with "…".
     expect(row.querySelector(".ag-rc__line")).toBeNull();
   });
@@ -201,8 +201,8 @@ describe("receipts under the agent's reply", () => {
     const row = receipts().querySelector(".ag-rc") as HTMLElement;
     const sentence = row.querySelector(".ag-rc__sentence") as HTMLElement;
     // The sentence is its words alone: nothing ends it.
-    expect(sentence.textContent).toBe("Mudei o pedido da rotina Resumo da semana");
-    expect(sentence.querySelector(".ag-rc__target")?.previousSibling?.textContent).toEndWith("rotina ");
+    expect(sentence.textContent).toBe("Mudei o pedido da tarefa que se repete Resumo da semana");
+    expect(sentence.querySelector(".ag-rc__target")?.previousSibling?.textContent).toEndWith("tarefa que se repete ");
     expect((row.querySelector(".ag-rc__ic svg") as SVGElement).style.width).toBe("16px");
   });
 
