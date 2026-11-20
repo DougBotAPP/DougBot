@@ -108,7 +108,7 @@ export interface RealtimeDeps {
   liveVoice?: LiveVoiceDeps;
   /** Live files (ADR 0196): one socket per open spreadsheet, presentation or canvas (`/api/live`). */
   live?: LiveSockets;
-  /** How often an open socket checks its session and channels again (`SESSION_RECHECK_MS`; tests go faster). */
+  /** How often an open socket checks its session again, before jitter (`SESSION_RECHECK_MS`; tests go faster). */
   sessionRecheckMs?: number;
 }
 
