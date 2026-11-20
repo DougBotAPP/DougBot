@@ -17861,6 +17861,8 @@
       "failed": "无法加载步骤。",
       "block": "他做了什么",
       "block_female": "她做了什么",
+      "details": "查看详情",
+      "hideDetails": "隐藏详情",
       "used_other": "使用了 {{count}} 个工具",
       "times": "×{{count}}",
       "erred": "{{activity}}时出错",

@@ -18891,6 +18891,8 @@
       "failed": "No se pudieron cargar los pasos.",
       "block": "Lo que hizo",
       "block_female": "Lo que hizo",
+      "details": "Ver detalles",
+      "hideDetails": "Ocultar detalles",
       "used_one": "Usó {{count}} herramienta",
       "used_many": "Usó {{count}} herramientas",
       "used_other": "Usó {{count}} herramientas",

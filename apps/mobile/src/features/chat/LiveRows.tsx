@@ -15,6 +15,7 @@ import {
   peopleGroups,
   someoneTypes,
 } from "@dougbot/client/lib/activity";
+import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { barStep } from "@dougbot/client/lib/work";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,6 +40,7 @@ import Animated, {
   ZoomIn,
 } from "react-native-reanimated";
 import { useLoop } from "@/agent/loop";
+import { useOrg } from "@/providers/org";
 import { Dither } from "@/sky/Dither";
 import { softTones } from "@/sky/math";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
@@ -111,6 +113,7 @@ export function WorkingLine({
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
+  const { org } = useOrg();
   const { colors: c, shadows } = useTheme();
   const reduced = useReducedMotion();
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
@@ -127,7 +130,7 @@ export function WorkingLine({
   if (entries.length === 0) return rest;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
-  const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now) : null;
+  const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now, !org || simpleScreens(org)) : null;
   const color = lead ? agentLook(dir.agentById.get(lead.id)).color : null;
   const took = away ? barElapsed(t, entries, runs, now) : null;
   // Who types or records beside that agent, after its time ("· Marina digitando · Rui gravando áudio…"): the names give

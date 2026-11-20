@@ -18692,6 +18692,9 @@ export const ptBR = {
       /** The tool block (one per reply): its name, its closed line once done, a line's open view. */
       block: "O que ele fez",
       block_female: "O que ela fez",
+      /** Under a reply, its work folded (ADR doug-0038): opens and closes its steps. */
+      details: "Ver detalhes",
+      hideDetails: "Ocultar detalhes",
       used_one: "Usou {{count}} ferramenta",
       used_other: "Usou {{count}} ferramentas",
       times: "×{{count}}",

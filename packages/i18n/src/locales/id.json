@@ -17846,6 +17846,8 @@
       "failed": "Tidak bisa memuat langkah-langkahnya.",
       "block": "Yang dilakukannya",
       "block_female": "Yang dilakukannya",
+      "details": "Lihat detail",
+      "hideDetails": "Sembunyikan detail",
       "used_other": "Memakai {{count}} alat",
       "times": "×{{count}}",
       "erred": "Gagal saat {{activity}}",

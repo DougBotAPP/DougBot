@@ -18979,6 +18979,8 @@
       "failed": "Impossibile caricare i passaggi.",
       "block": "Cosa ha fatto",
       "block_female": "Cosa ha fatto",
+      "details": "Vedi dettagli",
+      "hideDetails": "Nascondi dettagli",
       "used_one": "Ha usato {{count}} strumento",
       "used_many": "Ha usato {{count}} strumenti",
       "used_other": "Ha usato {{count}} strumenti",

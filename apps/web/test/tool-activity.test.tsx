@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { LiveWork, Message } from "@dougbot/client";
+import type { LiveWork, Message, Run, RunStep } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { useState } from "react";
 import { LiveTools } from "@/components/ToolCalls";
@@ -108,10 +108,72 @@ describe("what agents did under each reply (a person's own setting, off by defau
     expect(document.body.textContent).not.toContain("asked for a key");
   });
 
+  test("off: a quiet Ver detalhes under the reply opens its steps and screens, in words, with no tool names", async () => {
+    await openChannel(undefined);
+    const toggle = screen().getByRole("button", { name: "Ver detalhes" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // Only the reply with work behind it has one (the secret request's has none).
+    expect(screen().getAllByRole("button", { name: "Ver detalhes" }).length).toBe(1);
+    await act(async () => fireEvent.click(toggle));
+    await settle(6);
+    expect(screen().getByRole("button", { name: "Ocultar detalhes" }).getAttribute("aria-expanded")).toBe("true");
+    const details = document.querySelector(".work-details__body") as HTMLElement;
+    // Opened on its steps, loaded at once, and the screens' trails with them.
+    expect(details.querySelector(".ac-tools")).not.toBeNull();
+    expect(details.querySelectorAll(".brw-trail").length).toBe(2);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ocultar detalhes" })));
+    await settle(2);
+    expect(document.querySelector(".ac-tools")).toBeNull();
+  });
+
+  test("off and simple: the opened steps say what it did in words, never the tool's name", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) {
+      org.showActivity = false;
+      org.agentStyle = "simple";
+    }
+    state.messages = messages();
+    const api = createFakeApi(state);
+    const at = (s: number) => ago(130_000 - s * 1000);
+    api.agents.run = async (_orgId, runId) => ({
+      run: { id: runId, createdAt: at(0), finishedAt: at(5) } as Run,
+      steps: [
+        {
+          seq: 1,
+          kind: "tool_call",
+          data: { toolUseId: "t1", name: "run_code", input: { code: "print(1)" } },
+          createdAt: at(1),
+        },
+        { seq: 2, kind: "tool_result", data: { toolUseId: "t1", isError: false, content: "1" }, createdAt: at(2) },
+        {
+          seq: 3,
+          kind: "tool_call",
+          data: { toolUseId: "t2", name: "create_issue", input: { title: "Uso" } },
+          createdAt: at(3),
+        },
+        { seq: 4, kind: "tool_result", data: { toolUseId: "t2", isError: false, content: "#12" }, createdAt: at(4) },
+      ] as RunStep[],
+    });
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+    await act(async () => r.sockets.last().open());
+    await settle(2);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver detalhes" })));
+    await settle(6);
+    const details = document.querySelector(".work-details__body") as HTMLElement;
+    const words = details.querySelector(".ac-tools")?.textContent ?? "";
+    expect(words).toContain("Usou 2 ferramentas");
+    expect(words).toContain("Criou uma tarefa");
+    for (const raw of ["run_code", "create_issue", "print(1)", "python"]) expect(words).not.toContain(raw);
+  });
+
   test("on: the reply shows its tools, the secret request still without its raw line", async () => {
     await openChannel(true);
     expect(document.querySelector(".ac-tools")?.textContent).toContain("Usou 2 ferramentas");
     expect(document.querySelectorAll(".brw-trail").length).toBe(2);
+    // Shown already: nothing folds behind a link.
+    expect(screen().queryByRole("button", { name: "Ver detalhes" })).toBeNull();
     expect(screen().getByRole("group", { name: "Pedido de segredo de Ada" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("pediu uma chave");
   });

@@ -18326,6 +18326,8 @@
       "failed": "Adımlar yüklenemedi.",
       "block": "Yaptıkları",
       "block_female": "Yaptıkları",
+      "details": "Ayrıntıları gör",
+      "hideDetails": "Ayrıntıları gizle",
       "used_one": "{{count}} araç kullandı",
       "used_other": "{{count}} araç kullandı",
       "times": "×{{count}}",

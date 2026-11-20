@@ -164,6 +164,7 @@ import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { localMeta, replyOf } from "@dougbot/client/lib/reply";
+import { replyHasWork, replyWork } from "@dougbot/client/lib/reply-details";
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
@@ -178,7 +179,7 @@ import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
-import { barStep, makingImage, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
+import { barStep, makingImage, showsActivity, splitCanceled, toolItemsLive } from "@dougbot/client/lib/work";
 import {
   AffixInput,
   Avatar,
@@ -409,6 +410,7 @@ import { ReviewCards } from "@/components/video-review/ReviewCards";
 import { ReviewDecisionHead } from "@/components/video-review/ReviewDecision";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
+import { WorkDetails } from "@/components/WorkDetails";
 import { BarAlsoTyping, BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
@@ -4161,11 +4163,13 @@ function ActivityBar({
   const soloAway = soloRun && !rowInView(soloRun) ? soloRun : undefined;
   const took = soloAway ? barElapsed(t, entries, runs, now) : null;
   // The row's own words for what it does now, after its name; a question out keeps its own phrase.
-  const step = soloAway && firstAgent && !firstAgent.consult ? barStep(t, soloAway, i18n.language, now) : null;
-  // Agents running code: "Ver código" with the live code and output.
-  const coding = runs.filter(
-    (r) => !rowInView(r) && r.code && (r.work ?? []).some((w) => w.kind === "call" && w.running),
-  );
+  const step =
+    soloAway && firstAgent && !firstAgent.consult ? barStep(t, soloAway, i18n.language, now, simpleScreens(org)) : null;
+  // Agents running code: "Ver código" with the live code and output, on technical screens only (ADR doug-0038: the
+  // simple ones reach the steps through the bar's step line).
+  const coding = simpleScreens(org)
+    ? []
+    : runs.filter((r) => !rowInView(r) && r.code && (r.work ?? []).some((w) => w.kind === "call" && w.running));
   // An agent working in its browser: the bar says so, and a click opens its browser card in the conversation.
   // Its row in view draws its browser card itself.
   const browsing = runs.find((r) => usesBrowser(r) && !rowInView(r));
@@ -4545,8 +4549,9 @@ export const TimelineMessage = memo(function TimelineMessage({
   const browserHandoff = m.author.type === "agent" ? browserHandoffOf(meta) : null;
   // Where it browsed (`meta.browser`) and what it did on its desktop (`meta.desktop`): each card stays
   // after the run, and its steps leave the work list.
-  // Step summaries, no picture: activity, so the person's setting hides them like the tool block.
-  const trailsShown = m.author.type === "agent" && showsActivity(org);
+  // Step summaries, no picture: activity, so with the person's setting off they fold behind "Ver detalhes" with the
+  // tool block (`replyWork`, ADR doug-0038).
+  const trailsShown = m.author.type === "agent";
   const browserTrail = useMemo(() => (trailsShown ? browserTrailOf(m.meta) : []), [trailsShown, m.meta]);
   const desktopTrail = useMemo(() => (trailsShown ? desktopTrailOf(m.meta) : []), [trailsShown, m.meta]);
   const onCards = useMemo(
@@ -4649,6 +4654,46 @@ export const TimelineMessage = memo(function TimelineMessage({
     keptAll && onCards.length > 0
       ? keptAll.filter((w) => !(w.kind === "call" && onCards.some((s) => isScreenTool(w.tool, s))))
       : keptAll;
+  // The work behind the reply: under it for a person who turned it on, else folded behind "Ver detalhes" (ADR
+  // doug-0038). What waits for the person (approvals, files, questions) never folds.
+  const workShown = showsActivity(org);
+  const keptShown = Boolean(keptSteps?.length && seenLive);
+  const savedShown = Boolean(
+    m.author.type === "agent" && replyRun && !card && !m.local && !keptAll && !m.meta?.consultation,
+  );
+  const trailsHere = Boolean(m.author.id && !m.local);
+  const workFolded =
+    m.author.type === "agent" &&
+    replyWork(org, {
+      trails: trailsHere ? browserTrail.length + desktopTrail.length : 0,
+      items: keptShown && keptSteps ? toolItemsLive(keptSteps, true) : null,
+      meta: savedShown ? m.meta : undefined,
+      skipScreens: onCards,
+    }) === "folded";
+  const trailCards = (
+    <>
+      {browserTrail.length > 0 && m.author.id && trailsHere && (
+        <BrowserTrailCard
+          agentId={m.author.id}
+          runId={m.agentRunId ?? null}
+          name={name}
+          steps={browserTrail}
+          stopped={stopped.canceled ? stopped : null}
+          recent={Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS}
+        />
+      )}
+      {desktopTrail.length > 0 && m.author.id && trailsHere && (
+        <BrowserTrailCard
+          agentId={m.author.id}
+          runId={m.agentRunId ?? null}
+          name={name}
+          steps={desktopTrail}
+          stopped={stopped.canceled ? stopped : null}
+          screen="desktop"
+        />
+      )}
+    </>
+  );
   // What's in a `MessageText`, for the bubbles: the name opens the first, the time ends the last (a row with none keeps
   // them above its cards). At work, nothing: its words show whole once posted.
   const bodyShown = live
@@ -4895,7 +4940,18 @@ export const TimelineMessage = memo(function TimelineMessage({
                 </span>
               </div>
             )}
-            <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} steerNote={steerNote} stopped />
+            {workShown ? (
+              <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} steerNote={steerNote} stopped />
+            ) : replyHasWork({ items: toolItemsLive(live.work ?? [], true) }) ? (
+              <>
+                <LiveTools work={live.work ?? []} agentName={name} steerNote={steerNote} stopped readsOnly />
+                <WorkDetails>
+                  <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped inDetails />
+                </WorkDetails>
+              </>
+            ) : (
+              <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} steerNote={steerNote} stopped />
+            )}
             {/* Last, after its tools: for the person still in control of its browser (they hand back from it). */}
             <RunBrowserCard run={live} name={name} />
           </Parts>
@@ -4980,26 +5036,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               memoryUpdates
                 .filter((u) => u.action !== "proposed")
                 .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
-            {browserTrail.length > 0 && m.author.id && !m.local && (
-              <BrowserTrailCard
-                agentId={m.author.id}
-                runId={m.agentRunId ?? null}
-                name={name}
-                steps={browserTrail}
-                stopped={stopped.canceled ? stopped : null}
-                recent={Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS}
-              />
-            )}
-            {desktopTrail.length > 0 && m.author.id && !m.local && (
-              <BrowserTrailCard
-                agentId={m.author.id}
-                runId={m.agentRunId ?? null}
-                name={name}
-                steps={desktopTrail}
-                stopped={stopped.canceled ? stopped : null}
-                screen="desktop"
-              />
-            )}
+            {workShown && trailCards}
             {lastOfRun && m.author.type === "agent" && m.author.id && replyRun && !m.local && (
               <HeldBrowserCard
                 agentId={m.author.id}
@@ -5026,8 +5063,9 @@ export const TimelineMessage = memo(function TimelineMessage({
                 </div>
               </ImageSet>
             )}
-            {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
-            {keptSteps?.length && seenLive ? (
+            {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
+                stay in sight when the rest folds. */}
+            {keptShown && keptSteps && seenLive ? (
               <LiveTools
                 work={keptSteps}
                 agentName={name}
@@ -5038,7 +5076,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               />
             ) : null}
             {/* A question to another agent (in their DM) carries the asking run: its work shows on that run's reply. */}
-            {m.author.type === "agent" && replyRun && !card && !m.local && !keptAll && !m.meta?.consultation && (
+            {workShown && savedShown && replyRun && (
               <SavedTools
                 runId={replyRun}
                 meta={m.meta}
@@ -5046,6 +5084,31 @@ export const TimelineMessage = memo(function TimelineMessage({
                 color={colorOf(agent)}
                 skipScreens={onCards}
               />
+            )}
+            {workFolded && (
+              <WorkDetails>
+                {trailCards}
+                {keptShown && keptSteps ? (
+                  <LiveTools
+                    work={keptSteps}
+                    agentName={name}
+                    color={colorOf(agent)}
+                    done
+                    stopped={stopped.canceled}
+                    inDetails
+                  />
+                ) : null}
+                {savedShown && replyRun && (
+                  <SavedTools
+                    runId={replyRun}
+                    meta={m.meta}
+                    agentName={agent?.name ?? name}
+                    color={colorOf(agent)}
+                    skipScreens={onCards}
+                    inDetails
+                  />
+                )}
+              </WorkDetails>
             )}
             {/* What waits for a person's click comes last, after the words and the tools. */}
             {approvalId && (
