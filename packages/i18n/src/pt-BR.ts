@@ -841,7 +841,8 @@ export const ptBR = {
         note: "Instalado pelo nosso time, num servidor só seu.",
       },
       chat: {
-        label: "Exemplo de conversa: Ana pede a campanha, o Doug divide o trabalho, a Rosa entrega as artes e o Mark pede autorização para publicar.",
+        label:
+          "Exemplo de conversa: Ana pede a campanha, o Doug divide o trabalho, a Rosa entrega as artes e o Mark pede autorização para publicar.",
         channel: "lançamento",
         ask: "@Doug preciso da campanha de sexta pronta até amanhã.",
         plan: "Fechado. A Rosa faz as artes, o Sony corta o vídeo e o Mark monta os anúncios.",
@@ -1376,7 +1377,8 @@ export const ptBR = {
           lead: "Dá para mudar tudo depois, nada se perde.",
           template: "Começar com um time pronto",
           templateText_one: "{{count}} agente do modelo {{template}}, no seu grupo, com a tarefa que se repete pronta.",
-          templateText_other: "{{count}} agentes do modelo {{template}}, cada um no seu grupo, com as tarefas que se repetem prontas.",
+          templateText_other:
+            "{{count}} agentes do modelo {{template}}, cada um no seu grupo, com as tarefas que se repetem prontas.",
           scratch: "Começar do zero",
           scratchText: "Só o {{name}}, o seu braço direito. Você cria cada agente depois, do seu jeito.",
           scratchText_female: "Só a {{name}}, o seu braço direito. Você cria cada agente depois, do seu jeito.",
@@ -1864,8 +1866,10 @@ export const ptBR = {
         openSkills: "Abrir Habilidades",
         kept_one: "{{count}} item já estava aqui e ficou como está.",
         kept_other: "{{count}} itens já estavam aqui e ficaram como estão.",
-        capped_one: "{{count}} tarefa que se repete chegou pausada: o agente já estava no limite de tarefas que se repetem ativas.",
-        capped_other: "{{count}} tarefas que se repetem chegaram pausadas: os agentes já estavam no limite de tarefas que se repetem ativas.",
+        capped_one:
+          "{{count}} tarefa que se repete chegou pausada: o agente já estava no limite de tarefas que se repetem ativas.",
+        capped_other:
+          "{{count}} tarefas que se repetem chegaram pausadas: os agentes já estavam no limite de tarefas que se repetem ativas.",
         notCame: "Não vieram",
         another: "Importar outro arquivo",
       },
@@ -4377,7 +4381,8 @@ export const ptBR = {
     routineRead: "Não consegui chamar o <b>{{name}}</b>: esta tarefa que se repete só olha e conta",
     routineRead_female: "Não consegui chamar a <b>{{name}}</b>: esta tarefa que se repete só olha e conta",
     routinePost: "Não chamei o <b>{{name}}</b>: uma tarefa que se repete só para olhar e contar não acorda ninguém",
-    routinePost_female: "Não chamei a <b>{{name}}</b>: uma tarefa que se repete só para olhar e contar não acorda ninguém",
+    routinePost_female:
+      "Não chamei a <b>{{name}}</b>: uma tarefa que se repete só para olhar e contar não acorda ninguém",
     outside: "Não está {{place}}",
     routine: "Repetição {{name}}",
     add: "Adicionar ao grupo",
@@ -5178,7 +5183,8 @@ export const ptBR = {
       more_other: "mais {{count}}",
       saved: "Acesso salvo",
       peopleTitle: "Quem pode ver",
-      peopleText: "Essas pessoas veem, e os agentes usam quando uma delas pede. Quem gerencia Senhas e acessos sempre vê.",
+      peopleText:
+        "Essas pessoas veem, e os agentes usam quando uma delas pede. Quem gerencia Senhas e acessos sempre vê.",
       level: {
         use: "Vê e usa",
         none: "Sem acesso",
@@ -5338,7 +5344,8 @@ export const ptBR = {
       disconnect: "Desconectar",
       removeTitle: "Desconectar {{name}}?",
       removeText_one: "O item sai de Senhas e acessos e seus agentes param de usar. Nada muda no {{name}}.",
-      removeText_other: "Os {{count}} itens saem de Senhas e acessos e seus agentes param de usar. Nada muda no {{name}}.",
+      removeText_other:
+        "Os {{count}} itens saem de Senhas e acessos e seus agentes param de usar. Nada muda no {{name}}.",
       removed: "{{name}} desconectado",
       listOf: "Conexões com {{name}}",
       note: "Seus agentes leem o que está lá quando precisam. Nada é copiado para o DougBot além de nomes e endereços.",
@@ -9449,7 +9456,8 @@ export const ptBR = {
       copied: "Endereço copiado.",
       replace: "Gerar novo endereço",
       replaceTitle: "Gerar um novo endereço?",
-      replaceBody: "O endereço atual para de funcionar na hora. Atualize os serviços que chamam esta tarefa que se repete.",
+      replaceBody:
+        "O endereço atual para de funcionar na hora. Atualize os serviços que chamam esta tarefa que se repete.",
       replaced: "Endereço novo. O antigo já não funciona.",
       signature: "Assinatura",
       signedOff: "Desligada: o agente recebe qualquer chamada ao endereço.",
@@ -9499,7 +9507,8 @@ export const ptBR = {
         frameio: "O Frame.io chamou com outro segredo. Cole de novo o signing secret do webhook.",
       },
       timeout: "Nada chegou em 3 minutos. Confira a URL e o segredo e teste de novo.",
-      adminOnly: "Quem cuida dos apps conectados liga o webhook do {{provider}}. Peça a um admin para abrir esta tarefa que se repete.",
+      adminOnly:
+        "Quem cuida dos apps conectados liga o webhook do {{provider}}. Peça a um admin para abrir esta tarefa que se repete.",
       test: "Testar",
       retest: "Testar de novo",
       copied: "Copiado.",
@@ -11263,7 +11272,11 @@ export const ptBR = {
     },
   },
   skills: {
-    installStep: { fetching: "Baixando a habilidade…", reading: "Lendo os arquivos…", saving: "Salvando na biblioteca…" },
+    installStep: {
+      fetching: "Baixando a habilidade…",
+      reading: "Lendo os arquivos…",
+      saving: "Salvando na biblioteca…",
+    },
     title: "Habilidades",
     install: "Instalar habilidade",
     installHow: "Como instalar",
@@ -11876,7 +11889,8 @@ export const ptBR = {
     saved_female: "Quem pode editar a {{name}} foi salvo",
     access: {
       text: "Escolha quem mais pode mudar como o {{name}} trabalha: o jeito de trabalhar, a função, as habilidades e as tarefas que se repetem.",
-      text_female: "Escolha quem mais pode mudar como a {{name}} trabalha: o jeito de trabalhar, a função, as habilidades e as tarefas que se repetem.",
+      text_female:
+        "Escolha quem mais pode mudar como a {{name}} trabalha: o jeito de trabalhar, a função, as habilidades e as tarefas que se repetem.",
       base: "Quem cuida do {{name}}",
       base_female: "Quem cuida da {{name}}",
       baseDetail: "O responsável, os administradores e quem edita agentes e fala com ele",
@@ -14464,7 +14478,10 @@ export const ptBR = {
       },
       slack: { "1": "Ler grupos, mensagens e threads", ask: "Enviar mensagens sempre pede sua autorização" },
       microsoft_teams: { "1": "Ler grupos e chats", ask: "Enviar mensagens sempre pede sua autorização" },
-      zendesk: { "1": "Ler tickets e comentários", ask: "Criar, mudar e responder tickets sempre pede sua autorização" },
+      zendesk: {
+        "1": "Ler tickets e comentários",
+        ask: "Criar, mudar e responder tickets sempre pede sua autorização",
+      },
       hubspot: { "1": "Ver contatos, empresas e negócios", "2": "Criar e atualizar registros, notas e tarefas" },
       salesforce: { "1": "Ver contas, contatos, leads e oportunidades", "2": "Criar e atualizar registros" },
       klaviyo: { "1": "Ver campanhas, fluxos e métricas", "2": "Criar campanhas e gerenciar perfis" },
@@ -16295,7 +16312,8 @@ export const ptBR = {
       noAgentToRemind: "Nenhum agente desta conversa pode lembrar você.",
       agentCantRead: "Deixe o agente ler isto primeiro, nos acessos dele.",
       /** A routine on someone else's own connection: only that person's own routine waits on its events. */
-      connectionNotYours: "Esta conexão é pessoal de outra pessoa. Só uma tarefa que se repete dela pode esperar pelos eventos dela.",
+      connectionNotYours:
+        "Esta conexão é pessoal de outra pessoa. Só uma tarefa que se repete dela pode esperar pelos eventos dela.",
       neverHappens: "Este agendamento nunca acontece.",
       soleOwner:
         "Você é a única pessoa dona de um workspace com outros membros. Passe a posse a alguém, ou apague o workspace, antes.",
@@ -16539,7 +16557,8 @@ export const ptBR = {
         "A janela deste plano acabou e o trabalho longo deste agente não usa o uso extra pago do plano. Ele retoma depois que o limite renovar.",
       continueExtraUsedUp:
         "A janela deste plano acabou e o uso extra pago dele acabou ou não está disponível. Ele retoma depois que o limite renovar.",
-      actionsNeedApprover: "Só o dono do agente ou quem aprova as ações dele pode deixar uma tarefa que se repete agir sozinha.",
+      actionsNeedApprover:
+        "Só o dono do agente ou quem aprova as ações dele pode deixar uma tarefa que se repete agir sozinha.",
       editorOnly:
         "Só quem criou a tarefa que se repete, o dono do agente, quem pode editar o agente ou um admin pode mudá-la.",
       widgetFixed: "Esta tarefa que se repete mantém um widget atualizado. Mude pelo widget.",
@@ -17923,14 +17942,16 @@ export const ptBR = {
       write: "Ler e mandar tarefas aos agentes",
       writeHelp: "Manda mensagens em seu nome e lê as respostas.",
       manage: "Criar e editar agentes, tarefas que se repetem e habilidades",
-      manageHelp: "Também cria agentes, tarefas que se repetem, habilidades e memórias em seu nome, com as suas permissões.",
+      manageHelp:
+        "Também cria agentes, tarefas que se repetem, habilidades e memórias em seu nome, com as suas permissões.",
       read: "Só ler",
       readHelp: "Vê agentes, grupos e respostas, sem mandar nada.",
       can: "Pode",
       canSee: "Ver os agentes e os grupos que você vê.",
       canSend: "Mandar mensagens como você, marcadas com via {{app}}.",
       canRead: "Ler as respostas e o que os agentes estão fazendo.",
-      canManage: "Criar e editar agentes, tarefas que se repetem e habilidades como você. Você recebe um aviso do que ele criar.",
+      canManage:
+        "Criar e editar agentes, tarefas que se repetem e habilidades como você. Você recebe um aviso do que ele criar.",
       never: "Nunca",
       neverApprove: "Aprovar ações dos agentes. Quem autoriza são as pessoas no DougBot.",
       neverSettings: "Mudar configurações, membros ou permissões.",
@@ -18563,7 +18584,8 @@ export const ptBR = {
       bubbles: "As conversas abrem em balões",
       others_one: "A outra pessoa daqui também vê assim",
       others_other: "As outras {{count}} pessoas daqui também veem assim",
-      stays: "Nada se perde: agentes, conversas, tarefas que se repetem, arquivos e o acesso de cada um continuam como estão.",
+      stays:
+        "Nada se perde: agentes, conversas, tarefas que se repetem, arquivos e o acesso de cada um continuam como estão.",
       confirm: "Mudar para pessoal",
       done: "Este workspace agora é pessoal.",
     },
@@ -19837,7 +19859,8 @@ export const ptBR = {
     },
     create_skill: {
       label: "Criar habilidade",
-      description: "Transforma o que fez numa habilidade própria quando uma pessoa pede. Aparece em Habilidades, com Desfazer.",
+      description:
+        "Transforma o que fez numa habilidade própria quando uma pessoa pede. Aparece em Habilidades, com Desfazer.",
     },
     schedule_reminder: {
       label: "Criar lembrete",
@@ -19917,7 +19940,8 @@ export const ptBR = {
     },
     propose_team: {
       label: "Propor um time",
-      description: "Posta um card com vários agentes, seus grupos, tarefas que se repetem e habilidades. Uma pessoa cria.",
+      description:
+        "Posta um card com vários agentes, seus grupos, tarefas que se repetem e habilidades. Uma pessoa cria.",
     },
     propose_settings_change: {
       label: "Propor ajustes de um colega",
@@ -19926,7 +19950,8 @@ export const ptBR = {
     },
     offer_approvals: {
       label: "Mostrar o que espera autorização",
-      description: "Posta um card com os pedidos de autorização que esperam a pessoa, que aprova ou recusa cada um ali.",
+      description:
+        "Posta um card com os pedidos de autorização que esperam a pessoa, que aprova ou recusa cada um ali.",
     },
     propose_member_changes: {
       label: "Propor mudanças nas pessoas",
@@ -20042,7 +20067,8 @@ export const ptBR = {
     },
     browser_make_password: {
       label: "Criar uma senha",
-      description: "Cria uma senha forte para um site no computador dele, guarda em Senhas e acessos e digita, sem ver o valor.",
+      description:
+        "Cria uma senha forte para um site no computador dele, guarda em Senhas e acessos e digita, sem ver o valor.",
     },
     browser_wait: {
       label: "Esperar a página",
@@ -22291,7 +22317,8 @@ export const ptBR = {
         line: "o que conferir antes de abrir um PR",
       },
     },
-    approvals: "O que sai para os clientes espera a sua autorização. Dá para liberar depois, quando você confiar neles.",
+    approvals:
+      "O que sai para os clientes espera a sua autorização. Dá para liberar depois, quando você confiar neles.",
     approvalsPersonal:
       "O que for enviado, pago ou reservado em seu nome espera a sua autorização. Dá para liberar depois, quando você confiar neles.",
   },
