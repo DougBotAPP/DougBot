@@ -18473,6 +18473,8 @@
       "failed": "Kon de stappen niet laden.",
       "block": "Wat hij deed",
       "block_female": "Wat zij deed",
+      "details": "Details bekijken",
+      "hideDetails": "Details verbergen",
       "used_one": "{{count}} tool gebruikt",
       "used_other": "{{count}} tools gebruikt",
       "times": "×{{count}}",

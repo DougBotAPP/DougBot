@@ -48,6 +48,7 @@ import { sentToText } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { holdersOf } from "@dougbot/client/lib/roles";
 import { connectorName } from "@dougbot/client/lib/scopes";
+import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { SKILL_UPDATE_TOAST } from "@dougbot/client/lib/skills";
 import { Button, Dialog, EventPillAction, Icon, Spinner } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -215,7 +216,11 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
   const defs = catalog.data?.connectors ?? [];
   const def = defs.find((d) => d.id === card.connector) ?? null;
   const name = def ? connectorName(t, def) : card.url ? hostOf(card.url) : "";
-  const title = name ? t("actionCard.connect_app.title", { name }) : t("actionCard.connect_app.mcp");
+  // No app name (a server added by its address alone): simple screens say "Conectar um app", never "servidor MCP"
+  // (docs/adr/doug-0046-conversation-without-technique.md).
+  const title = name
+    ? t("actionCard.connect_app.title", { name })
+    : t(simpleScreens(org) ? "apps.connect" : "actionCard.connect_app.mcp");
   const state = connectAppState(
     card,
     connectAppDone(card, connectedItems(connections.data ?? [], servers.data ?? [], defs)),

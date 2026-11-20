@@ -18982,6 +18982,8 @@
       "failed": "Impossible de charger les étapes.",
       "block": "Ce qu'il a fait",
       "block_female": "Ce qu'elle a fait",
+      "details": "Voir les détails",
+      "hideDetails": "Masquer les détails",
       "used_one": "A utilisé {{count}} outil",
       "used_many": "A utilisé {{count}} outils",
       "used_other": "A utilisé {{count}} outils",

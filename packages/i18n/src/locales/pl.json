@@ -19553,6 +19553,8 @@
       "failed": "Nie udało się wczytać kroków.",
       "block": "Co zrobił",
       "block_female": "Co zrobiła",
+      "details": "Zobacz szczegóły",
+      "hideDetails": "Ukryj szczegóły",
       "used_one": "Użyto {{count}} narzędzia",
       "used_few": "Użyto {{count}} narzędzi",
       "used_many": "Użyto {{count}} narzędzi",

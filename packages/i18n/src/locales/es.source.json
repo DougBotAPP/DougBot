@@ -45235,6 +45235,12 @@
     "value": "What he did",
     "female": "What she did"
   },
+  "chat.work.details": {
+    "value": "See details"
+  },
+  "chat.work.hideDetails": {
+    "value": "Hide details"
+  },
   "chat.work.used": {
     "value": {
       "one": "Used {{count}} tool",

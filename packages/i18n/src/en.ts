@@ -18824,6 +18824,9 @@ export const en = {
       /** The tool block (one per reply): its name, its closed line once done, a line's open view. */
       block: "What he did",
       block_female: "What she did",
+      /** Under a reply, its work folded (ADR doug-0046): opens and closes its steps. */
+      details: "See details",
+      hideDetails: "Hide details",
       used_one: "Used {{count}} tool",
       used_other: "Used {{count}} tools",
       times: "×{{count}}",

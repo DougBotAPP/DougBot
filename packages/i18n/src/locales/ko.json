@@ -17793,6 +17793,8 @@
       "failed": "단계를 불러오지 못했어요.",
       "block": "한 일",
       "block_female": "한 일",
+      "details": "자세히 보기",
+      "hideDetails": "자세히 숨기기",
       "used_other": "도구 {{count}}개 사용",
       "times": "×{{count}}",
       "erred": "{{activity}} 오류 발생",

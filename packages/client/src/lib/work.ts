@@ -768,7 +768,20 @@ export const toolNow = (items: ToolItem[]) => linesOf(items).at(-1) ?? null;
  * consultando o GitHub" when it failed, "Consultando o GitHub" (no dots) when the run stopped during it.
  * A command the permission check refused says so: "Recusado: Rerun the tests".
  */
-export function toolPhrase(t: TFunction, l: Pick<ToolLine, "kind" | "app" | "tool" | "state">, locale?: string) {
+export function toolPhrase(
+  t: TFunction,
+  l: Pick<ToolLine, "kind" | "app" | "tool" | "state">,
+  locale?: string,
+  /**
+   * Simple screens (`simpleScreens`, docs/adr/doug-0046-conversation-without-technique.md): a command's own name
+   * ("Rodou: git") reads as "Rodou um comando", and a tool with no words of its own as "Usou 1 ferramenta", never its
+   * name.
+   */
+  simple = false,
+): string {
+  if (simple && l.kind === "runningCommand") return toolPhrase(t, { ...l, kind: "runningCommandAny" }, locale);
+  if (simple && l.kind === "usingTool" && l.state === "done" && !catalogLabel(t, l.tool))
+    return t("chat.work.used", { count: 1 });
   const verb = activityVerb(t, { kind: l.kind, app: l.app });
   if (l.state === "run") return `${capitalize(verb)}…`;
   if (l.state === "stop") return capitalize(verb);
@@ -785,17 +798,22 @@ export const STEP_WORDS_AFTER_MS = 5000;
  * The waiting row's step line: what the agent does right now, verb first ("Usando o navegador · console.example.com…",
  * "Mexendo nos arquivos do PC · refresh.ts…"), from the same live work as its tool block; "Pensando…" while no step
  * runs; "Esperando aprovação…" while its last call waits on a person. `step`: the brain's own words for its latest call
- * (quoted), or its own call no `agent.tool` told.
+ * (quoted), or its own call no `agent.tool` told. `simple` (`simpleScreens`): the verb alone, never what it works on
+ * (a file, an address, a tool's name) nor the brain's own words for the call, often a command (ADR doug-0046).
  */
-export function waitStep(t: TFunction, work: LiveWork[] | undefined, step?: LiveStep): string {
+export function waitStep(t: TFunction, work: LiveWork[] | undefined, step?: LiveStep, simple = false): string {
   const last = (work ?? []).findLast((w) => w.kind === "call");
   if (last?.kind === "call" && last.held) return t("chat.wait.held");
-  if (step?.said) return t("chat.wait.said", { text: step.said });
+  if (step?.said && !simple) return t("chat.wait.said", { text: step.said });
   const now = toolNow(toolItemsLive(work ?? []));
+  // Simple, a command's own name ("rodando: git") reads as "rodando um comando".
+  const said = (a: Activity) =>
+    capitalize(activityVerb(t, simple && a.kind === "runningCommand" ? { kind: "runningCommandAny" } : a));
   if (now?.state !== "run") {
-    return step?.tool ? `${capitalize(activityVerb(t, toolActivity(step.tool)))}…` : t("chat.wait.thinking");
+    return step?.tool ? `${said(toolActivity(step.tool))}…` : t("chat.wait.thinking");
   }
-  const verb = capitalize(activityVerb(t, now));
+  const verb = said(now);
+  if (simple) return `${verb}…`;
   // The folded line keeps its first call's hint; the step line names the call running now, one the block lists: a call
   // it leaves out (the line before slow work, after a call refused for its arguments) never lends it its name.
   const listed = (work ?? []).findLast(listedCall);
@@ -807,18 +825,19 @@ export function waitStep(t: TFunction, work: LiveWork[] | undefined, step?: Live
 /**
  * The bar's words for one agent at work: its step with a lower-case start, after its name ("Nina consultando o Email ·
  * …"), or "escrevendo…" while it writes (`running`: its words show whole once posted) and no call runs. Its own words
- * only once the turn has gone on for `STEP_WORDS_AFTER_MS`.
+ * only once the turn has gone on for `STEP_WORDS_AFTER_MS`. `simple`: lay words only (`waitStep`).
  */
 export function barStep(
   t: TFunction,
   run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince">,
   locale?: string,
   now = Date.now(),
+  simple = false,
 ): string {
   const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
   if (!calling && run.status === "running") return `${activityVerb(t, { kind: "writing" })}…`;
   const long = now - (run.workingSince ?? run.startedAt ?? now) >= STEP_WORDS_AFTER_MS;
-  return lowerFirst(waitStep(t, run.work, long ? run.step : undefined), locale);
+  return lowerFirst(waitStep(t, run.work, long ? run.step : undefined, simple), locale);
 }
 
 export { formatLineTime } from "./format";

@@ -18404,6 +18404,8 @@
       "failed": "Die Schritte konnten nicht geladen werden.",
       "block": "Was er getan hat",
       "block_female": "Was sie getan hat",
+      "details": "Details ansehen",
+      "hideDetails": "Details ausblenden",
       "used_one": "{{count}} Tool genutzt",
       "used_other": "{{count}} Tools genutzt",
       "times": "×{{count}}",

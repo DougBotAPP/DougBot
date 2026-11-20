@@ -2,6 +2,7 @@ import { isScreenTool, type ScreenKind, useCatalog, useRun, useTaskSteps } from 
 import type { Activity, ActivityKind } from "@dougbot/client/lib/activity";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import {
   appKey,
   callLogo,
@@ -544,8 +545,22 @@ function lineLabel(t: TFunction, locale: string, l: ToolLine) {
   });
 }
 
-/** A line of the block from the shared model. */
-function blockLine(t: TFunction, locale: string, l: ToolLine, logo: ReactNode): BlockLine {
+/**
+ * A line of the block from the shared model. `simple` (`simpleScreens`, as the web's): the call in words only, no tool
+ * name beside it and nothing it ran, got or gave behind it.
+ */
+function blockLine(t: TFunction, locale: string, l: ToolLine, logo: ReactNode, simple = false): BlockLine {
+  if (simple)
+    return {
+      key: l.key,
+      state: l.state,
+      logo,
+      label: toolPhrase(t, l, locale, true),
+      hint: null,
+      time: l.ms !== null && l.state !== "run" ? formatLineTime(locale, l.ms) : undefined,
+      count: l.count > 1 ? t("chat.work.times", { count: l.count }) : undefined,
+      why: l.state === "fail" ? toolWhy(t, l) : null,
+    };
   return {
     key: l.key,
     state: l.state,
@@ -560,12 +575,19 @@ function blockLine(t: TFunction, locale: string, l: ToolLine, logo: ReactNode): 
   };
 }
 
+/** Whether this person's screens stay simple (`simpleScreens`): simple until a workspace says otherwise. */
+function useSimple() {
+  const { org } = useOrg();
+  return !org || simpleScreens(org);
+}
+
 function useBlockItems(items: ToolItem[]): BlockItem[] {
   const { t, i18n } = useTranslation();
   const logo = useCallLogo();
+  const simple = useSimple();
   return items.flatMap((item): BlockItem[] =>
     item.kind === "call"
-      ? [{ kind: "line", line: blockLine(t, i18n.language, item.line, logo(item.line)) }]
+      ? [{ kind: "line", line: blockLine(t, i18n.language, item.line, logo(item.line), simple) }]
       : item.kind === "say"
         ? [
             {
@@ -597,6 +619,7 @@ export function TurnTools({
   done = false,
   settled = false,
   keep,
+  inDetails = false,
   open = false,
 }: {
   items: ToolItem[];
@@ -610,17 +633,24 @@ export function TurnTools({
   settled?: boolean;
   /** On a reply: the key its block's open state is kept by (`ToolBlock`'s `keep`). */
   keep?: string | undefined;
+  /**
+   * Inside "Ver detalhes" (ADR doug-0046): the block alone, open, whatever the person's setting; the messages it read
+   * stay outside, with the reply.
+   */
+  inDetails?: boolean;
   /** Opens on its steps (the working line's sheet, opened to see them), as the web's `LiveTools`. */
   open?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const simple = useSimple();
   const blockItems = useBlockItems(items);
   const logo = useCallLogo();
   // A lone quick read that only fed the answer: no card, as if it called nothing. Done, its tools are the summary
   // the person chose not to see (`showActivity`) unless they turned it on.
-  const now = quietWork(items) || (done && !showsActivity(org)) ? null : toolNow(items);
+  const now = quietWork(items) || (done && !inDetails && !showsActivity(org)) ? null : toolNow(items);
   if (!now) {
+    if (inDetails) return null;
     // Done without a call: its words are the reply now; only the messages it read stay.
     const shown = done ? items.filter((i) => i.kind === "steer") : items;
     if (shown.length === 0) return null;
@@ -644,7 +674,7 @@ export function TurnTools({
   const head: BlockHead = done
     ? { text: t("chat.work.used", { count: calls }), time: total > 0 ? formatDuration(t, total) : undefined }
     : {
-        text: lineLabel(t, i18n.language, now),
+        text: simple ? toolPhrase(t, now, i18n.language, true) : lineLabel(t, i18n.language, now),
         textKey: `${now.key}-${now.state}`,
         state: now.state,
         count: t("chat.work.steps", { count: calls }),
@@ -662,13 +692,13 @@ export function TurnTools({
         }
         color={color}
         label={t("chat.work.block", agentGrammar(agentName))}
-        defaultOpen={open}
         live={!done && !settled}
         one={one}
         keep={keep}
+        defaultOpen={open || inDetails}
       />
       {items.map((i) =>
-        i.kind === "steer" ? (
+        i.kind === "steer" && !inDetails ? (
           <ReadWell key={i.key} now={i.now} quote={quoteOf(i.messageId) ?? ""} settled={settled} />
         ) : null,
       )}
@@ -689,6 +719,7 @@ export function SavedTools({
   color,
   skipScreens = [],
   keep,
+  inDetails = false,
 }: {
   runId: string;
   meta: Record<string, unknown> | undefined;
@@ -698,11 +729,14 @@ export function SavedTools({
   skipScreens?: ScreenKind[];
   /** The key its block's open state is kept by (`ToolBlock`'s `keep`): left open, it loads its steps coming back. */
   keep?: string | undefined;
+  /** Inside "Ver detalhes" (ADR doug-0046): shown whatever the person's setting, open, its steps loading at once. */
+  inDetails?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const { org } = useOrg();
-  const [open, setOpen] = useState(() => keptOpen(keep));
+  const simple = useSimple();
+  const [open, setOpen] = useState(() => inDetails || keptOpen(keep));
   const run = useRun(orgId, open ? runId : null);
   const logo = useCallLogo();
   const compact = workMeta(meta);
@@ -718,7 +752,7 @@ export function SavedTools({
   // Nothing more to show than the message does: no tools (lookups and reactions aren't counted), or only the ones
   // its own cards show (where it browsed).
   const shown = compact ? workSteps(compact, onCard) : 0;
-  if (!compact || shown === 0 || !showsActivity(org)) return null;
+  if (!compact || shown === 0 || !(inDetails || showsActivity(org))) return null;
   const calls = work ? toolCalls(items) : shown;
   const lone = savedOneLine(meta, onCard);
   // Its one call (beside the screens' on their cards) only fed the answer (`quietLine`): the reply says it. Time
@@ -741,7 +775,7 @@ export function SavedTools({
     </View>
   ) : null;
   if (lone && (!work || oneCall(items) || !items.some((i) => i.kind === "call"))) {
-    const line = blockLine(t, i18n.language, lone, logo(lone));
+    const line = blockLine(t, i18n.language, lone, logo(lone), simple);
     return (
       <ToolBlock
         one
@@ -773,6 +807,7 @@ export function SavedTools({
       label={t("chat.work.block", agentGrammar(agentName))}
       onToggle={setOpen}
       keep={keep}
+      defaultOpen={inDetails}
     />
   );
 }

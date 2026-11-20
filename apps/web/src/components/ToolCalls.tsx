@@ -161,7 +161,7 @@ function blockLine(
   const lines = l.code ? l.code.source.split("\n").length : 0;
   const output = l.output ?? [];
   const label =
-    l.code && l.state === "done"
+    l.code && l.state === "done" && !simple
       ? t("code.ranSummary", {
           count: lines,
           language: l.code.language,
@@ -170,7 +170,7 @@ function blockLine(
             output.reduce((n, o) => n + new TextEncoder().encode(o.text).length, 0),
           ),
         })
-      : toolPhrase(t, l, locale);
+      : toolPhrase(t, l, locale, simple);
   const why = toolWhy(t, l, personal);
   // What the tool answered, its own words when it failed: only in the open view, never under the line.
   const answered = l.result ?? why ?? l.why;
@@ -236,6 +236,8 @@ export function LiveTools({
   done,
   stopped,
   open = false,
+  inDetails = false,
+  readsOnly = false,
 }: {
   work: LiveWork[];
   agentName: string;
@@ -247,6 +249,13 @@ export function LiveTools({
   stopped?: boolean;
   /** Opens on its steps (the working bar's popover, opened to see them). */
   open?: boolean;
+  /**
+   * Inside "Ver detalhes" (ADR doug-0046): the block alone, open, whatever the person's setting; the messages it read
+   * stay outside, with the reply.
+   */
+  inDetails?: boolean;
+  /** Only the messages it read ("Leu seu recado"): the rest is folded behind "Ver detalhes". */
+  readsOnly?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -256,7 +265,7 @@ export function LiveTools({
   const calls = toolCalls(items);
   const steers = items.flatMap((i) => (i.kind === "steer" ? [i] : []));
   // Done, its tools are the summary the person chose not to see (`showActivity`): what it read stays.
-  if (done && !showsActivity(org))
+  if (readsOnly || (done && !inDetails && !showsActivity(org)))
     return steers.map((s) => <SteerWell key={s.key} now={s.now} note={steerNote?.(s.messageId)} />);
   // A lone quick read that only fed the answer: no card, as if it called nothing (once done, what it said on the way
   // is in its reply).
@@ -295,22 +304,22 @@ export function LiveTools({
   return (
     <>
       <ToolBlock
-        defaultOpen={open}
+        defaultOpen={open || inDetails}
         logos={toolApps(items).map((a) => <span key={appKey(a)}>{logo(a)}</span>)}
         head={head}
         // Its own line is closed until clicked, as the block it stands for (code that runs shows when opened).
         items={
           one
-            ? blockItems.map((i) => (i.kind === "line" ? { ...i, line: { ...i.line, defaultOpen: open } } : i))
+            ? blockItems.map((i) =>
+                i.kind === "line" ? { ...i, line: { ...i.line, defaultOpen: open || inDetails } } : i,
+              )
             : blockItems
         }
         color={color}
         label={t("chat.work.block", agentGrammar(agentName))}
         one={one}
       />
-      {steers.map((s) => (
-        <SteerWell key={s.key} now={s.now} note={steerNote?.(s.messageId)} />
-      ))}
+      {inDetails ? null : steers.map((s) => <SteerWell key={s.key} now={s.now} note={steerNote?.(s.messageId)} />)}
     </>
   );
 }
@@ -379,6 +388,7 @@ export function SavedTools({
   agentName,
   color,
   skipScreens = [],
+  inDetails = false,
 }: {
   runId: string;
   meta: Record<string, unknown> | undefined;
@@ -386,10 +396,12 @@ export function SavedTools({
   color?: AgentColor;
   /** Screens whose calls have their own card on the message (`BrowserTrailCard`): left out here. */
   skipScreens?: ScreenKind[];
+  /** Inside "Ver detalhes" (ADR doug-0046): shown whatever the person's setting, open, its steps loading at once. */
+  inDetails?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(inDetails);
   const run = useRun(org.id, open ? runId : null);
   const logo = useCallLogo();
   const compact = workMeta(meta);
@@ -406,7 +418,7 @@ export function SavedTools({
   // its own cards show (where it browsed).
   // No `meta.work` (a reply saved before it): a block that loads the run's steps when opened, gone if it called none.
   const shown = compact ? workSteps(compact, onCard) : null;
-  if (shown === 0 || !showsActivity(org)) return null;
+  if (shown === 0 || !(inDetails || showsActivity(org))) return null;
   const calls = work ? toolCalls(items) : (shown ?? 0);
   const lone = savedOneLine(meta, onCard);
   // Its one call (beside the screens' on their cards) only fed the answer (`quietLine`): the reply says it. Time
@@ -457,6 +469,7 @@ export function SavedTools({
       items={[...status, ...blockItems]}
       color={color}
       label={t("chat.work.block", agentGrammar(agentName))}
+      defaultOpen={inDetails}
       onToggle={setOpen}
     />
   );

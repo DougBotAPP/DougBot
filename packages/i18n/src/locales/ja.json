@@ -17801,6 +17801,8 @@
       "failed": "ステップを読み込めませんでした。",
       "block": "行ったこと",
       "block_female": "行ったこと",
+      "details": "詳細を見る",
+      "hideDetails": "詳細を隠す",
       "used_other": "{{count}}個のツールを使用",
       "times": "×{{count}}",
       "erred": "{{activity}}にエラー",

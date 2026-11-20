@@ -51,6 +51,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { replyOf } from "@dougbot/client/lib/reply";
+import { replyWork } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
@@ -161,6 +162,7 @@ import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
 import { TeamChecks } from "./TeamChecks";
 import { SavedTools, TurnTools } from "./ToolCalls";
 import { keptTurn, stepLimitOf, stoppedOf, turnOpener } from "./turn";
+import { WorkDetails } from "./WorkDetails";
 import { MessageWorkLine } from "./WorkLine";
 
 /** A run's message asks whether a take over still holds its browser only this recently (older: events only). */
@@ -430,9 +432,11 @@ function RowBody({
   const rowGap = !grouped || newTurn ? rhythm.turn : cardRow ? rhythm.card : rhythm.part;
   const cardTop = body || media ? rhythm.card - rhythm.part : 0;
   // Where it browsed, or what it did on its desktop, after the run (as on the web): the steps' card.
-  // Step summaries, no picture: activity, so the person's setting hides them like the tool block.
+  // Step summaries, no picture: activity, so with the person's setting off they fold behind "Ver detalhes" with the
+  // tool block (`replyWork`, ADR doug-0046).
+  const workShown = showsActivity(org);
   const trails =
-    isAgent && m.author.id && !m.local && showsActivity(org)
+    isAgent && m.author.id && !m.local
       ? {
           browser: browserTrailOf(meta),
           desktop: desktopTrailOf(meta),
@@ -444,6 +448,38 @@ function RowBody({
     ...(trails?.browser.length ? (["browser"] as const) : []),
     ...(trails?.desktop.length ? (["desktop"] as const) : []),
   ];
+  const savedShown = !kept && Boolean(steps && m.agentRunId);
+  const workFolded =
+    isAgent &&
+    replyWork(org, {
+      trails: (trails?.browser.length ?? 0) + (trails?.desktop.length ?? 0),
+      items: kept ? (opened?.lines ?? kept.items) : null,
+      meta: savedShown ? meta : undefined,
+      skipScreens: onCards,
+    }) === "folded";
+  const trailCards =
+    trails && m.author.id ? (
+      <>
+        {trails.browser.length > 0 ? (
+          <TrailCard
+            agentId={m.author.id}
+            runId={m.agentRunId ?? null}
+            steps={trails.browser}
+            stopped={stopped}
+            recent={trails.recent}
+          />
+        ) : null}
+        {trails.desktop.length > 0 ? (
+          <TrailCard
+            agentId={m.author.id}
+            runId={m.agentRunId ?? null}
+            steps={trails.desktop}
+            stopped={stopped}
+            screen="desktop"
+          />
+        ) : null}
+      </>
+    ) : null;
   // "Esperando o MacBook Air voltar": its brain's computer is offline (the card, when it says which computer).
   // Waiting for a device someone brought (a phone, another computer): its own pill, with what can be done about it.
   const deviceWait = isAgent && deviceWaitOf(meta) !== null;
@@ -939,25 +975,10 @@ function RowBody({
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
             {isAgent && m.longWork ? <MessageWorkLine message={m} threaded={Boolean(thread)} /> : null}
             {files.length > 0 ? <MessageFiles files={files} /> : null}
-            {isAgent ? <ProofLine message={m} /> : null}
-            {trails && m.author.id && trails.browser.length > 0 ? (
-              <TrailCard
-                agentId={m.author.id}
-                runId={m.agentRunId ?? null}
-                steps={trails.browser}
-                stopped={stopped}
-                recent={trails.recent}
-              />
-            ) : null}
-            {trails && m.author.id && trails.desktop.length > 0 ? (
-              <TrailCard
-                agentId={m.author.id}
-                runId={m.agentRunId ?? null}
-                steps={trails.desktop}
-                stopped={stopped}
-                screen="desktop"
-              />
-            ) : null}
+            {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
+                instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
+            {isAgent && !workFolded ? <ProofLine message={m} /> : null}
+            {workShown ? trailCards : null}
             {cards}
             {/* Its tools after its words, what it changed and its cards: the same place live, kept and saved. Left
                 open, they come back open (`keptOpen`). */}
@@ -971,7 +992,7 @@ function RowBody({
                 settled
                 keep={`tools:${m.id}`}
               />
-            ) : steps && m.agentRunId ? (
+            ) : workShown && savedShown && m.agentRunId ? (
               <SavedTools
                 runId={m.agentRunId}
                 meta={meta}
@@ -980,6 +1001,34 @@ function RowBody({
                 skipScreens={onCards}
                 keep={`tools:${m.id}`}
               />
+            ) : null}
+            {/* The work folded behind "Ver detalhes", on the proof's line (ADR doug-0046, doug-0040). */}
+            {workFolded ? (
+              <WorkDetails keep={`details:${m.id}`} lead={<ProofLine message={m} style={styles.proofInLine} />}>
+                {trailCards}
+                {kept ? (
+                  <TurnTools
+                    items={opened?.lines ?? kept.items}
+                    agentName={agent?.name ?? name}
+                    color={color}
+                    quoteOf={(id) => kept.quotes[id]}
+                    done
+                    settled
+                    keep={`tools:${m.id}`}
+                    inDetails
+                  />
+                ) : savedShown && m.agentRunId ? (
+                  <SavedTools
+                    runId={m.agentRunId}
+                    meta={meta}
+                    agentName={agent?.name ?? name}
+                    color={color}
+                    skipScreens={onCards}
+                    keep={`tools:${m.id}`}
+                    inDetails
+                  />
+                ) : null}
+              </WorkDetails>
             ) : null}
             {/* What waits for a person's click comes last, after the words and the tools. Each card with work of its
                 own before it knows it has nothing to show (queries, the directory, a clock) is drawn only on a
@@ -1424,6 +1473,8 @@ const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBotto
 };
 
 const styles = StyleSheet.create({
+  // The proof inside the folded work's line (`WorkDetails`): that line keeps the top space; long names give way.
+  proofInLine: { marginTop: 0, flexShrink: 1 },
   // Readable turns: more room between turns, a quieter name and time.
   msg: {
     flexDirection: "row",
