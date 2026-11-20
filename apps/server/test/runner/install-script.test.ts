@@ -242,7 +242,7 @@ test.skipIf(process.platform === "win32")(
     const pc = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
     const r = pc.install(installScript("https://x.test"));
     expect(r.status).toBe(0);
-    expect(r.out).toStartWith("agentes.chat connect this computer\n◇  Bun 1.4.4 (");
+    expect(r.out).toStartWith("DougBot connect this computer\n◇  Bun 1.4.4 (");
     expect(r.out).toContain("◒  Downloading the runner from https://x.test\n◇  The runner, from https://x.test\n");
     expect(r.out).toContain(
       `●  To use the agentes-runner command, add it to your PATH:\n     export PATH="${pc.home}/.agentes-runner/bin:$PATH"\n`,
@@ -454,7 +454,7 @@ test.skipIf(process.platform === "win32")(
     writeFileSync(path.join(paired.home, ".agentes-runner/config.json"), '{ "token": "agm_x" }\n');
     const refused = paired.install(installScript("https://agentes.test"), ["--host-token-file", token]);
     expect(refused.status).toBe(1);
-    expect(refused.out).toContain("already connected to agentes.chat as a computer");
+    expect(refused.out).toContain("already connected to DougBot as a computer");
     expect(refused.log).toBe("");
 
     // Linux as a user other than root: the setup's simple mode, the agents sharing that user (ADR 0153 §5).
@@ -1074,7 +1074,7 @@ test.skipIf(process.platform === "win32")(
     writeFileSync(path.join(paired.at("var"), "config.json"), '{ "mode": "system", "token": "agm_x" }\n');
     const refused = paired.run();
     expect(refused.status).toBe(1);
-    expect(refused.out).toContain("already connected to agentes.chat as a computer");
+    expect(refused.out).toContain("already connected to DougBot as a computer");
     expect(refused.log).toBe("");
   },
 );
@@ -1093,10 +1093,10 @@ test("service files: systemd unit, launchd plist and the Windows task command", 
   // Restarting the runner (an update) leaves background tasks running.
   expect(unit).toContain("KillMode=process");
   expect(unit).toContain('Environment="AGENTES_RUNNER_HOME=/home/me/.agentes-runner"');
-  expect(unit).toContain("Description=agentes.chat runner (connected computer)");
+  expect(unit).toContain("Description=DougBot runner (connected computer)");
   // The server's own computer as a user unit: the setup's simple mode (ADR 0153 §5).
   expect(systemdUnit(launch, ["host", "--server", "http://127.0.0.1:3000"])).toContain(
-    "Description=agentes.chat runner (this server's computer)",
+    "Description=DougBot runner (this server's computer)",
   );
   // The install-time PATH, like the plist: tasks find claude, git, node.
   expect(systemdUnit({ ...launch, path: "/home/me/.local/bin:/usr/bin" })).toContain(

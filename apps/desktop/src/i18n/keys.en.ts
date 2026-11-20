@@ -217,7 +217,7 @@ export const desktopEn = {
       "We can't reach {{host}}, which is on your Tailscale network. Open Tailscale on this {{device}}, connect and try again.",
     unreachableHere: "Nothing answers at {{host}} on this {{device}}. Start DougBot here, then try again.",
     certificate: "The certificate of {{host}} isn't valid. Talk to whoever runs the server.",
-    notAgentes: "{{host}} isn't an DougBot server. Check the address.",
+    notAgentes: "{{host}} isn't a DougBot server. Check the address.",
     serverTooOld: "{{host}} needs an update to work with this app.",
     appTooOld: "Update the app to use {{host}}.",
   },
@@ -320,7 +320,7 @@ export const desktopEn = {
     open: "Open",
     continue: "Continue",
     checking: "Checking the server…",
-    notALink: "This link isn't from an DougBot server.",
+    notALink: "This link isn't from a DougBot server.",
     chipTailnet: "Tailscale",
     chipHere: "This {{device}}",
     /** The DougBot this computer runs, named in large type instead of its address. */

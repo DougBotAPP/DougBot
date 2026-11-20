@@ -264,7 +264,7 @@ export async function loadClient(code: string | undefined, root?: string | null)
     }
     const exported = (loaded as { default?: unknown }).default;
     if (!isModule(exported))
-      throw new ClientConfigError(`${modulePath} must export default an DougBotModule (a name, and functions)`);
+      throw new ClientConfigError(`${modulePath} must export default a DougBotModule (a name, and functions)`);
     module = exported;
   }
   return { code: place.code, dir, config, module };

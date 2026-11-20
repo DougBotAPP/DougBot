@@ -18720,7 +18720,7 @@
       "askNoEmail": "{{name}} откроет разговор с данными уже в поле. Напиши, что случилось, и отправь."
     },
     "about": {
-      "basedOn": "Основано на <site>DougBot</site> от Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Основано на <site>agentes.chat</site> от Codari Global, LLC · AGPL-3.0",
       "version": "Версия",
       "license": "Свободное ПО по лицензии <license>GNU Affero General Public License v3</license>, без гарантий.",
       "source": "Исходный код",

@@ -98,16 +98,16 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Recommencer ou désinstaller",
         blocks: [
           "Tout ce qu’agentes.chat garde sur cet ordinateur se trouve dans des dossiers de votre dossier personnel, pas dans l’app. Mettre l’app à la corbeille n’en supprime donc rien, et n’arrête pas agentes.chat s’il tourne.",
-          "Pour recommencer, appuyez sur **Effacer et repartir de zéro…** dans **Préférences\u00a0›\u00a0Serveurs**. agentes.chat s’arrête ici et tout ce qu’il contient part dans un nouveau dossier de votre dossier personnel, nommé `agentes.chat erased` suivi de la date du jour, où il reste jusqu’à ce que vous le supprimiez. Ce que ses agents gardaient sur cet ordinateur, comme leurs navigateurs et leurs connexions, est supprimé de `.agentes-runner`. Ses espaces de travail disparaissent pour tous ceux qui les utilisent. Ensuite, la fenêtre de bienvenue s’ouvre et vous le configurez de nouveau avec un nouveau compte propriétaire. Les fichiers des agents, dans `agentes` dans votre dossier personnel, restent où ils sont.",
-          "Pour le retrouver plus tard, quittez l’app, mettez de côté un dossier `.agentes` plus récent s’il y en a un, renommez le dossier `agentes.chat erased` en `.agentes`, puis ouvrez l’app et configurez-le à nouveau sur cet ordinateur. Il revient avec ses espaces de travail et son propriétaire tels qu’ils étaient. Ce que ses agents gardaient sur cet ordinateur ne revient pas : ils doivent se reconnecter.",
+          "Pour recommencer, appuyez sur **Effacer et repartir de zéro…** dans **Préférences\u00a0›\u00a0Serveurs**. agentes.chat s’arrête ici et tout ce qu’il contient part dans un nouveau dossier de votre dossier personnel, nommé `DougBot erased` suivi de la date du jour, où il reste jusqu’à ce que vous le supprimiez. Ce que ses agents gardaient sur cet ordinateur, comme leurs navigateurs et leurs connexions, est supprimé de `.agentes-runner`. Ses espaces de travail disparaissent pour tous ceux qui les utilisent. Ensuite, la fenêtre de bienvenue s’ouvre et vous le configurez de nouveau avec un nouveau compte propriétaire. Les fichiers des agents, dans `agentes` dans votre dossier personnel, restent où ils sont.",
+          "Pour le retrouver plus tard, quittez l’app, mettez de côté un dossier `.agentes` plus récent s’il y en a un, renommez le dossier `DougBot erased` en `.agentes`, puis ouvrez l’app et configurez-le à nouveau sur cet ordinateur. Il revient avec ses espaces de travail et son propriétaire tels qu’ils étaient. Ce que ses agents gardaient sur cet ordinateur ne revient pas : ils doivent se reconnecter.",
           "Pour retirer complètement agentes.chat de cet ordinateur\u00a0:",
           {
             list: [
               "Désactivez **Ouvrir à la connexion** dans **Préférences\u00a0›\u00a0Général**.",
               "Quittez l’app. Fermer sa fenêtre ne suffit pas. Sur un Mac, cliquez sur son icône dans le Dock, puis choisissez **Quitter agentes.chat** dans le menu agentes.chat, en haut de l’écran, ou appuyez sur ⌘Q. Sous Windows et Linux, cliquez sur l’icône agentes.chat près de l’horloge et choisissez **Quitter agentes.chat**. S’il demande **Quitter agentes.chat\u00a0?**, appuyez sur **Quitter**.",
               "Supprimez l’app. Sur un Mac, mettez-la à la corbeille. Sous Windows et Linux, désinstallez-la comme n’importe quelle autre app.",
-              "Supprimez ces dossiers de votre dossier personnel. Ils contiennent vos données, et une fois supprimées elles ne reviennent pas, alors gardez d’abord une sauvegarde ailleurs si vous pourriez en avoir besoin\u00a0: `.agentes` (messages, fichiers, comptes, réglages et sauvegardes), chaque dossier `agentes.chat erased`, `.agentes-runner` (ce que les agents gardent sur cet ordinateur, comme leurs navigateurs et leurs connexions) et `agentes` (les fichiers des agents). Les dossiers dont le nom commence par un point sont masqués. Sur un Mac, ouvrez votre dossier personnel dans le Finder et appuyez sur ⇧⌘. (Maj, Commande et la touche point) pour les afficher.",
-              "Supprimez les dossiers de l’app elle-même. Ils ne contiennent que ses réglages, les connexions de sa fenêtre et ses journaux. Sur un Mac\u00a0: tout ce dont le nom commence par `chat.agentes.desktop` dans les dossiers Application Support, Caches, HTTPStorages, Logs, Preferences et WebKit de `~/Library`, et `agentes.chat.plist` dans `~/Library/LaunchAgents`. Sous Windows\u00a0: `%APPDATA%\\chat.agentes.desktop` et `%LOCALAPPDATA%\\chat.agentes.desktop`. Sous Linux\u00a0: `~/.config/chat.agentes.desktop` et `~/.local/share/chat.agentes.desktop`. Sur un Mac, pour ouvrir l’un de ces dossiers, appuyez sur ⇧⌘G dans le Finder et tapez son chemin, par exemple `~/Library/Caches`.",
+              "Supprimez ces dossiers de votre dossier personnel. Ils contiennent vos données, et une fois supprimées elles ne reviennent pas, alors gardez d’abord une sauvegarde ailleurs si vous pourriez en avoir besoin\u00a0: `.agentes` (messages, fichiers, comptes, réglages et sauvegardes), chaque dossier `DougBot erased`, `.agentes-runner` (ce que les agents gardent sur cet ordinateur, comme leurs navigateurs et leurs connexions) et `agentes` (les fichiers des agents). Les dossiers dont le nom commence par un point sont masqués. Sur un Mac, ouvrez votre dossier personnel dans le Finder et appuyez sur ⇧⌘. (Maj, Commande et la touche point) pour les afficher.",
+              "Supprimez les dossiers de l’app elle-même. Ils ne contiennent que ses réglages, les connexions de sa fenêtre et ses journaux. Sur un Mac\u00a0: tout ce dont le nom commence par `app.dougbot.desktop` dans les dossiers Application Support, Caches, HTTPStorages, Logs, Preferences et WebKit de `~/Library`, et `DougBot.plist` dans `~/Library/LaunchAgents`. Sous Windows\u00a0: `%APPDATA%\\app.dougbot.desktop` et `%LOCALAPPDATA%\\app.dougbot.desktop`. Sous Linux\u00a0: `~/.config/app.dougbot.desktop` et `~/.local/share/app.dougbot.desktop`. Sur un Mac, pour ouvrir l’un de ces dossiers, appuyez sur ⇧⌘G dans le Finder et tapez son chemin, par exemple `~/Library/Caches`.",
             ],
           },
         ],
@@ -129,7 +129,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           {
-            code: "BUN_BE_BUN=1 /Applications/agentes.chat.app/Contents/MacOS/agentes-runner \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql",
+            code: "BUN_BE_BUN=1 /Applications/DougBot.app/Contents/MacOS/agentes-runner \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql",
           },
           {
             list: [
@@ -748,13 +748,13 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Sur le serveur, lancez\u00a0:",
           {
-            code: "curl -fsSL https://agentes.chat/install | sh",
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
           "Il installe ce qui manque, puis pose quelques questions\u00a0: comment on y accède, l'e-mail, si ce serveur est aussi l'ordinateur de vos agents, et s'il envoie des statistiques d'utilisation anonymes. Entrée prend la réponse proposée. Il s'installe dans `/opt/agentes` (`~/agentes` pour un utilisateur qui peut déjà utiliser Docker), et la première fois il télécharge environ 2 Go.",
           "À la fin, il affiche l'adresse de votre serveur et un QR code pour votre téléphone. Le relancer ne casse rien\u00a0: il garde vos réglages et ne complète que ce qui manque.",
-          "Avec Node.js 18 ou plus récent, `npx @agenteschat/setup` dans un dossier vide fait la même configuration. Sans Node, elle tourne depuis l'image de l'app, dans le dossier courant, et se termine par les commandes qui démarrent le reste\u00a0:",
+          "Avec Node.js 18 ou plus récent, `npx @dougbot/setup` dans un dossier vide fait la même configuration. Sans Node, elle tourne depuis l'image de l'app, dans le dossier courant, et se termine par les commandes qui démarrent le reste\u00a0:",
           {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/agentes-chat/agentes:latest setup',
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
           },
         ],
       },
@@ -811,7 +811,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "La configuration peut faire de ce serveur l'ordinateur de vos agents, où ils lancent des commandes, utilisent un navigateur et gardent leurs fichiers. Elle vous demande, et propose oui là où le serveur s'y prête bien. Sous Debian 13, chaque agent a son propre utilisateur, avec un écran. Sous Ubuntu, les agents partagent un utilisateur, `agentes`. Si vous avez dit non, relancez l'installation avec `--computer yes`\u00a0:",
           {
-            code: "curl -fsSL https://agentes.chat/install | sh -s -- --computer yes",
+            code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
           "D'autres ordinateurs, comme un Mac avec l'app agentes.chat ou un autre serveur, se connectent depuis **Paramètres\u00a0›\u00a0Appareils**, comme dans [Vos ordinateurs et téléphones](/help/computers). Sur Tailscale, ils rejoignent d'abord votre tailnet.",
         ],
@@ -839,7 +839,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Dans le dossier d'installation, lancez\u00a0:",
           {
-            code: "curl -fsSLO https://agentes.chat/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
+            code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
           "La base se met à jour toute seule au démarrage de la nouvelle version. Gardez vos réglages dans `.env` et ne modifiez jamais `docker-compose.yml`, que chaque mise à jour remplace. Sauvegardez avant un grand saut\u00a0: une base mise à jour par une version plus récente ne s'ouvre pas dans une plus ancienne.",
         ],

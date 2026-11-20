@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serverText } from "@dougbot/i18n";
+import { brandText } from "@dougbot/i18n/brand";
 import { HELP, type HelpBlock } from "@dougbot/i18n/help";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { desktopStrings } from "../src/i18n";
@@ -11,17 +12,17 @@ const read = (path: string) => readFileSync(join(REPO, path), "utf8");
 const lines = (b: HelpBlock): string[] => (typeof b === "string" ? [b] : "list" in b ? b.list : [b.code]);
 
 /** The folders the app keeps, as the code names them: a guide to deleting them names each one exactly. */
-const FOLDERS = [".agentes", ".agentes-runner", "agentes.chat erased", "chat.agentes.desktop", "agentes.chat.plist"];
+const FOLDERS = [".agentes", ".agentes-runner", "DougBot erased", "app.dougbot.desktop", "DougBot.plist"];
 
 describe("the help page on starting over and uninstalling", () => {
   test("the folders it names are the ones the code keeps", () => {
     const local = read("apps/desktop/src-tauri/src/local_server.rs");
     expect(local).toContain('const FOLDER: &str = ".agentes";');
-    expect(local).toContain('home.join(format!("agentes.chat erased {date}"))');
+    expect(local).toContain('home.join(format!("DougBot erased {date}"))');
     expect(read("apps/desktop/src-tauri/src/runners.rs")).toContain('home.join(".agentes-runner").join("orgs")');
-    expect(JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).identifier).toBe("chat.agentes.desktop");
+    expect(JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).identifier).toBe("app.dougbot.desktop");
     // The login item is named after the app (`migrate_login_item` in lib.rs).
-    expect(JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).productName).toBe("agentes.chat");
+    expect(JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).productName).toBe("DougBot");
     const selfHosting = read("SELF_HOSTING.md");
     expect(FOLDERS.filter((f) => !selfHosting.includes(f))).toEqual([]);
     // A terminal install keeps running as its own service after the app quits.
@@ -34,7 +35,8 @@ describe("the help page on starting over and uninstalling", () => {
       const linesOf = (id: string) =>
         pages["run-on-your-computer"]?.sections.find((s) => s.id === id)?.blocks.flatMap(lines) ?? [];
       const section = pages["run-on-your-computer"]?.sections.find((s) => s.id === "uninstall");
-      const text = linesOf("uninstall").join("\n");
+      // The pages are read under DougBot's name, as the docs show them (`brandText`); so are the app's strings.
+      const text = brandText(linesOf("uninstall").join("\n"));
       const d = desktopStrings(code as AppLocale);
       // Erase deletes the agents' homes for that server instead of moving them.
       expect(linesOf("uninstall").find((l) => l.includes(`**${d.server.erase}**`))).toContain("`.agentes-runner`");
@@ -56,10 +58,10 @@ describe("the help page on starting over and uninstalling", () => {
       expect({ code, missing: names.filter((n) => !text.includes(n)) }).toEqual({ code, missing: [] });
       // How an erased one comes back: its dated folder renamed to the data folder's own name.
       const paragraphs = section?.blocks.filter((b): b is string => typeof b === "string") ?? [];
-      expect(paragraphs.filter((l) => l.includes("`agentes.chat erased`") && l.includes("`.agentes`"))).toHaveLength(1);
+      expect(paragraphs.filter((l) => l.includes("`DougBot erased`") && l.includes("`.agentes`"))).toHaveLength(1);
       // Quitting comes before any deleting.
       const steps = section?.blocks.find((b): b is { list: string[] } => typeof b === "object" && "list" in b);
-      expect(steps?.list.findIndex((l) => l.includes(`**${d.tray.quit}**`))).toBe(1);
+      expect(steps?.list.findIndex((l) => brandText(l).includes(`**${d.tray.quit}**`))).toBe(1);
       // The menu bar icon can be hidden on a Mac; the app menu's Quit (menus.rs) is always there.
       expect(steps?.list[1]).toContain("⌘Q");
       // Folders whose name starts with a dot are hidden in Finder until shown.

@@ -17081,7 +17081,7 @@
       "askNoEmail": "{{name}}さんが詳細を入力欄に入れた状態で会話を開きます。起きたことを書いて送ってください。"
     },
     "about": {
-      "basedOn": "Codari Global, LLC の <site>DougBot</site> をもとにしています · AGPL-3.0",
+      "basedOn": "Codari Global, LLC の <site>agentes.chat</site> をもとにしています · AGPL-3.0",
       "version": "バージョン",
       "license": "<license>GNU Affero General Public License v3</license> のもとで提供される自由ソフトウェアです。保証はありません。",
       "source": "ソースコード",

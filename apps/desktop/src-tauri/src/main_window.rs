@@ -1311,7 +1311,7 @@ mod tests {
             Some(r#"(window.__agentesNavigate || ((p) => location.assign(p)))("/org/o1/c/c1?m=9#x")"#)
         );
         assert_eq!(window_title("#loja · Acme"), "#loja · Acme");
-        assert_eq!(window_title("agentes.chat · Your team and your agents"), "DougBot");
+        assert_eq!(window_title("DougBot · Your team and your agents"), "DougBot");
         assert_eq!(window_title("DougBot · Your team and your agents"), "DougBot");
         assert_eq!(window_title("  "), "DougBot");
     }
@@ -1372,7 +1372,7 @@ mod tests {
 
     #[test]
     fn agents_work_here_only_for_a_server_elsewhere() {
-        assert!(agents_here("https://app.agentes.chat", false), "agentes.chat too");
+        assert!(agents_here("https://app.agentes.chat", false), "DougBot too");
         assert!(!agents_here("http://127.0.0.1:4310", false));
         assert!(!agents_here("http://localhost:3000", false));
         assert!(agents_here("https://agentes.tail1234.ts.net", false));

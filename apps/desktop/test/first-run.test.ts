@@ -43,7 +43,7 @@ describe("which screen", () => {
   });
 
   test("the setup's command", () => {
-    expect(INSTALL_COMMAND).toBe("curl -fsSL https://agentes.chat/install | sh");
+    expect(INSTALL_COMMAND).toBe("curl -fsSL https://dougbot.app/install | sh");
   });
 
   test("Esc: back a screen, or the window closes; never while DougBot is being set up here", () => {

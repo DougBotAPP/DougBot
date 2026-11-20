@@ -17602,7 +17602,7 @@
       "askNoEmail": "{{name}} sohbeti ayrıntılar alanda hazır açıyor. Ne olduğunu yaz ve gönder."
     },
     "about": {
-      "basedOn": "Codari Global, LLC tarafından geliştirilen <site>DougBot</site> tabanlı · AGPL-3.0",
+      "basedOn": "Codari Global, LLC tarafından geliştirilen <site>agentes.chat</site> tabanlı · AGPL-3.0",
       "version": "Sürüm",
       "license": "<license>GNU Affero General Public License v3</license> kapsamında özgür yazılım, garantisi yoktur.",
       "source": "Kaynak kodu",

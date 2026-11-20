@@ -1,11 +1,11 @@
 /**
- * Draws the background of the macOS .dmg's window (tauri.macos.conf.json `bundle.macOS.dmg`): daybreak in the
- * landing's sky, clouds, a few agents far away, the wordmark, and a pixel hop from the app to Applications. Run by
- * CI before `tauri build` on macOS (`bun apps/desktop/scripts/dmg-art.ts`).
+ * Draws the background of the macOS .dmg's window (tauri.macos.conf.json `bundle.macOS.dmg`): the Doug and the
+ * name on the brand's green, a soft light behind them, and a pixel hop from the app to Applications. Run by CI before
+ * `tauri build` on macOS (`bun apps/desktop/scripts/dmg-art.ts`).
  *
  * The window is 660×400 points, the app at (180, 170) and Applications at (480, 170). Finder draws the icons and
- * their names over the picture, black on a light Mac and white on a dark one: the sky under them is a mid blue,
- * where both read. No text but the wordmark, so it suits any language the Mac is in.
+ * their names over the picture, black on a light Mac and white on a dark one: the green under them is a mid one
+ * (#4d8a00: 4.1:1 with white, 5.1:1 with black), where both read. No text but the name, so it suits any language.
  *
  * Outputs (ignored by git): src-tauri/dmg/background.png (660×400) and background@2x.png (1320×800), joined on
  * macOS into src-tauri/dmg/background.tiff (both sizes in one file, for Retina and non-Retina screens).
@@ -14,7 +14,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agent, dither, dottedWordmark, Picture, type RGB, SKY, WHITE } from "./pixel-art";
+import { doug, name, picture } from "./brand-art";
+import type { Picture, RGB } from "./pixel-art";
+
+const WHITE: RGB = [255, 255, 255];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -23,21 +26,6 @@ const W = 660;
 const H = 400;
 const APP = [180, 170] as const;
 const APPS = [480, 170] as const;
-
-const gauss = (x: number, y: number, cx: number, cy: number, sx: number, sy: number) =>
-  Math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2));
-
-/** A pixel cloud with a lit top edge, `cell` points per block. */
-function cloud(p: Picture, x: number, y: number, cell: number, body: RGB, lit: RGB) {
-  const shape = ["....XXX.......", "..XXXXXXX.XX..", ".XXXXXXXXXXXXX", "XXXXXXXXXXXXXXX"];
-  shape.forEach((line, j) => {
-    [...line].forEach((c, i) => {
-      if (c !== "X") return;
-      const top = j === 0 || shape[j - 1]?.[i] !== "X";
-      p.box(x + i * cell, y + j * cell, cell, cell, top ? lit : body);
-    });
-  });
-}
 
 /** The hop from the app to Applications: a dotted pixel arc, growing and brighter, then a ">" head. */
 function hop(p: Picture, color: RGB, alpha: number, cell = 4) {
@@ -73,36 +61,18 @@ function hop(p: Picture, color: RGB, alpha: number, cell = 4) {
 }
 
 function background(k: number): Picture {
-  const p = new Picture(W * k, H * k, k);
-  // Deep at the top, two soft light patches, lighter toward the bottom; a mid blue around the icons.
-  dither(
-    p,
-    SKY,
-    (u, v) => {
-      const x = u * W;
-      const y = v * H;
-      return (
-        0.04 +
-        0.5 * v ** 1.25 +
-        0.05 * Math.sin(x / 70 + v * 3) +
-        0.3 * gauss(x, y, 120, 70, 160, 60) +
-        0.22 * gauss(x, y, 560, 330, 200, 80)
-      );
-    },
-    3,
+  // The brand's greens, deeper at the bottom, a lime light behind the Doug and the name at the top.
+  const stage = `<defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a9c00"/><stop offset="1" stop-color="#3f7400"/></linearGradient>
+    <radialGradient id="l" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#c5ff52" stop-opacity=".55"/><stop offset="1" stop-color="#c5ff52" stop-opacity="0"/></radialGradient>
+  </defs><rect width="${W}" height="${H}" fill="url(#g)"/><ellipse cx="${W / 2}" cy="66" rx="230" ry="70" fill="url(#l)"/>`;
+  const p = picture(
+    W,
+    H,
+    "#4d8a00",
+    stage + doug(W / 2 - 128, 30, 64, { perto: true }) + name(W / 2 + 34, 44, 170, "#FFFFFF"),
+    k,
   );
-  const tone = (i: number) => SKY[i] as RGB;
-  cloud(p, 26, 92, 4, tone(4), tone(6));
-  cloud(p, 520, 54, 3, tone(3), tone(5));
-  cloud(p, 470, 318, 5, tone(5), tone(7));
-  cloud(p, -20, 330, 5, tone(5), tone(7));
-  cloud(p, 250, 352, 4, tone(6), tone(7));
-  // The team, far away.
-  agent(p, 96, 36, 18, false, "violet", 8);
-  agent(p, 590, 128, 16, false, "amber", 8);
-  agent(p, 612, 26, 14, false, "green", 8);
-  agent(p, 44, 262, 16, false, "rose", 8);
-  dottedWordmark(p, W / 2, 64, 34);
   hop(p, WHITE, 0.95);
   return p;
 }

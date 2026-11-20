@@ -8,10 +8,10 @@ name: Desktop
 # each with the updater bundle signed with the updater key;
 # one job publishes every file in the GitHub Release (the server reads those names, apps/server
 # routes/desktop.ts):
-#   macOS    agentes_<v>_universal.dmg (+ .sha256), agentes_<v>_universal.app.tar.gz (+ .sig)
-#   Windows  agentes_<v>_x64-setup.exe, agentes_<v>_arm64-setup.exe (+ .sha256, + .sig: the installer is its own
+#   macOS    DougBot_<v>_universal.dmg (+ .sha256), DougBot_<v>_universal.app.tar.gz (+ .sig)
+#   Windows  DougBot_<v>_x64-setup.exe, DougBot_<v>_arm64-setup.exe (+ .sha256, + .sig: the installer is its own
 #            updater bundle)
-#   Linux    agentes_<v>_{amd64,arm64}.deb (+ .sha256), agentes_<v>_{amd64,arm64}.AppImage (+ .sha256, + .sig)
+#   Linux    DougBot_<v>_{amd64,arm64}.deb (+ .sha256), DougBot_<v>_{amd64,arm64}.AppImage (+ .sha256, + .sig)
 # Every app carries the runner and agent-browser (ADR 0040), and the server's own files, built once from the
 # same commit (the `server` job: JavaScript and WebAssembly, the same on every system), for "Run agentes.chat
 # on this computer" (ADR 0066; tauri.native.conf.json adds them to the resources). `none` only builds the
@@ -404,7 +404,7 @@ jobs:
             echo "::error::No .dmg in $BUNDLE/dmg"
             exit 1
           fi
-          NAME="agentes_${VERSION}_universal.dmg"
+          NAME="DougBot_${VERSION}_universal.dmg"
           mkdir -p out
           cp "$SRC" "out/$NAME"
           (cd out && shasum -a 256 "$NAME" > "$NAME.sha256")
@@ -413,8 +413,8 @@ jobs:
             echo "::error::No signed updater bundle in $BUNDLE/macos"
             exit 1
           fi
-          cp "$TGZ" "out/agentes_${VERSION}_universal.app.tar.gz"
-          cp "$TGZ.sig" "out/agentes_${VERSION}_universal.app.tar.gz.sig"
+          cp "$TGZ" "out/DougBot_${VERSION}_universal.app.tar.gz"
+          cp "$TGZ.sig" "out/DougBot_${VERSION}_universal.app.tar.gz.sig"
           ls -l out
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -547,7 +547,7 @@ jobs:
             echo "::error::No signed installer in $BUNDLE"
             exit 1
           fi
-          NAME="agentes_${VERSION}_${{ matrix.arch }}-setup.exe"
+          NAME="DougBot_${VERSION}_${{ matrix.arch }}-setup.exe"
           mkdir -p out
           cp "$SRC" "out/$NAME"
           cp "$SRC.sig" "out/$NAME.sig"
@@ -679,17 +679,17 @@ jobs:
           fi
           mkdir -p out
           PKG=${{ matrix.pkg }}
-          cp "$DEB" "out/agentes_${VERSION}_$PKG.deb"
-          cp "$APPIMAGE" "out/agentes_${VERSION}_$PKG.AppImage"
-          cp "$APPIMAGE.sig" "out/agentes_${VERSION}_$PKG.AppImage.sig"
-          (cd out && for f in "agentes_${VERSION}_$PKG.deb" "agentes_${VERSION}_$PKG.AppImage"; do sha256sum "$f" > "$f.sha256"; done)
+          cp "$DEB" "out/DougBot_${VERSION}_$PKG.deb"
+          cp "$APPIMAGE" "out/DougBot_${VERSION}_$PKG.AppImage"
+          cp "$APPIMAGE.sig" "out/DougBot_${VERSION}_$PKG.AppImage.sig"
+          (cd out && for f in "DougBot_${VERSION}_$PKG.deb" "DougBot_${VERSION}_$PKG.AppImage"; do sha256sum "$f" > "$f.sha256"; done)
           ls -l out
 
       # What the deb puts on the computer: the two sidecars and the server's files (the AppImage has the same).
       - name: Check the app's files
         shell: bash
         run: |
-          dpkg-deb -c "out/agentes_${VERSION}_${{ matrix.pkg }}.deb" > deb.txt
+          dpkg-deb -c "out/DougBot_${VERSION}_${{ matrix.pkg }}.deb" > deb.txt
           for f in /agentes-runner /agent-browser /server/native.js /web/index.html /licenses/bun/LICENSE.md /licenses/agent-browser/LICENSE; do
             grep -q -- "$f\$" deb.txt || { echo "::error::$f is not in the deb"; exit 1; }
           done
@@ -699,7 +699,7 @@ jobs:
       - name: Check the AppImage's sidecars
         shell: bash
         run: |
-          APPIMAGE="$PWD/out/agentes_${VERSION}_${{ matrix.pkg }}.AppImage"
+          APPIMAGE="$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
           dir=$(mktemp -d)
           (cd "$dir" && "$APPIMAGE" --appimage-extract > /dev/null)
           for name in agentes-runner agent-browser; do
@@ -720,7 +720,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get install -y -qq xvfb imagemagick dbus
-          APPIMAGE="$PWD/out/agentes_${VERSION}_${{ matrix.pkg }}.AppImage"
+          APPIMAGE="$PWD/out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
           mkdir -p look
           look() {
             local name=$1 home

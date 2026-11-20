@@ -17135,7 +17135,7 @@
       "askNoEmail": "{{name}} membuka percakapan dengan detailnya sudah di kolom. Tulis apa yang terjadi lalu kirim."
     },
     "about": {
-      "basedOn": "Berdasarkan <site>DougBot</site> oleh Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Berdasarkan <site>agentes.chat</site> oleh Codari Global, LLC · AGPL-3.0",
       "version": "Versi",
       "license": "Perangkat lunak bebas di bawah <license>GNU Affero General Public License v3</license>, tanpa jaminan.",
       "source": "Kode sumber",

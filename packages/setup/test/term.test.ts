@@ -141,8 +141,8 @@ describe("the look's pieces", () => {
   test("links take the accent, without the sentence's period, and never half of a <placeholder> address", () => {
     const { term, text } = capture({ depth: 24 });
     term.text("Open https://agents.example.com. Or https://agentes.<your tailnet>.ts.net soon.");
-    expect(text()).toContain("\x1b[38;2;43;116;230mhttps://agents.example.com\x1b[39m.");
-    expect(text()).not.toContain("\x1b[38;2;43;116;230mhttps://agentes.");
+    expect(text()).toContain("\x1b[38;2;63;127;0mhttps://agents.example.com\x1b[39m.");
+    expect(text()).not.toContain("\x1b[38;2;63;127;0mhttps://agentes.");
   });
 
   test("widths in a terminal's columns: wide characters take two, combining marks none", () => {
@@ -195,10 +195,10 @@ describe("what each terminal gets", () => {
     term.stop();
   };
 
-  test("24-bit color: the logo, the badge on the agent blue, the line and the marks", () => {
+  test("24-bit color: the logo, the badge on the Doug's green, the line and the marks", () => {
     const { term, screen, text } = capture({ depth: 24 });
     steps(term);
-    expect(text()).toContain("\x1b[48;2;0;99;209;97m DougBot \x1b[0m setup");
+    expect(text()).toContain("\x1b[48;2;156;250;5;38;2;10;10;10m DougBot \x1b[0m setup");
     expect(screen()).toBe(
       [
         "",
@@ -228,7 +228,7 @@ describe("what each terminal gets", () => {
     steps(term);
     // Only the cursor moves a wait needs: no color, bold or dim.
     expect(text().match(COLORS)).toBeNull();
-    expect(text()).toContain("████ ██ ████");
+    expect(text()).toContain("██  ██  ██");
     expect(text()).toContain("┌  DougBot setup\n│\n");
     expect(text()).toContain("◇  Docker 27.3.1");
   });
@@ -292,7 +292,7 @@ describe("what each terminal gets", () => {
     term.intro("install plan (--plan: nothing runs)", false);
     term.end("Nothing ran. For the setup's own plan, run its command above with --dry-run.");
     const lines = screen().trimEnd().split("\n");
-    expect(lines.slice(0, 3)).toEqual(["┌  DougBot install plan (--plan:", "│  nothing runs)", "│"]);
+    expect(lines.slice(0, 3)).toEqual(["┌  DougBot install plan (--plan: nothing", "│  runs)", "│"]);
     expect(lines[3]).toStartWith("└  Nothing ran.");
     for (const line of lines.slice(4)) expect(line).toStartWith("   ");
     for (const line of lines) expect(visible(line)).toBeLessThanOrEqual(40);

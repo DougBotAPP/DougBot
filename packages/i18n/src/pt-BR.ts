@@ -17911,7 +17911,7 @@ export const ptBR = {
       askNoEmail: "{{name}} abre a conversa com os detalhes já no campo. Escreva o que aconteceu e envie.",
     },
     about: {
-      basedOn: "Baseado no <site>DougBot</site> da Codari Global, LLC · AGPL-3.0",
+      basedOn: "Baseado no <site>agentes.chat</site> da Codari Global, LLC · AGPL-3.0",
       version: "Versão",
       license: "Software livre sob a <license>GNU Affero General Public License v3</license>, sem garantia.",
       source: "Código-fonte",

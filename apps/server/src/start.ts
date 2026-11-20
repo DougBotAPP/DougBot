@@ -284,7 +284,7 @@ async function boot(
     if (error instanceof ClientConfigError) log.error("client customizations failed to load", { error: error.message });
     throw error;
   }
-  log.info("starting agentes.chat", { version: release, edition, config: redactConfig(config) });
+  log.info("starting DougBot", { version: release, edition, config: redactConfig(config) });
   log.info(
     "error reports",
     config.SENTRY_DSN

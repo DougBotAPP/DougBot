@@ -1,3 +1,4 @@
+import { brandTree } from "@dougbot/i18n/brand";
 import { type AppLocale, appLocale, DEFAULT_LOCALE, isAppLocale } from "@dougbot/i18n/locale";
 import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
 import { deepMerge } from "@dougbot/i18n/tree";
@@ -54,7 +55,8 @@ export function withMobileKeys(
   for (const [locale, namespaces] of Object.entries(resources)) {
     const code = isAppLocale(locale) ? locale : DEFAULT_LOCALE;
     const more = extra[code];
-    const mobile = fillPluralGaps(code, more ? deepMerge(MOBILE[code], more) : MOBILE[code]);
+    // DougBot: the app's own strings leave under this instance's name too (`brandTree`), as the shared ones do.
+    const mobile = brandTree(fillPluralGaps(code, more ? deepMerge(MOBILE[code], more) : MOBILE[code]));
     const merged: Record<string, Strings> = {};
     for (const [ns, strings] of Object.entries(namespaces)) merged[ns] = { ...(strings as Strings), mobile };
     out[locale] = merged;

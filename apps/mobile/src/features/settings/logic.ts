@@ -539,5 +539,5 @@ export function s3Missing(f: S3Form, keysSaved: boolean) {
 
 // ── Importar e exportar ─────────────────────────────────────────────────────
 
-/** The export's file name, as the web saves it: `agentes-chat-2026-10-28.json`. */
-export const exportFileName = (now: Date) => `agentes-chat-${now.toISOString().slice(0, 10)}.json`;
+/** The export's file name, as the web saves it: `dougbot-2026-10-28.json`. */
+export const exportFileName = (now: Date) => `dougbot-${now.toISOString().slice(0, 10)}.json`;

@@ -338,7 +338,7 @@ describe("tools", () => {
     expect(openWaits()).toBe(0);
     // The agent read where it came from.
     const prompt = JSON.stringify(t.provider.calls.at(-1)?.request.messages);
-    expect(prompt).toContain("through Claude Code, an app connected to agentes.chat");
+    expect(prompt).toContain("through Claude Code, an app connected to DougBot");
   });
 
   test("a fence marker inside a reply is broken up; the same idempotency key sends once", async () => {

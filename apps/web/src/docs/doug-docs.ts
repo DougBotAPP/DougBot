@@ -37,18 +37,18 @@ export function docSlug(slug: string): DocSlug | undefined {
 }
 
 /**
- * Sections that keep the original project's name: they say where a self-hosted server sends its usage report, and
- * that address is the original project's (`TELEMETRY_URL`). Another name there would be a false statement.
+ * Sections that keep the original project's name. None now: the usage report goes to DougBot's own address
+ * (`TELEMETRY_URL`), so the "data" section reads under DougBot's name like the rest.
  */
-const NAMED: Partial<Record<DocSlug, string[]>> = { "install-on-a-server": ["data"] };
+const NAMED: Partial<Record<DocSlug, string[]>> = {};
 
 const NAME = /agentes\.chat/g;
 /** The installer and its compose file, which this server hands out itself (`/install`). */
 const INSTALL = /https:\/\/agentes\.chat\/install/g;
 
 /**
- * The other project's own package and image (`npx @agenteschat/setup`, its container registry): a second way to run
- * the same setup as the installer. DougBot publishes neither under its name, so those blocks stay out.
+ * A setup package on npm (`npx @dougbot/setup`) and the other project's container registry: DougBot publishes
+ * neither (its image is `ghcr.io/dougbotapp/dougbot`, for invited people), so those blocks stay out.
  */
 const THEIRS = /@dougbot\/|ghcr\.io\/agentes-chat\//;
 const ours = (block: HelpBlock) => !THEIRS.test(typeof block === "string" ? block : "code" in block ? block.code : "");

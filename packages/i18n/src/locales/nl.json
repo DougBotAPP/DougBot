@@ -17729,7 +17729,7 @@
       "askNoEmail": "{{name}} opent het gesprek met de gegevens al in het veld. Schrijf op wat er gebeurde en verstuur het."
     },
     "about": {
-      "basedOn": "Gebaseerd op <site>DougBot</site> van Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Gebaseerd op <site>agentes.chat</site> van Codari Global, LLC · AGPL-3.0",
       "version": "Versie",
       "license": "Vrije software onder de <license>GNU Affero General Public License v3</license>, zonder garantie.",
       "source": "Broncode",

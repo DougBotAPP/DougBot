@@ -56,7 +56,7 @@ const ApiKey = z.union([
 /** Limits checking keys through this server, so it can't test keys in bulk. */
 const WRITES = { limit: 10, windowMs: 60_000 };
 
-const notFound = "404 for everyone but the installation's pinned owner (ADR 0073), and on agentes.chat itself.";
+const notFound = "404 for everyone but the installation's pinned owner (ADR 0073), and on DougBot itself.";
 const tooMany = { 429: errorResponse("Too many tries (`rate_limited`)") };
 
 /** The installation's Jev key (ADR 0073): only its pinned owner, and never on DougBot's own servers. */

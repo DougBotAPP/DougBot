@@ -193,7 +193,7 @@ export function createFakeHost(
           serverVersion: running && (here.phase ?? "running") === "running" ? LOCAL_SERVER_VERSION : null,
           backTo: here.back ?? null,
           awake: running,
-          eraseTo: "/Users/voce/agentes.chat erased 2026-11-14",
+          eraseTo: "/Users/voce/DougBot erased 2026-11-14",
           backups: {
             nightly: true,
             copyTo: null,
@@ -442,8 +442,8 @@ export function createFakeHost(
       system: platform === "mac" ? "15.5" : null,
       details:
         platform === "linux"
-          ? `agentes.chat ${version} · Linux · Ubuntu 26.04 LTS · wayland (GNOME) · WebKitGTK 2.50.4 · Intel (i915) · CPU (chosen) · AppImage`
-          : `agentes.chat ${version} · ${platform === "mac" ? "macOS 15.5" : "Windows"}`,
+          ? `DougBot ${version} · Linux · Ubuntu 26.04 LTS · wayland (GNOME) · WebKitGTK 2.50.4 · Intel (i915) · CPU (chosen) · AppImage`
+          : `DougBot ${version} · ${platform === "mac" ? "macOS 15.5" : "Windows"}`,
     }),
     compatMode: async () => {
       const now = { ...host.compat };

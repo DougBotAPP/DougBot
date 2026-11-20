@@ -35,7 +35,7 @@ import {
 export const OPENROUTER_API = "https://openrouter.ai/api/v1";
 
 /** OpenRouter's app attribution: the product's name and site, never a self-hosted server's own address. */
-const ATTRIBUTION = { "HTTP-Referer": "https://agentes.chat", "X-OpenRouter-Title": "agentes.chat" };
+const ATTRIBUTION = { "HTTP-Referer": "https://dougbot.app", "X-OpenRouter-Title": "DougBot" };
 
 /** An OpenRouter model id (`z-ai/glm-5.3`, `~z-ai/glm-latest`): the catalog's ids have a slash only on Command Code's. */
 export const isOpenRouterModel = (model: string) =>

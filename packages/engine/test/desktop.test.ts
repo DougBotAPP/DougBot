@@ -854,7 +854,7 @@ describe("folders and tools on the machine (protocol 10)", () => {
     const detail = "/Users/sam/Projects is outside your folder (ask for it with request_folder_access)";
     const mac = { os: "darwin", executors: {} };
     expect(notAllowedMessage("Sam's Mac", detail, "/Users/sam/Projects", false, mac)).toBe(
-      "/Users/sam/Projects is outside your folder. Only the person at Sam's Mac can allow /Users/sam/Projects, in the agentes.chat app there (Preferences › Folders): tell them, or work inside your own folder.",
+      "/Users/sam/Projects is outside your folder. Only the person at Sam's Mac can allow /Users/sam/Projects, in the DougBot app there (Preferences › Folders): tell them, or work inside your own folder.",
     );
     expect(notAllowedMessage("Box", detail, "/srv", false, { os: "linux", executors: {} })).toContain(
       "with `agentes-runner folders allow /srv` there",
@@ -868,7 +868,7 @@ describe("folders and tools on the machine (protocol 10)", () => {
     const phones: { name: string; platform: string }[] = [];
     const mac = devicesText({ computers: [{ name: "Sam's Mac", os: "darwin" }], phones });
     expect(mac).toContain("`screencapture -x screen.png`");
-    expect(mac).toContain("Screen Recording in the agentes.chat app there (Preferences › General › Permissions)");
+    expect(mac).toContain("Screen Recording in the DougBot app there (Preferences › General › Permissions)");
     // macOS refuses a protected folder with EPERM: a shell says "Operation not permitted", the runner's file tools
     // "Permission denied".
     expect(mac).toContain('refused with "Operation not permitted" or "Permission denied" needs Full Disk Access');

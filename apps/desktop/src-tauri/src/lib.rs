@@ -79,9 +79,13 @@ fn is_app_download(url: &str) -> bool {
 }
 
 /// The help pages on the docs site ("Which one to choose?", "How folders work"), whichever server it opens:
-/// `https://agentes.chat/docs/<page>`, or under a language folder (`/pt/docs/<page>`).
+/// DougBot's own `https://dougbot.app/docs/<page>`, or the older address with a language folder
+/// (`/pt/docs/<page>`).
 fn is_help_page(url: &str) -> bool {
-    let Some(path) = url.strip_prefix("https://agentes.chat/") else {
+    let Some(path) = url
+        .strip_prefix("https://dougbot.app/")
+        .or_else(|| url.strip_prefix("https://agentes.chat/"))
+    else {
         return false;
     };
     let path = match path.split_once('/') {
@@ -842,7 +846,7 @@ pub fn run() {
     });
     let app = builder
         .build(tauri::generate_context!())
-        .expect("error while building agentes.chat");
+        .expect("error while building DougBot");
 
     app.run(|app, event| match event {
         RunEvent::ExitRequested { api, .. } => {
@@ -885,6 +889,8 @@ mod tests {
         assert!(!is_app_download("https://dougbot.app.evil.com/api/desktop/download/x"));
         assert!(!is_app_download("https://app.agentes.chat/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg"));
         assert!(!is_sign_in_url("https://claude.ai.evil.com/oauth/authorize?"));
+        assert!(is_help_page("https://dougbot.app/docs/run-on-your-computer#who"));
+        assert!(!is_help_page("https://dougbot.app.evil.com/docs/x"));
         assert!(is_help_page("https://agentes.chat/docs/run-on-your-computer#who"));
         assert!(is_help_page("https://agentes.chat/pt/docs/computers#folders"));
         assert!(!is_help_page("https://agentes.chat.evil.com/docs/x"));

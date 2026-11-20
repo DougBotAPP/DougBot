@@ -292,7 +292,7 @@ export function httpUrlProblem(url: string): string | null {
 }
 
 /** The name every email is sent under: the server's own default sender's (`SENDER_NAME` in packages/engine/src/email.ts). */
-const SENDER_NAME = "agentes.chat";
+const SENDER_NAME = "DougBot";
 
 /** A sender at `domain`, as the server's default one reads. */
 export const senderAt = (domain: string) => `${SENDER_NAME} <ping@${domain}>`;
@@ -318,7 +318,7 @@ function parseUrl(url: string): URL | null {
 // ── .env ────────────────────────────────────────────────────────────────────
 
 /** The top of a .env the setup creates. */
-export const ENV_HEADER = `# agentes.chat settings, written by npx @agenteschat/setup (running it again is safe). The guide:
+export const ENV_HEADER = `# DougBot settings, written by its installer (running it again is safe). The guide:
 # ${GUIDE_URL}. AGENTES_SECRET encrypts the keys stored in the
 # database: back it up apart from the database, and never change it.
 `;
@@ -714,7 +714,7 @@ export function diagnoseAppLogs(logs: string): Problem | null {
 
 /** The question's words are the web app's switch's (Settings → General), so every place says the same. */
 export const TELEMETRY_TEXT = [
-  "Send anonymous usage statistics to agentes.chat: counts such as people, agents,",
+  "Send anonymous usage statistics to DougBot: counts such as people, agents,",
   "machine sizes, AI tokens used and how much data the agents' browsers send and",
   "receive. Never messages, files, names or sites.",
 ];
@@ -802,7 +802,7 @@ export async function checkJevKey(key: string, fetchFn: typeof fetch = fetch): P
         headers: {
           authorization: `Bearer ${key}`,
           "content-type": "application/json",
-          ...(openRouter ? { "HTTP-Referer": "https://agentes.chat", "X-OpenRouter-Title": "agentes.chat" } : {}),
+          ...(openRouter ? { "HTTP-Referer": "https://dougbot.app", "X-OpenRouter-Title": "DougBot" } : {}),
         },
         body: JSON.stringify({
           model: openRouter ? "~typesafe/jev-latest" : "jev-latest",
@@ -858,7 +858,7 @@ export async function jevStep(p: {
     },
     unchecked: {
       ok: false,
-      text: `Jev: ${who} didn't answer, so the key wasn't checked. agentes.chat checks it when it uses it.`,
+      text: `Jev: ${who} didn't answer, so the key wasn't checked. DougBot checks it when it uses it.`,
     },
   }[state];
   return { value: state, entries: { TYPESAFE_API_KEY: p.flag }, said };
@@ -958,7 +958,7 @@ export function computerOffer(
   if (machine.connected) {
     // Its service would be replaced, and the server it's connected to would lose this computer.
     return no(
-      "This machine is already connected to agentes.chat as a computer, so it can't also be this server's own.",
+      "This machine is already connected to DougBot as a computer, so it can't also be this server's own.",
       `Its connection stays as it is. So ${later}.`,
     );
   }
@@ -1210,7 +1210,7 @@ export function decideComputer(p: {
       return {
         problem: {
           check: "computer",
-          error: `agentes.chat doesn't start with this machine's token (HOST_COMPUTER_TOKEN in .env) and ${conflict.now} together.`,
+          error: `DougBot doesn't start with this machine's token (HOST_COMPUTER_TOKEN in .env) and ${conflict.now} together.`,
           fix: `Set ${conflict.off} in .env, or run the setup again with --computer no.`,
         },
       };
@@ -1318,12 +1318,12 @@ export function hostState(log: string): HostState | null {
 export const COMPUTER_PROBLEMS = {
   off: {
     check: "computer.off",
-    error: "agentes.chat runs without this machine's token (HOST_COMPUTER_TOKEN in .env).",
+    error: "DougBot runs without this machine's token (HOST_COMPUTER_TOKEN in .env).",
     fix: "Run docker compose up -d --force-recreate agentes, then the setup again.",
   },
   refused: {
     check: "computer.token",
-    error: "agentes.chat refused this machine's token: host-computer-token and HOST_COMPUTER_TOKEN in .env differ.",
+    error: "DougBot refused this machine's token: host-computer-token and HOST_COMPUTER_TOKEN in .env differ.",
     fix: "Run the setup again: it writes the file from .env.",
   },
   no_token: {
@@ -1486,7 +1486,7 @@ function computerStep(c: ComputerPlan): string {
 function telemetryStep(t: PlanInput["telemetry"]): string {
   if (t.kept) return `usage statistics: keep what .env has (TELEMETRY=${t.value})`;
   return t.value === "on"
-    ? "usage statistics: sent to agentes.chat (TELEMETRY=on)"
+    ? "usage statistics: sent to DougBot (TELEMETRY=on)"
     : "usage statistics: not sent (TELEMETRY=off)";
 }
 
@@ -1570,7 +1570,7 @@ export function planSteps(p: PlanInput): string[] {
   const linked = p.network === "proxy" ? hasAppLink(p.publicUrl.now ?? "") : p.network !== "local";
   steps.push(
     linked
-      ? "finish: the address, the link that opens the agentes.chat phone or desktop app on it with its QR code, and what to do next"
+      ? "finish: the address, the link that opens the DougBot phone or desktop app on it with its QR code, and what to do next"
       : "finish: the address and what to do next",
   );
   return steps;
@@ -1592,7 +1592,7 @@ export function nextSteps(p: {
   if (p.network === "tailscale") {
     steps.push(`On a computer or phone signed in to your tailnet, open ${p.url} and ${account}.`);
     steps.push(
-      `Phone: install Tailscale (${TS.download}), sign in to your tailnet, and install the agentes.chat app. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
+      `Phone: install Tailscale (${TS.download}), sign in to your tailnet, and install the DougBot app. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
     );
     steps.push(
       `People you invite need your tailnet too: invite them to it (${TS.users}, "Invite users"), or share this server with theirs (its … menu in ${TS.machines}, "Share").`,
@@ -1606,7 +1606,7 @@ export function nextSteps(p: {
     steps.push(`Open ${p.url} and ${account}.`);
     if (hasAppLink(p.url)) {
       steps.push(
-        `Phone: point the camera at the QR code above, or on the agentes.chat app's sign-in screen ${SCAN_IN_APP}.`,
+        `Phone: point the camera at the QR code above, or on the DougBot app's sign-in screen ${SCAN_IN_APP}.`,
       );
     }
   } else {

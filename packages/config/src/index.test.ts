@@ -249,7 +249,7 @@ describe("loadConfig", () => {
 
   test("the usage report is on unless TELEMETRY says off (on/off, or any yes/no word)", () => {
     expect(loadConfig(valid).TELEMETRY).toBe("on");
-    expect(loadConfig(valid).TELEMETRY_URL).toBe("https://telemetry.agentes.chat/v1/report");
+    expect(loadConfig(valid).TELEMETRY_URL).toBe("https://dougbot.app/api/telemetry");
     expect(loadConfig({ ...valid, TELEMETRY: "off" }).TELEMETRY).toBe("off");
     expect(loadConfig({ ...valid, TELEMETRY: "false" }).TELEMETRY).toBe("off");
     expect(loadConfig({ ...valid, TELEMETRY: "on" }).TELEMETRY).toBe("on");
@@ -400,11 +400,7 @@ describe("APNs key", () => {
     expect(config.APNS_KEY).toBe(p8.trim());
     expect(config.APNS_KEY_ID).toBe("ABC123DEFG");
     expect(config.APNS_TEAM_ID).toBe("XYZ987WVUT");
-    expect(config.APNS_APP_IDS).toEqual([
-      "chat.agentes.app",
-      "chat.agentes.app.preview",
-      "chat.agentes.app.development",
-    ]);
+    expect(config.APNS_APP_IDS).toEqual(["app.dougbot", "app.dougbot.preview", "app.dougbot.development"]);
     expect(redactConfig(config).APNS_KEY).toBe("********");
     expect(loadConfig({ ...valid, APNS_KEY: Buffer.from(p8).toString("base64") }).APNS_KEY).toBe(p8.trim());
     expect(loadConfig({ ...valid, APNS_APP_IDS: " com.example.app , com.example.app.beta " }).APNS_APP_IDS).toEqual([

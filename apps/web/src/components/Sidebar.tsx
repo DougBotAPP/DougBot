@@ -1170,7 +1170,7 @@ export function Sidebar() {
       {groupDialog && <GroupNameDialog purpose={groupDialog} onClose={() => setGroupDialog(null)} />}
       {deletingGroup && <DeleteGroupDialog group={deletingGroup} onClose={() => setDeletingGroup(null)} />}
 
-      {/* DougBot: no feedback row at the bottom (it went to agentes.chat's team); the list keeps the room. */}
+      {/* DougBot: no feedback row at the bottom (it went to DougBot's team); the list keeps the room. */}
       {/* No foot in a personal workspace (ADR 0159): the person, the bell and the collapse are on top. */}
       {!personal && (
         <div className="sidebar__foot">

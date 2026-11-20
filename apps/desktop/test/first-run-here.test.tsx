@@ -228,9 +228,7 @@ describe("Run DougBot on this Mac", () => {
         await host.eraseLocalServer();
       });
       await until(() => el.querySelector("form.dk-fr__here .dk-fr__who"));
-      expect(el.querySelector(".dk-lead")?.textContent).toBe(
-        "Erased. Its old data is in ~/agentes.chat erased 2026-11-14.",
-      );
+      expect(el.querySelector(".dk-lead")?.textContent).toBe("Erased. Its old data is in ~/DougBot erased 2026-11-14.");
     }));
 
   test("no account left, but opened for something else: the window starts where it always does", () =>
@@ -441,11 +439,11 @@ describe("Install on a computer that's always on", () => {
           "On the computer that stays on, open the Terminal and paste this",
           "At the end a link shows up. Open it here and that's it.",
         ]);
-        expect(el.querySelector(".dk-fr__ways code")?.textContent).toBe("curl -fsSL https://agentes.chat/install | sh");
+        expect(el.querySelector(".dk-fr__ways code")?.textContent).toBe("curl -fsSL https://dougbot.app/install | sh");
         await press("Copy the instructions");
         await until(() => button("Instructions copied"));
         expect(copied).toHaveLength(1);
-        expect(copied[0]).toContain("curl -fsSL https://agentes.chat/install | sh");
+        expect(copied[0]).toContain("curl -fsSL https://dougbot.app/install | sh");
         expect(copied[0]).toContain("At the end a link shows up.");
         await press("Sign in by its address");
         expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
