@@ -3885,10 +3885,10 @@
     "value": "In OpenMausBot: right-click the team → Share team… → Save file."
   },
   "onboarding.import.where.hermes": {
-    "value": "In a terminal, run hermes profile export with the profile's name and drop the .tar.gz here. Or drag the ~/.hermes folder to bring every profile."
+    "value": "In a terminal, run `hermes profile export` with the profile's name and drop the .tar.gz here. Or drag the `~/.hermes` folder to bring every profile."
   },
   "onboarding.import.where.openclaw": {
-    "value": "Drag the whole ~/.openclaw folder (it brings every agent) or just one workspace. On a Mac, ⌘⇧. shows hidden folders in the file picker."
+    "value": "Drag the whole `~/.openclaw` folder (it brings every agent) or just one workspace. On a Mac, ⌘⇧. shows hidden folders in the file picker."
   },
   "onboarding.import.where.paperclip": {
     "value": "Drag the package folder (the one with COMPANY.md), drop a .zip of it or paste its GitHub link."
@@ -11830,7 +11830,7 @@
     "value": "Use an https address, like app.example.com."
   },
   "vault.error.keyName": {
-    "value": "Use capital letters, numbers and _, starting with a letter, like ACME_API_KEY."
+    "value": "Use capital letters, numbers and _, starting with a letter, like `ACME_API_KEY`."
   },
   "vault.error.password": {
     "value": "Type the password."
@@ -12244,7 +12244,7 @@
     "value": "Hide the value of {{name}}"
   },
   "vault.env.problem.name": {
-    "value": "The name must look like ACME_API_KEY"
+    "value": "The name must look like `ACME_API_KEY`"
   },
   "vault.env.problem.reserved": {
     "value": "Reserved name"
@@ -26560,10 +26560,10 @@
     "value": "Add credit at TypeSafe. Jev resumes by itself."
   },
   "jev.line.env": {
-    "value": "Set in this server's settings (TYPESAFE_API_KEY)."
+    "value": "Set in this server's settings (`TYPESAFE_API_KEY`)."
   },
   "jev.line.envInvalid": {
-    "value": "TypeSafe didn't accept this key. Change it in this server's settings (TYPESAFE_API_KEY)."
+    "value": "TypeSafe didn't accept this key. Change it in this server's settings (`TYPESAFE_API_KEY`)."
   },
   "jev.checkAgain": {
     "value": "Check again"
@@ -26626,7 +26626,7 @@
     "value": "Add credit at OpenRouter. Jev resumes by itself."
   },
   "jev.openRouter.line.envInvalid": {
-    "value": "OpenRouter didn't accept this key. Change it in this server's settings (TYPESAFE_API_KEY)."
+    "value": "OpenRouter didn't accept this key. Change it in this server's settings (`TYPESAFE_API_KEY`)."
   },
   "jev.remove.title": {
     "value": "Remove the Jev key?"
@@ -32822,7 +32822,7 @@
     "value": "Invalid"
   },
   "githubApp.server.line.env": {
-    "value": "Set in this server's settings (GITHUB_APP_ID)."
+    "value": "Set in this server's settings (`GITHUB_APP_ID`)."
   },
   "githubApp.server.line.invalid": {
     "value": "This server can't open the saved app. Remove it and create it again."
@@ -33937,8 +33937,8 @@
   },
   "connectors.composio.off": {
     "value": {
-      "one": "{{names}} and {{count}} more service connect through Composio. To turn them on, whoever runs this server sets COMPOSIO_API_KEY (see SELF_HOSTING.md).",
-      "other": "{{names}} and {{count}} more services connect through Composio. To turn them on, whoever runs this server sets COMPOSIO_API_KEY (see SELF_HOSTING.md)."
+      "one": "{{names}} and {{count}} more service connect through Composio. To turn them on, whoever runs this server sets `COMPOSIO_API_KEY` (see `SELF_HOSTING.md`).",
+      "other": "{{names}} and {{count}} more services connect through Composio. To turn them on, whoever runs this server sets `COMPOSIO_API_KEY` (see `SELF_HOSTING.md`)."
     }
   },
   "connectors.composio.usage": {
@@ -37314,7 +37314,7 @@
     "value": "In the Postgres service, open Data → Query and run the command below (change the password)."
   },
   "database.how.railway.2": {
-    "value": "In Variables, copy DATABASE_PUBLIC_URL (DATABASE_URL is internal and doesn't work from here)."
+    "value": "In Variables, copy `DATABASE_PUBLIC_URL` (`DATABASE_URL` is internal and doesn't work from here)."
   },
   "database.how.railway.3": {
     "value": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here."
@@ -37392,7 +37392,7 @@
     "value": "We couldn't reach the database server. Check the address and whether it accepts connections from outside."
   },
   "database.error.blocked_host": {
-    "value": "This server isn't allowed. Use the database's public address (internal addresses, like Railway's DATABASE_URL, don't work from here)."
+    "value": "This server isn't allowed. Use the database's public address (internal addresses, like Railway's `DATABASE_URL`, don't work from here)."
   },
   "database.error.tls": {
     "value": "The database didn't accept a secure connection. Turn on SSL in the database, or choose No encryption under Advanced (test databases only)."
@@ -39487,7 +39487,7 @@
     "value": "Use an address that starts with https://"
   },
   "errors.vault.keyNameInvalid": {
-    "value": "Use capital letters, digits and _ in the name, like ACME_API_KEY."
+    "value": "Use capital letters, digits and _ in the name, like `ACME_API_KEY`."
   },
   "errors.vault.keyNameReserved": {
     "value": "This name is reserved. Pick another one."
@@ -40517,6 +40517,15 @@
   "devices.detail.lastSeen": {
     "value": "last seen {{time}}"
   },
+  "devices.detail.offlineUnresponsive": {
+    "value": "stopped answering at {{time}}"
+  },
+  "devices.detail.offlineStopped": {
+    "value": "runner stopped at {{time}}"
+  },
+  "devices.detail.offlineDropped": {
+    "value": "connection dropped at {{time}}"
+  },
   "devices.line.ready": {
     "value": "Agents can use it now."
   },
@@ -40534,6 +40543,15 @@
   },
   "devices.line.offlineWithHost": {
     "value": "{{host}} is offline. Agents wait for it to come back."
+  },
+  "devices.line.offlineUnresponsive": {
+    "value": "Stopped answering at {{time}}, maybe no network or overloaded. Run `{{command}}` on it."
+  },
+  "devices.line.offlineStopped": {
+    "value": "The runner stopped at {{time}}. Start it again, or run `{{command}}` on it to see why."
+  },
+  "devices.line.offlineDropped": {
+    "value": "The connection dropped at {{time}}. It reconnects by itself. If it doesn't, run `{{command}}` on it."
   },
   "devices.reason.locked": {
     "value": "The phone is locked"
@@ -44001,10 +44019,10 @@
     "value": "This server can't read this key. Paste it again."
   },
   "settings.media.giphy.line.env": {
-    "value": "Set in this server's settings (GIPHY_API_KEY)."
+    "value": "Set in this server's settings (`GIPHY_API_KEY`)."
   },
   "settings.media.giphy.line.envInvalid": {
-    "value": "This key can't be used. Change it in this server's settings (GIPHY_API_KEY)."
+    "value": "This key can't be used. Change it in this server's settings (`GIPHY_API_KEY`)."
   },
   "settings.media.giphy.invalid": {
     "value": "GIPHY didn't accept this key. Copy it again from GIPHY Developers."

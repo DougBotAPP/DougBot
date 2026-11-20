@@ -873,8 +873,8 @@
       "where": {
         "openbotrun": "Wähle openbot-import.json (aus dem Migrator von OpenBot) oder openbot-transfer.json (aus dem Instanz-Transfer). Eine .zip öffnet sich zuerst in der Dateien-App: Ein Tippen entpackt sie.",
         "openmausbot": "In OpenMausBot: Rechtsklick auf das Team › Team teilen… › Datei speichern. Wähle dann diese Datei hier.",
-        "hermes": "Hermes exportiert über ein Terminal (hermes profile export) als .tar.gz, die das Handy nicht öffnen kann. Importiere sie am Computer oder wähle hier die .md- und .yaml-Dateien des Profils.",
-        "openclaw": "OpenClaw speichert Agenten im Ordner ~/.openclaw auf dem Computer. Wähle hier die .md-Dateien eines Workspace oder importiere den ganzen Ordner am Computer.",
+        "hermes": "Hermes exportiert über ein Terminal (`hermes profile export`) als .tar.gz, die das Handy nicht öffnen kann. Importiere sie am Computer oder wähle hier die .md- und .yaml-Dateien des Profils.",
+        "openclaw": "OpenClaw speichert Agenten im Ordner `~/.openclaw` auf dem Computer. Wähle hier die .md-Dateien eines Workspace oder importiere den ganzen Ordner am Computer.",
         "paperclip": "Füge unten den GitHub-Link des Pakets ein oder wähle seine COMPANY.md und die anderen .md-Dateien.",
         "agenteschat": "Im anderen Workspace: Einstellungen › Import und Export › Datei herunterladen. Wähle dann hier die .json."
       },
@@ -2910,7 +2910,7 @@
       "newPassword": "Neues Passwort",
       "keyName": "Variable",
       "keyNamePlaceholder": "ACME_API_KEY",
-      "keyNameHelp": "Großbuchstaben, Ziffern und _, etwa ACME_API_KEY. Agenten fragen den Schlüssel unter diesem Namen an.",
+      "keyNameHelp": "Großbuchstaben, Ziffern und _, etwa `ACME_API_KEY`. Agenten fragen den Schlüssel unter diesem Namen an.",
       "value": "Wert",
       "newValue": "Neuer Wert",
       "description": "Beschreibung",

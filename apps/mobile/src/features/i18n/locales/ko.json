@@ -848,8 +848,8 @@
       "where": {
         "openbotrun": "openbot-import.json(OpenBot의 Migrator에서) 또는 openbot-transfer.json(인스턴스 이전에서)을 선택하세요. .zip은 먼저 파일 앱에서 열어요. 탭하면 압축이 풀려요.",
         "openmausbot": "OpenMausBot에서 팀을 오른쪽 클릭 › 팀 공유… › 파일 저장을 선택하세요. 그런 다음 여기서 그 파일을 고르세요.",
-        "hermes": "Hermes는 터미널에서 내보내요(hermes profile export). 휴대폰에서 열 수 없는 .tar.gz 파일이에요. 컴퓨터에서 가져오거나, 여기서 프로필의 .md와 .yaml 파일을 고르세요.",
-        "openclaw": "OpenClaw는 컴퓨터의 ~/.openclaw 폴더에 에이전트를 보관해요. 여기서 워크스페이스의 .md 파일을 고르거나, 컴퓨터에서 폴더 전체를 가져오세요.",
+        "hermes": "Hermes는 터미널에서 내보내요(`hermes profile export`). 휴대폰에서 열 수 없는 .tar.gz 파일이에요. 컴퓨터에서 가져오거나, 여기서 프로필의 .md와 .yaml 파일을 고르세요.",
+        "openclaw": "OpenClaw는 컴퓨터의 `~/.openclaw` 폴더에 에이전트를 보관해요. 여기서 워크스페이스의 .md 파일을 고르거나, 컴퓨터에서 폴더 전체를 가져오세요.",
         "paperclip": "아래에 패키지의 GitHub 링크를 붙여넣거나, COMPANY.md와 나머지 .md 파일을 고르세요.",
         "agenteschat": "다른 워크스페이스에서 설정 › 가져오기 및 내보내기 › 파일 다운로드를 선택하세요. 그런 다음 여기서 .json을 고르세요."
       },
@@ -2778,7 +2778,7 @@
       "newPassword": "새 비밀번호",
       "keyName": "변수",
       "keyNamePlaceholder": "ACME_API_KEY",
-      "keyNameHelp": "대문자, 숫자, _를 써요. 예: ACME_API_KEY. 에이전트는 이 이름으로 키를 요청해요.",
+      "keyNameHelp": "대문자, 숫자, _를 써요. 예: `ACME_API_KEY`. 에이전트는 이 이름으로 키를 요청해요.",
       "value": "값",
       "newValue": "새 값",
       "description": "설명",

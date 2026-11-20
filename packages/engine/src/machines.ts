@@ -5,11 +5,13 @@ import {
   CLI_INSTALL_PROTOCOL,
   DESKTOP_PROTOCOL,
   HEARTBEAT_MS,
+  MACHINE_CLOSE,
   MACHINE_TOKEN_PREFIX,
   type MachineAgent,
   MIN_RUNNER_PROTOCOL,
   type PubSub,
   REMOTE_PAUSE_PROTOCOL,
+  RUNNER_STOPPED_CLOSE,
 } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
@@ -145,6 +147,26 @@ export function machineOnline(row: Pick<MachineRow, "online" | "lastSeenAt" | "d
 /** The operator put the workspace's own computer in standby (ADR 0161): offline by design until something wants it. */
 export const inStandby = (row: Pick<MachineRow, "kind" | "standbyAt">) =>
   row.kind === "managed" && row.standbyAt !== null;
+
+export type OfflineCause = "unresponsive" | "stopped" | "dropped";
+
+/**
+ * Why a computer someone brought is offline, from its runner's last close: `unresponsive` (no pong: no network, or
+ * the computer too busy to answer), `stopped` (its runner stopped for good), `dropped` (anything else, our restarts
+ * included). Null: online, the workspace's own computer, or no close recorded since its last sign of life (a replica
+ * that died records none).
+ */
+export function offlineCause(
+  row: Pick<MachineRow, "kind" | "disconnects" | "lastSeenAt">,
+  online: boolean,
+): OfflineCause | null {
+  const last = row.disconnects[0];
+  if (online || row.kind === "managed" || !last) return null;
+  if (row.lastSeenAt && row.lastSeenAt.getTime() > Date.parse(last.at)) return null;
+  if (last.code === MACHINE_CLOSE.timeout) return "unresponsive";
+  if (last.code === RUNNER_STOPPED_CLOSE) return "stopped";
+  return "dropped";
+}
 
 /** The pause in force now (a past `until` is over); null when not paused. */
 export function machinePause(
@@ -490,12 +512,14 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
     const pause = machinePause(m, now);
     // The workspace's own computer (ADR 0056 §10) is a service people use, not a box they look into.
     const managed = m.kind === "managed";
+    const online = machineOnline(m, now);
     return {
       id: m.id,
       name: m.name,
       /** `connected` (a person paired it), `host` (the server's own) or `managed` (the workspace's, never removed here). */
       kind: m.kind,
-      online: machineOnline(m, now),
+      online,
+      offlineCause: offlineCause(m, online),
       /** The workspace's own computer is asleep in standby (ADR 0161): it wakes when wanted, nothing is wrong. */
       standby: inStandby(m),
       networkTransition: managed ? m.networkTransition : null,

@@ -2,6 +2,7 @@ import { Children, isValidElement, type ReactNode } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { CORES_BOTS } from "../brand/tokens";
+import { CodeWords } from "./CodeWords";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { InfoHint, useInfoHint } from "./InfoHint";
@@ -175,12 +176,13 @@ export function GroupedFooter({
   hint?: { name: string; text: string };
 }) {
   const { reducedMotion } = useTheme();
+  const words = typeof children === "string" ? <CodeWords text={children} /> : children;
   if (hint)
     return (
       <Animated.View layout={reducedMotion ? undefined : SLIDE} style={styles.footer}>
         <InfoHint {...hint} variant="footnote">
           <Text variant="footnote" tone="faint">
-            {children}
+            {words}
           </Text>
         </InfoHint>
       </Animated.View>
@@ -188,7 +190,7 @@ export function GroupedFooter({
   return (
     <Animated.View layout={reducedMotion ? undefined : SLIDE}>
       <Text variant="footnote" tone="faint" style={styles.footer}>
-        {children}
+        {words}
       </Text>
     </Animated.View>
   );

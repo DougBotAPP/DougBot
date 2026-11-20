@@ -146,12 +146,20 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
       const now = new Date().toISOString();
       qc.setQueryData<Machine[]>(list, (old) =>
         old?.map((m) =>
-          m.id === machineId ? { ...m, online, egress: null, lastSeenAt: online ? now : m.lastSeenAt } : m,
+          m.id === machineId
+            ? {
+                ...m,
+                online,
+                egress: null,
+                lastSeenAt: online ? now : m.lastSeenAt,
+                ...(online ? { offlineCause: null } : {}),
+              }
+            : m,
         ),
       );
       patchTargets(qc, orgId, machineId, { online });
-      // A machine we don't know yet (paired in another tab): fetch it.
-      if (!qc.getQueryData<Machine[]>(list)?.some((m) => m.id === machineId)) {
+      // A machine we don't know yet (paired in another tab), or one gone offline (why it went is on the server): fetch.
+      if (!online || !qc.getQueryData<Machine[]>(list)?.some((m) => m.id === machineId)) {
         void qc.invalidateQueries({ queryKey: list });
       }
       break;
