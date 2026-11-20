@@ -1,19 +1,24 @@
 import {
   useAgentAccess,
+  useAgentBrain,
   useAgentDetail,
   useAgentForYou,
   useAiStatus,
   useApi,
   useLiveVoice,
+  useModels,
   useTeam,
   useUsage,
 } from "@dougbot/client";
 import { listsAgent, seesDetails } from "@dougbot/client/lib/audience";
+import { brainLine } from "@dougbot/client/lib/brain";
 import { formatPercent, lowerFirst } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { agentPlan, aiStateOf } from "@dougbot/client/lib/no-ai";
+import { can } from "@dougbot/client/lib/permissions";
 import { planMeterText, usageShown } from "@dougbot/client/lib/plan-usage";
 import { isRightHand, rightHandOf } from "@dougbot/client/lib/right-hand";
+import { exactAi, exactAiLine, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { planLine } from "@dougbot/ui/plan-state";
 import { useTranslation } from "react-i18next";
@@ -22,13 +27,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import { Button, EmptyState, IconButton, Text } from "@/ui";
 import { router } from "@/ui/navigation";
+import { openChangeAi } from "../ai/ChangeAiSheet";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { useCalls } from "../call/CallProvider";
 import { LetMeTalkButton } from "../chat/ReachLines";
 import { useOpenDm } from "../new/useOpenDm";
 import { openRightHandSettings } from "../right-hand/SettingsScreen";
-import { useColors, useDirectory, useErrorToast, useNow, useOrgId, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useErrorToast, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
 import { showActionSheet } from "../shared/PickerSheet";
 import { PushedHeader } from "../shared/parts";
@@ -37,15 +43,18 @@ import { useAgentProfileStatus } from "../status/hooks";
 import { agentTasksHref } from "../task-manager/logic";
 import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentSettings, useAskDoug, useOpenAgentSite } from "./elsewhere";
+import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
 import { monthShare, todayRows } from "./lite";
-import { canUse, didLines, plainRole, spendOf } from "./logic";
-import { type ProfileToday, ProfileView } from "./ProfileView";
+import { canUse, didLines, plainRole, spendOf, spendWords } from "./logic";
+import { type ProfileSimple, type ProfileToday, ProfileView } from "./ProfileView";
 import { workTitle } from "./work";
 
 /**
  * An agent's profile on the phone, kept light (the full setup is the website's, or the right hand's in words): its
  * face, name, what it does and what it is on now, Ligar / Tarefas / Ajustes, what it can use, its month and who it
  * answers to (read only), its day, and Conversar. Someone it doesn't answer sees what it is on and can ask for access.
+ * In simple mode (docs/adr/doug-0039-simple-mode.md) four blocks come first, O que faz, Pode usar, IA and Gasto, and
+ * the rest is under "Avançado".
  */
 export function AgentProfileScreen({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -93,6 +102,14 @@ function Profile({ id }: { id: string }) {
   const held = usePlanHold(orgId, org) !== null;
   const aiStatus = useAiStatus(orgId).data;
   const noAi = !held && aiStateOf(aiStatus, id) === "no_ai";
+  const meId = useMeId();
+  const simpleMode = !showsAdvanced(org);
+  // Who may change it, as on the web: its instructions and access for who manages agents, its AI also for its owner.
+  const manages = can(org, "manage_agents");
+  const picksAi = manages || Boolean(meId && agent?.ownerUserId === meId);
+  const models = useModels().data?.models;
+  // The effort is in "Quem pensa", which only its owner and admins load.
+  const brainSetting = useAgentBrain(orgId, id, simpleMode && picksAi && !rightHand).data;
 
   const look = agentLook(agent);
   const name = agent?.name ?? detail.data?.name ?? "";
@@ -176,6 +193,59 @@ function Profile({ id }: { id: string }) {
       .catch(failed);
   };
 
+  const thinks =
+    agent?.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
+  const simple: ProfileSimple | undefined =
+    simpleMode && agent
+      ? {
+          does: {
+            text: agent.instructions ?? "",
+            empty: t("agent.noInstructions", agentGrammar(name)),
+            // The right hand's instructions are the product's.
+            ...(manages && !rightHand ? { onEdit: () => openAgentInstructions(id) } : {}),
+          },
+          uses:
+            details && access.data
+              ? {
+                  apps: canUse(access.data)
+                    .filter((u) => u.app)
+                    .map((u) => u.label),
+                  empty: t("agentPage.overview.noConnectors"),
+                  ...(manages ? { onConnect: () => openAgentAccess(id) } : {}),
+                }
+              : null,
+          ai: {
+            line: exactAiLine(
+              t,
+              exactAi(agent, {
+                t,
+                ...(models ? { models } : {}),
+                ...(aiStatus ? { status: aiStatus } : {}),
+                effort: brainSetting?.effort ?? null,
+              }),
+            ),
+            mark: thinks?.mark ?? agent.brain?.maker ?? null,
+            ...(picksAi ? { onChange: () => openChangeAi(id) } : {}),
+          },
+          spend: details ? simpleSpend() : null,
+        }
+      : undefined;
+  function simpleSpend(): ProfileSimple["spend"] {
+    const text = spendWords(t, i18n.language, {
+      plan: shown.plan && planNow ? { account: shown.plan.account, line: planNow.line } : null,
+      budget: shown.budget,
+      spend,
+      usesDefault: detail.data?.monthlyBudgetUsd === null,
+      admin: manages,
+    });
+    if (text === null && share === null) return null;
+    return {
+      percent: share,
+      text: text ?? formatPercent(i18n.language, share ?? 0),
+      onPress: () => openAgentUsage(id),
+    };
+  }
+
   const presence = status?.presence;
   // The face under the bar, where the cover's art sat: the bar's 44 and 12 more.
   const top = insets.top + 56;
@@ -252,6 +322,7 @@ function Profile({ id }: { id: string }) {
               ? { look: bossAgent ? agentLook(bossAgent) : look, name: boss.name }
               : { none: t("team.reportsTo.none") }
         }
+        {...(simple ? { simple } : {})}
         today={today}
         todayEmpty={t(`mobile.agentLite.todayEmpty${genderOf(name)}`, { name })}
         talk={

@@ -1,8 +1,9 @@
-import { ApiError, keys, useApi, useMe, useSettings } from "@dougbot/client";
+import { ApiError, keys, useApi, useMe, useSetChatPrefs, useSettings } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { emailChangeRefusal, errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { CODE_LENGTH, typedCode } from "@dougbot/client/lib/join-requests";
 import { browserTimezone, zoneDisplayName } from "@dougbot/client/lib/routines";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isEmail } from "@dougbot/client/lib/text";
 import { filterZones, type ZoneOption, zoneOptions } from "@dougbot/ui/timezones";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,7 +44,7 @@ const zoneName = (zone: string, locale: string) =>
 /**
  * Conta: the photo and "Alterar foto", Nome (editable), E-mail (read only),
  * then in this workspace your @ and the time zone (Fuso, pushed over it), as the web's Perfil. "OK" in the bar
- * saves and goes back; Apagar conta at the end.
+ * saves and goes back; "Mostrar opções avançadas" (doug-0039), saved as it flips; Apagar conta at the end.
  */
 export function AccountPage() {
   const { t, i18n } = useTranslation();
@@ -195,6 +196,7 @@ export function AccountPage() {
           </Text>
         </GroupedField>
       </GroupedList>
+      <AdvancedSwitch />
       {shownProblem || error ? (
         <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
           {shownProblem ?? error}
@@ -601,3 +603,37 @@ const styles = StyleSheet.create({
   zoneLast: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
   zoneDivider: { height: StyleSheet.hairlineWidth, marginLeft: 14 },
 });
+
+/**
+ * "Mostrar opções avançadas" (docs/adr/doug-0039-simple-mode.md): the person's choice in this workspace, kept on the
+ * server with their other choices, so the web and the phone show the same. Saved as it flips. A server from before
+ * it sends no `chatPrefs` and can't keep it: no row.
+ */
+function AdvancedSwitch() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { orgId, org } = useOrg();
+  const prefs = useSetChatPrefs(orgId);
+  if (org?.chatPrefs === undefined) return null;
+  const on = showsAdvanced(org);
+  return (
+    <>
+      <View style={styles.gapBig} />
+      <GroupedList>
+        <GroupedRow
+          label={t("simpleMode.toggle.label")}
+          labelLines={2}
+          toggle={on}
+          disabled={prefs.isPending}
+          onPress={() =>
+            prefs.mutate(
+              { advanced: !on },
+              { onError: () => toast({ title: t("simpleMode.toggle.failed"), icon: "x" }) },
+            )
+          }
+        />
+      </GroupedList>
+      <GroupedFooter>{t("simpleMode.toggle.hint")}</GroupedFooter>
+    </>
+  );
+}

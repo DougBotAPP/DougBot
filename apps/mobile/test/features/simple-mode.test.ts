@@ -1,0 +1,125 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { spendWords } from "../../src/features/agents/logic";
+import { simpleSections, visibleSections } from "../../src/features/settings/logic";
+import { translator } from "./fixtures";
+
+/* Simple mode on the phone (docs/adr/doug-0039-simple-mode.md): the web's rule, four entries and four blocks. */
+
+const ALL = ["read", "invite_people", "view_audit", "view_usage", "manage_agents", "configure", "create_agents"];
+const as = (role: "owner" | "member", permissions: string[]) => ({
+  id: "o",
+  name: "Acme",
+  role,
+  permissions,
+  chatPrefs: {},
+});
+const ids = (entries: readonly { id: string }[]) => entries.map((s) => s.id);
+const flat = (file: string) => readFileSync(join(import.meta.dir, "..", "..", file), "utf8").replace(/\s+/g, " ");
+
+describe("a team's settings in simple mode", () => {
+  test("Team, Connected apps, Usage and plan; Team holds invitations and roles; the rest under Advanced", () => {
+    const org = as("owner", [...ALL, "manage_roles"]);
+    const { main, team, advanced } = simpleSections(org);
+    expect(ids(main)).toEqual(["members", "connectors", "usage"]);
+    expect(ids(team)).toEqual(["invites", "roles"]);
+    expect(ids(advanced)).toEqual([
+      "general",
+      "media",
+      "skills",
+      "vault",
+      "access",
+      "apps",
+      "computers",
+      "storage",
+      "import",
+      "audit",
+    ]);
+    // Each section this person opens is listed once, in one place or another.
+    expect(main.length + team.length + advanced.length).toBe(visibleSections(org).length);
+  });
+
+  test("permissions still decide: a member who may not invite or manage roles sees neither under Team", () => {
+    const { main, team, advanced } = simpleSections(as("member", ["read"]));
+    expect(ids(main)).toEqual(["members", "connectors", "usage"]);
+    expect(team).toEqual([]);
+    expect(ids(advanced)).not.toContain("invites");
+    expect(ids(advanced)).not.toContain("audit");
+  });
+
+  test("the list follows the choice, a personal workspace keeps its own, and Advanced lists what's left", () => {
+    const screen = flat("src/features/settings/WorkspaceScreen.tsx");
+    expect(screen).toContain("if (personal) return <PersonalSettingsList others={others} />;");
+    expect(screen).toContain("return showsAdvanced(org) ? <TeamSettingsList /> : <SimpleSettingsList />;");
+    expect(screen).toContain('router.push("/me/account")');
+    expect(screen).toContain("simpleMode.settings.");
+    const advanced = flat("src/features/settings/AdvancedScreen.tsx");
+    expect(advanced).toContain("if (!personal) return <TeamAdvanced />;");
+    expect(advanced).toContain("simpleSections(org).advanced");
+    // Members shows Convites and Cargos only in a team's simple mode (with every option shown, they are rows of the list).
+    expect(flat("src/features/members/MembersPage.tsx")).toContain(
+      "const team = isPersonal(org) || showsAdvanced(org) ? [] : simpleSections(org).team;",
+    );
+  });
+});
+
+describe("the switch in Conta", () => {
+  test("the same preference as the web's, saved as it flips, only where the server keeps it", () => {
+    const page = flat("src/features/me/AccountPage.tsx");
+    expect(page).toContain("<AdvancedSwitch />");
+    expect(page).toContain("if (org?.chatPrefs === undefined) return null;");
+    expect(page).toContain("const on = showsAdvanced(org);");
+    expect(page).toContain("{ advanced: !on }");
+    expect(page).toContain('t("simpleMode.toggle.label")');
+  });
+});
+
+describe("an agent's page in simple mode", () => {
+  test("four blocks, the rest under Advanced, each action only for who may take it", () => {
+    const screen = flat("src/features/agents/AgentProfileScreen.tsx");
+    expect(screen).toContain("const simpleMode = !showsAdvanced(org);");
+    expect(screen).toContain("onEdit: () => openAgentInstructions(id)");
+    expect(screen).toContain("onConnect: () => openAgentAccess(id)");
+    expect(screen).toContain("onChange: () => openChangeAi(id)");
+    expect(screen).toContain("exactAiLine(");
+    const view = flat("src/features/agents/ProfileView.tsx");
+    expect(view).toContain("<SimpleBlocks blocks={p.simple}> <Rest p={p} simple /> </SimpleBlocks>");
+    expect(view).toContain("{open ? children : null}");
+  });
+
+  test("addresses still open what they name: the instructions' screen and one agent's access", () => {
+    const layout = flat("app/(app)/_layout.tsx");
+    expect(layout).toContain('name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }}');
+    expect(flat("app/(app)/settings/access.tsx")).toContain("<AccessScreen {...(agent ? { agentId: agent } : {})} />");
+    expect(flat("src/features/settings/AccessScreen.tsx")).toContain(
+      "const list = agentId ? all.filter((a) => a.id === agentId) : all;",
+    );
+  });
+
+  test("Gasto in words: the plan's windows, the budget in money for who manages agents, else its share", async () => {
+    const t = await translator("pt-BR");
+    const now = new Date(2026, 10, 20);
+    // Money and percent formats space with a no-break space.
+    const words = (input: Parameters<typeof spendWords>[2]) =>
+      spendWords(t, "pt-BR", input)?.replace(/\s/g, " ") ?? null;
+    const money = { kind: "money" as const, spentUsd: 12, budgetUsd: 50, fraction: 0.24 };
+    expect(words({ plan: null, budget: true, spend: money, usesDefault: false, admin: true, now })).toBe(
+      "US$ 12,00 de US$ 50,00 em novembro",
+    );
+    expect(words({ plan: null, budget: true, spend: money, usesDefault: false, admin: false, now })).toBe(
+      "24% do orçamento do agente",
+    );
+    expect(
+      words({
+        plan: { account: "Claude Max", line: "semana 40%" },
+        budget: false,
+        spend: null,
+        usesDefault: true,
+        admin: true,
+        now,
+      }),
+    ).toBe("Claude Max · semana 40%");
+    expect(words({ plan: null, budget: false, spend: null, usesDefault: false, admin: true })).toBe(null);
+  });
+});
