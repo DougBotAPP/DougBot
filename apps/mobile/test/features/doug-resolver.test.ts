@@ -54,7 +54,7 @@ describe("proof on delivery (doug-0040)", () => {
     // Under the files it shows, only on an agent's reply.
     const row = await source("features/chat/MessageRow.tsx");
     expect(row.indexOf("<MessageFiles files={files} />")).toBeLessThan(row.indexOf("<ProofLine message={m} />"));
-    expect(row).toContain("{isAgent ? <ProofLine message={m} /> : null}");
+    expect(row).toContain("{isAgent && !workFolded ? <ProofLine message={m} /> : null}");
   });
 });
 
