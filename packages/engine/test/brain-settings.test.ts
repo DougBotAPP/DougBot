@@ -380,6 +380,24 @@ describe("context window (Configuração avançada)", () => {
     expect(await row()).toMatchObject({ contextTokens: null });
   });
 
+  test("a switch lands on Automático where the brain has it (doug-0052), unless a model comes with it", async () => {
+    const { fx, deps, row } = await world();
+    // A fixed model on the API brain, then a switch with no model: Claude Code starts automatic, effort too.
+    await fx.db
+      .update(schema.agents)
+      .set({ model: "claude-opus-5-5", brainModel: "opus", brainEffort: "max" })
+      .where(eq(schema.agents.id, fx.agent.id));
+    expect(await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code" })).toMatchObject({
+      brain: "claude_code",
+    });
+    expect(await row()).toMatchObject({ brainModel: "auto", brainEffort: "auto" });
+    // A model someone chooses stays theirs, and a change on the same brain keeps the effort they set.
+    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { model: "opus", effort: "high" });
+    expect(await row()).toMatchObject({ brainModel: "opus", brainEffort: "high" });
+    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { model: "sonnet" });
+    expect(await row()).toMatchObject({ brainModel: "sonnet", brainEffort: "high" });
+  });
+
   test("a computer turn carries it only to a runner that knows it (protocol 28)", () => {
     const chosen = { contextTokens: 1_000_000 };
     for (const kind of ["claude_code", "codex", "cursor"]) {

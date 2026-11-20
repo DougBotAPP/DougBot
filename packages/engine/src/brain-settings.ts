@@ -121,6 +121,9 @@ export const isBrainEffortSetting = (v: unknown): v is BrainEffortSetting =>
 /** A stored value read back (anything unknown is the model brain). */
 export const brainOf = (v: unknown): BrainKind => (isBrainKind(v) ? v : "model");
 
+/** The brains "Automático" picks a model for (`brainModelForTier` in `auto-model.ts`): the rest keep their default. */
+export const AUTO_BRAINS: ReadonlySet<BrainKind> = new Set(["model", "claude_code", "codex"]);
+
 export interface BrainModelOption {
   /** What is stored and passed to the CLI (`--model opus`, `-m gpt-…`). */
   value: string;
@@ -1063,8 +1066,9 @@ export async function setAgentBrain(
   }
   // "Automático" is one choice for every brain: it stays through a switch (and while on the API brain, for
   // the next one), so an agent born automatic is automatic on Claude Code or Codex too. A fixed model belongs to
-  // its brain: another brain starts on its default.
-  const carried = isAutoModel(agent.brainModel) ? AUTO_MODEL : null;
+  // its brain: another brain starts on Automático where it has one (docs/adr/doug-0052-smart-routing.md: the
+  // same quality as Opus on everything at half the plan and twice as fast), else on its default.
+  const carried = isAutoModel(agent.brainModel) || AUTO_BRAINS.has(brain) ? AUTO_MODEL : null;
   const model =
     input.model !== undefined
       ? normalizeBrainModel(brain, input.model, changed ? null : agent.brainModel)
@@ -1115,7 +1119,13 @@ export async function setAgentBrain(
   if (input.effort !== undefined && input.effort !== null && !isBrainEffortSetting(input.effort)) {
     throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
   }
-  const effort = input.effort === undefined ? agent.brainEffort : (input.effort as BrainEffortSetting | null);
+  // Landing on Automático by a switch, the effort is picked per run too, unless one was chosen with it.
+  const effort =
+    input.effort !== undefined
+      ? (input.effort as BrainEffortSetting | null)
+      : changed && input.model === undefined && isAutoModel(model)
+        ? AUTO_MODEL
+        : agent.brainEffort;
   if (input.speed !== undefined && !isBrainSpeed(input.speed)) {
     throw new ValidationError("Choose standard or fast", "brain.invalid_speed");
   }
