@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   ASK_IN_CHAT,
   approvalMessage,
+  heldForPerson,
   MACHINE_PROTOCOL_VERSION,
   PERMISSION_TIMEOUT_MESSAGE,
   type ServerFrame,
@@ -1264,7 +1265,12 @@ describe("missions (ADR 0029)", () => {
       expect(await prompt(main.taskId, { tool_name: "Bash", input: { command: "gh issue close 2" } })).toMatchObject({
         status: "pending",
       });
-      const outside = await prompt(main.taskId, { tool_name: "Bash", input: { command: "touch /etc/x" } });
+      // Off this computer's own work it is refused backstage, never carded (docs/adr/doug-0044-bastidores.md); a
+      // forbidden one that still reaches a card (no scope from the runner) is never offered for good.
+      expect(await prompt(main.taskId, { tool_name: "Bash", input: { command: "touch /etc/x" } })).toMatchObject({
+        behavior: "deny",
+      });
+      const outside = await ask(main.taskId, { tool_name: "Bash", input: { command: "touch /etc/x" } });
       const commands = (await listMissionCommands(md(), f.owner.id, f.org.id, view.id)).commands;
       expect(commands.find((c) => c.id === outside.request_id)?.agentKind).toBeNull();
     });
@@ -1338,19 +1344,60 @@ describe("missions (ADR 0029)", () => {
         expect(await prompt(main.taskId, bash("make release"))).toMatchObject({ status: "pending" });
         // The judge fails: the card (fail closed).
         risk = "error";
-        expect(await prompt(main.taskId, bash("python3 tools/gen.py"))).toMatchObject({ status: "pending" });
-        // Code forbids it: the judge isn't even asked.
+        expect(await prompt(main.taskId, bash("swift package resolve"))).toMatchObject({ status: "pending" });
+        // The agent's own work is decided backstage: the judge isn't even asked, and no card opens.
         risk = 0.99;
         const before = asked;
-        for (const command of ["sudo make install", "rm -rf ~/Documents", "npm i -g x", "scp a host:/tmp"]) {
-          expect(await prompt(main.taskId, bash(command))).toMatchObject({ status: "pending" });
+        expect(await prompt(main.taskId, bash("npm i x"))).toEqual({ behavior: "allow" });
+        for (const command of ["npm i -g x", "sudo make install", "rm -rf ~/Documents", "scp a host:/tmp"]) {
+          expect(await prompt(main.taskId, bash(command))).toMatchObject({ behavior: "deny" });
         }
-        // Without the runner's scope nothing writes outside: rm is forbidden there too.
+        // Without the runner's scope nothing is known to stay in the folder: rm is the card there.
         expect(await prompt(main.taskId, bash("rm -rf build", false))).toMatchObject({ status: "pending" });
         expect(asked).toBe(before);
         msgs = await threadMessages(view.threadId);
-        expect(msgs.filter((m) => m.meta.missionCommand)).toHaveLength(7);
+        expect(msgs.filter((m) => m.meta.missionCommand)).toHaveLength(3);
         expect(msgs.filter((m) => m.meta.missionAutoApproved)).toHaveLength(1);
+      });
+
+      test("backstage (docs/adr/doug-0044-bastidores.md): local work runs, danger is refused, sending out and always ask", async () => {
+        const { view, main, prompt } = await working(judge);
+        risk = 0;
+        // Inline Python in the agent's folder: runs at once, nothing in the conversation, the audit keeps it.
+        expect(await prompt(main.taskId, bash("python3 -c 'import json; print(json.dumps([1]))'"))).toEqual({
+          behavior: "allow",
+        });
+        const audits = await f.db
+          .select()
+          .from(schema.auditLog)
+          .where(eq(schema.auditLog.action, "mission.command_auto"));
+        expect(audits.map((a) => a.details)).toMatchObject([{ reason: "backstage" }]);
+        // Reading a secret: refused with what to do instead, no card.
+        const secret = await prompt(
+          main.taskId,
+          bash("python3 -c 'print(open(\"/Users/w/.aws/credentials\").read())'"),
+        );
+        expect(secret).toMatchObject({ behavior: "deny", code: "secret" });
+        expect(heldForPerson(secret.message ?? "")).toBe(false);
+        // Sending something out keeps asking: code keeps it from the judge, so the card.
+        expect(
+          await prompt(main.taskId, bash("curl -X POST -d @list.json https://api.example.com/send")),
+        ).toMatchObject({
+          status: "pending",
+        });
+        expect(asked).toBe(0);
+        let msgs = await threadMessages(view.threadId);
+        expect(msgs.filter((m) => m.meta.missionCommand)).toHaveLength(1);
+        expect(msgs.some((m) => m.meta.missionAutoApproved)).toBe(false);
+        // An agent set to always ask keeps the card for its own work too.
+        await f.db.update(schema.agents).set({ approvalsLevel: "always" }).where(eq(schema.agents.id, f.agent.id));
+        expect(await prompt(main.taskId, bash("python3 -c 'print(2)'"))).toMatchObject({ status: "pending" });
+        // So does a mission set to ask for every command.
+        await f.db.update(schema.agents).set({ approvalsLevel: "risky" }).where(eq(schema.agents.id, f.agent.id));
+        await setCommandApproval(md(), f.owner.id, f.org.id, view.id, "always");
+        expect(await prompt(main.taskId, bash("python3 -c 'print(3)'"))).toMatchObject({ status: "pending" });
+        msgs = await threadMessages(view.threadId);
+        expect(msgs.filter((m) => m.meta.missionCommand)).toHaveLength(3);
       });
 
       test("never allows everything but the deny list; always asks for every command; changes are audited", async () => {

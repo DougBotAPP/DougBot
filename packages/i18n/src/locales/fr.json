@@ -1298,16 +1298,30 @@
       "left_other": "Encore {{count}} étapes",
       "done": "Tout est prêt"
     },
+    "company": {
+      "title": "Parlez-nous de votre entreprise",
+      "lead": "Son nom, ce qu'elle fait et où on la trouve. L'équipe le lit avant tout travail.",
+      "does": "Ce que fait l'entreprise",
+      "site": "Site ou Instagram",
+      "sitePlaceholder": "Ex. : acme.fr ou @acme",
+      "siteLabel": "Site ou Instagram",
+      "files": "Joindre des fichiers (facultatif)",
+      "filesText": "Une présentation, un catalogue, une grille de prix : ils vont dans le Drive et l'équipe les consulte au besoin.",
+      "filesPick": "Choisir des fichiers",
+      "inDrive": "dans le Drive",
+      "filesLabel": "Fichiers de l'entreprise dans le Drive",
+      "filesFailed": "Impossible de joindre {{names}}. Envoyez-le plus tard depuis le Drive."
+    },
     "flow": {
       "steps": {
-        "name": "Nom de l'espace de travail",
+        "name": "Votre entreprise",
         "business": "Ce que vous faites",
         "you": "À propos de vous",
         "team": "Votre équipe",
         "who": "Qui entre",
         "brand": "Votre marque",
         "plan": "Activer l'équipe",
-        "ai": "Connecter une IA",
+        "ai": "L'IA",
         "people": "Inviter des personnes",
         "namePersonal": "Pour quoi faire",
         "teamPersonal": "Vos agents",
@@ -1532,7 +1546,7 @@
         "title": "Qui travaille avec vous ?",
         "lead": "Invitez les personnes de votre équipe. Chacune reçoit un e-mail pour rejoindre.",
         "send": "Envoyer les invitations",
-        "later": "Inviter plus tard"
+        "later": "Passer"
       },
       "account": "Votre compte"
     },
@@ -6233,6 +6247,30 @@
     "budgetDefaultHelpAmount": "Vide : la valeur par défaut de l'espace de travail ({{amount}}).",
     "budgetInvalid": "Indiquez une valeur supérieure à zéro.",
     "notFound": "Cet agent n'existe pas ou a été archivé."
+  },
+  "simpleMode": {
+    "agent": {
+      "does": "Ce qu'il fait",
+      "connect": "Connecter",
+      "change": "Changer",
+      "spend": "Dépenses"
+    },
+    "ai": {
+      "ai": "IA {{ai}}",
+      "model": "Modèle {{model}}",
+      "effort": "Effort {{effort}}"
+    },
+    "settings": {
+      "account": "Compte",
+      "members": "Équipe",
+      "connectors": "Apps connectées",
+      "usage": "Utilisation et forfait"
+    },
+    "toggle": {
+      "label": "Afficher les options avancées",
+      "hint": "Affiche tous les réglages des agents et toutes les sections des paramètres dans ce workspace. Désactivé, le reste reste sous Avancé.",
+      "failed": "Enregistrement impossible. Réessayez."
+    }
   },
   "agentFront": {
     "call": "Appeler",
@@ -18982,6 +19020,8 @@
       "failed": "Impossible de charger les étapes.",
       "block": "Ce qu'il a fait",
       "block_female": "Ce qu'elle a fait",
+      "details": "Voir les détails",
+      "hideDetails": "Masquer les détails",
       "used_one": "A utilisé {{count}} outil",
       "used_many": "A utilisé {{count}} outils",
       "used_other": "A utilisé {{count}} outils",

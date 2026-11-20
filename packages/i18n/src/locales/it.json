@@ -1298,16 +1298,30 @@
       "left_other": "Mancano {{count}} passaggi",
       "done": "Tutto pronto"
     },
+    "company": {
+      "title": "Raccontaci della tua azienda",
+      "lead": "Il nome, cosa fa e dove la si trova. Il team lo legge prima di ogni lavoro.",
+      "does": "Cosa fa l'azienda",
+      "site": "Sito o Instagram",
+      "sitePlaceholder": "Es.: acme.it o @acme",
+      "siteLabel": "Sito o Instagram",
+      "files": "Allega file (facoltativo)",
+      "filesText": "Una presentazione, un catalogo, un listino: vanno nel Drive e il team li consulta quando servono.",
+      "filesPick": "Scegli i file",
+      "inDrive": "nel Drive",
+      "filesLabel": "File dell'azienda nel Drive",
+      "filesFailed": "Impossibile allegare {{names}}. Caricalo più tardi dal Drive."
+    },
     "flow": {
       "steps": {
-        "name": "Nome dello spazio di lavoro",
+        "name": "La tua azienda",
         "business": "Cosa fate",
         "you": "Su di te",
         "team": "Il tuo team",
         "who": "Chi entra",
         "brand": "Il tuo marchio",
         "plan": "Attiva il team",
-        "ai": "Collega un'IA",
+        "ai": "L'IA",
         "people": "Invita persone",
         "namePersonal": "A cosa ti serve",
         "teamPersonal": "I tuoi agenti",
@@ -1532,7 +1546,7 @@
         "title": "Chi lavora con te?",
         "lead": "Invita le persone del tuo team. Ognuna riceve un'email per entrare.",
         "send": "Invia gli inviti",
-        "later": "Invita più tardi"
+        "later": "Salta"
       },
       "account": "Il tuo account"
     },
@@ -6235,6 +6249,30 @@
     "budgetDefaultHelpAmount": "Vuoto: il predefinito dello spazio di lavoro ({{amount}}).",
     "budgetInvalid": "Usa un valore maggiore di zero.",
     "notFound": "Questo agente non esiste o è stato archiviato."
+  },
+  "simpleMode": {
+    "agent": {
+      "does": "Cosa fa",
+      "connect": "Collega",
+      "change": "Cambia",
+      "spend": "Spesa"
+    },
+    "ai": {
+      "ai": "IA {{ai}}",
+      "model": "Modello {{model}}",
+      "effort": "Impegno {{effort}}"
+    },
+    "settings": {
+      "account": "Account",
+      "members": "Team",
+      "connectors": "App collegate",
+      "usage": "Utilizzo e piano"
+    },
+    "toggle": {
+      "label": "Mostra opzioni avanzate",
+      "hint": "Mostra tutte le impostazioni degli agenti e tutte le sezioni delle impostazioni in questo workspace. Se spento, il resto resta in Avanzate.",
+      "failed": "Impossibile salvare. Riprova."
+    }
   },
   "agentFront": {
     "call": "Chiama",
@@ -18988,6 +19026,8 @@
       "failed": "Impossibile caricare i passaggi.",
       "block": "Cosa ha fatto",
       "block_female": "Cosa ha fatto",
+      "details": "Vedi dettagli",
+      "hideDetails": "Nascondi dettagli",
       "used_one": "Ha usato {{count}} strumento",
       "used_many": "Ha usato {{count}} strumenti",
       "used_other": "Ha usato {{count}} strumenti",

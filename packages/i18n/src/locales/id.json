@@ -1260,16 +1260,30 @@
       "left_other": "{{count}} langkah lagi",
       "done": "Semua siap"
     },
+    "company": {
+      "title": "Ceritakan tentang perusahaan Anda",
+      "lead": "Namanya, apa yang dikerjakan, dan di mana orang menemukannya. Tim membacanya sebelum bekerja.",
+      "does": "Apa yang dikerjakan perusahaan",
+      "site": "Situs atau Instagram",
+      "sitePlaceholder": "Mis.: acme.co.id atau @acme",
+      "siteLabel": "Situs atau Instagram",
+      "files": "Lampirkan file (opsional)",
+      "filesText": "Presentasi, katalog, daftar harga: masuk ke Drive dan tim membukanya saat perlu.",
+      "filesPick": "Pilih file",
+      "inDrive": "di Drive",
+      "filesLabel": "File perusahaan di Drive",
+      "filesFailed": "{{names}} tidak bisa dilampirkan. Kirim lewat Drive nanti."
+    },
     "flow": {
       "steps": {
-        "name": "Nama ruang kerja",
+        "name": "Perusahaan Anda",
         "business": "Apa yang kalian lakukan",
         "you": "Tentang kamu",
         "team": "Timmu",
         "who": "Siapa yang masuk",
         "brand": "Merek Anda",
         "plan": "Nyalakan tim",
-        "ai": "Hubungkan AI",
+        "ai": "AI",
         "people": "Undang orang",
         "namePersonal": "Untuk apa",
         "teamPersonal": "Agenmu",
@@ -1474,7 +1488,7 @@
         "title": "Siapa yang bekerja denganmu?",
         "lead": "Undang orang-orang di timmu. Tiap orang menerima email untuk bergabung.",
         "send": "Kirim undangan",
-        "later": "Undang nanti"
+        "later": "Lewati"
       },
       "account": "Akunmu"
     },
@@ -5849,6 +5863,30 @@
     "budgetDefaultHelpAmount": "Kosong: default ruang kerja ({{amount}}).",
     "budgetInvalid": "Gunakan nilai lebih dari nol.",
     "notFound": "Agen ini tidak ada atau sudah diarsipkan."
+  },
+  "simpleMode": {
+    "agent": {
+      "does": "Yang dikerjakan",
+      "connect": "Hubungkan",
+      "change": "Ganti",
+      "spend": "Pengeluaran"
+    },
+    "ai": {
+      "ai": "AI {{ai}}",
+      "model": "Model {{model}}",
+      "effort": "Upaya {{effort}}"
+    },
+    "settings": {
+      "account": "Akun",
+      "members": "Tim",
+      "connectors": "Aplikasi terhubung",
+      "usage": "Penggunaan dan paket"
+    },
+    "toggle": {
+      "label": "Tampilkan opsi lanjutan",
+      "hint": "Menampilkan semua pengaturan agen dan semua bagian pengaturan di workspace ini. Jika mati, sisanya ada di Lanjutan.",
+      "failed": "Gagal menyimpan. Coba lagi."
+    }
   },
   "agentFront": {
     "call": "Telepon",
@@ -17855,6 +17893,8 @@
       "failed": "Tidak bisa memuat langkah-langkahnya.",
       "block": "Yang dilakukannya",
       "block_female": "Yang dilakukannya",
+      "details": "Lihat detail",
+      "hideDetails": "Sembunyikan detail",
       "used_other": "Memakai {{count}} alat",
       "times": "×{{count}}",
       "erred": "Gagal saat {{activity}}",

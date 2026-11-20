@@ -1279,16 +1279,30 @@
       "left_other": "{{count}} adım kaldı",
       "done": "Her şey hazır"
     },
+    "company": {
+      "title": "Bize şirketinizi anlatın",
+      "lead": "Adı, ne yaptığı ve insanların onu nerede bulduğu. Ekip her işten önce bunu okur.",
+      "does": "Şirketin ne yaptığı",
+      "site": "Site veya Instagram",
+      "sitePlaceholder": "Örn.: acme.com.tr veya @acme",
+      "siteLabel": "Site veya Instagram",
+      "files": "Dosya ekle (isteğe bağlı)",
+      "filesText": "Bir sunum, bir katalog, bir fiyat listesi: Drive'a gider, ekip gerektiğinde bakar.",
+      "filesPick": "Dosya seç",
+      "inDrive": "Drive'da",
+      "filesLabel": "Drive'daki şirket dosyaları",
+      "filesFailed": "{{names}} eklenemedi. Daha sonra Drive üzerinden gönderin."
+    },
     "flow": {
       "steps": {
-        "name": "Çalışma alanı adı",
+        "name": "Şirketiniz",
         "business": "Ne yapıyorsunuz",
         "you": "Hakkında",
         "team": "Ekibin",
         "who": "Kimler katılıyor",
         "brand": "Markan",
         "plan": "Ekibi başlat",
-        "ai": "Yapay zeka bağla",
+        "ai": "Yapay zekâ",
         "people": "Kişileri davet et",
         "namePersonal": "Ne için kullanacaksın",
         "teamPersonal": "Ajanların",
@@ -1502,7 +1516,7 @@
         "title": "Seninle kim çalışıyor?",
         "lead": "Ekibindeki kişileri davet et. Her biri katılmak için bir e-posta alır.",
         "send": "Davetleri gönder",
-        "later": "Sonra davet et"
+        "later": "Atla"
       },
       "account": "Hesabın"
     },
@@ -6026,6 +6040,30 @@
     "budgetDefaultHelpAmount": "Boş: çalışma alanı varsayılanı ({{amount}}).",
     "budgetInvalid": "Sıfırdan büyük bir değer girin.",
     "notFound": "Bu ajan yok ya da arşivlendi."
+  },
+  "simpleMode": {
+    "agent": {
+      "does": "Ne yapar",
+      "connect": "Bağla",
+      "change": "Değiştir",
+      "spend": "Harcama"
+    },
+    "ai": {
+      "ai": "Yapay zeka {{ai}}",
+      "model": "Model {{model}}",
+      "effort": "Çaba {{effort}}"
+    },
+    "settings": {
+      "account": "Hesap",
+      "members": "Ekip",
+      "connectors": "Bağlı uygulamalar",
+      "usage": "Kullanım ve plan"
+    },
+    "toggle": {
+      "label": "Gelişmiş seçenekleri göster",
+      "hint": "Bu çalışma alanında ajanların tüm ayarlarını ve ayarların tüm bölümlerini gösterir. Kapalıyken geri kalanı Gelişmiş altında durur.",
+      "failed": "Kaydedilemedi. Tekrar dene."
+    }
   },
   "agentFront": {
     "call": "Ara",
@@ -18335,6 +18373,8 @@
       "failed": "Adımlar yüklenemedi.",
       "block": "Yaptıkları",
       "block_female": "Yaptıkları",
+      "details": "Ayrıntıları gör",
+      "hideDetails": "Ayrıntıları gizle",
       "used_one": "{{count}} araç kullandı",
       "used_other": "{{count}} araç kullandı",
       "times": "×{{count}}",

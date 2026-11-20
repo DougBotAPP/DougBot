@@ -2,7 +2,8 @@ import type { AuthConfig, OrgSummary } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
 import { can } from "@dougbot/client/lib/permissions";
 import { personalSettingsShort } from "@dougbot/client/lib/personal-view";
-import { settingsEntry, teamSettings } from "@dougbot/client/lib/settings-nav";
+import { SETTINGS_PARTS, type SettingsParts, settingsEntry, teamSettings } from "@dougbot/client/lib/settings-nav";
+import { SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS } from "@dougbot/client/lib/simple-mode";
 import { supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import type { IconName } from "@dougbot/ui";
@@ -129,21 +130,28 @@ export const RIGHT_HAND_SECTION = "right_hand";
 
 /**
  * The short list of this workspace's settings: a personal one's own (ADR 0159 §3, People on it once `others` are
- * members), a team's entries.
+ * members), a team's entries; in simple mode (docs/adr/doug-0045-simple-mode.md, `advanced` off) a team's four.
  */
 export const settingsShort = (
   org: Pick<OrgSummary, "mode">,
   server: AuthConfig | undefined,
   others?: number,
-): readonly string[] => (isPersonal(org) ? personalSettingsShort(others) : teamSettings(server?.cloud === true));
+  advanced = true,
+): readonly string[] =>
+  isPersonal(org) ? personalSettingsShort(others) : advanced ? teamSettings(server?.cloud === true) : SIMPLE_SETTINGS;
+
+/** Which sections each entry holds as tabs: simple mode's in a team's workspace with `advanced` off. */
+export const settingsParts = (org: Pick<OrgSummary, "mode">, advanced = true): SettingsParts =>
+  isPersonal(org) || advanced ? SETTINGS_PARTS : SIMPLE_SETTINGS_PARTS;
 
 /** The nav entry that stands for the open section: the one whose page holds it, else the section itself. */
 export function settingsNavEntry(
   current: SettingsSection,
   open: readonly SettingsSection[],
   short: readonly string[],
+  parts: SettingsParts = SETTINGS_PARTS,
 ): SettingsSection {
-  const entry = settingsEntry(current, new Set(open), short);
+  const entry = settingsEntry(current, new Set(open), short, parts);
   return isSettingsSection(entry) ? entry : current;
 }
 

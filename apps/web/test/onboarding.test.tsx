@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { ApiClient, DirectMessage, TeamTemplate } from "@dougbot/client";
+import type { ApiClient, DirectMessage, DougTeamTemplate, DougTemplateMember, TeamTemplate } from "@dougbot/client";
 import { ApiError, keys } from "@dougbot/client";
 import type { OnboardingStepId } from "@dougbot/client/lib/onboarding";
 import { browserTimezone } from "@dougbot/client/lib/routines";
@@ -19,7 +19,6 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { createFakeAuth } from "./fake-auth";
 import { pick } from "./new-agent-flow";
 import { renderApp, screen, settle, showIn } from "./render";
 // The team step's views load on their own (`TeamSource`'s lazy import): loaded here first, so a step shows them within
@@ -27,9 +26,11 @@ import { renderApp, screen, settle, showIn } from "./render";
 import "@/pages/onboarding/TeamSourceBody";
 
 /*
- * The onboarding (ADR 0162): what the workspace is for first (ADR 0159), then the blue rail with Doug, its steps read
- * from the workspace's own data: a team's name, business and team, a personal workspace's agents, the plan only where
- * the workspace waits for its first one, an AI for the team to think with, and where the workspace opens after it.
+ * The onboarding (ADR 0162, four steps since docs/adr/doug-0042-onboarding-curto.md): what the workspace is for first
+ * (ADR 0159), then the blue rail with Doug, its steps read from the workspace's own data: a company on one screen (its
+ * name, what it does, its site or Instagram, its files), its team (the Doug team, confirmed or trimmed), the plan only
+ * where the workspace waits for its first one, an AI for the team to think with, the people last; a personal
+ * workspace's agents; and where the workspace opens after it. No brand step, no computer step.
  */
 
 const realFetch = globalThis.fetch;
@@ -60,9 +61,11 @@ const eyebrow = () => document.querySelector(".onb__eyebrow")?.textContent;
 /** The plan step's card: its button shares the rail step's name, "Ligar o time". */
 const planCard = () => document.querySelector(".onb__plan") as HTMLElement;
 const GREETING = "Oi, eu sou o Doug. Monto o time com você.";
-/** How a team with no agents yet starts, after "I don't use any yet" (ADR 0162, amended 2026-11-11). */
-const START = "Como você quer começar o time?";
-/** The team step's question, before a template or an import. */
+/** The company's step: its name, what it does, its site and files, on one screen. */
+const COMPANY = "Conte sobre a sua empresa";
+/** A company's team step: the Doug team, every agent checked. */
+const WHO = "Quem entra no seu time?";
+/** A personal workspace's team step: whether its agents come from another app. */
 const ASK = "Você já tem agentes em outro app?";
 /** The last step's heading while no AI is connected. */
 const CONNECT = "Conecte uma IA para o seu time pensar";
@@ -105,7 +108,7 @@ const TEMPLATES: TeamTemplate[] = [
       newChannels: ["atendimento", "pedidos", "conteudo"],
       skills: [],
       weekly: null,
-      approvals: "O que sai para os clientes espera a sua autorização.",
+      approvals: "O que sai para os clientes espera a sua aprovação.",
       invite: [],
     },
   },
@@ -126,11 +129,44 @@ const TEMPLATES: TeamTemplate[] = [
   },
 ];
 
+/** A member of the Doug team's template (docs/adr/doug-0030-time-doug.md). */
+const member = (handle: string, name: string, role: string, extra: Partial<DougTemplateMember> = {}) =>
+  ({
+    handle,
+    name,
+    role,
+    line: `${name} cuida de ${role.toLowerCase()}.`,
+    qg: null,
+    channel: handle,
+    reportsTo: null,
+    needsComputer: false,
+    rightHand: false,
+    routines: 1,
+    skills: 2,
+    ...extra,
+  }) satisfies DougTemplateMember;
+/** The Doug team the company's team step shows: the right hand, and three agents to keep or take out. */
+const DOUG: DougTeamTemplate = {
+  id: "doug",
+  name: "Time Doug",
+  sub: "O time da casa",
+  description: "O time inteiro da casa.",
+  needsComputer: [],
+  team: { lead: "O Time Doug.", agents: [], newChannels: [], skills: [], weekly: null, approvals: "", invite: [] },
+  members: [
+    member("doug", "DOUG", "Gerente da operação", { rightHand: true, channel: null }),
+    member("iara", "Iara", "Atendimento"),
+    member("otto", "Otto", "Pedidos"),
+    member("lia", "Lia", "Conteúdo"),
+  ],
+};
+
 /** Someone signed up with no workspace yet; `cloud`: the server bills, and a new workspace waits for its plan. */
 const newcomer = (cloud: boolean) => {
   const state = seedState({ agents: [] });
   if (state.me) state.me.organizations = [];
   state.teamTemplates = TEMPLATES;
+  state.dougTemplate = DOUG;
   if (cloud) {
     state.authConfig = { billingUrl: "https://billing.example.com" };
     state.newWorkspaceStanding = { state: "hold", reason: "payment" };
@@ -138,7 +174,9 @@ const newcomer = (cloud: boolean) => {
   return state;
 };
 /** One being set up already, at whatever its data says; `step`: the furthest one the server keeps. */
-const settingUp = (opts: { held?: boolean; context?: string; team?: boolean; step?: OnboardingStepId } = {}) => {
+const settingUp = (
+  opts: { held?: boolean; context?: string; team?: boolean; step?: OnboardingStepId | string } = {},
+) => {
   const state = withRightHand(seedState(opts.team ? {} : { agents: [] }));
   if (state.me)
     state.me.organizations = [
@@ -146,12 +184,14 @@ const settingUp = (opts: { held?: boolean; context?: string; team?: boolean; ste
         id: ORG_ID,
         name: "Ateliê Couto",
         role: "owner",
-        onboarding: { step: opts.step ?? "context", generalChannelId: GENERAL_ID },
+        // A step the onboarding no longer has (`context`, `import`, `brand`, `computer`) as an older server left it.
+        onboarding: { step: (opts.step ?? "workspace") as OnboardingStepId, generalChannelId: GENERAL_ID },
         ...(opts.held ? { standing: { state: "hold" as const, reason: "payment" } } : {}),
       },
     ];
   if (opts.context) state.context = opts.context;
   state.teamTemplates = TEMPLATES;
+  state.dougTemplate = DOUG;
   if (opts.held) state.authConfig = { billingUrl: "https://billing.example.com" };
   return state;
 };
@@ -188,16 +228,16 @@ const noAiYet = (state: FakeState) => {
 /** An AI connected meanwhile (in the step's dialog, another tab, the phone): every agent ready again. */
 const aiConnected = (state: FakeState) =>
   Object.defineProperty(state, "aiStatus", { configurable: true, writable: true, value: undefined });
-/** The team step's question answered "I don't use any yet", then its button ("Build a new team" for a team's). */
-const noneYet = async (go = "Montar um time novo") => {
+/** A personal workspace's team step answered "I don't use any yet", then its button. */
+const noneYet = async (go = "Seguir sem agentes") => {
   const none = screen().queryByRole("radio", { name: /Ainda não uso nenhum/ }) ?? button(/Ainda não uso nenhum/);
   await click(none, 4);
   await click(button(go), 14);
 };
-/** On how a team starts, "Start with a ready-made team" and its button: the template's screen. */
-const readyMade = async () => {
-  await click(answer(/Começar com um time pronto/), 4);
-  await click(button("Ver o time pronto"), 8);
+/** The company's step filled in: its name and what it does (a type tapped); Continuar not pressed. */
+const company = async (name = "Ateliê Couto", business = "Loja online") => {
+  await type("Nome", name);
+  await click(button(business), 4);
 };
 /** Where the onboarding sends the person, with the arrival it asks for (the workspace drops it from the address). */
 const landings = (router: Awaited<ReturnType<typeof renderApp>>["router"]) => {
@@ -212,160 +252,140 @@ const landings = (router: Awaited<ReturnType<typeof renderApp>>["router"]) => {
   return seen;
 };
 
-/** Steps 1 to 3 as a person goes through them: the name, "Loja online", no agents yet, the store's team made. */
+/** Steps 1 and 2 as a person goes through them: the company ("Loja online"), then the Doug team made as it comes. */
 async function throughTheTeam(state: FakeState) {
   const r = await renderApp("/onboarding", { api: createFakeApi(state) });
   const landed = landings(r.router);
   await settle(10);
   await forATeam();
-  await type("Nome", "Ateliê Couto");
-  await click(button("Continuar"), 14);
-  await click(button("Loja online"), 4);
-  await click(button("Continuar"), 14);
-  await noneYet();
-  await readyMade();
+  await company();
+  await click(button("Continuar"), 16);
   await click(button("Criar o time"), 20);
   return { ...r, landed };
 }
 
 describe("the steps", () => {
-  test("the name creates the workspace and goes on, nothing finished; what it does is its context", async () => {
+  test("four steps; the company on one screen makes the workspace and says what it does, its site and its files", async () => {
     const state = newcomer(false);
     await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
     expect(document.querySelector(".onb__say")?.textContent).toContain("Eu sou o Doug.");
     await forATeam();
-    expect(eyebrow()).toBe("Passo 1 de 6");
-    // The whole path on the rail, connecting an AI last.
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Conectar uma IA");
+    expect(heading()).toBe(COMPANY);
+    // The four steps the owner asked for, no more (docs/adr/doug-0042-onboarding-curto.md).
+    expect(eyebrow()).toBe("Passo 1 de 4");
+    expect([...document.querySelectorAll(".onb__step-name")].map((n) => n.textContent)).toEqual([
+      "Sua empresa",
+      "Seu time",
+      "A IA",
+      "Convide pessoas",
+    ]);
+    // A name and what it does are needed; the site and the files are not.
+    expect((button("Continuar") as HTMLButtonElement).disabled).toBe(true);
     await type("Nome", "Ateliê Couto");
-    await click(button("Continuar"), 14);
-    expect(calls(state, "orgs.create")[0]?.args[0]).toEqual({ name: "Ateliê Couto", ...zones() });
-    expect(calls(state, "orgs.saveOnboarding")).toEqual([]);
-    expect(heading()).toBe("O que a Ateliê Couto faz?");
-    expect(eyebrow()).toBe("Passo 2 de 6");
-    // A type alone is enough; its words are the context.
     expect((button("Continuar") as HTMLButtonElement).disabled).toBe(true);
     await click(button("Loja online"), 4);
-    await click(button("Continuar"), 14);
+    expect((button("Continuar") as HTMLButtonElement).disabled).toBe(false);
+    await type("Site ou Instagram", "@ateliecouto");
+    const pick = document.querySelector(".onb-company__files-box input[type='file']") as HTMLInputElement;
+    await act(async () =>
+      fireEvent.change(pick, { target: { files: [new File(["pdf"], "catalogo.pdf", { type: "application/pdf" })] } }),
+    );
+    await settle(2);
+    expect(document.querySelector(".onb-company__files")?.textContent).toContain("catalogo.pdf");
+    // Nothing is sent before Continuar.
+    expect(calls(state, "artifacts.upload")).toEqual([]);
+    await click(button("Continuar"), 16);
+    expect(calls(state, "orgs.create")[0]?.args[0]).toEqual({ name: "Ateliê Couto", ...zones() });
     const orgId = state.me?.organizations[0]?.id;
-    expect(calls(state, "orgs.updateSettings").at(-1)?.args).toEqual([orgId, { context: "Loja online" }]);
-    // Its team: first whether its agents come from another app.
-    expect(heading()).toBe(ASK);
+    // The files to the Drive, then what it does, its site and the files' names as the context every agent reads.
+    expect(calls(state, "artifacts.upload").map((c) => c.args[0])).toEqual([orgId]);
+    expect(calls(state, "orgs.updateSettings").at(-1)?.args).toEqual([
+      orgId,
+      { context: "Loja online\nSite ou Instagram: @ateliecouto\nArquivos da empresa no Drive: catalogo.pdf" },
+    ]);
     expect(calls(state, "orgs.saveOnboarding")).toEqual([]);
-    await noneYet();
-    // "None" is kept by the server: another visit opens on how to start, "Start from scratch" picked.
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[orgId, { step: "import" }]]);
-    expect(heading()).toBe(START);
-    expect(answer(/Começar do zero/).getAttribute("aria-checked")).toBe("true");
-    await readyMade();
-    expect(heading()).toBe("Seu time");
-    // The store's team, picked for its business.
-    expect(document.querySelector(".tp-agents")?.textContent).toContain("Otto");
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Loja online");
+    // Its team: the Doug team made for it, every agent checked.
+    expect(heading()).toBe(WHO);
+    expect(eyebrow()).toBe("Passo 2 de 4");
+    expect(document.querySelector(".onb__steps")?.textContent).toContain("Ateliê Couto");
   });
 
-  test("a type and a sentence are saved together: going back, or coming back later, finds both", async () => {
+  test("going back to the company finds what was said, the site and the files; Continuar keeps them", async () => {
+    const context = "Clínica ou consultório · Atendemos com hora marcada\nSite ou Instagram: clinica.com.br";
+    const state = settingUp({ context });
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(14);
+    expect(heading()).toBe(WHO);
+    await click(button("Voltar"), 8);
+    expect(heading()).toBe(COMPANY);
+    expect((screen().getByLabelText("Nome") as HTMLInputElement).value).toBe("Ateliê Couto");
+    expect(button("Clínica ou consultório").getAttribute("aria-pressed")).toBe("true");
+    expect((screen().getByLabelText("Em uma frase") as HTMLTextAreaElement).value).toBe("Atendemos com hora marcada");
+    expect((screen().getByLabelText("Site ou Instagram") as HTMLInputElement).value).toBe("clinica.com.br");
+    await click(button("Continuar"), 14);
+    expect(calls(state, "orgs.updateSettings").at(-1)?.args).toEqual([ORG_ID, { context }]);
+    expect(heading()).toBe(WHO);
+  });
+
+  test("Outra coisa asks for the sentence", async () => {
     const state = newcomer(false);
     await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
     await forATeam();
     await type("Nome", "Ateliê Couto");
-    await click(button("Continuar"), 14);
-    await click(button("Clínica ou consultório"), 4);
-    await type("Em uma frase", "Atendemos com hora marcada");
-    await click(button("Continuar"), 14);
-    const orgId = state.me?.organizations[0]?.id;
-    const context = "Clínica ou consultório · Atendemos com hora marcada";
-    expect(calls(state, "orgs.updateSettings").at(-1)?.args).toEqual([orgId, { context }]);
-    // Back on step 2: the type still picked, the sentence still there, and Continuar keeps both.
-    await click(document.querySelectorAll(".onb__step")[1] as HTMLElement, 8);
-    expect(button("Clínica ou consultório").getAttribute("aria-pressed")).toBe("true");
-    expect((screen().getByLabelText("Em uma frase") as HTMLTextAreaElement).value).toBe("Atendemos com hora marcada");
-    await click(button("Continuar"), 14);
-    expect(calls(state, "orgs.updateSettings").at(-1)?.args).toEqual([orgId, { context }]);
-    cleanup();
-    // Another visit (a reload, the phone), "none" answered: the team step starts on how to start, the clinic's template
-    // a click away.
-    await renderApp("/onboarding", { api: createFakeApi(settingUp({ context, step: "import" })) });
-    await settle(14);
-    expect(heading()).toBe(START);
-    expect(answer(/Começar com um time pronto/).closest("label")?.textContent).toContain("Nina");
-    await readyMade();
-    expect(heading()).toBe("Seu time");
-    expect(document.querySelector(".tp-agents")?.textContent).toContain("Nina");
-  });
-
-  test("a template picked stays picked, until step 2 names another business: then that business's template", async () => {
-    const state = settingUp({ context: "Roupas sob medida para noivas" });
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(14);
-    await noneYet();
-    await readyMade();
-    const team = () => document.querySelector(".tp-agents")?.textContent;
-    expect(team()).toContain("Otto");
-    await pick(screen().getByRole("combobox", { name: "Modelos de time" }), "Clínica ou consultório");
-    expect(team()).toContain("Nina");
-    const backToStep2 = () => click(document.querySelectorAll(".onb__step")[1] as HTMLElement, 8);
-    await backToStep2();
-    await click(button("Continuar"), 14);
-    expect(team()).toContain("Nina");
-    await backToStep2();
-    await click(button("Loja online"), 4);
-    await click(button("Continuar"), 14);
-    expect(team()).toContain("Otto");
-  });
-
-  test("Outra coisa asks for the sentence", async () => {
-    const state = settingUp();
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(12);
-    expect(heading()).toBe("O que a Ateliê Couto faz?");
     await click(button("Outra coisa"), 4);
     expect((button("Continuar") as HTMLButtonElement).disabled).toBe(true);
     await type("Em uma frase", "Roupas sob medida para noivas");
     expect((button("Continuar") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  test("self-hosted (no plans), the server's AI there: Criar o time goes on to inviting people, never the AI step", async () => {
+  test("the team: taking someone out makes the team without them; no brand and no computer step after it", async () => {
     const state = newcomer(false);
-    const { router, landed } = await throughTheTeam(state);
-    const orgId = state.me?.organizations[0]?.id;
-    expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args[1])).toEqual(["store"]);
-    expect(heading()).toBe(PEOPLE);
-    expect(eyebrow()).toBe("Passo 6 de 6");
-    expect(router.state.location.pathname).toBe("/onboarding");
-    await click(button("Convidar depois"), 16);
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
-      [orgId, { step: "import" }],
-      [orgId, { finished: true, holdBrand: true }],
+    const r = await renderApp("/onboarding", { api: createFakeApi(state) });
+    const landed = landings(r.router);
+    await settle(10);
+    await forATeam();
+    await company();
+    await click(button("Continuar"), 16);
+    expect(heading()).toBe(WHO);
+    // No way to connect a computer here: it comes up when an agent needs one.
+    expect(screen().queryByRole("button", { name: "Conectar computador" })).toBeNull();
+    const otto = [...document.querySelectorAll(".onb-who__row")].find((row) => row.textContent?.includes("Otto"));
+    await click(otto?.querySelector("button[role='checkbox']") as HTMLElement, 4);
+    await click(button("Criar o time"), 20);
+    expect(calls(state, "agents.applyTeamTemplate").map((c) => [c.args[1], c.args[3]])).toEqual([
+      ["doug", ["doug", "iara", "lia"]],
     ]);
-    expect(router.state.location.pathname).toMatch(new RegExp(`^/org/${orgId}/c/`));
-    // The team thought before its step showed: the arrival as ever, the beta notice then Connect for whoever has none.
+    // The server's AI there: on to inviting people, never a brand step.
+    expect(heading()).toBe(PEOPLE);
+    expect(eyebrow()).toBe("Passo 4 de 4");
+    expect(document.querySelector(".onb__steps")?.textContent).toContain("Iara e Lia");
+    await click(button("Pular"), 16);
+    const orgId = state.me?.organizations[0]?.id;
+    // Finished without asking to be held by the brand: the Doug asks for it in its conversation.
+    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[orgId, { finished: true }]]);
+    expect(r.router.state.location.pathname).toMatch(new RegExp(`^/org/${orgId}/c/`));
     expect(landed.at(-1)?.arrival).toBe("1");
-    // Never a price, a plan or a billing call.
-    expect(calls(state, "orgs.billingLink")).toEqual([]);
+    expect(calls(state, "orgs.brand")).toEqual([]);
   });
 
-  test("no AI yet: a step connects one, Conectar depois goes on to inviting people, then #general with the beta notice alone", async () => {
+  test("no AI yet: the AI step connects one, Conectar depois goes on to inviting people, then #general", async () => {
     const state = noAiYet(newcomer(false));
     const { router, landed } = await throughTheTeam(state);
     const orgId = state.me?.organizations[0]?.id;
     expect(heading()).toBe(CONNECT);
-    expect(eyebrow()).toBe("Passo 5 de 6");
-    // Not the last step: the people come after it.
+    expect(eyebrow()).toBe("Passo 3 de 4");
     expect(document.querySelector(".onb__say")?.textContent).toBe(
       "Escolha a IA que você já usa e o time acorda. Depois, falta só chamar as pessoas.",
     );
-    expect(router.state.location.pathname).toBe("/onboarding");
     await click(button("Conectar depois"), 16);
     // Kept as left for later, so a reload resumes on the people step.
     expect(calls(state, "orgs.saveOnboarding").at(-1)?.args).toEqual([orgId, { step: "ai" }]);
     expect(heading()).toBe(PEOPLE);
-    expect(eyebrow()).toBe("Passo 6 de 6");
     expect(document.querySelector(".onb__steps")?.textContent).toContain("Depois");
-    await click(button("Convidar depois"), 16);
-    expect(calls(state, "orgs.saveOnboarding").at(-1)?.args).toEqual([orgId, { finished: true, holdBrand: true }]);
+    await click(button("Pular"), 16);
+    expect(calls(state, "orgs.saveOnboarding").at(-1)?.args).toEqual([orgId, { finished: true }]);
     expect(router.state.location.pathname).toMatch(new RegExp(`^/org/${orgId}/c/`));
     expect(landed.at(-1)?.arrival).toBe("beta");
   });
@@ -377,10 +397,6 @@ describe("the steps", () => {
     expect(heading()).toBe(CONNECT);
     await click(button("Voltar"), 8);
     expect(heading()).toBe("Seu time");
-    // Words for a team already made, never the template's.
-    expect(document.querySelector(".onb__lead")?.textContent).toBe(
-      "Eles já estão no workspace. Você ajusta cada um depois.",
-    );
     expect(document.querySelector(".onb__say")?.textContent).toBe(
       "O time já está montado. Quando quiser, a gente segue.",
     );
@@ -390,40 +406,24 @@ describe("the steps", () => {
     expect(calls(state, "orgs.saveOnboarding")).toEqual([]);
   });
 
-  test("an AI connected meanwhile: its done screen stays, Continuar goes on to the people, then #general with the beta notice alone", async () => {
+  test("an AI connected meanwhile: its done screen stays, Continuar goes on to the people", async () => {
     const state = noAiYet(settingUp({ context: "Loja online", team: true }));
     const { router, services } = await renderApp("/onboarding", { api: createFakeApi(state) });
-    const landed = landings(router);
     await settle(16);
     expect(heading()).toBe(CONNECT);
     aiConnected(state);
     await act(() => services.queryClient.invalidateQueries({ queryKey: keys.aiStatus(ORG_ID) }));
     await settle(10);
-    // The step stays on what was connected, rather than the people step taking its place.
     expect(heading()).toBe("Pronto. O time da Ateliê Couto já pensa.");
-    expect(eyebrow()).toBe("Passo 5 de 6");
-    expect(document.querySelector(".onb__progress-text")?.textContent).toContain("Falta 1 etapa");
-    expect(document.querySelector(".onb__say")?.textContent).toBe("Agora sim. Falta só chamar quem trabalha com você.");
+    expect(eyebrow()).toBe("Passo 3 de 4");
     expect(router.state.location.pathname).toBe("/onboarding");
     await click(button("Continuar"), 12);
     expect(heading()).toBe(PEOPLE);
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Conectada");
-    // Back from the people: the AI step's done screen again, and Continuar returns.
-    await click(button("Voltar"), 8);
-    expect(heading()).toBe("Pronto. O time da Ateliê Couto já pensa.");
-    await click(button("Continuar"), 8);
-    expect(heading()).toBe(PEOPLE);
     expect(calls(state, "orgs.saveOnboarding")).toEqual([]);
-    await click(button("Convidar depois"), 16);
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
-      [ORG_ID, { finished: true, holdBrand: true }],
-    ]);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
-    expect(landed.at(-1)?.arrival).toBe("beta");
   });
 
-  test("a step of the template that fails says why, and the same button tries again", async () => {
-    const state = settingUp({ context: "Loja online", step: "import" });
+  test("the Doug team that fails a step says why, and the same button tries again", async () => {
+    const state = settingUp({ context: "Loja online" });
     const api = createFakeApi(state);
     api.agents.applyTeamTemplate = async () => ({
       channelId: "dm",
@@ -433,70 +433,45 @@ describe("the steps", () => {
     });
     await renderApp("/onboarding", { api });
     await settle(12);
-    await readyMade();
     await click(button("Criar o time"), 12);
     expect(document.querySelector(".onb__actions [role='alert']")).not.toBeNull();
-    expect(button("Tentar de novo")).toBeTruthy();
+    expect(heading()).toBe(WHO);
+  });
+});
+
+describe("a workspace left on a step the onboarding no longer has (docs/adr/doug-0042-onboarding-curto.md)", () => {
+  test("what it does, the old import, the brand or the computer: each resumes on the step that took its place", async () => {
+    const cases: [Parameters<typeof settingUp>[0], string][] = [
+      // Left on what it does: the company's step, its name already there.
+      [{ step: "context" }, COMPANY],
+      // Left on the old import, what it does said: its team.
+      [{ step: "import", context: "Loja online" }, WHO],
+      // Left on the brand, its team made: never a brand step; on to inviting people (the server's AI there).
+      [{ step: "brand", context: "Loja online", team: true }, PEOPLE],
+      // Left on the plan step once shown ("computer") and paid meanwhile: on to the people.
+      [{ step: "computer", context: "Loja online", team: true }, PEOPLE],
+    ];
+    for (const [opts, title] of cases) {
+      const state = settingUp(opts);
+      await renderApp("/onboarding", { api: createFakeApi(state) });
+      await settle(16);
+      expect({ step: opts?.step, title: heading() }).toEqual({ step: opts?.step, title });
+      expect(calls(state, "orgs.create")).toEqual([]);
+      if (title === COMPANY) expect((screen().getByLabelText("Nome") as HTMLInputElement).value).toBe("Ateliê Couto");
+      cleanup();
+    }
   });
 
-  test("beside the question: a workspace named neutrally until typed, every agent counted, one team order", async () => {
-    const native = window.matchMedia;
-    window.matchMedia = ((query: string) => ({
-      matches: query === "(min-width: 1200px)",
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    })) as unknown as typeof window.matchMedia;
-    try {
-      plans(PLANS);
-      await renderApp("/onboarding", { api: createFakeApi(newcomer(true)) });
-      await settle(10);
-      const preview = () => document.querySelector(".onb-preview") as HTMLElement;
-      const name = () => preview().querySelector(".sidebar__org-name")?.textContent;
-      const meta = () => preview().querySelector(".sidebar__org-meta")?.textContent;
-      const agents = () =>
-        [...(preview().querySelectorAll(".sidebar__section")[1]?.querySelectorAll(".sidebar__item-label") ?? [])].map(
-          (e) => e.textContent,
-        );
-      // Never the field's example ("Ex.: Acme"), and Doug, listed under Agentes, is counted there.
-      expect(name()).toBe("Seu workspace");
-      expect(meta()).toBe("1 membro · 1 agente");
-      await forATeam();
-      await type("Nome", "Ateliê Couto");
-      expect(name()).toBe("Ateliê Couto");
-      await click(button("Continuar"), 14);
-      await click(button("Loja online"), 4);
-      await click(button("Continuar"), 14);
-      // On the team's question, nobody but Doug yet.
-      expect(agents()).toEqual(["Doug"]);
-      await noneYet();
-      // Starting from scratch: still Doug alone, the team's place empty.
-      expect(agents()).toEqual(["Doug"]);
-      expect(preview().querySelector(".onb-preview__ghost")?.textContent).toBe("O time aparece aqui");
-      // The ready-made team picked: the template's agents and channels show as they would come.
-      await click(answer(/Começar com um time pronto/), 4);
-      expect(agents()).toEqual(["Doug", "Iara", "Otto", "Lia"]);
-      expect(preview().querySelectorAll(".sidebar__item[data-fresh]").length).toBeGreaterThan(3);
-      await click(answer(/Começar do zero/), 4);
-      expect(agents()).toEqual(["Doug"]);
-      await readyMade();
-      // The template's order, the one step 3 lists, before and after the team is made.
-      expect(
-        [...document.querySelectorAll(".onb__body .tp-agent .ac-mediarow__head b")].map((b) => b.textContent),
-      ).toEqual(["Iara", "Otto", "Lia"]);
-      expect(agents()).toEqual(["Doug", "Iara", "Otto", "Lia"]);
-      expect(meta()).toBe("1 membro · 4 agentes");
-      await click(button("Criar o time"), 16);
-      expect(agents()).toEqual(["Doug", "Iara", "Otto", "Lia"]);
-      expect([...planCard().querySelectorAll(".onb__plan-week b")].map((b) => b.textContent)).toEqual([
-        "Iara",
-        "Otto",
-        "Lia",
-      ]);
-      expect(document.querySelector(".onb__steps")?.textContent).toContain("Iara, Otto e Lia");
-    } finally {
-      window.matchMedia = native;
-    }
+  test("a brand still waiting never holds it: Pular finishes it, and the brand is asked in the Doug's conversation", async () => {
+    const state = settingUp({ step: "brand", context: "Loja online", team: true });
+    const org = state.me?.organizations[0];
+    if (org?.onboarding) org.onboarding = { ...org.onboarding, brandPending: true };
+    const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(16);
+    expect(heading()).toBe(PEOPLE);
+    await click(button("Pular"), 16);
+    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { finished: true }]]);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
   });
 });
 
@@ -505,7 +480,7 @@ describe("the plan step (DougBot Cloud)", () => {
     const state = newcomer(true);
     const asked = plans(PLANS);
     await throughTheTeam(state);
-    expect(eyebrow()).toBe("Passo 5 de 7");
+    expect(eyebrow()).toBe("Passo 3 de 5");
     expect(heading()).toBe("Ligue o time");
     const card = document.querySelector(".onb__plan") as HTMLElement;
     expect(card.textContent).toContain("Plano Equipe · $49 por mês");
@@ -515,10 +490,7 @@ describe("the plan step (DougBot Cloud)", () => {
     expect(asked[0]).toBe("https://billing.example.com/plans.json?locale=pt-BR");
     const orgId = state.me?.organizations[0]?.id;
     // Nothing is finished while it waits for the plan: the step is only kept as shown, so once paid it stays.
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
-      [orgId, { step: "import" }],
-      [orgId, { step: "computer" }],
-    ]);
+    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[orgId, { step: "plan" }]]);
     await click(within(planCard()).getByRole("button", { name: "Ligar o time" }), 6);
     expect(calls(state, "orgs.billingLink").map((c) => c.args)).toEqual([[orgId, "onboarding", "team"]]);
     await click(button("Ver todos os planos"), 6);
@@ -566,9 +538,8 @@ describe("the plan step (DougBot Cloud)", () => {
     const orgId = state.me?.organizations[0]?.id;
     await click(button("Ligar depois e só conhecer o workspace"), 16);
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
-      [orgId, { step: "import" }],
-      [orgId, { step: "computer" }],
-      [orgId, { finished: true, holdBrand: true }],
+      [orgId, { step: "plan" }],
+      [orgId, { finished: true }],
     ]);
     // Its card there leads with the plan: no Connect an AI on a workspace that waits for it.
     expect(router.state.location.pathname).toBe(`/org/${orgId}/dm/agent/${LODI_ID}`);
@@ -577,13 +548,11 @@ describe("the plan step (DougBot Cloud)", () => {
 });
 
 describe("a workspace being set up resumes from its data", () => {
-  test("at what it does, at its team's question or how it starts, at its plan; never a second workspace", async () => {
+  test("at its company, at its team, at its plan; never a second workspace", async () => {
     for (const [opts, title, saved] of [
-      [{}, "O que a Ateliê Couto faz?", []],
-      [{ context: "Loja online" }, ASK, []],
-      // Past the question ("I don't use any yet"), wherever it was left: how to start, its templates a click away.
-      [{ context: "Loja online", step: "import" }, START, []],
-      [{ context: "Loja online", team: true, held: true }, "Ligue o time", [[ORG_ID, { step: "computer" }]]],
+      [{}, COMPANY, []],
+      [{ context: "Loja online" }, WHO, []],
+      [{ context: "Loja online", team: true, held: true }, "Ligue o time", [[ORG_ID, { step: "plan" }]]],
     ] as const) {
       const state = settingUp(opts);
       plans(PLANS);
@@ -601,7 +570,7 @@ describe("a workspace being set up resumes from its data", () => {
     plans(PLANS);
     await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(14);
-    expect(heading()).toBe(ASK);
+    expect(heading()).toBe(WHO);
     // The other tab made the team.
     state.agents.push(...seedState().agents);
     await act(async () => {
@@ -626,7 +595,7 @@ describe("a workspace being set up resumes from its data", () => {
     await renderApp("/onboarding", { api });
     await settle(14);
     await click(button("Tentar de novo"), 14);
-    expect(heading()).toBe(ASK);
+    expect(heading()).toBe(WHO);
     cleanup();
 
     // Its people invited already ("team"): nothing left to answer, it opens by itself.
@@ -674,7 +643,7 @@ describe("a workspace being set up resumes from its data", () => {
     expect(within(planCard()).getByRole("status").textContent).toContain("Pagamento recebido");
     expect(within(planCard()).queryByRole("button", { name: "Ligar o time" })).toBeNull();
     // Nothing finished: the step only kept as shown.
-    expect(calls(paid, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "computer" }]]);
+    expect(calls(paid, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "plan" }]]);
     // The billing service lifts the hold; `/me` says so when asked again.
     const org = paid.me?.organizations[0];
     if (org) delete org.standing;
@@ -688,7 +657,7 @@ describe("a workspace being set up resumes from its data", () => {
     expect(document.querySelector(".onb__steps")?.textContent).toContain("Ligado");
     const rail = [...document.querySelectorAll<HTMLButtonElement>(".onb__step")];
     expect(rail.find((b) => b.textContent?.includes("Ligar o time"))?.disabled).toBe(true);
-    expect(calls(paid, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "computer" }]]);
+    expect(calls(paid, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "plan" }]]);
     cleanup();
 
     const back = settingUp({ context: "Loja online", team: true, held: true });
@@ -696,7 +665,7 @@ describe("a workspace being set up resumes from its data", () => {
     await renderApp(`/org/${ORG_ID}/onboarding`, { api: createFakeApi(back) });
     await settle(14);
     expect(heading()).toBe("Ligue o time");
-    expect(calls(back, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "computer" }]]);
+    expect(calls(back, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "plan" }]]);
     cleanup();
 
     // Back without paying to one set up meanwhile in another tab: it opens as it is, never a new workspace's step 1.
@@ -718,282 +687,6 @@ describe("a workspace being set up resumes from its data", () => {
   });
 });
 
-describe("a team with no agents for now (ADR 0162, amended 2026-11-11)", () => {
-  test("Skip this step on the question: the right hand alone on the AI step; back, the question again", async () => {
-    const state = noAiYet(settingUp({ context: "Loja online" }));
-    const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(14);
-    expect(heading()).toBe(ASK);
-    // The quiet way out under the step's button, with what it means.
-    const skip = document.querySelector(".onb__actions .onb__skip");
-    expect(skip?.textContent).toContain("Você cria os agentes depois, um por um.");
-    await click(button("Pular esta etapa"), 16);
-    // Kept by the server, so a reload resumes after the step; nothing made.
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "agents" }]]);
-    expect(calls(state, "agents.applyTeamTemplate")).toEqual([]);
-    // Its right hand alone thinks with it: named, never a team that isn't there.
-    expect(heading()).toBe("Conecte uma IA para o Doug pensar");
-    expect(eyebrow()).toBe("Passo 5 de 6");
-    // The team step answered, its agents to come; Doug alone wakes with the AI, the people still to come.
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Depois");
-    expect(document.querySelector(".onb__say")?.textContent).toBe(
-      "Escolha a IA que você já usa e eu acordo. Depois, falta só chamar as pessoas.",
-    );
-    expect(router.state.location.pathname).toBe("/onboarding");
-    // Back on the team step: the question again, to bring or build a team after all, never an empty team.
-    await click(button("Voltar"), 8);
-    expect(heading()).toBe(ASK);
-    expect(button("Pular esta etapa")).toBeTruthy();
-    // "I don't use any yet" there, then the ready-made team: the templates, which stay on screen.
-    await noneYet();
-    await readyMade();
-    expect(heading()).toBe("Seu time");
-    await click(button("Criar o time"), 20);
-    expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args[1])).toEqual(["store"]);
-    // The step gone back to stays on screen with who is in the team now, until Continuar.
-    expect(
-      [...document.querySelectorAll(".onb__body .tp-agent .ac-mediarow__head b")].map((b) => b.textContent),
-    ).toEqual(["Iara", "Otto", "Lia"]);
-    await click(button("Continuar"), 12);
-    expect(heading()).toBe(CONNECT);
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Iara, Otto e Lia");
-  });
-
-  test("Start from scratch, picked on how to start: the plan for the right hand alone, and a reload resumes there", async () => {
-    const state = settingUp({ context: "Loja online", held: true });
-    plans(PLANS);
-    const withoutRoutines = () => {
-      const api = createFakeApi(state);
-      // A new workspace has no routines yet: its right hand has no first job to show on the plan step.
-      api.routines = { ...api.routines, list: async () => [] };
-      return api;
-    };
-    await renderApp("/onboarding", { api: withoutRoutines() });
-    await settle(14);
-    await noneYet();
-    expect(heading()).toBe(START);
-    expect(document.querySelector(".onb__lead")?.textContent).toBe("Dá para mudar tudo depois, nada se perde.");
-    expect(document.querySelector(".onb__say")?.textContent).toBe(
-      "Tenho um time pronto para o que vocês fazem. Ou a gente começa só nós dois.",
-    );
-    // Two radio cards in one group, "Start from scratch" picked, each with who comes in it.
-    expect(screen().getByRole("radiogroup", { name: START })).toBeTruthy();
-    const template = answer(/Começar com um time pronto/);
-    const scratch = answer(/Começar do zero/);
-    expect(template.getAttribute("aria-checked")).toBe("false");
-    expect(scratch.getAttribute("aria-checked")).toBe("true");
-    expect(template.closest("label")?.textContent).toContain(
-      "3 agentes do modelo Loja online, cada um no seu grupo, com as tarefas que se repetem prontas.",
-    );
-    expect(template.closest("label")?.querySelector(".onb-start__names")?.textContent).toBe("Iara, Otto e Lia");
-    expect(scratch.closest("label")?.textContent).toContain(
-      "Só o Doug, o seu braço direito. Você cria cada agente depois, do seu jeito.",
-    );
-    expect(scratch.closest("label")?.querySelector(".onb-start__names")?.textContent).toBe("Doug e quem você criar");
-    await click(button("Seguir só com o Doug"), 16);
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
-      [ORG_ID, { step: "import" }],
-      [ORG_ID, { step: "agents" }],
-      [ORG_ID, { step: "computer" }],
-    ]);
-    expect(calls(state, "agents.applyTeamTemplate")).toEqual([]);
-    expect(heading()).toBe("Ligue o time");
-    expect(document.querySelector(".onb__lead")?.textContent).toBe(
-      "Com o plano e uma IA, o seu braço direito começa hoje. Os outros agentes você cria depois.",
-    );
-    // Its right hand alone, asleep until the plan, said as what it is.
-    expect(planCard().querySelectorAll(".onb__plan-face")).toHaveLength(1);
-    expect(planCard().querySelector(".onb__plan-week")?.textContent).toBe("Doug · CEO · braço direito");
-    cleanup();
-
-    // Another visit: after the team step, never back on how to start.
-    plans(PLANS);
-    await renderApp("/onboarding", { api: withoutRoutines() });
-    await settle(14);
-    expect(heading()).toBe("Ligue o time");
-  });
-
-  test("Start with a ready-made team: its templates with no way out but Back, to how to start, then the question", async () => {
-    const state = noAiYet(settingUp({ context: "Loja online" }));
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(14);
-    await noneYet();
-    // The keyboard: an arrow picks the other card, Enter on a card presses the step's button.
-    const scratch = answer(/Começar do zero/);
-    scratch.focus();
-    await act(async () => fireEvent.keyDown(scratch, { key: "ArrowUp" }));
-    await settle(4);
-    expect(answer(/Começar com um time pronto/).getAttribute("aria-checked")).toBe("true");
-    expect(button("Ver o time pronto")).toBeTruthy();
-    await act(async () => fireEvent.keyDown(answer(/Começar com um time pronto/), { key: "Enter" }));
-    await settle(8);
-    expect(heading()).toBe("Seu time");
-    // Nothing stored for looking at the templates; and no "create later" under their button any more.
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "import" }]]);
-    expect(document.querySelector(".onb__actions .onb__skip")).toBeNull();
-    expect(screen().queryByRole("button", { name: /depois/ })).toBeNull();
-    // Back: how to start, the ready-made team still picked; Back again: the question.
-    await click(button("Voltar"), 6);
-    expect(heading()).toBe(START);
-    expect(answer(/Começar com um time pronto/).getAttribute("aria-checked")).toBe("true");
-    await click(button("Voltar"), 6);
-    expect(heading()).toBe(ASK);
-    // "I don't use any yet" again: from scratch picked again; Start with a ready-made team, then the team made.
-    await noneYet();
-    expect(answer(/Começar do zero/).getAttribute("aria-checked")).toBe("true");
-    await readyMade();
-    await click(button("Criar o time"), 20);
-    expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args[1])).toEqual(["store"]);
-    expect(heading()).toBe(CONNECT);
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Iara, Otto e Lia");
-  });
-
-  test("self-hosted with an AI already there: skipping goes on to the people, then #general, the team's place", async () => {
-    const state = settingUp({ context: "Loja online" });
-    const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(14);
-    await click(button("Pular esta etapa"), 16);
-    expect(heading()).toBe(PEOPLE);
-    await click(button("Convidar depois"), 16);
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
-      [ORG_ID, { step: "agents" }],
-      [ORG_ID, { finished: true, holdBrand: true }],
-    ]);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
-  });
-});
-
-describe("the person's own step, Sobre você (ADR 0162, amended 2026-11-12)", () => {
-  const YOU = "Agora, sobre você";
-  /** Nobody asked this account about itself yet (the fake's accounts said it already). */
-  const unasked = (state: FakeState) => {
-    if (state.me) state.me.user.workArea = null;
-    return state;
-  };
-  const chip = (name: string) => button(name);
-  const nameField = () => screen().getByLabelText("Seu nome") as HTMLInputElement;
-
-  test("a team's, after what it does, on a step of its own: Back keeps the answers; the name and an area saved", async () => {
-    const state = unasked(newcomer(false));
-    const fake = createFakeAuth();
-    await renderApp("/onboarding", { api: createFakeApi(state), auth: fake.auth });
-    await settle(10);
-    await forATeam();
-    await type("Nome", "Ateliê Couto");
-    await click(button("Continuar"), 14);
-    await click(button("Loja online"), 4);
-    await click(button("Continuar"), 14);
-    expect(heading()).toBe(YOU);
-    expect(document.querySelector(".onb__lead")?.textContent).toBe(
-      "Seu nome e sua foto aparecem para o time e para os agentes.",
-    );
-    expect(eyebrow()).toBe("Passo 3 de 6");
-    expect(document.querySelector(".onb__step[aria-current='step']")?.textContent).toContain("Sobre você");
-    expect(document.querySelector(".onb__say")?.textContent).toBe("Antes do time, um pouco sobre você.");
-    // The account's name, to write properly; the photo's two ways in.
-    expect(nameField().value).toBe(state.me?.user.name ?? "");
-    expect(button("Criar um avatar")).toBeTruthy();
-    expect(button("Enviar uma foto")).toBeTruthy();
-    // Back: what it does, as answered.
-    await click(button("Voltar"), 8);
-    expect(heading()).toBe("O que a Ateliê Couto faz?");
-    expect(button("Loja online").getAttribute("aria-pressed")).toBe("true");
-    await click(button("Continuar"), 14);
-    expect(heading()).toBe(YOU);
-    // One area at a time; pressed again, none.
-    await click(chip("Vendas"), 4);
-    await click(chip("Marketing"), 4);
-    expect(chip("Marketing").getAttribute("aria-pressed")).toBe("true");
-    expect(chip("Vendas").getAttribute("aria-pressed")).toBe("false");
-    await type("Seu nome", "  Ana Souza  ");
-    await click(button("Continuar"), 14);
-    expect(fake.calls.filter((c) => c.method === "updateName").map((c) => c.args[0])).toEqual(["Ana Souza"]);
-    expect(calls(state, "account.setWorkArea").map((c) => c.args[0])).toEqual(["marketing"]);
-    expect(heading()).toBe(ASK);
-    // Answered on the rail, with the name.
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Ana Souza");
-    cleanup();
-
-    // Another visit, said: never asked again.
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(14);
-    expect(heading()).toBe(ASK);
-  });
-
-  test("no area picked stores that it was asked; a name left as it was isn't saved; a reload before asks again", async () => {
-    const state = unasked(settingUp({ context: "Loja online" }));
-    const fake = createFakeAuth();
-    await renderApp("/onboarding", { api: createFakeApi(state), auth: fake.auth });
-    await settle(14);
-    // Reloaded before answering: asked again.
-    expect(heading()).toBe(YOU);
-    await click(button("Continuar"), 14);
-    expect(calls(state, "account.setWorkArea").map((c) => c.args[0])).toEqual(["skipped"]);
-    expect(fake.calls.filter((c) => c.method === "updateName")).toEqual([]);
-    expect(heading()).toBe(ASK);
-    cleanup();
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(14);
-    expect(heading()).toBe(ASK);
-  });
-
-  test("an empty name can't go on; one the account refuses is said under the field, and the step stays", async () => {
-    const state = unasked(settingUp({ context: "Loja online" }));
-    const fake = createFakeAuth({
-      updateName: { ok: false, status: 400, message: "Name too long", code: "INVALID_NAME" },
-    });
-    await renderApp("/onboarding", { api: createFakeApi(state), auth: fake.auth });
-    await settle(14);
-    await type("Seu nome", "   ");
-    expect((button("Continuar") as HTMLButtonElement).disabled).toBe(true);
-    await type("Seu nome", "Ana Souza");
-    await click(button("Continuar"), 14);
-    expect(heading()).toBe(YOU);
-    expect(nameField().getAttribute("aria-invalid")).toBe("true");
-    expect(calls(state, "account.setWorkArea")).toEqual([]);
-  });
-
-  test("an area's save that fails never holds the onboarding", async () => {
-    const state = unasked(settingUp({ context: "Loja online" }));
-    const api = createFakeApi(state);
-    api.account.setWorkArea = async () => {
-      throw new ApiError(500, "internal", "Something broke");
-    };
-    await renderApp("/onboarding", { api });
-    await settle(14);
-    await click(chip("Finanças"), 4);
-    await click(button("Continuar"), 14);
-    expect(heading()).toBe(ASK);
-  });
-
-  test("Criar um avatar opens the app's avatar builder over the step", async () => {
-    const state = unasked(settingUp({ context: "Loja online" }));
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(14);
-    await click(button("Criar um avatar"), 8);
-    expect(screen().getByRole("dialog", { name: "Seu avatar" })).toBeTruthy();
-    expect(heading()).toBe(YOU);
-  });
-
-  test("a personal workspace's, after For me, before its agents; no Back to a purpose it can't change", async () => {
-    const state = unasked(newcomer(false));
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(10);
-    await click(answer(/^Para mim(?!ha)/), 4);
-    await click(button("Continuar"), 16);
-    expect(heading()).toBe(YOU);
-    expect(document.querySelector(".onb__say")?.textContent).toBe("Antes dos seus agentes, um pouco sobre você.");
-    expect(document.querySelector(".onb__lead")?.textContent).toBe(
-      "Seu nome e sua foto aparecem para os seus agentes.",
-    );
-    expect(screen().queryByRole("button", { name: "Voltar" })).toBeNull();
-    await click(chip("Desenvolvimento"), 4);
-    await click(button("Continuar"), 14);
-    expect(calls(state, "account.setWorkArea").map((c) => c.args[0])).toEqual(["dev"]);
-    expect(heading()).toBe(ASK);
-  });
-});
-
 describe("inviting people, a team's last step (ADR 0162, amended 2026-11-11)", () => {
   test("the addresses as chips, each with its role, sent by the step's button; the workspace opens in #general", async () => {
     const state = settingUp({ context: "Loja online", team: true });
@@ -1001,17 +694,17 @@ describe("inviting people, a team's last step (ADR 0162, amended 2026-11-11)", (
     const landed = landings(router);
     await settle(16);
     expect(heading()).toBe(PEOPLE);
-    expect(eyebrow()).toBe("Passo 6 de 6");
+    expect(eyebrow()).toBe("Passo 4 de 4");
     expect(document.querySelector(".onb__lead")?.textContent).toBe(
       "Convide as pessoas do time. Cada uma recebe um e-mail para entrar.",
     );
     expect(document.querySelector(".onb__say")?.textContent).toBe(
       "Agora as pessoas. Me passa os e-mails que eu mando os convites.",
     );
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Convidar pessoas");
+    expect(document.querySelector(".onb__steps")?.textContent).toContain("Convide pessoas");
     // Nothing typed: the button waits, and the way past the step is under it.
     expect((button("Enviar convites") as HTMLButtonElement).disabled).toBe(true);
-    expect(document.querySelector(".onb__actions .onb__skip")?.textContent).toBe("Convidar depois");
+    expect(document.querySelector(".onb__actions .onb__skip")?.textContent).toBe("Pular");
     const field = screen().getByLabelText("E-mails");
     await act(async () => fireEvent.change(field, { target: { value: "bia@example.com, caio@example.com" } }));
     await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
@@ -1029,14 +722,14 @@ describe("inviting people, a team's last step (ADR 0162, amended 2026-11-11)", (
     // Kept as invited, then finished.
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
       [ORG_ID, { step: "team" }],
-      [ORG_ID, { finished: true, holdBrand: true }],
+      [ORG_ID, { finished: true }],
     ]);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
     // The team thought before the AI step could show: the arrival as ever.
     expect(landed.at(-1)?.arrival).toBe("1");
   });
 
-  test("Convidar depois opens the workspace with no invitation; an address already in is said and left out", async () => {
+  test("Pular opens the workspace with no invitation; an address already in is said and left out", async () => {
     const state = settingUp({ context: "Loja online", team: true });
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(16);
@@ -1046,11 +739,9 @@ describe("inviting people, a team's last step (ADR 0162, amended 2026-11-11)", (
     await settle(2);
     expect(document.querySelector(".email-chip")?.textContent).toContain("já está na Ateliê Couto");
     expect((button("Enviar convites") as HTMLButtonElement).disabled).toBe(true);
-    await click(button("Convidar depois"), 16);
+    await click(button("Pular"), 16);
     expect(calls(state, "orgs.inviteMany")).toEqual([]);
-    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
-      [ORG_ID, { finished: true, holdBrand: true }],
-    ]);
+    expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { finished: true }]]);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
   });
 
@@ -1087,7 +778,7 @@ describe("the name step's other cases", () => {
     await renderApp("/onboarding", { api });
     await settle(10);
     await forATeam();
-    await type("Nome", "Outra loja");
+    await company("Outra loja");
     await click(button("Continuar"), 10);
     expect(document.querySelector(".onb__status")?.textContent).toBeTruthy();
     expect(document.querySelector(".onb__answer .row button")).not.toBeNull();
@@ -1109,7 +800,8 @@ describe("the name step's other cases", () => {
     expect((button("Continuar") as HTMLButtonElement).disabled).toBe(true);
     await type("Nome", "Ateliê Couto e Filhas");
     await click(button("Continuar"), 14);
-    expect(calls(state, "orgs.updateSettings").at(-1)?.args).toEqual([ORG_ID, { name: "Ateliê Couto e Filhas" }]);
+    expect(calls(state, "orgs.updateSettings").at(-2)?.args).toEqual([ORG_ID, { name: "Ateliê Couto e Filhas" }]);
+    expect(calls(state, "orgs.updateSettings").at(-1)?.args).toEqual([ORG_ID, { context: "Loja online" }]);
   });
 
   test("invite-only: the step says so and Continuar stays off", async () => {
@@ -1139,8 +831,7 @@ describe("for me (ADR 0159)", () => {
     await click(answer(/^Para mim(?!ha)/), 4);
     expect(screen().queryByLabelText("Nome")).toBeNull();
     // Its whole path on the rail at once: what it is for, its agents, the plan, an AI.
-    expect(document.querySelectorAll(".onb__step")).toHaveLength(5);
-    expect(document.querySelector(".onb__steps")?.textContent).not.toContain("O que vocês fazem");
+    expect(document.querySelectorAll(".onb__step")).toHaveLength(4);
     await click(button("Continuar"), 16);
     expect(calls(state, "orgs.create")[0]?.args[0]).toEqual({ name: "Pessoal", mode: "personal", ...zones() });
     const orgId = state.me?.organizations.at(-1)?.id;
@@ -1162,8 +853,8 @@ describe("for me (ADR 0159)", () => {
     await click(button("Ligar depois e só conhecer o workspace"), 16);
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
       [orgId, { step: "agents" }],
-      [orgId, { step: "computer" }],
-      [orgId, { finished: true, holdBrand: true }],
+      [orgId, { step: "plan" }],
+      [orgId, { finished: true }],
     ]);
     expect(router.state.location.pathname).toBe(`/org/${orgId}/dm/agent/${LODI_ID}`);
     expect(landed.at(-1)?.arrival).toBe("beta");
@@ -1177,17 +868,17 @@ describe("for me (ADR 0159)", () => {
     await settle(10);
     await click(answer(/^Para mim(?!ha)/), 4);
     // Its agents, then an AI: no people to invite here.
-    expect(document.querySelectorAll(".onb__step")).toHaveLength(4);
-    expect(document.querySelector(".onb__steps")?.textContent).not.toContain("Convidar pessoas");
+    expect(document.querySelectorAll(".onb__step")).toHaveLength(3);
+    expect(document.querySelector(".onb__steps")?.textContent).not.toContain("Convide pessoas");
     await click(button("Continuar"), 16);
     await noneYet("Seguir sem agentes");
     expect(heading()).toBe(CONNECT_PERSONAL);
-    expect(eyebrow()).toBe("Passo 4 de 4");
+    expect(eyebrow()).toBe("Passo 3 de 3");
     await click(button("Conectar depois"), 16);
     const orgId = state.me?.organizations.at(-1)?.id;
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
       [orgId, { step: "agents" }],
-      [orgId, { finished: true, holdBrand: true }],
+      [orgId, { finished: true }],
     ]);
     expect(router.state.location.pathname).toBe(`/org/${orgId}/dm/agent/${LODI_ID}`);
     expect(landed.at(-1)?.arrival).toBe("beta");
@@ -1270,11 +961,18 @@ describe("opening a new workspace, in round trips", () => {
     );
     await settle(3);
     await click(screen().getByRole("button", { name: "Salvar" }), 6);
-    await type("Nome", "Ateliê Couto");
+    await company();
     log.length = 0;
     await click(button("Continuar"), 14);
-    expect(log.slice(0, 5)).toEqual(["orgs.create", "orgs.setLogo", "orgs.settings", "agents.list", "account.me"]);
-    expect(heading()).toBe("O que a Ateliê Couto faz?");
+    expect(log.slice(0, 6)).toEqual([
+      "orgs.create",
+      "orgs.setLogo",
+      "orgs.updateSettings",
+      "orgs.settings",
+      "agents.list",
+      "account.me",
+    ]);
+    expect(heading()).toBe(WHO);
   });
 
   test("a conversation opened for the first time shows from its own answer, no list read again for it", async () => {
@@ -1308,14 +1006,14 @@ describe("the worst case, measured by CI's geometry in German and Russian too", 
     expect(document.querySelector(".onb__plan-price")?.textContent).toContain("Equipe Profissional Ilimitada Plus");
     for (const lang of ["de", "ru"] as const) {
       await showIn(services, lang);
-      for (const step of [0, 1, 3]) {
+      for (const step of [0, 1]) {
         await click(document.querySelectorAll(".onb__step")[step] as HTMLElement, 8);
         snapshot();
       }
     }
   });
 
-  test("the team's question, the AI step and its done screen, with the same long names", async () => {
+  test("the company, the team, the AI step and its done screen, with the same long names", async () => {
     const LONG = "Cerâmicas Pneumoultramicroscopicossilicovulcanoconióticas Artesanais Ltda";
     const long = (state: FakeState) => {
       const org = state.me?.organizations[0];
@@ -1326,10 +1024,14 @@ describe("the worst case, measured by CI's geometry in German and Russian too", 
     const context = "Vendemos cerâmica feita à mão. ".repeat(16).trim();
     const asking = await renderApp("/onboarding", { api: createFakeApi(long(settingUp({ context }))) });
     await settle(14);
-    expect(heading()).toBe(ASK);
+    expect(heading()).toBe(WHO);
     for (const lang of ["de", "ru"] as const) {
       await showIn(asking.services, lang);
       snapshot();
+      // The company's step, gone back to, with every field long.
+      await click(document.querySelectorAll(".onb__step")[0] as HTMLElement, 8);
+      snapshot();
+      await click(document.querySelectorAll(".onb__step")[1] as HTMLElement, 8);
     }
     cleanup();
 

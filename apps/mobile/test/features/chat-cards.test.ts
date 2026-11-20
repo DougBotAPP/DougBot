@@ -66,6 +66,15 @@ describe("a reply's tools sit last", () => {
     for (const part of ["<TurnTools", "<RevealText", "run.text"])
       expect([part, live.includes(part)]).toEqual([part, false]);
   });
+
+  test("live: its steps open only from the working line's words, in a sheet of their own, already open", () => {
+    const live = source("LiveRows.tsx");
+    expect(live).toContain("<StepsSheet");
+    expect(live).toContain("const tap = openBrowser ?? openSteps;");
+    const sheet = source("StepsSheet.tsx");
+    expect(sheet).toContain("<Sheet open={open && Boolean(run)}");
+    expect(sheet).toContain("<TurnTools\n          open\n");
+  });
 });
 
 describe("agents it talked to: one round pill under the reply it belongs to", () => {
@@ -164,7 +173,9 @@ describe("one call is its own line", () => {
 describe("nothing more than the message shows", () => {
   test("a lone quick read draws no block; no block opens on nothing or says it used no tools", () => {
     const tools = source("ToolCalls.tsx");
-    expect(tools).toContain("const now = quietWork(items) || (done && !showsActivity(org)) ? null : toolNow(items);");
+    expect(tools).toContain(
+      "const now = quietWork(items) || (done && !inDetails && !showsActivity(org)) ? null : toolNow(items);",
+    );
     expect(tools).toContain("if (lone && lone.ms !== null && quietLine(lone)) return null;");
     expect(tools).toContain("const shown = compact ? workSteps(compact, onCard) : 0;");
     expect(tools).not.toContain("chat.work.none");
@@ -176,14 +187,17 @@ describe("what agents did under each reply: the person's own setting, off by def
   test("off, a done reply keeps only what it read and a saved one draws no block; the live block stays", () => {
     const tools = source("ToolCalls.tsx");
     // Done and off: no call is "now", so only the messages it read stay (the branch for a reply with no call).
-    expect(tools).toContain("(done && !showsActivity(org)) ? null : toolNow(items);");
+    expect(tools).toContain("(done && !inDetails && !showsActivity(org)) ? null : toolNow(items);");
     expect(tools).toContain('const shown = done ? items.filter((i) => i.kind === "steer") : items;');
-    expect(tools).toContain("if (!compact || shown === 0 || !showsActivity(org)) return null;");
+    // Off, a saved reply's block shows only inside its "Ver detalhes" (ADR doug-0046).
+    expect(tools).toContain("if (!compact || shown === 0 || !(inDetails || showsActivity(org))) return null;");
     // The cards that carry content or wait for a person aren't the tools' and stay in the row.
     const row = source("MessageRow.tsx");
     expect(row).toContain("<SecretCard");
-    // Where it browsed and its desktop are step summaries (no picture): activity, gated like the tools.
-    expect(row).toContain("isAgent && m.author.id && !m.local && showsActivity(org)");
+    // Where it browsed and its desktop are step summaries (no picture): activity, gated like the tools (shown, or
+    // folded behind "Ver detalhes").
+    expect(row).toContain("const workShown = showsActivity(org);");
+    expect(row).toContain("{workShown ? trailCards : null}");
     expect(row.match(/showsActivity/g)?.length).toBe(2);
   });
 

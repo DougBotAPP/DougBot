@@ -305,6 +305,8 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   update_skill: "skills",
   update_skill_from_source: "skills",
   create_skill: "skills",
+  // The brand the Doug saves from the conversation (docs/adr/doug-0042-onboarding-curto.md): a workspace skill.
+  save_brand: "skills",
   // Boards and widgets for the person behind the run (ADR 0135 §10): private until the person widens them.
   create_dashboard: "dashboards",
   create_widget: "dashboards",

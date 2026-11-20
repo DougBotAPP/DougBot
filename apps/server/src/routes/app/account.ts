@@ -28,6 +28,7 @@ import {
   isEmailVerified,
   isValidTimeZone,
   joinStatus,
+  LEGACY_ONBOARDING_STEPS,
   listInvitations,
   listMembers,
   listMemberships,
@@ -38,6 +39,7 @@ import {
   noticeInvitationAccepted,
   notificationCountsByOrg,
   ONBOARDING_STEPS,
+  onboardingStepOf,
   orgLogoFile,
   pinnedOwner,
   portalHere,
@@ -146,6 +148,9 @@ const EMAIL_UNDO_PER_IP = { limit: 10, windowMs: 10 * 60_000 };
 const INVITE_LOGO_PER_IP = { limit: 60, windowMs: 60_000 };
 const Name = z.string().trim().min(1).max(100);
 const Context = z.string().max(20_000).openapi({ description: "Shared with every agent of the organization." });
+
+/** The step names an older app still sends (docs/adr/doug-0042-onboarding-curto.md). */
+const LEGACY_ONBOARDING_KEYS = Object.keys(LEGACY_ONBOARDING_STEPS) as (keyof typeof LEGACY_ONBOARDING_STEPS)[];
 
 /** `GET /me`: the signed-in person and their workspaces, also in the answers that finish a workspace's onboarding. */
 const Me = z
@@ -320,7 +325,8 @@ export function accountRoutes(deps: AppDeps) {
           ...(setup
             ? {
                 onboarding: {
-                  step: setup.organization.onboardingStep,
+                  // A row an older server left on a step that is gone reads as the one that took its place.
+                  step: onboardingStepOf(setup.organization.onboardingStep),
                   generalChannelId: setup.general.id,
                   ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
                 },
@@ -1498,7 +1504,13 @@ export function accountRoutes(deps: AppDeps) {
         params: OrgParams,
         body: body(
           z.object({
-            step: z.enum(ONBOARDING_STEPS).optional(),
+            step: z
+              .enum([...ONBOARDING_STEPS, ...LEGACY_ONBOARDING_KEYS])
+              .optional()
+              .openapi({
+                description:
+                  "An older app's names for the steps the onboarding no longer has (`context`, `import`, `brand`, `computer`) are taken and saved as the step that took their place (docs/adr/doug-0042-onboarding-curto.md).",
+              }),
             finished: z.literal(true).optional(),
             holdBrand: z.literal(true).optional().openapi({
               description: "The app draws the brand step: 409 while it still waits, instead of finishing.",

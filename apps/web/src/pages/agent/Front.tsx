@@ -2,27 +2,37 @@ import type { Agent } from "@dougbot/client";
 import {
   addDm,
   useAgentAccess,
+  useAgentBrain,
   useAgentDetail,
+  useAiStatus,
   useApi,
+  useCatalog,
   useChannels,
+  useModels,
   useProposals,
   useRuns,
   useTeam,
+  useUpdateAgent,
 } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { workLine } from "@dougbot/client/lib/agent-work";
+import { connectedIds } from "@dougbot/client/lib/connected";
+import { errorText } from "@dougbot/client/lib/errors";
+import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { formatPercent, formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
+import { exactAi, exactAiLine, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
   BrainIcon,
   Button,
   Card,
+  CardHeader,
   cx,
   GroupHeading,
   Icon,
@@ -31,6 +41,7 @@ import {
   MenuItem,
   Meter,
   ProviderLogo,
+  Textarea,
 } from "@dougbot/ui";
 import { planState } from "@dougbot/ui/plan-state";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,6 +53,8 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
+import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import { ConnectorCatalogDialog } from "@/components/ConnectorCatalog";
 import { useOpenComputer } from "@/components/computer/open";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
@@ -49,12 +62,15 @@ import { UsageQueueChip } from "@/components/UsageQueue";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
+import { useTextLimit } from "@/hooks/useTextLimit";
 import type { AgentSection, AgentTab } from "@/lib/agent-edit";
+import { Markdown } from "@/lib/markdown";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { HandsetIcon } from "@/live-voice/icons";
 import { NeedsKeyDialog, useLiveVoiceActions } from "@/live-voice/LiveVoice";
 import { OLD_LINKS } from "./ComputerNow";
+import { AgentSpend } from "./Ficha";
 import { RunIcon } from "./pieces";
 import "./front.css";
 
@@ -160,6 +176,38 @@ export function AgentFront({
         </div>
       </header>
 
+      {/* Simple mode (docs/adr/doug-0045-simple-mode.md): four blocks, and Advanced (the full page) at the end. */}
+      {!showsAdvanced(org) ? (
+        <SimpleBlocks agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} />
+      ) : (
+        <AllFront agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Everything the page shows with "Mostrar opções avançadas" on: its actions, checklist, waits, facts and day. Under
+ * simple mode's blocks (`underBlocks`), what they don't already say: the actions, who it answers to and its day.
+ */
+function AllFront({
+  agent,
+  viewer,
+  onOpen,
+  dir,
+  underBlocks = false,
+}: {
+  agent: Agent;
+  viewer: "admin" | "owner" | "member";
+  onOpen: (tab: AgentTab, section?: AgentSection) => void;
+  dir: ReturnType<typeof useDirectory>;
+  underBlocks?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const navigate = useNavigate();
+  return (
+    <>
       <div className="agf-acts">
         <CallTile agent={agent} />
         <Tile
@@ -172,14 +220,262 @@ export function AgentFront({
         <Tile icon="settings" label={t("agentFront.settings")} onClick={() => onOpen("settings")} />
       </div>
 
-      {/* A new agent's checklist (ADR 0155 §2), while something is left: the first thing to do here. */}
-      <AgentSetupCard agent={agent} place="profile" />
-      <WaitsOnYou agent={agent} viewer={viewer} onMemory={() => onOpen("memory")} />
+      {!underBlocks && <FirstHere agent={agent} viewer={viewer} onOpen={onOpen} />}
 
-      <Facts agent={agent} viewer={viewer} onOpen={onOpen} />
+      <Facts agent={agent} viewer={viewer} onOpen={onOpen} underBlocks={underBlocks} />
 
       <Today agent={agent} viewer={viewer} ownerFirst={ownerFirstOf(dir, agent)} onAll={() => onOpen("activity")} />
-    </div>
+    </>
+  );
+}
+
+/** A new agent's checklist (ADR 0155 §2) and what waits on the viewer, while there is any: the first thing to do here. */
+function FirstHere({
+  agent,
+  viewer,
+  onOpen,
+}: {
+  agent: Agent;
+  viewer: "admin" | "owner" | "member";
+  onOpen: (tab: AgentTab, section?: AgentSection) => void;
+}) {
+  return (
+    <>
+      <AgentSetupCard agent={agent} place="profile" />
+      <WaitsOnYou agent={agent} viewer={viewer} onMemory={() => onOpen("memory")} />
+    </>
+  );
+}
+
+/**
+ * The page in simple mode (docs/adr/doug-0045-simple-mode.md): what is left to do first, then what it does, what it
+ * may use, its AI said exactly and what it spent; then Advanced, which opens the rest of the page in place (Ligar,
+ * Tarefas, Ajustes, who it answers to, its day), as on the phone. Ajustes is one more step from there.
+ */
+function SimpleBlocks({
+  agent,
+  viewer,
+  onOpen,
+  dir,
+}: {
+  agent: Agent;
+  viewer: "admin" | "owner" | "member";
+  onOpen: (tab: AgentTab, section?: AgentSection) => void;
+  dir: ReturnType<typeof useDirectory>;
+}) {
+  const { t } = useTranslation();
+  const [more, setMore] = useState(false);
+  return (
+    <>
+      <FirstHere agent={agent} viewer={viewer} onOpen={onOpen} />
+      <DoesBlock agent={agent} editable={viewer === "admin"} />
+      <UsesBlock agent={agent} gives={viewer === "admin"} onAccess={() => onOpen("access")} />
+      <AiBlock agent={agent} viewer={viewer} />
+      <Card as="section" className="agf-block" aria-labelledby="agf-spend">
+        <CardHeader id="agf-spend" title={t("simpleMode.agent.spend")} />
+        <AgentSpend agent={agent} viewer={viewer} />
+      </Card>
+      <div className="agf-more">
+        <Button
+          variant="link"
+          aria-expanded={more}
+          aria-controls="agf-rest"
+          icon={more ? "chevronDown" : "chevronRight"}
+          onClick={() => setMore((m) => !m)}
+        >
+          {t("settings.advanced")}
+        </Button>
+      </div>
+      {more && (
+        <div id="agf-rest" className="agf-rest">
+          <AllFront agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} underBlocks />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** O que faz: its instructions as one text, saved in place by who may change them (admins). */
+function DoesBlock({ agent, editable }: { agent: Agent; editable: boolean }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const update = useUpdateAgent(org.id, agent.id);
+  const limit = useTextLimit(FIELD_LIMITS.instructions);
+  const [text, setText] = useState<string | null>(null);
+  const value = text ?? agent.instructions;
+  const changed = text !== null && text !== agent.instructions;
+  const save = () =>
+    update.mutate(
+      { instructions: value },
+      {
+        onSuccess: () => {
+          setText(null);
+          toast.show(t("common.saved"));
+        },
+        onError: (e) => toast.show(errorText(t, e), "error"),
+      },
+    );
+  return (
+    <Card as="section" className="agf-block" aria-labelledby="agf-does">
+      <CardHeader id="agf-does" title={t("simpleMode.agent.does")} />
+      {editable ? (
+        <>
+          <Textarea
+            rows={6}
+            limit={limit}
+            aria-labelledby="agf-does"
+            placeholder={t("newAgent.instructionsPlaceholder")}
+            value={value}
+            onChange={(e) => setText(e.target.value)}
+          />
+          {changed && (
+            <div className="ac-acts">
+              <Button size="sm" onClick={() => setText(null)} disabled={update.isPending}>
+                {t("common.cancel")}
+              </Button>
+              <Button size="sm" variant="primary" onClick={save} disabled={update.isPending}>
+                {t("common.save")}
+              </Button>
+            </div>
+          )}
+        </>
+      ) : agent.instructions.trim() ? (
+        <Markdown source={agent.instructions} variant="message" className="agp-prose" />
+      ) : (
+        <p className="muted">{t("agent.noInstructions", agentGrammar(agent.name))}</p>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Pode usar: the apps connected for it, and Conectar. Who may connect apps opens the catalog and the same connect
+ * dialog an agent's "Connect" card opens (docs/adr/doug-0039-connect-and-continue.md), right here: a new app is given
+ * to every agent (ADR 0016), one already connected opens who may use it. An admin who may not connect apps opens its
+ * access instead.
+ */
+function UsesBlock({ agent, gives, onAccess }: { agent: Agent; gives: boolean; onAccess: () => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const access = useAgentAccess(org.id, agent.id);
+  const items = useConnectedById();
+  const catalog = useCatalog();
+  const connects = can(org, "manage_connectors");
+  const [picking, setPicking] = useState(false);
+  const [flow, setFlow] = useState<FlowState | null>(null);
+  const levels = access.data ? levelsOf(access.data) : {};
+  const apps = (access.data ? resourcesOf(access.data) : []).filter(
+    (r) => r.kind === "connector" && (levels[r.id] ?? "none") !== "none",
+  );
+  const all = [...items.values()];
+  return (
+    <Card as="section" className="agf-block" aria-labelledby="agf-uses">
+      <CardHeader
+        id="agf-uses"
+        title={t("agentFront.canUse")}
+        action={
+          gives || connects ? (
+            <Button size="sm" icon="plus" onClick={connects ? () => setPicking(true) : onAccess}>
+              {t("simpleMode.agent.connect")}
+            </Button>
+          ) : undefined
+        }
+      />
+      {access.isLoading ? (
+        <span className="muted">…</span>
+      ) : apps.length === 0 ? (
+        <p className="muted">{t("agentPage.overview.noConnectors")}</p>
+      ) : (
+        <span className="agf-chips">
+          {apps.map((r) => (
+            <span key={r.id} className="agf-chip">
+              {resourceName(t, r, items)}
+            </span>
+          ))}
+        </span>
+      )}
+      {connects && (
+        <ConnectorCatalogDialog
+          open={picking}
+          onOpenChange={setPicking}
+          connectors={catalog.data?.connectors ?? []}
+          connected={connectedIds(all)}
+          loading={catalog.isLoading}
+          onPick={(def) => {
+            setPicking(false);
+            const item = all.find((i) => i.def?.id === def.id && !i.viaGithubApp);
+            setFlow(item ? { step: 2, item } : { step: 0, def });
+          }}
+          onOther={() => {
+            setPicking(false);
+            setFlow({ step: 0, def: null });
+          }}
+        />
+      )}
+      {/* Signing in elsewhere comes back to this page. */}
+      <ConnectFlow
+        flow={flow}
+        onChange={setFlow}
+        onClose={() => setFlow(null)}
+        returnTo={typeof window === "undefined" ? undefined : window.location.pathname}
+      />
+    </Card>
+  );
+}
+
+/** IA, said exactly ("IA Claude · Modelo Opus 5.5 · Esforço alto"), and Trocar for its owner and admins. */
+function AiBlock({ agent, viewer }: { agent: Agent; viewer: "admin" | "owner" | "member" }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const navigate = useNavigate();
+  const openPanel = useOpenAgentPanel();
+  const thinks = useAgentThinks(agent);
+  const models = useModels().data?.models ?? [];
+  const status = useAiStatus(org.id).data;
+  const picksAi = viewer !== "member";
+  // The effort is in "Quem pensa", which only its owner and admins load.
+  const brain = useAgentBrain(org.id, agent.id, picksAi).data;
+  const [picking, setPicking] = useState(false);
+  const exact = exactAi(agent, { t, models, ...(status ? { status } : {}), effort: brain?.effort ?? null });
+  return (
+    <Card as="section" className="agf-block" aria-labelledby="agf-ai">
+      <CardHeader
+        id="agf-ai"
+        title={t("agentFront.ai")}
+        action={
+          picksAi ? (
+            <Button size="sm" onClick={() => setPicking(true)}>
+              {t("simpleMode.agent.change")}
+            </Button>
+          ) : undefined
+        }
+      />
+      <p className="agf-ai ac-iconline">
+        {thinks?.mark ? (
+          <ProviderLogo id={thinks.mark} size="xs" />
+        ) : thinks ? (
+          <BrainIcon kind={thinks.kind} size={14} />
+        ) : null}
+        <span>{exactAiLine(t, exact)}</span>
+      </p>
+      {picking && (
+        <ModelPickerDialog
+          agent={agent}
+          onClose={() => setPicking(false)}
+          onMore={
+            openPanel
+              ? undefined
+              : () =>
+                  void navigate({
+                    to: "/org/$orgId/agents/$agentId",
+                    params: { orgId: org.id, agentId: agent.id },
+                    search: { tab: "settings", sec: "brain", brain: "more" },
+                  })
+          }
+        />
+      )}
+    </Card>
   );
 }
 
@@ -324,15 +620,20 @@ function WaitsOnYou({
   );
 }
 
-/** Pode usar, Este mês, Responde a and IA: one row each, each opening where it is changed. */
+/**
+ * Pode usar, Este mês, Responde a and IA: one row each, each opening where it is changed. Under simple mode's blocks,
+ * which say the other three, Responde a alone.
+ */
 function Facts({
   agent,
   viewer,
   onOpen,
+  underBlocks = false,
 }: {
   agent: Agent;
   viewer: "admin" | "owner" | "member";
   onOpen: (tab: AgentTab, section?: AgentSection) => void;
+  underBlocks?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -367,28 +668,36 @@ function Facts({
 
   return (
     <Card className="agf-facts">
-      <FactRow label={t("agentFront.canUse")} onOpen={() => onOpen("access")} openLabel={t("agentPage.tabs.access")}>
-        {access.isLoading ? (
-          <span className="muted">…</span>
-        ) : ordered.length === 0 ? (
-          <span className="muted">{t("agentPage.overview.noConnectors")}</span>
-        ) : (
-          <span className="agf-chips">
-            {ordered.slice(0, USES_NAMED).map((r) => (
-              <span key={r.id} className="agf-chip">
-                {resourceName(t, r, items)}
+      {!underBlocks && (
+        <>
+          <FactRow
+            label={t("agentFront.canUse")}
+            onOpen={() => onOpen("access")}
+            openLabel={t("agentPage.tabs.access")}
+          >
+            {access.isLoading ? (
+              <span className="muted">…</span>
+            ) : ordered.length === 0 ? (
+              <span className="muted">{t("agentPage.overview.noConnectors")}</span>
+            ) : (
+              <span className="agf-chips">
+                {ordered.slice(0, USES_NAMED).map((r) => (
+                  <span key={r.id} className="agf-chip">
+                    {resourceName(t, r, items)}
+                  </span>
+                ))}
+                {ordered.length > USES_NAMED && <span className="agf-chip">+{ordered.length - USES_NAMED}</span>}
               </span>
-            ))}
-            {ordered.length > USES_NAMED && <span className="agf-chip">+{ordered.length - USES_NAMED}</span>}
-          </span>
-        )}
-      </FactRow>
-      <FactRow label={t("agentFront.month")} onOpen={() => onOpen("usage")} openLabel={t("agentPage.tabs.usage")}>
-        <span className="agf-month">
-          <Meter value={month} max={100} label={t("agentFront.month")} />
-          <span className="agf-month__pct ac-num">{formatPercent(locale, month)}</span>
-        </span>
-      </FactRow>
+            )}
+          </FactRow>
+          <FactRow label={t("agentFront.month")} onOpen={() => onOpen("usage")} openLabel={t("agentPage.tabs.usage")}>
+            <span className="agf-month">
+              <Meter value={month} max={100} label={t("agentFront.month")} />
+              <span className="agf-month__pct ac-num">{formatPercent(locale, month)}</span>
+            </span>
+          </FactRow>
+        </>
+      )}
       <FactRow
         label={t("agentFront.reportsTo")}
         onOpen={() => onOpen("settings", "identity")}
@@ -403,7 +712,7 @@ function Facts({
           <span className="muted">{t("agentFront.reportsToNobody")}</span>
         )}
       </FactRow>
-      {thinks?.text && (
+      {thinks?.text && !underBlocks && (
         <FactRow
           label={t("agentFront.ai")}
           onOpen={picksAi ? () => setPicking(true) : undefined}

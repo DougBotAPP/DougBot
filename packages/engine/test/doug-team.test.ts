@@ -523,8 +523,8 @@ describe("the brand the DOUG asks for", () => {
       },
     );
     expect(asked).toContain("The workspace has no brand yet");
-    // The DOUG has no tool that writes the brand: it names the step where the person writes it.
-    expect(asked).toContain("you have no tool that writes it yourself");
+    // Asked in the DOUG's conversation and saved there with its tool (docs/adr/doug-0042-onboarding-curto.md).
+    expect(asked).toContain("save it with save_brand");
     // Saved, the prompt stops asking for it.
     await saveBrand(deps(), f.owner.id, f.org.id, { company: "Acme", tones: ["direto"] });
     expect(await brandMissing(f.db, f.org.id)).toBe(false);

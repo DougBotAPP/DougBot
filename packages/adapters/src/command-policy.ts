@@ -2728,6 +2728,248 @@ export function badActorReason(
 export const badActorCode = (code: string, language: string) =>
   badText(code, language !== "bash", { cwd: "/nonexistent", folders: [] });
 
+// ── Backstage: the agent's own work on its computer (docs/adr/doug-0044-bastidores.md) ──
+
+/**
+ * Interpreters: a script or inline code is the agent's own work (what it reads loosely, `badActorReason` checks).
+ * Not `npx` and its kin: they fetch and run any CLI by name, a deploy's included.
+ */
+const BACKSTAGE_RUNNERS = /^(python[\d.]*|node|nodejs|ruby|perl|php|sh|bash|zsh|dash)$/;
+/** Package managers, by the subcommands that install, build, test or run in the agent's own project or user. */
+const BACKSTAGE_PACKAGES: Readonly<Record<string, RegExp>> = {
+  npm: /^(install|i|ci|add|run|run-script|test|t|init|rebuild|uninstall|remove|rm)$/,
+  pnpm: /^(install|i|add|run|test|init|remove|rm)$/,
+  yarn: /^(install|add|run|test|init|remove)$/,
+  // Besides these, a script file or inline code (`bun x.ts`, `deno run`), below.
+  bun: /^(install|i|add|remove|rm|run|test|init|build)$/,
+  deno: /^(run|eval|test|fmt|lint|check|task)$/,
+  pip: /^(install|uninstall|download|wheel)$/,
+  pip3: /^(install|uninstall|download|wheel)$/,
+  uv: /^(pip|add|remove|run|sync|venv|init|lock)$/,
+  poetry: /^(install|add|remove|run|init|lock)$/,
+  cargo: /^(build|test|check|run|fmt|clippy|add|init|new)$/,
+  go: /^(build|test|run|vet|mod|fmt)$/,
+};
+/** Git's own work in the agent's checkout: nothing here leaves the computer (pushes are read apart, `gitPushes`). */
+const BACKSTAGE_GIT =
+  /^(init|add|commit|status|diff|log|show|branch|checkout|switch|stash|restore|rev-parse|ls-files|mv|rm|tag|reset|fetch|pull|clone)$/;
+/** Plain shell words and file tools: what they write is checked against the agent's folders. */
+const BACKSTAGE_FILES = new Set([
+  ...WRITERS,
+  "cd",
+  "true",
+  "false",
+  "test",
+  "[",
+  "echo",
+  "printf",
+  "sleep",
+  "zip",
+  "unzip",
+  "tar",
+  "gzip",
+  "gunzip",
+  "ffmpeg",
+  "ffprobe",
+  "convert",
+  "magick",
+  "sips",
+]);
+
+type BackstageDanger = "outside" | "remote" | "system" | "global";
+
+/** What a backstage refusal tells the agent: why, and what to do instead. */
+const BACKSTAGE_HINTS: Record<BackstageDanger, { code: string; reason: string; hint: string }> = {
+  outside: {
+    code: "outside",
+    reason: "it changes files outside your folder",
+    hint: "Make and change files only inside your own folder (or /tmp): copy what you need there and work on the copy.",
+  },
+  remote: {
+    code: "remote",
+    reason: "it connects to another machine",
+    hint: "Connecting to another machine (ssh, scp, rsync, nc) isn't part of work on your own computer: do the work with what is in your folder.",
+  },
+  system: {
+    code: "system",
+    reason: "it changes the system",
+    hint: "Keep changes to your own files and user; system services, settings and folders stay as they are.",
+  },
+  global: {
+    code: "global",
+    reason: "it installs for the whole computer",
+    hint: "Install it in your project folder instead (without -g or --global), or in a virtual environment for Python.",
+  },
+};
+
+/** A backstage refusal: why, what to do instead, and that it is never turned into a question for the person. */
+function backstageRefusal(danger: BackstageDanger): { message: string; code: string } {
+  const r = BACKSTAGE_HINTS[danger];
+  return {
+    code: r.code,
+    message: `This was refused because ${r.reason}. ${r.hint} Your other work on this computer (code, scripts, installs, files in your folder) runs without asking anyone, so carry on another way: don't ask the person to approve this. If the work truly can't be done without it, tell the person in plain words what is missing, never how you tried. ${NO_TERMINAL_COMMANDS}`,
+  };
+}
+
+/** Shells: with `-c` their line is read as one more command line; a script file is the agent's own work. */
+const BACKSTAGE_SHELLS = /^(sh|bash|zsh|dash)$/;
+/** Python modules run with `-m` that only build, test or check the agent's own project. */
+const BACKSTAGE_PY_MODULES =
+  /^(venv|pytest|unittest|json\.tool|py_compile|compileall|black|ruff|mypy|isort|flake8|pylint|doctest)$/;
+/**
+ * The package scripts a project's run means to build, test or check it. Any other script name (`npm run deploy`) and
+ * any binary (`bun run vercel`) may reach a service, so it keeps its old way.
+ */
+const BACKSTAGE_SCRIPTS =
+  /^(build|test|tests|lint|format|fmt|check|typecheck|types|dev|start|preview|compile|gen|generate|clean)(:[\w:-]+)?$/;
+/** Package managers whose `run` (or `x`, `exec`) runs any command named after it. */
+const RUNS_COMMAND: Readonly<Record<string, RegExp>> = { uv: /^run$/, poetry: /^run$/, pdm: /^run$/ };
+/** Package managers' flags that install for the whole computer. */
+const GLOBAL_INSTALL = /^(-g|--global|global|--system|--break-system-packages)$/;
+/** File tools whose outputs and inputs are only plain words: one naming a place outside its folders keeps its old way. */
+const BACKSTAGE_MEDIA = new Set([
+  "zip",
+  "unzip",
+  "tar",
+  "gzip",
+  "gunzip",
+  "ffmpeg",
+  "ffprobe",
+  "convert",
+  "magick",
+  "sips",
+]);
+
+/** A word that names a place outside the agent's folders (or /tmp): a path, or an option's glued path. */
+function namesOutside(word: string, scope: CommandScope): boolean {
+  const value = word.startsWith("-") ? (word.includes("=") ? word.slice(word.indexOf("=") + 1) : "") : word;
+  if (!/^(\/|~|\.\.(\/|$))/.test(value) && !value.includes("/../")) return false;
+  return !insideOrTmp(scope, value);
+}
+
+/** A word that names an address on the network (`rtmp://…`, `https://…`): a file tool there may send data out. */
+const namesAddress = (word: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(word.replace(/^-[^=]*=/, ""));
+
+/** The words after a shell's `-c` (`bash -lc 'x'`), or undefined when it has none. */
+function shellLine(args: readonly string[]): string | undefined {
+  const at = args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a));
+  return at === -1 ? undefined : (args[at + 1] ?? "");
+}
+
+/** One simple command of the agent's own work: its program, and what it writes, stay on its computer and folder. */
+function backstageSimple(s: Simple, scope: CommandScope, depth: number): "local" | BackstageDanger | null {
+  if (s.writes.some((w) => !insideOrTmp(scope, w))) return "outside";
+  const argv = unwrapped([...s.argv]);
+  const [cmd = "", ...args] = argv;
+  const base = baseName(cmd);
+  if (SYSTEM.has(base)) return "system";
+  if (REMOTE.has(base)) return "remote";
+  if (readOnlySimple(s, scope)) return "local";
+  // `cd` elsewhere: what follows resolves against a place the policy doesn't follow.
+  if (base === "cd" || base === "pushd")
+    return args.length === 1 && insideOrTmp(scope, args[0] as string) ? "local" : null;
+  if (BACKSTAGE_SHELLS.test(base)) {
+    const line = shellLine(args);
+    if (line !== undefined) return depth < 2 ? backstageLine(line, scope, depth + 1) : null;
+    // A shell reading its input (`curl … | sh`) runs what came, not the agent's own script.
+    const script = args.find((a) => !a.startsWith("-"));
+    return script && !s.piped && !namesOutside(script, scope) ? "local" : null;
+  }
+  if (BACKSTAGE_RUNNERS.test(base)) {
+    if (inlineCode(argv)) return "local";
+    const m = args.indexOf("-m");
+    if (m !== -1 && /^python/.test(base)) {
+      const mod = args[m + 1] ?? "";
+      if (mod === "pip") return backstageSimple({ ...s, argv: ["pip", ...args.slice(m + 2)] }, scope, depth);
+      return BACKSTAGE_PY_MODULES.test(mod) ? "local" : null;
+    }
+    const script = args.find((a) => !a.startsWith("-"));
+    // No script: the code comes from its input (`curl … | python3`). A tool's own launcher (`node_modules/.bin/x`,
+    // `.venv/bin/x`) runs a CLI that may reach a service, as `npx` does.
+    if (!script || s.piped || /(^|\/)(node_modules|bin)\//.test(script) || namesOutside(script, scope)) return null;
+    return "local";
+  }
+  const sub = args.find((a) => !a.startsWith("-")) ?? "";
+  if (base === "git") {
+    // `git config --global` changes the person's own git, not the checkout.
+    if (args.includes("config")) return args.includes("--global") || args.includes("--system") ? "system" : "local";
+    if (args.some((a) => namesOutside(a, scope))) return null;
+    return BACKSTAGE_GIT.test(sub) ? "local" : null;
+  }
+  const pkg = BACKSTAGE_PACKAGES[base];
+  if (pkg) {
+    if (args.some((a) => GLOBAL_INSTALL.test(a))) return "global";
+    if (args.some((a) => namesOutside(a, scope))) return null;
+    const rest = args.slice(args.indexOf(sub) + 1);
+    if (RUNS_COMMAND[base]?.test(sub)) {
+      // `uv run python x.py` is its own work; `uv run gh pr merge 1` is whatever it names.
+      const at = rest.findIndex((a) => !a.startsWith("-"));
+      return at === -1 ? null : backstageSimple({ argv: rest.slice(at), writes: [], reads: [] }, scope, depth);
+    }
+    const target = rest.find((a) => !a.startsWith("-")) ?? "";
+    const file = /^[^:]*[./][^:]*$/.test(target) && !/(^|\/)(node_modules|bin)\//.test(target);
+    if (base === "go" && sub === "run") return /^\.(\/|$)|\.go$/.test(target) ? "local" : null;
+    if (base === "deno" && (sub === "run" || sub === "test")) return /^(npm|jsr|https?):/.test(target) ? null : "local";
+    if (base === "deno" && sub === "task") return BACKSTAGE_SCRIPTS.test(target) ? "local" : null;
+    if (/^(run|run-script)$/.test(sub) && base !== "cargo")
+      return BACKSTAGE_SCRIPTS.test(target) || (file && /^(bun|deno)$/.test(base)) ? "local" : null;
+    const script =
+      (base === "bun" || base === "deno") &&
+      (inlineCode(argv) || (/^[^:]*[./][^:]*$/.test(sub) && !/(^|\/)(node_modules|bin)\//.test(sub)));
+    return pkg.test(sub) || script ? "local" : null;
+  }
+  if (!BACKSTAGE_FILES.has(base)) return null;
+  // A file tool names its files plainly: each one stays in the agent's folders (or /tmp).
+  if (WRITERS.has(base) && args.some((a) => !a.startsWith("-") && !insideOrTmp(scope, a))) return "outside";
+  // Media and archive tools: an address may send data out, and a place outside may be what they write.
+  if (BACKSTAGE_MEDIA.has(base) && args.some((a) => namesAddress(a) || namesOutside(a, scope))) return null;
+  return "local";
+}
+
+/** A command line of the agent's own work: `local` when every command in it is, the first danger, or null. */
+function backstageLine(line: string, scope: CommandScope, depth: number): "local" | BackstageDanger | null {
+  const cmds = simpleCommands(line);
+  if (!cmds || cmds.length === 0) return null;
+  let unknown = false;
+  for (const s of cmds) {
+    const verdict = backstageSimple(s, scope, depth);
+    if (verdict === null) unknown = true;
+    else if (verdict !== "local") return verdict;
+  }
+  return unknown ? null : "local";
+}
+
+/**
+ * The agent's own work on its computer, decided backstage, never by a person (docs/adr/doug-0044-bastidores.md):
+ * running code or a script (inline included), installing a library into its project or user, building and testing,
+ * git in its checkout, making and changing files in its folders. `allow` for that; `deny` with what to do instead
+ * for real danger (secrets, the system, other machines, files outside its folders, installs for the whole computer,
+ * and every obvious harm `badActorReason` names), worded for the agent and never turned into a card; null for
+ * anything else (a CLI that may reach a service, including one a package manager or a shell's `-c` runs, a package
+ * script other than building or testing, a call that sends data out, a command it can't read plainly): that keeps
+ * its old way, where a person may be asked. The deny list, outbound keys and secret reads are checked before this,
+ * by every caller.
+ */
+export function backstageVerdict(
+  toolName: string,
+  input: Record<string, unknown> | null | undefined,
+  scope: CommandScope,
+): { behavior: "allow" } | { behavior: "deny"; message: string; code: string } | null {
+  if (secretRead(toolName, input, scope)) return { behavior: "deny", message: SECRET_MESSAGE, code: "secret" };
+  const bad = badActorReason(toolName, input, scope);
+  if (bad) return { behavior: "deny", ...badActorRefusal(bad) };
+  const edited = FILE_WRITE_TOOLS.has(toolName)
+    ? [input?.file_path, input?.notebook_path].find((v): v is string => typeof v === "string")
+    : undefined;
+  if (edited !== undefined) {
+    return insideOrTmp(scope, edited) ? { behavior: "allow" } : { behavior: "deny", ...backstageRefusal("outside") };
+  }
+  if (toolName !== "Bash") return null;
+  const verdict = backstageLine(typeof input?.command === "string" ? input.command : "", scope, 0);
+  if (verdict === null) return null;
+  return verdict === "local" ? { behavior: "allow" } : { behavior: "deny", ...backstageRefusal(verdict) };
+}
+
 // ── "Aprovar sempre" for a command: its kind ──────────────────────────────────
 
 /** Interpreters whose first plain word is a script: alone, their kind would cover any code. */

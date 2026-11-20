@@ -1,7 +1,9 @@
 import type { Agent, AgentAccess, AgentForYouItem, AgentUsage, Memory, OrgSummary } from "@dougbot/client";
 import { asksAt, levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
+import { formatMonth, formatPercent, formatUsd } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import type { WorkItem } from "@dougbot/client/lib/working";
+import type { TFunction } from "i18next";
 import { daysAgo, previewOf } from "../shared/logic";
 
 /**
@@ -305,4 +307,44 @@ export function usesOf(access: AgentAccess | null | undefined): { lines: UseLine
     });
   }
   return { lines, asks };
+}
+
+/**
+ * Gasto's words in simple mode (docs/adr/doug-0045-simple-mode.md), as the web's `AgentSpend`: on a plan its account
+ * and its windows ("Claude Max · semana 40% · 5h 12%"), then the budget once it spent through the API, in money for
+ * who manages agents ("US$ 12,00 de US$ 50,00 em novembro"), else its share. Null: nothing to say.
+ */
+export function spendWords(
+  t: TFunction,
+  locale: string,
+  input: {
+    plan: { account: string | undefined; line: string } | null;
+    budget: boolean;
+    spend: Spend | null;
+    /** Its own budget is unset: the workspace's default applies. */
+    usesDefault: boolean;
+    admin: boolean;
+    now?: Date;
+  },
+): string | null {
+  const parts: string[] = [];
+  if (input.plan) parts.push([input.plan.account, input.plan.line].filter(Boolean).join(" · "));
+  if (input.budget && input.spend) {
+    parts.push(
+      input.admin && input.spend.kind === "money"
+        ? t("agentPage.overview.spentOf", {
+            spent: formatUsd(locale, input.spend.spentUsd),
+            limit: formatUsd(locale, input.spend.budgetUsd),
+            month: formatMonth(locale, input.now ?? new Date()),
+          })
+        : t(input.usesDefault ? "agentPage.overview.percentDefault" : "agentPage.overview.percent", {
+            percent: formatPercent(
+              locale,
+              input.spend.kind === "money" ? input.spend.fraction * 100 : input.spend.percent,
+            ),
+          }),
+    );
+  }
+  const text = parts.filter(Boolean).join("\n");
+  return text || null;
 }

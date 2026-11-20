@@ -39,6 +39,7 @@ import {
   createAskUserToolSource,
   createBlobStoreResolver,
   createBlockToolSource,
+  createBrandToolSource,
   createBrowserHandoffToolSource,
   createBrowserLive,
   createBrowserToolSource,
@@ -559,6 +560,8 @@ export function buildEngine(o: EngineOptions) {
       // who answers there (docs/adr/doug-0004-whatsapp-bridge.md): listed only for an agent that may see one.
       // The workspace's Doug calls a phone, with approval, through an owner's line (docs/adr/doug-0035-phone-calls.md).
       createPhoneToolSource(phone),
+      // The brand asked for in the Doug's conversation, no longer a screen of the onboarding (docs/adr/doug-0042).
+      createBrandToolSource({ pubsub: adapters.pubsub }),
       createWhatsAppToolSource(
         adapters.whatsapp
           ? {

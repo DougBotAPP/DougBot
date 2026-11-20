@@ -370,7 +370,7 @@ describe("who the contact is", () => {
       .from(schema.messages)
       .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.authorType, "person")));
     expect(asked?.body).toBe("oi\no que a Rosa está fazendo agora?");
-    expect(asked?.meta.whatsapp).toEqual({ accountId: account.id, chatId: first.chatId });
+    expect(asked?.meta.whatsapp).toMatchObject({ accountId: account.id, chatId: first.chatId });
 
     const agentSays = async (body: string) => {
       const [m] = await f.db

@@ -21,7 +21,7 @@ import {
   updateAgent,
   ValidationError,
 } from "../src";
-import { approvalsLine, HOW_YOU_WORK, howYouWork } from "../src/context";
+import { approvalsLine, BACKSTAGE_WORK, HOW_YOU_WORK, howYouWork } from "../src/context";
 import { runPermissionPrompt } from "../src/mission-commands";
 import { approvalsLevelOf } from "../src/tools/run-policy";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -805,6 +805,13 @@ describe("what the agent is told", () => {
     const always = approvalsLine("always", false);
     expect(always).toContain("every call that changes something");
     expect(always).not.toContain("Actions marked sensitive");
+    // Work on its own computer stays backstage unless the agent always asks (docs/adr/doug-0044-bastidores.md).
+    expect(approvalsLine("risky", false)).toContain(BACKSTAGE_WORK);
+    expect(never).toContain(BACKSTAGE_WORK);
+    expect(always).not.toContain(BACKSTAGE_WORK);
+    expect(BACKSTAGE_WORK).toContain(
+      "never the technical steps (no commands, scripts, code or paths on your computer)",
+    );
   });
 
   test("an agent that never asks is not told to ask before a merge or a deploy by the rules every agent reads", () => {

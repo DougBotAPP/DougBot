@@ -9,12 +9,30 @@ import {
 import { and, asc, type Database, desc, eq, inArray, or, schema, sql } from "@dougbot/db";
 import { NotFoundError } from "../errors";
 import { enqueue } from "../outbox";
-import { hookHash, publishWhatsAppChanged, type WhatsAppAccountRow, type WhatsAppDeps } from "./accounts";
+import { hookHash, publishWhatsAppChanged, teamDougHere, type WhatsAppAccountRow, type WhatsAppDeps } from "./accounts";
 
 type InboundDeps = Pick<WhatsAppDeps, "db" | "pubsub">;
 
 /** The number's agent answers a conversation (`answerWhatsAppChat`). */
 export const WHATSAPP_AGENT_JOB = "whatsapp.agent_reply";
+
+/**
+ * Whether anyone answers a new message in this conversation: the number's agent, or the Doug for a member of the
+ * team when the number has it on (`teamDougHere`, docs/adr/doug-0043-doug-on-whatsapp.md).
+ */
+async function someoneAnswers(
+  db: Database,
+  account: Pick<WhatsAppAccountRow, "agentId" | "agentOn" | "teamDoug">,
+  chatId: string,
+) {
+  if (account.agentId && account.agentOn) return true;
+  if (!account.teamDoug) return false;
+  const [chat] = await db
+    .select({ group: schema.whatsappChats.group, memberUserId: schema.whatsappChats.memberUserId })
+    .from(schema.whatsappChats)
+    .where(eq(schema.whatsappChats.id, chatId));
+  return !!chat && teamDougHere(account, chat);
+}
 /**
  * The agent waits the number's own time after a message before it reads the conversation (`agent_wait_seconds`):
  * someone who writes three messages in a row gets one answer, and no answer comes back faster than a person could
@@ -381,7 +399,7 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
           .update(schema.whatsappChats)
           .set({ personAt: event.message.at, needsPerson: false, agentNote: "" })
           .where(eq(schema.whatsappChats.id, stored.chatId));
-      } else if (stored.messageId && account.agentId && account.agentOn && answers && fresh) {
+      } else if (stored.messageId && answers && fresh && (await someoneAnswers(db, account, stored.chatId))) {
         await enqueue(db, {
           orgId: account.orgId,
           kind: WHATSAPP_AGENT_JOB,

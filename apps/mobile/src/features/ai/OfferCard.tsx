@@ -28,6 +28,7 @@ import { joinNames } from "@dougbot/client/lib/format";
 import { hostOf } from "@dougbot/client/lib/import/shared";
 import { can } from "@dougbot/client/lib/permissions";
 import { connectorName } from "@dougbot/client/lib/scopes";
+import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -82,7 +83,11 @@ function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) 
   const defs = catalog.data?.connectors ?? [];
   const def = defs.find((d) => d.id === card.connector);
   const name = def ? connectorName(t, def) : card.url ? hostOf(card.url) : "";
-  const title = name ? t("actionCard.connect_app.title", { name }) : t("actionCard.connect_app.mcp");
+  // No app name (a server added by its address alone): simple screens say "Conectar um app", never "servidor MCP"
+  // (docs/adr/doug-0046-conversation-without-technique.md).
+  const title = name
+    ? t("actionCard.connect_app.title", { name })
+    : t(!org || simpleScreens(org) ? "apps.connect" : "actionCard.connect_app.mcp");
   // An agent's request (`request_connection`, docs/adr/doug-0039): it goes on by itself once connected.
   const state = connectAppState(
     card,

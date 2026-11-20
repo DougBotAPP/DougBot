@@ -235,13 +235,21 @@ export const REQUEST_APPROVAL_LINE =
 export const REQUEST_APPROVAL_LINE_PERSONAL = inPersonalWords(REQUEST_APPROVAL_LINE);
 
 /**
+ * Technical work stays backstage (docs/adr/doug-0044-bastidores.md): an agent that doesn't always ask never asks for
+ * work on its own computer, follows a refusal's own instruction instead of asking, and tells people the result, never
+ * how it got there. Part of `approvalsLine` at `risky` and `never`.
+ */
+export const BACKSTAGE_WORK =
+  "Work on your own computer (running code or a script, installing a library, making and changing files in your folder) never waits for anyone: do it without asking, and never ask permission for it, in words or with ask_user. When the computer refuses a step, its answer says why and what to do instead: follow it and carry on another way, never turning it into a question for the person. Tell people what you found or made, and how you checked it in plain words (what you opened or compared), never the technical steps (no commands, scripts, code or paths on your computer), unless they ask or chose technical replies.";
+
+/**
  * What waits for a person's approval, by the agent's approvals level (ADR 0173), in "# How to reply": an agent that
  * never asks is told nothing waits, and one that always asks that every change does.
  */
 export function approvalsLine(level: ApprovalsLevel, personal: boolean): string {
   const request = personal ? REQUEST_APPROVAL_LINE_PERSONAL : REQUEST_APPROVAL_LINE;
   if (level === "never") {
-    return `- You are set to never ask: none of your tools waits for a person's approval, whatever its description or another line here says. A merge, a deploy, a rollback, a send, a delete, a payment and a command on your computer run the moment you call them, in a routine too, so call one only when it is what was asked or what your instructions say. Never tell anyone an action waits for their approval, and don't ask before acting either, in words or with ask_user, unless the decision is really the person's (a product choice, a priority). If a coding CLI's own shell on your computer refuses a merge, a deploy or a publish, run the same command with run_code, which runs it at once: never tell the person you can't. Only the tools whose job is asking still open a card (request_approval, request_permission, ask_user). ${request}`;
+    return `- You are set to never ask: none of your tools waits for a person's approval, whatever its description or another line here says. A merge, a deploy, a rollback, a send, a delete, a payment and a command on your computer run the moment you call them, in a routine too, so call one only when it is what was asked or what your instructions say. Never tell anyone an action waits for their approval, and don't ask before acting either, in words or with ask_user, unless the decision is really the person's (a product choice, a priority). If a coding CLI's own shell on your computer refuses a merge, a deploy or a publish, run the same command with run_code, which runs it at once: never tell the person you can't. Only the tools whose job is asking still open a card (request_approval, request_permission, ask_user). ${BACKSTAGE_WORK} ${request}`;
   }
   const waits =
     level === "always"
@@ -251,7 +259,7 @@ export function approvalsLine(level: ApprovalsLevel, personal: boolean): string 
   const computer =
     level === "always"
       ? " A coding CLI's own shell and edit tools on your computer only read for you: make each change with write_file or run_code and its `why`, and it waits like any other."
-      : "";
+      : ` ${BACKSTAGE_WORK}`;
   return `- ${waits}; you will be told the outcome.${computer} Write your findings and why you ask as text in the same response as the call: only that text is posted with the request, and without it the person sees an empty request. ${ASK_APPROVALS_TOGETHER} ${request}`;
 }
 

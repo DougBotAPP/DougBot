@@ -137,6 +137,7 @@ export * from "./dms";
 export * from "./docx";
 export * from "./doug-team";
 export * from "./doug-team/brand";
+export * from "./doug-team/brand-tool";
 export * from "./doug-team/create";
 export * from "./doug-team/skills-job";
 export * from "./drive-folders";

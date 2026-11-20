@@ -52,6 +52,15 @@ const en = {
   tick: { sent: "Sent", delivered: "Delivered", read: "Read", received: "" },
   composer: { placeholder: "Message", send: "Send", attach: "Attach a file", offline: "This number isn't connected" },
   sentBy: (name: string) => `Sent by ${name}`,
+  doug: {
+    ask: "Talk with Doug on this number?",
+    yes: "Yes",
+    no: "No",
+    about: "About talking with Doug",
+    hint: "Team members who write to this number talk with Doug as they do in the app. Mark who is on the team in their conversation. Everyone else stays as it is.",
+    on: "The team talks with Doug on this number",
+    off: "Doug is off on this number",
+  },
   who: {
     label: "Who this contact is",
     none: "Someone outside",
@@ -201,6 +210,7 @@ const en = {
   errors: {
     unavailable: "WhatsApp isn't answering right now",
     newChatsLimit: "This number already started 20 conversations today. More than that risks a ban.",
+    noDoug: "There is no active Doug here, so no one would answer on this number.",
     generic: "That didn't work. Try again.",
   },
 };
@@ -257,6 +267,15 @@ const ptBR: typeof en = {
     offline: "Este número não está conectado",
   },
   sentBy: (name: string) => `Enviada por ${name}`,
+  doug: {
+    ask: "Falar com o Doug por este número?",
+    yes: "Sim",
+    no: "Não",
+    about: "Sobre falar com o Doug",
+    hint: "Quem é da equipe e escreve para este número conversa com o Doug como no app. Marque quem é da equipe na conversa dessa pessoa. Os outros contatos seguem como estão.",
+    on: "A equipe fala com o Doug por este número",
+    off: "Doug desligado neste número",
+  },
   who: {
     label: "Quem é este contato",
     none: "Contato de fora",
@@ -407,6 +426,7 @@ const ptBR: typeof en = {
   errors: {
     unavailable: "O WhatsApp não está respondendo agora",
     newChatsLimit: "Este número já começou 20 conversas hoje. Mais que isso arrisca banimento.",
+    noDoug: "Não há um Doug ativo aqui, então ninguém responderia por este número.",
     generic: "Não deu certo. Tente de novo.",
   },
 };

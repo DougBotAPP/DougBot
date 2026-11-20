@@ -2,30 +2,18 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { ApiError, type DougTeamTemplate, type DougTemplateMember, type TeamTemplate } from "@dougbot/client";
 import {
-  type BrandForm,
-  brandFormOf,
-  brandInput,
-  brandReady,
-  brandStillWaits,
-  computerAskOf,
   computerMembers,
-  computerOpens,
   countText,
   dougOf,
-  flowStepAt,
   hasAgents,
-  keepsComputerWanted,
   keptHandles,
   memberTree,
   newMembers,
   otherTemplates,
-  phaseAfter,
   rightHandMember,
   roleLine,
   stepFailedText,
-  storedComputerAsk,
   toggled,
-  withBrand,
 } from "../../src/features/onboarding/logic";
 import { translator } from "./fixtures";
 
@@ -72,9 +60,6 @@ test("the Doug template comes from the call with Doug; the other models are the 
   expect(dougOf(null)).toBeNull();
   expect(dougOf(undefined)).toBeNull();
   expect(dougOf(template("doug", []) as DougTeamTemplate)).toBeNull();
-  expect(phaseAfter("doug")).toBe("members");
-  expect(phaseAfter("other")).toBe("other");
-  expect(phaseAfter("scratch")).toBe("scratch");
 });
 
 test("who reports to whom: the HQ hangs from its manager, an unknown manager stays on the list", () => {
@@ -109,180 +94,18 @@ test("the computer notice names only the kept agents that work on one", () => {
   expect(computerMembers(MEMBERS, keptHandles(MEMBERS, new Set(["sony", "criativo"])))).toEqual([]);
 });
 
-test("Conectar computador opens only for an ask that has an agent on a computer the team really made", () => {
-  // Asked and the team made with a computer agent: it opens.
-  expect(computerOpens(true, 2)).toBe(true);
-  // Not asked, whatever the team made: no.
-  expect(computerOpens(false, 2)).toBe(false);
-  // Asked, but the team made no computer agent (its answer came back with none, or it wasn't made at all): no.
-  expect(computerOpens(true, 0)).toBe(false);
-  expect(computerOpens(true, null)).toBe(false);
-  expect(computerOpens(true, undefined)).toBe(false);
-});
-
-test("the ask goes on its own the moment no kept agent works on a computer", () => {
-  const all = keptHandles(MEMBERS, new Set());
-  expect(keepsComputerWanted(MEMBERS, all)).toBe(true);
-  // Taking SONY out still leaves CRIATIVO.
-  expect(keepsComputerWanted(MEMBERS, keptHandles(MEMBERS, new Set(["sony"])))).toBe(true);
-  // Both out: the ask has no reason and goes.
-  expect(keepsComputerWanted(MEMBERS, keptHandles(MEMBERS, new Set(["sony", "criativo"])))).toBe(false);
-  // A template with no computer agent at all never has one.
-  expect(keepsComputerWanted([member("a"), member("b")], ["a", "b"])).toBe(false);
-});
-
-test("the ask survives the app closing: it is kept for its workspace only, and read back as its count and its kind", () => {
-  const stored = storedComputerAsk("org-1", [1, 2], false);
-  expect(computerAskOf(stored, "org-1")).toEqual({ needs: 2, made: false });
-  // A kept ask from a team already made says so: what opens the computer is what the team made, not the list.
-  expect(computerAskOf(storedComputerAsk("org-1", [1, 2], true), "org-1")).toEqual({ needs: 2, made: true });
-  // Another workspace's ask is no ask here.
-  expect(computerAskOf(stored, "org-2")).toBeNull();
-  // Nothing stored, or garbage, asks for nothing.
-  expect(computerAskOf(null, "org-1")).toBeNull();
-  expect(computerAskOf("not json", "org-1")).toBeNull();
-  expect(computerAskOf("null", "org-1")).toBeNull();
-  expect(computerAskOf(JSON.stringify({ orgId: "org-1" }), "org-1")).toBeNull();
-  expect(computerAskOf(JSON.stringify({ orgId: "org-1", needs: "dois" }), "org-1")).toBeNull();
-  expect(computerAskOf(JSON.stringify({ orgId: "org-1", needs: -1 }), "org-1")).toBeNull();
-  expect(computerAskOf(JSON.stringify({ orgId: "org-1", needs: 1.5 }), "org-1")).toBeNull();
-  // Made with no computer agent: the ask is zero, and zero opens nothing and says nothing.
-  expect(computerAskOf(storedComputerAsk("org-1", [], true), "org-1")).toEqual({ needs: 0, made: true });
-});
-
-test("a finish refused for the brand's step still waiting is read, so `me` is read again and the brand shows", () => {
-  // The server's 409 (`onboarding.brand_pending`): this flow can't go on without showing the brand.
-  expect(brandStillWaits(new ApiError(409, "onboarding.brand_pending", "x"))).toBe(true);
-  // Any other refusal is the screen's own message, not a step to change.
-  expect(brandStillWaits(new ApiError(400, "brand.company_required", "x"))).toBe(false);
-  expect(brandStillWaits(new ApiError(409, "doug_team.made", "x"))).toBe(false);
-  expect(brandStillWaits(new Error("boom"))).toBe(false);
-  expect(brandStillWaits(null)).toBe(false);
-});
-
-test("a lost answer after the team is made reads `me` and the agents again, so a retry sees the team and the brand", () => {
+test("a lost answer after the team is made reads `me` and the agents again, so a retry sees the team", () => {
   // The hook's own refusals (`onError`) read the same two the `onSuccess` reads after the team: each is counted in the
-  // hook's body, so a retry sees the team and its brand instead of pressing again into a 409.
+  // hook's body, so a retry sees the team instead of pressing again into a 409.
   const flow = readFileSync(new URL("../../src/features/onboarding/doug.tsx", import.meta.url), "utf8");
-  const hook = flow.slice(flow.indexOf("export function useDougTeam"), flow.indexOf("/** A round radio"));
+  const hook = flow.slice(flow.indexOf("export function useDougTeam"), flow.indexOf("/** A square check"));
   const meReads = [...hook.matchAll(/queryKey: keys\.me\b/g)].length;
   const agentReads = [...hook.matchAll(/queryKey: keys\.agents\(orgId\)/g)].length;
   // Once in `onSuccess`, once in `onError`.
   expect({ meReads, agentReads }).toEqual({ meReads: 2, agentReads: 2 });
-  // The opening's `onboarding.brand_pending` is read before the error reaches the screen, so `me` is fresh by then.
+  // No brand step any more (docs/adr/doug-0042-onboarding-curto.md): the flow finishes without asking to be held.
   const parent = readFileSync(new URL("../../src/features/onboarding/OnboardingFlow.tsx", import.meta.url), "utf8");
-  // No failure screen either: the brand's step comes, and the flow may open again once it is saved.
-  const at = parent.indexOf("if (!brandStillWaits(e)) throw e;");
-  expect(at).toBeGreaterThan(0);
-  const branch = parent.slice(at, at + 420);
-  expect(branch).toContain("invalidateQueries({ queryKey: keys.me })");
-  expect(branch).toContain("opening.current = false;");
-  expect(branch).toContain("return;");
-});
-
-test("the brand's form lives above the step, so going back to the team and forward keeps what was typed", () => {
-  const parent = readFileSync(new URL("../../src/features/onboarding/OnboardingFlow.tsx", import.meta.url), "utf8");
-  // The form is the parent's state, handed down and updated back through an updater (so two quick taps don't clash).
-  expect(parent).toContain("const [brandForm, setBrandForm] = useState<BrandForm | null>(null);");
-  expect(parent).toContain("form={brandForm ?? brandFormOf(null, workspace)}");
-  expect(parent).toContain("setBrandForm((f) =>");
-  expect(parent).toContain("seed={brandForm === null}");
-  // Its own busy (a save or an upload) turns Back off: the parent reads it and answers `undefined` on Back while it is.
-  expect(parent).toContain("onBusy={setBrandBusy}");
-  expect(parent).toContain("pending || makeDoug.isPending || brandBusy");
-});
-
-test("each file of the manual lands in the form as it uploads, so a later one failing keeps the earlier ones", () => {
-  const source = readFileSync(new URL("../../src/features/onboarding/doug.tsx", import.meta.url), "utf8");
-  // The loop writes the form for each uploaded file, not once for the whole batch (an updater reads the latest).
-  expect(source).toContain("onForm((f) => ({ ...f, files: [...f.files, { id: saved.id, title: saved.title }] }));");
-});
-
-test("the brand is a step right after the team while it waits, and the data's step gives way to it", () => {
-  expect(withBrand(["name", "business", "team", "plan"], true)).toEqual(["name", "business", "team", "brand", "plan"]);
-  expect(withBrand(["name", "business", "team"], true)).toEqual(["name", "business", "team", "brand"]);
-  expect(withBrand(["name", "business", "team"], false)).toEqual(["name", "business", "team"]);
-  // The team exists (the data reaches the plan, or the opening) and the brand waits: the brand shows.
-  expect(flowStepAt({ step: "plan", at: "plan", brandPending: true, picked: null })).toBe("brand");
-  expect(flowStepAt({ step: "team", at: "open", brandPending: true, picked: null })).toBe("brand");
-  // Back to the team (a done step) shows the team; with no brand pending nothing changes.
-  expect(flowStepAt({ step: "team", at: "plan", brandPending: true, picked: "team" })).toBe("team");
-  expect(flowStepAt({ step: "plan", at: "plan", brandPending: false, picked: null })).toBe("plan");
-  // The team not made yet: its own step stays, whatever the workspace says.
-  expect(flowStepAt({ step: "team", at: "team", brandPending: true, picked: null })).toBe("team");
-});
-
-const FORM: BrandForm = {
-  company: " Padaria Aurora ",
-  tones: [],
-  tone: "",
-  site: "",
-  instagram: "",
-  audience: "",
-  files: [],
-  link: "",
-};
-
-test("the brand needs a company and a tone, tapped or written", () => {
-  expect(brandReady(FORM)).toBe(false);
-  expect(brandReady({ ...FORM, tones: ["proximo"] })).toBe(true);
-  expect(brandReady({ ...FORM, tone: "  caloroso " })).toBe(true);
-  expect(brandReady({ ...FORM, tone: "   " })).toBe(false);
-  expect(brandReady({ ...FORM, company: "  ", tones: ["proximo"] })).toBe(false);
-});
-
-test("the brand goes as what was filled in, trimmed, the files by id and the link as a list", () => {
-  expect(brandInput({ ...FORM, tones: ["proximo", "direto"] })).toEqual({
-    company: "Padaria Aurora",
-    tones: ["proximo", "direto"],
-  });
-  expect(
-    brandInput({
-      ...FORM,
-      tone: " sem jargão ",
-      site: "padariaaurora.com.br",
-      instagram: "@padariaaurora",
-      audience: "  moradores do bairro ",
-      files: [{ id: "f1", title: "manual.pdf" }],
-      link: " https://example.com/manual ",
-    }),
-  ).toEqual({
-    company: "Padaria Aurora",
-    tone: "sem jargão",
-    site: "padariaaurora.com.br",
-    instagram: "@padariaaurora",
-    audience: "moradores do bairro",
-    files: ["f1"],
-    links: ["https://example.com/manual"],
-  });
-});
-
-test("the form starts from the saved brand, else from the workspace's name", () => {
-  expect(brandFormOf(null, "Café Sol")).toMatchObject({ company: "Café Sol", tones: [], link: "" });
-  expect(
-    brandFormOf(
-      {
-        company: "Café Sol",
-        tones: ["proximo"],
-        tone: null,
-        site: "cafesol.com",
-        instagram: null,
-        audience: null,
-        files: [{ id: "f1", title: "manual.pdf" }],
-        links: ["https://example.com/m"],
-      },
-      "outro",
-    ),
-  ).toEqual({
-    company: "Café Sol",
-    tones: ["proximo"],
-    tone: "",
-    site: "cafesol.com",
-    instagram: "",
-    audience: "",
-    files: [{ id: "f1", title: "manual.pdf" }],
-    link: "https://example.com/m",
-  });
+  expect(parent).not.toContain("brandStillWaits");
 });
 
 test("the API's refusals read in the person's language", async () => {
@@ -302,10 +125,7 @@ test("the API's refusals read in the person's language", async () => {
 test("the screens' words exist, with their plurals, in both languages", async () => {
   const pt = await translator("pt-BR");
   const en = await translator("en");
-  expect(pt("mobile.dougOnb.howTitle")).toBe("Como você quer começar o time?");
   expect(pt("mobile.dougOnb.membersTitle")).toBe("Quem entra no seu time?");
-  expect(pt("mobile.dougOnb.brandTitle")).toBe("Ensine a sua marca ao time");
-  expect(pt("mobile.dougOnb.recommended")).toBe("Recomendado");
   expect(pt("mobile.dougOnb.count", { count: 1 })).toBe("1 agente");
   expect(pt("mobile.dougOnb.count", { count: 17 })).toBe("17 agentes");
   expect(en("mobile.dougOnb.count", { count: 1 })).toBe("1 agent");
@@ -360,13 +180,12 @@ test("on the phone, announcing a count and a failure is a function of iOS only: 
   expect(source).toContain("AccessibilityInfo.announceForAccessibility(failed)");
 });
 
-test("small buttons and lines reach a finger's 44: the row's more, the file's remove, the text buttons", () => {
-  // The kit's small button is 32 and its target grows past it (`slopOf`); a text button has no plate, so it sits in a
-  // 44-point row (`skipRow`). What the screen draws without the kit (`more`, the file's remove) carries its own slop.
+test("small lines reach a finger's 44: the HQ's more, a company file's remove", () => {
+  // What the screens draw without the kit (`more`, a file's remove) carries its own slop.
   const source = readFileSync(new URL("../../src/features/onboarding/doug.tsx", import.meta.url), "utf8");
   expect(source).toContain("hitSlop={8}"); // "Ver mais/menos", a 32-point line
-  expect(source).toContain("hitSlop={12}"); // the manual's remove, a 16-point icon
-  expect(source).toContain("skipRow: { minHeight: 44");
+  const company = readFileSync(new URL("../../src/features/onboarding/steps.tsx", import.meta.url), "utf8");
+  expect(company).toContain("hitSlop={12}"); // a file's remove, a 16-point icon
 });
 
 test("these two screens' own style sheets hold to the review's rules: no boxShadow, no absolute, no unguarded global", () => {

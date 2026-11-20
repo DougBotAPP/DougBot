@@ -85,7 +85,7 @@ import {
   RevisaoVideo,
 } from "./revisao";
 import { TarefasEquipe, TarefasEquipeAberta, TarefasEquipeVazia, TarefasMinhas } from "./tarefas";
-import { TimeDougComo, TimeDougMarca, TimeDougQuem } from "./time-doug";
+import { TimeDougEmpresa, TimeDougQuem } from "./time-doug";
 import { ConversaOpcoes, Tudo } from "./tudo";
 import { WhatsAppConversa, WhatsAppLista } from "./whatsapp";
 
@@ -1258,9 +1258,8 @@ export const TELAS: Record<string, () => ReactNode> = {
   "tarefas-equipe-aberta": TarefasEquipeAberta,
   "tarefas-equipe-vazia": TarefasEquipeVazia,
   "tarefas-minhas": TarefasMinhas,
-  "time-doug-como": TimeDougComo,
+  "onboarding-empresa": TimeDougEmpresa,
   "time-doug-quem": TimeDougQuem,
-  "time-doug-marca": TimeDougMarca,
   whatsapp: WhatsAppLista,
   "whatsapp-conversa": WhatsAppConversa,
   /** A group in bubbles with the app's own rows: two agents talking (the pair row, the reach lines). */

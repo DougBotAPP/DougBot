@@ -3032,8 +3032,44 @@
   "onboarding.progress.done": {
     "value": "All set"
   },
+  "onboarding.company.title": {
+    "value": "Tell us about your company"
+  },
+  "onboarding.company.lead": {
+    "value": "Its name, what it does and where people find it. The team reads this before any work."
+  },
+  "onboarding.company.does": {
+    "value": "What the company does"
+  },
+  "onboarding.company.site": {
+    "value": "Site or Instagram"
+  },
+  "onboarding.company.sitePlaceholder": {
+    "value": "E.g. acme.com or @acme"
+  },
+  "onboarding.company.siteLabel": {
+    "value": "Site or Instagram"
+  },
+  "onboarding.company.files": {
+    "value": "Attach files (optional)"
+  },
+  "onboarding.company.filesText": {
+    "value": "A deck, a catalog, a price list: they go to the Drive and the team looks them up when it needs to."
+  },
+  "onboarding.company.filesPick": {
+    "value": "Choose files"
+  },
+  "onboarding.company.inDrive": {
+    "value": "in the Drive"
+  },
+  "onboarding.company.filesLabel": {
+    "value": "Company files in the Drive"
+  },
+  "onboarding.company.filesFailed": {
+    "value": "{{names}} couldn't be attached. Send it through the Drive later."
+  },
   "onboarding.flow.steps.name": {
-    "value": "Workspace name"
+    "value": "Your company"
   },
   "onboarding.flow.steps.business": {
     "value": "What you do"
@@ -3054,7 +3090,7 @@
     "value": "Turn the team on"
   },
   "onboarding.flow.steps.ai": {
-    "value": "Connect an AI"
+    "value": "The AI"
   },
   "onboarding.flow.steps.people": {
     "value": "Invite people"
@@ -3606,7 +3642,7 @@
     "value": "Send invitations"
   },
   "onboarding.flow.people.later": {
-    "value": "Invite later"
+    "value": "Skip"
   },
   "onboarding.flow.account": {
     "value": "Your account"
@@ -14766,6 +14802,48 @@
   },
   "agent.notFound": {
     "value": "This agent doesn't exist or was archived."
+  },
+  "simpleMode.agent.does": {
+    "value": "What it does"
+  },
+  "simpleMode.agent.connect": {
+    "value": "Connect"
+  },
+  "simpleMode.agent.change": {
+    "value": "Change"
+  },
+  "simpleMode.agent.spend": {
+    "value": "Spending"
+  },
+  "simpleMode.ai.ai": {
+    "value": "AI {{ai}}"
+  },
+  "simpleMode.ai.model": {
+    "value": "Model {{model}}"
+  },
+  "simpleMode.ai.effort": {
+    "value": "Effort {{effort}}"
+  },
+  "simpleMode.settings.account": {
+    "value": "Account"
+  },
+  "simpleMode.settings.members": {
+    "value": "Team"
+  },
+  "simpleMode.settings.connectors": {
+    "value": "Connected apps"
+  },
+  "simpleMode.settings.usage": {
+    "value": "Usage and plan"
+  },
+  "simpleMode.toggle.label": {
+    "value": "Show advanced options"
+  },
+  "simpleMode.toggle.hint": {
+    "value": "Shows every agent setting and every settings section in this workspace. Off, the rest stays under Advanced."
+  },
+  "simpleMode.toggle.failed": {
+    "value": "Couldn't save. Try again."
   },
   "agentFront.call": {
     "value": "Call"
@@ -45234,6 +45312,12 @@
   "chat.work.block": {
     "value": "What he did",
     "female": "What she did"
+  },
+  "chat.work.details": {
+    "value": "See details"
+  },
+  "chat.work.hideDetails": {
+    "value": "Hide details"
   },
   "chat.work.used": {
     "value": {
