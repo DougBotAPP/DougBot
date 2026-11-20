@@ -73,11 +73,12 @@ function messages(): Message[] {
   ] as Message[];
 }
 
-async function openChannel(showActivity: boolean | undefined) {
+async function openChannel(showActivity: boolean | undefined, change?: (list: Message[]) => void) {
   const state = seedState();
   const org = state.me?.organizations[0];
   if (org) org.showActivity = showActivity;
   state.messages = messages();
+  change?.(state.messages);
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(8);
   await act(async () => r.sockets.last().open());
@@ -166,6 +167,30 @@ describe("what agents did under each reply (a person's own setting, off by defau
     expect(words).toContain("Usou 2 ferramentas");
     expect(words).toContain("Criou uma tarefa");
     for (const raw of ["run_code", "create_issue", "print(1)", "python"]) expect(words).not.toContain(raw);
+  });
+
+  test("off: what it delivered and Ver detalhes share one quiet line under the reply (ADR doug-0040, doug-0046)", async () => {
+    const proof = [{ kind: "task", label: "#12", ref: "12" }];
+    await openChannel(undefined, (list) => {
+      const first = list[0];
+      if (first) first.meta = { ...first.meta, proof };
+    });
+    const lines = document.querySelectorAll(".proof-line");
+    expect(lines.length).toBe(1);
+    const head = document.querySelector(".work-details__head") as HTMLElement;
+    // The proof first, for the person, then the way to the steps, in the same line.
+    expect(head.firstElementChild?.classList.contains("proof-line")).toBe(true);
+    expect(within(head).getByRole("button", { name: "Ver detalhes" })).toBeTruthy();
+  });
+
+  test("on: the proof keeps its own line, the steps show under it, no Ver detalhes", async () => {
+    const proof = [{ kind: "task", label: "#12", ref: "12" }];
+    await openChannel(true, (list) => {
+      const first = list[0];
+      if (first) first.meta = { ...first.meta, proof };
+    });
+    expect(document.querySelectorAll(".proof-line").length).toBe(1);
+    expect(document.querySelector(".work-details")).toBeNull();
   });
 
   test("on: the reply shows its tools, the secret request still without its raw line", async () => {

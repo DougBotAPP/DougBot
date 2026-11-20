@@ -370,6 +370,7 @@ import { useOrg } from "@/components/org-context";
 import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { ChannelIconDialog, ChannelPhoto } from "@/components/ProfilePhoto";
+import { ProofLine } from "@/components/ProofLine";
 import { ReachLines } from "@/components/ReachLines";
 import { MessageReactions, useEmojiLabels } from "@/components/Reactions";
 import {
@@ -1785,11 +1786,12 @@ function ChannelView({
   };
   // A DM with an agent: its tasks (ADR 0128), a pill in the header while it has any, opening them in the side panel.
   const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
-  // Asked every 5 s: a pill beside the conversation, not the page that follows every task (3 s).
+  // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
+  // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
     since: todayStart(),
     enabled: Boolean(tasksAgentId) && isMember,
-    pollMs: 5_000,
+    pollMs: 15_000,
   });
   const agentTasks = useMemo(
     () => (tasksAgentId ? tasksOf(taskView.data?.tasks ?? [], tasksAgentId) : []),
@@ -4157,15 +4159,17 @@ function ActivityBar({
   const agents = entries.filter((e) => e.type === "agent");
   // The strip behind the bar (and the orbit) take the color of the first agent at work.
   const firstAgent = agents[0];
-  // The time, "Ver" and the stop are one agent's: with several, the line can't say whose (the composer still stops).
-  const soloRun = agents.length === 1 && firstAgent ? runs.find((r) => r.agentId === firstAgent.id) : undefined;
+  // The time, "Ver" and the stop are one run's: with several agents, or one agent at work on two things at once
+  // (docs/adr/doug-0038-parallel-work.md), the line can't say whose (each row and the composer still stop).
+  const firstRuns = firstAgent ? runs.filter((r) => r.agentId === firstAgent.id) : [];
+  const soloRun = agents.length === 1 && firstRuns.length === 1 ? firstRuns[0] : undefined;
   // Only while its row is out of view (a question it asks keeps its phrase here, its row in view or not).
   const soloAway = soloRun && !rowInView(soloRun) ? soloRun : undefined;
   const took = soloAway ? barElapsed(t, entries, runs, now) : null;
   // The row's own words for what it does now, after its name; a question out keeps its own phrase.
   const step =
     soloAway && firstAgent && !firstAgent.consult ? barStep(t, soloAway, i18n.language, now, simpleScreens(org)) : null;
-  // Agents running code: "Ver código" with the live code and output, on technical screens only (ADR doug-0038: the
+  // Agents running code: "Ver código" with the live code and output, on technical screens only (ADR doug-0046: the
   // simple ones reach the steps through the bar's step line).
   const coding = simpleScreens(org)
     ? []
@@ -4550,7 +4554,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   // Where it browsed (`meta.browser`) and what it did on its desktop (`meta.desktop`): each card stays
   // after the run, and its steps leave the work list.
   // Step summaries, no picture: activity, so with the person's setting off they fold behind "Ver detalhes" with the
-  // tool block (`replyWork`, ADR doug-0038).
+  // tool block (`replyWork`, ADR doug-0046).
   const trailsShown = m.author.type === "agent";
   const browserTrail = useMemo(() => (trailsShown ? browserTrailOf(m.meta) : []), [trailsShown, m.meta]);
   const desktopTrail = useMemo(() => (trailsShown ? desktopTrailOf(m.meta) : []), [trailsShown, m.meta]);
@@ -4655,7 +4659,7 @@ export const TimelineMessage = memo(function TimelineMessage({
       ? keptAll.filter((w) => !(w.kind === "call" && onCards.some((s) => isScreenTool(w.tool, s))))
       : keptAll;
   // The work behind the reply: under it for a person who turned it on, else folded behind "Ver detalhes" (ADR
-  // doug-0038). What waits for the person (approvals, files, questions) never folds.
+  // doug-0046). What waits for the person (approvals, files, questions) never folds.
   const workShown = showsActivity(org);
   const keptShown = Boolean(keptSteps?.length && seenLive);
   const savedShown = Boolean(
@@ -5063,6 +5067,9 @@ export const TimelineMessage = memo(function TimelineMessage({
                 </div>
               </ImageSet>
             )}
+            {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
+                work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
+            {m.author.type === "agent" && !m.local && !workFolded && <ProofLine message={m} />}
             {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
                 stay in sight when the rest folds. */}
             {keptShown && keptSteps && seenLive ? (
@@ -5085,8 +5092,9 @@ export const TimelineMessage = memo(function TimelineMessage({
                 skipScreens={onCards}
               />
             )}
+            {/* The work folded behind "Ver detalhes", on the proof's line (ADR doug-0046, doug-0040). */}
             {workFolded && (
-              <WorkDetails>
+              <WorkDetails lead={!m.local && <ProofLine message={m} />}>
                 {trailCards}
                 {keptShown && keptSteps ? (
                   <LiveTools

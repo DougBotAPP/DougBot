@@ -12,7 +12,7 @@ import {
 } from "./work";
 
 /**
- * How an agent's reply shows the work behind it (docs/adr/doug-0038-conversation-without-technique.md):
+ * How an agent's reply shows the work behind it (docs/adr/doug-0046-conversation-without-technique.md):
  * - `shown`: its steps under it, as before, for a person who turned them on (`showActivity`);
  * - `folded`: a discreet "Ver detalhes" under the reply, closed, that opens the same steps;
  * - `none`: nothing behind the reply worth a link.

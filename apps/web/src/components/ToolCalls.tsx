@@ -170,7 +170,7 @@ function blockLine(
             output.reduce((n, o) => n + new TextEncoder().encode(o.text).length, 0),
           ),
         })
-      : toolPhrase(t, l, locale);
+      : toolPhrase(t, l, locale, simple);
   const why = toolWhy(t, l, personal);
   // What the tool answered, its own words when it failed: only in the open view, never under the line.
   const answered = l.result ?? why ?? l.why;
@@ -250,7 +250,7 @@ export function LiveTools({
   /** Opens on its steps (the working bar's popover, opened to see them). */
   open?: boolean;
   /**
-   * Inside "Ver detalhes" (ADR doug-0038): the block alone, open, whatever the person's setting; the messages it read
+   * Inside "Ver detalhes" (ADR doug-0046): the block alone, open, whatever the person's setting; the messages it read
    * stay outside, with the reply.
    */
   inDetails?: boolean;
@@ -396,7 +396,7 @@ export function SavedTools({
   color?: AgentColor;
   /** Screens whose calls have their own card on the message (`BrowserTrailCard`): left out here. */
   skipScreens?: ScreenKind[];
-  /** Inside "Ver detalhes" (ADR doug-0038): shown whatever the person's setting, open, its steps loading at once. */
+  /** Inside "Ver detalhes" (ADR doug-0046): shown whatever the person's setting, open, its steps loading at once. */
   inDetails?: boolean;
 }) {
   const { t, i18n } = useTranslation();

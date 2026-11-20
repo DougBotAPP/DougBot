@@ -152,6 +152,7 @@ import {
 } from "./logic";
 import { lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
 import { MessageText } from "./MessageText";
+import { ProofLine } from "./ProofLine";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
 import { ReachLines } from "./ReachLines";
 import { Receipts } from "./Receipts";
@@ -432,7 +433,7 @@ function RowBody({
   const cardTop = body || media ? rhythm.card - rhythm.part : 0;
   // Where it browsed, or what it did on its desktop, after the run (as on the web): the steps' card.
   // Step summaries, no picture: activity, so with the person's setting off they fold behind "Ver detalhes" with the
-  // tool block (`replyWork`, ADR doug-0038).
+  // tool block (`replyWork`, ADR doug-0046).
   const workShown = showsActivity(org);
   const trails =
     isAgent && m.author.id && !m.local
@@ -974,6 +975,9 @@ function RowBody({
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
             {isAgent && m.longWork ? <MessageWorkLine message={m} threaded={Boolean(thread)} /> : null}
             {files.length > 0 ? <MessageFiles files={files} /> : null}
+            {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
+                instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
+            {isAgent && !workFolded ? <ProofLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {/* Its tools after its words, what it changed and its cards: the same place live, kept and saved. Left
@@ -998,8 +1002,9 @@ function RowBody({
                 keep={`tools:${m.id}`}
               />
             ) : null}
+            {/* The work folded behind "Ver detalhes", on the proof's line (ADR doug-0046, doug-0040). */}
             {workFolded ? (
-              <WorkDetails keep={`details:${m.id}`}>
+              <WorkDetails keep={`details:${m.id}`} lead={<ProofLine message={m} style={styles.proofInLine} />}>
                 {trailCards}
                 {kept ? (
                   <TurnTools
@@ -1468,6 +1473,8 @@ const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBotto
 };
 
 const styles = StyleSheet.create({
+  // The proof inside the folded work's line (`WorkDetails`): that line keeps the top space; long names give way.
+  proofInLine: { marginTop: 0, flexShrink: 1 },
   // Readable turns: more room between turns, a quieter name and time.
   msg: {
     flexDirection: "row",

@@ -180,7 +180,7 @@ describe("what agents did under each reply: the person's own setting, off by def
     // Done and off: no call is "now", so only the messages it read stay (the branch for a reply with no call).
     expect(tools).toContain("(done && !inDetails && !showsActivity(org)) ? null : toolNow(items);");
     expect(tools).toContain('const shown = done ? items.filter((i) => i.kind === "steer") : items;');
-    // Off, a saved reply's block shows only inside its "Ver detalhes" (ADR doug-0038).
+    // Off, a saved reply's block shows only inside its "Ver detalhes" (ADR doug-0046).
     expect(tools).toContain("if (!compact || shown === 0 || !(inDetails || showsActivity(org))) return null;");
     // The cards that carry content or wait for a person aren't the tools' and stay in the row.
     const row = source("MessageRow.tsx");

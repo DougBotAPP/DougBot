@@ -555,7 +555,7 @@ function blockLine(t: TFunction, locale: string, l: ToolLine, logo: ReactNode, s
       key: l.key,
       state: l.state,
       logo,
-      label: toolPhrase(t, l, locale),
+      label: toolPhrase(t, l, locale, true),
       hint: null,
       time: l.ms !== null && l.state !== "run" ? formatLineTime(locale, l.ms) : undefined,
       count: l.count > 1 ? t("chat.work.times", { count: l.count }) : undefined,
@@ -633,7 +633,7 @@ export function TurnTools({
   /** On a reply: the key its block's open state is kept by (`ToolBlock`'s `keep`). */
   keep?: string | undefined;
   /**
-   * Inside "Ver detalhes" (ADR doug-0038): the block alone, open, whatever the person's setting; the messages it read
+   * Inside "Ver detalhes" (ADR doug-0046): the block alone, open, whatever the person's setting; the messages it read
    * stay outside, with the reply.
    */
   inDetails?: boolean;
@@ -671,7 +671,7 @@ export function TurnTools({
   const head: BlockHead = done
     ? { text: t("chat.work.used", { count: calls }), time: total > 0 ? formatDuration(t, total) : undefined }
     : {
-        text: simple ? toolPhrase(t, now, i18n.language) : lineLabel(t, i18n.language, now),
+        text: simple ? toolPhrase(t, now, i18n.language, true) : lineLabel(t, i18n.language, now),
         textKey: `${now.key}-${now.state}`,
         state: now.state,
         count: t("chat.work.steps", { count: calls }),
@@ -726,7 +726,7 @@ export function SavedTools({
   skipScreens?: ScreenKind[];
   /** The key its block's open state is kept by (`ToolBlock`'s `keep`): left open, it loads its steps coming back. */
   keep?: string | undefined;
-  /** Inside "Ver detalhes" (ADR doug-0038): shown whatever the person's setting, open, its steps loading at once. */
+  /** Inside "Ver detalhes" (ADR doug-0046): shown whatever the person's setting, open, its steps loading at once. */
   inDetails?: boolean;
 }) {
   const { t, i18n } = useTranslation();

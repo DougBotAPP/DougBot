@@ -15193,17 +15193,48 @@ html:not([data-pointer]) .rh-set__face-edit:focus-visible {
   color: var(--ink);
 }
 
-/* "Ver detalhes" under an agent's reply (ADR doug-0038): the work behind it, folded, in the quiet type of the
-   message's activity lines; opened, its blocks stand under the toggle at the cards' gap. */
+/* "Ver detalhes" under an agent's reply (ADR doug-0046): the work behind it, folded. One line with what the reply
+   delivered (`.proof-line`, ADR doug-0040), the toggle after the proof in the proof's own type and tone, so neither
+   outranks the other; opened, its blocks stand under that line at the cards' gap. */
 .work-details {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+  max-width: 100%;
+  margin-top: 8px;
+}
+.work-details__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: min(100%, var(--msg-card-w));
+}
+.work-details__head > .proof-line {
+  flex: 0 1 auto;
+  margin-top: 0;
 }
 .work-details__toggle {
-  font-size: 12px;
+  flex: none;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 12.5px;
   line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.work-details__toggle:hover {
+  color: var(--ink2);
+}
+html:not([data-pointer]) .work-details__toggle:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--focus-ring);
 }
 .work-details__body {
   display: flex;
