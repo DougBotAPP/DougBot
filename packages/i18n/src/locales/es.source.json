@@ -34283,6 +34283,15 @@
   "connectors.can.frameio.ask": {
     "value": "Deleting and sharing always ask for your approval"
   },
+  "connectors.can.zimstudio.1": {
+    "value": "See the balance, projects, characters and generations"
+  },
+  "connectors.can.zimstudio.2": {
+    "value": "Make images, videos, voices and marketing pieces"
+  },
+  "connectors.can.zimstudio.ask": {
+    "value": "Anything that spends credits asks for your approval first"
+  },
   "connectors.can.semrush.1": {
     "value": "Research keywords, domains and backlinks"
   },
@@ -34777,6 +34786,9 @@
   },
   "connectors.descriptions.frameio": {
     "value": "Files, versions, comments and review links."
+  },
+  "connectors.descriptions.zimstudio": {
+    "value": "Images, videos, voices and marketing pieces, paid in Zim Studio credits."
   },
   "connectors.descriptions.semrush": {
     "value": "Keyword, domain and backlink data."

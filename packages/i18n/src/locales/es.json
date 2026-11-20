@@ -14585,6 +14585,11 @@
         "2": "Subir archivos y versiones, responder a comentarios",
         "ask": "Eliminar y compartir siempre piden tu aprobación"
       },
+      "zimstudio": {
+        "1": "Ver el saldo, proyectos, personajes y generaciones",
+        "2": "Crear imágenes, videos, voces y piezas de marketing",
+        "ask": "Todo lo que gasta créditos pide tu aprobación antes"
+      },
       "semrush": {
         "1": "Investigar palabras clave, dominios y backlinks"
       },
@@ -14805,6 +14810,7 @@
       "klaviyo": "Campañas, flujos, listas y perfiles.",
       "millionsend": "Campañas de correo, listas y contactos.",
       "frameio": "Archivos, versiones, comentarios y enlaces de revisión.",
+      "zimstudio": "Imágenes, videos, voces y piezas de marketing, pagados con créditos de Zim Studio.",
       "semrush": "Datos de palabras clave, dominios y backlinks.",
       "ahrefs": "Datos de palabras clave, backlinks y sitios.",
       "wix": "Sitios, CMS, tiendas y reservas.",

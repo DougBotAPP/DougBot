@@ -14095,6 +14095,11 @@
         "2": "Dosya ve sürüm yükleme, yorumlara yanıt verme",
         "ask": "Silme ve paylaşma her zaman onayını ister"
       },
+      "zimstudio": {
+        "1": "Bakiyeyi, projeleri, karakterleri ve üretimleri gör",
+        "2": "Görsel, video, ses ve pazarlama içeriği üret",
+        "ask": "Kredi harcayan her şey önce onayını ister"
+      },
       "semrush": {
         "1": "Anahtar kelime, alan adı ve geri bağlantı araştırır"
       },
@@ -14310,6 +14315,7 @@
       "klaviyo": "Kampanyalar, akışlar, listeler ve profiller.",
       "millionsend": "E-posta kampanyaları, listeler ve kişiler.",
       "frameio": "Dosyalar, sürümler, yorumlar ve inceleme bağlantıları.",
+      "zimstudio": "Zim Studio kredisiyle ödenen görseller, videolar, sesler ve pazarlama içerikleri.",
       "semrush": "Anahtar kelime, alan adı ve geri bağlantı verileri.",
       "ahrefs": "Anahtar kelime, geri bağlantı ve site verileri.",
       "wix": "Siteler, CMS, mağazalar ve rezervasyonlar.",

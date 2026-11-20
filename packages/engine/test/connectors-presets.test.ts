@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   CONNECTOR_BRANDS,
   type ConnectorDeps,
+  catalogConnector,
   completeOAuth,
   connectorListing,
   createApiKeyConnection,
@@ -31,6 +32,19 @@ describe("one-click MCP connectors", () => {
     expect(mcpPreset("linear")?.serverUrl).toBe("https://mcp.linear.app/mcp");
     expect(presetForServer("https://mcp.linear.app/mcp/")?.id).toBe("linear");
     expect(presetForServer("https://example.com/mcp")).toBeNull();
+  });
+
+  test("an agent asks for a kind of service and gets the preset that answers to it, accents or not", () => {
+    expect(catalogConnector("Zim Studio")?.id).toBe("zimstudio");
+    expect(catalogConnector("geração de mídia")?.id).toBe("zimstudio");
+    expect(catalogConnector("geracao de midia")?.id).toBe("zimstudio");
+    expect(catalogConnector("Media generation")?.id).toBe("zimstudio");
+    // An id or a name still wins over an alias, and a word no preset answers to finds nothing.
+    expect(catalogConnector("notion")?.id).toBe("notion");
+    expect(catalogConnector("geração de planilha")).toBeNull();
+    // Aliases never repeat across presets: one kind of service, one answer.
+    const aliases = MCP_PRESETS.flatMap((p) => p.aliases ?? []);
+    expect(new Set(aliases).size).toBe(aliases.length);
   });
 
   test("a service goes through Composio only on Composio's own OAuth app: no key to paste, no app of ours", () => {

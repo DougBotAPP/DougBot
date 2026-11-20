@@ -237,11 +237,17 @@ export interface OpenPageCard {
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-const slug = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const slug = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * A catalog connector or one-click MCP server by its id or name ("GitHub", "google-drive"). With `server`, as this
+ * A catalog connector or one-click MCP server by its id, its name ("GitHub", "google-drive") or what it does when a
+ * preset answers to that (`McpPreset.aliases`: "geração de mídia"). With `server`, as this
  * server's "Conectar um app" lists it, whether it connects here (`soon`: its vendor hasn't approved DougBot).
  */
 export function catalogConnector(
@@ -253,7 +259,11 @@ export function catalogConnector(
   const all = server
     ? connectorListing(server)
     : [...Object.values(CONNECTOR_CATALOG), ...MCP_PRESETS].map((c) => ({ ...c, available: true, soon: false }));
-  const hit = all.find((c) => slug(c.id) === key) ?? all.find((c) => slug(c.label) === key);
+  const byAlias = MCP_PRESETS.find((p) => p.aliases?.some((a) => slug(a) === key))?.id;
+  const hit =
+    all.find((c) => slug(c.id) === key) ??
+    all.find((c) => slug(c.label) === key) ??
+    (byAlias ? all.find((c) => c.id === byAlias) : undefined);
   return hit ? { id: hit.id, label: hit.label, available: hit.available, soon: hit.soon } : null;
 }
 

@@ -13682,6 +13682,11 @@
         "2": "Mengunggah file dan versi, membalas komentar",
         "ask": "Menghapus dan membagikan selalu meminta persetujuanmu"
       },
+      "zimstudio": {
+        "1": "Lihat saldo, proyek, karakter, dan hasil generasi",
+        "2": "Buat gambar, video, suara, dan materi pemasaran",
+        "ask": "Semua yang memakai kredit selalu minta persetujuanmu dulu"
+      },
       "semrush": {
         "1": "Meriset kata kunci, domain, dan backlink"
       },
@@ -13892,6 +13897,7 @@
       "klaviyo": "Kampanye, flow, daftar, dan profil.",
       "millionsend": "Kampanye email, daftar, dan kontak.",
       "frameio": "File, versi, komentar, dan tautan review.",
+      "zimstudio": "Gambar, video, suara, dan materi pemasaran, dibayar dengan kredit Zim Studio.",
       "semrush": "Data kata kunci, domain, dan backlink.",
       "ahrefs": "Data kata kunci, backlink, dan situs.",
       "wix": "Situs, CMS, toko, dan pemesanan.",
