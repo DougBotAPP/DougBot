@@ -6055,6 +6055,30 @@
     "budgetInvalid": "Gebruik een waarde groter dan nul.",
     "notFound": "Deze agent bestaat niet of is gearchiveerd."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "Wat het doet",
+      "connect": "Verbinden",
+      "change": "Wijzigen",
+      "spend": "Uitgaven"
+    },
+    "ai": {
+      "ai": "AI {{ai}}",
+      "model": "Model {{model}}",
+      "effort": "Inspanning {{effort}}"
+    },
+    "settings": {
+      "account": "Account",
+      "members": "Team",
+      "connectors": "Gekoppelde apps",
+      "usage": "Gebruik en abonnement"
+    },
+    "toggle": {
+      "label": "Geavanceerde opties tonen",
+      "hint": "Toont alle instellingen van de agents en alle onderdelen van de instellingen in deze workspace. Uit staat de rest onder Geavanceerd.",
+      "failed": "Opslaan lukte niet. Probeer het opnieuw."
+    }
+  },
   "agentFront": {
     "call": "Bellen",
     "tasks": "Taken",

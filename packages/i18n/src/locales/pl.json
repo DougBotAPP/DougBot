@@ -6443,6 +6443,30 @@
     "budgetInvalid": "Podaj wartość większą od zera.",
     "notFound": "Ten agent nie istnieje albo został zarchiwizowany."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "Co robi",
+      "connect": "Połącz",
+      "change": "Zmień",
+      "spend": "Wydatki"
+    },
+    "ai": {
+      "ai": "AI {{ai}}",
+      "model": "Model {{model}}",
+      "effort": "Wysiłek {{effort}}"
+    },
+    "settings": {
+      "account": "Konto",
+      "members": "Zespół",
+      "connectors": "Połączone aplikacje",
+      "usage": "Użycie i plan"
+    },
+    "toggle": {
+      "label": "Pokaż opcje zaawansowane",
+      "hint": "Pokazuje wszystkie ustawienia agentów i wszystkie sekcje ustawień w tym workspace. Po wyłączeniu reszta jest w Zaawansowanych.",
+      "failed": "Nie udało się zapisać. Spróbuj ponownie."
+    }
+  },
   "agentFront": {
     "call": "Zadzwoń",
     "tasks": "Zadania",

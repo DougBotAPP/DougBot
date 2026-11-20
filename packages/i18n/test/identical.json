@@ -1163,7 +1163,8 @@
       "portalClients.email",
       "companies.landing.compare.them",
       "companies.landing.scenes.whatsapp.contact",
-      "companies.landing.team.members.rosa.role"
+      "companies.landing.team.members.rosa.role",
+      "simpleMode.ai.effort"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",
@@ -1692,7 +1693,8 @@
       "companies.landing.scenes.whatsapp.online",
       "companies.landing.stage.team",
       "companies.landing.team.members.rosa.role",
-      "companies.landing.team.members.sony.role"
+      "companies.landing.team.members.sony.role",
+      "simpleMode.settings.members"
     ],
     "it": [
       "liveVoice.phoneLine.gptLive",
@@ -2133,7 +2135,9 @@
       "companies.landing.scenes.whatsapp.online",
       "companies.landing.stage.team",
       "companies.landing.team.members.rosa.role",
-      "companies.landing.team.members.sony.role"
+      "companies.landing.team.members.sony.role",
+      "simpleMode.settings.account",
+      "simpleMode.settings.members"
     ],
     "nl": [
       "liveVoice.phoneLine.gptLive",
@@ -2808,7 +2812,11 @@
       "companies.landing.scenes.whatsapp.online",
       "companies.landing.stage.team",
       "companies.landing.team.members.rosa.role",
-      "companies.landing.team.members.sony.role"
+      "companies.landing.team.members.sony.role",
+      "simpleMode.ai.ai",
+      "simpleMode.ai.model",
+      "simpleMode.settings.account",
+      "simpleMode.settings.members"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -3033,7 +3041,8 @@
       "companies.page.whatsappExample",
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
-      "companies.landing.compare.them"
+      "companies.landing.compare.them",
+      "simpleMode.ai.ai"
     ],
     "ko": [
       "liveVoice.phoneLine.gptLive",
@@ -3252,7 +3261,8 @@
       "companies.page.whatsappExample",
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
-      "companies.landing.compare.them"
+      "companies.landing.compare.them",
+      "simpleMode.ai.ai"
     ],
     "zh-Hans": [
       "liveVoice.phoneLine.gptLive",
@@ -3462,7 +3472,8 @@
       "companies.page.whatsappExample",
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
-      "companies.landing.compare.them"
+      "companies.landing.compare.them",
+      "simpleMode.ai.ai"
     ],
     "id": [
       "liveVoice.phoneLine.gptLive",
@@ -3833,7 +3844,9 @@
       "companies.list.clientCodePlaceholder",
       "companies.landing.compare.them",
       "companies.landing.scenes.whatsapp.online",
-      "companies.landing.team.members.sony.role"
+      "companies.landing.team.members.sony.role",
+      "simpleMode.ai.ai",
+      "simpleMode.ai.model"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
@@ -4076,7 +4089,8 @@
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
       "companies.landing.compare.them",
-      "companies.landing.team.members.sony.role"
+      "companies.landing.team.members.sony.role",
+      "simpleMode.ai.model"
     ],
     "pl": [
       "liveVoice.phoneLine.gptLive",
@@ -4431,7 +4445,9 @@
       "companies.list.whatsapp",
       "companies.list.clientCodePlaceholder",
       "portalClients.email",
-      "companies.landing.compare.them"
+      "companies.landing.compare.them",
+      "simpleMode.ai.ai",
+      "simpleMode.ai.model"
     ],
     "ru": [
       "liveVoice.phoneLine.gptLive",
@@ -4644,18 +4660,55 @@
     ]
   },
   "mobile-base": {
-    "pt-BR": ["push.ask.minutes"],
-    "es": ["push.ask.minutes"],
-    "fr": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes"],
-    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line"],
-    "it": ["auth.connect.on", "auth.server.line", "push.ask.minutes"],
-    "nl": ["a11y.agent", "a11y.agentPlain", "auth.connect.on", "auth.server.line", "push.ask.minutes"],
-    "ja": ["auth.server.placeholder"],
-    "ko": ["auth.server.placeholder"],
-    "zh-Hans": ["auth.server.placeholder"],
-    "id": ["auth.connect.on", "auth.server.line"],
-    "pl": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes"],
-    "ru": ["auth.server.placeholder"]
+    "pt-BR": [
+      "push.ask.minutes"
+    ],
+    "es": [
+      "push.ask.minutes"
+    ],
+    "fr": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "push.ask.minutes"
+    ],
+    "de": [
+      "a11y.agentPlain",
+      "auth.connect.on",
+      "auth.server.line"
+    ],
+    "it": [
+      "auth.connect.on",
+      "auth.server.line",
+      "push.ask.minutes"
+    ],
+    "nl": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "auth.connect.on",
+      "auth.server.line",
+      "push.ask.minutes"
+    ],
+    "ja": [
+      "auth.server.placeholder"
+    ],
+    "ko": [
+      "auth.server.placeholder"
+    ],
+    "zh-Hans": [
+      "auth.server.placeholder"
+    ],
+    "id": [
+      "auth.connect.on",
+      "auth.server.line"
+    ],
+    "pl": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "push.ask.minutes"
+    ],
+    "ru": [
+      "auth.server.placeholder"
+    ]
   },
   "mobile-features": {
     "pt-BR": [

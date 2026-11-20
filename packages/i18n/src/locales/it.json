@@ -6236,6 +6236,30 @@
     "budgetInvalid": "Usa un valore maggiore di zero.",
     "notFound": "Questo agente non esiste o è stato archiviato."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "Cosa fa",
+      "connect": "Collega",
+      "change": "Cambia",
+      "spend": "Spesa"
+    },
+    "ai": {
+      "ai": "IA {{ai}}",
+      "model": "Modello {{model}}",
+      "effort": "Impegno {{effort}}"
+    },
+    "settings": {
+      "account": "Account",
+      "members": "Team",
+      "connectors": "App collegate",
+      "usage": "Utilizzo e piano"
+    },
+    "toggle": {
+      "label": "Mostra opzioni avanzate",
+      "hint": "Mostra tutte le impostazioni degli agenti e tutte le sezioni delle impostazioni in questo workspace. Se spento, il resto resta in Avanzate.",
+      "failed": "Impossibile salvare. Riprova."
+    }
+  },
   "agentFront": {
     "call": "Chiama",
     "tasks": "Attività",

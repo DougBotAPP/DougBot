@@ -5850,6 +5850,30 @@
     "budgetInvalid": "Gunakan nilai lebih dari nol.",
     "notFound": "Agen ini tidak ada atau sudah diarsipkan."
   },
+  "simpleMode": {
+    "agent": {
+      "does": "Yang dikerjakan",
+      "connect": "Hubungkan",
+      "change": "Ganti",
+      "spend": "Pengeluaran"
+    },
+    "ai": {
+      "ai": "AI {{ai}}",
+      "model": "Model {{model}}",
+      "effort": "Upaya {{effort}}"
+    },
+    "settings": {
+      "account": "Akun",
+      "members": "Tim",
+      "connectors": "Aplikasi terhubung",
+      "usage": "Penggunaan dan paket"
+    },
+    "toggle": {
+      "label": "Tampilkan opsi lanjutan",
+      "hint": "Menampilkan semua pengaturan agen dan semua bagian pengaturan di workspace ini. Jika mati, sisanya ada di Lanjutan.",
+      "failed": "Gagal menyimpan. Coba lagi."
+    }
+  },
   "agentFront": {
     "call": "Telepon",
     "tasks": "Tugas",

@@ -14767,6 +14767,48 @@
   "agent.notFound": {
     "value": "This agent doesn't exist or was archived."
   },
+  "simpleMode.agent.does": {
+    "value": "What it does"
+  },
+  "simpleMode.agent.connect": {
+    "value": "Connect"
+  },
+  "simpleMode.agent.change": {
+    "value": "Change"
+  },
+  "simpleMode.agent.spend": {
+    "value": "Spending"
+  },
+  "simpleMode.ai.ai": {
+    "value": "AI {{ai}}"
+  },
+  "simpleMode.ai.model": {
+    "value": "Model {{model}}"
+  },
+  "simpleMode.ai.effort": {
+    "value": "Effort {{effort}}"
+  },
+  "simpleMode.settings.account": {
+    "value": "Account"
+  },
+  "simpleMode.settings.members": {
+    "value": "Team"
+  },
+  "simpleMode.settings.connectors": {
+    "value": "Connected apps"
+  },
+  "simpleMode.settings.usage": {
+    "value": "Usage and plan"
+  },
+  "simpleMode.toggle.label": {
+    "value": "Show advanced options"
+  },
+  "simpleMode.toggle.hint": {
+    "value": "Shows every agent setting and every settings section in this workspace. Off, the rest stays under Advanced."
+  },
+  "simpleMode.toggle.failed": {
+    "value": "Couldn't save. Try again."
+  },
   "agentFront.call": {
     "value": "Call"
   },
