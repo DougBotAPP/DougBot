@@ -19,10 +19,10 @@ const click = async (el: Element, rounds = 4) => {
   await settle(rounds);
 };
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
-const section = () => screen().getByRole("region", { name: "Conectores" });
+const section = () => screen().getByRole("region", { name: "Apps conectados" });
 const mcpSection = () => screen().getByRole("region", { name: "MCPs" });
 /** "Equipe | Pessoal": over both cards. */
-const ownerTabs = () => screen().getByRole("radiogroup", { name: "Conectores" });
+const ownerTabs = () => screen().getByRole("radiogroup", { name: "Apps conectados" });
 const flow = () => screen().getAllByRole("dialog").at(-1) as HTMLElement;
 const asMember = (state: State) => {
   const org = state.me?.organizations[0];
@@ -74,7 +74,7 @@ describe("Conectores: Equipe | Pessoal", () => {
     ).toBe("true");
     expect(section().textContent).toContain("Conecte suas próprias contas");
     // Every member adds on Pessoal; the team's side has no Adicionar for them.
-    expect(within(section()).getAllByRole("button", { name: "Adicionar conector" }).length).toBeGreaterThan(0);
+    expect(within(section()).getAllByRole("button", { name: "Conectar um app" }).length).toBeGreaterThan(0);
     await click(within(mcpSection()).getByRole("button", { name: "Adicionar MCP" }));
     const dialog = flow();
     const forWhom = within(dialog).getByRole("radiogroup", { name: "Para quem" });
@@ -83,7 +83,7 @@ describe("Conectores: Equipe | Pessoal", () => {
     // The chosen one still reads as chosen: only Equipe fades.
     expect(within(forWhom).getByRole("radio", { name: "Pessoal" }).hasAttribute("disabled")).toBe(false);
     expect(forWhom.hasAttribute("aria-disabled")).toBe(false);
-    expect(dialog.textContent).toContain("Só quem gerencia conectores adiciona os da equipe.");
+    expect(dialog.textContent).toContain("Só quem gerencia apps conectados adiciona os da equipe.");
     expect(dialog.textContent).toContain("Seus agentes só usam quando você pede.");
     await type(within(dialog).getByLabelText("Endereço do servidor MCP"), "https://mcp.example.com/mcp");
     await click(within(dialog).getByText("Conectar com uma chave de API"));
@@ -99,7 +99,7 @@ describe("Conectores: Equipe | Pessoal", () => {
     expect(within(tabs).getByRole("radio", { name: /Pessoal/ }).textContent).toContain("1");
     expect(within(mcpSection()).getByRole("button", { name: /mcp\.example\.com/ })).toBeTruthy();
     await click(within(tabs).getByRole("radio", { name: /Equipe/ }));
-    expect(within(section()).queryByRole("button", { name: "Adicionar conector" })).toBeNull();
+    expect(within(section()).queryByRole("button", { name: "Conectar um app" })).toBeNull();
     expect(within(mcpSection()).queryByRole("button", { name: "Adicionar MCP" })).toBeNull();
   });
 
@@ -214,8 +214,8 @@ describe("Conectores: Equipe | Pessoal", () => {
     if (!mail) throw new Error("no mail fake");
     mail.providers = structuredClone(MAIL_PROVIDERS);
     await openConnectors(api);
-    await click(within(section()).getAllByRole("button", { name: "Adicionar conector" })[0] as HTMLElement);
-    const catalog = screen().getByRole("dialog", { name: "Adicionar conector" });
+    await click(within(section()).getAllByRole("button", { name: "Conectar um app" })[0] as HTMLElement);
+    const catalog = screen().getByRole("dialog", { name: "Conectar um app" });
     // GitHub connects for the team only: not offered on Pessoal.
     expect(within(catalog).queryByRole("button", { name: "GitHub" })).toBeNull();
     await click(within(catalog).getByRole("button", { name: "iCloud" }));
@@ -239,7 +239,7 @@ describe("Conectores: the split covers both cards", () => {
     expect(document.body.textContent).toContain("Só você abre estas conexões.");
     expect(section().textContent).not.toContain("Conecte suas próprias contas");
     // The tabs sit over both cards, not inside the first.
-    expect(within(section()).queryByRole("radiogroup", { name: "Conectores" })).toBeNull();
+    expect(within(section()).queryByRole("radiogroup", { name: "Apps conectados" })).toBeNull();
   });
 
   test("others' personal connections stay a short group: five rows, the rest behind Ver todas", async () => {
@@ -311,7 +311,7 @@ describe("an agent's page: the team's connections, then the viewer's own, and ot
     const theirs = await personalServer(state, api, "u-joao", "https://crm.example.com/mcp", "CRM do João");
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api });
     await settle(8);
-    const list = screen().getByRole("list", { name: "Conectores" });
+    const list = screen().getByRole("list", { name: "Apps conectados" });
     const names = [...list.querySelectorAll(".level-row__name")].map((el) => el.textContent ?? "");
     const at = (n: string) => names.findIndex((x) => x.includes(n));
     expect(at("Equipe MCP")).toBeLessThan(at("Minhas notas"));
@@ -325,7 +325,7 @@ describe("an agent's page: the team's connections, then the viewer's own, and ot
     expect(within(other).queryByRole("radiogroup")).toBeNull();
     await click(within(other).getByRole("button", { name: "Desligar CRM do João neste agente" }), 6);
     expect(state.calls.find((c) => c.method === "connectors.takeOffAgent")?.args).toEqual([ORG_ID, theirs.id, ADA_ID]);
-    expect(screen().getByRole("list", { name: "Conectores" }).textContent).not.toContain("CRM do João");
+    expect(screen().getByRole("list", { name: "Apps conectados" }).textContent).not.toContain("CRM do João");
   });
 
   test("another person's connection shows with no team connection at all, follows the search and counts as on", async () => {
@@ -334,16 +334,16 @@ describe("an agent's page: the team's connections, then the viewer's own, and ot
     await personalServer(state, api, "u-joao", "https://crm.example.com/mcp", "CRM do João");
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api });
     await settle(8);
-    const list = screen().getByRole("list", { name: "Conectores" });
+    const list = screen().getByRole("list", { name: "Apps conectados" });
     expect(list.textContent).toContain("CRM do João");
     // It is on (the agent holds it): "Com acesso" keeps it.
     await click(
       within(screen().getByRole("radiogroup", { name: /Filtrar|Mostrar/ })).getByRole("radio", { name: /Com acesso/ }),
     );
-    expect(screen().getByRole("list", { name: "Conectores" }).textContent).toContain("CRM do João");
+    expect(screen().getByRole("list", { name: "Apps conectados" }).textContent).toContain("CRM do João");
     await type(screen().getByRole("searchbox", { name: /Buscar/ }), "zzz");
     await settle(2);
-    expect(screen().queryByRole("list", { name: "Conectores" })?.textContent ?? "").not.toContain("CRM do João");
+    expect(screen().queryByRole("list", { name: "Apps conectados" })?.textContent ?? "").not.toContain("CRM do João");
   });
 
   test("a member who doesn't own the agent sees no one else's personal connection on it", async () => {

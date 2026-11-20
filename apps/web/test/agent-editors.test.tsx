@@ -116,7 +116,7 @@ describe("Who can edit on the overview's Who it works with card", () => {
     // Who looks after it, as a row that is always there; what editing is, and what stays with who edits agents.
     expect(dialog.textContent).toContain("Quem cuida da Ada");
     expect(dialog.textContent).toContain(
-      "Editar é mudar as instruções, a função, as skills e as rotinas da Ada. Apps, orçamento e responsável continuam com quem edita agentes.",
+      "Editar é mudar como a Ada trabalha, a função, as habilidades e as tarefas que se repetem. Apps, orçamento e responsável continuam com quem edita agentes.",
     );
     expect(within(dialog).queryByRole("button", { name: "Remover Quem cuida da Ada" })).toBeNull();
     await add("Suporte");
@@ -181,7 +181,7 @@ describe("Who can edit for who doesn't change it", () => {
     const section = screen().getByRole("region", { name: "Quem pode editar a Ada" });
     expect(within(section).queryByRole("button", { name: "Mudar" })).toBeNull();
     expect(section.textContent).toContain("João e Suporte");
-    expect(section.textContent).toContain("Editar é mudar as instruções");
+    expect(section.textContent).toContain("Editar é mudar como a Ada trabalha");
     cleanup();
     await go(undefined, asMember(acme()));
     expect(rowValue(editorsRow())).toBe("Só quem cuida dela");
@@ -199,7 +199,7 @@ describe("Who can edit for who doesn't change it", () => {
     expect(section.textContent).toContain("João e Walter");
     cleanup();
     await go("?tab=instructions", state);
-    const box = screen().getByRole("textbox", { name: "Instruções" });
+    const box = screen().getByRole("textbox", { name: "Como ele trabalha" });
     await act(async () => fireEvent.change(box, { target: { value: "Instruções de Ada.\nRevisa PRs pequenos." } }));
     await click(
       within(screen().getByRole("region", { name: "Alterações não salvas" })).getByRole("button", { name: /^Salvar/ }),
@@ -235,7 +235,7 @@ describe("Who can edit, for someone it names who doesn't talk to it", () => {
     expect(document.querySelector(`.team-table__row a[href="/org/${ORG_ID}/agents/${ADA_ID}"]`)).not.toBeNull();
     cleanup();
     await visit(`agents/${ADA_ID}?tab=instructions`, state);
-    expect(screen().getByRole("textbox", { name: "Instruções" })).toBeTruthy();
+    expect(screen().getByRole("textbox", { name: "Como ele trabalha" })).toBeTruthy();
     expect(screen().getByRole("button", { name: "Mais ações" })).toBeTruthy();
     // The server opens her DM only to whom she answers and who manages her (ADR 0085 addendum of 2026-11-17).
     expect(screen().queryByRole("link", { name: "Conversar" })).toBeNull();
@@ -276,7 +276,7 @@ describe("Who can edit, for someone it names who doesn't talk to it", () => {
     await visit("routines", namedOnly());
     // No agent answers me and lets me set up its routines: nothing to make one for, no New routine, and N opens nothing
     // (the server's createRoutine).
-    expect(screen().queryByRole("button", { name: "Nova rotina" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Nova tarefa que se repete" })).toBeNull();
     await act(async () => fireEvent.keyDown(window, { key: "n" }));
     await settle(2);
     expect(screen().queryByRole("dialog")).toBeNull();
@@ -293,9 +293,9 @@ describe("Who can edit, for someone it names who doesn't talk to it", () => {
     const state = namedOnly();
     meWithRole(state, ["manage_routines"]);
     await visit("routines", state);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Nova rotina" })));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Nova tarefa que se repete" })));
     await settle(4);
-    const field = within(screen().getByRole("dialog", { name: "Nova rotina" })).getByRole("combobox", {
+    const field = within(screen().getByRole("dialog", { name: "Nova tarefa que se repete" })).getByRole("combobox", {
       name: "Agente",
     });
     field.focus();

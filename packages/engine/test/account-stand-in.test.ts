@@ -424,9 +424,11 @@ test("the right hand in a group goes on the owner's next account when its own is
 });
 
 test("the right hand never stands in on an account kept to its owner for someone else", async () => {
-  const { seen, run } = await rightHandAtLimit("owner");
+  const { seen } = await rightHandAtLimit("owner");
   expect(seen).toHaveLength(0);
-  expect(run?.status).not.toBe("done");
+  // Never the owner's kept account; the workspace key answers instead (doug-0003 addendum 2026-11-20, item 7).
+  const bodies = (await f.db.select({ body: schema.messages.body }).from(schema.messages)).map((m) => m.body);
+  expect(bodies.some((b) => b.includes("pela API"))).toBe(true);
 });
 
 /**

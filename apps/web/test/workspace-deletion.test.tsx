@@ -685,10 +685,10 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Recomeçar Acme?" });
     expect(dialog.textContent).toContain(
-      "Os agentes, as conversas, as DMs, os arquivos, as tarefas, as rotinas e a memória",
+      "Os agentes, as conversas, as DMs, os arquivos, as tarefas, as tarefas que se repetem e a memória",
     );
     expect(dialog.textContent).toContain(
-      "As pessoas, os cargos, os convites, as contas de IA, os computadores e os conectores",
+      "As pessoas, os cargos, os convites, as IAs, os computadores e os apps conectados",
     );
     expect(dialog.textContent).toContain("Acontece na hora e não tem volta.");
     await type(within(dialog).getByLabelText("Digite Acme para confirmar"), "Acme");

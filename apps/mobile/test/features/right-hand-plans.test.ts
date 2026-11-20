@@ -110,7 +110,7 @@ test("another plan answered for its own: a quiet pill with Change (ADR 0137 §7,
   const card = source("NoAiCard.tsx");
   // The stand-in line: neutral (never `waiting`), its words in the reader's language, Change opens its settings.
   expect(card).toContain("if (card.standIn) return <StandInLine standIn={card.standIn} />;");
-  expect(card).toContain("t(standInKey(standIn.why), { via: standIn.via, plan: standIn.plan })");
+  expect(card).toContain("t(standInKey(standIn.why), { via: standInVia(t, standIn), plan: standIn.plan })");
   expect(card).toContain('router.push("/settings/right-hand" as never)');
   const row = readFileSync(join(import.meta.dir, "../../src/features/chat/MessageRow.tsx"), "utf8");
   expect(row).toContain('isStandInLine(meta)\n    ? ""');
