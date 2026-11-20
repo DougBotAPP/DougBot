@@ -6304,7 +6304,7 @@ export const ptBR = {
     notFound: "Este agente não existe ou foi arquivado.",
   },
   /** An agent's page as it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now, its day; Ajustes holds the rest. */
-  /** Simple mode (docs/adr/doug-0039-simple-mode.md): an agent's page and the settings by default, Avançado for the rest. */
+  /** Simple mode (docs/adr/doug-0045-simple-mode.md): an agent's page and the settings by default, Avançado for the rest. */
   simpleMode: {
     agent: {
       does: "O que faz",

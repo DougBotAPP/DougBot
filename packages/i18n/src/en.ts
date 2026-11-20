@@ -6440,7 +6440,7 @@ export const en = {
     notFound: "This agent doesn't exist or was archived.",
   },
   /** An agent's page as it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now, its day; Settings holds the rest. */
-  /** Simple mode (docs/adr/doug-0039-simple-mode.md): an agent's page and the settings by default, Advanced for the rest. */
+  /** Simple mode (docs/adr/doug-0045-simple-mode.md): an agent's page and the settings by default, Advanced for the rest. */
   simpleMode: {
     agent: {
       does: "What it does",

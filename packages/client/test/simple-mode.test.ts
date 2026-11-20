@@ -11,7 +11,7 @@ import {
   showsAdvanced,
 } from "../src/lib/simple-mode";
 
-/* Simple mode (docs/adr/doug-0039-simple-mode.md): four settings entries and four blocks on an agent's page. */
+/* Simple mode (docs/adr/doug-0045-simple-mode.md): four settings entries and four blocks on an agent's page. */
 
 // Words as keys with their values, so a line reads what it is made of.
 const t = ((key: string, o?: Record<string, unknown>) =>

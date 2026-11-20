@@ -1,4 +1,4 @@
-# doug-0039: Simple mode by default, "Avançado" for the rest
+# doug-0045: Simple mode by default, "Avançado" for the rest
 
 Status: accepted. This instance's own. 2026-11-20. Builds on doug-0017 (lean agents), ADR 0159 (a personal
 workspace's simpler view) and ADR 0184 (People holds the invitations). Web and desktop now (the desktop window shows the
@@ -25,11 +25,14 @@ means nothing to someone who only wants an agent to do a job.
    blocks (`AGENT_SIMPLE_BLOCKS`) and the AI said exactly (`exactAi`, `exactAiLine`). A server from before the choice
    sends no `chatPrefs` and couldn't keep it, so there the screens stay as they were.
 3. **An agent's page in simple mode shows four blocks** (`pages/agent/Front.tsx`): O que faz (its instructions, edited
-   in place by admins, read by everyone else), Pode usar (its connected apps, and Conectar for admins, which opens its
-   access), IA (exact: "IA Claude · Modelo Opus 5.5 · Esforço alto", the effort only where its owner or an admin reads
+   in place by admins, read by everyone else), Pode usar (its connected apps, and Conectar: for who may connect
+   apps, the catalog and the same connect dialog as an agent's Connect card, doug-0039-connect-and-continue, right on
+   the page, an app already connected opening who may use it; for an admin who may not, its access), IA (exact: "IA Claude · Modelo Opus 5.5 · Esforço alto", the effort only where its owner or an admin reads
    it and a model is chosen, and Trocar, the model picker) and Gasto (the month against its budget, or its plan's line,
-   the same as Ajustes shows). Then "Avançado", which opens Ajustes, the full page, where everything else stays. With
-   the choice on, the page is doug-0017's front as it was.
+   the same as Ajustes shows). A new agent's checklist and what waits on the viewer stay above them while there is
+   any. Then "Avançado", which opens the rest of the front in place under the blocks (Ligar, Tarefas, Ajustes, who it
+   answers to, its day; not a second line of what the blocks say), as on the phone: one step at a time, and Ajustes,
+   the full page where everything else stays, one more. With the choice on, the page is doug-0017's front as it was.
 4. **The settings in simple mode list four entries and Advanced**: Conta, Equipe (members, invitations and roles as its
    tabs), Apps conectados (the connectors alone) and Uso e plano (usage, with billing under it). Every other section the
    person may open is under Avançado, closed, at the end of the list. Who may open what (`allowed`) is unchanged; a

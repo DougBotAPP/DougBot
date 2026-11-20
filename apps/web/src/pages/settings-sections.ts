@@ -130,7 +130,7 @@ export const RIGHT_HAND_SECTION = "right_hand";
 
 /**
  * The short list of this workspace's settings: a personal one's own (ADR 0159 §3, People on it once `others` are
- * members), a team's entries; in simple mode (docs/adr/doug-0039-simple-mode.md, `advanced` off) a team's four.
+ * members), a team's entries; in simple mode (docs/adr/doug-0045-simple-mode.md, `advanced` off) a team's four.
  */
 export const settingsShort = (
   org: Pick<OrgSummary, "mode">,

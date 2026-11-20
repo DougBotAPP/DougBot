@@ -138,7 +138,7 @@ export const ChatPrefs = z
     }),
     advanced: z.boolean().optional().openapi({
       description:
-        "Show advanced options: every card of an agent's page and every settings entry (docs/adr/doug-0039-simple-mode.md); absent: simple mode.",
+        "Show advanced options: every card of an agent's page and every settings entry (docs/adr/doug-0045-simple-mode.md); absent: simple mode.",
     }),
   })
   .openapi("ChatPrefs");

@@ -230,7 +230,7 @@
   margin: 0;
 }
 
-/* Simple mode (docs/adr/doug-0039-simple-mode.md): the four blocks, each a card, and Advanced under them. */
+/* Simple mode (docs/adr/doug-0045-simple-mode.md): the four blocks, each a card, and Advanced under them. */
 .agf-block {
   display: flex;
   flex-direction: column;
@@ -245,4 +245,9 @@
 .agf-more {
   display: flex;
   justify-content: center;
+}
+
+/* Advanced opened in place under the blocks: the rest of the front, at the page's own gap. */
+.agf-rest {
+  display: contents;
 }

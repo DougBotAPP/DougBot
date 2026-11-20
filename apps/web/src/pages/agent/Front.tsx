@@ -6,6 +6,7 @@ import {
   useAgentDetail,
   useAiStatus,
   useApi,
+  useCatalog,
   useChannels,
   useModels,
   useProposals,
@@ -15,6 +16,7 @@ import {
 } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { workLine } from "@dougbot/client/lib/agent-work";
+import { connectedIds } from "@dougbot/client/lib/connected";
 import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { formatPercent, formatTime } from "@dougbot/client/lib/format";
@@ -51,6 +53,8 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
+import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import { ConnectorCatalogDialog } from "@/components/ConnectorCatalog";
 import { useOpenComputer } from "@/components/computer/open";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
@@ -172,9 +176,9 @@ export function AgentFront({
         </div>
       </header>
 
-      {/* Simple mode (docs/adr/doug-0039-simple-mode.md): four blocks, and Advanced (the full page) at the end. */}
+      {/* Simple mode (docs/adr/doug-0045-simple-mode.md): four blocks, and Advanced (the full page) at the end. */}
       {!showsAdvanced(org) ? (
-        <SimpleBlocks agent={agent} viewer={viewer} onOpen={onOpen} />
+        <SimpleBlocks agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} />
       ) : (
         <AllFront agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} />
       )}
@@ -182,17 +186,22 @@ export function AgentFront({
   );
 }
 
-/** Everything the page shows with "Mostrar opções avançadas" on: its actions, checklist, waits, facts and day. */
+/**
+ * Everything the page shows with "Mostrar opções avançadas" on: its actions, checklist, waits, facts and day. Under
+ * simple mode's blocks (`underBlocks`), what they don't already say: the actions, who it answers to and its day.
+ */
 function AllFront({
   agent,
   viewer,
   onOpen,
   dir,
+  underBlocks = false,
 }: {
   agent: Agent;
   viewer: "admin" | "owner" | "member";
   onOpen: (tab: AgentTab, section?: AgentSection) => void;
   dir: ReturnType<typeof useDirectory>;
+  underBlocks?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -211,22 +220,17 @@ function AllFront({
         <Tile icon="settings" label={t("agentFront.settings")} onClick={() => onOpen("settings")} />
       </div>
 
-      {/* A new agent's checklist (ADR 0155 §2), while something is left: the first thing to do here. */}
-      <AgentSetupCard agent={agent} place="profile" />
-      <WaitsOnYou agent={agent} viewer={viewer} onMemory={() => onOpen("memory")} />
+      {!underBlocks && <FirstHere agent={agent} viewer={viewer} onOpen={onOpen} />}
 
-      <Facts agent={agent} viewer={viewer} onOpen={onOpen} />
+      <Facts agent={agent} viewer={viewer} onOpen={onOpen} underBlocks={underBlocks} />
 
       <Today agent={agent} viewer={viewer} ownerFirst={ownerFirstOf(dir, agent)} onAll={() => onOpen("activity")} />
     </>
   );
 }
 
-/**
- * The page in simple mode (docs/adr/doug-0039-simple-mode.md): what it does, what it may use, its AI said exactly and
- * what it spent; then Advanced, the full page (Ajustes), where everything else stays.
- */
-function SimpleBlocks({
+/** A new agent's checklist (ADR 0155 §2) and what waits on the viewer, while there is any: the first thing to do here. */
+function FirstHere({
   agent,
   viewer,
   onOpen,
@@ -235,21 +239,58 @@ function SimpleBlocks({
   viewer: "admin" | "owner" | "member";
   onOpen: (tab: AgentTab, section?: AgentSection) => void;
 }) {
-  const { t } = useTranslation();
   return (
     <>
+      <AgentSetupCard agent={agent} place="profile" />
+      <WaitsOnYou agent={agent} viewer={viewer} onMemory={() => onOpen("memory")} />
+    </>
+  );
+}
+
+/**
+ * The page in simple mode (docs/adr/doug-0045-simple-mode.md): what is left to do first, then what it does, what it
+ * may use, its AI said exactly and what it spent; then Advanced, which opens the rest of the page in place (Ligar,
+ * Tarefas, Ajustes, who it answers to, its day), as on the phone. Ajustes is one more step from there.
+ */
+function SimpleBlocks({
+  agent,
+  viewer,
+  onOpen,
+  dir,
+}: {
+  agent: Agent;
+  viewer: "admin" | "owner" | "member";
+  onOpen: (tab: AgentTab, section?: AgentSection) => void;
+  dir: ReturnType<typeof useDirectory>;
+}) {
+  const { t } = useTranslation();
+  const [more, setMore] = useState(false);
+  return (
+    <>
+      <FirstHere agent={agent} viewer={viewer} onOpen={onOpen} />
       <DoesBlock agent={agent} editable={viewer === "admin"} />
-      <UsesBlock agent={agent} connects={viewer === "admin"} onConnect={() => onOpen("access")} />
+      <UsesBlock agent={agent} gives={viewer === "admin"} onAccess={() => onOpen("access")} />
       <AiBlock agent={agent} viewer={viewer} />
       <Card as="section" className="agf-block" aria-labelledby="agf-spend">
         <CardHeader id="agf-spend" title={t("simpleMode.agent.spend")} />
         <AgentSpend agent={agent} viewer={viewer} />
       </Card>
       <div className="agf-more">
-        <Button variant="link" onClick={() => onOpen("settings")}>
+        <Button
+          variant="link"
+          aria-expanded={more}
+          aria-controls="agf-rest"
+          icon={more ? "chevronDown" : "chevronRight"}
+          onClick={() => setMore((m) => !m)}
+        >
           {t("settings.advanced")}
         </Button>
       </div>
+      {more && (
+        <div id="agf-rest" className="agf-rest">
+          <AllFront agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} underBlocks />
+        </div>
+      )}
     </>
   );
 }
@@ -308,24 +349,34 @@ function DoesBlock({ agent, editable }: { agent: Agent; editable: boolean }) {
   );
 }
 
-/** Pode usar: the apps connected for it, and Conectar, where admins give it more. */
-function UsesBlock({ agent, connects, onConnect }: { agent: Agent; connects: boolean; onConnect: () => void }) {
+/**
+ * Pode usar: the apps connected for it, and Conectar. Who may connect apps opens the catalog and the same connect
+ * dialog an agent's "Connect" card opens (docs/adr/doug-0039-connect-and-continue.md), right here: a new app is given
+ * to every agent (ADR 0016), one already connected opens who may use it. An admin who may not connect apps opens its
+ * access instead.
+ */
+function UsesBlock({ agent, gives, onAccess }: { agent: Agent; gives: boolean; onAccess: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const access = useAgentAccess(org.id, agent.id);
   const items = useConnectedById();
+  const catalog = useCatalog();
+  const connects = can(org, "manage_connectors");
+  const [picking, setPicking] = useState(false);
+  const [flow, setFlow] = useState<FlowState | null>(null);
   const levels = access.data ? levelsOf(access.data) : {};
   const apps = (access.data ? resourcesOf(access.data) : []).filter(
     (r) => r.kind === "connector" && (levels[r.id] ?? "none") !== "none",
   );
+  const all = [...items.values()];
   return (
     <Card as="section" className="agf-block" aria-labelledby="agf-uses">
       <CardHeader
         id="agf-uses"
         title={t("agentFront.canUse")}
         action={
-          connects ? (
-            <Button size="sm" icon="plus" onClick={onConnect}>
+          gives || connects ? (
+            <Button size="sm" icon="plus" onClick={connects ? () => setPicking(true) : onAccess}>
               {t("simpleMode.agent.connect")}
             </Button>
           ) : undefined
@@ -344,6 +395,31 @@ function UsesBlock({ agent, connects, onConnect }: { agent: Agent; connects: boo
           ))}
         </span>
       )}
+      {connects && (
+        <ConnectorCatalogDialog
+          open={picking}
+          onOpenChange={setPicking}
+          connectors={catalog.data?.connectors ?? []}
+          connected={connectedIds(all)}
+          loading={catalog.isLoading}
+          onPick={(def) => {
+            setPicking(false);
+            const item = all.find((i) => i.def?.id === def.id && !i.viaGithubApp);
+            setFlow(item ? { step: 2, item } : { step: 0, def });
+          }}
+          onOther={() => {
+            setPicking(false);
+            setFlow({ step: 0, def: null });
+          }}
+        />
+      )}
+      {/* Signing in elsewhere comes back to this page. */}
+      <ConnectFlow
+        flow={flow}
+        onChange={setFlow}
+        onClose={() => setFlow(null)}
+        returnTo={typeof window === "undefined" ? undefined : window.location.pathname}
+      />
     </Card>
   );
 }
@@ -544,15 +620,20 @@ function WaitsOnYou({
   );
 }
 
-/** Pode usar, Este mês, Responde a and IA: one row each, each opening where it is changed. */
+/**
+ * Pode usar, Este mês, Responde a and IA: one row each, each opening where it is changed. Under simple mode's blocks,
+ * which say the other three, Responde a alone.
+ */
 function Facts({
   agent,
   viewer,
   onOpen,
+  underBlocks = false,
 }: {
   agent: Agent;
   viewer: "admin" | "owner" | "member";
   onOpen: (tab: AgentTab, section?: AgentSection) => void;
+  underBlocks?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -587,28 +668,36 @@ function Facts({
 
   return (
     <Card className="agf-facts">
-      <FactRow label={t("agentFront.canUse")} onOpen={() => onOpen("access")} openLabel={t("agentPage.tabs.access")}>
-        {access.isLoading ? (
-          <span className="muted">…</span>
-        ) : ordered.length === 0 ? (
-          <span className="muted">{t("agentPage.overview.noConnectors")}</span>
-        ) : (
-          <span className="agf-chips">
-            {ordered.slice(0, USES_NAMED).map((r) => (
-              <span key={r.id} className="agf-chip">
-                {resourceName(t, r, items)}
+      {!underBlocks && (
+        <>
+          <FactRow
+            label={t("agentFront.canUse")}
+            onOpen={() => onOpen("access")}
+            openLabel={t("agentPage.tabs.access")}
+          >
+            {access.isLoading ? (
+              <span className="muted">…</span>
+            ) : ordered.length === 0 ? (
+              <span className="muted">{t("agentPage.overview.noConnectors")}</span>
+            ) : (
+              <span className="agf-chips">
+                {ordered.slice(0, USES_NAMED).map((r) => (
+                  <span key={r.id} className="agf-chip">
+                    {resourceName(t, r, items)}
+                  </span>
+                ))}
+                {ordered.length > USES_NAMED && <span className="agf-chip">+{ordered.length - USES_NAMED}</span>}
               </span>
-            ))}
-            {ordered.length > USES_NAMED && <span className="agf-chip">+{ordered.length - USES_NAMED}</span>}
-          </span>
-        )}
-      </FactRow>
-      <FactRow label={t("agentFront.month")} onOpen={() => onOpen("usage")} openLabel={t("agentPage.tabs.usage")}>
-        <span className="agf-month">
-          <Meter value={month} max={100} label={t("agentFront.month")} />
-          <span className="agf-month__pct ac-num">{formatPercent(locale, month)}</span>
-        </span>
-      </FactRow>
+            )}
+          </FactRow>
+          <FactRow label={t("agentFront.month")} onOpen={() => onOpen("usage")} openLabel={t("agentPage.tabs.usage")}>
+            <span className="agf-month">
+              <Meter value={month} max={100} label={t("agentFront.month")} />
+              <span className="agf-month__pct ac-num">{formatPercent(locale, month)}</span>
+            </span>
+          </FactRow>
+        </>
+      )}
       <FactRow
         label={t("agentFront.reportsTo")}
         onOpen={() => onOpen("settings", "identity")}
@@ -623,7 +712,7 @@ function Facts({
           <span className="muted">{t("agentFront.reportsToNobody")}</span>
         )}
       </FactRow>
-      {thinks?.text && (
+      {thinks?.text && !underBlocks && (
         <FactRow
           label={t("agentFront.ai")}
           onOpen={picksAi ? () => setPicking(true) : undefined}
