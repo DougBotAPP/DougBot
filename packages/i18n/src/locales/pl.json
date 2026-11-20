@@ -4272,9 +4272,7 @@
     "dontRunForbidden": "Anulować może tylko osoba, która prosiła, właściciel agenta albo administrator",
     "answerAnyway": "Odpowiedz mimo to",
     "answerAnywayHint": "Odpowiada teraz, po przeczytaniu wszystkiego, co napisano później",
-    "answerAnywayForbidden": "Poprosić o to może tylko osoba, która prosiła, właściciel agenta albo administrator",
-    "extraTitle": "Długa praca może korzystać z płatnego dodatkowego użycia",
-    "extraHint": "Przy włączonym dodatkowym użyciu w planie długa praca trwa dalej po przekroczeniu 95%. Gdy jest wyłączone, zatrzymuje się na 95% i wznawia po odnowieniu planu."
+    "answerAnywayForbidden": "Poprosić o to może tylko osoba, która prosiła, właściciel agenta albo administrator"
   },
   "usageQueue": {
     "back": "{{agent}} wraca {{when}}",
@@ -4286,6 +4284,7 @@
     "shared_many": "{{agents}} korzystają z tego samego planu {{plan}}. Wszystkie ich rozmowy trafiają do tej samej kolejki.",
     "shared_other": "{{agents}} korzystają z tego samego planu {{plan}}. Wszystkie ich rozmowy trafiają do tej samej kolejki.",
     "about": "O kolejce",
+    "chain": "Wszystkie konta {{plan}} ({{accounts}}) osiągnęły limit.",
     "lists": "Rozmowy",
     "queuedTab": "W kolejce",
     "skippedTab": "Pominięte",
@@ -6574,12 +6573,12 @@
         "accountAlso": "Używane też przez: {{agents}}",
         "accountOf": "Należy do: {{name}}",
         "accountOthers": "Plany obsługujące cały workspace pokazują, czyje są.",
+        "movesOn": "Po dojściu do limitu działa dalej na następnym koncie",
+        "pinned": "Tylko to konto",
+        "pinnedHint": "Po dojściu do limitu czeka na odnowienie tego konta zamiast przejść na następne.",
         "addAccount": "Dodaj konto",
         "signInAgain": "Zaloguj się ponownie",
         "connectPlan": "Połącz inny plan",
-        "fallbackTitle": "Jeśli {{computer}} przestanie odpowiadać, odpowiadaj przez API",
-        "fallbackHint": "Odpowiada przez API i liczy się to do budżetu agenta {{name}}. W przeciwnym razie {{name}} informuje osobę, która prosiła, i czeka, aż komputer wróci.",
-        "fallbackHint_female": "Odpowiada przez API i liczy się to do budżetu agentki {{name}}. W przeciwnym razie {{name}} informuje osobę, która prosiła, i czeka, aż komputer wróci.",
         "effort": "Wysiłek",
         "efforts": {
           "auto": "Automatycznie",
@@ -6641,8 +6640,7 @@
           "effort": "Wysiłek: {{level}}",
           "speed": "Szybkość: szybka",
           "context": "Kontekst: {{size}}",
-          "sharing": "Odpowiada innym osobom",
-          "waits": "Czeka na komputer"
+          "sharing": "Odpowiada innym osobom"
         },
         "copy": {
           "row": "Użyj u innych agentów",
@@ -6798,7 +6796,6 @@
           "wait": "Poczekaj",
           "modelTitle": "Model agenta {{name}}",
           "moreTitle": "Więcej opcji agenta {{name}}",
-          "fallback": "Użyj klucza API, gdy plan się zatrzyma",
           "computer": "Komputer",
           "doneTitle": "Wszystko gotowe",
           "doneSub": "To, co było w toku, idzie dalej z nowym kontem.",
@@ -10065,7 +10062,7 @@
       "canceledToast": "Anulowano. Nie uruchomi się, gdy limit się odnowi.",
       "continuedToast": "Uruchomienie trwa dalej.",
       "forbidden": "Teraz kontynuować może tylko twórca rutyny, właściciel agenta albo administrator",
-      "extra_off": "Okno tego planu jest wykorzystane, a długa praca tego agenta nie korzysta z płatnego dodatkowego użycia. Włącz to w jego ustawieniach AI, aby kontynuować teraz, albo poczekaj, aż wznowi się po odnowieniu",
+      "extra_off": "Okno tego planu jest wykorzystane, a długa praca tego agenta nie korzysta z płatnego dodatkowego użycia planu. Wznowi się po odnowieniu",
       "extra_used_up": "Okno tego planu jest wykorzystane, a jego płatne dodatkowe użycie się skończyło lub jest niedostępne. Wznowi się po odnowieniu"
     },
     "pausedRunningToast": "Rutyna wstrzymana. Trwające uruchomienie też zostało zatrzymane.",
@@ -13540,8 +13537,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}",
-      "noFallback": "{{brain}}, bez zapasowego API"
+      "opencode": "OpenCode · {{model}}"
     },
     "mission": {
       "modelLabel": "Model",
@@ -17053,7 +17049,7 @@
       "takeOverNoAccess": "Dołącz do rozmowy rutyny, zanim ją przejmiesz.",
       "agentNotInChannel": "Najpierw dodaj agenta do rozmowy.",
       "webhookPaused": "Włącz rutynę, żeby ją przetestować.",
-      "continueExtraOff": "Okno tego planu jest wykorzystane, a długa praca tego agenta nie korzysta z płatnego dodatkowego użycia. Włącz je w jego ustawieniach AI, żeby kontynuować teraz, albo agent wznowi pracę po resecie.",
+      "continueExtraOff": "Okno tego planu jest wykorzystane, a długa praca tego agenta nie korzysta z płatnego dodatkowego użycia planu. Agent wznowi pracę po resecie.",
       "continueExtraUsedUp": "Okno tego planu jest wykorzystane, a jego płatne dodatkowe użycie się skończyło lub jest niedostępne. Praca zostanie wznowiona po resecie.",
       "actionsNeedApprover": "Tylko właściciel agenta albo osoba zatwierdzająca jego działania może pozwolić rutynie działać samodzielnie.",
       "editorOnly": "Zmienić rutynę może tylko osoba, która ją utworzyła, właściciel agenta albo administrator.",
@@ -17160,7 +17156,6 @@
     "agent": {
       "ownerOrAdmin": "Może to zrobić tylko właściciel agenta albo administrator.",
       "detailsHidden": "Tylko osoby rozmawiające z {{agentName}} widzą, jak to działa.",
-      "extraOwnerOnly": "Tylko właściciel agenta włącza lub wyłącza płatne dodatkowe użycie planu.",
       "brainNotAllowed": "Tylko administrator lub właściciel agenta wybiera jego AI.",
       "undoForbidden": "Cofnąć to może tylko osoba, dla której agent pracował, jego właściciel albo administrator.",
       "undoSkillsAdmins": "Cofnąć lub ponowić zmianę umiejętności agenta może tylko administrator."
@@ -19323,7 +19318,7 @@
       "nowTag": "teraz",
       "api": "API",
       "apiMain": "{{name}} myśli przez API",
-      "apiFallback": "Poza planem: szybkie decyzje i sytuacje, gdy plan nie mógł odpowiedzieć",
+      "apiFallback": "Poza planem: szybkie decyzje",
       "removed": "Usunięte konto",
       "removedSub": "Nie ma go już na żadnym komputerze",
       "old": "{{brand}}, sprzed kont",
@@ -19978,6 +19973,11 @@
       "plan_limit_cut_unknown": "Praca zatrzymana na limicie planu {{plan}}. Wrócę do niej w tym samym miejscu, gdy tylko limit się odnowi.",
       "plan_limit_wait": "Plan {{plan}} osiągnął limit. Odpowiem {{when}}, gdy się odnowi. Jeśli zostanie odblokowany wcześniej w {{plan}}, zauważę to i od razu odpowiem.",
       "plan_limit_wait_unknown": "Plan {{plan}} osiągnął limit. Odpowiem, gdy tylko się odnowi.",
+      "plan_account_moved": "Konto {{from}} osiągnęło limit. Kontynuuję na koncie {{to}}.",
+      "plan_account_moved_line": "Konto {{from}} jest blisko limitu. Kontynuuję na koncie {{to}}.",
+      "plan_account_moved_extra": "Konto {{from}} weszłoby w płatne dodatkowe użycie. Kontynuuję na koncie {{to}}.",
+      "plan_limit_all_wait": "Wszystkie konta {{plan}} ({{accounts}}) osiągnęły limit. Odpowiem {{when}}, gdy odnowi się pierwsze.",
+      "plan_limit_all_wait_unknown": "Wszystkie konta {{plan}} ({{accounts}}) osiągnęły limit. Odpowiem, gdy tylko któreś się odnowi.",
       "plan_model_limit_wait": "{{model}} osiągnął własny limit w {{plan}}. Pozostałe modele planu działają dalej: zmień model agenta {{agent}} albo poczekaj, aż się odnowi {{when}}.",
       "plan_model_limit_wait_unknown": "{{model}} osiągnął własny limit w {{plan}}. Pozostałe modele planu działają dalej: zmień model agenta {{agent}} albo poczekaj, aż się odnowi.",
       "plan_model_region_wait": "Ten model ({{model}}) wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",

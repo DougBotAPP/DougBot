@@ -1200,8 +1200,8 @@ export async function removalPreview(
  * isn't its owner's, or that has no computer left, goes back to the API.
  */
 async function offPlansNotOwners(tx: Executor, orgId: string, ids: string[]) {
-  if (ids.length === 0) return;
-  await tx
+  if (ids.length === 0) return [];
+  const rows = await tx
     .update(agents)
     .set({ brain: "model", brainAccountId: null, updatedAt: new Date() })
     .where(
@@ -1213,7 +1213,9 @@ async function offPlansNotOwners(tx: Executor, orgId: string, ids: string[]) {
             and ${agents.ownerUserId} = case when ${agents.brainAccountId} is null then m.paired_by_user_id
               else (select a.created_by from ${schema.machineAccounts} a where a.id = ${agents.brainAccountId}) end)`,
       ),
-    );
+    )
+    .returning({ id: agents.id });
+  return rows.map((r) => r.id);
 }
 
 /**
@@ -1238,11 +1240,12 @@ export async function removeMember(
   );
   const { releaseLeaverDevices } = await import("./devices");
   const { cancelSecretRequestsFor, publishSecret } = await import("./secrets");
+  const { wakeAgentsBrainWaits } = await import("./usage-pause");
   const { cancelMailboxApprovals, publishApproval } = await import("./approvals");
   const { dropMailOfOwner } = await import("./tools/scopes");
   const { removeSeat } = await import("./right-hand-seats");
   const { dropMemberDashboards } = await import("./dashboards/service");
-  const { released, removed, handed, changed, heir, secrets, mailActions } = await db.transaction(async (tx) => {
+  const { released, removed, handed, changed, heir, secrets, mailActions, toApi } = await db.transaction(async (tx) => {
     await lockOrgMembers(tx, orgId);
     if (target.role === "owner" && (await ownerCount(tx, orgId)) <= 1) {
       throw new ConflictError("An organization needs at least one owner. Transfer ownership first.");
@@ -1353,10 +1356,10 @@ export async function removeMember(
     }
     await releaseLeaverDevices(tx, orgId, targetUserId);
     const touched = [...new Set([...handed.map((a) => a.id), ...removed.flatMap((r) => r.freed)])];
-    await offPlansNotOwners(tx, orgId, touched);
+    const toApi = await offPlansNotOwners(tx, orgId, touched);
     const changed = [...new Set([...touched, ...released.agents.flatMap((a) => a.agentIds)])];
     await followOwner(tx, orgId);
-    return { released, removed, handed, changed, heir, secrets, mailActions };
+    return { released, removed, handed, changed, heir, secrets, mailActions, toApi };
   });
   caches.membership.delete(`${orgId}:${targetUserId}`);
   for (const row of secrets) await publishSecret({ db, pubsub: options.pubsub }, row, "secret.updated");
@@ -1365,6 +1368,7 @@ export async function removeMember(
     orgId,
     handed.map((a) => a.id),
   );
+  await wakeAgentsBrainWaits({ db, pubsub: options.pubsub }, orgId, toApi);
   if (handed.length) caches.agents.delete(`${orgId}:team`);
   if (heir && handed.length) {
     const { handOver } = await import("./agents");
@@ -1372,7 +1376,7 @@ export async function removeMember(
       await handOver({ db, pubsub: options.pubsub }, actorId, { ...agent, ownerUserId: targetUserId }, heir);
     }
   }
-  await announceReleasedAccounts(options.pubsub, released);
+  await announceReleasedAccounts({ db, pubsub: options.pubsub }, released);
   for (const { computer, freed } of removed) {
     await announceRemovedMachine({ db, pubsub: options.pubsub }, computer, { type: "person", id: actorId }, freed);
   }
@@ -1444,6 +1448,7 @@ export async function deleteAccount(
   const { cancelMailboxApprovals, publishApproval } = await import("./approvals");
   const { dropMailOfOwner } = await import("./tools/scopes");
   const { removeSeat } = await import("./right-hand-seats");
+  const { wakeAgentsBrainWaits } = await import("./usage-pause");
   const done = await db.transaction(async (tx) => {
     // First, as creating a workspace does: one made in another tab meanwhile is in the plan below and closes with them.
     await lockWorkspacesOf(tx, userId);
@@ -1540,7 +1545,7 @@ export async function deleteAccount(
   const { plan, closed, released, removed, mailActions, ownerless } = done;
   for (const org of [...plan.closes, ...plan.leaves]) caches.membership.delete(`${org.id}:${userId}`);
   for (const row of mailActions) await publishApproval({ db, pubsub: options.pubsub }, row, "approval.decided");
-  await announceReleasedAccounts(options.pubsub, released);
+  await announceReleasedAccounts({ db, pubsub: options.pubsub }, released);
   for (const { computer, freed } of removed) {
     await announceRemovedMachine({ db, pubsub: options.pubsub }, computer, { type: "person", id: userId }, freed);
   }
@@ -1552,12 +1557,14 @@ export async function deleteAccount(
   const { releaseQuestionsOf } = await import("./questions");
   for (const org of plan.leaves) {
     await releaseQuestionsOf({ db, pubsub: options.pubsub }, org.id, userId);
+    const toApi = ownerless.filter((a) => a.orgId === org.id).map((a) => a.id);
     const changed = [
       ...released.agents.filter((a) => a.orgId === org.id).flatMap((a) => a.agentIds),
       ...removed.filter((r) => r.computer.orgId === org.id).flatMap((r) => r.freed),
-      ...ownerless.filter((a) => a.orgId === org.id).map((a) => a.id),
+      ...toApi,
     ];
     for (const id of changed) caches.agents.delete(`${org.id}:${id}`);
+    await wakeAgentsBrainWaits({ db, pubsub: options.pubsub }, org.id, toApi);
     await announceMembers(options.pubsub, org.id, [...new Set(changed)]);
   }
   for (const one of closed) await afterClosing({ ...options, db }, one);

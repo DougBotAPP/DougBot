@@ -88,7 +88,6 @@ import {
   forgetModelLimit,
   forgetPlanLimit,
   type ModelScope,
-  mayFallBack,
   NO_AI_CODES,
   noteAnswered,
   noteModelLimit,
@@ -304,6 +303,7 @@ import {
   rightHandNoAiReason,
   rightHandPerson,
   scrubRightHandReply,
+  thinkingAgent,
   withPersonalBrain,
 } from "./right-hand";
 import { seatState } from "./right-hand-seats";
@@ -374,7 +374,16 @@ import { SANDBOX_SCOPE, truncateOutput } from "./sandbox";
 import { isSayNow, linesSaid, SAY_NOW_TOOL, type SaidNow, sayNowApplies, sayNowText, withoutSaidNow } from "./say-now";
 import { secretResult } from "./secrets";
 import { enabledSkills } from "./skills";
-import { type SpillRecord, spillMayHelp, spillPlan, spillTarget } from "./spill";
+import {
+  type AccountMove,
+  movedAccountPlan,
+  type NextAccount,
+  nextAccountPlan,
+  type SpillRecord,
+  spillMayHelp,
+  spillPlan,
+  spillTarget,
+} from "./spill";
 import { billingHold, standingErrorDetail, standingRefusal } from "./standing";
 import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
@@ -412,6 +421,7 @@ import {
   nextMonthStart,
   overrideHolds,
   type PlanReadingRef,
+  paysExtraUsage,
   planName,
   planReading,
   REPARK_STEADY_MS,
@@ -420,6 +430,7 @@ import {
   retimeLine,
   routineRunByHand,
   routineRunRefreshesWidget,
+  turnStaysOnItsComputer,
   UNKNOWN_RESET_NOTICE_MS,
   USAGE_WAIT_CODES,
   USAGE_WINDOW_WORDS,
@@ -471,6 +482,7 @@ const {
   outbox,
   routineRuns,
   secretRequests,
+  machineAccounts,
   users,
 } = schema;
 /** A bridged call can land a moment after the text the brain streamed before it: its text up to this much later counts as before. */
@@ -723,10 +735,13 @@ export interface Transcript {
    * the judges read this as the request instead.
    */
   request?: string;
-  /** The computer brain couldn't answer and the model brain did (ADR 0032 §5): the reply carries a quiet note. */
-  fallback?: { from: BrainKind; code: string; message: string; resetsAt?: string };
   /**
-   * The key that stood in for the computer brain was refused (no credit, a wrong key) before it answered a turn: the
+   * An older release's model brain stood in for the computer brain (ADR 0032 §5, gone since its 2026-11-15 addendum):
+   * read only so a run it parked resumes on its computer brain.
+   */
+  fallback?: { from: BrainKind; code: string; message: string; resetsAt?: string; quiet?: true };
+  /**
+   * The key that stood in for the right hand's plan was refused (no credit, a wrong key) before it answered a turn: the
    * run went back to its own brain, and no key stands in for it again.
    */
   standInRefused?: true;
@@ -744,7 +759,7 @@ export interface Transcript {
    */
   lockedStandIn?: { from: BrainKind; to: BrainKind };
   /**
-   * The computer brain is unavailable and nothing can stand in: the run waits for the computer. A usage wait
+   * The computer brain is unavailable: the run waits for the computer. A usage wait
    * (`USAGE_WAIT_CODES`: the plan's limit, the agent's budget) has no computer to wait for: `machineId` is empty,
    * `waitKey` groups the runs that wait on the same plan or budget (`usageWaitKey`) and `until` is when its job runs.
    */
@@ -773,6 +788,8 @@ export interface Transcript {
     reading?: PlanReadingRef;
     /** Its computer is just gone (within the outage grace): it waits without a word, and no outage shows yet. */
     quiet?: boolean;
+    /** A plan wait with every account of the order at its limit: how many (`resetsAt` is the first of them to reset). */
+    chain?: number;
   };
   /**
    * Long work paused near a limit (ADR 0118): `paused` once it was (it stays long work), `cardId` its card,
@@ -815,6 +832,15 @@ export interface Transcript {
   roomAsk?: { machineId: string; at: number };
   /** Its agent's computer was full: it thinks on another computer of the workspace, in a session of its own there. */
   spill?: SpillRecord;
+  /** Its plan's limit moved it to the next account in the workspace's order (ADR 0041 §6), in a session of its own there. */
+  accountMove?: AccountMove;
+  /**
+   * The fresh session a move to another account (or back) gave this run: until a turn runs in it, it is never resumed
+   * and its first prompt says what the run already did (`movedSessionNote`).
+   */
+  freshSession?: string;
+  /** The conversation heard that this run went on with another account: once per run, whatever moved it since. */
+  accountMoveSaid?: true;
   /** Caught up after a long wait on its plan or budget (`catch-up.ts`): since when it paused; whether it may pass. */
   catchUp?: { since: number; mayPass?: true };
   /** The check before that catch-up (`catch-up-triage.ts`): its last verdict, reused while nothing new came in. */
@@ -929,6 +955,14 @@ export const sessionLostNote = (folder: string) =>
   `# Your session\nYour previous session on the computer was lost: the folder it worked in (${folder}) isn't there anymore. This is a fresh session in your own folder: it knows this conversation, not what you ran before. Look at what is on disk before you go on, and tell the person if work was lost.`;
 
 /**
+ * What a computer brain reads first in the fresh session of the account its run moved to (`Transcript.accountMove`):
+ * `done`, what the run already ran, as a dropped turn's resume names it.
+ */
+const MOVED_NOTE_HEAD = "# Your session\nYour plan's account hit its limit";
+export const movedSessionNote = (done: readonly string[]) =>
+  `${MOVED_NOTE_HEAD}, so this run goes on with another account, in a fresh session: it knows this conversation, not what you ran before in this run.${done.length > 0 ? ` Already done in this run, do not repeat: ${[...new Set(done)].join(", ")}.` : ""} Look at what is on disk before you go on.`;
+
+/**
  * What a mission's main session reads when its agent's settings changed since it started (`BrainPlan.settingsChanged`);
  * `personal`: a personal workspace's words (ADR 0159).
  */
@@ -970,8 +1004,8 @@ export const PLAN_LIMIT_GRACE_MS = 2 * 60_000;
 export const MAX_COMPUTER_DROPS = 3;
 /**
  * Drops before the turn said or did anything don't count toward `MAX_COMPUTER_DROPS` (a computer restarting or out of
- * memory cuts every turn it is sent, and nothing would be redone): after this many of them the model brain stands in
- * where it may, or the run ends (`brainUnavailable`), so a computer that keeps falling over can't keep a run going forever.
+ * memory cuts every turn it is sent, and nothing would be redone): after this many of them the run ends
+ * (`brainUnavailable`), so a computer that keeps falling over can't keep a run going forever.
  */
 export const MAX_EARLY_COMPUTER_DROPS = 10;
 /**
@@ -1624,7 +1658,7 @@ async function executeRunInner(
     ...(error ? { error, ...runErrorDetail(error) } : {}),
   });
   /**
-   * The ask from the line worked (a computer took the turn, or the model stands in): the run leaves the line, and the
+   * The ask from the line worked (a computer took the turn): the run leaves the line, and the
    * conversation hears now what `askingForRoom` held back. A turn can open with a tool, so no word of it may come.
    * A run's first turn starts its clock here: minutes in line are no minutes of work.
    */
@@ -1889,7 +1923,7 @@ async function executeRunInner(
   let tools = presentTools(granted, isSensitive, ctx.loadedGroups);
   /**
    * Only Claude Code defers our tools itself: a run that lists every tool and thinks with another brain (the model
-   * brain standing in, a mission's Codex) lists the core tools instead, the rest behind `find_tools`.
+   * brain, a mission's Codex) lists the core tools instead, the rest behind `find_tools`.
    */
   const onDemandForOtherBrain = (t: Transcript) => {
     if (!listsEveryTool(ctx)) return;
@@ -1901,7 +1935,7 @@ async function executeRunInner(
   if (fresh && trigger)
     deps.onTiming?.("trigger_to_claim_ms", claimedAt - trigger.createdAt.getTime(), { runId: run.id });
   if (!agent || agent.archivedAt) return fail("agent_archived");
-  // A new run that can't think (no key, a computer brain signed out or missing, and no fallback) fails here,
+  // A new run that can't think (no key, a computer brain signed out or missing) fails here,
   // before the judges below, any context or a model call.
   if (needsContext) {
     const ai = await agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, agent, run);
@@ -3103,7 +3137,7 @@ async function executeRunInner(
 
   // The brain that thinks for this run (ADR 0032). It only thinks: the loop below owns everything else.
   // Who (§5): the mission's brain in its thread, else the agent's; a computer brain that can't answer now
-  // falls back to the model brain when a model credential exists, else the message waits for the computer.
+  // makes the message wait for the computer, or fails the run with `no_ai` when it has nothing to think with.
   const turnToken = { current: "" };
   brainPlan = await resolveBrain(deps, agent, run, replyThreadId ?? run.channelId, {
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
@@ -3143,6 +3177,38 @@ async function executeRunInner(
       delete transcript.spill;
     }
   }
+  /** The agent as its plan sees it (`thinkingAgent`): the right hand's owner is its plan's. */
+  const planAgent = async () =>
+    isRightHand(agent) ? thinkingAgent(db, agent, await rightHandPerson(db, agent, run)) : agent;
+  // A run that went on with the next account at its plan's limit thinks on there. That account gone or signed out,
+  // the agent pinned to its own since, or its own account changed by a person: its own takes it, in a fresh session,
+  // unless the plan cut a turn there after it worked (only that session may finish it).
+  const moved = transcript.accountMove;
+  if (moved && brainPlan.kind !== "model" && brainPlan.session) {
+    const there =
+      brainPlan.account?.id === moved.from && !agent.brainAccountPinned
+        ? await movedAccountPlan(
+            deps,
+            await planAgent(),
+            brainPlan,
+            moved.to,
+            isRightHand(agent) ? await rightHandPerson(db, agent, run) : null,
+          )
+        : null;
+    const cut = transcript.interruptedTurn;
+    const stays = turnStaysOnItsComputer(cut?.executed.length ?? 0, cut?.cause);
+    if (there && (stays || !there.unavailable || !NO_AI_CODES.has(there.unavailable.code))) brainPlan = there;
+    else {
+      const fresh = Bun.randomUUIDv7();
+      await db.update(agentRuns).set({ brainSessionId: fresh }).where(eq(agentRuns.id, run.id));
+      brainPlan = { ...brainPlan, session: { ...brainPlan.session, id: fresh, resume: false } };
+      delete transcript.accountMove;
+      transcript.freshSession = fresh;
+    }
+  }
+  // The run's earlier usage (on another account, in another session) doesn't make a fresh one a session to resume.
+  if (brainPlan.kind !== "model" && brainPlan.session && transcript.freshSession === brainPlan.session.id)
+    brainPlan = { ...brainPlan, session: { ...brainPlan.session, resume: false } };
   // A mission's main session can't be replaced mid-mission: its first turn after an edit reads the settings again.
   if (brainPlan.settingsChanged && needsContext) {
     transcript.system = [
@@ -3154,9 +3220,9 @@ async function executeRunInner(
       } as ContextBlock,
     ];
   }
-  // A conversation run that fell back to the model brain keeps it when it resumes (an approval, an answer):
-  // its transcript is the model's, and the computer would start the task again from the trigger.
-  if (brainPlan.kind !== "model" && run.brain === "model" && transcript.fallback) {
+  // The right hand's run the key stood in for keeps it when it resumes (an approval, an answer): its transcript is the
+  // model's, and its plan would start the task again from the trigger.
+  if (isRightHand(agent) && brainPlan.kind !== "model" && run.brain === "model" && transcript.fallback) {
     brainPlan = { kind: "model", ...(brainPlan.missionId ? { missionId: brainPlan.missionId } : {}) };
   }
   if (brainPlan.kind !== "claude_code") onDemandForOtherBrain(transcript);
@@ -3271,8 +3337,8 @@ async function executeRunInner(
     (t.executedCalls ?? 0) - (t.executedCalls ? await repeatedCalls(db, run).catch(() => 0) : 0);
   let brain = createBrain(deps, thinker, run, plan.kind, turnToken, () => transcript as Transcript);
   /**
-   * What the model brain stands in for since this claim's fallback, until it answers a turn: the computer brain's plan
-   * and the tools it listed, taken back if the key is refused first (`backToOwnBrain`).
+   * What the key stands in for since this claim's stand-in for the right hand, until it answers a turn: the plan and
+   * the tools it listed, taken back if the key is refused first (`backToOwnBrain`).
    */
   let standIn: {
     plan: BrainPlan;
@@ -3296,6 +3362,8 @@ async function executeRunInner(
   // Read once: a later pause of this run resumes with its own text.
   delete transcript.continued;
   let computerTurns = 0;
+  /** The account a turn of this claim last ran with, marked used (a move changes it). */
+  let touchedAccount: string | undefined;
   /** This run ranks first in its computer's line, a person waiting on it: every computer turn of the claim says so. */
   let personWaiting = false;
   /** The plan said "limit" during the current computer turn (`onLimit`): a turn that went on anyway proves no room. */
@@ -3494,19 +3562,206 @@ async function executeRunInner(
     await redispatchPending("done");
   };
 
+  /** What this run already ran, as a dropped turn's resume names it: a fresh session must not repeat it. */
+  const doneInRun = async () => [
+    ...(await executedSince(db, run.id, 0, [])).map((c) => c.label),
+    ...((transcript as Transcript).harnessTried ?? []),
+  ];
+  /** The session last told what the run already did (`movedSessionNote`). */
+  let notedFor: string | null = null;
+  /** Each fresh session reads what the run already did first, when it did anything, once. */
+  const noteMoved = async () => {
+    const session = plan.session?.id;
+    if (plan.kind === "model" || !session || notedFor === session) return;
+    const done = await doneInRun();
+    if (run.turns === 0 && done.length === 0) return;
+    notedFor = session;
+    // A note an earlier move left on a prompt that never went through is replaced: never two of them stacked.
+    const before = nextPrompt?.startsWith(MOVED_NOTE_HEAD)
+      ? nextPrompt.slice(nextPrompt.indexOf("\n\n") + 2) || null
+      : nextPrompt;
+    nextPrompt = [movedSessionNote(done), before ?? triggerText].join("\n\n");
+  };
+  if (transcript.freshSession !== undefined && plan.kind !== "model" && transcript.freshSession === plan.session?.id)
+    await noteMoved();
+  else delete transcript.freshSession;
+  /**
+   * A routine's run started by Rodar agora (a person just asked for it) or one that refreshes a widget isn't long by
+   * kind: read once.
+   */
+  let notLongByKind: boolean | null = null;
+  /**
+   * A mission's work is long by kind; a person's message in its thread starts a quick reply (it roots in that
+   * person), not more of the mission's work: read once.
+   */
+  let missionWork: boolean | null = null;
+  /** Whether this run is long work now (ADR 0118): by kind, after a pause, or by its size in this claim. */
+  const longNow = async () => {
+    if (run.background && notLongByKind === null) {
+      notLongByKind =
+        (await routineRunByHand(db, run.id).catch(() => false)) ||
+        (await routineRunRefreshesWidget(db, run.id).catch(() => false));
+    }
+    if (plan.missionId && missionWork === null)
+      missionWork = !(await personOfMessage(db, run.orgId, run.triggerMessageId).catch(() => null));
+    return isLongWork({
+      routine: run.background && !notLongByKind,
+      // Background work (ADR 0121) is long work by kind.
+      mission: Boolean(missionWork) || Boolean(run.workId),
+      pausedBefore: Boolean((transcript as Transcript).usagePause?.paused),
+      computer: plan.kind !== "model",
+      calls: plan.kind === "model" ? run.turns - turnsAtClaim : computerTurns,
+      elapsedMs: Date.now() - claimedAt,
+    });
+  };
+  /** Long work goes on only with an account under the pause line, never into a lent plan's extra usage. */
+  const underTheLine = (usage: PlanUsage | null) => longWorkHasRoom(planReading(usage, plan.model ?? null, false));
+  /** Accounts this claim thought with or was refused on: each at most once (a park with a timer separates claims). */
+  const triedThisClaim = new Set<string>();
+  /**
+   * At its plan's limit the run goes on with the next account of the workspace's order (ADR 0041 §6), in a fresh
+   * session there with the conversation so far, and says so once per run. Never a turn the plan cut after it worked
+   * (`turnStaysOnItsComputer`: a fresh session can't see what it did there), nor a spilled run. `room`: long work also
+   * needs the next account under the pause line. `cause`: what moved it, as its line says (the plan's limit, the pause
+   * line or the paid extra usage it would go into). What `nextAccountPlan` found; null where no move is looked for.
+   */
+  const moveToNextAccount = async (
+    cause: "limit" | "line" | "extra",
+    room?: (usage: PlanUsage | null, accountId: string) => boolean,
+    options: { cut?: true } = {},
+  ): Promise<NextAccount | null> => {
+    const t = transcript as Transcript;
+    const home = plan.account;
+    if (plan.kind === "model" || !home || t.spill) return null;
+    // A turn the plan cut after it worked moves only from where it was cut, told what it already did (`cut`, ADR
+    // doug-0003 §2): a later look before a turn leaves it on its account.
+    if (!options.cut && turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause))
+      return null;
+    const prev = t.accountMove;
+    // A stand-in `resolveBrain` picked (`standsInFor`, ADR doug-0003) still has the agent's own account behind it.
+    const own = prev?.from ?? home.standsInFor?.id ?? home.id;
+    triedThisClaim.add(home.id);
+    const tried = [...triedThisClaim];
+    const person = isRightHand(agent) ? await rightHandPerson(db, agent, run) : null;
+    let next = await nextAccountPlan(deps, await planAgent(), plan, tried, {
+      ...(room ? { room } : {}),
+      forPerson: person,
+      own,
+    });
+    // None there (another brain than Claude Code's or Codex's own sign-in, a coding plan, a login for one agent): the
+    // owner's other account of the same plan where the server lets accounts stand in (`standInAccount`), else the next
+    // of the same brain in the owner's own order (`chainStandIn`), as ADR doug-0003 had them (addendum 2026-11-20).
+    const machineId = plan.session?.machineId;
+    if (!next.plan && machineId && plan.session && !plan.missionId && !agent.brainAccountPinned) {
+      // The refusal was the account's own limit: the stand-in looks read it from this process's cache.
+      if (cause === "limit") notePlanLimit(machineId, plan.kind, undefined, Date.now(), home.id);
+      const { standsInFor, ...mine } = home;
+      const ownAccount = standsInFor ? { ...mine, ...standsInFor } : home;
+      const other =
+        (await standInAccount(db, run.orgId, plan.kind, machineId, ownAccount).catch(() => undefined)) ??
+        (await chainStandIn(
+          db,
+          run.orgId,
+          plan.kind,
+          machineId,
+          home,
+          Date.now(),
+          isRightHand(agent) ? { person } : undefined,
+        )
+          .then((c) => (c?.kind === plan.kind ? c.account : undefined))
+          .catch(() => undefined));
+      if (other && !tried.includes(other.id)) {
+        const { usage: _usage, unavailable: _unavailable, ...rest } = plan;
+        next = {
+          plan: { ...rest, account: other, session: { ...plan.session, id: Bun.randomUUIDv7(), resume: false } },
+          lentBy: null,
+        };
+      }
+    }
+    const to = next.plan?.account;
+    if (!next.plan || !to || !next.plan.session) return next;
+    await db.update(agentRuns).set({ brainSessionId: next.plan.session.id }).where(eq(agentRuns.id, run.id));
+    plan = next.plan;
+    triedThisClaim.add(to.id);
+    // Back on the agent's own account (it reset while the run waited on another): the run is no longer moved.
+    if (to.id === own) delete t.accountMove;
+    else
+      t.accountMove = {
+        from: own,
+        to: to.id,
+        ...(next.lentBy ? { lentBy: next.lentBy } : {}),
+        tried: [...tried, to.id],
+      };
+    t.freshSession = next.plan.session.id;
+    await noteMoved();
+    later(() => addRunStep(db, run, "context", { accountMove: t.accountMove }));
+    await deferred;
+    // One line per run, never a routine's (Rotinas says what it thinks with), nor a move back to its own account.
+    // Someone else's account is named with its owner, either side: two people's accounts often share a label.
+    const say = !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null;
+    let note: Message | null = null;
+    if (say) {
+      t.accountMoveSaid = true;
+      const ownerId = (await planAgent()).ownerUserId;
+      const [from] = await db
+        .select({ createdBy: machineAccounts.createdBy, name: users.name })
+        .from(machineAccounts)
+        .leftJoin(users, eq(users.id, machineAccounts.createdBy))
+        .where(and(eq(machineAccounts.id, home.id), eq(machineAccounts.orgId, run.orgId)));
+      const fromName = from?.name && from.createdBy !== ownerId ? `${home.label} (${from.name})` : home.label;
+      const toName = next.lenderName ? `${to.label} (${next.lenderName})` : to.label;
+      const [code, why] =
+        cause === "line"
+          ? (["plan_account_moved_line", "is near its limit"] as const)
+          : cause === "extra"
+            ? (["plan_account_moved_extra", "would go into paid extra usage"] as const)
+            : (["plan_account_moved", "hit its limit"] as const);
+      note = await db.transaction((tx) =>
+        post(
+          tx,
+          replyThreadId,
+          `The ${fromName} account ${why}. I'm going on with the ${toName} account.`,
+          bodyCode(code, { from: fromName, to: toName }),
+          undefined,
+          true,
+        ),
+      );
+    }
+    await saveTranscript(db, t);
+    if (note) {
+      const [view] = await withWikiLinks(db, run.orgId, [messageView(note)]);
+      if (view) await publishMessageCreated(deps.pubsub, view);
+    }
+    return next;
+  };
+  /** The run is no longer moved: its next claim starts on its agent's own account, in a fresh session. */
+  const leaveMovedAccount = async () => {
+    const t = transcript as Transcript;
+    delete t.accountMove;
+    t.freshSession = Bun.randomUUIDv7();
+    await db.update(agentRuns).set({ brainSessionId: t.freshSession }).where(eq(agentRuns.id, run.id));
+  };
+
   /**
    * The computer brain can't answer. At the run's start (`look`), a computer in standby is woken and waited for, and on
-   * its first look one just gone too (`computerBackSoon`). Still away: the model brain stands in with a quiet note, or
-   * the run waits for the computer, or (nothing to think with) it fails with `no_ai`. A computer with no room for the
-   * turn (`busy`) is asked again every `COMPUTER_BUSY_RETRY_MS` until it runs.
+   * its first look one just gone too (`computerBackSoon`). Still away: the run waits for the computer (the API never
+   * stands in, ADR 0032's 2026-11-15 addendum, but for the right hand's key, ADR 0137 §7 amended 2026-11-15), or
+   * (nothing to think with) it fails with `no_ai`. A computer with no
+   * room for the turn (`busy`) is asked again every `COMPUTER_BUSY_RETRY_MS` until it runs.
    */
   const brainUnavailable = async (
     u: BrainUnavailability & { queued?: boolean; retryAt?: number },
     look?: "first" | "again",
-  ): Promise<"fallback" | "waited" | "failed" | "no" | "back" | "canceled"> => {
+  ): Promise<"fallback" | "waited" | "failed" | "no" | "back" | "canceled" | "moved"> => {
     const from = plan.kind;
     if (from === "model") return "no";
     const t = transcript as Transcript;
+    // The account's limit (not one model's): the next account in the order takes the turn, the right hand's too.
+    const next =
+      u.code === "plan_limit" && !u.scope
+        ? await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined)
+        : null;
+    if (next?.plan) return "moved";
     const machineId = plan.session?.machineId ?? agent.machineId ?? null;
     if (look && machineId && u.code === "machine_offline") {
       const back = await computerBackSoon(deps.machines, machineId, {
@@ -3519,8 +3774,11 @@ async function executeRunInner(
       if (back === null) return "canceled";
       if (back) return "back";
     }
-    // The team's right hand on a plan (ADR 0137 §7): one line says why, with the way to an API key; it never stands
-    // in on a key nor waits for the computer. Only waiting its turn for room stays a wait.
+    // Only the computer that cut the turn may finish it, so the run waits for it.
+    const onlyThisComputer = turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause);
+    // The team's right hand on a plan (ADR 0137 §7): with no next account of the person it answers (above), one line
+    // says why, with the way to an API key; it never stands in on a key nor waits for the computer. Only waiting its
+    // turn for room stays a wait.
     if (isRightHand(agent) && u.code !== "busy" && !u.queued) {
       const ownModel = u.scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
       const line = rightHandNoAiReason(u.code, ownModel ? u.scope : undefined);
@@ -3534,51 +3792,26 @@ async function executeRunInner(
       await failNoAi(line, undefined, ownModel?.label, said || undefined);
       return "failed";
     }
-    // Tools already ran in a turn cut off by its computer: only that computer may finish it (the model
-    // brain would redo them), so the run waits for it. A turn the plan cut after it worked parks with no
-    // executed tools when the runner can't name them (Claude Code's own tools, an older runner): the same.
-    const onlyThisComputer = (t.interruptedTurn?.executed.length ?? 0) > 0 || t.interruptedTurn?.cause === "plan_limit";
-    // A background run never stands in on the model brain (`mayFallBack`): it waits for its computer.
-    // Behind others in the computer's line (`roomGate`) is no refusal: it waits its turn.
-    if (
-      !onlyThisComputer &&
-      !u.queued &&
-      // A key refused in this run already (`backToOwnBrain`) would be refused again.
-      !t.standInRefused &&
-      mayFallBack(agent, run) &&
-      (await deps.gateway.hasModelCredential(thinker).catch(() => false))
-    ) {
-      await leaveLine();
-      standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
-      t.fallback = { from, code: u.code, message: u.message, ...(u.resetsAt ? { resetsAt: u.resetsAt } : {}) };
-      // On "Automático" the API answers with the model and effort chosen for this run.
-      const autoEffort = isAutoModel(agent.model) ? t.autoModel?.effort : undefined;
-      plan = {
-        kind: "model",
-        ...(plan.missionId ? { missionId: plan.missionId } : {}),
-        ...(autoEffort ? { effort: autoEffort } : {}),
-      };
-      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
-      onDemandForOtherBrain(t);
-      await saveTranscript(db, t);
-      await recordRunBrain(db, run.id, "model");
-      run = { ...run, brain: "model" };
-      await addRunStep(db, run, "context", { brainFallback: { from, code: u.code, message: u.message } });
-      return "fallback";
-    }
     // Signed out, the command-line tool missing, no computer: nothing signals that it's fixed (only the
     // computer coming back online would), so a wait would never end.
     if (!onlyThisComputer && NO_AI_CODES.has(u.code)) {
       await failNoAi(noAiReasonOf(u.code), ownNotSignedIn(u.code, from, plan.account).own);
       return "failed";
     }
-    // The plan's limit: nothing about the computer, the run waits for the plan in its own session.
+    // The plan's limit: nothing about the computer, the run waits for the plan in its own session. Every account of
+    // the order limited too: until the first of them resets, and its next claim starts on its agent's own account.
     if (u.code === "plan_limit") {
+      const all = next && !next.plan && next.chain > 1 ? next : null;
+      if (all && t.accountMove && !onlyThisComputer) await leaveMovedAccount();
+      const resetsAt = [u.resetsAt, all?.resetsAt]
+        .filter((at): at is string => Boolean(at))
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
       await waitForUsage({
         code: "plan_limit",
         message: u.message,
-        ...(u.resetsAt ? { resetsAt: u.resetsAt } : {}),
+        ...(resetsAt ? { resetsAt } : {}),
         ...(u.scope ? { scope: u.scope } : {}),
+        ...(all ? { chain: all.chain } : {}),
       });
       return "waited";
     }
@@ -3616,7 +3849,6 @@ async function executeRunInner(
       delete t.roomOrderSince;
       delete t.roomRefused;
     }
-    // Nothing can stand in (no model credential, or background work): the run waits for the computer.
     await deferred;
     const name = isComputerBrain(from) ? BRAIN_NAMES[from] : "Claude Code";
     // A routine's run waits quietly: it runs when the computer is back (the next slot supersedes it), and
@@ -3725,10 +3957,10 @@ async function executeRunInner(
   };
 
   /**
-   * The key standing in for the computer brain was refused (no credit, a wrong key) before it answered a turn: the
-   * run is its own brain's again and waits for it, as when no key can stand in. The person never reads the error of
-   * a key their agent doesn't think with, and a broken key never fails a run its own brain would answer. Null when
-   * the model brain isn't standing in since this claim, or answered a turn already (its transcript is the model's).
+   * The key standing in for the right hand's plan was refused (no credit, a wrong key) before it answered a turn: the
+   * run is its own brain's again, as when no key can stand in. The person never reads the error of a key it doesn't
+   * think with. Null when the key isn't standing in since this claim, or answered a turn already (its transcript is the
+   * model's).
    */
   const backToOwnBrain = async (error: ProviderError) => {
     const t = transcript as Transcript;
@@ -3879,7 +4111,7 @@ async function executeRunInner(
 
   /**
    * A computer brain failed mid-turn after tools already ran (ADR 0032 §5):
-   * no fallback (the model brain would redo them). What it said after its
+   * nothing may redo them. What it said after its
    * last call (`lastText`), and which tools it used, are posted
    * (`meta.brainInterrupted`, the app adds the note in the person's
    * language) and the run ends there.
@@ -4085,38 +4317,6 @@ async function executeRunInner(
   };
 
   /**
-   * The account's own plan refused the turn and another account of its owner on that computer has room
-   * (`standInAccount`, ADR doug-0003), or the next one of the same brain in its owner's stand-in order
-   * (`chainStandIn`, addendum 2026-11-15): the run's next turns think with that one, at once. False where there is
-   * none, or for a mission's session, which stays where its work is.
-   */
-  const useStandInAccount = async (machineId: string, error: BrainFailure): Promise<boolean> => {
-    const account = plan.account;
-    if (!account || plan.kind === "model" || plan.missionId) return false;
-    notePlanLimit(machineId, plan.kind, error.resetsAt, Date.now(), account.id);
-    const { standsInFor, ...mine } = account;
-    const own = standsInFor ? { ...mine, ...standsInFor } : account;
-    const other =
-      (await standInAccount(db, run.orgId, plan.kind, machineId, own).catch(() => undefined)) ??
-      (await chainStandIn(
-        db,
-        run.orgId,
-        plan.kind,
-        machineId,
-        account,
-        Date.now(),
-        isRightHand(agent) ? { person: await rightHandPerson(db, agent, run).catch(() => null) } : undefined,
-      )
-        .then((next) => (next?.kind === plan.kind ? next.account : undefined))
-        .catch(() => undefined));
-    if (!other || other.id === account.id) return false;
-    const { usage: _full, ...rest } = plan;
-    plan = { ...rest, account: other };
-    later(() => addRunStep(db, run, "context", { accountStandIn: { from: account.label, to: other.label } }));
-    return true;
-  };
-
-  /**
    * The right hand's turn was stopped at a tool of its CLI's own before it did anything (`tools_not_locked`): that
    * brain is out of the stand-in order on this computer (`noteUnlocked`), and the run goes on at once with the brain
    * `resolveBrain` picks now, the next account of the order (ADR doug-0003, addendum 2026-11-17). Once a run; false
@@ -4166,6 +4366,8 @@ async function executeRunInner(
     pause?: { source: "plan" | "budget"; used: number; window?: string };
     /** One model's refusal, not the account's (`refusalScope`). */
     scope?: ModelScope;
+    /** How many accounts of the order are all at their limit (`nextAccountPlan`), when more than this one. */
+    chain?: number;
   }) => {
     await deferred;
     const t = transcript as Transcript;
@@ -4183,7 +4385,7 @@ async function executeRunInner(
     // Its owner's stand-in order has an account with room (ADR doug-0003, addendum 2026-11-14): it goes on there at
     // once, quietly, instead of waiting for this plan's reset (the resume picks it).
     const handOver =
-      !budget && !scope && machineId && !plan.missionId
+      !budget && !scope && machineId && !plan.missionId && !agent.brainAccountPinned
         ? await chainStandIn(
             db,
             run.orgId,
@@ -4224,8 +4426,8 @@ async function executeRunInner(
       wait.step++;
     } else if (!known) at = now + LINE_SAFETY_MS;
     const resetsAt = known ? new Date(at).toISOString() : undefined;
-    // Thinking through the API only because its computer brain couldn't: that brain may be back (its plan reset)
-    // long before the budget renews, and a resume picks it again. The note still says when the budget renews.
+    // The right hand thinking on the key only because its plan couldn't: that plan may be back (its limit reset) long
+    // before the budget renews, and a resume picks it again. The note still says when the budget renews.
     if (budget && t.fallback && !u.soon) {
       const brainBack = Date.parse(t.fallback.resetsAt ?? "");
       at = Math.min(at, brainBack > now ? brainBack : now + ladderDelay(wait.step++));
@@ -4300,24 +4502,29 @@ async function executeRunInner(
                         known ? "plan_model_limit_wait" : "plan_model_limit_wait_unknown",
                         `${ownModel.label} hit its own limit on ${name}. The plan's other models keep working: change ${agent.name}'s model or wait ${known ? "until it resets" : "for it to reset"}.`,
                       ]
-                    : cut
+                    : u.chain
                       ? [
-                          known ? "plan_limit_cut" : "plan_limit_cut_unknown",
-                          `I stopped at the ${name} plan's limit. I'll pick up where I left off ${known ? "when" : "as soon as"} it resets.`,
+                          known ? "plan_limit_all_wait" : "plan_limit_all_wait_unknown",
+                          `All ${u.chain} ${name} accounts hit their limit. I'll answer ${known ? "when the first one resets" : "as soon as one resets"}.`,
                         ]
-                      : [
-                          known ? "plan_limit_wait" : "plan_limit_wait_unknown",
-                          known
-                            ? `The ${name} plan hit its limit. I'll answer when it resets. If it's freed sooner on ${name}, I'll notice and answer right away.`
-                            : `The ${name} plan hit its limit. I'll answer as soon as it resets.`,
-                        ];
+                      : cut
+                        ? [
+                            known ? "plan_limit_cut" : "plan_limit_cut_unknown",
+                            `I stopped at the ${name} plan's limit. I'll pick up where I left off ${known ? "when" : "as soon as"} it resets.`,
+                          ]
+                        : [
+                            known ? "plan_limit_wait" : "plan_limit_wait_unknown",
+                            known
+                              ? `The ${name} plan hit its limit. I'll answer when it resets. If it's freed sooner on ${name}, I'll notice and answer right away.`
+                              : `The ${name} plan hit its limit. I'll answer as soon as it resets.`,
+                          ];
           const m = await post(
             tx,
             replyThreadId,
             text,
             // `usageWait.resetsAt`: the apps say when in the reader's zone; `runId`: "Don't run it" cancels it.
             {
-              ...bodyCode(code, { plan: name, ...modelWords }),
+              ...bodyCode(code, { plan: name, ...modelWords, ...(u.chain ? { accounts: String(u.chain) } : {}) }),
               usageWait: { code: u.code, runId: run.id, forUserId, ...(resetsAt ? { resetsAt } : {}) },
             },
             undefined,
@@ -4355,6 +4562,7 @@ async function executeRunInner(
       ...(scope ? { scope } : {}),
       ...(steady ? { steady: true as const } : {}),
       ...(u.pause ? { source: u.pause.source } : {}),
+      ...(u.chain ? { chain: u.chain } : {}),
       // Continuar agora reads this plan's window again (`pauseContinuesPastPlan`).
       ...(u.pause?.source === "plan"
         ? {
@@ -4455,18 +4663,11 @@ async function executeRunInner(
         : machineId
           ? await storedPlanUsage(db, run.orgId, machineId, plan.kind, plan.account?.id).catch(() => null)
           : null;
-    return planReading(usage, plan.model ?? null, agent.brainExtraUsage);
+    // A run moved to someone else's account uses it as a lent plan.
+    const move = (transcript as Transcript).accountMove;
+    const payer = move ? { builtin: agent.builtin, brainAccountLentBy: move.lentBy ?? null } : agent;
+    return planReading(usage, plan.model ?? null, paysExtraUsage(payer));
   };
-  /**
-   * A routine's run started by Rodar agora (a person just asked for it) or one that refreshes a widget isn't long by
-   * kind: read once.
-   */
-  let notLongByKind: boolean | null = null;
-  /**
-   * A mission's work is long by kind; a person's message in its thread starts a quick reply (it roots in that
-   * person), not more of the mission's work: read once.
-   */
-  let missionWork: boolean | null = null;
   /** Long work past its caps (ADR 0121 §7) waits in line, parked like a usage wait; ending work releases it. */
   const parkInWorkQueue = async () => {
     const t = transcript as Transcript;
@@ -4509,34 +4710,22 @@ async function executeRunInner(
       maxAttempts: 4,
     });
   };
+  /** Long work's last reading was past the pause line, with room only in its owner's paid extra usage. */
+  let intoExtra = false;
   /**
    * Long work at the pause line, unless it may use the plan's extra usage or Continuar agora let it go on: then up
    * to the plan's own allowance, past it only into extra usage (`continuesPastPlan`).
    */
   const longWorkPause = async () => {
     const t = transcript as Transcript;
+    intoExtra = false;
     if (overrideHolds(t.usagePause?.override)) {
       const now = await usageReading();
       return now && continuesPastPlan(now) ? now : null;
     }
-    if (run.background && notLongByKind === null) {
-      notLongByKind =
-        (await routineRunByHand(db, run.id).catch(() => false)) ||
-        (await routineRunRefreshesWidget(db, run.id).catch(() => false));
-    }
-    if (plan.missionId && missionWork === null)
-      missionWork = !(await personOfMessage(db, run.orgId, run.triggerMessageId).catch(() => null));
-    const long = isLongWork({
-      routine: run.background && !notLongByKind,
-      // Background work (ADR 0121) is long work by kind.
-      mission: Boolean(missionWork) || Boolean(run.workId),
-      pausedBefore: Boolean(t.usagePause?.paused),
-      computer: plan.kind !== "model",
-      calls: plan.kind === "model" ? run.turns - turnsAtClaim : computerTurns,
-      elapsedMs: Date.now() - claimedAt,
-    });
-    if (!long) return null;
+    if (!(await longNow())) return null;
     const now = await usageReading();
+    intoExtra = now?.source === "plan" && now.used >= PLAN_PAUSE && now.extra === true;
     return longWorkHasRoom(now) ? null : now;
   };
   // From 90% the agent reads where its plan stands, every turn, so it can tell people a long task may pause.
@@ -4772,11 +4961,47 @@ async function executeRunInner(
       if (run.workId && plan.kind === "model" && Date.now() - claimedAt > WORK_JOB_YIELD_MS) return yieldWorkJob();
       // Long work near its limit parks here, between steps: nothing is in flight and the next step reads on.
       const pause = await longWorkPause();
+      // At the plan's pause line long work goes on with the next account under it: it pauses on the last one. A free
+      // account comes before its owner's paid extra usage too.
+      const nextAccount =
+        pause?.source === "plan" || intoExtra ? await moveToNextAccount(pause ? "line" : "extra", underTheLine) : null;
+      if (nextAccount?.plan) continue;
+      // On another account at the line there: its own (tried already) takes it back into its owner's paid extra
+      // usage. Otherwise the run is no longer moved and waits for the first reset of the two. A turn the plan cut there
+      // after it worked waits there: only its session may finish it.
+      let ownReset: number | null = null;
+      const moved = transcript.accountMove;
+      const cut = turnStaysOnItsComputer(
+        transcript.interruptedTurn?.executed.length ?? 0,
+        transcript.interruptedTurn?.cause,
+      );
+      if (pause?.source === "plan" && moved && !cut) {
+        triedThisClaim.delete(moved.from);
+        const back = await moveToNextAccount(
+          "line",
+          (usage, id) =>
+            id === moved.from && longWorkHasRoom(planReading(usage, plan.model ?? null, paysExtraUsage(agent))),
+        );
+        if (back?.plan) continue;
+        const machineId = plan.session?.machineId ?? agent.machineId;
+        const own = machineId
+          ? await storedPlanUsage(db, run.orgId, machineId, plan.kind, moved.from).catch(() => null)
+          : null;
+        ownReset = bindingReset(own, Date.now());
+        await leaveMovedAccount();
+      }
       if (pause) {
+        const pauseReset = "resetsAt" in pause && pause.resetsAt ? Date.parse(pause.resetsAt) : null;
+        const resetsAt =
+          ownReset !== null && (pauseReset === null || ownReset < pauseReset)
+            ? new Date(ownReset).toISOString()
+            : "resetsAt" in pause
+              ? pause.resetsAt
+              : undefined;
         return waitForUsage({
           code: "usage_pause",
           message: `Long work paused at ${pause.used}% of the ${pause.source}.`,
-          ...("resetsAt" in pause && pause.resetsAt ? { resetsAt: pause.resetsAt } : {}),
+          ...(resetsAt ? { resetsAt } : {}),
           ...("soon" in pause ? { soon: true } : {}),
           pause: { source: pause.source, used: pause.used, ...("window" in pause ? { window: pause.window } : {}) },
         });
@@ -4865,6 +5090,8 @@ async function executeRunInner(
           plan = to.plan;
           askOn = to.machineId;
           transcript.spill = { from: roomMachine, to: to.machineId };
+          // There it thinks on its owner's sign-in, not the account it moved to.
+          delete transcript.accountMove;
           behind = await roomGate(db, run, to.machineId, place);
           // Its place in its own computer's line is free: the next one there asks now.
           await kickRoomQueue(db, roomMachine).catch(() => {});
@@ -5130,9 +5357,12 @@ async function executeRunInner(
           computerTurns++;
           nextPrompt = null;
           carried = null;
+          // The fresh session answered a turn: from now on it is one to resume, its note read.
+          delete transcript.freshSession;
           // The account it ran with (ADR 0041): when it was last used and last answered, after the turn.
           const account = turnPlan.account;
-          if (account && computerTurns === 1) {
+          if (account && account.id !== touchedAccount) {
+            touchedAccount = account.id;
             later(() => touchMachineAccount(db, run.orgId, account.id));
           }
           // A turn cut off by its computer is finished now, and one that found room ends that wait.
@@ -5192,6 +5422,8 @@ async function executeRunInner(
           delete transcript.roomOrderSince;
           delete transcript.roomRefused;
         }
+        // A turn that said or did something there made the fresh session one only it may go on in.
+        if (executedNow.length > 0 || deltas.text()) delete transcript.freshSession;
         if (turnAbort?.signal.aborted) {
           await interruptedTurn(turn, deltas.text());
           continue;
@@ -5218,7 +5450,7 @@ async function executeRunInner(
           .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")))
           .catch(() => {});
         // Tools already ran in this computer turn (their side effects happened; they aren't in the
-        // transcript): neither the model brain (fallback) nor a retried job may redo the turn from scratch,
+        // transcript): no retried job may redo the turn from scratch,
         // they would run them again. Post what the brain said and what it did instead, and end the run there.
         if (turnPlan.kind !== "model") {
           const executed = await executedSince(db, run.id, turnStepSeq, executedNow);
@@ -5283,11 +5515,19 @@ async function executeRunInner(
               cause: "plan_limit",
             };
             const refusal = await refusalOf(machineId, error);
-            // Another account of its owner has room: the cut turn goes on there now, told what it already did.
-            if (!refusal.scope && (await useStandInAccount(machineId, error))) {
+            // The next account has room: the cut turn goes on there now, told what it already did (ADR doug-0003,
+            // addendum 2026-11-20: the one path of a move, `moveToNextAccount`).
+            if (!refusal.scope) {
+              const before = nextPrompt;
               nextPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
-              await saveTranscript(db, transcript);
-              continue;
+              const moved = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined, {
+                cut: true,
+              });
+              if (moved?.plan) {
+                await saveTranscript(db, transcript);
+                continue;
+              }
+              nextPrompt = before;
             }
             return waitForUsage({ code: "plan_limit", message: error.message, ...refusal });
           }
@@ -5372,17 +5612,14 @@ async function executeRunInner(
               continue;
             }
           }
-          // The account's own limit, and another account of its owner has room: the turn goes again there, at once.
-          if (error.code === "plan_limit" && machineId && !refusal.scope && (await useStandInAccount(machineId, error)))
-            continue;
           // Its runner restarts into its new version once the turns there end (ADR doug-0005): the run waits its turn,
-          // quietly, as for room, and never stands in on the model brain for a few seconds' wait.
+          // quietly, as for room. The account's own limit: the next account takes the turn at once (`brainUnavailable`).
           const handled = await brainUnavailable(
             error.code === RUNNER_RESTARTING
               ? { code: "busy", message: error.message, queued: true, retryAt: Date.now() + RUNNER_RESTART_RETRY_MS }
               : { code: error.code, message: error.message, ...refusal },
           );
-          if (handled === "fallback") continue;
+          if (handled === "fallback" || handled === "moved") continue;
           if (handled === "waited" || handled === "failed") return;
         }
         // The person behind it is at their monthly limit (ADR 0141): the agent says so with "Pedir mais" and stops.
@@ -5394,11 +5631,11 @@ async function executeRunInner(
         // Held or suspended meanwhile: that is why, whatever the brain made of the refusal.
         const paused = await standingRefusal(db, run.orgId, run.agentId);
         if (paused) return fail(paused.message);
-        // The key standing in for the computer brain was refused before it answered: back to waiting for that brain.
+        // The key standing in for the right hand's plan was refused before it answered: back to that plan.
         if (turnPlan.kind === "model" && error instanceof ProviderError && keyRefused(error)) {
           const back = await backToOwnBrain(error);
           if (back?.handled === "waited" || back?.handled === "failed") return;
-          // Nothing to wait for either: the run ends on why its own brain couldn't answer, never on the key's error.
+          // Nothing to wait for either: the run ends on why its own plan couldn't answer, never on the key's error.
           if (back) {
             const { code, message } = back.was;
             return fail(`brain_unavailable: ${message}`, { code, detail: message });
@@ -5468,7 +5705,7 @@ async function executeRunInner(
         }
       }
       await deltas.flush();
-      // The model brain answered a turn: from here the transcript is its own, and the run stays with it.
+      // The key answered a turn: from here the transcript is its own, and the run stays with it.
       if (turnPlan.kind === "model") standIn = null;
       if (transcript.outage?.noteId) await outageOver(transcript.outage.noteId).catch(() => {});
       const passedLine = transcript.outage?.line;
@@ -6299,7 +6536,7 @@ function createBrain(
   const factory = deps.brains?.[kind];
   if (factory) return factory(agent, run, { mcpToken: () => token.current });
   if (kind !== "model") {
-    // No factory registered for it on this server: the turn falls back like an unavailable computer.
+    // No factory registered for it on this server: the turn is refused like an unavailable computer's.
     return {
       kind,
       async *run() {
@@ -7029,14 +7266,13 @@ const withCode = (meta: Record<string, unknown> | undefined, code: ReturnType<ty
   code ? { ...(meta ?? {}), ...code } : meta;
 
 /**
- * The quiet notes on a reply: the model brain gave it for an unavailable computer brain (`meta.brainFallback`), or
- * Fast was refused and it came at standard speed (`meta.speedFallback`, the apps say so under the reply).
+ * The quiet notes on a reply: Fast was refused and it came at standard speed (`meta.speedFallback`, the apps say so
+ * under the reply), or the plan refused the model "Automático" picked (`meta.modelStandIn`).
  */
 const withFallback = (t: Transcript, meta: Record<string, unknown> | undefined) =>
-  t.fallback || t.speedFallback || t.modelStandIn
+  t.speedFallback || t.modelStandIn
     ? {
         ...(meta ?? {}),
-        ...(t.fallback ? { brainFallback: t.fallback } : {}),
         ...(t.speedFallback ? { speedFallback: true } : {}),
         ...(t.modelStandIn ? { modelStandIn: t.modelStandIn } : {}),
       }

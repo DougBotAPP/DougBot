@@ -99,8 +99,8 @@ test("the owner's account first, then the stand-in order; one that serves only a
   expect(await brainAccountFor(f.db, agent, "antigravity", machineId)).toBeUndefined();
   const shared = await account({ createdBy: bea.id, serves: "everyone", label: "Shared", createdAt: new Date(2000) });
   expect((await brainAccountFor(f.db, agent, "antigravity", machineId))?.id).toBe(shared);
-  await account({ label: "Ana 1", createdAt: new Date(3000), standInRank: 2 });
-  const second = await account({ label: "Ana 2", createdAt: new Date(4000), standInRank: 1 });
+  await account({ label: "Ana 1", createdAt: new Date(3000), useOrder: 2 });
+  const second = await account({ label: "Ana 2", createdAt: new Date(4000), useOrder: 1 });
   expect((await brainAccountFor(f.db, agent, "antigravity", machineId))?.id).toBe(second);
 });
 

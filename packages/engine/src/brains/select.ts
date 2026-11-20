@@ -50,7 +50,7 @@ export interface MissionTurn {
  * Which brain thinks for this run (ADR 0032 §5), by priority: the mission's
  * brain when the run is its main session (`missionTurnFor`), else the
  * agent's stored brain (`agents.brain`, block 3a). Availability is checked
- * separately (`computerBrainUnavailable`); the engine falls back from there.
+ * separately (`computerBrainUnavailable`); the engine waits or fails from there.
  */
 export function brainFor(
   agent: Pick<Agent, "brain">,
@@ -62,7 +62,7 @@ export function brainFor(
 
 /**
  * The brain a run thinks with (ADR 0053 §10): its own (`agent_runs.brain`, stored when the engine resolves
- * it and when a conversation run falls back), else the agent's until its first turn. Shared code (steering,
+ * it), else the agent's until its first turn. Shared code (steering,
  * the talker, "Continuar") reads this, never the agent's stored brain alone.
  */
 export const runBrainOf = (run: { brain?: string | null }, agent?: { brain?: string | null } | null): BrainKind =>
@@ -72,17 +72,6 @@ export const runBrainOf = (run: { brain?: string | null }, agent?: { brain?: str
 export async function recordRunBrain(db: Executor, runId: string, kind: BrainKind) {
   await db.update(schema.agentRuns).set({ brain: kind }).where(eq(schema.agentRuns.id, runId));
 }
-
-/**
- * Whether a run whose computer brain can't answer may hand the turn to the model brain (ADR 0032 §5).
- * Never a background run (ADR 0053 §6.4): a routine thinks with its agent's own brain and waits quietly
- * for its computer instead; the agent's owner may also turn the fallback off. Never the team's right hand on a
- * plan (ADR 0137 §7): its DM says why it can't think, with the way to an API key, and nothing runs on a key unasked.
- */
-export const mayFallBack = (
-  agent: Pick<Agent, "brainFallback"> & { builtin?: string | null },
-  run: Pick<AgentRun, "background"> & { workId?: string | null },
-) => !run.background && !run.workId && agent.brainFallback !== false && !isRightHand(agent);
 
 /**
  * Plan limits seen on this process (`limit` events), by machine, brain and account: a cache in front of the
@@ -461,7 +450,7 @@ export function computerBrainUnavailable(
 }
 
 /**
- * Brain errors that mean "not now on this computer": they fall back, or the message waits. `busy`: the
+ * Brain errors that mean "not now on this computer": the message waits. `busy`: the
  * computer had no room for the turn, and the run looks again on a timer (`COMPUTER_BUSY_RETRY_MS`).
  */
 export const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
@@ -547,7 +536,8 @@ export function brainModelFor(
  */
 export async function brainAccountFor(
   db: Executor,
-  agent: Pick<Agent, "orgId" | "brain" | "brainAccountId" | "machineId"> & Partial<Pick<Agent, "ownerUserId">>,
+  agent: Pick<Agent, "orgId" | "brain" | "brainAccountId" | "machineId"> &
+    Partial<Pick<Agent, "ownerUserId" | "brainAccountPinned">>,
   kind: BrainKind,
   machineId: string | null,
 ): Promise<BrainAccount | undefined> {
@@ -578,6 +568,7 @@ export async function brainAccountFor(
     status: row.status === "active" ? "active" : "signed_out",
     ...(row.provider ? { provider: row.provider } : {}),
   };
+  if (agent.brainAccountPinned) return own;
   return (await standInAccount(db, agent.orgId, kind, machineId, own)) ?? own;
 }
 
@@ -623,7 +614,7 @@ async function ownSignInStandIn(
       label: machineAccounts.label,
       provider: machineAccounts.provider,
       createdBy: machineAccounts.createdBy,
-      rank: machineAccounts.standInRank,
+      rank: machineAccounts.useOrder,
     })
     .from(machineAccounts)
     .innerJoin(members, and(eq(members.orgId, machineAccounts.orgId), eq(members.userId, machineAccounts.createdBy)))
@@ -788,7 +779,7 @@ export function clearUnlocked() {
 
 /**
  * The account that thinks while the one the agent would think with (`account`, past `standInAccount`) is at 90% of a
- * window or at its limit (`handsOver`), from its owner's stand-in order (`machine_accounts.stand_in_rank`, ADR
+ * window or at its limit (`handsOver`), from its owner's stand-in order (`machine_accounts.use_order`, ADR
  * doug-0003, addendum 2026-11-14): the first there, lowest rank first, signed in on the same computer and under the
  * line, of any brain (another brain runs `STAND_IN_MODELS`). The order is its owner's own choice, so it needs no
  * server switch. None without an order, with every account in it past the line (then the agent's own goes on to its
@@ -817,7 +808,7 @@ export async function chainStandIn(
       provider: machineAccounts.provider,
       usage: machineAccounts.usage,
       createdBy: machineAccounts.createdBy,
-      rank: machineAccounts.standInRank,
+      rank: machineAccounts.useOrder,
       serves: machineAccounts.serves,
     })
     .from(machineAccounts)
@@ -828,7 +819,7 @@ export async function chainStandIn(
         eq(machineAccounts.status, "active"),
       ),
     )
-    .orderBy(machineAccounts.standInRank, machineAccounts.createdAt, machineAccounts.id);
+    .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
   const mine = rows.find((r) => r.id === own.id);
   if (!mine?.createdBy) return undefined;
   const order = rows.filter(
@@ -906,8 +897,7 @@ export async function planIsOwners(
 
 /**
  * The agent's effort when it thinks with its own brain (a mission's other brain: the CLI's default). On an API key it
- * holds for a fixed model; "Automático" picks its own (`autoApplied`), and a computer brain's fallback to the API sends
- * none.
+ * holds for a fixed model; "Automático" picks its own (`autoApplied`), and a brain other than the agent's own sends none.
  */
 export function brainEffortFor(agent: Pick<Agent, "brain" | "brainEffort">, kind: BrainKind): BrainEffort | undefined {
   if (kindOf(agent.brain) !== kind) return undefined;
@@ -972,6 +962,7 @@ async function sessionFor(
   kind: BrainKind,
   conversation: string,
   machineId: string,
+  accountId: string | null,
   options: { fresh?: boolean; promptKey?: string },
   now: Date,
 ): Promise<{ id: string; resume: boolean }> {
@@ -1015,6 +1006,11 @@ async function sessionFor(
           sql`not exists (select 1 from ${usageRecords} u4 where u4.org_id = "agent_runs"."org_id"
             and u4.run_id = "agent_runs"."id" and u4.provider = ${kind} and u4.machine_id is not null
             and u4.machine_id <> ${machineId}::uuid)`,
+          // Nor one another account thought in (a run that went on with the next account, ADR 0041 §6): that account's
+          // folder holds it, so this one would start over while being told only what's new.
+          sql`not exists (select 1 from ${usageRecords} u5 where u5.org_id = "agent_runs"."org_id"
+            and u5.run_id = "agent_runs"."id" and u5.provider = ${kind} and u5.brain_account_id is not null
+            and u5.brain_account_id is distinct from ${accountId}::uuid)`,
           // Never a session background work thought in (a routine's: it was told to answer NO_REPLY, and a
           // conversation that picked it up answered that). Any run that shared it counts, older rows too.
           sql`not exists (select 1 from ${agentRuns} r2
@@ -1082,8 +1078,9 @@ export async function resolveBrain(
   // Its account at 90%: the next one in its owner's stand-in order thinks instead, of any brain (ADR doug-0003,
   // addenda 2026-11-14 and 2026-11-15). Never a mission's session (it stays where its work is). The right hand takes
   // one that may answer the person it thinks for (`answers`).
+  // "Só esta conta" (`brain_account_pinned`, ADR 0041 §6): the agent waits for its own account, nothing stands in.
   const instead =
-    !mission && machineId
+    !mission && machineId && !agent.brainAccountPinned
       ? await chainStandIn(
           deps.db,
           agent.orgId,
@@ -1146,7 +1143,17 @@ export async function resolveBrain(
     mission?.session ??
     (machineId
       ? {
-          ...(await sessionFor(deps.db, agent, run, kind, conversation, machineId, options, options.now ?? new Date())),
+          ...(await sessionFor(
+            deps.db,
+            agent,
+            run,
+            kind,
+            conversation,
+            machineId,
+            account?.id ?? null,
+            options,
+            options.now ?? new Date(),
+          )),
           machineId,
           cwd: "",
         }

@@ -3889,9 +3889,7 @@
     "dontRunForbidden": "只有提出请求的人、智能体的负责人或管理员可以取消",
     "answerAnyway": "仍然回复",
     "answerAnywayHint": "读完之后发的所有内容，现在回复",
-    "answerAnywayForbidden": "只有提出请求的人、智能体的负责人或管理员可以这样要求",
-    "extraTitle": "长时间工作可以使用付费的额外用量",
-    "extraHint": "如果套餐开启了额外用量，长时间工作在超过 95% 后仍会继续。关闭时，会在 95% 时暂停，并在套餐重置后继续。"
+    "answerAnywayForbidden": "只有提出请求的人、智能体的负责人或管理员可以这样要求"
   },
   "usageQueue": {
     "back": "{{agent}} {{when}}回来",
@@ -3900,6 +3898,7 @@
     "resuming": "{{agent}} 正在继续",
     "shared_other": "{{agents}} 也在用同一个 {{plan}} 套餐。所有对话都进入同一个队列。",
     "about": "关于队列",
+    "chain": "{{plan}} 的 {{accounts}} 个账号都已达限额。",
     "lists": "对话",
     "queuedTab": "排队中",
     "skippedTab": "已跳过",
@@ -5965,12 +5964,12 @@
         "accountAlso": "{{agents}} 也在使用",
         "accountOf": "{{name}} 的",
         "accountOthers": "服务整个 workspace 的套餐会显示属于谁。",
+        "movesOn": "达到限额时改用下一个账号",
+        "pinned": "仅此账号",
+        "pinnedHint": "达到限额时，等这个账号重置，而不是改用下一个。",
         "addAccount": "添加账号",
         "signInAgain": "重新登录",
         "connectPlan": "连接其他套餐",
-        "fallbackTitle": "{{computer}} 无响应时，通过 API 回复",
-        "fallbackHint": "将通过 API 回复，并计入 {{name}} 的预算。否则 {{name}} 会告知提出请求的人，并等待电脑恢复。",
-        "fallbackHint_female": "将通过 API 回复，并计入 {{name}} 的预算。否则 {{name}} 会告知提出请求的人，并等待电脑恢复。",
         "effort": "投入程度",
         "efforts": {
           "auto": "自动",
@@ -6032,8 +6031,7 @@
           "effort": "投入程度：{{level}}",
           "speed": "速度：快速",
           "context": "上下文：{{size}}",
-          "sharing": "回复其他成员",
-          "waits": "等待电脑"
+          "sharing": "回复其他成员"
         },
         "copy": {
           "row": "用于其他智能体",
@@ -6171,7 +6169,6 @@
           "wait": "等待",
           "modelTitle": "{{name}} 的模型",
           "moreTitle": "{{name}} 的更多选项",
-          "fallback": "套餐停止时使用 API 密钥",
           "computer": "电脑",
           "doneTitle": "都好了",
           "doneSub": "进行中的工作会用新账号继续。",
@@ -9184,7 +9181,7 @@
       "canceledToast": "已取消。限额重置后不会运行。",
       "continuedToast": "运行继续中。",
       "forbidden": "现在只有例行工作的创建者、智能体的负责人或管理员可以让它继续",
-      "extra_off": "这个套餐的时段额度已用完，而这个智能体的长时间工作不使用付费的额外用量。在它的 AI 设置中开启后即可立即继续，否则会在重置后继续",
+      "extra_off": "这个套餐的时段额度已用完，而这个智能体的长时间工作不使用套餐的付费额外用量。会在重置后继续",
       "extra_used_up": "这个套餐的时段额度已用完，付费的额外用量也已用完或不可用。会在重置后继续"
     },
     "pausedRunningToast": "例行工作已暂停。正在进行的运行也已停止。",
@@ -12202,8 +12199,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}",
-      "noFallback": "{{brain}}，不回退到 API"
+      "opencode": "OpenCode · {{model}}"
     },
     "mission": {
       "modelLabel": "模型",
@@ -15485,7 +15481,7 @@
       "takeOverNoAccess": "接手例行工作之前，请先加入它所在的对话。",
       "agentNotInChannel": "请先把智能体添加到对话中。",
       "webhookPaused": "请开启例行工作后再测试。",
-      "continueExtraOff": "这个套餐的时间窗口额度已用完，而这个智能体的长时间工作没有启用付费额外用量。在它的 AI 设置中开启后即可立即继续，否则会在额度重置后继续。",
+      "continueExtraOff": "这个套餐的时间窗口额度已用完，而这个智能体的长时间工作不使用套餐的付费额外用量。会在额度重置后继续。",
       "continueExtraUsedUp": "这个套餐的时间窗口额度已用完，付费额外用量也已用完或不可用。它会在额度重置后继续。",
       "actionsNeedApprover": "只有智能体负责人或批准其操作的人可以让例行工作自行执行。",
       "editorOnly": "只有例行工作的创建者、智能体负责人或管理员可以修改它。",
@@ -15589,7 +15585,6 @@
     "agent": {
       "ownerOrAdmin": "只有智能体负责人或管理员可以执行此操作。",
       "detailsHidden": "只有与 {{agentName}} 对话的人可以看到它的工作方式。",
-      "extraOwnerOnly": "只有智能体负责人可以开启或关闭套餐的付费额外用量。",
       "brainNotAllowed": "只有管理员或智能体负责人可以选择它的 AI。",
       "undoForbidden": "只有智能体为其工作的人、智能体负责人或管理员可以撤销此操作。",
       "undoSkillsAdmins": "只有管理员能撤销或重做对智能体技能的更改。"
@@ -17661,7 +17656,7 @@
       "nowTag": "现在",
       "api": "API",
       "apiMain": "{{name}} 通过 API 思考",
-      "apiFallback": "套餐之外：快速决策，以及套餐无法回答的时候",
+      "apiFallback": "套餐之外：快速决策",
       "removed": "已移除的账号",
       "removedSub": "已不在任何电脑上",
       "old": "{{brand}}，在启用账号之前",
@@ -18289,6 +18284,11 @@
       "plan_limit_cut_unknown": "我在 {{plan}} 套餐的限额处停了下来。重置后我会立即从停下的地方继续。",
       "plan_limit_wait": "{{plan}} 套餐已达限额。{{when}}重置后我会回复。如果在 {{plan}} 中提前解除，我会察觉并立即回复。",
       "plan_limit_wait_unknown": "{{plan}} 套餐已达限额。重置后我会立即回复。",
+      "plan_account_moved": "{{from}} 账号已达限额。我改用 {{to}} 账号继续。",
+      "plan_account_moved_line": "{{from}} 账号快到上限了。我改用 {{to}} 账号继续。",
+      "plan_account_moved_extra": "{{from}} 账号会进入付费额外用量。我改用 {{to}} 账号继续。",
+      "plan_limit_all_wait": "{{plan}} 的 {{accounts}} 个账号都已达限额。{{when}}第一个重置后我会回复。",
+      "plan_limit_all_wait_unknown": "{{plan}} 的 {{accounts}} 个账号都已达限额。任意一个重置后我会立即回复。",
       "plan_model_limit_wait": "{{model}} 在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它{{when}}重置。",
       "plan_model_limit_wait_unknown": "{{model}} 在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它重置。",
       "plan_model_region_wait": "这个模型（{{model}}）需要在 OpenCode 的 设置 › 隐私 中开启 Global 区域。",

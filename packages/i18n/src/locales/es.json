@@ -4143,9 +4143,7 @@
     "dontRunForbidden": "Solo quien lo pidió, el responsable del agente o un admin pueden cancelarlo",
     "answerAnyway": "Responder de todos modos",
     "answerAnywayHint": "Responde ahora, leyendo todo lo que se escribió después",
-    "answerAnywayForbidden": "Solo quien lo pidió, el responsable del agente o un admin pueden pedirlo",
-    "extraTitle": "El trabajo largo puede usar uso extra pagado",
-    "extraHint": "Con el uso extra activado en el plan, el trabajo largo sigue después del 95%. Si está desactivado, se pausa en el 95% y retoma cuando el plan se renueva."
+    "answerAnywayForbidden": "Solo quien lo pidió, el responsable del agente o un admin pueden pedirlo"
   },
   "usageQueue": {
     "back": "{{agent}} vuelve {{when}}",
@@ -4156,6 +4154,7 @@
     "shared_many": "{{agents}} usan el mismo plan de {{plan}}. Las conversaciones de todos van a la misma fila.",
     "shared_other": "{{agents}} usan el mismo plan de {{plan}}. Las conversaciones de todos van a la misma fila.",
     "about": "Sobre la fila",
+    "chain": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite.",
     "lists": "Conversaciones",
     "queuedTab": "En la fila",
     "skippedTab": "Omitidas",
@@ -6337,11 +6336,12 @@
         "accountAlso": "También la usa {{agents}}",
         "accountOf": "De {{name}}",
         "accountOthers": "Los planes que atienden a todo el workspace muestran de quién son.",
+        "movesOn": "Sigue con la siguiente cuenta al llegar a un límite",
+        "pinned": "Solo esta cuenta",
+        "pinnedHint": "Al llegar a un límite, espera a que esta cuenta se renueve en vez de pasar a la siguiente.",
         "addAccount": "Agregar cuenta",
         "signInAgain": "Volver a iniciar sesión",
         "connectPlan": "Conectar otro plan",
-        "fallbackTitle": "Si {{computer}} deja de responder, responder a través de la API",
-        "fallbackHint": "Responde a través de la API y cuenta para el presupuesto de {{name}}. Si no, {{name}} le avisa a quien preguntó y espera a que la computadora vuelva.",
         "effort": "Esfuerzo",
         "efforts": {
           "auto": "Automático",
@@ -6403,8 +6403,7 @@
           "effort": "Esfuerzo: {{level}}",
           "speed": "Velocidad: rápida",
           "context": "Contexto: {{size}}",
-          "sharing": "Responde a otras personas",
-          "waits": "Espera a la computadora"
+          "sharing": "Responde a otras personas"
         },
         "copy": {
           "row": "Usar en otros agentes",
@@ -6554,7 +6553,6 @@
           "wait": "Esperar",
           "modelTitle": "Modelo de {{name}}",
           "moreTitle": "Más opciones de {{name}}",
-          "fallback": "Usar la clave de API si el plan se detiene",
           "computer": "Computadora",
           "doneTitle": "Todo listo",
           "doneSub": "Lo que estaba en curso sigue con la cuenta nueva.",
@@ -9729,7 +9727,7 @@
       "canceledToast": "Cancelado. No se ejecutará cuando el límite se renueve.",
       "continuedToast": "La ejecución continúa.",
       "forbidden": "Solo quien creó la rutina, el responsable del agente o un admin pueden continuarla ahora",
-      "extra_off": "La ventana de este plan se agotó y el trabajo largo de este agente no usa uso extra pagado. Actívalo en su configuración de IA para continuar ahora, o retoma después de la renovación",
+      "extra_off": "La ventana de este plan se agotó y el trabajo largo de este agente no usa el uso extra pagado del plan. Retoma después de la renovación",
       "extra_used_up": "La ventana de este plan se agotó y su uso extra pagado se agotó o no está disponible. Retoma después de la renovación"
     },
     "pausedRunningToast": "Rutina en pausa. La ejecución en curso también se detuvo.",
@@ -13011,8 +13009,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}",
-      "noFallback": "{{brain}}, sin respaldo por API"
+      "opencode": "OpenCode · {{model}}"
     },
     "mission": {
       "modelLabel": "Modelo",
@@ -16444,7 +16441,7 @@
       "takeOverNoAccess": "Únete a la conversación de la rutina antes de hacerte cargo de ella.",
       "agentNotInChannel": "Primero agrega el agente a la conversación.",
       "webhookPaused": "Activa la rutina para probarla.",
-      "continueExtraOff": "La ventana de este plan se agotó y el trabajo largo de este agente no usa uso extra pagado. Actívalo en su configuración de IA para continuar ahora, o seguirá después del reinicio.",
+      "continueExtraOff": "La ventana de este plan se agotó y el trabajo largo de este agente no usa el uso extra pagado del plan. Seguirá después del reinicio.",
       "continueExtraUsedUp": "La ventana de este plan se agotó y su uso extra pagado se agotó o no está disponible. Seguirá después del reinicio.",
       "actionsNeedApprover": "Solo el dueño del agente o quien aprueba sus acciones puede dejar que una rutina actúe por su cuenta.",
       "editorOnly": "Solo quien creó la rutina, el dueño del agente o un admin puede cambiarla.",
@@ -16550,7 +16547,6 @@
     "agent": {
       "ownerOrAdmin": "Solo el dueño del agente o un admin puede hacer esto.",
       "detailsHidden": "Solo quien habla con {{agentName}} ve cómo funciona.",
-      "extraOwnerOnly": "Solo el dueño del agente activa o desactiva el uso extra pagado del plan.",
       "brainNotAllowed": "Solo un administrador o el dueño del agente elige su IA.",
       "undoForbidden": "Solo la persona para quien trabajó el agente, su dueño o un admin puede deshacer esto.",
       "undoSkillsAdmins": "Solo un admin puede deshacer o rehacer un cambio en las habilidades de un agente."
@@ -18688,7 +18684,7 @@
       "api": "API",
       "apiMain": "{{name}} piensa por la API",
       "apiMain_female": "{{name}} piensa por la API",
-      "apiFallback": "Fuera del plan: decisiones rápidas, y cuando el plan no pudo responder",
+      "apiFallback": "Fuera del plan: decisiones rápidas",
       "removed": "Cuenta quitada",
       "removedSub": "Ya no está en ninguna computadora",
       "old": "{{brand}}, de antes de las cuentas",
@@ -19322,6 +19318,11 @@
       "plan_limit_cut_unknown": "Me detuve en el límite del plan {{plan}}. Retomaré donde lo dejé en cuanto se renueve.",
       "plan_limit_wait": "El plan {{plan}} llegó a su límite. Responderé {{when}}, cuando se renueve. Si se libera antes en {{plan}}, lo noto y respondo enseguida.",
       "plan_limit_wait_unknown": "El plan {{plan}} llegó a su límite. Responderé en cuanto se renueve.",
+      "plan_account_moved": "La cuenta {{from}} llegó a su límite. Sigo con la cuenta {{to}}.",
+      "plan_account_moved_line": "La cuenta {{from}} está cerca de su límite. Sigo con la cuenta {{to}}.",
+      "plan_account_moved_extra": "La cuenta {{from}} pasaría al uso extra de pago. Sigo con la cuenta {{to}}.",
+      "plan_limit_all_wait": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite. Responderé {{when}}, cuando se renueve la primera.",
+      "plan_limit_all_wait_unknown": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite. Responderé en cuanto se renueve una.",
       "plan_model_limit_wait": "{{model}} llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve {{when}}.",
       "plan_model_limit_wait_unknown": "{{model}} llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve.",
       "plan_model_region_wait": "Este modelo ({{model}}) necesita la región Global activada en OpenCode (Settings › Privacy).",

@@ -59,6 +59,7 @@ import {
   GEMINI_ENTERPRISE_PROVIDER,
   isPlanId,
   loginPerAgent,
+  NEXT_ACCOUNT_KINDS,
   type PlanId,
   planOf,
   SHARED_SIGN_INS,
@@ -83,7 +84,7 @@ import { recordAccountFailure } from "./operator-events";
 import { can, requirePermission } from "./organizations";
 import { runnerUpdateWay } from "./runner-update";
 import { scrubSignIns } from "./tool-detail";
-import { usageWaitKey, wakeOnRoom } from "./usage-pause";
+import { agentsMovedOnto, usageWaitKey, wakeAgentsBrainWaits, wakeOnRoom } from "./usage-pause";
 
 const { machineAccounts, agents, machines, rightHandBrains, users } = schema;
 
@@ -158,11 +159,13 @@ export interface MachineAccountView {
   providerOrgId: string | null;
   /** Who it thinks for (ADR 0059 §3): everyone in the workspace, or only its owner. */
   serves: PlanServes;
+  /** Its place in the order of use of its computer's accounts of its kind (ADR 0041 §6); null: after the placed ones, oldest first. */
+  useOrder: number | null;
   /**
-   * Its place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14), 1 first; null: not in it. Its
-   * owner's eyes only.
+   * A run at another account's limit may go on with it (`nextAccountPlan`): Claude Code's or Codex's own sign-in (never
+   * a key), shared between agents and signed in. Only these have a place in the order of use.
    */
-  standInRank: number | null;
+  movable: boolean;
 }
 
 /** Who a plan thinks for (`machine_accounts.serves`, ADR 0059 §3). */
@@ -261,9 +264,18 @@ function accountView(
     shared: row.shared,
     providerOrgId: mine ? row.providerOrgId : null,
     serves: servesOf(row.serves),
-    standInRank: mine ? (row.standInRank ?? null) : null,
+    useOrder: row.useOrder,
+    movable: runMayMoveTo(row),
   };
 }
+
+/** `MachineAccountView.movable`, as `chainWhere` in `spill.ts` reads it, short of whom the account serves. */
+const runMayMoveTo = (row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status">) =>
+  (NEXT_ACCOUNT_KINDS as readonly string[]).includes(row.kind) &&
+  row.provider === null &&
+  row.authMethod !== "api_key" &&
+  row.shared &&
+  row.status === "active";
 
 /** People would see a difference: a window moved a point or more, its reset moved, one came or went, or the limit. */
 export function usageMoved(prev: PlanUsage | null | undefined, next: PlanUsage | null | undefined): boolean {
@@ -358,7 +370,8 @@ export async function releaseAgents(
       brainAccountId: null,
       brainAccountLentBy: null,
       brain: sql`case when ${ownSignIn} then "agents"."brain" else 'model' end`,
-      // Someone else's plan leaves with its switches: its owner's own sign-in neither pays extra nor answers others.
+      // Someone else's plan leaves with its switch: its owner's own sign-in doesn't answer others.
+      // `brain_extra_usage` is unused here; the previous release still reads it during a deploy or after a rollback.
       brainExtraUsage: sql`case when ${lent} then false else "agents"."brain_extra_usage" end`,
       audienceMode: sql`case when ${lent} and ${ownSignIn} then 'owner' else "agents"."audience_mode" end`,
       updatedAt: now,
@@ -831,6 +844,7 @@ export async function syncMachineAccounts(
   });
   if (!out) return [];
   forgetAgents(orgId, out.released);
+  await wakeAgentsBrainWaits(deps, orgId, out.released);
   if (out.changed) await publishAccountsChanged(deps.pubsub, orgId, machineId);
   return out.remove;
 }
@@ -1498,6 +1512,7 @@ export async function accountLoginStatus(
   if (info.id !== row.id) return { state: "failed", error: "The computer reported another account." };
   const settled = await deps.db.transaction((tx) => settleAccount(tx, orgId, machine, info, true));
   forgetAgents(orgId, settled.released);
+  await wakeAgentsBrainWaits(deps, orgId, settled.released);
   if (settled.other) {
     if (settled.changed) await publishAccountsChanged(deps.pubsub, orgId, machine.id);
     const { email, duplicate } = settled.other;
@@ -1643,6 +1658,7 @@ export async function removeMachineAccount(
   }
   const released = await deps.db.transaction((tx) => tombstone(tx, orgId, [account.id]));
   forgetAgents(orgId, released);
+  await wakeAgentsBrainWaits(deps, orgId, [...released, ...(await agentsMovedOnto(deps.db, orgId, [account.id]))]);
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: userId },
@@ -1763,8 +1779,17 @@ export async function releaseAgentLogin(db: Executor, orgId: string, agentId: st
  * After `releaseMemberAccounts`, `releaseOrgAccounts` or `releaseAgentLogin`: pages refetch, and the replica holding
  * each machine's runner removes them.
  */
-export async function announceReleasedAccounts(pubsub: PubSub | undefined, released: ReleasedAccounts) {
-  for (const a of released.agents) forgetAgents(a.orgId, a.agentIds);
+export async function announceReleasedAccounts(
+  deps: { db: Database; pubsub?: PubSub },
+  released: ReleasedAccounts,
+  /** false: the agents or the workspace are being deleted, nothing of theirs is left to answer. */
+  options: { wakeWaits?: boolean } = {},
+) {
+  const { pubsub } = deps;
+  for (const a of released.agents) {
+    forgetAgents(a.orgId, a.agentIds);
+    if (options.wakeWaits !== false) await wakeAgentsBrainWaits(deps, a.orgId, a.agentIds);
+  }
   for (const m of released.machines) {
     await publishAccountsChanged(pubsub, m.orgId, m.machineId);
     await pubsub

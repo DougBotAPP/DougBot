@@ -1140,9 +1140,13 @@ export const MachineAccount = z
       description:
         "Who it thinks for (ADR 0059 §3): everyone in the workspace (the default), or only its owner. Only its owner changes it.",
     }),
-    standInRank: z.number().int().nullable().openapi({
+    useOrder: z.number().int().nullable().openapi({
       description:
-        "Its place in its owner's stand-in order (1 first): from 90% of a window an agent's account gives way to the first account there under that line, of any brain (ADR doug-0003, addendum 2026-11-14). Null: not in it, or not the caller's.",
+        "Its place in its owner's order of use (1 first; ADR 0041 §6, one order with the stand-ins of ADR doug-0003, addendum 2026-11-20): from 90% of a window an agent's account gives way to the first placed one with room, of any brain; at a plan's limit a run goes on with the next account of its CLI that serves its agent, its owner's placed ones first. Null: no place.",
+    }),
+    movable: z.boolean().openapi({
+      description:
+        "A run at another account's limit may go on with it at once: Claude Code's or Codex's own sign-in (never a key), shared between agents and signed in (ADR 0041 §6).",
     }),
   })
   .openapi("MachineAccount", {
@@ -1183,12 +1187,14 @@ export const AgentBrain = z
       description:
         'What a computer brain runs with (`model` or its default). Null for the `model` brain, which is not "no model": read the agent\'s `model` and `credentialId`.',
     }),
-    fallback: z
-      .boolean()
-      .openapi({ description: "When the computer can't answer, answer through the API (agent's budget)." }),
+    fallback: z.literal(false).openapi({
+      deprecated: true,
+      description: "Always false: the API never answers for a computer brain. Older phone builds still draw it.",
+    }),
     extraUsage: z.boolean().openapi({
+      deprecated: true,
       description:
-        "Long work may go on into the plan's paid extra usage where the provider reports it on (ADR 0118); false: it pauses at 95%.",
+        "Read-only: long work may go on into the plan's paid extra usage where the plan reports it (ADR 0118), never on a plan lent to the agent nor for the right hand. Older phone builds still draw it.",
     }),
     computer: z.object({ machineId: z.uuid(), name: z.string(), online: z.boolean() }).nullable(),
     options: z.array(BrainOption),
@@ -1201,6 +1207,10 @@ export const AgentBrain = z
       .uuid()
       .nullable()
       .openapi({ description: "The account its computer brain runs with (ADR 0041); null = the computer's own." }),
+    accountPinned: z.boolean().openapi({
+      description:
+        "\"Só esta conta\" (ADR 0041 §6): at its plan's limit it waits for `account` to reset. Off (the default): the run goes on with the next account of the order (`GET …/ai-accounts/order`), its owner's first, and the next run starts on `account` again.",
+    }),
     effort: BrainEffortSetting.nullable().openapi({ description: "`auto` = per run; null = the CLI's default." }),
     speed: BrainSpeed,
     contextTokens: ContextLimit.nullable().openapi({
@@ -1264,7 +1274,6 @@ export const AgentSetup = z
     effort: BrainEffortSetting.nullable().optional(),
     speed: BrainSpeed.optional().openapi({ description: "Omitted = each agent keeps its own." }),
     contextTokens: ContextLimit.nullable().optional(),
-    fallback: z.boolean().optional(),
     onlyOwner: z.boolean().optional().openapi({
       description:
         '"Atende outras pessoas" off, for the agents that move onto the plan (only the plan\'s owner turns it on).',
@@ -1333,7 +1342,6 @@ export const NewAgentSetup = z
       .optional()
       .openapi({ description: "The computer's own sign-in thinks for the caller's agents (they connected it)." }),
     effort: BrainEffortSetting.nullable().optional(),
-    fallback: z.boolean().optional(),
     autonomy: CommandApproval.nullable().openapi({
       description:
         "Its Autonomia; null = the default. `POST …/agents` takes it only from an admin or the new agent's owner.",

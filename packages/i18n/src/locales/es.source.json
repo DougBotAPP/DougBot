@@ -9763,12 +9763,6 @@
   "usageCard.answerAnywayForbidden": {
     "value": "Only who asked, the agent's owner or an admin can ask for this"
   },
-  "usageCard.extraTitle": {
-    "value": "Long work may use paid extra usage"
-  },
-  "usageCard.extraHint": {
-    "value": "With extra usage on in the plan, long work goes on past 95%. Off, it pauses at 95% and picks up when the plan resets."
-  },
   "usageQueue.back": {
     "value": "{{agent}} is back {{when}}"
   },
@@ -9789,6 +9783,9 @@
   },
   "usageQueue.about": {
     "value": "About the line"
+  },
+  "usageQueue.chain": {
+    "value": "All {{accounts}} {{plan}} accounts hit their limit."
   },
   "usageQueue.lists": {
     "value": "Conversations"
@@ -15043,6 +15040,15 @@
   "agentPage.work.brain.accountOthers": {
     "value": "Plans that serve the whole workspace show whose they are."
   },
+  "agentPage.work.brain.movesOn": {
+    "value": "Goes on with the next account at a limit"
+  },
+  "agentPage.work.brain.pinned": {
+    "value": "This account only"
+  },
+  "agentPage.work.brain.pinnedHint": {
+    "value": "At a limit, waits for this account to reset instead of moving to the next."
+  },
   "agentPage.work.brain.addAccount": {
     "value": "Add account"
   },
@@ -15051,12 +15057,6 @@
   },
   "agentPage.work.brain.connectPlan": {
     "value": "Connect another plan"
-  },
-  "agentPage.work.brain.fallbackTitle": {
-    "value": "If {{computer}} stops answering, answer through the API"
-  },
-  "agentPage.work.brain.fallbackHint": {
-    "value": "It answers through the API and counts against {{name}}'s budget. Otherwise {{name}} tells whoever asked and waits for the computer to come back."
   },
   "agentPage.work.brain.effort": {
     "value": "Effort"
@@ -15198,9 +15198,6 @@
   },
   "agentPage.work.brain.advanced.sharing": {
     "value": "Answers other people"
-  },
-  "agentPage.work.brain.advanced.waits": {
-    "value": "Waits for the computer"
   },
   "agentPage.work.brain.copy.row": {
     "value": "Use on other agents"
@@ -15576,9 +15573,6 @@
   },
   "agentPage.work.brain.v2.moreTitle": {
     "value": "More options for {{name}}"
-  },
-  "agentPage.work.brain.v2.fallback": {
-    "value": "Use the API key if the plan stops"
   },
   "agentPage.work.brain.v2.computer": {
     "value": "Computer"
@@ -22857,7 +22851,7 @@
     "value": "Only who created the routine, the agent's owner or an admin can continue it now"
   },
   "routines.usagePause.extra_off": {
-    "value": "This plan's window is used up and this agent's long work doesn't use paid extra usage. Turn that on in its AI settings to continue now, or it picks up after the reset"
+    "value": "This plan's window is used up and this agent's long work doesn't use the plan's paid extra usage. It picks up after the reset"
   },
   "routines.usagePause.extra_used_up": {
     "value": "This plan's window is used up and its paid extra usage is used up or unavailable. It picks up after the reset"
@@ -30797,9 +30791,6 @@
   },
   "brain.summary.opencode": {
     "value": "OpenCode · {{model}}"
-  },
-  "brain.summary.noFallback": {
-    "value": "{{brain}}, no API fallback"
   },
   "brain.mission.modelLabel": {
     "value": "Model"
@@ -39163,7 +39154,7 @@
     "value": "Turn the routine on to test it."
   },
   "errors.routine.continueExtraOff": {
-    "value": "This plan's window is used up and this agent's long work doesn't use paid extra usage. Turn that on in its AI settings to continue now, or it picks up after the reset."
+    "value": "This plan's window is used up and this agent's long work doesn't use the plan's paid extra usage. It picks up after the reset."
   },
   "errors.routine.continueExtraUsedUp": {
     "value": "This plan's window is used up and its paid extra usage is used up or unavailable. It picks up after the reset."
@@ -39416,9 +39407,6 @@
   },
   "errors.agent.detailsHidden": {
     "value": "Only who talks to {{agentName}} sees how it works."
-  },
-  "errors.agent.extraOwnerOnly": {
-    "value": "Only the agent's owner turns its plan's paid extra usage on or off."
   },
   "errors.agent.brainNotAllowed": {
     "value": "Only an admin or the agent's owner chooses its AI."
@@ -44490,7 +44478,7 @@
     "value": "No backup accounts. Add one so your agents keep working when an account fills up."
   },
   "usageViews.standIn.last": {
-    "value": "With every account past 90%: the agent's own account until its limit, then its API key, if it has one."
+    "value": "With every account past 90%: the agent's own account until its limit, then the next account of the same AI with room. “This account only” in an agent's AI settings keeps it on its own."
   },
   "usageViews.standIn.add": {
     "value": "Add account"
@@ -44640,7 +44628,7 @@
     "value": "{{name}} thinks through the API"
   },
   "usageViews.agent.apiFallback": {
-    "value": "Outside the plan: quick decisions, and when the plan couldn't answer"
+    "value": "Outside the plan: quick decisions"
   },
   "usageViews.agent.removed": {
     "value": "Removed account"
@@ -46329,6 +46317,21 @@
   },
   "chat.body.plan_limit_wait_unknown": {
     "value": "The {{plan}} plan hit its limit. I'll answer as soon as it resets."
+  },
+  "chat.body.plan_account_moved": {
+    "value": "The {{from}} account hit its limit. I'm going on with the {{to}} account."
+  },
+  "chat.body.plan_account_moved_line": {
+    "value": "The {{from}} account is near its limit. I'm going on with the {{to}} account."
+  },
+  "chat.body.plan_account_moved_extra": {
+    "value": "The {{from}} account would go into paid extra usage. I'm going on with the {{to}} account."
+  },
+  "chat.body.plan_limit_all_wait": {
+    "value": "All {{accounts}} {{plan}} accounts hit their limit. I'll answer {{when}}, when the first one resets."
+  },
+  "chat.body.plan_limit_all_wait_unknown": {
+    "value": "All {{accounts}} {{plan}} accounts hit their limit. I'll answer as soon as one resets."
   },
   "chat.body.plan_model_limit_wait": {
     "value": "{{model}} hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}."

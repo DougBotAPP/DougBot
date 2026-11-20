@@ -108,3 +108,32 @@ and every one of its turns stopped with "não ficou só nas ferramentas do DougB
   picks again (`useLockedStandIn`, once a run, `Transcript.lockedStandIn`), so a CLI that breaks the lock after an update
   costs one stopped turn, unseen, never a "Parei antes de responder". The person's own chosen brain is not replaced: its
   DM still says why it can't answer.
+
+## Addendum 2026-11-20: one order with the official's next account at a limit
+
+The official release brought its own answer to the same problem (ADR 0041 §6, `nextAccountPlan`, migration
+0288_next_account_order): at a plan's limit a run goes on with the next Claude Code or ChatGPT account of the workspace's
+order, in a fresh session told what the run already ran (`Transcript.accountMove`), with one line in the conversation
+("A conta X chegou ao limite. Sigo na conta Y."), "Só esta conta" per agent (`agents.brain_account_pinned`), the owner's
+accounts first and then those that serve everyone, long work moving under the pause line and never into a lent plan's
+paid extra usage, and a wait for the first reset with the count when every account is limited. Two lists and two paths
+would have fought, so they are one:
+
+1. **One order per person.** `machine_accounts.use_order` replaces `stand_in_rank` (the old places move over once at
+   boot, `EXTRA_COLUMNS`). Each person sets the places of their own accounts, of any brain, in Configurações › IA e uso
+   (`StandInOrderCard`, `PUT …/ai-accounts/stand-in-order`). The official's list per computer and plan, with its routes
+   to move anyone's account, is not brought: it would number the same column another way.
+2. **Placed accounts first, at 90%, of any brain** (unchanged): `chainStandIn` in `resolveBrain`, the status and the
+   parked run's hand-over read only placed accounts. **At the limit, the rest follow:** `nextAccountPlan` takes the
+   owner's placed accounts of the same CLI first, then the unplaced ones, then those that serve everyone, as the
+   official does.
+3. **One path in the executor** (`moveToNextAccount`): a turn the plan refuses goes on there at once, a turn the plan
+   cut after it worked too (`cut`, told what it already did by `interruptedTurnPrompt`, where the official waits), and
+   long work at the pause line. Where `nextAccountPlan` finds none (Gemini, Grok, a coding plan, a login for one
+   agent), the old sources answer: `standInAccount` behind `AI_ACCOUNT_STAND_IN`, then the same brain's next placed
+   account (`chainStandIn`). `useStandInAccount` is gone.
+4. **"Só esta conta"** holds every one of these for its agent: no stand-in at 90%, no move at the limit, no hand-over.
+5. **What people see.** A move in the executor says its line once per run (the official's); a stand-in picked before the
+   turn at 90% stays quiet, as before. The API never stands in for a computer brain any more (ADR 0032, addendum
+   2026-11-15), so the step "then its API key" of the 2026-11-14 addendum is gone; WhatsApp's own answers still read the
+   stored `brain_fallback` (`whatsapp/agent.ts`).
