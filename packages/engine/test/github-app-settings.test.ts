@@ -151,7 +151,7 @@ describe("GitHub's manifest flow", () => {
   test("the manifest asks what agentes.chat's own app has, at this server's addresses", () => {
     const manifest = githubAppManifest("https://chat.example.com/");
     expect(manifest).toMatchObject({
-      name: "agentes.chat (chat.example.com)",
+      name: "DougBot (chat.example.com)",
       url: "https://chat.example.com",
       redirect_url: "https://chat.example.com/api/app/github-app/manifest/callback",
       callback_urls: ["https://chat.example.com/api/app/github-app/callback"],

@@ -189,7 +189,7 @@ async function requestConnection(
   if (!found.available) {
     return {
       content: found.soon
-        ? `${found.label} doesn't let agentes.chat connect in one click yet. If it gives an API key, ask the person for its MCP server's https address and offer it with offer_connect_app; else use its web version in your browser.`
+        ? `${found.label} doesn't let DougBot connect in one click yet. If it gives an API key, ask the person for its MCP server's https address and offer it with offer_connect_app; else use its web version in your browser.`
         : `${found.label} isn't available on this installation: whoever runs it has to turn it on first. Tell the person, and use its web version in your browser if it has one.`,
       isError: true,
     };

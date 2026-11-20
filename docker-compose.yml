@@ -1,5 +1,5 @@
 # DougBot: the app and Postgres with pgvector. To set it up, in an empty directory:
-#   npx @agenteschat/setup
+#   curl -fsSL https://dougbot.app/install | sh
 # By hand, and everything else: SELF_HOSTING.md.
 #
 # How people reach it, by COMPOSE_PROFILES in .env:
@@ -216,7 +216,7 @@ services:
       # After a restart every number comes back by itself, without a new QR code.
       CONNECT_ON_STARTUP: "true"
       # What a phone lists under "Linked devices".
-      OS_NAME: "${WHATSAPP_DEVICE_NAME:-agentes.chat}"
+      OS_NAME: "${WHATSAPP_DEVICE_NAME:-DougBot}"
       CLIENT_NAME: evolution
       LOGTYPE: console
       WADEBUG: INFO

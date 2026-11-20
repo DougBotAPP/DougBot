@@ -178,7 +178,7 @@ export function feedbackRoutes(deps: AppDeps) {
       tags,
       summary: "Send feedback to whoever runs this server",
       description:
-        "One email to `FEEDBACK_EMAIL` (or, where it is unset, one message to the agentes.chat team's inbox: `auth-config.feedbackRelay`) with the text, the person's name and address (to answer them), the workspace's name when `orgId` is one of theirs, what they reported (`about`), what the app knew of where they were (`facts`), their files as links good for thirty days, and this server's version. 404 when the server takes no feedback (`auth-config.feedback` is false), 429 past ten an hour.",
+        "One email to `FEEDBACK_EMAIL` (or, where it is unset, one message to the DougBot team's inbox: `auth-config.feedbackRelay`) with the text, the person's name and address (to answer them), the workspace's name when `orgId` is one of theirs, what they reported (`about`), what the app knew of where they were (`facts`), their files as links good for thirty days, and this server's version. 404 when the server takes no feedback (`auth-config.feedback` is false), 429 past ten an hour.",
       security,
       request: {
         body: body(
@@ -358,7 +358,9 @@ const Inbox = z.object({
  */
 export function registerFeedbackInbox(api: OpenAPIHono, deps: AppDeps) {
   const { config, adapters } = deps;
-  const to = config.FEEDBACK_INBOX && isAgentesCloud(config.PUBLIC_URL) ? config.FEEDBACK_EMAIL : undefined;
+  // DougBot: dougbot.app takes the feedback of every DougBot server (`FEEDBACK_URL`'s default, ADR doug-0044).
+  const home = isAgentesCloud(config.PUBLIC_URL) || new URL(config.PUBLIC_URL).hostname === "dougbot.app";
+  const to = config.FEEDBACK_INBOX && home ? config.FEEDBACK_EMAIL : undefined;
   if (!to) return;
   api.post("/feedback/inbox", async (c) => {
     const from = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);

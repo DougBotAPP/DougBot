@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "agentes.chat",
+  "productName": "DougBot",
   "version": "0.8.10",
-  "identifier": "chat.agentes.desktop",
+  "identifier": "app.dougbot.desktop",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",

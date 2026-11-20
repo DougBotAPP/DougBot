@@ -11,7 +11,7 @@ import { EMAIL_SAMPLES, PERSONAL_EMAIL_SAMPLES } from "./email-samples";
  * carry them, moved to this instance's own address (the samples' own is the original project's site, and an address
  * is never renamed).
  */
-const HOME = "https://time.zimcontent.com";
+const HOME = "https://dougbot.app";
 const UPSTREAM = "agentes.chat";
 
 const ours = (sample: EmailTemplate): EmailTemplate =>

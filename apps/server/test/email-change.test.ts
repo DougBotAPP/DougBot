@@ -135,7 +135,7 @@ describe("on a server that sends email", () => {
     expect(right.status).toBe(200);
     expect(await right.json()).toEqual({ status: "sent", email: "ana.nova@example.com" });
     await t.drain();
-    expect(mailTo("ana.nova@example.com").at(-1)?.subject).toBe("Confirme seu novo e-mail no agentes.chat");
+    expect(mailTo("ana.nova@example.com").at(-1)?.subject).toBe("Confirme seu novo e-mail no DougBot");
     expect((await userOf("ana@example.com"))?.id).toBeTruthy();
     // Spent: it proves one change.
     const reused = await change(ana, { newEmail: "ana.nova@example.com", code });

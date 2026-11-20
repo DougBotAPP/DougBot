@@ -406,7 +406,7 @@ test("an app whose maker hasn't approved agentes.chat says so, and how an admin 
   f = await setup({ issueTools: true, catalog: { oauthApps: {} } });
   const ctx = await nothingLoaded();
   expect(await findTools(ctx, "figma")).toEndWith(
-    `\n\n${TO_GET}\n- Figma: Figma designs, components and variables. Not open to agentes.chat yet: it only lets apps it approved connect in one click. If it gives an API key, an admin connects it with that by its address, in Settings › Connected apps › Add MCP (in Portuguese, Configurações › Apps conectados › Adicionar MCP).`,
+    `\n\n${TO_GET}\n- Figma: Figma designs, components and variables. Not open to DougBot yet: it only lets apps it approved connect in one click. If it gives an API key, an admin connects it with that by its address, in Settings › Connected apps › Add MCP (in Portuguese, Configurações › Apps conectados › Adicionar MCP).`,
   );
 });
 

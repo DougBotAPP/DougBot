@@ -849,8 +849,8 @@ mod tests {
     #[test]
     fn notice_words() {
         let labels: HashMap<String, String> = [
-            ("serversCloud", "agentes.chat"),
-            ("serverTitle", "O agentes.chat neste Mac"),
+            ("serversCloud", "DougBot"),
+            ("serverTitle", "O DougBot neste Mac"),
             ("workspaceNewsOne", "1 notificação nova"),
             ("workspaceNewsMany", "{count} notificações novas"),
         ]
@@ -863,12 +863,12 @@ mod tests {
         );
         assert_eq!(
             notice_text(&labels, servers::CLOUD, false, "Acme", 1),
-            Some(("Acme · agentes.chat".into(), "1 notificação nova".into()))
+            Some(("Acme · DougBot".into(), "1 notificação nova".into()))
         );
         // The app's own server by what it is, at its local or its Tailscale address alike.
         assert_eq!(
             notice_text(&labels, "https://macbook-air.tail1234.ts.net", true, "Oficina", 1),
-            Some(("Oficina · O agentes.chat neste Mac".into(), "1 notificação nova".into()))
+            Some(("Oficina · O DougBot neste Mac".into(), "1 notificação nova".into()))
         );
         assert_eq!(notice_text(&HashMap::new(), servers::CLOUD, false, "Acme", 1), None, "before the labels arrived");
     }

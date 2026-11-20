@@ -98,16 +98,16 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "처음부터 다시 시작하거나 제거하기",
         blocks: [
           "agentes.chat이 이 컴퓨터에 저장하는 모든 것은 앱 안이 아니라 홈 폴더의 폴더들에 있어요. 그래서 앱을 휴지통으로 옮겨도 아무것도 지워지지 않고, 실행 중인 agentes.chat도 멈추지 않아요.",
-          "처음부터 다시 시작하려면 **환경설정\u00a0›\u00a0서버**에서 **지우고 처음부터 시작…**을 누르세요. 이 컴퓨터의 agentes.chat이 멈추고, 담긴 모든 것은 홈 폴더의 새 폴더(이름은 `agentes.chat erased`와 그날 날짜)로 옮겨져 직접 지울 때까지 남아요. 에이전트가 이 컴퓨터에 저장해 둔 것(예: 브라우저와 로그인 정보)은 `.agentes-runner`에서 삭제돼요. 그 워크스페이스는 쓰던 모든 사람이 쓸 수 없게 돼요. 그다음 환영 창이 열리고, 새 소유자 계정으로 다시 설정해요. 홈 폴더의 `agentes`에 있는 에이전트 파일은 그 자리에 그대로 남아요.",
-          "나중에 되돌리려면 앱을 종료하고, 더 새로운 `.agentes` 폴더가 있으면 다른 곳으로 옮긴 다음, `agentes.chat erased` 폴더의 이름을 `.agentes`로 바꾸고, 앱을 열어 이 컴퓨터에서 다시 설정하세요. 워크스페이스와 소유자가 그대로인 채로 시작돼요. 에이전트가 이 컴퓨터에 저장해 둔 것은 돌아오지 않으니, 에이전트는 다시 로그인해야 해요.",
+          "처음부터 다시 시작하려면 **환경설정\u00a0›\u00a0서버**에서 **지우고 처음부터 시작…**을 누르세요. 이 컴퓨터의 agentes.chat이 멈추고, 담긴 모든 것은 홈 폴더의 새 폴더(이름은 `DougBot erased`와 그날 날짜)로 옮겨져 직접 지울 때까지 남아요. 에이전트가 이 컴퓨터에 저장해 둔 것(예: 브라우저와 로그인 정보)은 `.agentes-runner`에서 삭제돼요. 그 워크스페이스는 쓰던 모든 사람이 쓸 수 없게 돼요. 그다음 환영 창이 열리고, 새 소유자 계정으로 다시 설정해요. 홈 폴더의 `agentes`에 있는 에이전트 파일은 그 자리에 그대로 남아요.",
+          "나중에 되돌리려면 앱을 종료하고, 더 새로운 `.agentes` 폴더가 있으면 다른 곳으로 옮긴 다음, `DougBot erased` 폴더의 이름을 `.agentes`로 바꾸고, 앱을 열어 이 컴퓨터에서 다시 설정하세요. 워크스페이스와 소유자가 그대로인 채로 시작돼요. 에이전트가 이 컴퓨터에 저장해 둔 것은 돌아오지 않으니, 에이전트는 다시 로그인해야 해요.",
           "이 컴퓨터에서 agentes.chat을 완전히 제거하려면:",
           {
             list: [
               "**환경설정\u00a0›\u00a0일반**에서 **로그인할 때 열기**를 끄세요.",
               "앱을 종료하세요. 창을 닫는 것만으로는 종료되지 않아요. Mac에서는 Dock의 아이콘을 클릭한 다음 화면 위쪽의 agentes.chat 메뉴에서 **agentes.chat 종료**를 고르거나 ⌘Q를 누르세요. Windows와 Linux에서는 시계 옆의 agentes.chat 아이콘을 클릭하고 **agentes.chat 종료**를 고르세요. **agentes.chat을 종료할까요?**라고 물으면 **종료**를 누르세요.",
               "앱을 삭제하세요. Mac에서는 휴지통으로 옮기세요. Windows와 Linux에서는 다른 앱처럼 제거하세요.",
-              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.agentes`(메시지, 파일, 계정, 설정, 백업), 모든 `agentes.chat erased` 폴더, `.agentes-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `agentes`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
-              "앱 자체의 폴더를 삭제하세요. 앱 설정, 창의 로그인 정보, 로그만 들어 있어요. Mac: `~/Library`의 Application Support, Caches, HTTPStorages, Logs, Preferences, WebKit 폴더에서 이름이 `chat.agentes.desktop`으로 시작하는 모든 것과 `~/Library/LaunchAgents`의 `agentes.chat.plist`. Windows: `%APPDATA%\\chat.agentes.desktop`과 `%LOCALAPPDATA%\\chat.agentes.desktop`. Linux: `~/.config/chat.agentes.desktop`과 `~/.local/share/chat.agentes.desktop`. Mac에서 이 폴더들을 열려면 Finder에서 ⇧⌘G를 누르고 경로(예: `~/Library/Caches`)를 입력하세요.",
+              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.agentes`(메시지, 파일, 계정, 설정, 백업), 모든 `DougBot erased` 폴더, `.agentes-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `agentes`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
+              "앱 자체의 폴더를 삭제하세요. 앱 설정, 창의 로그인 정보, 로그만 들어 있어요. Mac: `~/Library`의 Application Support, Caches, HTTPStorages, Logs, Preferences, WebKit 폴더에서 이름이 `app.dougbot.desktop`으로 시작하는 모든 것과 `~/Library/LaunchAgents`의 `DougBot.plist`. Windows: `%APPDATA%\\app.dougbot.desktop`과 `%LOCALAPPDATA%\\app.dougbot.desktop`. Linux: `~/.config/app.dougbot.desktop`과 `~/.local/share/app.dougbot.desktop`. Mac에서 이 폴더들을 열려면 Finder에서 ⇧⌘G를 누르고 경로(예: `~/Library/Caches`)를 입력하세요.",
             ],
           },
         ],
@@ -127,7 +127,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["앱을 종료한 다음, 앱에 들어 있는 서버로 데이터베이스를 덤프하세요. Mac에서는:"],
           },
           {
-            code: "BUN_BE_BUN=1 /Applications/agentes.chat.app/Contents/MacOS/agentes-runner \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql",
+            code: "BUN_BE_BUN=1 /Applications/DougBot.app/Contents/MacOS/agentes-runner \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql",
           },
           {
             list: [
@@ -740,13 +740,13 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "서버에서 다음을 실행하세요.",
           {
-            code: "curl -fsSL https://agentes.chat/install | sh",
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
           "없는 것을 설치한 뒤 몇 가지를 묻습니다. 사람들이 접속하는 방법, 이메일, 이 서버를 에이전트의 컴퓨터로도 쓸지, 익명 사용 통계를 보낼지입니다. Enter를 누르면 제안된 답을 고릅니다. 설치 위치는 `/opt/agentes`(이미 Docker를 쓸 수 있는 사용자라면 `~/agentes`)이고, 처음에는 약 2 GB를 내려받습니다.",
           "마지막에 서버 주소와 휴대폰용 QR 코드를 보여 줍니다. 다시 실행해도 괜찮습니다. 설정은 그대로 두고 빠진 것만 채웁니다.",
-          "Node.js 18 이상이 있다면 빈 폴더에서 `npx @agenteschat/setup`을 실행해도 같은 설정입니다. Node가 없으면 앱 이미지에서 현재 폴더를 대상으로 실행할 수 있고, 마지막에 나머지를 시작하는 명령을 보여 줍니다.",
+          "Node.js 18 이상이 있다면 빈 폴더에서 `npx @dougbot/setup`을 실행해도 같은 설정입니다. Node가 없으면 앱 이미지에서 현재 폴더를 대상으로 실행할 수 있고, 마지막에 나머지를 시작하는 명령을 보여 줍니다.",
           {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/agentes-chat/agentes:latest setup',
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
           },
         ],
       },
@@ -803,7 +803,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "설정에서 이 서버를 에이전트의 컴퓨터로도 만들 수 있습니다. 에이전트는 거기서 명령을 실행하고 브라우저를 쓰고 파일을 둡니다. 설정이 물어보며, 서버가 잘 감당할 수 있을 때 예를 제안합니다. Debian 13에서는 에이전트마다 화면이 있는 자기 사용자가 생깁니다. Ubuntu에서는 에이전트가 `agentes`라는 사용자 하나를 함께 씁니다. 아니요라고 답했다면 `--computer yes`를 붙여 설치를 다시 실행하세요.",
           {
-            code: "curl -fsSL https://agentes.chat/install | sh -s -- --computer yes",
+            code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
           "agentes.chat 앱이 있는 Mac이나 다른 서버 같은 컴퓨터는 **설정\u00a0›\u00a0기기**에서 연결합니다([내 컴퓨터와 휴대폰](/help/computers) 참고). Tailscale을 쓴다면 먼저 내 tailnet에 들어가야 합니다.",
         ],
@@ -831,7 +831,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "설치 폴더에서 다음을 실행하세요.",
           {
-            code: "curl -fsSLO https://agentes.chat/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
+            code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
           "새 버전이 시작되면 데이터베이스는 알아서 업데이트됩니다. 설정은 `.env`에 두고 `docker-compose.yml`은 고치지 마세요. 업데이트할 때마다 바뀝니다. 크게 올리기 전에는 백업하세요. 새 버전이 업데이트한 데이터베이스는 이전 버전에서 열리지 않습니다.",
         ],

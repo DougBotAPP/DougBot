@@ -111,9 +111,9 @@ fn config_dir() -> Option<std::path::PathBuf> {
     Some(base.join(IDENTIFIER))
 }
 
-/// tauri.conf.json's `identifier`, the config folder's name.
+/// tauri.conf.json's `identifier`, the config folder's name (DougBot: `app.dougbot.desktop`).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const IDENTIFIER: &str = "chat.agentes.desktop";
+const IDENTIFIER: &str = "app.dougbot.desktop";
 
 /// Before any thread starts (main.rs): sets or clears the variable WebKitGTK draws by, as decided.
 #[cfg(target_os = "linux")]

@@ -5,8 +5,8 @@ pass, the conventions that matter, and how contributions are licensed.
 
 ## Where things happen
 
-- **Questions and ideas:** [GitHub Discussions](https://github.com/agentes-chat/agentes-chat/discussions).
-- **Bugs and concrete feature requests:** issues (please use the issue forms).
+- **Questions, ideas, bugs and feature requests:** [issues](https://github.com/DougBotAPP/dougbot/issues) (please use the issue forms).
+- **How a pull request gets in:** [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md).
 - **Security problems:** never a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Run it for development
@@ -92,26 +92,18 @@ app, a package or the Docker files also boots the image with `docker-compose.yml
 - DougBot is AGPL-3.0-only ([LICENSE](LICENSE)). A package published under MIT says so in
   its own LICENSE, and contributions to it are MIT: today that is the setup CLI, `packages/setup`
   (`@dougbot/setup`).
-- Contributions require accepting our [Contributor License Agreement](CLA.md) (CLA). The CLA bot
-  asks in a comment on your first pull request, and you accept by commenting with the sentence it
-  gives; after that it covers your later contributions too. There is no DCO sign-off. The bot goes
-  by each commit's author, so commit with an email linked to your GitHub account. A commit that a bot or
-  an AI tool authored under its own account has nobody to accept for it: make yourself its author.
+- Sign off every commit (`git commit -s`): the `Signed-off-by` line says you have the right to send that code under
+  the project's license ([Developer Certificate of Origin](https://developercertificate.org)). Commit with an email
+  linked to your GitHub account. A commit that a bot or an AI tool authored under its own account has nobody to sign
+  for it: make yourself its author.
 - You keep the copyright in your contribution. It is licensed to everyone under the license of the
   code it goes into: here AGPL-3.0-only together with the additional permission under section 7
   for app stores (at the top of [NOTICE](NOTICE)), so your code ships in the phone and desktop
-  apps like the rest. Through the CLA you also grant Codari Global, LLC, which maintains
-  agentes.chat, the right to license it on other terms, commercial ones included
-  ([COMMERCIAL.md](COMMERCIAL.md), [ADR 0180](docs/adr/0180-dual-licensing-and-cla.md)).
-- Contributing for your employer: make sure it allows you to. If you accept the CLA on behalf of a
-  company, you need to be able to bind it, and it then covers the company's contributions.
+  apps like the rest.
+- Contributing for your employer: make sure it allows you to.
 - Submit only your own code, or code under MIT, BSD, ISC, Apache-2.0 or MPL-2.0 (whole files, with
   their notices). Never GPL, AGPL, unlicensed or proprietary code.
 - AI-assisted code is fine. You answer for its origin.
-
-## Names and logos
-
-Forks need their own name, logo, app icon and bundle ID. See [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Code of conduct
 

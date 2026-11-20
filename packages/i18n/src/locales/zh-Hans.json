@@ -17145,7 +17145,7 @@
       "askNoEmail": "{{name}} 会打开对话，细节已填入输入框。写下发生了什么并发送。"
     },
     "about": {
-      "basedOn": "基于 Codari Global, LLC 的 <site>DougBot</site> · AGPL-3.0",
+      "basedOn": "基于 Codari Global, LLC 的 <site>agentes.chat</site> · AGPL-3.0",
       "version": "版本",
       "license": "依据 <license>GNU Affero General Public License v3</license> 发布的自由软件，不提供任何担保。",
       "source": "源代码",

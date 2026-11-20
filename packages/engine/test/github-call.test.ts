@@ -325,7 +325,7 @@ describe("what only an organization's installation reaches (ADR 0156, addendum)"
 describe("what agents write on GitHub is signed (ADR 0156)", () => {
   test("bodies end with one line naming the agent and the person; an edit replaces the old one", async () => {
     const w = await world({ account: true });
-    const line = `${SIGNATURE_MARK}\n<sub>Dev, agente de ana no agentes.chat</sub>`;
+    const line = `${SIGNATURE_MARK}\n<sub>Dev, agente de ana no DougBot</sub>`;
     const first = await w.call("github_add_issue_comment", {
       owner: "acme",
       repo: "app",
@@ -359,7 +359,7 @@ describe("what agents write on GitHub is signed (ADR 0156)", () => {
   test("API commits end with the agent's own line, and credit the person when they linked GitHub to sign in", async () => {
     const w = await world({ account: true });
     const files = [{ path: "a.txt", content: "x" }];
-    const dev = "Co-authored-by: Dev <noreply@agentes.chat>";
+    const dev = "Co-authored-by: Dev <noreply@dougbot.app>";
     const plain = await w.call("github_push_files", { owner: "acme", repo: "app", branch: "b", files, message: "Fix" });
     expect(plain.args?.message).toBe(`Fix\n\n${dev}`);
     await f.db.insert(schema.accounts).values({

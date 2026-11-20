@@ -17073,7 +17073,7 @@
       "askNoEmail": "{{name}}님이 자세한 내용이 입력된 대화를 엽니다. 무슨 일이 있었는지 적고 보내세요."
     },
     "about": {
-      "basedOn": "Codari Global, LLC의 <site>DougBot</site> 기반 · AGPL-3.0",
+      "basedOn": "Codari Global, LLC의 <site>agentes.chat</site> 기반 · AGPL-3.0",
       "version": "버전",
       "license": "<license>GNU Affero General Public License v3</license>에 따른 자유 소프트웨어이며 보증은 없습니다.",
       "source": "소스 코드",

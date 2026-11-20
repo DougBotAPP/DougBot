@@ -752,7 +752,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" --verify-tag --title "agentes.chat ${TAG#v}" --generate-notes
+            gh release create "$TAG" --verify-tag --title "DougBot ${TAG#v}" --generate-notes
           gh release upload "$TAG" install.sh --clobber
 
   # A version tag's release also carries agentes.chat without Docker (ADR 0060 §2): one package per

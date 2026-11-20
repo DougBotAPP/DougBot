@@ -183,11 +183,11 @@ test("feedback files: the hour's limit and the size are answered before the file
   expect((await upload(ana, PNG, "real.png")).status).toBe(429);
 });
 
-const INBOX_URL = "https://app.agentes.chat/api/feedback/inbox";
+const INBOX_URL = "https://dougbot.app/api/feedback/inbox";
 /** A server with no address of its own, whose network reaches only the inbox: `inbox`'s own app. */
 async function relaying(down = false) {
   inbox = await createTestServer({
-    env: { FEEDBACK_EMAIL: "team@example.com", PUBLIC_URL: "https://app.agentes.chat" },
+    env: { FEEDBACK_EMAIL: "team@example.com", PUBLIC_URL: "https://dougbot.app" },
   });
   const posted: string[] = [];
   const there = inbox;
@@ -201,7 +201,7 @@ async function relaying(down = false) {
   return posted;
 }
 
-test("feedback relay: with no address it goes to the agentes.chat team's inbox, pictures in the email", async () => {
+test("feedback relay: with no address it goes to the DougBot team's inbox, pictures in the email", async () => {
   const posted = await relaying();
   const ana = browser(t);
   expect(await (await ana("/api/app/auth-config")).json()).toMatchObject({ feedback: true, feedbackRelay: true });

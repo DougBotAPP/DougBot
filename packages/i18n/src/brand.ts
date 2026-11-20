@@ -77,11 +77,16 @@ const renamed = (text: string, pattern: RegExp, name: string): string =>
 const KEPT = "\u0000";
 
 /**
- * Keys whose words are the vendor's, never the product's: `hosting.cloud.name` is the Cloud offering's own name and
- * `onboarding.import.agenteschatName` the server this instance comes from. A client's name replaces neither — the plan
+ * Keys whose words are the vendor's, never the product's: `hosting.cloud.name` is the Cloud offering's own name,
+ * `onboarding.import.agenteschatName` the server this instance comes from, and `settings.about.basedOn` the license's
+ * attribution of the project DougBot is based on (NOTICE), which must keep that project's name. A client's name replaces neither — the plan
  * it sells and the server it is built from stay named as they are whichever workspace reads them (ADR doug-0032 §3).
  */
-export const KEPT_KEYS: ReadonlySet<string> = new Set(["hosting.cloud.name", "onboarding.import.agenteschatName"]);
+export const KEPT_KEYS: ReadonlySet<string> = new Set([
+  "hosting.cloud.name",
+  "onboarding.import.agenteschatName",
+  "settings.about.basedOn",
+]);
 
 /** Whether a path names one of `KEPT_KEYS`, at any depth above it: a language's tree may sit under its code. */
 const keptKey = (path: readonly string[]): boolean => path.some((_, i) => KEPT_KEYS.has(path.slice(i).join(".")));

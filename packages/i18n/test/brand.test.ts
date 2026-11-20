@@ -54,26 +54,30 @@ describe("this instance's name (DougBot)", () => {
     expect(brandTree(same)).toBe(same);
   });
 
-  test("no string of the apps names the original project, in any language", () => {
+  test("no string of the apps names the original project, in any language, but the license's attribution", () => {
     for (const code of LOCALE_CODES) {
-      const named = leaves(STRINGS[code]).filter(([, text]) => brandText(text) !== text);
+      const named = leaves(STRINGS[code]).filter(
+        ([path, text]) => !path.endsWith("settings.about.basedOn") && brandText(text) !== text,
+      );
       expect({ code, named }).toEqual({ code, named: [] });
     }
   });
 
   test("the strings an app loads come under our name too", async () => {
     for (const code of LOCALE_CODES) {
-      const named = leaves(await loadStrings[code]()).filter(([, text]) => brandText(text) !== text);
+      const named = leaves(await loadStrings[code]()).filter(
+        ([path, text]) => !path.endsWith("settings.about.basedOn") && brandText(text) !== text,
+      );
       expect({ code, named }).toEqual({ code, named: [] });
     }
   });
 
   test("the apps' help and download links stay on this instance's site", () => {
-    expect(BRAND_SITE).toBe("https://time.zimcontent.com");
-    expect(appDocsUrl()).toBe("https://time.zimcontent.com/docs");
-    expect(appDocsUrl("memory")).toBe("https://time.zimcontent.com/docs/memory");
-    expect(appDocsUrl("computers", "folders")).toBe("https://time.zimcontent.com/docs/computers#folders");
-    expect(DOWNLOAD_URL).toBe("https://time.zimcontent.com/download");
+    expect(BRAND_SITE).toBe("https://dougbot.app");
+    expect(appDocsUrl()).toBe("https://dougbot.app/docs");
+    expect(appDocsUrl("memory")).toBe("https://dougbot.app/docs/memory");
+    expect(appDocsUrl("computers", "folders")).toBe("https://dougbot.app/docs/computers#folders");
+    expect(DOWNLOAD_URL).toBe("https://dougbot.app/download");
     for (const url of [appDocsUrl("wiki"), DOWNLOAD_URL]) expect(url).not.toContain(UPSTREAM_NAME);
   });
 });

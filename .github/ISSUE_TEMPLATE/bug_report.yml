@@ -14,7 +14,7 @@ body:
     attributes:
       label: Deployment
       options:
-        - agentes.chat Cloud
+        - dougbot.app
         - Self-hosted
         - Not applicable
     validations:
@@ -28,5 +28,5 @@ body:
     id: logs
     attributes:
       label: Relevant logs or output
-      description: Paste logs or error messages (`docker compose logs agentes`). Redact keys, tokens and personal data.
+      description: Paste logs or error messages (`docker compose logs`). Redact keys, tokens and personal data.
       render: shell

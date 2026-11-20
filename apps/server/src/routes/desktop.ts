@@ -55,8 +55,15 @@ interface GitHubRelease {
   assets?: GitHubAsset[];
 }
 
-export const dmgName = (version: string) => `agentes_${version}_universal.dmg`;
-export const updaterName = (version: string) => `agentes_${version}_universal.app.tar.gz`;
+export const dmgName = (version: string) => `DougBot_${version}_universal.dmg`;
+export const updaterName = (version: string) => `DougBot_${version}_universal.app.tar.gz`;
+
+/**
+ * A release file by its DougBot name, or by the name builds had before the rename (`agentes_<version>_…`), so the
+ * releases published before it keep serving.
+ */
+export const findAsset = <A extends { name: string }>(assets: readonly A[], name: string): A | undefined =>
+  assets.find((a) => a.name === name) ?? assets.find((a) => a.name === name.replace(/^DougBot_/, "agentes_"));
 
 /**
  * The builds the app comes in, as `/desktop/latest` and the updater ask for them (Tauri's `{{target}}` and
@@ -72,12 +79,12 @@ export type DesktopTarget = "darwin" | "windows" | "windows-arm64" | "linux" | "
  */
 export function desktopAssets(target: DesktopTarget, version: string): { download: string; updater: string } {
   if (target === "windows" || target === "windows-arm64") {
-    const installer = `agentes_${version}_${target === "windows" ? "x64" : "arm64"}-setup.exe`;
+    const installer = `DougBot_${version}_${target === "windows" ? "x64" : "arm64"}-setup.exe`;
     return { download: installer, updater: installer };
   }
   if (target === "linux" || target === "linux-arm64") {
     const arch = target === "linux" ? "amd64" : "arm64";
-    return { download: `agentes_${version}_${arch}.deb`, updater: `agentes_${version}_${arch}.AppImage` };
+    return { download: `DougBot_${version}_${arch}.deb`, updater: `DougBot_${version}_${arch}.AppImage` };
   }
   return { download: dmgName(version), updater: updaterName(version) };
 }
@@ -161,7 +168,7 @@ function releaseReader<T, K extends string>(
     authorization: `Bearer ${options.token}`,
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
-    "user-agent": "agentes.chat",
+    "user-agent": "DougBot",
   });
 
   async function getJson<R>(path: string): Promise<R | null> {
@@ -238,17 +245,17 @@ export function createDesktopReleases(options: ReleaseSource) {
   return releaseReader<DesktopRelease, DesktopTarget>({
     ...options,
     prefix: DESKTOP_TAG_PREFIX,
-    has: (assets, version, target) => assets.some((a) => a.name === desktopAssets(target, version).download),
+    has: (assets, version, target) => findAsset(assets, desktopAssets(target, version).download) !== undefined,
     read: async ({ release, version, assets, text }, target) => {
       const names = desktopAssets(target, version);
-      const file = assets.find((a) => a.name === names.download);
+      const file = findAsset(assets, names.download);
       if (!file) return null;
-      const sumAsset = assets.find((a) => a.name === `${names.download}.sha256`);
+      const sumAsset = assets.find((a) => a.name === `${file.name}.sha256`);
       const sha256 = sumAsset ? parseSha256(await text(sumAsset)) : null;
       if (!sha256) return null;
       const { notes, minVersion } = parseReleaseBody(release.body);
-      const bundle = assets.find((a) => a.name === names.updater);
-      const sigAsset = assets.find((a) => a.name === `${names.updater}.sig`);
+      const bundle = findAsset(assets, names.updater);
+      const sigAsset = bundle ? assets.find((a) => a.name === `${bundle.name}.sig`) : undefined;
       const signature = bundle && sigAsset ? (await text(sigAsset)).trim() : "";
       // On Linux the updater bundle is the AppImage, which is also a download when its checksum is there.
       const imageSum = onLinux(target) && bundle ? assets.find((a) => a.name === `${bundle.name}.sha256`) : undefined;
@@ -413,8 +420,8 @@ export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases:
 }
 
 /**
- * DougBot: the name a downloaded desktop build is saved under. The release files keep their published names
- * (`agentes_<version>_…`); only the saved name carries the product's.
+ * DougBot: the name a downloaded desktop build is saved under. Builds are published as `DougBot_<version>_…`; the
+ * ones published before the rename (`agentes_<version>_…`) are saved under the product's name too.
  */
 export const savedName = (name: string, kind: "desktop" | "native") =>
   kind === "desktop" ? name.replace(/^agentes_/, "DougBot_") : name;
@@ -466,7 +473,7 @@ export function registerNativeRoutes(api: OpenAPIHono, deps: AppDeps, releases: 
       method: "get",
       path: "/native/latest",
       tags: ["Native install"],
-      summary: "The newest agentes.chat packages that run without Docker, and their signature",
+      summary: "The newest DougBot packages that run without Docker, and their signature",
       responses: {
         200: json(NativeLatest),
         404: errorResponse("No packages yet (or releases are not configured)"),

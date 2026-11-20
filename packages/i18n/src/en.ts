@@ -18042,7 +18042,7 @@ export const en = {
       askNoEmail: "{{name}} opens the conversation with the details in the box. Write what happened and send it.",
     },
     about: {
-      basedOn: "Based on <site>DougBot</site> by Codari Global, LLC · AGPL-3.0",
+      basedOn: "Based on <site>agentes.chat</site> by Codari Global, LLC · AGPL-3.0",
       version: "Version",
       license: "Free software under the <license>GNU Affero General Public License v3</license>, with no warranty.",
       source: "Source code",

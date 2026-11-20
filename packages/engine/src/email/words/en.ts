@@ -424,7 +424,7 @@ export const en = {
       body: "One step left: confirm that this address is yours. Your account signs in with it from then on.",
       button: "Confirm new email",
       small: "The link works for an hour. If you didn't ask for this, you can ignore this email.",
-      why: "You got this email because someone asked to use this address for an DougBot account.",
+      why: "You got this email because someone asked to use this address for a DougBot account.",
     },
     changed: {
       subject: "Your DougBot email changed",
@@ -441,7 +441,7 @@ export const en = {
         "Wasn't you? Press the button within 7 days. This address comes back, every session is signed out, the AI apps are disconnected and ways to sign in added since then stop working. The password is cleared too, and “Forgot my password” sets the next one." as Text,
       button: "This wasn't me",
       small: "If it was you, there's nothing to do.",
-      why: "You got this email because this address was the email of an DougBot account.",
+      why: "You got this email because this address was the email of a DougBot account.",
     },
   },
   deleting: {
@@ -634,13 +634,13 @@ export const en = {
   },
   planWaiting: {
     subject: "Your team is waiting",
-    preheader: "Your workspace is ready. It needs an DougBot plan to start.",
+    preheader: "Your workspace is ready. It needs a DougBot plan to start.",
     headline: "Your team is waiting",
     body: (agents: number, channels: number, routines: number): Text => {
       const a = plural("en", agents, { one: "1 agent", other: `${agents} agents` });
       const c = plural("en", channels, { one: "1 group", other: `${channels} groups` });
       const r = plural("en", routines, { one: "1 recurring task", other: `${routines} recurring tasks` });
-      return `${routines > 0 ? `${a}, ${c} and ${r}` : `${a} and ${c}`} are ready. They need an DougBot plan to start.`;
+      return `${routines > 0 ? `${a}, ${c} and ${r}` : `${a} and ${c}`} are ready. They need a DougBot plan to start.`;
     },
     button: "See DougBot plans",
     why: (org: string) => `You got this email because you run ${org} on DougBot. We send two of these, then stop.`,
@@ -651,7 +651,7 @@ export const en = {
       body: (agents: number, _channels: number, routines: number): Text => {
         const a = plural("en", agents, { one: "1 agent", other: `${agents} agents` });
         const r = plural("en", routines, { one: "1 recurring task", other: `${routines} recurring tasks` });
-        return `Ready to go: ${routines > 0 ? `${a} and ${r}` : a}. All that's missing is an DougBot plan.`;
+        return `Ready to go: ${routines > 0 ? `${a} and ${r}` : a}. All that's missing is a DougBot plan.`;
       },
       why: () => "You got this email because this workspace on DougBot is yours. We send two of these, then stop.",
     },

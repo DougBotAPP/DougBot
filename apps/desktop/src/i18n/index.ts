@@ -1,4 +1,5 @@
 import { resources as shared } from "@dougbot/i18n";
+import { brandTree } from "@dougbot/i18n/brand";
 import { loadStrings } from "@dougbot/i18n/load";
 import {
   type AppLocale,
@@ -33,7 +34,8 @@ export { DEFAULT_LOCALE };
 
 // ponytail: the desktop's own strings (about 25 KB a language) are all in the bundle, for the cover page to read
 // synchronously; the shared ones (about 500 KB a language) load one language at a time (`loadDesktopI18n`).
-export const DESKTOP_STRINGS: Record<AppLocale, LocaleStrings> = {
+// DougBot: the app's own strings leave under this instance's name too (`brandTree`), as the shared ones do.
+export const DESKTOP_STRINGS: Record<AppLocale, LocaleStrings> = brandTree({
   en: desktopEn,
   "pt-BR": desktopPtBR,
   es,
@@ -48,10 +50,11 @@ export const DESKTOP_STRINGS: Record<AppLocale, LocaleStrings> = {
   tr,
   pl,
   ru,
-};
+});
 
 /** A language's desktop strings with English under every key it lacks (the cover page reads them without i18next). */
-export const desktopStrings = (lng: AppLocale): DesktopTranslations => deepMerge(desktopEn, DESKTOP_STRINGS[lng]);
+export const desktopStrings = (lng: AppLocale): DesktopTranslations =>
+  deepMerge(DESKTOP_STRINGS.en as DesktopTranslations, DESKTOP_STRINGS[lng]);
 
 /**
  * The shared resources (locale → namespace → strings) with the app's own strings under `desktop`

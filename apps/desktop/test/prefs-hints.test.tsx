@@ -231,7 +231,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         await until(() => host.runners.size === 0);
         await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
         expect(header()).not.toContain(address);
-        expect(header()).toBe("agentes.chat");
+        expect(header()).toBe("DougBot");
       },
     ));
 
@@ -245,9 +245,9 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         await act(async () => eraseButton(el)?.click());
         await until(() => document.querySelector('[role="dialog"]'));
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-        expect(dialog.textContent).toContain("Erase agentes.chat on this Mac?");
+        expect(dialog.textContent).toContain("Erase DougBot on this Mac?");
         // Its date never breaks at a hyphen (U+2011).
-        expect(dialog.textContent).toContain("~/agentes.chat erased 2026\u201111\u201114");
+        expect(dialog.textContent).toContain("~/DougBot erased 2026\u201111\u201114");
         expect([...dialog.querySelectorAll("button")].map((b) => b.textContent).filter(Boolean)).toEqual([
           "Cancel",
           "Erase it",
@@ -259,9 +259,9 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
         expect(document.querySelector('[role="dialog"]')).toBe(dialog);
         await until(() => !eraseButton(el) && !document.querySelector('[role="dialog"]'));
-        expect(el.textContent).not.toContain("agentes.chat on this Mac");
+        expect(el.textContent).not.toContain("DougBot on this Mac");
         expect(document.querySelector(".dk-toast")?.textContent).toContain(
-          "Erased. Its old data is in ~/agentes.chat erased 2026-11-14.",
+          "Erased. Its old data is in ~/DougBot erased 2026-11-14.",
         );
         expect(host.window).toBe("welcome");
         expect(await host.localServer()).toMatchObject({ installed: "none", run: false });
@@ -313,13 +313,13 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
         // Everything that goes and everything that stays, in that order.
         expect(dialog.textContent).toContain(
-          "Its workspaces go for everyone who uses them, on every device. Its data moves to ~/agentes.chat erased 2026\u201111\u201114 and stays there. What its agents kept on this Mac, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner.",
+          "Its workspaces go for everyone who uses them, on every device. Its data moves to ~/DougBot erased 2026\u201111\u201114 and stays there. What its agents kept on this Mac, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner.",
         );
         await act(async () => buttonIn(dialog, "Erase it")?.click());
         await until(() => dialog.querySelector('[role="alert"]'));
         expectFailureInDialog(
           dialog,
-          "Another agentes.chat server is using its folder, so nothing was erased. Stop that server, then try again.",
+          "Another DougBot server is using its folder, so nothing was erased. Stop that server, then try again.",
         );
         await act(async () => buttonIn(dialog, "Erase it")?.click());
         await until(() => !document.querySelector('[role="dialog"]'));
@@ -355,7 +355,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         const link = [...el.querySelectorAll("button")].find((b) => b.textContent === "How folders work");
         expect(link?.className).toBe("ac-link ac-link--muted dk-link");
         await act(async () => link?.click());
-        expect(opened).toEqual(["https://time.zimcontent.com/docs/computers#folders"]);
+        expect(opened).toEqual(["https://dougbot.app/docs/computers#folders"]);
         expect(el.textContent).not.toContain("Removing deletes nothing");
       },
     ));
@@ -643,7 +643,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
             (r) => r.querySelector(".dk-crow__title")?.textContent === "System details",
           ) as HTMLElement;
           const line =
-            "agentes.chat 0.6.0 · Linux · Ubuntu 26.04 LTS · wayland (GNOME) · WebKitGTK 2.50.4 · Intel (i915) · CPU (chosen) · AppImage";
+            "DougBot 0.6.0 · Linux · Ubuntu 26.04 LTS · wayland (GNOME) · WebKitGTK 2.50.4 · Intel (i915) · CPU (chosen) · AppImage";
           expect(row.querySelector("small")?.textContent).toBe(line);
           await act(async () => (row.querySelector("button") as HTMLButtonElement).click());
           await until(() => copied.length > 0);
@@ -655,7 +655,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         <Updates update={update} />,
         (el) => rows(el).some((r) => r.title === "System details"),
         (el) => {
-          expect(row(el, "System details")?.line).toBe("agentes.chat 0.6.0 · macOS 15.5");
+          expect(row(el, "System details")?.line).toBe("DougBot 0.6.0 · macOS 15.5");
         },
       );
     } finally {
@@ -801,8 +801,8 @@ describe("Preferences › General: Compatibility mode (Linux)", () => {
         await act(async () => buttonIn(toast() as HTMLElement, "Try the graphics card again")?.click());
         await until(() => document.querySelector('[role="dialog"]'));
         const dialog = document.querySelector('[role="dialog"]')?.textContent;
-        expect(dialog).toContain("Reopen agentes.chat?");
-        expect(dialog).toContain("agentes.chat stops on this computer: nobody can use it");
+        expect(dialog).toContain("Reopen DougBot?");
+        expect(dialog).toContain("DougBot stops on this computer: nobody can use it");
         expect(reopened).toBe(0);
       },
       {
@@ -834,7 +834,7 @@ describe("Preferences › General: Compatibility mode (Linux)", () => {
         await act(async () => buttonIn(toast() as HTMLElement, "Reopen now")?.click());
         await until(() => document.querySelector('[role="dialog"]'));
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-        expect(dialog.textContent).toContain("Reopen agentes.chat?");
+        expect(dialog.textContent).toContain("Reopen DougBot?");
         expect(dialog.textContent).toContain("Agents can't use this computer until the app opens again.");
         expect(reopened).toBe(0);
         await act(async () => buttonIn(dialog, "Reopen now")?.click());

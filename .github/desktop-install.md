@@ -11,6 +11,6 @@ If the button never shows up, or macOS says the app is damaged, run `xattr -dr c
 
 **Windows** (`x64-setup.exe`, or `arm64-setup.exe` on an ARM computer): if your browser asks, choose **Keep**. When **Windows protected your PC** shows up, click **More info**, then **Run anyway**.
 
-**Linux**: `sudo apt install ./agentes_{{version}}_amd64.deb` (`_arm64.deb` on an ARM computer).
+**Linux**: `sudo apt install ./DougBot_{{version}}_amd64.deb` (`_arm64.deb` on an ARM computer).
 
 Every step, with pictures: https://dougbot.app/download.
