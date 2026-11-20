@@ -17574,6 +17574,18 @@
       "see": "Lihat pemakaian"
     }
   },
+  "usage": {
+    "kinds": {
+      "label": "Menurut jenis",
+      "handoffs": "Serah terima antaragen",
+      "people": "Percakapan dengan orang",
+      "routines": "Rutinitas"
+    },
+    "hint": {
+      "handoffs": "Sebagian besar penggunaan minggu ini berasal dari agen yang saling menyerahkan pekerjaan. Untuk pekerjaan panjang, minta langsung ke agennya.",
+      "message": "Kirim pesan ke {{name}}"
+    }
+  },
   "usageViews": {
     "signedOut": "Sudah keluar",
     "whose": "Milik {{name}}",

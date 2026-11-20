@@ -17583,6 +17583,18 @@
       "see": "查看用量"
     }
   },
+  "usage": {
+    "kinds": {
+      "label": "按类型",
+      "handoffs": "智能体之间的交接",
+      "people": "与人的对话",
+      "routines": "例行任务"
+    },
+    "hint": {
+      "handoffs": "本周的大部分用量来自智能体之间互相交接工作。长任务请直接交给该智能体。",
+      "message": "给 {{name}} 发消息"
+    }
+  },
   "usageViews": {
     "signedOut": "已退出登录",
     "whose": "{{name}} 的",
