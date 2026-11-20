@@ -7,19 +7,18 @@ import {
   resourcesOf,
   saveLevels,
 } from "@dougbot/client/lib/access-levels";
+import { canEditAudience, managesAgent } from "@dougbot/client/lib/audience";
 import type { ConnectedItem } from "@dougbot/client/lib/connected";
 import { githubDisconnectNote } from "@dougbot/client/lib/github-app";
-import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Icon, useToast } from "@/ui";
 import { useAgentsAccess } from "../settings/hooks";
 import { confirmAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { pickLevel } from "./pick-level";
 
@@ -29,7 +28,16 @@ import { pickLevel } from "./pick-level";
  * in place; a tap opens the system's choice. Who may not change it sees the value alone. What always asks is the
  * footer, in one sentence. One way to give a level, never two: the rows are the whole of it.
  */
-export function AgentLevelList({ connectionId, title }: { connectionId: string; title?: string }) {
+export function AgentLevelList({
+  connectionId,
+  title,
+  personal = false,
+}: {
+  connectionId: string;
+  title?: string;
+  /** The viewer's own connection: it goes on the agents they may change, the rest read only. */
+  personal?: boolean;
+}) {
   const { t } = useTranslation();
   const dir = useDirectory();
   const qc = useQueryClient();
@@ -49,6 +57,7 @@ export function AgentLevelList({ connectionId, title }: { connectionId: string; 
             orgId={orgId}
             agentId={a.id}
             connectionId={connectionId}
+            personal={personal}
             leading={<AgentFace agentId={a.id} size={36} live={false} />}
           />
         ))}
@@ -68,11 +77,13 @@ function AgentLevelRow({
   orgId,
   agentId,
   connectionId,
+  personal,
   leading,
 }: {
   orgId: string;
   agentId: string;
   connectionId: string;
+  personal: boolean;
   leading: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -81,14 +92,17 @@ function AgentLevelRow({
   const dir = useDirectory();
   const toast = useToast();
   const word = useLevelWord();
-  const { org } = useOrg();
   const agent = dir.agentById.get(agentId);
+  const me = useMeId();
   const access = useAgentAccess(orgId, agentId);
   const [saving, setSaving] = useState<Level | null>(null);
   const resource = access.data ? resourcesOf(access.data).find((r) => r.id === `connector:${connectionId}`) : undefined;
   const current: LevelState = saving ?? (resource ? levelOf(resource) : "none");
-  // Giving an agent a connector is an admin's call, like its scopes (the server checks it again).
-  const mayChange = can(org, "manage_agents") && Boolean(resource);
+  // Giving an agent a connector is an admin's call, like its scopes; one's own personal connection goes on the agents
+  // its person may change (the server checks both again).
+  const mayChange =
+    (personal ? Boolean(agent && canEditAudience(undefined, agent, me ?? "")) : managesAgent(agent)) &&
+    Boolean(resource);
   const choose = (level: Level) => {
     if (!resource || level === current) return;
     setSaving(level);

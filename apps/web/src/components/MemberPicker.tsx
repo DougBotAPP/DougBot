@@ -19,15 +19,22 @@ export interface PickRow {
 /**
  * People and agents of the org as pickable rows, minus `exclude`, filtered by `query`. Agents only as far as my lists
  * show them (`listsAgent`), plus the ones in `keep` (already picked), so they can still be taken out. The right hand
- * is one of them: it joins a channel like any agent (ADR 0137, addendum 2026-11-15).
+ * is one of them: it joins a channel like any agent (ADR 0137, addendum 2026-11-15). I am left out, as a channel adds
+ * who creates it by itself; `me` lists me too, first (a task's assignees).
  */
-export function useMemberRows(query: string, exclude: Set<PickKey> = new Set(), keep?: Set<PickKey>) {
+export function useMemberRows(
+  query: string,
+  exclude: Set<PickKey> = new Set(),
+  keep?: Set<PickKey>,
+  { me: withMe = false }: { me?: boolean } = {},
+) {
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const q = query.trim().toLowerCase();
   const rows: PickRow[] = [
     ...dir.members
-      .filter((m) => m.userId !== me.user.id)
+      .filter((m) => withMe || m.userId !== me.user.id)
+      .sort((a, b) => Number(b.userId === me.user.id) - Number(a.userId === me.user.id))
       .map((m) => ({
         key: `person:${m.userId}` as PickKey,
         kind: "person" as const,
@@ -95,6 +102,7 @@ export function PeoplePicker({
   emptyText,
   selected,
   onChange,
+  me = false,
 }: {
   label: string;
   searchLabel: string;
@@ -103,11 +111,13 @@ export function PeoplePicker({
   emptyText: (query: string) => string;
   selected: Set<PickKey>;
   onChange: (next: Set<PickKey>) => void;
+  /** I am one of the rows too: `useMemberRows`'s `me`. */
+  me?: boolean;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const rows = useMemberRows(query, undefined, selected);
-  const all = useMemberRows("", undefined, selected);
+  const rows = useMemberRows(query, undefined, selected, { me });
+  const all = useMemberRows("", undefined, selected, { me });
   const picked = all.filter((r) => selected.has(r.key));
   const toggle = (key: PickKey, on: boolean) => {
     const next = new Set(selected);

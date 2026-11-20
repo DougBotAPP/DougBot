@@ -19,6 +19,8 @@ const USAGE_NOTES = new Set([
   "plan_limit_cut_unknown",
   "plan_limit_wait",
   "plan_limit_wait_unknown",
+  "plan_limit_all_wait",
+  "plan_limit_all_wait_unknown",
   "plan_model_limit_wait",
   "plan_model_limit_wait_unknown",
   "plan_model_region_wait",
@@ -167,6 +169,13 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
           })
       : body;
   // Long work's own update of a silent work (ADR 0121): what it does now, in the reader's words.
+  // The right hand answered with another AI than its plan (`postStandInLine`): its line in the reader's words.
+  if (code === "right_hand_stand_in" && typeof params.why === "string")
+    return t(`chat.standIn.${params.why}`, {
+      via: params.house === "1" ? t("houseAi.via", { defaultValue: params.via }) : params.via,
+      plan: params.plan,
+      defaultValue: body,
+    });
   if (code === "work_auto_update") return autoUpdateText(t, params);
   // The autonomy brakes (ADR 0131): a working agent's status line, a proposal of costly work, the noise digest.
   if (code === "talker_status") return talkerStatusText(t, params, locale);

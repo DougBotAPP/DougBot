@@ -164,13 +164,13 @@ async function taskChanges(
   const inWindow = (t: number) => t >= q.since.getTime() && t < q.now.getTime();
   const open = (s: string) => s === "todo" || s === "in_progress" || s === "in_review";
   const mine = (t: (typeof all)[number]) =>
-    t.assignee?.type === "agent" && t.assignee.id === q.agentId ? " (yours)" : "";
+    t.assignees.some((a) => a.type === "agent" && a.id === q.agentId) ? " (yours)" : "";
   const label = (t: (typeof all)[number]) => `- #${t.number} ${line(t.title)} [${t.status}]${mine(t)}`;
   const created = all.filter((t) => inWindow(at(t.createdAt)));
   const done = all.filter((t) => t.status === "done" && inWindow(at(t.updatedAt)) && !created.includes(t));
   const stuck = all.filter(
     (t) =>
-      t.assignee?.type === "agent" &&
+      t.assignees.some((a) => a.type === "agent") &&
       (t.status === "in_progress" || t.status === "in_review") &&
       inWindow(at(t.updatedAt) + RONDA_STUCK_MS),
   );

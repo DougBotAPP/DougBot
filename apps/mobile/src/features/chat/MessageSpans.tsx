@@ -152,7 +152,9 @@ function MentionText({
   const c = useColors();
   const myHandle = useMyHandle();
   const { i18n } = useTranslation();
-  const { agents, memberByHandle } = useDirectory();
+  // Every agent, unlisted ones too: a private agent's @ keeps its name and tint.
+  const { agentById, memberByHandle } = useDirectory();
+  const agents = [...agentById.values()];
   const roles = useRoles(useOrgId()).data?.roles;
   const { scheme } = useTheme();
   const handle = text.slice(1);

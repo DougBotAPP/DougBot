@@ -1,16 +1,17 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { can, requireActiveMembership } from "./organizations";
 import { membersWhoMaySql } from "./permissions";
 
-const { issues } = schema;
+const { issues, issueAssignees } = schema;
 
 /**
  * Each assignee's queue (ADR doug-0022): the open tasks on one person or agent, in the order they are to be done. A
- * task that gets an assignee goes to the end of that assignee's queue, so the queue starts as arrival order; owners
+ * task has a place in the queue of each of its assignees (ADR 0188; `issue_assignees.queue_position`, addendum
+ * 2026-11-20). Someone put on a task gets it at the end of their queue, so the queue starts as arrival order; owners
  * and administrators move tasks on Início's agenda. Positions are fractional: a move takes the middle of its new
  * neighbours and nothing else is written.
  */
@@ -23,26 +24,56 @@ export type QueueAssignee = { type: "person" | "agent"; id: string };
 /** Two neighbours closer than this: the queue is renumbered 1, 2, 3… before the move. */
 const MIN_GAP = 1e-6;
 
+/** The tasks of `assignee`'s queue, over `issues` joined to `issue_assignees` (`queueJoin`). */
 const inQueue = (orgId: string, assignee: QueueAssignee) =>
   and(
-    eq(issues.orgId, orgId),
-    eq(issues.assigneeType, assignee.type),
-    eq(issues.assigneeId, assignee.id),
+    eq(issueAssignees.orgId, orgId),
+    eq(issueAssignees.assigneeType, assignee.type),
+    eq(issueAssignees.assigneeId, assignee.id),
     inArray(issues.status, [...QUEUE_STATUSES]),
   );
 
+/** Joins a select from `issues` to the rows of who has each task: one row per task and assignee. */
+export const queueJoin = eq(issueAssignees.issueId, issues.id);
+
 /**
- * The position after the last task of `assignee`'s queue, as SQL for an insert or an update: read in the same
- * statement, so a task never lands ahead of one that reached the queue before it.
+ * The position after the last task of `assignee`'s queue, as SQL for an insert or an update of `issue_assignees`:
+ * read in the same statement, so a task never lands ahead of one that reached the queue before it.
  */
 export function queueEndSql(orgId: string, assignee: QueueAssignee): SQL {
-  return sql`(select coalesce(max(q.queue_position), 0) + 1 from ${issues} q
-    where q.org_id = ${orgId}::uuid and q.assignee_type = ${assignee.type} and q.assignee_id = ${assignee.id}
+  return sql`(select coalesce(max(qa.queue_position), 0) + 1 from ${issueAssignees} qa
+    join ${issues} q on q.id = qa.issue_id
+    where qa.org_id = ${orgId}::uuid and qa.assignee_type = ${assignee.type} and qa.assignee_id = ${assignee.id}
       and q.status in ('todo', 'in_progress', 'in_review'))`;
 }
 
-/** The order the queue reads in: its position, then a task with none (one that predates the queue) by number. */
-export const queueOrder = () => [sql`${issues.queuePosition} asc nulls last`, asc(issues.number)];
+/**
+ * The order the queue reads in, over a select joined with `queueJoin`: the assignee's position, then a task with none
+ * (one that predates the queue) by number.
+ */
+export const queueOrder = () => [sql`${issueAssignees.queuePosition} asc nulls last`, asc(issues.number)];
+
+/** Every assignee of a task that opens again gets it at the end of their queue: it arrives again (ADR doug-0022). */
+export async function requeueTask(tx: Executor, issue: { id: string; orgId: string }) {
+  await tx
+    .update(issueAssignees)
+    .set({
+      queuePosition: sql`(select coalesce(max(qa.queue_position), 0) + 1 from ${issueAssignees} qa
+        join ${issues} q on q.id = qa.issue_id
+        where qa.org_id = ${issue.orgId}::uuid and qa.assignee_type = ${issueAssignees.assigneeType}
+          and qa.assignee_id = ${issueAssignees.assigneeId} and qa.issue_id <> ${issue.id}::uuid
+          and q.status in ('todo', 'in_progress', 'in_review'))`,
+    })
+    .where(eq(issueAssignees.issueId, issue.id));
+}
+
+/** One assignee's row of a task. */
+const atAssignee = (issueId: string, assignee: QueueAssignee) =>
+  and(
+    eq(issueAssignees.issueId, issueId),
+    eq(issueAssignees.assigneeType, assignee.type),
+    eq(issueAssignees.assigneeId, assignee.id),
+  );
 
 export interface QueueMove {
   /** The task that moves. */
@@ -74,8 +105,9 @@ export async function moveInQueue(
     );
     const read = () =>
       tx
-        .select({ id: issues.id, position: issues.queuePosition, number: issues.number })
+        .select({ id: issues.id, position: issueAssignees.queuePosition, number: issues.number })
         .from(issues)
+        .innerJoin(issueAssignees, queueJoin)
         .where(inQueue(orgId, assignee))
         .orderBy(...queueOrder());
     let rows = await read();
@@ -90,9 +122,9 @@ export async function moveInQueue(
       // Renumber once: tasks with no place yet, or neighbours too close for another middle.
       for (const [i, r] of rows.entries()) {
         await tx
-          .update(issues)
+          .update(issueAssignees)
           .set({ queuePosition: i + 1 })
-          .where(eq(issues.id, r.id));
+          .where(atAssignee(r.id, assignee));
       }
       rows = await read();
     }
@@ -107,7 +139,7 @@ export async function moveInQueue(
           : next === null
             ? prev + 1
             : (prev + next) / 2;
-    await tx.update(issues).set({ queuePosition: position }).where(eq(issues.id, move.taskId));
+    await tx.update(issueAssignees).set({ queuePosition: position }).where(atAssignee(move.taskId, assignee));
     const from = rows.findIndex((r) => r.id === move.taskId);
     const moved = rows[from] as (typeof rows)[number];
     await recordAudit(tx, {
@@ -142,8 +174,9 @@ async function announceQueue(deps: { db: Database; pubsub?: PubSub }, orgId: str
  */
 export async function portalQueueOf(db: Database, orgId: string, userId: string): Promise<Map<string, number>> {
   const rows = await db
-    .select({ card: sql<string | null>`${issues.source}->>'cardId'`, position: issues.queuePosition })
+    .select({ card: sql<string | null>`${issues.source}->>'cardId'`, position: issueAssignees.queuePosition })
     .from(issues)
+    .innerJoin(issueAssignees, queueJoin)
     .where(and(inQueue(orgId, { type: "person", id: userId }), sql`${issues.source}->>'type' = 'portal'`));
   return new Map(rows.flatMap((r) => (r.card && r.position !== null ? [[r.card, r.position] as const] : [])));
 }

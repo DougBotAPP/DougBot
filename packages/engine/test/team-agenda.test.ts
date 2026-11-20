@@ -25,28 +25,28 @@ describe("team agenda", () => {
 
     const late = await createIssue(deps, owner, f.org.id, {
       title: "Atrasada",
-      assignee: to(ronny.id),
+      assignees: [to(ronny.id)],
       dueDate: "2026-11-14",
     });
     const monday = await createIssue(deps, owner, f.org.id, {
       title: "Segunda",
-      assignee: to(ronny.id),
+      assignees: [to(ronny.id)],
       dueDate: "2026-11-16",
     });
     const agent = await createIssue(deps, owner, f.org.id, {
       title: "Do agente",
-      assignee: { type: "agent", id: f.agent.id },
+      assignees: [{ type: "agent", id: f.agent.id }],
       dueDate: "2026-11-17",
     });
-    await createIssue(deps, owner, f.org.id, { title: "Longe", assignee: to(ronny.id), dueDate: "2026-11-30" });
+    await createIssue(deps, owner, f.org.id, { title: "Longe", assignees: [to(ronny.id)], dueDate: "2026-11-30" });
     // Under way: on the agenda whatever its date, or with none.
-    const doing = await createIssue(deps, owner, f.org.id, { title: "Fazendo", assignee: to(ronny.id) });
+    const doing = await createIssue(deps, owner, f.org.id, { title: "Fazendo", assignees: [to(ronny.id)] });
     await updateIssue(deps, owner, f.org.id, doing.id, { status: "in_progress" });
-    const undated = await createIssue(deps, owner, f.org.id, { title: "Sem data", assignee: to(ronny.id) });
+    const undated = await createIssue(deps, owner, f.org.id, { title: "Sem data", assignees: [to(ronny.id)] });
     await createIssue(deps, owner, f.org.id, { title: "Sem dono", dueDate: "2026-11-16" });
     const done = await createIssue(deps, owner, f.org.id, {
       title: "Feita",
-      assignee: to(ronny.id),
+      assignees: [to(ronny.id)],
       dueDate: "2026-11-16",
     });
     await updateIssue(deps, owner, f.org.id, done.id, { status: "done" });

@@ -205,6 +205,9 @@ function fakeZim(balance = 10_000) {
     chargeCall: async () => {
       throw new Error("not in these tests");
     },
+    chargeAi: async () => {
+      throw new Error("not in these tests");
+    },
   };
   const finish = (id: string, status: "succeeded" | "failed" = "succeeded") => {
     const g = generations.get(id)!;

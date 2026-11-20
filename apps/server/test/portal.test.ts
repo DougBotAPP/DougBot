@@ -488,7 +488,7 @@ test("a card is a task too: made with it, started by the agent put on it, cancel
     number: number;
     title: string;
     status: string;
-    assignee: { type: string; id: string } | null;
+    assignees: { type: string; id: string }[];
   };
   const made = await api("/portal/cards", { json: { client: "acme", title: "Launch reel", produceOn: "2026-11-20" } });
   expect(made.status).toBe(200);
@@ -499,13 +499,13 @@ test("a card is a task too: made with it, started by the agent put on it, cancel
   };
   expect(tasks).toMatchObject([{ cardId: card.id, number: 1 }]);
   const task = async () => (await (await api(`/issues/${tasks[0]?.id}`)).json()) as Task & { dueDate: string | null };
-  expect(await task()).toMatchObject({ title: "Launch reel", status: "todo", dueDate: "2026-11-20", assignee: null });
+  expect(await task()).toMatchObject({ title: "Launch reel", status: "todo", dueDate: "2026-11-20", assignees: [] });
   expect((await portal.cards())[0]?.task).toBe(tasks[0]?.id ?? "");
 
   // The agent first on the card has the task and starts on it: the work moves both to "in production".
   const put = await api(`/portal/cards/${card.id}`, { method: "PATCH", json: { members: [agentId] } });
   expect(put.status).toBe(200);
-  expect(await task()).toMatchObject({ status: "in_progress", assignee: { type: "agent", id: agentId } });
+  expect(await task()).toMatchObject({ status: "in_progress", assignees: [{ type: "agent", id: agentId }] });
   const runs = await t.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, agentId));
   expect(runs).toHaveLength(1);
 

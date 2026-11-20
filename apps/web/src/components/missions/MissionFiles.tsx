@@ -3,13 +3,12 @@ import { useMission, useMissionFiles } from "@dougbot/client";
 import { formatTime, relativeTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { editDiff, executorName, type MdLine, mdLines, newLineIndexes } from "@dougbot/client/lib/missions";
-import { DetailsDialog, Diff, Icon, Segmented, Skeleton } from "@dougbot/ui";
+import { codeAndBold, DetailsDialog, Diff, Icon, Segmented, Skeleton } from "@dougbot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { codeAndBold } from "@/lib/markdown";
 
 /**
  * "Arquivos da missão": mission.md (plan and

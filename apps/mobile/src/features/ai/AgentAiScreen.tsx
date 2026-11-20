@@ -7,17 +7,17 @@ import {
   ownSignInName,
   signInOf,
 } from "@dougbot/client/lib/ai-accounts";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { brainLine, thinksWith } from "@dougbot/client/lib/brain";
 import { advancedContents, viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiChoiceOf, planOfKind } from "@dougbot/client/lib/no-ai";
-import { can } from "@dougbot/client/lib/permissions";
 import { modelLimitText } from "@dougbot/client/lib/plan-usage";
 import { brainPlan, geminiPersonal, isPlanId, planFreeHint, planOf } from "@dougbot/client/lib/plans";
 import { apiProviderOf, isAuto, providerLabel } from "@dougbot/client/lib/providers";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { extraUsageOn, limitOffers, planState } from "@dougbot/ui/plan-state";
+import { limitOffers, planState } from "@dougbot/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,6 +51,7 @@ import {
   accountRow,
   accountSaved,
   agentAccounts,
+  agentChain,
   modelInput,
   modelRows,
   modelSections,
@@ -122,8 +123,8 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
   const name = agent?.name ?? "";
   const g = agentGrammar(name);
   const ownerFirst = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name.split(" ")[0] : undefined;
-  // As on the web: its owner and admins load it, members don't.
-  const allowed = (meId !== null && agent?.ownerUserId === meId) || can(org, "manage_agents");
+  // As on the web: its owner and who manages it (the server's `canManage`) load it, members don't.
+  const allowed = (meId !== null && agent?.ownerUserId === meId) || managesAgent(agent);
   const brain = useAgentBrain(orgId, agentId, allowed);
   const { busy, save } = useSaveBrain(agentId);
   // Looking at the plan: its usage is looked up again (it comes back as `machine.updated`).
@@ -170,7 +171,10 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
   const usage = view && kind ? thinkingUsage(view, kind) : undefined;
   const limited = usage ? planState(usage).state === "limited" : false;
   const modelLimit = modelLimitText(t, i18n.language, usage, current?.provider, model?.value);
-  const offers = limited && kind && view ? limitOffers(accounts, kind, view.account).slice(0, 2) : [];
+  const chain = view ? agentChain(view, agentId, agent?.ownerUserId) : { moves: false, waits: false };
+  // At its limit with another account of its order that has room, its runs go on there: no way out by hand.
+  const waits = limited && (chain.waits || !chain.moves);
+  const offers = waits && kind && view ? limitOffers(accounts, kind, view.account).slice(0, 2) : [];
   const signedOut = current != null && signInOf(current) === "signed_out" && current.mine;
   const signInAgain = current != null && offersSignInAgain(current) && current.mine;
   // A coding plan's key that its endpoint refused: a new key, on that plan's page.
@@ -181,7 +185,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
     ? t(refused ? "aiAccounts.page.keyRefused" : "agentPage.work.brain.accountSignedOut")
     : current != null && signInOf(current) === "unknown"
       ? t("aiAccounts.page.statusUnknown")
-      : limited
+      : waits
         ? t("agentPage.work.brain.v2.fullWait", g)
         : lends
           ? t("agentPage.work.brain.accountOthers")
@@ -301,16 +305,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
                       onPress={() => choose(a)}
                     />
                   ))}
-                  {extraUsageOn(usage) ? (
-                    <GroupedRow
-                      label={t("usageCard.extraTitle")}
-                      labelLines={2}
-                      toggle={view.extraUsage}
-                      disabled={busy || !(current ? current.mine : view.canUsePlans)}
-                      onPress={() => void save({ extraUsage: !view.extraUsage }, t("usageCard.extraTitle"))}
-                    />
-                  ) : null}
-                  {limited && view.canUsePlans && view.canManageAccounts ? (
+                  {waits && view.canUsePlans && view.canManageAccounts ? (
                     <GroupedRow
                       icon="plus"
                       label={t("aiAccounts.usage.offer.connect")}

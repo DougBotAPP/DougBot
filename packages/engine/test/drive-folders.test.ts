@@ -7,6 +7,8 @@ import {
   countByFolder,
   createArtifact,
   createFolder,
+  createLiveFile,
+  deleteArtifact,
   deleteFolder,
   drainOutbox,
   ForbiddenError,
@@ -40,7 +42,8 @@ afterEach(async () => {
 const DRIVE = ["drive:read", "drive:write"].map((scope) => ({ connectionId: null, scope }));
 const person = (userId: string) => ({ type: "person" as const, userId });
 const agentActor = (): ArtifactActor => ({ type: "agent", agentId: f.agent.id, channelId: f.general.id });
-const doc = (markdown: string) => ({ kind: "document" as const, markdown });
+// A table: a document is a live file now, changed only through its own tools (ADR 0200).
+const doc = (text: string) => ({ kind: "table" as const, columns: ["a"], rows: [[text]] });
 
 async function paths() {
   const list = await listFolders(f.db, person(f.owner.id), f.org.id);
@@ -210,5 +213,26 @@ describe("the agent's tools", () => {
     await drainOutbox(f.db, f.handlers);
     expect(results.at(-1)).toContain("Clientes/Alliance — 1 file");
     expect(results.at(-1)).toContain("In no folder: 0 files.");
+  });
+});
+
+describe("live files (docs/adr/doug-0048-live-files.md)", () => {
+  test("a spreadsheet goes in a folder, moves, lists there, goes to the trash and comes back in its folder", async () => {
+    f = await setup({});
+    const owner = person(f.owner.id);
+    const budget = await createFolder(f.artifactDeps, owner, f.org.id, { name: "Financeiro" });
+    const archive = await createFolder(f.artifactDeps, owner, f.org.id, { name: "Arquivo" });
+    const sheet = await createLiveFile(f.artifactDeps, owner, f.org.id, { kind: "spreadsheet", title: "Orçamento" });
+    await fileArtifacts(f.artifactDeps, owner, f.org.id, [sheet.id], budget.id);
+    const inBudget = await listArtifacts(f.db, owner, f.org.id, { folder: { id: budget.id } });
+    expect(inBudget.map((a) => a.id)).toEqual([sheet.id]);
+    expect(inBudget[0]).toMatchObject({ kind: "spreadsheet", folderId: budget.id });
+    await fileArtifacts(f.artifactDeps, owner, f.org.id, [sheet.id], archive.id);
+    expect((await countByFolder(f.db, owner, f.org.id))[archive.id]).toBe(1);
+    await deleteArtifact(f.artifactDeps, f.owner.id, f.org.id, sheet.id);
+    expect(await listArtifacts(f.db, owner, f.org.id, { folder: { id: archive.id } })).toEqual([]);
+    await restoreArtifact(f.artifactDeps, f.owner.id, f.org.id, sheet.id);
+    const back = await getArtifact(f.artifactDeps, owner, f.org.id, sheet.id);
+    expect(back).toMatchObject({ kind: "spreadsheet", folderId: archive.id });
   });
 });

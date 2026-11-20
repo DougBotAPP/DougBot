@@ -2,6 +2,7 @@ import { Children, isValidElement, type ReactNode } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { CORES_BOTS } from "../brand/tokens";
+import { CodeWords } from "./CodeWords";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { InfoHint, useInfoHint } from "./InfoHint";
@@ -175,12 +176,13 @@ export function GroupedFooter({
   hint?: { name: string; text: string };
 }) {
   const { reducedMotion } = useTheme();
+  const words = typeof children === "string" ? <CodeWords text={children} /> : children;
   if (hint)
     return (
       <Animated.View layout={reducedMotion ? undefined : SLIDE} style={styles.footer}>
         <InfoHint {...hint} variant="footnote">
           <Text variant="footnote" tone="faint">
-            {children}
+            {words}
           </Text>
         </InfoHint>
       </Animated.View>
@@ -188,7 +190,7 @@ export function GroupedFooter({
   return (
     <Animated.View layout={reducedMotion ? undefined : SLIDE}>
       <Text variant="footnote" tone="faint" style={styles.footer}>
-        {children}
+        {words}
       </Text>
     </Animated.View>
   );
@@ -222,6 +224,8 @@ export interface GroupedRowProps {
   tint?: TileTint;
   /** Anything else on the left (an organization's tile). */
   leading?: ReactNode;
+  /** What `leading` says when it is words (an account's place in an order): VoiceOver reads it before the label. */
+  leadingSaid?: string;
   /** The value on the right, faint ("Ligadas"). */
   value?: string;
   /** A short fact about the value, after it on its line ("Pela API"); a sentence goes in `sub`. */
@@ -304,6 +308,7 @@ function Row({
   icon,
   tint,
   leading,
+  leadingSaid,
   value,
   valueNote,
   valueLeading,
@@ -508,7 +513,7 @@ function Row({
       disabled={disabled || (!onPress && !actions.length)}
       accessibilityRole={toggle !== undefined ? "switch" : "button"}
       // The row is one element to VoiceOver: its own label stands for every word inside, its small line too.
-      accessibilityLabel={[label, sub, belowText, said, value, valueNote].filter(Boolean).join(", ")}
+      accessibilityLabel={[leadingSaid, label, sub, belowText, said, value, valueNote].filter(Boolean).join(", ")}
       {...(actions.length
         ? {
             accessibilityActions: actions.map(({ name, label }) => ({ name, label })),

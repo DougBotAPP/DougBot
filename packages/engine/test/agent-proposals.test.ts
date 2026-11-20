@@ -700,6 +700,44 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
     );
   });
 
+  test("Editar antes: created with the person's words and without the lines they left out, the card keeping that draft", async () => {
+    f = await setup();
+    const github = await connect(f, "github", "GitHub");
+    const priv = await createChannel(f.db, f.owner.id, f.org.id, { name: "private", visibility: "private" });
+    const ctx = await runFor(f, f.owner.id, "cria um agente que checa meus emails todo dia meio dia", priv.id);
+    const out = await propose(f, ctx, { ...CAIO, access: [{ connector: "github", level: "read" }], routine: NOON });
+    const id = (out.data as { agentProposal: { messageId: string } }).agentProposal.messageId;
+    const made = await createProposedAgent(
+      { db: f.db, pubsub: f.pubsub, gateway: f.gateway },
+      f.owner.id,
+      f.org.id,
+      id,
+      {
+        edits: {
+          name: " Caíque ",
+          handle: "@Caique",
+          role: "Caixa de entrada",
+          instructions: "Só lê.",
+          leave: [`app:${github.id}`, "routine"],
+        },
+      },
+    );
+    expect(made.agent).toMatchObject({
+      name: "Caíque",
+      handle: "caique",
+      role: "Caixa de entrada",
+      instructions: "Só lê.",
+    });
+    const scopes = await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, made.agent.id));
+    // Turned off: nothing of it, not the default every new agent starts with.
+    expect(scopes.filter((s) => s.connectionId === github.id)).toEqual([]);
+    expect(await f.db.select().from(schema.routines).where(eq(schema.routines.agentId, made.agent.id))).toHaveLength(0);
+    const card = await cardOf(f, id);
+    expect(card).toMatchObject({ state: "created", agentId: made.agent.id, routineId: null });
+    expect(card.params.draft).toMatchObject({ name: "Caíque", handle: "caique", access: [], routine: null });
+    expect(card.params.draft.channelIds).toEqual([priv.id]);
+  });
+
   test("Criar: an app the proposal doesn't name starts at Ler e escrever, as every agent has it; the agent hears it", async () => {
     f = await setup();
     const github = await connect(f, "github", "GitHub");

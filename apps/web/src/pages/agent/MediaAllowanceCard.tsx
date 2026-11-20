@@ -1,5 +1,5 @@
 import { useUpdateAgent } from "@dougbot/client";
-import { can } from "@dougbot/client/lib/permissions";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { Card, Select, SettingRow } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -23,7 +23,7 @@ export function MediaAllowanceCard() {
   const toast = useToast();
   const on = useMediaOn();
   if (!on || agent.mediaMonthlyCredits === undefined) return null;
-  const editable = can(org, "manage_agents");
+  const editable = managesAgent(agent);
   const fmt = (n: number) => n.toLocaleString(i18n.language);
   const pending = update.isPending ? update.variables : undefined;
   const monthly = pending?.mediaMonthlyCredits ?? agent.mediaMonthlyCredits;

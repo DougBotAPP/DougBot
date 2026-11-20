@@ -24,6 +24,8 @@ export type AppHref =
   | `/handoff/${string}`
   | `/issues/${number}`
   | `/issues/${number}?m=${string}`
+  | `/file/${string}`
+  | `/file/${string}?m=${string}`
   | `/routines/${string}`
   | `/settings/computers/${string}`
   | `/settings/devices/${string}`
@@ -52,6 +54,13 @@ export type AppHref =
   | "/ai-accounts"
   | `/board/${string}`
   | `/widget/${string}`;
+
+/**
+ * A live file, opened on its own screen (the file screen sends it on to its kind's); with `messageId`, its
+ * conversation pushed over it at that message (ADR 0199).
+ */
+export const fileHref = (fileId: string, messageId?: string | null): AppHref =>
+  isSafeId(messageId) ? `/file/${fileId}?m=${messageId}` : `/file/${fileId}`;
 
 /** `messageId`: open at that message (`m=`: paged in, scrolled to and lit for a moment). */
 export const chatHref = (channelId: string, threadId?: string | null, messageId?: string | null): AppHref => {
@@ -116,7 +125,13 @@ export interface PushPayload {
   issueNumber?: unknown;
   dashboardId?: unknown;
   widgetId?: unknown;
+  artifactId?: unknown;
+  /** An `admin_ask`'s reason, a word of the server's list: what is asked opens where it is done. */
+  reason?: unknown;
 }
+
+/** A push's reason as the inbox row has it: a short word only. */
+const pushReason = (v: unknown) => (typeof v === "string" && /^[a-z_]{1,40}$/.test(v) ? v : undefined);
 
 const PUSH_IDS = [
   "channelId",
@@ -132,6 +147,8 @@ const PUSH_IDS = [
   "topicId",
   "dashboardId",
   "widgetId",
+  // A message in a live file's conversation (ADR 0199): the file.
+  "artifactId",
   // A device's notifications (`device.*`): the phone, and the join or access request.
   "phoneId",
   "requestId",
@@ -147,7 +164,13 @@ export function pushAsNotification(p: PushPayload): Pick<AppNotification, "kind"
   }
   const issue = Number(p.issueNumber);
   if (Number.isSafeInteger(issue) && issue > 0) source.issueNumber = issue;
-  return { kind: (typeof p.kind === "string" ? p.kind : "") as NotificationKind, source, actors: [], latest: {} };
+  const reason = pushReason(p.reason);
+  return {
+    kind: (typeof p.kind === "string" ? p.kind : "") as NotificationKind,
+    source,
+    actors: [],
+    latest: reason ? { reason } : {},
+  };
 }
 
 /**
@@ -214,6 +237,11 @@ export function hrefFromUrl(url: string): AppHref | null {
       return "/dashboards";
     case "board":
       return isSafeId(id) ? `/board/${id}` : null;
+    case "drive": {
+      // A live file, at a message of its conversation when named (ADR 0199).
+      if (!isSafeId(id)) return null;
+      return fileHref(id, queryParam(query, "m"));
+    }
     case "widget":
       return isSafeId(id) ? `/widget/${id}` : null;
     default:
@@ -275,6 +303,10 @@ export function notificationHref(
   // What an AI app created as the person: the newest agent, else the newest routine.
   if (n.kind === "app_created")
     return isSafeId(s.agentId) ? `/agent/${s.agentId}` : s.routineId ? routineHref(s.routineId) : null;
+  // An agent waits for an app to be connected (`request_connection`, docs/adr/doug-0039-connect-and-continue.md):
+  // Conectores, where it is connected and the agent goes on by itself. Never the conversation it was asked in, which
+  // may be a DM the admin can't open.
+  if (n.kind === "admin_ask" && n.latest?.reason === "connector") return "/connectors";
   if (n.kind === "join_request") return "/join-requests";
   if (n.kind === "proposal_waiting") return "/proposals";
   // Someone who joined: Membros, where they now are (the app has no "say hi" of its own for them).
@@ -310,6 +342,8 @@ export function notificationHref(
   }
   if ((n.kind === "mission_finished" || n.kind === "mission_stopped") && isSafeId(s.missionId))
     return `/mission/${s.missionId}`;
+  // A message in a live file's conversation (ADR 0199): the file, which opens its conversation at that message.
+  if (isSafeId(s.artifactId)) return fileHref(s.artifactId, isSafeId(s.messageId) ? s.messageId : null);
   // A reply in a task's conversation (ADR 0145): the task, which opens its conversation at that message.
   if (s.issueNumber != null && Number.isSafeInteger(s.issueNumber))
     return isSafeId(s.messageId) ? `/issues/${s.issueNumber}?m=${s.messageId}` : `/issues/${s.issueNumber}`;

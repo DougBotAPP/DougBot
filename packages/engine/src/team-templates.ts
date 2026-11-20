@@ -5,10 +5,11 @@ import type { AppLocale } from "@dougbot/i18n/locale";
 import { takenHandles } from "./agents";
 import { type AiStatusDeps, orgHasAi } from "./ai-status";
 import type { AgentAppearance } from "./appearance";
-import { addChannelMember, CHANNEL_NAME_PATTERN } from "./channels";
+import { addChannelMember } from "./channels";
 import type { ContextDeps } from "./context/summaries";
 import { DOUG_RIGHT_HAND, dougAgents, dougKey } from "./doug-team";
-import { dougTeamOf } from "./doug-team/create";
+import { dougTeamOf, dougTeamParams, useDougTeam } from "./doug-team/create";
+import { BUSINESSES, dougPicksFor } from "./doug-team/picks";
 import { publishMessageCreated } from "./events";
 import { firstName } from "./format";
 import { getMessage, insertMessage, messageView } from "./messages";
@@ -16,23 +17,15 @@ import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { personLocale } from "./requester";
 import { billingHold, closedRefusal, orgStanding, TEAM_HELLO_JOB } from "./standing";
-import {
-  channelPlaces,
-  checkTeam,
-  createTeam,
-  postTeamCard,
-  rightHandDm,
-  type TeamDeps,
-  type TeamParams,
-} from "./team-proposals";
+import { checkTeam, createTeam, postTeamCard, rightHandDm, type TeamDeps, type TeamParams } from "./team-proposals";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 /**
- * "See team templates" (ADR 0137 §10): six business types, each a team of the same few agents, kept in code with its
- * words in `@dougbot/i18n` (`teamTemplates.*`, every language). "Create the team" makes it at once, as the right
- * hand's team card in its created state.
+ * "See team templates" (ADR 0137 §10): the business types, each the Doug team made with the agents that business needs
+ * (`dougPicksFor`, docs/adr/doug-0051-team-by-business.md), its words in `@dougbot/i18n` (`teamTemplates.*`, every
+ * language). "Create the team" makes it at once, as the right hand's team card in its created state.
  */
-export const BUSINESS_TEMPLATES = ["agency", "store", "clinic", "software", "support", "services"] as const;
+export const BUSINESS_TEMPLATES = BUSINESSES;
 /**
  * A personal workspace's templates (ADR 0159): areas of one person's life, each a few agents that work in their DM with
  * the person, so they make no channel.
@@ -42,129 +35,72 @@ export const PERSONAL_TEMPLATES = ["life", "health", "studies", "home", "travel"
 export const TEAM_TEMPLATES = [...BUSINESS_TEMPLATES, ...PERSONAL_TEMPLATES] as const;
 export type TeamTemplateId = (typeof TEAM_TEMPLATES)[number];
 export const isTeamTemplate = (v: unknown): v is TeamTemplateId => TEAM_TEMPLATES.includes(v as TeamTemplateId);
-const isPersonalTemplate = (id: TeamTemplateId) => (PERSONAL_TEMPLATES as readonly string[]).includes(id);
+type PersonalTemplateId = (typeof PERSONAL_TEMPLATES)[number];
+const isPersonalTemplate = (id: TeamTemplateId): id is PersonalTemplateId =>
+  (PERSONAL_TEMPLATES as readonly string[]).includes(id);
 
-type BusinessMember = "iara" | "caio" | "ada" | "lia" | "theo" | "nina" | "otto" | "bia";
-type PersonalMember = "clara" | "duda" | "leo" | "mel" | "gabi" | "lu" | "rosa" | "vic" | "rui";
-type Member = BusinessMember | PersonalMember;
-type SkillKey = "voice" | "dunning" | "answers" | "proposal" | "schedule" | "review";
+type Member = "clara" | "duda" | "leo" | "mel" | "gabi" | "lu" | "rosa" | "vic" | "rui";
 
-/** Each agent of the templates: its fixed name and look, its routine's schedule (cron, read as a rule) and skill. */
-const MEMBERS: Record<Member, { name: string; look: AgentAppearance; cron: string; skill: SkillKey | null }> = {
-  iara: {
-    name: "Iara",
-    look: { color: "rose", eyes: "happy", accessory: "flower" },
-    cron: "0 9 * * *",
-    skill: "voice",
-  },
-  caio: {
-    name: "Caio",
-    look: { color: "amber", eyes: "round", accessory: "hat" },
-    cron: "0 8 * * 1",
-    skill: "dunning",
-  },
-  ada: {
-    name: "Ada",
-    look: { color: "green", eyes: "wide", accessory: "headphones" },
-    cron: "0 9 * * *",
-    skill: "review",
-  },
-  lia: { name: "Lia", look: { color: "violet", eyes: "dots", accessory: "bow" }, cron: "0 10 * * 1", skill: "voice" },
-  theo: {
-    name: "Theo",
-    look: { color: "indigo", eyes: "round", accessory: "cap" },
-    cron: "0 17 * * *",
-    skill: "proposal",
-  },
-  nina: {
-    name: "Nina",
-    look: { color: "sky", eyes: "happy", accessory: "scarf" },
-    cron: "0 18 * * *",
-    skill: "schedule",
-  },
-  otto: {
-    name: "Otto",
-    look: { color: "graphite", eyes: "sleepy", accessory: "beanie" },
-    cron: "0 8 * * *",
-    skill: null,
-  },
-  bia: {
-    name: "Bia",
-    look: { color: "teal", eyes: "dots", accessory: "headset" },
-    cron: "0 16 * * 5",
-    skill: "answers",
-  },
-  // A personal workspace's agents (ADR 0159): routines on one person's clock.
+/**
+ * Each agent of the personal templates (ADR 0159): its fixed name and look, and its routine's schedule (cron, read as a
+ * rule) on one person's clock.
+ */
+const MEMBERS: Record<Member, { name: string; look: AgentAppearance; cron: string }> = {
   clara: {
     name: "Clara",
     look: { color: "violet", eyes: "happy", accessory: "bow" },
     // Every morning, before the day starts.
     cron: "0 7 * * *",
-    skill: null,
   },
   duda: {
     name: "Duda",
     look: { color: "green", eyes: "round", accessory: "cap" },
     // On the 5th of each month, when most bills come.
     cron: "0 9 5 * *",
-    skill: null,
   },
   leo: {
     name: "Léo",
     look: { color: "amber", eyes: "wide", accessory: "headphones" },
     // Monday, Wednesday and Friday, early.
     cron: "0 6 * * 1,3,5",
-    skill: null,
   },
   mel: {
     name: "Mel",
     look: { color: "rose", eyes: "dots", accessory: "scarf" },
     // Sunday morning, before the week's shopping.
     cron: "0 10 * * 0",
-    skill: null,
   },
   gabi: {
     name: "Gabi",
     look: { color: "indigo", eyes: "wide", accessory: "antenna" },
     // Weekday evenings.
     cron: "0 19 * * 1-5",
-    skill: null,
   },
   lu: {
     name: "Lu",
     look: { color: "violet", eyes: "sleepy", accessory: "beanie" },
     cron: "0 18 * * 0",
-    skill: null,
   },
   rosa: {
     name: "Rosa",
     look: { color: "teal", eyes: "happy", accessory: "flower" },
     // Saturday morning.
     cron: "0 9 * * 6",
-    skill: null,
   },
   vic: {
     name: "Vic",
     look: { color: "sky", eyes: "dots", accessory: "hat" },
     cron: "0 8 * * 1",
-    skill: null,
   },
   rui: {
     name: "Rui",
     look: { color: "graphite", eyes: "round", accessory: "headset" },
     // Every weekday morning.
     cron: "0 9 * * 1-5",
-    skill: null,
   },
 };
 
-const TEAMS: Record<TeamTemplateId, Member[]> = {
-  agency: ["lia", "theo", "iara"],
-  store: ["iara", "otto", "lia"],
-  clinic: ["nina", "caio", "iara"],
-  software: ["iara", "caio", "ada"],
-  support: ["iara", "bia"],
-  services: ["nina", "theo", "caio"],
+const TEAMS: Record<PersonalTemplateId, Member[]> = {
   life: ["clara", "duda"],
   health: ["leo", "mel"],
   studies: ["gabi", "lu"],
@@ -172,9 +108,6 @@ const TEAMS: Record<TeamTemplateId, Member[]> = {
   travel: ["vic", "clara"],
   freelance: ["rui", "duda", "clara"],
 };
-
-/** The agents of the business templates: the only ones with a channel each. */
-const CHANNEL_MEMBERS = [...new Set(BUSINESS_TEMPLATES.flatMap((id) => TEAMS[id]))];
 
 /** A template as the gallery shows it: its words in one language, and the team as its card would propose it. */
 export interface TeamTemplateView {
@@ -185,28 +118,11 @@ export interface TeamTemplateView {
   team: TeamParams;
 }
 
-/** A channel name in one language, or its English one where that language's isn't a valid name. */
-const channelName = (locale: AppLocale, m: Member) => {
-  const key = `teamTemplates.channels.${m}`;
-  const name = serverText(locale, key);
-  return CHANNEL_NAME_PATTERN.test(name) ? name : serverText("en", key);
-};
-
 /**
- * The template channel names this person can't use in `locale` (a private channel they aren't in, or one archived by
- * someone else): those get a free name instead, as taken handles do.
+ * The tool's input for a personal template, in `locale`, with a free handle for each agent (`clara-2` when Clara is
+ * taken). Its agents get no channel: each lives in its DM with the person (ADR 0159).
  */
-async function blockedChannels(db: Database, orgId: string, userId: string, locale: AppLocale) {
-  const names = [...new Set(CHANNEL_MEMBERS.map((m) => channelName(locale, m)))];
-  return new Set((await channelPlaces(db, orgId, userId, names)).blocked);
-}
-
-/**
- * The tool's input for a template, in `locale`, with a free handle for each agent (`iara-2` when Iara is taken) and a
- * usable channel name (`financeiro-2` when #financeiro is a private channel this person isn't in). A personal
- * template's agents get no channel: each lives in its DM with the person (ADR 0159).
- */
-function templateInput(id: TeamTemplateId, locale: AppLocale, org: string, taken: Set<string>, blocked: Set<string>) {
+function templateInput(id: PersonalTemplateId, locale: AppLocale, org: string, taken: Set<string>) {
   const t = (key: string, vars: Record<string, string> = {}) => serverText(locale, key, { org, ...vars });
   const members = TEAMS[id];
   const handleOf = (m: Member) => {
@@ -214,24 +130,15 @@ function templateInput(id: TeamTemplateId, locale: AppLocale, org: string, taken
     for (let n = 2; taken.has(h); n++) h = `${m}-${n}`;
     return h;
   };
-  const handles = new Map(members.map((m) => [m, handleOf(m)]));
-  const channelOf = (m: Member) => {
-    const base = channelName(locale, m);
-    let name = base;
-    for (let n = 2; blocked.has(name); n++) name = `${base}-${n}`;
-    return name;
-  };
-  const skillKeys = [...new Set(members.flatMap((m) => (MEMBERS[m].skill ? [MEMBERS[m].skill] : [])))].slice(0, 2);
-  const personal = isPersonalTemplate(id);
   return {
-    lead: t(personal ? "teamTemplates.leadPersonal" : "teamTemplates.lead"),
+    lead: t("teamTemplates.leadPersonal"),
     agents: members.map((m) => ({
       name: MEMBERS[m].name,
-      handle: handles.get(m),
+      handle: handleOf(m),
       role: t(`teamTemplates.agents.${m}.role`),
       line: t(`teamTemplates.agents.${m}.line`),
       look: MEMBERS[m].look,
-      channel: personal ? "" : channelOf(m),
+      channel: "",
       routines: [
         {
           schedule: MEMBERS[m].cron,
@@ -241,14 +148,10 @@ function templateInput(id: TeamTemplateId, locale: AppLocale, org: string, taken
       ],
       first_task: t(`teamTemplates.agents.${m}.task`),
     })),
-    skills: skillKeys.map((k) => ({
-      title: t(`teamTemplates.skills.${k}.name`),
-      line: t(`teamTemplates.skills.${k}.line`),
-      agents: members.filter((m) => MEMBERS[m].skill === k).map((m) => handles.get(m)),
-    })),
-    approvals: t(personal ? "teamTemplates.approvalsPersonal" : "teamTemplates.approvals"),
+    skills: [],
+    approvals: t("teamTemplates.approvalsPersonal"),
     // The right hand's weekly check reports on a team's work: one person's agents don't need it (ADR 0159).
-    weekly_check: !personal,
+    weekly_check: false,
     template: id,
   };
 }
@@ -282,16 +185,25 @@ export async function listTeamTemplates(
     takenHandles(deps.db, orgId),
     isPersonalWorkspace(deps.db, orgId),
   ]);
-  const blocked = personal ? new Set<string>() : await blockedChannels(deps.db, orgId, userId, locale);
   // Read only: no card goes anywhere yet.
   const place = { orgId, channelId: "", personId: userId };
+  const words = (id: TeamTemplateId) => ({
+    id,
+    name: serverText(locale, `teamTemplates.${id}.name`),
+    sub: serverText(locale, `teamTemplates.${id}.sub`),
+    description: serverText(locale, `teamTemplates.${id}.desc`),
+  });
+  if (personal)
+    return Promise.all(
+      PERSONAL_TEMPLATES.map(async (id) => ({
+        ...words(id),
+        team: await checkTeam(deps, place, templateInput(id, locale, org, taken), locale),
+      })),
+    );
   return Promise.all(
-    (personal ? PERSONAL_TEMPLATES : BUSINESS_TEMPLATES).map(async (id) => ({
-      id,
-      name: serverText(locale, `teamTemplates.${id}.name`),
-      sub: serverText(locale, `teamTemplates.${id}.sub`),
-      description: serverText(locale, `teamTemplates.${id}.desc`),
-      team: await checkTeam(deps, place, templateInput(id, locale, org, taken, blocked), locale),
+    BUSINESS_TEMPLATES.map(async (id) => ({
+      ...words(id),
+      team: await dougTeamParams(deps, place, dougPicksFor(id), locale, false),
     })),
   );
 }
@@ -309,6 +221,9 @@ export async function useTeamTemplate(
   id: TeamTemplateId,
   preferred?: string | null,
 ) {
+  // A business is the Doug team with that business's agents (docs/adr/doug-0051-team-by-business.md).
+  if (!isPersonalTemplate(id))
+    return useDougTeam(deps, userId, orgId, { handles: dougPicksFor(id), locale: preferred });
   await requirePermission(deps.db, userId, orgId, "create_agents");
   const [locale, org, taken, { lodi, dm }] = await Promise.all([
     personLocale(deps.db, userId, preferred),
@@ -316,11 +231,10 @@ export async function useTeamTemplate(
     takenHandles(deps.db, orgId),
     rightHandDm(deps.db, orgId, userId),
   ]);
-  const blocked = isPersonalTemplate(id) ? new Set<string>() : await blockedChannels(deps.db, orgId, userId, locale);
   const params = await checkTeam(
     deps,
     { orgId, channelId: dm.id, personId: userId },
-    templateInput(id, locale, org, taken, blocked),
+    templateInput(id, locale, org, taken),
     locale,
   );
   const place = { orgId, channelId: dm.id, threadId: null, agentId: lodi.id, runId: null, hop: 0 };

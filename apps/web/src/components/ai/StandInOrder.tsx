@@ -28,8 +28,8 @@ export function StandInOrderCard() {
   const mine = (ai.data?.accounts ?? []).filter((a) => a.mine);
   if (mine.length < 2) return null;
   const order = mine
-    .filter((a) => typeof a.standInRank === "number")
-    .sort((a, b) => (a.standInRank ?? 0) - (b.standInRank ?? 0));
+    .filter((a) => typeof a.useOrder === "number")
+    .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0));
   const rest = mine.filter((a) => !order.includes(a));
 
   const save = async (next: Account[]) => {

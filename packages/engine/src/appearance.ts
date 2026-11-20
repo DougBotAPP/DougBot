@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
 import type { BlobStore, PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { HOUSE_VOICES, isHouseVoice, isLiveVoice, LIVE_VOICES } from "@dougbot/providers/live-voice";
 import { type Agent, getAgent } from "./agents";
+import { ownsOrManagesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { sniffImage, stripImageMetadata } from "./avatars";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
-import { can, getMembership, requirePermission } from "./organizations";
+import { getMembership, requirePermission } from "./organizations";
 
 const { agents } = schema;
 
@@ -49,12 +50,15 @@ export interface AgentAppearance {
   shape?: (typeof AGENT_LOOK.shapes)[number];
 }
 
-export function validateAppearance(input: {
+/** A look as it is sent, checked by `validateAppearance`. */
+export interface AppearanceInput {
   color?: unknown;
   eyes?: unknown;
   accessory?: unknown;
   shape?: unknown;
-}): AgentAppearance {
+}
+
+export function validateAppearance(input: AppearanceInput): AgentAppearance {
   const pick = <T extends string>(value: unknown, allowed: readonly T[], field: string, or = ""): T => {
     if (typeof value !== "string" || !allowed.includes(value as T)) {
       throw new ValidationError(`appearance.${field} must be one of: ${allowed.join(", ")}${or}`);
@@ -73,21 +77,25 @@ export function validateAppearance(input: {
 }
 
 /**
- * Changes an agent's look (`appearance` on PATCH/POST …/agents). Its owner or
- * an admin; audited. `null` goes back to the default look.
+ * Changes an agent's look (`appearance` on PATCH/POST …/agents). Its owner or who manages it (`ownsOrManagesAgent`,
+ * ADR 0085 addendum of 2026-11-17); `checked`: the caller already decided that (`editAgent`, `createAgent`). Audited.
+ * `null` goes back to the default look.
  */
 export async function setAgentAppearance(
   db: Database,
   actorId: string,
   orgId: string,
   agentId: string,
-  appearance: { color?: unknown; eyes?: unknown; accessory?: unknown; shape?: unknown } | null,
-  options: { pubsub?: PubSub } = {},
+  appearance: AppearanceInput | null,
+  options: { pubsub?: PubSub; checked?: boolean } = {},
 ): Promise<Agent> {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const membership = options.checked ? null : await requirePermission(db, actorId, orgId, "read");
+  const [agent] = await db
+    .select({ archivedAt: agents.archivedAt, appearance: agents.appearance, ...REACH_COLUMNS })
+    .from(agents)
+    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!can(membership, "manage_agents") && !(agent.ownerUserId && agent.ownerUserId === actorId)) {
+  if (!options.checked && !ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
   }
   const look = appearance === null ? null : validateAppearance(appearance);
@@ -132,7 +140,7 @@ async function lookEditableAgent(db: Database, actorId: string, orgId: string, a
   const membership = await requirePermission(db, actorId, orgId, "read");
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!can(membership, "manage_agents") && !(agent.ownerUserId && agent.ownerUserId === actorId)) {
+  if (!ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
   }
   return agent;
@@ -258,7 +266,7 @@ export async function setAgentVoice(
   const membership = await requirePermission(db, actorId, orgId, "read");
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!can(membership, "manage_agents") && !(agent.ownerUserId && agent.ownerUserId === actorId)) {
+  if (!ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change its voice");
   }
   const house = options.engine === "house";
@@ -298,7 +306,7 @@ export async function setAgentCallNotes(
   const membership = await requirePermission(db, actorId, orgId, "read");
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!can(membership, "manage_agents") && !(agent.ownerUserId && agent.ownerUserId === actorId)) {
+  if (!ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change how it behaves on calls");
   }
   const text = notes?.trim().slice(0, 1500) || null;

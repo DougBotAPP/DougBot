@@ -1,7 +1,7 @@
 import {
   type Agent,
   ApiError,
-  useAgents,
+  useAllAgents,
   useConnectWhatsApp,
   useCreateAgent,
   useModels,
@@ -185,7 +185,8 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const agents = useAgents(org.id);
+  // Every agent, unlisted ones too (#915): the number's own agent keeps its name, and a new one takes no handle in use.
+  const agents = useAllAgents(org.id);
   const update = useUpdateWhatsApp(org.id);
   const remove = useRemoveWhatsApp(org.id);
   const toast = useToast();
@@ -399,7 +400,10 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
               }}
               options={[
                 { value: "none", label: w.settings.agentNone },
-                ...(agents.data ?? []).map((a) => ({ value: a.id, label: a.name })),
+                // The agents the person's lists name, and the number's own one.
+                ...(agents.data ?? [])
+                  .filter((a) => a.listed !== false || a.id === account.agentId)
+                  .map((a) => ({ value: a.id, label: a.name })),
                 { value: "new", label: w.settings.newAgent },
               ]}
             />

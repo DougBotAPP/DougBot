@@ -1,5 +1,5 @@
 import type { AgentBrain, AgentBrainInput, BrainSpeed } from "@dougbot/client";
-import { keys, useAgentBrain, useAiAccounts, useAiStatus, useApi, useModels } from "@dougbot/client";
+import { keys, useAgentBrain, useAiAccounts, useApi, useModels } from "@dougbot/client";
 import { signInPlan } from "@dougbot/client/lib/ai-accounts";
 import { EVERYONE_AUDIENCE } from "@dougbot/client/lib/audience";
 import {
@@ -10,7 +10,6 @@ import {
   SPEEDS,
   viewSpeedFits,
 } from "@dougbot/client/lib/brain-advanced";
-import { computerNameOf } from "@dougbot/client/lib/computer";
 import {
   autoContextLine,
   type ContextLimit,
@@ -21,7 +20,6 @@ import {
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { planOf } from "@dougbot/client/lib/plans";
 import { isAuto } from "@dougbot/client/lib/providers";
-import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,16 +33,15 @@ import { useColors, useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
 import { EffortRamp, useBrainChoice, useEffortChoice } from "./EffortRamp";
-import { accountKindOf, advancedResetInput, agentAccounts } from "./logic";
+import { accountKindOf, advancedResetInput, agentAccounts, agentChain } from "./logic";
 import { Note, PlanReplies } from "./parts";
 
 /*
  * An agent's "Configuração avançada" on the phone (ADR 0086), the web's dialog over "Quem pensa" as a screen of its
  * own, opened from "Pensa com" by its owner or an admin: how it thinks (effort on its computer, a ramp with a fixed
  * model and a row that says "Automático" picks it otherwise; Velocidade where it applies; the context window, any
- * brain) and who it answers
- * ("Atende outras pessoas", answering through the API while its
- * computer is away). Each choice saves at once, like the rest of "Pensa com"; "Voltar ao padrão" puts them all back.
+ * brain), who it answers ("Atende outras pessoas") and "Só esta conta" where its account could move on at a limit.
+ * Each choice saves at once, like the rest of "Pensa com"; "Voltar ao padrão" puts them all back.
  */
 
 /** Opens an agent's advanced settings. */
@@ -58,13 +55,12 @@ export const advancedOf = (view: AgentBrain, options?: readonly ContextLimit[]):
     speed: viewSpeedFits(view) ? view.speed : "standard",
     contextTokens: tokens !== null && (!options || options.includes(tokens)) ? tokens : null,
     onlyOwner: view.onlyOwner,
-    fallback: view.fallback,
   };
 };
 
 export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   const { t, i18n } = useTranslation();
-  const { orgId, org } = useOrg();
+  const { orgId } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -78,7 +74,6 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   const g = agentGrammar(name);
   const brain = useAgentBrain(orgId, agentId);
   const models = useModels();
-  const apiKey = useAiStatus(orgId).data?.apiKey !== false;
   const [busy, setBusy] = useState(false);
   const view = brain.data;
   const kind = accountKindOf(view?.brain);
@@ -99,13 +94,19 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
             ? undefined
             : view.options.find((o) => o.kind === view.brain)?.models.find((m) => m.value === view.effectiveModel),
         );
-  const now = view ? advancedOf(view, options) : null;
+  // "Só esta conta" where its account could move on, or where it is on: a right hand's own plan never moves.
+  const pinShown =
+    view !== undefined &&
+    !view.scope &&
+    (agentChain(view, agentId, agent?.ownerUserId).moves || view.accountPinned === true);
+  const advancedNow = (v: AgentBrain) => ({
+    ...advancedOf(v, options),
+    ...(pinShown ? { accountPinned: v.accountPinned === true } : {}),
+  });
+  const now = view ? advancedNow(view) : null;
   const may = !busy && view?.canEdit === true;
   const effort = useEffortChoice(agentId, now?.effort);
   const speed = useBrainChoice<BrainSpeed>(agentId, now?.speed ?? "standard", (value) => ({ speed: value }));
-  const fallbackLabel = t("agentPage.work.brain.fallbackTitle", {
-    computer: computerNameOf(t, org?.name ?? "", view?.computer?.name ?? "", isPersonal(org)),
-  });
 
   /** Saves at once and says what the row on "Pensa com" will say now (or `done`). */
   const save = async (input: AgentBrainInput, done?: string) => {
@@ -116,8 +117,7 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
       const line = advancedSummary(t, i18n.language, {
         kind: next.brain,
         autoModel,
-        apiKey,
-        now: advancedOf(next, options),
+        now: advancedNow(next),
       });
       toast({ title: done ?? line, icon: "check" });
     } catch {
@@ -245,24 +245,23 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                     keep
                   />
                 ) : null}
-                {apiKey ? (
-                  <View style={styles.gap}>
-                    <GroupedList>
-                      <GroupedRow
-                        label={fallbackLabel}
-                        labelLines={2}
-                        hint={{
-                          name: t("common.about", { label: fallbackLabel }),
-                          text: t("agentPage.work.brain.fallbackHint", g),
-                        }}
-                        toggle={view.fallback}
-                        disabled={!may}
-                        onPress={() => void save({ fallback: !view.fallback })}
-                      />
-                    </GroupedList>
-                  </View>
-                ) : null}
               </>
+            ) : null}
+            {now?.accountPinned !== undefined ? (
+              <View style={styles.gap}>
+                <GroupedList>
+                  <GroupedRow
+                    label={t("agentPage.work.brain.pinned")}
+                    hint={{
+                      name: t("common.about", { label: t("agentPage.work.brain.pinned") }),
+                      text: t("agentPage.work.brain.pinnedHint"),
+                    }}
+                    toggle={now.accountPinned}
+                    disabled={!may}
+                    onPress={() => void save({ accountPinned: !now.accountPinned })}
+                  />
+                </GroupedList>
+              </View>
             ) : null}
             <View style={styles.gap}>
               <GroupedList>

@@ -159,14 +159,22 @@ describe("team lanes", () => {
     const issue = (over: Partial<Issue>) =>
       ({ id: "i", number: 1, title: "t", status: "todo", dueDate: null, ...over }) as Issue;
     const list = [
-      issue({ id: "a", assignee: { type: "person", id: "me" }, status: "in_progress" }),
-      issue({ id: "b", assignee: { type: "person", id: "other" } }),
-      issue({ id: "c", assignee: { type: "person", id: "me" }, status: "done" }),
-      issue({ id: "d", assignee: null }),
-      issue({ id: "e", assignee: { type: "person", id: "me" }, blocked: { reason: "x", since: TODAY } }),
+      issue({ id: "a", assignees: [{ type: "person", id: "me" }], status: "in_progress" }),
+      issue({ id: "b", assignees: [{ type: "person", id: "other" }] }),
+      issue({ id: "c", assignees: [{ type: "person", id: "me" }], status: "done" }),
+      issue({ id: "d", assignees: [] }),
+      issue({ id: "e", assignees: [{ type: "person", id: "me" }], blocked: { reason: "x", since: TODAY } }),
+      // Shared with someone else, second on it: still the person's (ADR 0188).
+      issue({
+        id: "f",
+        assignees: [
+          { type: "person", id: "other" },
+          { type: "person", id: "me" },
+        ],
+      }),
     ];
     const mine = myLaneTasks(list, "me");
-    expect(mine.map((t) => t.id)).toEqual(["a", "e"]);
+    expect(mine.map((t) => t.id)).toEqual(["a", "e", "f"]);
     expect(mine[1]?.blocked).toBe(true);
     expect(myLaneTasks(list, null)).toEqual([]);
   });

@@ -9,6 +9,7 @@ import {
   useSteerState,
 } from "@dougbot/client";
 import { listNames } from "@dougbot/client/lib/activity";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { failedRunFix, filesTextOnlyOf, runFailureLine } from "@dougbot/client/lib/errors";
 import { sentAtLine } from "@dougbot/client/lib/format";
 import { mayConnectAi, plansNotYoursOf } from "@dougbot/client/lib/no-ai";
@@ -57,14 +58,13 @@ import { useQuietInset } from "./look";
 /** Under a reply whose picture or PDF reached its AI as text only: "Trocar modelo", for who may change the agent. */
 export function FilesTextOnlyFix({ message: m }: { message: Message }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
   const meId = useMeId();
   const dir = useDirectory();
   const agentId = m.author.id;
   const fix = agentId
     ? failedRunFix(filesTextOnlyOf(m.meta), {
         keys: false,
-        admin: can(org, "manage_agents"),
+        admin: managesAgent(agentId ? dir.agentById.get(agentId) : undefined),
         owner: meId !== null && dir.agentById.get(agentId)?.ownerUserId === meId,
       })
     : null;
@@ -123,7 +123,7 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
     failedAgent && failure
       ? failedRunFix(failure.code, {
           keys: can(org, "manage_credentials") && !held,
-          admin: can(org, "manage_agents"),
+          admin: managesAgent(dir.agentById.get(failedAgent)),
           owner: meId !== null && dir.agentById.get(failedAgent)?.ownerUserId === meId,
         })
       : null;

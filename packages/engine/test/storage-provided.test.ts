@@ -24,7 +24,7 @@ afterEach(async () => {
 
 const KEY = { accessKeyId: "GKSTORAGE01", secretAccessKey: "storage-server-secret-123456" };
 const person = (userId: string) => ({ type: "person" as const, userId });
-const doc = (title: string) => ({ title, content: { kind: "document" as const, markdown: `# ${title}` } });
+const doc = (title: string) => ({ title, content: { kind: "table" as const, columns: ["file"], rows: [[title]] } });
 
 /** A storage server at storage.example.com: the fake S3 takes the one key it hands out, the host records the rest. */
 function storageServer(fx: Fixture, overrides: Partial<StorageHost> = {}) {

@@ -39,6 +39,7 @@ import {
   useRoster,
   useSettings,
   useSteerState,
+  useThreadActivity,
   useThreadInfo,
   useThreadMessages,
   useThreadMission,
@@ -46,7 +47,7 @@ import {
 } from "@dougbot/client";
 import { activityVerb, consultDetails, lineStep, listNames } from "@dougbot/client/lib/activity";
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
-import { canTalk } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { runPosition, screenAboveEnd } from "@dougbot/client/lib/chat";
 import { CHAT_RHYTHM, firstUnreadId, opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
 import { type ConversationWait, conversationWaits } from "@dougbot/client/lib/computer-queue";
@@ -135,6 +136,7 @@ import { startLiveActivity, startsLiveActivity } from "@/features/live-activity"
 import { GroupPhoto } from "@/features/shared/GroupPhoto";
 import { holdOpenConversation } from "@/lib/push";
 import { rightHandSeen } from "@/lib/storage";
+import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { useRealtime } from "@/providers/realtime";
@@ -227,6 +229,7 @@ import {
   pinTarget,
   quietInset,
   readMark,
+  runRequest,
   sameItems,
   stoppableInLine,
   workingEntries,
@@ -526,18 +529,18 @@ function Chat({
     [live.consults, isThread, threadId, topIds],
   );
 
-  // "Parar" in the working line (as on the web): who manages agents, the agent's owner, or who started it.
+  // "Parar" in the working line (as on the web): who manages the agent (the server's `canManage`), its owner, or who
+  // started it.
   const { org } = useOrg();
-  const manageAgents = can(org, "manage_agents");
   const canStop = useCallback(
     (r: LiveRun) =>
       mayStopRun(r, {
         meId,
-        manageAgents,
+        manageAgents: managesAgent(dir.agentById.get(r.agentId)),
         agentOwnerId: dir.agentById.get(r.agentId)?.ownerUserId,
         messages: list,
       }),
-    [meId, manageAgents, dir.agentById, list],
+    [meId, dir.agentById, list],
   );
   const { stop } = live;
   const stopRun = useCallback(
@@ -560,9 +563,11 @@ function Chat({
   // The same object while someone works: the field isn't redrawn by each step of that work.
   const busy = busyRuns.length > 0;
   const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);
+  // What each run was asked: two runs of one agent here (doug-0038) are told apart by it when stopping one.
+  const aboutRun = useCallback((r: LiveRun) => runRequest(r, list), [list]);
   const lineStop = useMemo(
-    () => (stoppable.length > 0 ? { runs: stoppable, onStop: stopRun } : undefined),
-    [stoppable, stopRun],
+    () => (stoppable.length > 0 ? { runs: stoppable, onStop: stopRun, about: aboutRun } : undefined),
+    [stoppable, stopRun, aboutRun],
   );
   // An agent's DM header counts its tasks, here and elsewhere (ADR 0128); a tap opens them, pushed like a thread.
   const agentTasks = useDmAgentTasks(member && !isThread ? dmAgentId : null);
@@ -953,12 +958,18 @@ function Chat({
   const markThreadRead = useMarkThreadRead(orgId).mutate;
   // Peeked at from the list (iOS's long press preview): nothing is read until it is opened.
   const peeking = useIsPreview();
+  // Only in view: under another screen, or with the app in the background, what arrives stays unread, and is read
+  // once the person is back on it (`focused`, above).
+  const inFront = useAppActive();
+  // A reply in one of its threads counts in the conversation's mark and is no message of this list: read again on it.
+  const threadReplies = useThreadActivity(orgId, channelId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a thread's reply marks the conversation read again
   useEffect(() => {
-    if (peeking || !member || !postedNow) return;
+    if (peeking || !focused || !inFront || !member || !postedNow) return;
     const mark = readMark(channelId, threadId);
     if (mark.kind === "thread") markThreadRead(mark.id);
     else markRead(mark.id);
-  }, [peeking, markRead, markThreadRead, channelId, threadId, member, postedNow]);
+  }, [peeking, focused, inFront, markRead, markThreadRead, channelId, threadId, member, postedNow, threadReplies]);
 
   // ── Older pages (channel view) ──
   // The row above the oldest message shows a page loading and, when one didn't come, the way to ask again (`OlderRow`):
@@ -2828,6 +2839,7 @@ function Chat({
                     consults={lineConsults}
                     canStop={canStop}
                     onStop={stopRun}
+                    about={aboutRun}
                   />
                 ) : null}
                 {member && waitingFirst ? (

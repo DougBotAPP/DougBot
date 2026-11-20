@@ -108,3 +108,9 @@ The CLI loads an MCP server's tools on demand: the model reached ours through `c
 a schema file per tool, six to eight steps of a turn on 2026-11-18. A server's tools marked `eager` in
 `mcp_config.json` are loaded up front and called by name in one step (`tools: { <name>: { eager: true } }`; a `*`
 isn't read). Every turn's config marks the run's tools so (`BrainTurnRequest.mcp.tools`, at most 300).
+
+## Addendum 2026-11-15: the next account at a limit (official)
+
+- *2026-11-15:* a run at its plan's limit goes on with the next account of the workspace's order (ADR 0041 §6), never
+  with a Gemini account by itself: that is the account rotation Google's FAQ forbids (see Context). Only a person's own
+  order of their accounts names one (ADR doug-0003, addendum 2026-11-20), as their choice.

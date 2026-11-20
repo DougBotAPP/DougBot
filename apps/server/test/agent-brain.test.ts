@@ -22,7 +22,6 @@ interface Brain {
   brain: string;
   model: string | null;
   effectiveModel: string | null;
-  fallback: boolean;
   computer: { machineId: string; name: string; online: boolean } | null;
   options: { kind: string; available: boolean; reason?: string; models: { value: string }[] }[];
   machines: { machineId: string; name: string; online: boolean; options: { kind: string; available: boolean }[] }[];
@@ -90,14 +89,16 @@ function pairMac(api: (path: string, init?: Parameters<ReturnType<typeof browser
   return pairComputer(t, api, { ...RUNNER, exec: true }, { name: "mac" });
 }
 
-test("agent brain: defaults, who may, letting others talk to a plan, what the computer has, model and fallback", async () => {
+test("agent brain: defaults, who may, letting others talk to a plan, what the computer has, and the model", async () => {
   const { api, asBia, agentId } = await workspace();
 
-  // Defaults: the model (API), fallback on, nothing to offer without a computer.
+  // Defaults: the model (API), nothing to offer without a computer. The removed switches stay in the view for older
+  // phone builds, read-only and true to what happens: never the API for the computer, extra usage on the own plan.
   const first = await api(`/agents/${agentId}/brain`);
   expect(first.status).toBe(200);
   const fresh = (await first.json()) as Brain;
-  expect(fresh).toMatchObject({ brain: "model", model: null, effectiveModel: null, fallback: true, computer: null });
+  expect(fresh).toMatchObject({ brain: "model", model: null, effectiveModel: null, computer: null });
+  expect(fresh).toMatchObject({ fallback: false, extraUsage: true });
   // Accounts (ADR 0041): none without a computer.
   expect(fresh).toMatchObject({
     account: null,
@@ -194,10 +195,18 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
     "everyone",
   ]);
 
-  // Model and fallback change without confirming again; bad models are refused.
-  const fallbackOff = await api(`/agents/${agentId}/brain`, { method: "PUT", json: { fallback: false } });
-  expect(fallbackOff.status).toBe(200);
-  expect(await fallbackOff.json()).toMatchObject({ brain: "claude_code", model: "opus", fallback: false });
+  // An older app's removed switches are taken and ignored: nothing changes and nothing is audited for them.
+  const stored = (await t.db.select().from(schema.agents).where(eq(schema.agents.id, agentId)))[0];
+  const ignored = await api(`/agents/${agentId}/brain`, {
+    method: "PUT",
+    json: { fallback: false, extraUsage: false },
+  });
+  expect(ignored.status).toBe(200);
+  const ignoredView = (await ignored.json()) as Brain;
+  expect(ignoredView).toMatchObject({ brain: "claude_code", model: "opus" });
+  expect(ignoredView).toMatchObject({ fallback: false, extraUsage: true });
+  expect((await t.db.select().from(schema.agents).where(eq(schema.agents.id, agentId)))[0]).toEqual(stored);
+  // The model changes without confirming again; bad models are refused.
   const sonnet = (await (
     await api(`/agents/${agentId}/brain`, { method: "PUT", json: { model: null } })
   ).json()) as Brain;
@@ -207,9 +216,9 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
 
   // Persisted, and audited.
   const [row] = await t.db.select().from(schema.agents).where(eq(schema.agents.id, agentId));
-  expect(row).toMatchObject({ brain: "claude_code", brainModel: null, brainFallback: false });
+  expect(row).toMatchObject({ brain: "claude_code", brainModel: null });
   const audit = await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "agent.brain"));
-  expect(audit.length).toBe(3);
+  expect(audit.length).toBe(2);
   expect(JSON.stringify(audit.map((a) => a.details))).not.toMatch(/acceptedPlanTerms|audience/);
 
   // Codex appears once the computer has a recent one; any model name is taken as typed.
@@ -228,7 +237,7 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
 
   // Back to the API: no confirmation, the model is cleared.
   const back = await api(`/agents/${agentId}/brain`, { method: "PUT", json: { brain: "model" } });
-  expect(await back.json()).toMatchObject({ brain: "model", model: null, fallback: false });
+  expect(await back.json()).toMatchObject({ brain: "model", model: null });
 });
 
 test("Outros agentes podem consultar: the audience carries the switch, on by default, kept when absent", async () => {
@@ -312,15 +321,16 @@ test("the agent list says who thinks: the brain, its model's label, the computer
   const mac = await pairMac(api);
   await api(`/agents/${agentId}/computer/target`, { method: "PUT", json: { machineId: mac.machineId } });
   await api(`/agents/${agentId}/brain`, { method: "PUT", json: { brain: "claude_code" } });
-  // Its owner connected the computer, so the computer's own sign-in thinks for it (named by its plan, not known yet).
+  // Its owner connected the computer, so the computer's own sign-in thinks for it (named by its plan, not known yet),
+  // on Automático: a switch lands there (doug-0052).
   expect((await listed(api))?.brain).toEqual({
     kind: "claude_code",
-    model: "Sonnet 5.5",
+    model: "auto",
     computer: "mac",
     account: "Claude",
   });
   // A member: the brain and its model, not the computer.
-  expect((await listed(asBia))?.brain).toEqual({ kind: "claude_code", model: "Sonnet 5.5", account: "Claude" });
+  expect((await listed(asBia))?.brain).toEqual({ kind: "claude_code", model: "auto", account: "Claude" });
   await api(`/agents/${agentId}/brain`, { method: "PUT", json: { model: "opus" } });
   expect((await listed(api))?.brain?.model).toBe("Opus 5.5");
   // An edit answers with it too.
@@ -389,7 +399,7 @@ test("the agent list carries a plan agent's account and its last windows, for ev
   expect(theirs && ("account" in theirs || "usage" in theirs)).toBe(false);
 });
 
-test("a new agent starts on Automático on every brain; one with a fixed model keeps the brain's default", async () => {
+test("a new agent starts on Automático on every brain, and a switch lands there whatever the model was", async () => {
   // The deployment's AGENT_DEFAULT_MODEL doesn't decide it any more.
   const { api, owner, agentId: fixedId } = await workspace({ AGENT_DEFAULT_MODEL: "claude-haiku-5-5" });
   expect(await (await owner("/api/app/models")).json()).toMatchObject({ defaultModel: "auto", planModels: {} });
@@ -423,19 +433,19 @@ test("a new agent starts on Automático on every brain; one with a fixed model k
   });
   const codex = await brain(eva.id, { brain: "codex" });
   expect(await codex.json()).toMatchObject({ brain: "codex", model: "auto", effort: "auto" });
-  // A fixed model belongs to its brain: back on the API and over to Claude Code, it's that brain's default again.
+  // A fixed model belongs to its brain: back on the API and over to Claude Code, it's Automático again (doug-0052).
   expect((await brain(eva.id, { model: "gpt-6-sol" })).status).toBe(200);
   await brain(eva.id, { brain: "model" });
   const again = await brain(eva.id, { brain: "claude_code" });
-  expect(await again.json()).toMatchObject({ model: null, effectiveModel: "sonnet" });
+  expect(await again.json()).toMatchObject({ model: "auto", effectiveModel: "auto", effort: "auto" });
 
-  // An agent on a fixed model (chosen, or made before Automático): Claude Code starts on its default, as before.
+  // An agent on a fixed model (chosen, or made before Automático): Claude Code starts on Automático too.
   const fixed = await brain(fixedId, { brain: "claude_code" });
   expect(await fixed.json()).toMatchObject({
     brain: "claude_code",
-    model: null,
-    effectiveModel: "sonnet",
-    effort: null,
+    model: "auto",
+    effectiveModel: "auto",
+    effort: "auto",
   });
 });
 

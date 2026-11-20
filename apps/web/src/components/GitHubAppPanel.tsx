@@ -16,7 +16,19 @@ import {
   removeInstallationText,
 } from "@dougbot/client/lib/github-app";
 import { can } from "@dougbot/client/lib/permissions";
-import { Button, Card, CardHeader, Chip, Dialog, DialogFooter, Icon, InfoHint, List, SettingNote } from "@dougbot/ui";
+import {
+  Button,
+  Card,
+  CardHeader,
+  Chip,
+  codeAndBold,
+  Dialog,
+  DialogFooter,
+  Icon,
+  InfoHint,
+  List,
+  SettingNote,
+} from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KEY_STATE_CHIP } from "@/components/GifKeyCard";
@@ -242,7 +254,7 @@ export function GitHubAppServerCard() {
                   {t("githubApp.server.open")}
                 </a>
               )}
-              {note && <SettingNote icon={setup.state === "ok" ? "info" : "alert"}>{note}</SettingNote>}
+              {note && <SettingNote icon={setup.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
               {events && <SettingNote icon="alert">{events}</SettingNote>}
             </span>
             {(setup.events || setup.source === "settings") && (

@@ -1,16 +1,19 @@
-import { type ArtifactDetail, useApi, useArtifact } from "@dougbot/client";
+import { type ArtifactDetail, isLiveFileKind, useApi, useArtifact } from "@dougbot/client";
 import { formatJson, highlightCode } from "@dougbot/client/lib/code";
 import { isJsonFile } from "@dougbot/client/lib/files";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Button, CARD_PAD, IconButton, SCREEN_X, Text, ToastHost, useToast } from "@/ui";
+import { router } from "@/ui/navigation";
 import { CodeText, RawToggle } from "../chat/CodeCard";
 import { MessageText } from "../chat/MessageText";
+import { DeckPage, SheetPage } from "../live-files/office/OfficePages";
+import { liveRoute } from "../live-files/routes";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { copyText, goBack, MONO } from "../shared/parts";
 import { useFileActions } from "./actions";
@@ -23,17 +26,27 @@ import { VideoPlayer } from "./VideoPlayer";
  * A file opened from a message: Markdown and text drawn by the
  * app, PDF in a web view (iOS draws PDFs natively there), a video in our player, anything else as its card. Top: close,
  * Copiar texto and the "…", then the name and "Documento · 4 KB · Theo" on a row of their own. Bottom: Enviar and
- * Compartilhar; Ver no Drive in the "…".
+ * Compartilhar; Ver no Drive in the "…". A live file (ADR 0196, a document: ADR 0200) goes on to its own screen: a
+ * link or a place that didn't know what it was lands here first.
  */
-export function DocumentViewer({ id, version }: { id: string; version?: number }) {
+export function DocumentViewer({
+  id,
+  version,
+  focusId = null,
+}: {
+  id: string;
+  version?: number;
+  /** A live file's conversation message to open at (`?m=`, ADR 0199), handed on to the file's own screen. */
+  focusId?: string | null;
+}) {
   return (
     <ToastHost>
-      <Viewer id={id} {...(version !== undefined ? { version } : {})} />
+      <Viewer id={id} {...(version !== undefined ? { version } : {})} focusId={focusId} />
     </ToastHost>
   );
 }
 
-function Viewer({ id, version }: { id: string; version?: number }) {
+function Viewer({ id, version, focusId }: { id: string; version?: number; focusId: string | null }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
@@ -49,6 +62,11 @@ function Viewer({ id, version }: { id: string; version?: number }) {
   // The page's own text, read once for the page and for Copiar texto.
   const text = useFileText(detail, textual);
   const close = () => goBack();
+  // A live file has its own screen, always as it is now: this one gives way to it.
+  const live = detail && isLiveFileKind(detail.kind) ? detail.kind : null;
+  useEffect(() => {
+    if (live) router.replace(liveRoute(live, id, focusId));
+  }, [live, id, focusId]);
   const copy = () => {
     if (text.data === undefined) return;
     void copyText(text.data).then((ok) =>
@@ -97,10 +115,15 @@ function Viewer({ id, version }: { id: string; version?: number }) {
               {t("mobile.files.loadFailed")}
             </Text>
           </Center>
-        ) : !detail || !info ? (
+        ) : !detail || !info || live ? (
           <Center>
             <ActivityIndicator color={c.faint} />
           </Center>
+        ) : info.view === "sheet" ? (
+          // A workbook or an old table in the spreadsheet's grid, a deck as its slides (ADR 0198), read-only.
+          <SheetPage detail={detail} />
+        ) : info.view === "deck" ? (
+          <DeckPage detail={detail} />
         ) : info.view === "markdown" || info.view === "text" ? (
           <TextPage detail={detail} markdown={info.view === "markdown"} json={isJsonFile(info.name, info.mime)} />
         ) : pdf ? (

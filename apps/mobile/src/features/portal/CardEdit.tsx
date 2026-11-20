@@ -1,5 +1,5 @@
 import type { PlanCard, PortalCardFile, PortalCardInput } from "@dougbot/client";
-import { useAgents, useApi, useMembers, usePortalPlan, useSavePortalCard } from "@dougbot/client";
+import { useAllAgents, useApi, useMembers, usePortalPlan, useSavePortalCard } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { portalWithResponsible } from "@dougbot/client/lib/portal";
@@ -237,12 +237,13 @@ export function MembersSheet({ client, cardId }: { client: string; cardId: strin
   const { card } = useLiveCard(client, cardId);
   const { patch } = useCardPatch(cardId);
   const members = useMembers(orgId).data ?? [];
-  const dir = useAgents(orgId).data ?? [];
+  // Every agent, unlisted ones too (#915): one already on the card keeps its row.
+  const dir = useAllAgents(orgId).data ?? [];
   if (!card) return null;
   const responsible = card.members[0];
   const toggle = (id: string) =>
     patch({ members: card.members.includes(id) ? card.members.filter((x) => x !== id) : [...card.members, id] });
-  const agents = dir.filter((a) => listsAgent(org, a) || card.members.includes(a.id));
+  const agents = dir.filter((a) => (a.listed !== false && listsAgent(org, a)) || card.members.includes(a.id));
   const row = (id: string, name: string, who: { type: "user" | "agent"; id: string }) => {
     const on = card.members.includes(id);
     const lead = id === responsible;

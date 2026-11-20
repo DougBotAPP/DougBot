@@ -337,8 +337,12 @@ describe("an agent that doesn't answer me", () => {
   const admin = { permissions: ["manage_agents", "talk_to_agents"] } as unknown as OrgSummary;
   const member = { permissions: ["talk_to_agents"] } as unknown as OrgSummary;
 
-  test("Conversar on its page opens the locked conversation for who manages agents, not for a member outside", () => {
-    expect(listsAgent(admin, kept)).toBe(true);
+  test("Conversar on its page opens the locked conversation for who manages it, not for a member outside", () => {
+    // The Agents list names it for who manages it (the server's `canManage`) and for who edits it; "Edit agents" alone
+    // doesn't reach someone's private agent (ADR 0085 addendum of 2026-11-17).
+    expect(listsAgent(admin, { ...kept, canManage: true })).toBe(true);
+    expect(listsAgent(admin, kept)).toBe(false);
+    expect(listsAgent(member, { ...kept, canEdit: true })).toBe(true);
     expect(listsAgent(member, kept)).toBe(false);
     expect(listsAgent(member, { ...kept, canTalk: true })).toBe(true);
   });

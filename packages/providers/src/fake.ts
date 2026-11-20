@@ -140,3 +140,5 @@ export function createFakeProvider(reply?: (request: ModelRequest, call: number)
 }
 
 export type FakeProvider = ReturnType<typeof createFakeProvider>;
+
+export { fakeImagePng } from "./fake-picture";
