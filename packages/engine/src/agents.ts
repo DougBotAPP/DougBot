@@ -418,7 +418,13 @@ export async function createAgent(
         const apps = await tx
           .select({ id: connectorConnections.id })
           .from(connectorConnections)
-          .where(eq(connectorConnections.orgId, orgId));
+          .where(
+            and(
+              eq(connectorConnections.orgId, orgId),
+              isNull(connectorConnections.revokedAt),
+              isNull(connectorConnections.ownerUserId),
+            ),
+          );
         await grantScopes(
           tx,
           orgId,
@@ -429,6 +435,27 @@ export async function createAgent(
           ],
           actorId,
         );
+      }
+      // Its owner's personal connections go on for it, as for their other agents (ADR 0099 addendum).
+      if (made.ownerUserId) {
+        const own = await tx
+          .select({ id: connectorConnections.id })
+          .from(connectorConnections)
+          .where(
+            and(
+              eq(connectorConnections.orgId, orgId),
+              isNull(connectorConnections.revokedAt),
+              eq(connectorConnections.ownerUserId, made.ownerUserId),
+            ),
+          );
+        if (own.length > 0)
+          await grantScopes(
+            tx,
+            orgId,
+            made.id,
+            own.map((c) => ({ connectionId: c.id, scope: CONNECTOR_ALL })),
+            made.ownerUserId,
+          );
       }
       // Skills the org marked "default for new agents".
       const defaults = await tx

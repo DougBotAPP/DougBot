@@ -930,6 +930,19 @@ export const EXTRA_COLUMNS = [
   // An agent's "Quem pode editar" (ADR 0085 addendum 2026-11-17): the original project's migration 0302_agent_editors.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "editor_user_ids" text[] DEFAULT '{}'::text[] NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "editor_role_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL`,
+  // Personal connections (ADR 0099 addendum 2026-11-15): the original project's migration 0299_personal_connections.
+  // A connection's person (null: the team's), a sign-in that makes a personal one, and one live connection per catalog
+  // connector for the team and one for each person: the old index is swapped once, when it doesn't name the owner yet.
+  `ALTER TABLE "connector_connections" ADD COLUMN IF NOT EXISTS "owner_user_id" text REFERENCES "users"("id") ON DELETE cascade`,
+  `ALTER TABLE "oauth_states" ADD COLUMN IF NOT EXISTS "personal" boolean DEFAULT false NOT NULL`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'connector_connections_one_active'
+        AND indexdef LIKE '%owner_user_id%') THEN
+      DROP INDEX IF EXISTS "connector_connections_one_active";
+      CREATE UNIQUE INDEX "connector_connections_one_active" ON "connector_connections" USING btree
+        ("org_id", "connector", coalesce("owner_user_id", '')) WHERE "connector_connections"."revoked_at" is null;
+    END IF;
+  END $$`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

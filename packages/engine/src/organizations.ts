@@ -1246,6 +1246,7 @@ export async function removeMember(
   const { wakeAgentsBrainWaits } = await import("./usage-pause");
   const { cancelMailboxApprovals, publishApproval } = await import("./approvals");
   const { dropMailOfOwner } = await import("./tools/scopes");
+  const { dropPersonalConnections, forgetConnectionCaches } = await import("./connectors/connections");
   const { removeSeat } = await import("./right-hand-seats");
   const { dropMemberDashboards } = await import("./dashboards/service");
   const { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks } = await db.transaction(
@@ -1366,6 +1367,8 @@ export async function removeMember(
       });
       // No agent goes on reading or sending in their name: their mailboxes leave every agent, and what waits to run there doesn't.
       await dropMailOfOwner(tx, orgId, targetUserId, actorId);
+      // Their personal connections go with them (ADR 0099 addendum).
+      await dropPersonalConnections(tx, orgId, targetUserId, actorId);
       // Their place on the workspace's computer for the right hand goes too (ADR 0175): coming back starts a new one.
       await removeSeat(tx, orgId, targetUserId);
       const mailActions = await cancelMailboxApprovals(tx, orgId, targetUserId, actorId);
@@ -1384,6 +1387,7 @@ export async function removeMember(
     },
   );
   caches.membership.delete(`${orgId}:${targetUserId}`);
+  forgetConnectionCaches(orgId);
   if (tasks.length > 0) {
     const { unassignGone } = await import("./issues");
     await unassignGone({ db, pubsub: options.pubsub }, orgId, { type: "person", id: targetUserId }, tasks).catch(
@@ -1475,6 +1479,7 @@ export async function deleteAccount(
     await import("./workspace-deletion");
   const { cancelMailboxApprovals, publishApproval } = await import("./approvals");
   const { dropMailOfOwner } = await import("./tools/scopes");
+  const { dropPersonalConnections, forgetConnectionCaches } = await import("./connectors/connections");
   const { removeSeat } = await import("./right-hand-seats");
   const { wakeAgentsBrainWaits } = await import("./usage-pause");
   const done = await db.transaction(async (tx) => {
@@ -1515,6 +1520,8 @@ export async function deleteAccount(
       // They leave every task they were on, as someone removed from a workspace does (ADR 0188).
       await dropAssignee(tx, m.orgId, { type: "person", id: userId });
       await dropMailOfOwner(tx, m.orgId, userId, userId);
+      // Before the user row: the foreign key would delete their connections with no audit and no adapter forget.
+      await dropPersonalConnections(tx, m.orgId, userId, userId);
       await removeSeat(tx, m.orgId, userId);
       mailActions.push(...(await cancelMailboxApprovals(tx, m.orgId, userId, userId)));
     }
@@ -1574,6 +1581,7 @@ export async function deleteAccount(
   if (!done) return false;
   const { plan, closed, released, removed, mailActions, ownerless } = done;
   for (const org of [...plan.closes, ...plan.leaves]) caches.membership.delete(`${org.id}:${userId}`);
+  for (const org of [...plan.leaves, ...plan.closes]) forgetConnectionCaches(org.id);
   for (const row of mailActions) await publishApproval({ db, pubsub: options.pubsub }, row, "approval.decided");
   await announceReleasedAccounts({ db, pubsub: options.pubsub }, released);
   for (const { computer, freed } of removed) {

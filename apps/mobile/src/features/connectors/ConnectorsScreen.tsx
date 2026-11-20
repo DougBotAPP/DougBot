@@ -7,7 +7,14 @@ import {
   useMailAccounts,
 } from "@dougbot/client";
 import { composioOffText, composioUsageText, nearComposioLimit } from "@dougbot/client/lib/composio";
-import { type ConnectedItem, connectedItems, isMcpItem, itemName } from "@dougbot/client/lib/connected";
+import {
+  type ConnectedItem,
+  connectedItems,
+  connectionActs,
+  isMcpItem,
+  itemName,
+  personalAllowed,
+} from "@dougbot/client/lib/connected";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { choiceOf, MAIL_BRANDS } from "@dougbot/client/lib/mail";
 import { can } from "@dougbot/client/lib/permissions";
@@ -46,7 +53,7 @@ import {
 } from "@/ui";
 import { AgentFace } from "../shared/Face";
 import { firstUseCopy } from "../shared/first-use";
-import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { useSurface } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
@@ -108,6 +115,10 @@ function Gallery() {
   // web: what is connected still opens.
   const frozen = settingsFrozen(org, "connectors");
   const admin = can(org, "manage_connectors") && !frozen;
+  // Any member connects a service or a server for themselves (ADR 0099 addendum): the sheet asks "Para quem" of who
+  // manages connectors and connects the person's own for anyone else.
+  const mayAdd = !frozen;
+  const me = useMeId() ?? "";
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string>("all");
   const list = catalog.data?.connectors ?? [];
@@ -132,11 +143,17 @@ function Gallery() {
   const rows = galleryTiles(rest, items).filter((x) => x.opens && (searching || !x.connected));
   // What waits on the person among the connected: a sign-in that stopped, tools that couldn't be read, tools to
   // decide (admins).
-  const waiting = items.filter((i) => i.needsReconnect || i.toolsError || (admin && i.pending > 0));
+  const decides = (i: ConnectedItem) => !frozen && connectionActs(i, me, admin).change;
+  const waiting = items.filter((i) => i.needsReconnect || i.toolsError || (decides(i) && i.pending > 0));
   // Without Composio here, the services that connect only through it are left out: admins read why.
   const composioOff = admin ? composioOffText(t, list, SUGGESTED) : null;
   const open = (def: ConnectorDef) => {
-    const existing = connectionOf(def, items);
+    // Who manages connectors opens the team's; anyone else their own, else connects one for themselves (the team's
+    // still opens from the connected row).
+    const existing = connectionOf(
+      def,
+      items.filter((i) => (admin ? !i.ownerUserId : i.ownerUserId === me)),
+    );
     if (existing) openConnection(existing.id);
     else sheet.open(<ConnectSheet def={def} />);
   };
@@ -149,7 +166,9 @@ function Gallery() {
   const { connected, connect, mcp } = useLocalSearchParams<{ connected?: string; connect?: string; mcp?: string }>();
   const offered = useRef(false);
   useEffect(() => {
-    if (offered.current || (connect === undefined && mcp === undefined) || !catalog.data || !admin) return;
+    if (offered.current || (connect === undefined && mcp === undefined) || !catalog.data || !mayAdd) return;
+    // GitHub connects for the team only.
+    if (!admin && connect && !personalAllowed(connect)) return;
     offered.current = true;
     const def = connect ? catalog.data.connectors.find((d) => d.id === connect) : undefined;
     if (def) open(def);
@@ -162,17 +181,17 @@ function Gallery() {
     if (!connected || returned.current === connected || !connections.data || !servers.data || !catalog.data) return;
     returned.current = connected;
     const item = items.find((i) => i.id === connected);
-    if (!item || !admin) return;
+    if (!item || frozen || !connectionActs(item, me, admin).change) return;
     sheet.open(
       item.def ? <ConnectSheet def={item.def} item={item} start="done" /> : <ServerSheet item={item} start="done" />,
     );
-  }, [connected, connections.data, servers.data, catalog.data, items, admin, sheet]);
+  }, [connected, connections.data, servers.data, catalog.data, items, admin, me, frozen, sheet]);
 
   return (
     <PushedLargeTitle
       title={t("mobile.connectors.title")}
       // Adding by an address lives in the bar, as every list's "+".
-      {...(admin
+      {...(mayAdd
         ? { right: <IconButton icon="plus" label={t("connectors.otherConnect")} onPress={openAddress} /> }
         : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
@@ -209,10 +228,10 @@ function Gallery() {
       ) : (
         <>
           {/* A pasted address connects a server by it, from the search itself. */}
-          {searching && admin && isHttpsUrl(q.trim()) ? <AddressRow url={q.trim()} onPress={openAddress} /> : null}
+          {searching && mayAdd && isHttpsUrl(q.trim()) ? <AddressRow url={q.trim()} onPress={openAddress} /> : null}
           {searching ? null : (
             <>
-              {admin || connectedCount > 0 ? (
+              {mayAdd || connectedCount > 0 ? (
                 <>
                   <SectionHeader
                     title={t("mobile.connectors.connected")}
@@ -239,25 +258,25 @@ function Gallery() {
                         <ConnectedTile
                           key={item.id}
                           item={item}
-                          review={admin && item.pending > 0}
+                          review={decides(item) && item.pending > 0}
                           fresh={item.id === connected}
                           onPress={() => openItem(item)}
                         />
                       ))}
                       {/* Adding comes after what is there: the row reads what is connected first. */}
-                      {admin ? <AddTile onPress={() => sheet.open(<AddressSheet />)} /> : null}
+                      {mayAdd ? <AddTile onPress={() => sheet.open(<AddressSheet />)} /> : null}
                     </LayoutAnimationConfig>
                   </ScrollView>
                   {waiting.length > 0 ? (
                     <WaitLine
                       items={waiting}
-                      admin={admin}
-                      onOpen={(i) => (admin && i.pending > 0 ? openTools(i.id) : openItem(i))}
+                      decides={decides}
+                      onOpen={(i) => (decides(i) && i.pending > 0 ? openTools(i.id) : openItem(i))}
                     />
                   ) : null}
                 </>
               ) : null}
-              {connectedCount === 0 ? <EmptyHint acts={admin} /> : null}
+              {connectedCount === 0 ? <EmptyHint acts={mayAdd} /> : null}
             </>
           )}
           {!searching && suggestions.length > 0 ? (
@@ -301,7 +320,7 @@ function Gallery() {
               size="inline"
               title={t("mobile.connectors.noResults")}
               action={
-                admin ? (
+                mayAdd ? (
                   <Button variant="secondary" size="sm" label={t("connectors.otherConnect")} onPress={openAddress} />
                 ) : (
                   <Button
@@ -380,11 +399,12 @@ function EmptyHint({ acts }: { acts: boolean }) {
  */
 function WaitLine({
   items,
-  admin,
+  decides,
   onOpen,
 }: {
   items: ConnectedItem[];
-  admin: boolean;
+  /** Whether the person decides this connection's tools: the team's for who manages connectors, their own. */
+  decides: (item: ConnectedItem) => boolean;
   onOpen: (item: ConnectedItem) => void;
 }) {
   const { t } = useTranslation();
@@ -395,7 +415,7 @@ function WaitLine({
     ? t("connectors.composio.needsReconnect")
     : first.toolsError
       ? t("connectors.noToolsNow")
-      : admin
+      : decides(first)
         ? t("mobile.connectors.waitLine", { count: first.pending })
         : "";
   const names = items.map((i) => itemName(t, i)).join(", ");
@@ -460,8 +480,11 @@ function ConnectedTile({
         ? t("toolReview.decideTitle", { count: item.pending })
         : null;
   const waiting = why !== null;
+  // The person's own (ADR 0099 addendum): a lock beside its name, and said to a screen reader.
+  const own = item.ownerUserId ? t("vault.tab.personal") : null;
+  const said = why ? `${name}, ${why}` : t("mobile.connectors.connectedCheck", { name });
   return (
-    <MiniTile onPress={onPress} label={why ? `${name}, ${why}` : t("mobile.connectors.connectedCheck", { name })}>
+    <MiniTile onPress={onPress} label={own ? `${said}, ${own}` : said}>
       <Animated.View style={landed}>
         <ConnectorIcon def={item.def} image={item.image} label={name} size={48} check={!waiting} />
         {waiting ? (
@@ -470,9 +493,12 @@ function ConnectedTile({
           </View>
         ) : null}
       </Animated.View>
-      <Text variant="caption" tone="muted" numberOfLines={1}>
-        {name}
-      </Text>
+      <View style={styles.tileName}>
+        {own ? <Icon name="lock" size={11} color={c.muted} /> : null}
+        <Text variant="caption" tone="muted" numberOfLines={1} style={styles.shrink}>
+          {name}
+        </Text>
+      </View>
     </MiniTile>
   );
 }
@@ -643,6 +669,8 @@ const styles = StyleSheet.create({
   row: { gap: 16, paddingHorizontal: 16, paddingBottom: 6 },
   mini: { width: 64 },
   miniIn: { alignItems: "center", gap: 6 },
+  tileName: { flexDirection: "row", alignItems: "center", gap: 2, maxWidth: "100%" },
+  shrink: { flexShrink: 1 },
   addTile: {
     width: 48,
     height: 48,

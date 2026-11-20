@@ -1045,10 +1045,12 @@ async function syncScopes(
     .from(agentScopes)
     .leftJoin(connectorConnections, eq(connectorConnections.id, agentScopes.connectionId))
     .where(inArray(agentScopes.agentId, ids));
+  // A grant on a person's own connection is theirs to give (ADR 0099 addendum 2026-11-15): it never travels to a copy.
   const usable = grants.filter((g) =>
     fence.on
       ? g.grant.connectionId === null
-      : g.grant.connectionId === null || (g.connection !== null && g.connection.revokedAt === null),
+      : g.grant.connectionId === null ||
+        (g.connection !== null && g.connection.revokedAt === null && g.connection.ownerUserId === null),
   );
   const keyOf = (connectionId: string | null, scope: string) => `${connectionId ?? ""}|${scope}`;
   const current = new Map<string, Set<string>>(ids.map((id) => [id, new Set<string>()]));
@@ -1134,6 +1136,7 @@ async function syncScopes(
         inArray(agentScopes.agentId, ids),
         or(isNull(agentScopes.connectionId), isNull(connectorConnections.revokedAt)),
         or(isNull(agentScopes.connectionId), sql`${connectorConnections.id} is not null`),
+        or(isNull(agentScopes.connectionId), isNull(connectorConnections.ownerUserId)),
       ),
     );
   const sets: Record<string, string[]> = {};

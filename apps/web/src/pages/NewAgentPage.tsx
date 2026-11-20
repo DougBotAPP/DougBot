@@ -40,7 +40,7 @@ import {
   newPlanAccountOption,
   planAccountOption,
 } from "@dougbot/client/lib/brain-picker";
-import { type ConnectedItem, itemName } from "@dougbot/client/lib/connected";
+import { type ConnectedItem, itemName, personalAllowed } from "@dougbot/client/lib/connected";
 import { errorText as failureText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { joinNames } from "@dougbot/client/lib/format";
@@ -2079,7 +2079,7 @@ function NewAgentFlow({
           // Every connected app is a row of the step's list already.
           onCard={connectedApps}
           inList
-          canConnect={can(org, "manage_connectors")}
+          canConnect={(d) => can(org, "manage_connectors") || personalAllowed(d.id)}
           onUse={() => {}}
           onConnect={(def) => {
             keepForReturn();

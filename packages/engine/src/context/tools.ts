@@ -1803,6 +1803,8 @@ async function ownPastSteps(
         )})
         and r.created_at > now() - make_interval(days => ${STEP_DAYS})
         and s.kind = 'tool_call'
+        -- A call in a person's own connection, input and all, is theirs alone: never another run's to read.
+        and coalesce(s.data->>'personal', '') <> 'true'
         and coalesce(s.data->>'name', '') not in (${sql.join(
           STEP_NOISE.map((n) => sql`${n}`),
           sql`, `,

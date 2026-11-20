@@ -1,6 +1,7 @@
 import { keys, useApi, useMailAccounts, useMailAction } from "@dougbot/client";
 import type { Level } from "@dougbot/client/lib/access-levels";
 import { managesAgent } from "@dougbot/client/lib/audience";
+import { connectionActs } from "@dougbot/client/lib/connected";
 import {
   choiceOf,
   fromMailLevel,
@@ -40,11 +41,14 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
   const toast = useToast();
   const accounts = useMailAccounts(orgId);
   const { disconnect } = useMailAction(orgId);
-  const admin = can(org, "manage_connectors");
+  const me = useMeId() ?? "";
   const [error, setError] = useState<string | null>(null);
   const [tools, setTools] = useState(false);
   const account = accounts.data?.find((a) => a.id === accountId);
   if (!account) return <ActivityIndicator color={c.muted} />;
+  // One's own mailbox is its person's to change; one left with no person, who manages connectors' (ADR 0099 addendum).
+  const acts = connectionActs(account, me, can(org, "manage_connectors"));
+  const admin = acts.change;
   const choice = choiceOf(account);
   const fail = (text: string) => {
     errorHaptic();

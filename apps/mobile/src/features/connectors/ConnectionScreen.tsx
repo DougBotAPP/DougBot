@@ -9,6 +9,7 @@ import {
   accountUnchecked,
   type ConnectedItem,
   connectedItems,
+  connectionActs,
   itemName,
   reconnectAddsText,
 } from "@dougbot/client/lib/connected";
@@ -38,7 +39,7 @@ import {
 import { CoverBarBackdrop, useCoverScroll } from "@/ui/cover";
 import { router } from "@/ui/navigation";
 import { chooseAction } from "../settings/parts";
-import { useColors, useOrgId } from "../shared/hooks";
+import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { errorHaptic, goBack, PushedHeader, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { AgentLevelList, DisconnectRow } from "./Access";
@@ -79,7 +80,7 @@ function Connection({ id }: { id: string }) {
   const catalog = useCatalog();
   const connections = useConnections(orgId);
   const servers = useCustomServers(orgId);
-  const admin = can(org, "manage_connectors");
+  const me = useMeId() ?? "";
   const { refresh } = useCustomServerAction(orgId);
   const toast = useToast();
   const sheet = useSheet();
@@ -87,6 +88,8 @@ function Connection({ id }: { id: string }) {
   const item = connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? []).find(
     (i) => i.id === id,
   );
+  // The team's is changed by who manages connectors; a person's own by that person alone (ADR 0099 addendum).
+  const admin = item ? connectionActs(item, me, can(org, "manage_connectors")).change : false;
   const loading = !item && (catalog.isPending || connections.isPending || servers.isPending);
   const name = item ? itemName(t, item) : "";
   // The account when it says something the name doesn't (a server's host often is its name), else how it connects
@@ -182,7 +185,12 @@ function Connection({ id }: { id: string }) {
                 {reconnectAddsText(t, item)}
               </Text>
             ) : null}
-            <AgentLevelList connectionId={id} />
+            {item.ownerUserId ? (
+              <Text variant="footnote" tone="muted" style={styles.lead}>
+                {t("connectors.personal.noteOne")}
+              </Text>
+            ) : null}
+            <AgentLevelList connectionId={id} personal={Boolean(item.ownerUserId)} />
             {/* Everyone sees the accounts the app is installed on; only admins get its actions. */}
             {item.def?.id === "github" && !item.viaComposio ? (
               <GitHubAppGroup

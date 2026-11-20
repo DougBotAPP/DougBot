@@ -210,7 +210,15 @@ const liveConnections = (db: Database, orgIds: string[]) =>
     : db
         .select()
         .from(connectorConnections)
-        .where(and(inArray(connectorConnections.orgId, orgIds), isNull(connectorConnections.revokedAt)))
+        .where(
+          and(
+            inArray(connectorConnections.orgId, orgIds),
+            isNull(connectorConnections.revokedAt),
+            // The team's only: a person's own connection never leaves its workspace, nor is it the one a copy finds
+            // already here (ADR 0099 addendum 2026-11-15).
+            isNull(connectorConnections.ownerUserId),
+          ),
+        )
         .orderBy(asc(connectorConnections.createdAt));
 
 const liveAgents = (db: Database, orgIds: string[]) =>
@@ -411,6 +419,7 @@ async function carryConnection(
           eq(connectorConnections.id, sourceId),
           eq(connectorConnections.orgId, source.orgId),
           isNull(connectorConnections.revokedAt),
+          isNull(connectorConnections.ownerUserId),
         ),
       )
       .for("update");
@@ -436,7 +445,7 @@ async function carryConnection(
         id,
         orgId: target.orgId,
         connector: custom ? `${CUSTOM_PREFIX}${id}` : c.connector,
-        label: await freeLabel(tx, target.orgId, c.label),
+        label: await freeLabel(tx, target.orgId, c.label, null),
         toolPrefix: custom
           ? await freeToolPrefix(tx, target.orgId, prefixService(toolPrefixOfConnection(c)), deps.oauthApps)
           : await freeToolPrefix(tx, target.orgId, c.connector, deps.oauthApps, c.connector),
