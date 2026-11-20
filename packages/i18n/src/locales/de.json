@@ -13894,6 +13894,11 @@
         "2": "Dateien und Versionen hochladen, auf Kommentare antworten",
         "ask": "Löschen und Teilen erfordern immer deine Freigabe"
       },
+      "zimstudio": {
+        "1": "Guthaben, Projekte, Figuren und Generierungen ansehen",
+        "2": "Bilder, Videos, Stimmen und Marketingmaterial erstellen",
+        "ask": "Alles, was Credits kostet, fragt vorher nach deiner Freigabe"
+      },
       "semrush": {
         "1": "Keywords, Domains und Backlinks recherchieren"
       },
@@ -14109,6 +14114,7 @@
       "klaviyo": "Kampagnen, Flows, Listen und Profile.",
       "millionsend": "E-Mail-Kampagnen, Listen und Kontakte.",
       "frameio": "Dateien, Versionen, Kommentare und Review-Links.",
+      "zimstudio": "Bilder, Videos, Stimmen und Marketingmaterial, bezahlt mit Zim-Studio-Credits.",
       "semrush": "Daten zu Keywords, Domains und Backlinks.",
       "ahrefs": "Daten zu Keywords, Backlinks und Websites.",
       "wix": "Websites, CMS, Shops und Buchungen.",

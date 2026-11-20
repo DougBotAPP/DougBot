@@ -14883,6 +14883,11 @@
         "2": "Wysyłanie plików i wersji, odpowiadanie na komentarze",
         "ask": "Usuwanie i udostępnianie zawsze wymagają Twojej zgody"
       },
+      "zimstudio": {
+        "1": "Zobacz saldo, projekty, postacie i generacje",
+        "2": "Twórz obrazy, filmy, głosy i materiały marketingowe",
+        "ask": "Wszystko, co zużywa kredyty, najpierw prosi o Twoją zgodę"
+      },
       "semrush": {
         "1": "Analiza słów kluczowych, domen i linków zwrotnych"
       },
@@ -15108,6 +15113,7 @@
       "klaviyo": "Kampanie, przepływy, listy i profile.",
       "millionsend": "Kampanie e-mailowe, listy i kontakty.",
       "frameio": "Pliki, wersje, komentarze i linki do recenzji.",
+      "zimstudio": "Obrazy, filmy, głosy i materiały marketingowe opłacane kredytami Zim Studio.",
       "semrush": "Dane o słowach kluczowych, domenach i linkach zwrotnych.",
       "ahrefs": "Dane o słowach kluczowych, linkach zwrotnych i witrynach.",
       "wix": "Witryny, CMS, sklepy i rezerwacje.",

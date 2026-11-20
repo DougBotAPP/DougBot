@@ -14386,6 +14386,11 @@
         "2": "Importer des fichiers et des versions, répondre aux commentaires",
         "ask": "Supprimer et partager demandent toujours votre approbation"
       },
+      "zimstudio": {
+        "1": "Voir le solde, les projets, les personnages et les générations",
+        "2": "Créer des images, des vidéos, des voix et des contenus marketing",
+        "ask": "Tout ce qui dépense des crédits demande d'abord votre accord"
+      },
       "semrush": {
         "1": "Rechercher des mots-clés, domaines et backlinks"
       },
@@ -14606,6 +14611,7 @@
       "klaviyo": "Campagnes, flows, listes et profils.",
       "millionsend": "Campagnes e-mail, listes et contacts.",
       "frameio": "Fichiers, versions, commentaires et liens de relecture.",
+      "zimstudio": "Images, vidéos, voix et contenus marketing, payés en crédits Zim Studio.",
       "semrush": "Données sur les mots-clés, domaines et backlinks.",
       "ahrefs": "Données sur les mots-clés, backlinks et sites.",
       "wix": "Sites, CMS, boutiques et réservations.",

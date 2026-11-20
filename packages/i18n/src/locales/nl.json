@@ -13958,6 +13958,11 @@
         "2": "Bestanden en versies uploaden, op reacties antwoorden",
         "ask": "Verwijderen en delen vragen altijd om jouw goedkeuring"
       },
+      "zimstudio": {
+        "1": "Saldo, projecten, personages en generaties bekijken",
+        "2": "Afbeeldingen, video's, stemmen en marketingmateriaal maken",
+        "ask": "Alles wat credits kost, vraagt eerst om je goedkeuring"
+      },
       "semrush": {
         "1": "Zoekwoorden, domeinen en backlinks onderzoeken"
       },
@@ -14173,6 +14178,7 @@
       "klaviyo": "Campagnes, flows, lijsten en profielen.",
       "millionsend": "E-mailcampagnes, lijsten en contacten.",
       "frameio": "Bestanden, versies, reacties en reviewlinks.",
+      "zimstudio": "Afbeeldingen, video's, stemmen en marketingmateriaal, betaald met Zim Studio-credits.",
       "semrush": "Data over zoekwoorden, domeinen en backlinks.",
       "ahrefs": "Data over zoekwoorden, backlinks en sites.",
       "wix": "Sites, CMS, winkels en boekingen.",
