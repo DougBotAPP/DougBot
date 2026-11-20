@@ -60,7 +60,7 @@ const madeTeam = (opts: { held?: boolean } = {}) => {
         id: ORG_ID,
         name: "Acme",
         role: "owner",
-        onboarding: { step: "context", generalChannelId: GENERAL_ID },
+        onboarding: { step: "workspace", generalChannelId: GENERAL_ID },
         ...(opts.held ? { standing: { state: "hold" as const, reason: "payment" } } : {}),
       },
     ];
@@ -103,9 +103,9 @@ describe("Connect an AI, the rail's last step", () => {
     const state = madeTeam();
     await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(16);
-    expect(eyebrow()).toBe("Passo 5 de 6");
+    expect(eyebrow()).toBe("Passo 3 de 4");
     expect(heading()).toBe(CONNECT);
-    expect(document.querySelector(".onb__steps")?.textContent).toContain("Conectar uma IA");
+    expect(document.querySelector(".onb__steps")?.textContent).toContain("A IA");
     for (const name of ["Claude", "ChatGPT", "Outro plano", "Chave de API", "Começar grátis"])
       expect(within(body()).getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
     expect(body().textContent).toContain("Sem uma IA, os agentes não respondem.");
@@ -123,14 +123,14 @@ describe("Connect an AI, the rail's last step", () => {
     expect(heading()).toBe(CONNECT);
   });
 
-  test("Connect later goes on to inviting people, whose Convidar depois opens #general on the beta notice alone", async () => {
+  test("Connect later goes on to inviting people, whose Pular opens #general on the beta notice alone", async () => {
     const state = madeTeam();
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(16);
     const asked = arrivals(router);
     await click(button("Conectar depois"), 16);
     expect(heading()).toBe(PEOPLE);
-    await click(button("Convidar depois"), 16);
+    await click(button("Pular"), 16);
     await settle(8);
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([
       [ORG_ID, { step: "ai" }],
@@ -165,7 +165,7 @@ describe("Connect an AI, the rail's last step", () => {
       const asked = arrivals(router);
       await click(button("Continuar"), 12);
       expect(heading()).toBe(PEOPLE);
-      await click(button("Convidar depois"), 16);
+      await click(button("Pular"), 16);
       expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { finished: true }]]);
       expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
       expect(asked).toContain("beta");
@@ -226,7 +226,7 @@ describe("Connect an AI, the rail's last step", () => {
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(16);
     expect(heading()).toBe("Ligue o time");
-    expect(eyebrow()).toBe("Passo 5 de 7");
+    expect(eyebrow()).toBe("Passo 3 de 5");
     const asked = arrivals(router);
     await click(button(/^Ligar depois/), 16);
     await settle(8);
@@ -250,7 +250,7 @@ describe("a personal workspace (ADR 0159)", () => {
             name: "Pessoal",
             role: "owner",
             mode: "personal",
-            onboarding: { step: "context", generalChannelId: GENERAL_ID },
+            onboarding: { step: "workspace", generalChannelId: GENERAL_ID },
           },
         ];
       state.aiStatus = {

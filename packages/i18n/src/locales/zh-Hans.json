@@ -1260,16 +1260,30 @@
       "left_other": "还剩 {{count}} 步",
       "done": "全部就绪"
     },
+    "company": {
+      "title": "介绍一下你的公司",
+      "lead": "公司名称、做什么、在哪里能找到它。团队在开始任何工作前都会先读这些。",
+      "does": "公司做什么",
+      "site": "网站或 Instagram",
+      "sitePlaceholder": "例如:acme.cn 或 @acme",
+      "siteLabel": "网站或 Instagram",
+      "files": "附加文件(可选)",
+      "filesText": "介绍资料、产品目录、价格表:它们会存到 Drive,团队需要时会去查看。",
+      "filesPick": "选择文件",
+      "inDrive": "在 Drive 中",
+      "filesLabel": "Drive 中的公司文件",
+      "filesFailed": "无法附加 {{names}}。稍后请通过 Drive上传。"
+    },
     "flow": {
       "steps": {
-        "name": "工作区名称",
+        "name": "你的公司",
         "business": "你们做什么",
         "you": "关于你",
         "team": "你的团队",
         "who": "谁加入",
         "brand": "你的品牌",
         "plan": "开启团队",
-        "ai": "连接 AI",
+        "ai": "AI",
         "people": "邀请成员",
         "namePersonal": "用途",
         "teamPersonal": "你的智能体",
@@ -1474,7 +1488,7 @@
         "title": "谁和你一起工作？",
         "lead": "邀请你团队里的成员。每个人都会收到一封加入邮件。",
         "send": "发送邀请",
-        "later": "稍后邀请"
+        "later": "跳过"
       },
       "account": "你的账号"
     },

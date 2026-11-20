@@ -1260,16 +1260,30 @@
       "left_other": "{{count}}단계 남음",
       "done": "모두 준비됐어요"
     },
+    "company": {
+      "title": "회사에 대해 알려 주세요",
+      "lead": "이름, 하는 일, 사람들이 찾는 곳. 팀은 어떤 일을 하기 전에 이 내용을 읽습니다.",
+      "does": "회사가 하는 일",
+      "site": "웹사이트 또는 Instagram",
+      "sitePlaceholder": "예: acme.co.kr 또는 @acme",
+      "siteLabel": "웹사이트 또는 Instagram",
+      "files": "파일 첨부(선택)",
+      "filesText": "소개서, 카탈로그, 가격표: Drive에 저장되고 팀이 필요할 때 찾아봅니다.",
+      "filesPick": "파일 선택",
+      "inDrive": "Drive에 있음",
+      "filesLabel": "Drive에 있는 회사 파일",
+      "filesFailed": "{{names}} 파일을 첨부하지 못했어요. 나중에 Drive에서 올려 주세요."
+    },
     "flow": {
       "steps": {
-        "name": "워크스페이스 이름",
+        "name": "회사",
         "business": "하는 일",
         "you": "나에 대해",
         "team": "내 팀",
         "who": "참여하는 사람",
         "brand": "당신의 브랜드",
         "plan": "팀 켜기",
-        "ai": "AI 연결",
+        "ai": "AI",
         "people": "사람 초대",
         "namePersonal": "어디에 쓸지",
         "teamPersonal": "내 에이전트",
@@ -1474,7 +1488,7 @@
         "title": "누구와 함께 일하나요?",
         "lead": "팀원을 초대하세요. 각자 참여용 이메일을 받아요.",
         "send": "초대 보내기",
-        "later": "나중에 초대"
+        "later": "건너뛰기"
       },
       "account": "내 계정"
     },

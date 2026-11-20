@@ -1279,16 +1279,30 @@
       "left_other": "Nog {{count}} stappen",
       "done": "Alles klaar"
     },
+    "company": {
+      "title": "Vertel ons over je bedrijf",
+      "lead": "De naam, wat het doet en waar mensen het vinden. Het team leest dit voor elk werk.",
+      "does": "Wat het bedrijf doet",
+      "site": "Website of Instagram",
+      "sitePlaceholder": "Bijv. acme.nl of @acme",
+      "siteLabel": "Website of Instagram",
+      "files": "Bestanden toevoegen (optioneel)",
+      "filesText": "Een presentatie, een catalogus, een prijslijst: ze gaan naar de Drive en het team kijkt erin als het nodig is.",
+      "filesPick": "Bestanden kiezen",
+      "inDrive": "in de Drive",
+      "filesLabel": "Bestanden van het bedrijf in de Drive",
+      "filesFailed": "{{names}} kon niet worden toegevoegd. Stuur het later via de Drive."
+    },
     "flow": {
       "steps": {
-        "name": "Naam van de werkruimte",
+        "name": "Je bedrijf",
         "business": "Wat jullie doen",
         "you": "Over jou",
         "team": "Je team",
         "who": "Wie komt erbij",
         "brand": "Jouw merk",
         "plan": "Team aanzetten",
-        "ai": "Een AI koppelen",
+        "ai": "De AI",
         "people": "Mensen uitnodigen",
         "namePersonal": "Waarvoor je het gebruikt",
         "teamPersonal": "Je agents",
@@ -1502,7 +1516,7 @@
         "title": "Wie werkt er met je samen?",
         "lead": "Nodig de mensen van je team uit. Iedereen krijgt een e-mail om mee te doen.",
         "send": "Uitnodigingen sturen",
-        "later": "Later uitnodigen"
+        "later": "Overslaan"
       },
       "account": "Je account"
     },

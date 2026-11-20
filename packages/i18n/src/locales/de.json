@@ -1279,16 +1279,30 @@
       "left_other": "Noch {{count}} Schritte",
       "done": "Alles bereit"
     },
+    "company": {
+      "title": "Erzähl uns von deinem Unternehmen",
+      "lead": "Der Name, was es macht und wo man es findet. Das Team liest das vor jeder Arbeit.",
+      "does": "Was das Unternehmen macht",
+      "site": "Website oder Instagram",
+      "sitePlaceholder": "Z. B. acme.de oder @acme",
+      "siteLabel": "Website oder Instagram",
+      "files": "Dateien anhängen (optional)",
+      "filesText": "Eine Präsentation, ein Katalog, eine Preisliste: Sie kommen ins Drive, und das Team schaut nach, wenn es sie braucht.",
+      "filesPick": "Dateien auswählen",
+      "inDrive": "im Drive",
+      "filesLabel": "Dateien des Unternehmens im Drive",
+      "filesFailed": "{{names}} konnte nicht angehängt werden. Lade es später über das Drive hoch."
+    },
     "flow": {
       "steps": {
-        "name": "Name des Workspace",
+        "name": "Dein Unternehmen",
         "business": "Was ihr macht",
         "you": "Über dich",
         "team": "Dein Team",
         "who": "Wer beitritt",
         "brand": "Deine Marke",
         "plan": "Team einschalten",
-        "ai": "KI verbinden",
+        "ai": "Die KI",
         "people": "Leute einladen",
         "namePersonal": "Wofür du es nutzt",
         "teamPersonal": "Deine Agenten",
@@ -1502,7 +1516,7 @@
         "title": "Wer arbeitet mit dir?",
         "lead": "Lade die Leute aus deinem Team ein. Jede Person bekommt eine E-Mail zum Beitreten.",
         "send": "Einladungen senden",
-        "later": "Später einladen"
+        "later": "Überspringen"
       },
       "account": "Dein Konto"
     },

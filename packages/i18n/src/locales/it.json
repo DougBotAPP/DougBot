@@ -1298,16 +1298,30 @@
       "left_other": "Mancano {{count}} passaggi",
       "done": "Tutto pronto"
     },
+    "company": {
+      "title": "Raccontaci della tua azienda",
+      "lead": "Il nome, cosa fa e dove la si trova. Il team lo legge prima di ogni lavoro.",
+      "does": "Cosa fa l'azienda",
+      "site": "Sito o Instagram",
+      "sitePlaceholder": "Es.: acme.it o @acme",
+      "siteLabel": "Sito o Instagram",
+      "files": "Allega file (facoltativo)",
+      "filesText": "Una presentazione, un catalogo, un listino: vanno nel Drive e il team li consulta quando servono.",
+      "filesPick": "Scegli i file",
+      "inDrive": "nel Drive",
+      "filesLabel": "File dell'azienda nel Drive",
+      "filesFailed": "Impossibile allegare {{names}}. Caricalo più tardi dal Drive."
+    },
     "flow": {
       "steps": {
-        "name": "Nome dello spazio di lavoro",
+        "name": "La tua azienda",
         "business": "Cosa fate",
         "you": "Su di te",
         "team": "Il tuo team",
         "who": "Chi entra",
         "brand": "Il tuo marchio",
         "plan": "Attiva il team",
-        "ai": "Collega un'IA",
+        "ai": "L'IA",
         "people": "Invita persone",
         "namePersonal": "A cosa ti serve",
         "teamPersonal": "I tuoi agenti",
@@ -1532,7 +1546,7 @@
         "title": "Chi lavora con te?",
         "lead": "Invita le persone del tuo team. Ognuna riceve un'email per entrare.",
         "send": "Invia gli inviti",
-        "later": "Invita più tardi"
+        "later": "Salta"
       },
       "account": "Il tuo account"
     },

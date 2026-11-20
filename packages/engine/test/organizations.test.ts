@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { eq, schema, sql } from "@dougbot/db";
+import { EXTRA_COLUMNS, eq, schema, sql } from "@dougbot/db";
 import { runMigration } from "@dougbot/db/testing";
 import {
   acceptInvitation,
@@ -111,6 +111,25 @@ describe("onboarding", () => {
     expect(old?.onboardingStep).toBe("done");
     expect(old?.onboardedAt).toBeInstanceOf(Date);
     expect(await unfinishedWorkspaces(f.db, f.owner.id)).toEqual([]);
+  });
+
+  test("rows left on a step that is gone are rewritten at boot to the one that took its place (doug-0042)", async () => {
+    const steps = ["context", "import", "brand", "computer", "ai", "workspace"];
+    for (const [i, step] of steps.entries())
+      await f.db.execute(
+        sql`insert into organizations (name, onboarding_step, onboarded_at) values (${`Org ${i}`}, ${step}, null)`,
+      );
+    const rewrite = EXTRA_COLUMNS.find((s) => s.includes(`"onboarding_step"`));
+    expect(rewrite).toBeDefined();
+    // Twice: it is idempotent, as every boot runs it.
+    await f.db.execute(sql.raw(rewrite ?? ""));
+    await f.db.execute(sql.raw(rewrite ?? ""));
+    const rows = await f.db
+      .select({ name: schema.organizations.name, step: schema.organizations.onboardingStep })
+      .from(schema.organizations)
+      .where(sql`${schema.organizations.name} like 'Org %'`)
+      .orderBy(schema.organizations.name);
+    expect(rows.map((r) => r.step)).toEqual(["workspace", "workspace", "agents", "plan", "ai", "workspace"]);
   });
 });
 

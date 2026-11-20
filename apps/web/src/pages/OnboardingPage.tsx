@@ -8,21 +8,30 @@ import {
   useAiStatus,
   useApplyTeamTemplate,
   useAuthConfig,
-  useBrand,
   type WorkspaceMode,
 } from "@dougbot/client";
 import { billingHoldOf } from "@dougbot/client/lib/billing";
 import { accountOutOfReach } from "@dougbot/client/lib/deletion";
+import { dougOrder } from "@dougbot/client/lib/doug-team";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import { firstName, joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { settingUp } from "@dougbot/client/lib/guards";
 import { sendsEmail } from "@dougbot/client/lib/join-requests";
 import { type AiChoice, planLabel, teamThinks } from "@dougbot/client/lib/no-ai";
-import { landingOf, type OnboardingStepId, type RailStep, railState, stepIndex } from "@dougbot/client/lib/onboarding";
+import {
+  type CompanyAnswers,
+  companyContext,
+  companyOf,
+  landingOf,
+  type OnboardingStepId,
+  type RailStep,
+  railState,
+  stepIndex,
+} from "@dougbot/client/lib/onboarding";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
 import { browserTimezone, timezoneName } from "@dougbot/client/lib/routines";
-import { aboutOf, type BusinessType, teamFailureText } from "@dougbot/client/lib/team-plan";
+import { teamFailureText } from "@dougbot/client/lib/team-plan";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   AgentSticker,
@@ -36,6 +45,7 @@ import {
   Logo,
   Menu,
   MenuItem,
+  Skeleton,
   setGaze,
 } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -48,8 +58,6 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { DeleteAccountDialog } from "@/components/DeleteAccount";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
-import { ConnectDialog, type ConnectStart } from "@/components/devices/ConnectDialog";
-import { useDevices } from "@/components/devices/queries";
 import { ErrorState } from "@/components/Loading";
 import { COMPACT_QUERY, DESKTOP_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { OrgProvider } from "@/components/org-context";
@@ -68,15 +76,12 @@ import { returnPlace } from "@/lib/return-to";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { AiHost, AiStage, AiStep } from "./onboarding/AiStep";
-import { BrandStep } from "./onboarding/BrandStep";
 import { OnboardingPreview, type PreviewAgent } from "./onboarding/OnboardingPreview";
 import { PeopleStep } from "./onboarding/PeopleStep";
 import { PurposeCards } from "./onboarding/PurposeCards";
-import { BusinessStep, PlanStep, TeamStep, useTemplate } from "./onboarding/steps";
+import { CompanyFields, type CompanyFile, companyReady, PlanStep, TeamStep, useTemplate } from "./onboarding/steps";
 import { TeamSource, useTeamSource } from "./onboarding/TeamSource";
-import { TeamStart } from "./onboarding/TeamStart";
 import { WhoStep } from "./onboarding/WhoStep";
-import { YouStep } from "./onboarding/YouStep";
 import "./onboarding.css";
 
 /** Back from paying, `/me` is asked again this often until the hold lifts (as the hold's banner does). */
@@ -90,11 +95,13 @@ const AI_POLL_MS = 10_000;
 const TEAM_POLL_MS = 5000;
 
 /**
- * The onboarding (ADR 0162): the blue rail with Lodi on its horizon, one step at a time, read from the workspace's own
- * data so a workspace left at any step resumes there. First what the workspace is for (ADR 0159). A company or team
- * goes on with its name (which creates it), what it does, its team (agents brought from another app, a template made
- * in one click, or none for now: its right hand alone), the plan where the workspace waits for its first one, an AI
- * for the team to think with, and the people who work there, invited last (ADR 0162, amended 2026-11-11). A
+ * The onboarding (ADR 0162, four steps since docs/adr/doug-0042-onboarding-curto.md): the blue rail with Lodi on its
+ * horizon, one step at a time, read from the workspace's own data so a workspace left at any step resumes there, one
+ * left on a step that no longer exists included. First what the workspace is for (ADR 0159). A company or team goes on
+ * with its company on one screen (its name, which creates it, what it does, its site or Instagram and, optionally, its
+ * files), its team (the Doug team, confirmed or trimmed), the plan where the workspace waits for its first one, an AI
+ * for the team to think with, and the people who work there, invited last or skipped. The brand and a computer are no
+ * steps: the Doug asks for the brand in its conversation, and a computer comes up when an agent needs one. A
  * personal workspace has no name to ask nor a business: its agents (brought, or none for now), the plan, the AI. On
  * wide screens its sidebar fills in beside the question, and the team on its stage beside the AI step. A team's opens
  * in #general, a personal one or one whose plan was left for later in its right hand's DM, on its arrival (ADR 0160):
@@ -115,7 +122,8 @@ export function OnboardingPage() {
   const [purpose, setPurpose] = useState<WorkspaceMode | null>(null);
   const [forTeam, setForTeam] = useState(false);
   const personal = purpose === "personal";
-  const [org, setOrg] = useState("");
+  // The name typed; untouched, the workspace's own (one being set up resumes with it).
+  const [orgTyped, setOrg] = useState<string | null>(null);
   // The zone the person picked here, if they did.
   const [zone, setZone] = useState<string | null>(null);
   const [zoneOpen, setZoneOpen] = useState(false);
@@ -126,9 +134,10 @@ export function OnboardingPage() {
   const [created, setCreated] = useState<{ orgId: string; generalChannelId: string } | null>(null);
   // A done step the person went back to, else the step the data says.
   const [picked, setPicked] = useState<RailStep | null>(null);
-  // What step 2 picked in this visit: step 3 starts on its template.
-  const [business, setBusiness] = useState<BusinessType | null>(null);
-  // "Quem entra" is a stage of the team step (`useTeamSource`'s `stage`), never this visit's flag of its own.
+  // The company step's answers as typed in this visit; untouched, what the workspace's context says
+  // (docs/adr/doug-0042-onboarding-curto.md). Its files picked and not sent yet.
+  const [companyTyped, setCompany] = useState<CompanyAnswers | null>(null);
+  const [companyFiles, setCompanyFiles] = useState<CompanyFile[]>([]);
   // The AI step was on screen in this visit: once the team thinks, its done screen stays until "Go to the workspace"
   // (a team's: until Continuar, the people step next).
   const [aiSeen, setAiSeen] = useState(false);
@@ -182,17 +191,15 @@ export function OnboardingPage() {
   // In the order they were made (the server's), a template's team in its template's order: as every screen lists it.
   const team = (agents.data ?? []).filter((a) => !isRightHand(a));
   const context = settings.data?.context?.trim() ?? "";
-  // The furthest step the server keeps for it: "import" once a team's "I don't use any yet" was answered, "agents" once
-  // the team step was left with no agents, "computer" once its plan step showed, "ai" once a team left its AI step for
-  // later, "team" once its people were invited (ADR 0162).
+  const org = orgTyped ?? mine?.name ?? "";
+  const company = companyTyped ?? companyOf(t, context);
+  // The furthest step the server keeps for it: "agents" once the team step was left with no agents, "plan" once its
+  // plan step showed, "ai" once a team left its AI step for later, "team" once its people were invited (ADR 0162).
   const passed = mine?.onboarding?.step;
   // The AI step was shown, in this visit or an earlier one that left it for later: the workspace opens without asking
   // for an AI again.
   const aiLaterSaved = passed !== undefined && stepIndex(passed) >= stepIndex("ai");
   const held = billingHoldOf(mine?.standing) === "payment";
-  // The Doug team's brand step waits (`GET /me`'s `onboarding.brandPending`, docs/adr/doug-0030-time-doug.md): the
-  // server refuses to finish until it is saved, so the rail is on it while its team's data may still be arriving.
-  const brandWaits = mine?.onboarding?.brandPending === true;
   // Back from paying, until the billing service lifts the hold: `/me` again meanwhile, as the hold's banner does.
   const paid = usePaidReturn(orgId ?? "", held);
   useQuery({ ...meQuery(api), enabled: paid, refetchInterval: PAID_POLL_MS });
@@ -202,7 +209,7 @@ export function OnboardingPage() {
 
   // The team step's question and the agents it brings from another app (ADR 0055): at the page, so they outlive the
   // step's own views and the rail's moves; an import applying, or its report up, pins the team step. Read before the
-  // rail: its "Quem entra" stage puts the Doug team's step there.
+  // rail.
   const holdTeam = useCallback((hold: boolean) => setPicked(hold ? "team" : null), []);
   const source = useTeamSource(orgId, { personal: personalNow, passed, onHold: holdTeam });
 
@@ -239,13 +246,7 @@ export function OnboardingPage() {
       team: team.length,
       picked: pick,
       personal: personalNow,
-      // The person's own step is answered once per account: their area said, or skipped (amended 2026-11-12).
-      funnel: { thinks, passed, about: (me.data?.user.workArea ?? null) !== null },
-      // The Doug team's two steps (docs/adr/doug-0030-time-doug.md): "Quem entra" once its card is picked, which is the
-      // step's own `who` stage (the team made from it has a team, so the step isn't there), and "Sua marca" while the
-      // server says the brand still waits (`onboarding.brandPending`, `GET /me`).
-      dougPicked: source.stage === "who",
-      brandWaits,
+      funnel: { thinks, passed },
     });
   const reachedRail = railAt(picked);
   // Connected on its step in this visit, a team's AI step stays on screen (what was connected, the Connect dialog still
@@ -305,14 +306,9 @@ export function OnboardingPage() {
   const name = (mine?.name ?? org).trim();
   // Back on step 1, the workspace's own zone (saved on another visit, maybe another device), never this browser's.
   const zoneNow = zone ?? settings.data?.timezone ?? browserTimezone() ?? "UTC";
-  const kind = business ?? aboutOf(t, context).business;
-  // A personal workspace never gets a template in the rail (ADR 0159): its card makes its agents later.
-  // Read from what it does on, so the team step has it when it opens past the person's own step.
-  const template = useTemplate(
-    orgId,
-    kind,
-    step === "business" || ((step === "you" || step === "team" || step === "who") && !personalNow),
-  );
+  // The Doug team's members for the team step (docs/adr/doug-0030-time-doug.md), read from the company step on so the
+  // step opens whole; a personal workspace never gets it (ADR 0159): its card makes its agents later.
+  const template = useTemplate(orgId, company.business, (step === "name" || step === "team") && !personalNow);
 
   // The AI step shown from a read that lists every agent: from then on, the team thinking shows its done screen.
   useEffect(() => {
@@ -328,33 +324,15 @@ export function OnboardingPage() {
   const aiNamed = aiPick && (aiPick.choice === "key" ? keyNow : !keyNow || aiPick.key) ? aiPick.choice : null;
   const holding = source.holding;
   const view = source.view;
-  // "Sua marca" (docs/adr/doug-0030-time-doug.md): read once the Doug team was made and its step is next, and again
-  // whenever the workspace says it still waits (`onboarding.brandPending`), as a step gone back to starts from it.
-  const brand = useBrand(orgId ?? "", i18n.language, orgId !== null && step === "brand");
-  // The Doug team made on "Quem entra": its card's answer, the agents that need a computer and the card's failure.
+  // The Doug team made on the team step: its card's answer and the card's failure.
   const makeDoug = useApplyTeamTemplate(orgId ?? "");
   const [dougFailed, setDougFailed] = useState<string | null>(null);
-  const [dougNeedsComputer, setDougNeedsComputer] = useState<{ agentId: string; handle: string; name: string }[]>([]);
-  // The handles unchecked on "Quem entra", at the page so going back to how the team starts and on to here again keeps
-  // them (the step's own view unmounts on the way).
+  // The handles unchecked on the team step, at the page so a step gone back to keeps them.
   const [dougOff, setDougOff] = useState<ReadonlySet<string>>(() => new Set());
   // A second press never makes a second team: a ref, so two presses in one tick both see it on, then the button's own
   // `pending` says it from the next render on.
   const [dougMaking, setDougMaking] = useState(false);
   const dougMakingNow = useRef(false);
-  // A computer connected from "Quem entra": the app's own device flow (Settings › Devices' ConnectDialog), over the
-  // step. It needs the workspace's context, which the `who` step is hosted in.
-  const [connecting, setConnecting] = useState(false);
-  // The agents of the Doug team just made that only work on a computer, named for the post-creation note (the brand
-  // step): the workspace has none yet, so they wait. Once it has one, the note goes.
-  const computers = (useDevices(orgId ?? "", false).data?.devices.length ?? 0) > 0;
-  const computerNote =
-    dougNeedsComputer.length > 0 && !computers
-      ? {
-          names: dougNeedsComputer.map((c) => c.name),
-          onConnect: () => setConnecting(true),
-        }
-      : null;
   // A team just made or brought, on the team step it was made on, until the AI's read places the next step.
   const arriving = frozen !== null && step === "team" && lastTeam.current === 0 && team.length > 0;
   // The team made, and no import holding the step: who is in it.
@@ -376,7 +354,7 @@ export function OnboardingPage() {
   // held the workspace for a plan has no plan step at all (ADR 0162).
   const markPlan = useMutation({
     meta: { silent: true },
-    mutationFn: (id: string) => api.orgs.saveOnboarding(id, { step: "computer" }),
+    mutationFn: (id: string) => api.orgs.saveOnboarding(id, { step: "plan" }),
     onSuccess: (saved, id) => remember(id, saved),
   });
   // A team's "Connect later" goes on to inviting people, kept as "ai" so a reload resumes there (ADR 0162, amended
@@ -391,7 +369,7 @@ export function OnboardingPage() {
   });
   useEffect(() => {
     if (!known || !orgId || step !== "plan" || !held || markPlan.status !== "idle") return;
-    if (passed !== undefined && stepIndex(passed) >= stepIndex("computer")) return;
+    if (passed !== undefined && stepIndex(passed) >= stepIndex("plan")) return;
     markPlan.mutate(orgId);
   });
 
@@ -426,8 +404,9 @@ export function OnboardingPage() {
       leaving.current = true;
       // The invitations went: kept as "team" first, so a finish that fails resumes past the step, never asking again.
       if (how === "invited") await api.orgs.saveOnboarding(target.orgId, { step: "team" });
-      // The web draws the brand step ("Sua marca"), so it asks to be held by it while it waits (docs/adr/doug-0030-time-doug.md).
-      const done = await finishOnboarding(api, target.orgId, true);
+      // No brand step any more (docs/adr/doug-0042-onboarding-curto.md): it finishes, and the Doug asks for the brand in
+      // its conversation.
+      const done = await finishOnboarding(api, target.orgId);
       sessionStore.remove(STORAGE_KEYS.confirmationSent);
       // The answer that finished it says who the person is now: it opens without asking the server again.
       if (done.me) qc.setQueryData(keys.me, done.me);
@@ -450,13 +429,6 @@ export function OnboardingPage() {
     // Opening by itself, a failure is the page's own (below); from a button, the step stays and a toast says it.
     onError: (e, how) => {
       leaving.current = false;
-      // The brand still waits (a team made on another device): `me` is read again, so the brand's step comes.
-      if (e instanceof ApiError && e.code === "onboarding.brand_pending") {
-        void qc.invalidateQueries({ queryKey: keys.me });
-        opening.current = false;
-        open.reset();
-        return;
-      }
       if (how !== "done") toast.show(errorText(t, e), "error");
     },
   });
@@ -492,6 +464,26 @@ export function OnboardingPage() {
         else await api.orgs.removeLogo(id);
         setLogoDirty(false);
         now = undefined;
+      }
+      // A company's step (docs/adr/doug-0042-onboarding-curto.md): its files to the Drive, each on its own (one that
+      // fails is said and the others still go), then what it does, its site and the files' names as its context.
+      if (!personal) {
+        const sent: string[] = [];
+        const failed: string[] = [];
+        for (const file of companyFiles) {
+          try {
+            sent.push((await api.artifacts.upload(id, file, { title: file.name })).title);
+          } catch {
+            failed.push(file.name);
+          }
+        }
+        setCompanyFiles([]);
+        const answers = { ...company, files: [...company.files, ...sent] };
+        // Kept before saving: a save that fails is tried again with the files already sent, never sending them twice.
+        setCompany(answers);
+        await api.orgs.updateSettings(id, { context: companyContext(t, answers) });
+        if (failed.length > 0)
+          toast.show(t("onboarding.company.filesFailed", { names: joinNames(failed, t) }), "error");
       }
       // The next step's data first, then the workspace among mine: it shows at once, with no splash between.
       await Promise.all([
@@ -579,108 +571,90 @@ export function OnboardingPage() {
   const alone = team.length === 0;
   // The team step's heading and Lodi's line from its source, until the team is made; then words for a team that
   // exists (back from a later step), never the template's.
-  const teamHead = step === "team" && !teamList ? source.head(t, name) : null;
+  // A company's team step is the Doug team's list (docs/adr/doug-0042-onboarding-curto.md): its own heading.
+  const dougStep = step === "team" && !teamList && !personalNow;
+  const teamHead =
+    step === "team" && !teamList
+      ? dougStep
+        ? {
+            title: t("onboarding.flow.who.title"),
+            lead: t("onboarding.flow.who.lead"),
+            say: t("onboarding.flow.lodi.who"),
+          }
+        : source.head(t, name)
+      : null;
   const aiLabel = aiNamed && aiNamed !== "key" ? planLabel(t, aiNamed) : null;
   const say =
-    step === "you"
-      ? t(personalNow ? "onboarding.flow.lodi.youPersonal" : "onboarding.flow.lodi.you")
-      : step === "name"
-        ? t("onboarding.flow.lodi.name", lodiWords)
-        : step === "business"
-          ? t("onboarding.flow.lodi.business", lodiWords)
-          : step === "team"
-            ? (teamHead?.say ??
-              t(personalNow ? "onboarding.flow.lodi.teamMadePersonal" : "onboarding.flow.lodi.teamMade", lodiWords))
-            : step === "who" || step === "brand"
-              ? t(`onboarding.flow.lodi.${step}`)
-              : step === "plan"
-                ? t("onboarding.flow.lodi.planThen", lodiWords)
-                : step === "people"
-                  ? t(emails ? "onboarding.flow.lodi.people" : "onboarding.flow.lodi.peopleLink", lodiWords)
-                  : aiDone
-                    ? t(hasPeople ? "onboarding.flow.lodi.connectedThen" : "onboarding.flow.lodi.connected", lodiWords)
-                    : hasPeople
-                      ? // Not the last step: the people come after it.
-                        t(alone ? "onboarding.flow.lodi.aiThenAlone" : "onboarding.flow.lodi.aiThen", lodiWords)
-                      : t(
-                          personalNow || alone ? "onboarding.flow.lodi.aiPersonal" : "onboarding.flow.lodi.ai",
-                          lodiWords,
-                        );
-  const title =
-    step === "you"
-      ? t("onboarding.flow.you.title")
-      : asking
-        ? t("onboarding.purpose.title")
-        : step === "name"
-          ? t("onboarding.workspace.title")
-          : step === "business"
-            ? t("agentSetup.firstRun.about.title", { org: name })
-            : step === "team"
-              ? (teamHead?.title ??
-                t(personalNow ? "onboarding.flow.steps.teamPersonal" : "onboarding.flow.team.title"))
-              : step === "who" || step === "brand"
-                ? t(`onboarding.flow.${step}.title`)
-                : step === "plan"
-                  ? t(personalNow ? "onboarding.flow.plan.titlePersonal" : "onboarding.flow.plan.title")
-                  : step === "people"
-                    ? t("onboarding.flow.people.title")
-                    : aiDone
-                      ? personalNow || alone
-                        ? t("onboarding.flow.ai.doneTitlePersonal", agentGrammar(lodiName))
-                        : t("onboarding.flow.ai.doneTitle", { org: name })
-                      : personalNow
-                        ? t("onboarding.flow.ai.titlePersonal")
-                        : alone
-                          ? // The right hand alone (the team step left with no agents): by its name, as its stage says it.
-                            t("onboarding.flow.ai.titleAlone", agentGrammar(lodiName))
-                          : t("arrival.connect.title");
-  const lead =
-    step === "you"
-      ? t(personalNow ? "onboarding.flow.you.leadPersonal" : "onboarding.flow.you.lead")
-      : asking
-        ? t("onboarding.purpose.lead")
-        : step === "name"
-          ? t("onboarding.workspace.lead")
-          : step === "business"
-            ? t("agentSetup.firstRun.about.desc")
-            : step === "team"
-              ? (teamHead?.lead ?? t("onboarding.flow.team.madeLead"))
-              : step === "who" || step === "brand"
-                ? t(`onboarding.flow.${step}.lead`)
-                : step === "plan"
-                  ? t(
-                      personalNow
-                        ? "onboarding.flow.plan.leadPersonal"
-                        : alone
-                          ? "onboarding.flow.plan.leadAlone"
-                          : "onboarding.flow.plan.lead",
-                    )
-                  : step === "people"
-                    ? // A server that sends no email invites through its link only (ADR 0090).
-                      t(emails ? "onboarding.flow.people.lead" : "members.dialog.linkStep.lead")
-                    : aiDone
-                      ? aiLabel
-                        ? t("onboarding.flow.ai.doneLead", { label: aiLabel })
-                        : t("onboarding.flow.ai.doneLeadAny")
-                      : t("arrival.connect.text");
+    step === "name"
+      ? t(asking || personalNow ? "onboarding.flow.lodi.name" : "onboarding.flow.lodi.business", lodiWords)
+      : step === "team"
+        ? (teamHead?.say ??
+          t(personalNow ? "onboarding.flow.lodi.teamMadePersonal" : "onboarding.flow.lodi.teamMade", lodiWords))
+        : step === "plan"
+          ? t("onboarding.flow.lodi.planThen", lodiWords)
+          : step === "people"
+            ? t(emails ? "onboarding.flow.lodi.people" : "onboarding.flow.lodi.peopleLink", lodiWords)
+            : aiDone
+              ? t(hasPeople ? "onboarding.flow.lodi.connectedThen" : "onboarding.flow.lodi.connected", lodiWords)
+              : hasPeople
+                ? // Not the last step: the people come after it.
+                  t(alone ? "onboarding.flow.lodi.aiThenAlone" : "onboarding.flow.lodi.aiThen", lodiWords)
+                : t(personalNow || alone ? "onboarding.flow.lodi.aiPersonal" : "onboarding.flow.lodi.ai", lodiWords);
+  const title = asking
+    ? t("onboarding.purpose.title")
+    : step === "name"
+      ? t("onboarding.company.title")
+      : step === "team"
+        ? (teamHead?.title ?? t(personalNow ? "onboarding.flow.steps.teamPersonal" : "onboarding.flow.team.title"))
+        : step === "plan"
+          ? t(personalNow ? "onboarding.flow.plan.titlePersonal" : "onboarding.flow.plan.title")
+          : step === "people"
+            ? t("onboarding.flow.people.title")
+            : aiDone
+              ? personalNow || alone
+                ? t("onboarding.flow.ai.doneTitlePersonal", agentGrammar(lodiName))
+                : t("onboarding.flow.ai.doneTitle", { org: name })
+              : personalNow
+                ? t("onboarding.flow.ai.titlePersonal")
+                : alone
+                  ? // The right hand alone (the team step left with no agents): by its name, as its stage says it.
+                    t("onboarding.flow.ai.titleAlone", agentGrammar(lodiName))
+                  : t("arrival.connect.title");
+  const lead = asking
+    ? t("onboarding.purpose.lead")
+    : step === "name"
+      ? t("onboarding.company.lead")
+      : step === "team"
+        ? (teamHead?.lead ?? t("onboarding.flow.team.madeLead"))
+        : step === "plan"
+          ? t(
+              personalNow
+                ? "onboarding.flow.plan.leadPersonal"
+                : alone
+                  ? "onboarding.flow.plan.leadAlone"
+                  : "onboarding.flow.plan.lead",
+            )
+          : step === "people"
+            ? // A server that sends no email invites through its link only (ADR 0090).
+              t(emails ? "onboarding.flow.people.lead" : "members.dialog.linkStep.lead")
+            : aiDone
+              ? aiLabel
+                ? t("onboarding.flow.ai.doneLead", { label: aiLabel })
+                : t("onboarding.flow.ai.doneLeadAny")
+              : t("arrival.connect.text");
   // Its own back: the first question from the name, the workspace the person came from, the team step's previous
   // view, the team from the AI step (nothing to go back to once it thinks), the AI step from the people step.
   let back: { label: string; go: () => void } | null = null;
-  if (step === "you") {
-    // A team's goes back to what it does, its answers kept; a personal workspace's purpose is never asked again.
-    if (!personalNow) back = { label: t("onboarding.back"), go: () => setPicked("business") };
-  } else if (step === "name" && orgId === null && forTeam) {
+  if (step === "name" && orgId === null && forTeam) {
     back = { label: t("onboarding.back"), go: () => setForTeam(false) };
   } else if (step === "name" && leaveTo) {
     const href = returnPlace(leaveTo.id);
     back = { label: t("onboarding.leave", { name: leaveTo.name }), go: () => void navigate({ href }) };
+  } else if (step === "team" && !teamList && !personalNow) {
+    // Back from the Doug team's list to the company, its answers kept.
+    back = { label: t("onboarding.back"), go: () => setPicked("name") };
   } else if (step === "team" && !teamList && source.back) {
     back = { label: t("onboarding.back"), go: source.back };
-  } else if (step === "who") {
-    // Back from "Quem entra" to how the team starts, its card still picked.
-    back = { label: t("onboarding.back"), go: () => source.link.go("start") };
-  } else if (step === "brand") {
-    back = { label: t("onboarding.back"), go: () => setPicked("team") };
   } else if (step === "ai" && !aiDone) {
     back = { label: t("onboarding.back"), go: () => setPicked("team") };
   } else if (step === "people") {
@@ -689,29 +663,18 @@ export function OnboardingPage() {
   const answered = Math.min(reached, steps.length);
   // A personal workspace's own words for its steps (ADR 0159), from the first question on; it never invites here.
   const stepName = (s: RailStep) =>
-    personalNow && s !== "business" && s !== "you" && s !== "people"
-      ? t(`onboarding.flow.steps.${s}Personal`)
-      : t(`onboarding.flow.steps.${s}`);
+    personalNow && s !== "people" ? t(`onboarding.flow.steps.${s}Personal`) : t(`onboarding.flow.steps.${s}`);
   const values: Partial<Record<RailStep, string>> = {
     // A personal workspace's first answer is what it is for, never its name ("Pessoal", ADR 0159).
     name: personalNow ? t("onboarding.purpose.personal") : name || undefined,
-    business:
-      kind && kind !== "other"
-        ? t(`teamPlan.business.${kind}`)
-        : context
-          ? t("onboarding.railValue.context")
-          : undefined,
-    // The person's own step: the name they go by.
-    you: me.data.user.name || undefined,
-    // The team in it. While it still waits and none was made (its own step, "Quem entra" making it, or the brand that
-    // waits for the team just made) there is no value: "Depois" belongs to the step left with no agents, once it was
-    // answered that way, never to a team that is on its way.
+    // The team in it. While it still waits and none was made there is no value: "Depois" belongs to the step left with
+    // no agents, once it was answered that way, never to a team that is on its way.
     team: team.length
       ? joinNames(
           team.map((a) => a.name),
           t,
         )
-      : step === "team" || step === "who" || brandWaits
+      : step === "team"
         ? undefined
         : t("onboarding.railValue.later"),
     plan: steps.includes("plan") && !held ? t("onboarding.railValue.on") : undefined,
@@ -723,17 +686,15 @@ export function OnboardingPage() {
         : undefined,
   };
 
-  // Beside the team step: what an import would bring, else the template's team while the templates show, or while
-  // "Start with a ready-made team" is picked on how to start (ADR 0162, amended 2026-11-11).
-  const brought = step === "team" ? source.preview : null;
-  const templateShown =
-    step === "team" &&
-    team.length === 0 &&
-    !personalNow &&
-    (view === "template" || (view === "start" && source.start === "template"));
+  // Beside the team step: what an import would bring (a personal workspace's), else the Doug team's checked agents,
+  // tinted until they are made (docs/adr/doug-0042-onboarding-curto.md).
+  const brought = step === "team" && personalNow ? source.preview : null;
+  const dougComing = dougStep
+    ? dougOrder(template.doug?.members ?? []).filter((m) => !m.rightHand && !dougOff.has(m.handle))
+    : [];
   const coming =
     step === "team" && team.length === 0
-      ? (brought?.channels ?? (templateShown ? (template.chosen?.team.newChannels ?? []) : []))
+      ? (brought?.channels ?? [...new Set(dougComing.flatMap((m) => (m.channel ? [m.channel] : [])))])
       : [];
   const preview: PreviewAgent[] = [
     { name: lodiName, role: t("rightHand.label"), look: lookOf(lodi) ?? RIGHT_HAND_DEFAULT.appearance },
@@ -746,10 +707,7 @@ export function OnboardingPage() {
         }))
       : brought
         ? brought.agents
-        : templateShown && template.chosen
-          ? // In the template's order, the team's once made: making it moves no row.
-            template.chosen.team.agents.map((a) => ({ name: a.name, role: a.role, look: lookOf(a), fresh: true }))
-          : []),
+        : dougComing.map((m) => ({ name: m.name, role: m.role, look: undefined, fresh: true }))),
   ];
   const crew = lodi ? [lodi, ...team] : team;
 
@@ -805,12 +763,11 @@ export function OnboardingPage() {
           // Once the team thinks on a rail that ends there, every step done with its answer under it, none current.
           current={allDone ? steps.length : index}
           onGo={(i) => {
-            // Back on the name, its field holds the saved one, to change or clear.
-            if (steps[i] === "name") setOrg(name);
-            // "Seu time" from "Quem entra": how the team starts, its card still picked, never a rail step of its own
-            // left behind (the team step's `who` stage is the one behind this person, and a pick of "team" there
-            // would open it straight into the template).
-            if (steps[i] === "team" && step === "who") source.go("start");
+            // Back on the company, its fields hold what is saved, to change.
+            if (steps[i] === "name") {
+              setOrg(null);
+              setCompany(null);
+            }
             setPicked(steps[i] ?? null);
           }}
           doneLabel={t("onboarding.stepDone")}
@@ -980,6 +937,12 @@ export function OnboardingPage() {
                             </button>
                           </p>
                         )}
+                        <CompanyFields
+                          value={company}
+                          onChange={setCompany}
+                          files={companyFiles}
+                          onFiles={setCompanyFiles}
+                        />
                         <ImageCropDialog
                           open={logoOpen}
                           onClose={() => setLogoOpen(false)}
@@ -1050,7 +1013,7 @@ export function OnboardingPage() {
                       kbd={["↵"]}
                       data-enter=""
                       onClick={() => (asking && !personal ? setForTeam(true) : save.mutate())}
-                      disabled={(asking ? !purpose : !org.trim()) || inviteOnly || busy}
+                      disabled={(asking ? !purpose : !companyReady(t, org, company)) || inviteOnly || busy}
                       loading={save.isPending}
                     >
                       {t("onboarding.actions.continue")}
@@ -1058,128 +1021,90 @@ export function OnboardingPage() {
                   </div>
                 </>
               )}
-              {step === "business" && orgId && (
-                <BusinessStep
-                  orgId={orgId}
-                  context={context}
-                  business={kind}
-                  onDone={(picked) => {
-                    // Another business starts the team step on its own template again; the same keeps the one picked.
-                    if (picked !== kind) template.pick(null);
-                    setBusiness(picked);
-                    setPicked(null);
-                  }}
-                />
-              )}
-              {step === "you" && orgId && <YouStep me={me.data} onDone={() => setPicked(null)} />}
               {step === "team" &&
                 orgId &&
-                (teamList || view === "template" ? (
+                (teamList ? (
                   <TeamStep
                     orgId={orgId}
-                    team={teamList ? team : []}
-                    waiting={arriving}
+                    team={team}
                     template={template}
                     reviewer={lodiName}
                     onContinue={() => setPicked(null)}
                   />
-                ) : view === "start" ? (
-                  <TeamStart
+                ) : personalNow ? (
+                  <TeamSource state={source} orgId={orgId} personal org={name} />
+                ) : template.doug?.members?.length ? (
+                  // The Doug team made for the company (docs/adr/doug-0042-onboarding-curto.md): the person confirms it or
+                  // takes someone out.
+                  <WhoStep
                     orgId={orgId}
-                    state={source}
-                    template={template}
-                    lodi={{ name: lodiName, look: lookOf(lodi) ?? RIGHT_HAND_DEFAULT.appearance }}
-                  />
-                ) : (
-                  <TeamSource state={source} orgId={orgId} personal={personalNow} org={name} />
-                ))}
-              {step === "who" && orgId && (
-                <WhoStep
-                  orgId={orgId}
-                  members={template.doug?.members ?? []}
-                  off={dougOff}
-                  onOff={setDougOff}
-                  pending={makeDoug.isPending || dougMaking}
-                  failed={dougFailed}
-                  needsComputer={dougNeedsComputer}
-                  onConnectComputer={() => setConnecting(true)}
-                  onCreate={(handles) => {
-                    // A second press while the first is on its way never makes a second team: the ref catches the
-                    // two presses of one tick, then the button's `pending` keeps it from the next render on.
-                    if (dougMakingNow.current || makeDoug.isPending) return;
-                    dougMakingNow.current = true;
-                    setDougMaking(true);
-                    setDougFailed(null);
-                    makeDoug.mutate(
-                      { templateId: "doug", locale: i18n.language, handles },
-                      {
-                        onSuccess: (out) => {
-                          // A card that failed a step: its words here, and the same button tries again.
-                          if (out.state !== "created") {
-                            dougMakingNow.current = false;
-                            setDougMaking(false);
-                            return setDougFailed(
-                              out.error ? teamFailureText(t, out.error, i18n.language) : t("teamPlan.templates.failed"),
-                            );
-                          }
-                          setDougNeedsComputer(out.needsComputer ?? []);
-                          setDougOff(new Set());
-                          // The team is in the list and the rail on its next step: the agents read now, and `/me`
-                          // says the brand waits before this page reads it again, so the rail never flashes back to
-                          // "connect an AI" between the team and the brand.
-                          void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-                          qc.setQueryData<Me>(
-                            keys.me,
-                            (me) =>
-                              me && {
-                                ...me,
-                                organizations: me.organizations.map((o) =>
-                                  o.id === orgId && o.onboarding
-                                    ? { ...o, onboarding: { ...o.onboarding, brandPending: out.brandPending === true } }
-                                    : o,
-                                ),
-                              },
-                          );
-                          void qc.invalidateQueries({ queryKey: keys.me });
-                          dougMakingNow.current = false;
-                          setDougMaking(false);
-                        },
-                        onError: (e) => {
-                          dougMakingNow.current = false;
-                          setDougMaking(false);
-                          // Made meanwhile (a reload, another tab): the answers are here, so the step goes on as if
-                          // this press made it.
-                          if (errorCode(e) === "doug_team.made") {
-                            setDougFailed(null);
+                    members={template.doug.members}
+                    off={dougOff}
+                    onOff={setDougOff}
+                    pending={makeDoug.isPending || dougMaking || arriving}
+                    failed={dougFailed}
+                    onCreate={(handles) => {
+                      // A second press while the first is on its way never makes a second team: the ref catches the
+                      // two presses of one tick, then the button's `pending` keeps it from the next render on.
+                      if (dougMakingNow.current || makeDoug.isPending) return;
+                      dougMakingNow.current = true;
+                      setDougMaking(true);
+                      setDougFailed(null);
+                      const done = () => {
+                        dougMakingNow.current = false;
+                        setDougMaking(false);
+                      };
+                      makeDoug.mutate(
+                        { templateId: "doug", locale: i18n.language, handles },
+                        {
+                          onSuccess: (out) => {
+                            done();
+                            // A card that failed a step: its words here, and the same button tries again.
+                            if (out.state !== "created")
+                              return setDougFailed(
+                                out.error
+                                  ? teamFailureText(t, out.error, i18n.language)
+                                  : t("teamPlan.templates.failed"),
+                              );
+                            setDougOff(new Set());
+                            // The team is in the list and the rail on its next step.
                             void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
                             void qc.invalidateQueries({ queryKey: keys.me });
-                            return;
-                          }
-                          setDougFailed(errorText(t, e));
+                          },
+                          onError: (e) => {
+                            done();
+                            // Made meanwhile (a reload, another tab): the answers are here, so the step goes on as if
+                            // this press made it.
+                            if (errorCode(e) === "doug_team.made") {
+                              void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+                              void qc.invalidateQueries({ queryKey: keys.me });
+                              return;
+                            }
+                            setDougFailed(errorText(t, e));
+                          },
                         },
-                      },
-                    );
-                  }}
-                />
-              )}
-              {step === "who" && connecting && <ConnectComputerDialog onClose={() => setConnecting(false)} />}
-              {step === "brand" && orgId && (
-                <BrandStep
-                  orgId={orgId}
-                  state={brand.data}
-                  error={brand.isError ? (brand.error ?? new Error(t("common.loadFailed"))) : null}
-                  onRetry={() => void brand.refetch()}
-                  computerNote={computerNote}
-                  onConnectComputer={() => setConnecting(true)}
-                  onSaved={() => {
-                    // The brand saved: `/me` reads it answered (its `brandPending` gone), and the rail moves on.
-                    void qc.invalidateQueries({ queryKey: keys.me });
-                    void qc.invalidateQueries({ queryKey: keys.brand(orgId, i18n.language) });
-                    setPicked(null);
-                  }}
-                />
-              )}
-              {step === "brand" && connecting && <ConnectComputerDialog onClose={() => setConnecting(false)} />}
+                      );
+                    }}
+                  />
+                ) : template.loading ? (
+                  <div className="onb__answer" aria-hidden="true">
+                    <Skeleton shape="block" height={240} />
+                  </div>
+                ) : (
+                  // No Doug team to show (its read failed): the right hand alone, the team made later in Equipe.
+                  <div className="onb__actions">
+                    <Button
+                      variant="primary"
+                      block
+                      kbd={["↵"]}
+                      data-enter=""
+                      onClick={() => source.skip.mutate()}
+                      loading={source.skip.isPending}
+                    >
+                      {t("onboarding.actions.continue")}
+                    </Button>
+                  </div>
+                ))}
               {step === "plan" && orgId && (
                 <PlanStep
                   orgId={orgId}
@@ -1248,14 +1173,11 @@ export function OnboardingPage() {
   );
 }
 
-/** The two answers to "What will you use DougBot for?" (ADR 0159), in this order. */
-
 /**
  * The AI step and its stage inside the workspace's context and Connect an AI (ADR 0160), which the onboarding has
- * nowhere else; the people step inside the workspace's context, which the invite link's panel reads, the team
- * step, where a private repository to bring agents from offers to connect GitHub, and the person's own step, whose
- * avatar builder and photo save to the person's account through it; any other step
- * as it is, so the earlier steps ask the server for nothing more.
+ * nowhere else; the people step inside the workspace's context, which the invite link's panel reads, and the team
+ * step, where a private repository to bring agents from offers to connect GitHub; any other step as it is, so the
+ * earlier steps ask the server for nothing more.
  */
 function StepHost({
   step,
@@ -1274,34 +1196,14 @@ function StepHost({
         {children}
       </AiHost>
     );
-  // The team and "Quem entra" (its computer flow), "Sua marca" (the same flow, for the agents that need a computer),
-  // the person's step and the people's: the workspace's context.
-  if (org && (step === "people" || step === "team" || step === "who" || step === "brand" || step === "you"))
+  // The team and the people's: the workspace's context.
+  if (org && (step === "people" || step === "team"))
     return (
       <OrgProvider org={org} me={me}>
         {children}
       </OrgProvider>
     );
   return <>{children}</>;
-}
-
-/**
- * "Conectar computador" on "Quem entra" (docs/adr/doug-0030-time-doug.md): the app's own device flow, the same
- * Settings › Devices opens, over the step. It needs the workspace's context, which the step is hosted in.
- */
-function ConnectComputerDialog({ onClose }: { onClose: () => void }) {
-  const [start, setStart] = useState<ConnectStart | null>({ step: "choose" });
-  return (
-    <ConnectDialog
-      start={start}
-      // Over the onboarding: a computer's own page opens in another tab, never taking the person out of the step.
-      stay
-      onClose={() => {
-        setStart(null);
-        onClose();
-      }}
-    />
-  );
 }
 
 /**

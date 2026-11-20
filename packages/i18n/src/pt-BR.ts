@@ -1248,17 +1248,37 @@ export const ptBR = {
      * The blue rail with Doug (ADR 0162): its steps, Doug's line on each, the preview, the team step's question and
      * import, the plan step and the AI step. `<key>Personal`: a personal workspace's words (ADR 0159).
      */
+    /**
+     * O primeiro passo de uma empresa (docs/adr/doug-0042-onboarding-curto.md): nome, o que faz, site ou Instagram e,
+     * opcionais, os arquivos, numa tela só. `siteLabel` e `filesLabel` abrem as linhas que o passo grava no contexto do
+     * workspace (os agentes leem) e lê de volta.
+     */
+    company: {
+      title: "Conte sobre a sua empresa",
+      lead: "O nome, o que ela faz e onde ela aparece. O time lê isso antes de qualquer trabalho.",
+      does: "O que a empresa faz",
+      site: "Site ou Instagram",
+      sitePlaceholder: "Ex.: acme.com.br ou @acme",
+      siteLabel: "Site ou Instagram",
+      files: "Anexar arquivos (opcional)",
+      filesText: "Apresentação, catálogo, tabela de preços: vão para o Drive e o time consulta quando precisar.",
+      filesPick: "Escolher arquivos",
+      /** Ao lado de um arquivo já enviado numa visita anterior. */
+      inDrive: "no Drive",
+      filesLabel: "Arquivos da empresa no Drive",
+      filesFailed: "Não deu para anexar {{names}}. Mande pelo Drive depois.",
+    },
     flow: {
       steps: {
-        name: "Nome do workspace",
+        name: "Sua empresa",
         business: "O que vocês fazem",
         you: "Sobre você",
         team: "Seu time",
         who: "Quem entra",
         brand: "Sua marca",
         plan: "Ligar o time",
-        ai: "Conectar uma IA",
-        people: "Convidar pessoas",
+        ai: "A IA",
+        people: "Convide pessoas",
         namePersonal: "Para que vai usar",
         teamPersonal: "Seus agentes",
         whoPersonal: "Quem entra",
@@ -1511,7 +1531,7 @@ export const ptBR = {
         title: "Quem trabalha com você?",
         lead: "Convide as pessoas do time. Cada uma recebe um e-mail para entrar.",
         send: "Enviar convites",
-        later: "Convidar depois",
+        later: "Pular",
       },
       account: "Sua conta",
     },

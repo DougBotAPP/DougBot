@@ -4,14 +4,15 @@ import { answerAfter, answerPicks, BUSINESS_TYPES, replyChipsOf } from "@dougbot
 
 const src = (f: string) => readFileSync(new URL(`../../src/features/${f}`, import.meta.url), "utf8");
 
-test("what the workspace does: the onboarding's step 2, the business types saved as its context (ADR 0162)", () => {
+test("what the workspace does: the company's step, the business types saved as its context (doug-0042)", () => {
   const step = src("onboarding/steps.tsx");
   expect(step).toContain("BUSINESS_TYPES.map((b) => (");
-  expect(step).toContain("save.mutate({ context: text }");
-  // The type and the sentence go together and come back together, as on the web (`aboutContext`, `aboutOf`).
-  expect(step).toContain("const text = aboutContext(t, kind, line);");
-  expect(step).toContain("useState(() => aboutOf(t, context).line)");
-  expect(src("onboarding/OnboardingFlow.tsx")).toContain('t("agentSetup.firstRun.about.title", { org: workspace })');
+  // The type, the sentence, the site and the files' names go together and come back together, as on the web
+  // (`companyContext`, `companyOf`), on the company's one screen.
+  const flow = src("onboarding/OnboardingFlow.tsx");
+  expect(flow).toContain("context: companyContext(t, answers)");
+  expect(flow).toContain("companyTyped ?? companyOf(t, context)");
+  expect(flow).toContain('t("onboarding.company.title")');
   // The setup card's own screen for it is gone: the onboarding asks it once.
   expect(src("agents/setup/SetupStepScreen.tsx")).not.toContain("BUSINESS_TYPES");
   expect(BUSINESS_TYPES.at(-1)).toBe("other");

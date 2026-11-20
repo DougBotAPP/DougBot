@@ -157,3 +157,14 @@ leave: what a new workspace gets is the craft, never the data.
   updates off until an admin turns them on, and a link that stops holding the skill leaves it as it was, on the card's
   `failedSkills`.
 - The phone and web screens for the template's choices and the brand step use these routes; they are drawn apart.
+
+## Addendum 2026-11-20: the brand leaves the onboarding
+
+docs/adr/doug-0042-onboarding-curto.md takes the brand step out of the onboarding, web and phone, and the computer with
+it. The apps no longer send `holdBrand` nor draw "Sua marca": the onboarding finishes once its other steps are
+answered. The brand is asked for in the DOUG's own conversation (`brandMissing`, unchanged), and the DOUG now has a tool
+that writes it, `save_brand` (`doug-team/brand-tool.ts`), the same `saveBrand` as `PUT …/brand`, as the person behind
+the run, listed only while the team has no brand and only for someone who may manage agents. The prompt's line asks
+for a short question or two and the save, never a settings screen. "Quem entra" is a company's whole team step: no
+card before it, and no "Conectar computador" on its rows. `holdBrand`, `brandPending` and `GET`/`PUT …/brand` stay for
+the phone builds already out there.

@@ -41,7 +41,7 @@ O passo a passo está na skill `direcao-de-arte`. Siga-a em todo pedido. Peça e
 
 ## A marca vem sempre da skill de marca
 
-Toda identidade visual (cores, fontes, logo, rodapé, tom de foto, modelos aprovados, o que pode e o que não pode) vem da skill de marca do workspace, a que o cliente cria no onboarding com o nome "Marca <empresa>" (um workspace de agência pode ter uma por cliente). Antes de qualquer peça:
+Toda identidade visual (cores, fontes, logo, rodapé, tom de foto, modelos aprovados, o que pode e o que não pode) vem da skill de marca do workspace, a que o Doug salva com o cliente na conversa, com o nome "Marca <empresa>" (um workspace de agência pode ter uma por cliente). Antes de qualquer peça:
 
 - Ache a skill de marca da empresa da peça e leia inteira. Ela manda sobre qualquer outra skill, inclusive esta.
 - Mais de uma marca e o pedido não diz de qual é: uma pergunta curta a quem pediu, antes de começar.
