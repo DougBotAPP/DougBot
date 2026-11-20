@@ -11,6 +11,7 @@ import {
   useRuleDescribe,
   useRuleParse,
 } from "@dougbot/client";
+import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { splitAddresses } from "@dougbot/client/lib/mail";
@@ -25,7 +26,7 @@ import {
   zoneDisplayName,
 } from "@dougbot/client/lib/routines";
 import { WEEKDAYS } from "@dougbot/ui/recurrence";
-import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
+import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -160,7 +161,12 @@ function Form({ routine }: { routine: Routine | undefined }) {
   );
   const targetLabel = useTargetLabel();
   const action = useRoutineAction(orgId);
-  const agents = dir.agents;
+  // The agents this person may make a routine for (`createsRoutinesFor`, ADR 0085 addendum of 2026-11-17), as the
+  // server checks a new routine and a move to another agent. A routine being edited keeps its own agent.
+  const agents = useMemo(
+    () => dir.agents.filter((a) => createsRoutinesFor(a) || a.id === routine?.agentId),
+    [dir.agents, routine?.agentId],
+  );
   const editing = Boolean(routine);
   const myZone = useMyZone("America/Sao_Paulo");
   const savedZone = zoneOf(routine);

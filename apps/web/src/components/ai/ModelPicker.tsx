@@ -9,6 +9,7 @@ import {
   usePlatformKey,
   useUpdateAgent,
 } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { type EffortLevel, effortLevelsOf, effortOf, effortTextOf } from "@dougbot/client/lib/brain-advanced";
 import {
   mayPickModel,
@@ -75,7 +76,7 @@ export function ModelPickerButton({
   target?: BrainTarget;
 }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
+  const { me } = useOrg();
   const own = useAgentThinks(agent);
   const thinks = target?.thinks ?? own;
   if (!thinks?.text) return null;
@@ -83,7 +84,7 @@ export function ModelPickerButton({
   // The team's right hand thinks with each person's own AI ("Sua IA"), set where that is: never picked here. A
   // target is another place's AI (a WhatsApp number's, doug-0004), which the right hand may have too: whoever the
   // server lets change it (`canEdit`) picks it.
-  const mayPick = target ? target.view.canEdit : mayPickModel(agent, me.user.id, can(org, "manage_agents"));
+  const mayPick = target ? target.view.canEdit : mayPickModel(agent, me.user.id, managesAgent(agent));
   if (!mayPick)
     return (
       <span
@@ -165,7 +166,7 @@ export function ModelStandInLine({
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const may = mayPickModel(agent, me.user.id, can(org, "manage_agents"));
+  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
   const key = may ? modelStandInKey(meta) : null;
   const ai = useAiAccounts(org.id, Boolean(key));
   const account = key

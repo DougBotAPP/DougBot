@@ -337,9 +337,9 @@ export const ptBR = {
       noTalk: "Quem só tem {{name}} não conversa com agentes.",
       turnOnTalk: "Ligar Conversar com agentes",
       search: "Buscar agente",
-      notYours: "Só {{owner}}, responsável pelo {{name}}, ou quem edita qualquer agente muda.",
-      notYours_female: "Só {{owner}}, responsável pela {{name}}, ou quem edita qualquer agente muda.",
-      notYoursNoOwner: "Só quem edita qualquer agente muda.",
+      notYours: "Só {{owner}}, responsável pelo {{name}}, ou quem edita agentes muda.",
+      notYours_female: "Só {{owner}}, responsável pela {{name}}, ou quem edita agentes muda.",
+      notYoursNoOwner: "Só quem edita agentes muda.",
       none: "Ainda não há agentes.",
       noMatch: "Nenhum agente com “{{q}}”.",
     },
@@ -432,9 +432,9 @@ export const ptBR = {
     },
     manage_routines: {
       title: "Criar rotinas",
-      desc: "Trabalho que o agente faz sozinho na hora marcada.",
+      desc: "Trabalho que o agente faz sozinho na hora marcada, nos agentes com que a pessoa fala.",
       short: "criar rotinas",
-      say: "cria rotinas",
+      say: "cria rotinas nos agentes com que fala",
     },
     approve_actions: {
       title: "Aprovar ações dos agentes",
@@ -449,10 +449,10 @@ export const ptBR = {
       say: "cria agentes",
     },
     manage_agents: {
-      title: "Editar qualquer agente",
-      desc: "Instruções, cérebro, orçamento e o que cada um usa.",
+      title: "Editar agentes",
+      desc: "Instruções, cérebro, orçamento e o que cada um usa, nos agentes com que a pessoa fala. Os privados de outras pessoas ficam de fora.",
       short: "editar agentes",
-      say: "edita qualquer agente",
+      say: "edita os agentes com que fala",
     },
     pair_computers: {
       title: "Conectar computadores",
@@ -3374,7 +3374,7 @@ export const ptBR = {
         audience_female: "Só admins e o responsável mudam quem conversa com ela",
         channels: "Só admins e o responsável mudam os grupos dele",
         channels_female: "Só admins e o responsável mudam os grupos dela",
-        skill: "Só admins mudam as skills de um agente",
+        skill: "Só quem pode editar um agente muda as skills dele",
         ai_account: "Só o dono da conta a escolhe",
         name: "Só admins mudam o nome de um agente",
         look: "Só admins e o responsável mudam a aparência",
@@ -4719,9 +4719,9 @@ export const ptBR = {
     askAccess: "Pedir acesso",
     detailsHiddenTitle: "Como trabalha",
     detailsHidden:
-      "Instruções, ferramentas, memória e uso de {{name}} ficam só para quem conversa com ele, o responsável e os admins.",
+      "Instruções, ferramentas, memória e uso de {{name}} ficam só para quem conversa com ele, quem pode editá-lo, o responsável e os admins.",
     detailsHidden_female:
-      "Instruções, ferramentas, memória e uso de {{name}} ficam só para quem conversa com ela, o responsável e os admins.",
+      "Instruções, ferramentas, memória e uso de {{name}} ficam só para quem conversa com ela, quem pode editá-la, o responsável e os admins.",
   },
   presence: {
     online: "Online",
@@ -6822,6 +6822,7 @@ export const ptBR = {
       budget: "Orçamento",
       owner: "Responsável",
       audience: "Quem pode falar",
+      editors: "Quem pode editar",
       channels: "Grupos",
       machine: "Computador",
       brain: "Quem pensa",
@@ -6862,22 +6863,17 @@ export const ptBR = {
       memberOwnerPersonal_female:
         "Você vê como a {{name}} trabalha. Quem edita: {{owner}} (responsável) e quem cuida daqui.",
       owner:
-        "Você é responsável do {{name}}: muda o jeito, quem pode falar, os grupos e o computador. O resto, só admins.",
+        "Você é responsável do {{name}}: muda as instruções, a função, as skills, o jeito, quem pode falar ou editar, os grupos e o computador. O resto, só admins.",
       owner_female:
-        "Você é responsável da {{name}}: muda o jeito, quem pode falar, os grupos e o computador. O resto, só admins.",
+        "Você é responsável da {{name}}: muda as instruções, a função, as skills, o jeito, quem pode falar ou editar, os grupos e o computador. O resto, só admins.",
       ownerKeeper:
-        "Você é responsável do {{name}}: muda o jeito, quem pode falar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
+        "Você é responsável do {{name}}: muda as instruções, a função, as skills, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
       ownerKeeper_female:
-        "Você é responsável da {{name}}: muda o jeito, quem pode falar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
+        "Você é responsável da {{name}}: muda as instruções, a função, as skills, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
       ownerPersonal:
-        "Você é responsável do {{name}}: muda o jeito, quem pode falar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
+        "Você é responsável do {{name}}: muda as instruções, a função, as skills, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
       ownerPersonal_female:
-        "Você é responsável da {{name}}: muda o jeito, quem pode falar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
-      ownerInstructions: "Só admins editam as instruções. Você, como responsável, aprova as propostas de mudança.",
-      ownerInstructionsKeeper:
-        "Só {{keeper}} edita as instruções. Você, como responsável, aprova as propostas de mudança.",
-      ownerInstructionsPersonal:
-        "Só quem cuida daqui edita as instruções. Você, como responsável, aprova as propostas de mudança.",
+        "Você é responsável da {{name}}: muda as instruções, a função, as skills, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
       ownerAccess: "Só admins dão ou tiram acessos e repositórios.",
       ownerAccessKeeper: "Só {{keeper}} dá ou tira acessos e repositórios.",
       ownerAccessPersonal: "Só quem cuida daqui dá ou tira acessos e repositórios.",
@@ -7147,6 +7143,7 @@ export const ptBR = {
       budget: "Orçamento",
       owner: "Responsável",
       audience: "Quem pode falar",
+      editors: "Quem pode editar",
       channels: "Grupos",
       computer: "Computador",
       danger: "Arquivar ou apagar",
@@ -9860,7 +9857,7 @@ export const ptBR = {
       dontRunName: "Não rodar {{name}} quando o limite voltar",
       canceledToast: "Cancelado. Não vai rodar quando o limite voltar.",
       continuedToast: "Execução continuando.",
-      forbidden: "Só quem criou a rotina, o dono do agente ou um admin pode continuar agora",
+      forbidden: "Só quem criou a rotina, o dono do agente, quem pode editar o agente ou um admin pode continuar agora",
       extra_off:
         "A janela deste plano acabou e o trabalho longo deste agente não usa o uso extra pago do plano. Ele retoma depois que o limite renovar",
       extra_used_up:
@@ -9869,7 +9866,8 @@ export const ptBR = {
     pausedRunningToast: "Rotina pausada. A execução em andamento também parou.",
     deleteBodyRunning:
       "Ela para de rodar e sai da lista, e a execução em andamento também para. As execuções passadas continuam no histórico.",
-    detailsHidden: "Só quem criou, o dono do agente, admins e quem está na conversa veem isto.",
+    detailsHidden:
+      "Só quem criou, o dono do agente, quem pode editar o agente, admins e quem está na conversa veem isto.",
   },
   missions: {
     chip: "Missão · {{done}} de {{count}}",
@@ -11612,6 +11610,55 @@ export const ptBR = {
       some_female: "A {{name}} só responde a algumas pessoas.",
       nobody: "O {{name}} não está respondendo a ninguém agora.",
       nobody_female: "A {{name}} não está respondendo a ninguém agora.",
+    },
+  },
+  /** "Quem pode editar" (ADR 0085 addendum of 2026-11-17): who else changes how an agent works. */
+  editors: {
+    section: "Quem pode editar",
+    title: "Quem pode editar o {{name}}",
+    title_female: "Quem pode editar a {{name}}",
+    mode: {
+      owner: "Só quem cuida do {{name}}",
+      owner_female: "Só quem cuida da {{name}}",
+      people: "Também algumas pessoas ou cargos",
+    },
+    modeText: {
+      /** `owner`: the owner's name, with "responsável" beside it and no article: never give that person a gender. */
+      owner: "{{owner}}, responsável, os administradores e quem edita agentes e fala com o {{name}}.",
+      owner_female: "{{owner}}, responsável, os administradores e quem edita agentes e fala com a {{name}}.",
+      noOwner: "Os administradores e quem edita agentes e fala com o {{name}}.",
+      noOwner_female: "Os administradores e quem edita agentes e fala com a {{name}}.",
+      people: "Escolha quem mais pode mudar como o {{name}} trabalha.",
+      people_female: "Escolha quem mais pode mudar como a {{name}} trabalha.",
+    },
+    rolesHint: "Quem tem o cargo pode editar, inclusive quem entrar nele depois.",
+    note: "Editar é mudar as instruções, a função, as skills e as rotinas do {{name}}. Apps, orçamento e responsável continuam com quem edita agentes.",
+    note_female:
+      "Editar é mudar as instruções, a função, as skills e as rotinas da {{name}}. Apps, orçamento e responsável continuam com quem edita agentes.",
+    summary: {
+      owner: "Só quem cuida dele",
+      owner_female: "Só quem cuida dela",
+    },
+    /** O diálogo de acesso do kit que escolhe quem edita (`AgentEditorsDialog`). */
+    change: "Mudar",
+    saved: "Quem pode editar o {{name}} foi salvo",
+    saved_female: "Quem pode editar a {{name}} foi salvo",
+    access: {
+      text: "Escolha quem mais pode mudar como o {{name}} trabalha: instruções, função, skills e rotinas.",
+      text_female: "Escolha quem mais pode mudar como a {{name}} trabalha: instruções, função, skills e rotinas.",
+      base: "Quem cuida do {{name}}",
+      base_female: "Quem cuida da {{name}}",
+      baseDetail: "O responsável, os administradores e quem edita agentes e fala com ele",
+      baseDetail_female: "O responsável, os administradores e quem edita agentes e fala com ela",
+      level: "Pode editar",
+      out: "Não edita",
+      roleDetail: "Todos com este cargo, agora e depois",
+      roles: "Cargos",
+      people: "Pessoas",
+      add: "Adicionar um cargo ou uma pessoa",
+      addSearch: "Buscar cargos e pessoas",
+      noMatch: "Ninguém encontrado",
+      levelOf: "O que {{name}} pode fazer",
     },
   },
   composer: {
@@ -16197,7 +16244,7 @@ export const ptBR = {
       continueExtraUsedUp:
         "A janela deste plano acabou e o uso extra pago dele acabou ou não está disponível. Ele retoma depois que o limite renovar.",
       actionsNeedApprover: "Só o dono do agente ou quem aprova as ações dele pode deixar uma rotina agir sozinha.",
-      editorOnly: "Só quem criou a rotina, o dono do agente ou um admin pode mudá-la.",
+      editorOnly: "Só quem criou a rotina, o dono do agente, quem pode editar o agente ou um admin pode mudá-la.",
       widgetFixed: "Esta rotina mantém um widget atualizado. Mude pelo widget.",
     },
     run: {
@@ -16333,7 +16380,7 @@ export const ptBR = {
       /** Alguém que não é admin nem dono do agente tentou escolher a IA dele (`brain.not_allowed`). */
       brainNotAllowed: "Só um admin ou o dono do agente escolhe a IA dele.",
       undoForbidden: "Só a pessoa para quem o agente trabalhou, o dono dele ou um admin pode desfazer isso.",
-      undoSkillsAdmins: "Só um admin desfaz ou refaz uma mudança nas skills de um agente.",
+      undoSkillsAdmins: "Só quem pode editar o agente desfaz ou refaz uma mudança nas skills dele.",
     },
     account: {
       notRestorable: "Esta conta não pode mais ser restaurada.",

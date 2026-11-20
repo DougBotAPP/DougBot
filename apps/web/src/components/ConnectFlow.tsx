@@ -24,6 +24,7 @@ import {
   saveLevels,
   sharedLevel,
 } from "@dougbot/client/lib/access-levels";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { composioConnectText } from "@dougbot/client/lib/composio";
 import {
   accountUnchecked,
@@ -1152,7 +1153,8 @@ function WhoStep({ item, onBack, onClose }: { item: ConnectedItem; onBack: () =>
   const qc = useQueryClient();
   const toast = useToast();
   const agents = useAgents(org.id);
-  const list = agents.data ?? [];
+  // The agents the person manages (ADR 0085 addendum of 2026-11-17): the server refuses the rest.
+  const list = (agents.data ?? []).filter((a) => managesAgent(a));
   const access = useAgentsAccess(list);
   const resourceId = `connector:${item.id}`;
   const current = (agentId: string) => levelIn(access.byAgent.get(agentId), resourceId);

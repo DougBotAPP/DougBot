@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
 import { insertAnchored, joinInstructions, mergeInstructions } from "./agent-twins-merge";
+import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { invalidateOrg } from "./cache";
 import { type CarryDeps, carrySkill, connectionIn } from "./carry";
@@ -285,8 +286,9 @@ export interface TwinView {
   craftOnly: boolean;
 }
 
-const mayManage = (m: Awaited<ReturnType<typeof getMembership>>, a: Pick<AgentRow, "ownerUserId">, userId: string) =>
-  !!m && (can(m, "manage_agents") || a.ownerUserId === userId);
+/** Its owner or who manages it (`ownsOrManagesAgent`, ADR 0085 addendum of 2026-11-17): a private copy stays theirs. */
+const mayManage = (m: Awaited<ReturnType<typeof getMembership>>, a: AgentRow, userId: string) =>
+  ownsOrManagesAgent(a, userId, m);
 
 async function agentFor(db: Database, orgId: string, agentId: string) {
   const [a] = await db

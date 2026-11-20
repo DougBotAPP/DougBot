@@ -7,12 +7,12 @@ import {
   ownSignInName,
   signInOf,
 } from "@dougbot/client/lib/ai-accounts";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { brainLine, thinksWith } from "@dougbot/client/lib/brain";
 import { advancedContents, viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiChoiceOf, planOfKind } from "@dougbot/client/lib/no-ai";
-import { can } from "@dougbot/client/lib/permissions";
 import { modelLimitText } from "@dougbot/client/lib/plan-usage";
 import { brainPlan, geminiPersonal, isPlanId, planFreeHint, planOf } from "@dougbot/client/lib/plans";
 import { apiProviderOf, isAuto, providerLabel } from "@dougbot/client/lib/providers";
@@ -123,8 +123,8 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
   const name = agent?.name ?? "";
   const g = agentGrammar(name);
   const ownerFirst = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name.split(" ")[0] : undefined;
-  // As on the web: its owner and admins load it, members don't.
-  const allowed = (meId !== null && agent?.ownerUserId === meId) || can(org, "manage_agents");
+  // As on the web: its owner and who manages it (the server's `canManage`) load it, members don't.
+  const allowed = (meId !== null && agent?.ownerUserId === meId) || managesAgent(agent);
   const brain = useAgentBrain(orgId, agentId, allowed);
   const { busy, save } = useSaveBrain(agentId);
   // Looking at the plan: its usage is looked up again (it comes back as `machine.updated`).

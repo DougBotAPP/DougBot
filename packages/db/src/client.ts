@@ -895,6 +895,9 @@ export const EXTRA_COLUMNS = [
     END IF;
   END $$`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "artifacts_conversation_channel_id_index" ON "artifacts" USING btree ("conversation_channel_id")`,
+  // An agent's "Quem pode editar" (ADR 0085 addendum 2026-11-17): the original project's migration 0302_agent_editors.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "editor_user_ids" text[] DEFAULT '{}'::text[] NOT NULL`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "editor_role_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

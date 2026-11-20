@@ -21,6 +21,7 @@ import {
 import { actionCardOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
 import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@dougbot/client/lib/agent-talk";
 import { APP_BRANDS } from "@dougbot/client/lib/apps";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
 import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
@@ -47,7 +48,6 @@ import { serverBody } from "@dougbot/client/lib/message-body";
 import { missionSetupOf } from "@dougbot/client/lib/missions";
 import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
-import { can } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { replyOf } from "@dougbot/client/lib/reply";
@@ -1104,7 +1104,6 @@ function StoppedLine({
   const toast = useToast();
   const meId = useMeId();
   const dir = useDirectory();
-  const org = useOrg().org;
   const { colors: c, shadows } = useTheme();
   const [busy, setBusy] = useState(false);
   // The stop's notice, when it is in this conversation: who stopped it, the reason, its time.
@@ -1132,7 +1131,12 @@ function StoppedLine({
     byMe ||
     mayStopRun(
       { agentId: m.author.id ?? "", threadId: m.threadId ?? m.id, triggerMessageId: null },
-      { meId, manageAgents: can(org, "manage_agents"), agentOwnerId: owner, messages: loaded },
+      {
+        meId,
+        manageAgents: managesAgent(m.author.id ? dir.agentById.get(m.author.id) : undefined),
+        agentOwnerId: owner,
+        messages: loaded,
+      },
     );
   // The agent works here again, or wrote after the stop: it went on, the stop offers nothing.
   const movedOn = useStopMovedOn(runId);

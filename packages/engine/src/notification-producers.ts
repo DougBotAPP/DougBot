@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
+import { agentManagerIds } from "./audience";
 import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
 import { readableChannelIds } from "./channels";
@@ -844,9 +845,9 @@ export async function notifyRoutineFailed(
 
 /**
  * A routine couldn't call an agent its creator can't talk to (`reach.ts`, and its own tell_agent or
- * ask_agent, `consultations.ts`): the agent's owner hears it once per routine and agent, or who manages agents when
- * it has none. It opens the agent's page (who talks to it), the place they may not otherwise reach being private;
- * `source.userId` is the routine's creator, whom its one-click action lets talk to the agent.
+ * ask_agent, `consultations.ts`): the agent's owner hears it once per routine and agent, or who manages it
+ * (`agentManagerIds`) when it has none. It opens the agent's page (who talks to it), the place they may not otherwise
+ * reach being private; `source.userId` is the routine's creator, whom its one-click action lets talk to the agent.
  */
 export async function notifyAgentUnreached(
   deps: NotificationDeps,
@@ -864,7 +865,7 @@ export async function notifyAgentUnreached(
   const owner = await agentOwner(deps, input.agentId);
   await notify(deps, {
     orgId: input.orgId,
-    userIds: owner ? [owner] : await adminsOf(deps, input.orgId, "manage_agents"),
+    userIds: owner ? [owner] : await agentManagerIds(deps.db, input.orgId, input.agentId),
     kind: "agent_unreached",
     groupKey: `agent_unreached:${input.routineId}:${input.agentId}`,
     actor: agent(input.agentId),
@@ -1607,9 +1608,10 @@ export async function notifyOrgStanding(
 const agentHoldGroup = (agentId: string) => `org_standing:agent:${agentId}:`;
 
 /**
- * An agent was held on agentes.chat Cloud (ADR 0056 §9): its responsible person and the workspace's owners and admins
- * hear it, with the hold's kind (`latest.holdKind`), never its reason. One row each time they are told (`at`): when
- * it is held, and when it is held again for another kind.
+ * An agent was held on agentes.chat Cloud (ADR 0056 §9): its responsible person and who manages it (the workspace's
+ * owners and administrators, and who else reaches it with "Editar qualquer agente": `agentManagerIds`, ADR 0085
+ * addendum of 2026-11-17) hear it, with the hold's kind (`latest.holdKind`), never its reason. One row each time they
+ * are told (`at`): when it is held, and when it is held again for another kind.
  */
 export async function notifyAgentHold(
   deps: NotificationDeps,
@@ -1617,7 +1619,7 @@ export async function notifyAgentHold(
 ) {
   await notify(deps, {
     orgId: hold.orgId,
-    userIds: [await agentOwner(deps, hold.agentId), ...(await adminsOf(deps, hold.orgId, "manage_agents"))],
+    userIds: [await agentOwner(deps, hold.agentId), ...(await agentManagerIds(deps.db, hold.orgId, hold.agentId))],
     kind: "org_standing",
     groupKey: `${agentHoldGroup(hold.agentId)}${hold.at.getTime()}:${hold.kind}`,
     source: { agentId: hold.agentId, label: hold.name },

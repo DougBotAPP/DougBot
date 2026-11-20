@@ -1,9 +1,9 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
-import { audienceSql, listsAllAgents } from "./audience";
-import { NotFoundError, ValidationError } from "./errors";
+import { listsAllAgents, managesAgent, REACH_COLUMNS, seesAgentDetailsSql } from "./audience";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
-import { getMembership, requirePermission } from "./organizations";
+import { getMembership, type Membership, requirePermission } from "./organizations";
 import { ROLE_COLORS, ROLE_ICONS } from "./permissions";
 import { forgetTeam } from "./team";
 
@@ -91,12 +91,22 @@ async function announce(deps: AgentGroupDeps, orgId: string) {
   return agentGroupViews(deps.db, orgId);
 }
 
-async function requireAgents(db: Executor, orgId: string, ids: string[]) {
+/**
+ * `ids`, each an agent here not archived and one `by` manages (`managesAgent`, ADR 0085 addendum of 2026-11-17): who
+ * merely holds "Editar qualquer agente" doesn't arrange a private agent.
+ */
+async function requireAgents(
+  db: Executor,
+  orgId: string,
+  ids: string[],
+  by: { userId: string; membership: Membership },
+) {
   const found = await db
-    .select({ id: agents.id })
+    .select({ id: agents.id, ...REACH_COLUMNS })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), inArray(agents.id, ids), isNull(agents.archivedAt)));
   if (found.length !== ids.length) throw new NotFoundError("Agent not found");
+  if (found.some((a) => !managesAgent(a, by.userId, by.membership))) throw new ForbiddenError();
 }
 
 const oneOf = (list: readonly string[], value: string, what: string) => {
@@ -131,7 +141,8 @@ async function placeAgents(tx: Executor, orgId: string, groupId: string | null, 
 
 /**
  * Anyone in the workspace reads them. Who doesn't list every agent (`listsAllAgents`) gets only the agents their
- * lists name, and no group left without one: they don't arrange the groups.
+ * lists name (`seesAgentDetailsSql`: whom they answer, and the ones they edit), and no group left without one: they
+ * don't arrange the groups.
  */
 export async function listAgentGroups(db: Database, userId: string, orgId: string): Promise<AgentGroupView[]> {
   const membership = await requirePermission(db, userId, orgId, "read");
@@ -142,7 +153,9 @@ export async function listAgentGroups(db: Database, userId: string, orgId: strin
       await db
         .select({ id: agents.id })
         .from(agents)
-        .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), audienceSql("agents", sql`${userId}::text`)))
+        .where(
+          and(eq(agents.orgId, orgId), isNull(agents.archivedAt), seesAgentDetailsSql("agents", sql`${userId}::text`)),
+        )
     ).map((r) => r.id),
   );
   return groups
@@ -152,7 +165,8 @@ export async function listAgentGroups(db: Database, userId: string, orgId: strin
 
 /**
  * Adds a group after the others, with `agentIds` in it in that order (out of any group they were in). Owners and
- * admins. An import brings its sections of agents in through this too, one call per section.
+ * admins, with agents they manage (`requireAgents`). An import brings its sections of agents in through this too, one
+ * call per section.
  */
 export async function createAgentGroup(
   deps: AgentGroupDeps,
@@ -160,7 +174,7 @@ export async function createAgentGroup(
   orgId: string,
   input: { name: string; agentIds?: string[]; color?: string; icon?: string },
 ): Promise<AgentGroupView[]> {
-  await requirePermission(deps.db, userId, orgId, "manage_agents");
+  const membership = await requirePermission(deps.db, userId, orgId, "manage_agents");
   const name = cleanName(input.name);
   const ids = [...new Set(input.agentIds ?? [])];
   const look = await lookOf(deps.db, orgId, { color: input.color, icon: input.icon });
@@ -171,7 +185,7 @@ export async function createAgentGroup(
         max: MAX_GROUPS,
       });
     }
-    if (ids.length) await requireAgents(tx, orgId, ids);
+    if (ids.length) await requireAgents(tx, orgId, ids, { userId, membership });
     const [group] = await tx
       .insert(agentGroups)
       .values({ orgId, name, position: (groups.at(-1)?.position ?? -1) + 1, ...look })
@@ -214,25 +228,40 @@ export async function updateAgentGroup(
   return announce(deps, orgId);
 }
 
-/** Deletes a group; its agents go back to no group (the foreign key clears theirs). Owners and admins. */
+/**
+ * Deletes a group; its agents go back to no group (the foreign key clears theirs, archived ones too). Owners and
+ * admins who manage every agent in it (`managesAgent`, ADR 0085 addendum of 2026-11-17): deleting it takes each one out
+ * of its department, which who merely holds `manage_agents` doesn't do to a private agent (`requireAgents`).
+ */
 export async function deleteAgentGroup(
   deps: AgentGroupDeps,
   userId: string,
   orgId: string,
   groupId: string,
 ): Promise<AgentGroupView[]> {
-  await requirePermission(deps.db, userId, orgId, "manage_agents");
-  const gone = await deps.db
-    .delete(agentGroups)
-    .where(and(eq(agentGroups.id, groupId), eq(agentGroups.orgId, orgId)))
-    .returning({ id: agentGroups.id });
-  if (gone.length === 0) throw groupNotFound();
+  const membership = await requirePermission(deps.db, userId, orgId, "manage_agents");
+  await deps.db.transaction(async (tx) => {
+    // Locked, so no agent joins it between the check and the delete.
+    const [group] = await tx
+      .select({ id: agentGroups.id })
+      .from(agentGroups)
+      .where(and(eq(agentGroups.id, groupId), eq(agentGroups.orgId, orgId)))
+      .for("update");
+    if (!group) throw groupNotFound();
+    const inIt = await tx
+      .select(REACH_COLUMNS)
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), eq(agents.groupId, group.id)));
+    if (inIt.some((a) => !managesAgent(a, userId, membership)))
+      throw new ForbiddenError("Only who manages every agent in a group deletes it");
+    await tx.delete(agentGroups).where(eq(agentGroups.id, group.id));
+  });
   return announce(deps, orgId);
 }
 
 /**
  * Moves an agent into a group, at `index` among its other agents (the end without one), or out of any group
- * (`groupId` null: back with the agents in none, in the workspace's order). Owners and admins.
+ * (`groupId` null: back with the agents in none, in the workspace's order). Who manages the agent (`requireAgents`).
  */
 export async function moveAgentToGroup(
   deps: AgentGroupDeps,
@@ -241,8 +270,8 @@ export async function moveAgentToGroup(
   agentId: string,
   input: { groupId: string | null; index?: number },
 ): Promise<AgentGroupView[]> {
-  await requirePermission(deps.db, userId, orgId, "manage_agents");
-  await requireAgents(deps.db, orgId, [agentId]);
+  const membership = await requirePermission(deps.db, userId, orgId, "manage_agents");
+  await requireAgents(deps.db, orgId, [agentId], { userId, membership });
   const { groupId, index } = input;
   await deps.db.transaction(async (tx) => {
     if (groupId === null) return placeAgents(tx, orgId, null, [agentId]);

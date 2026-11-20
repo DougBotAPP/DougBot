@@ -2,6 +2,7 @@ import type { KeyWrapper, PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { linkTwins } from "./agent-twins";
 import { type Agent, createAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
+import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import {
@@ -145,7 +146,8 @@ const blockOf = (c: ConnectorConnection): CarryBlock | null =>
 const mayBring = (m: Membership, userId: string, c: ConnectorConnection) =>
   can(m, "manage_connectors") && (m.role === "owner" || c.createdByUserId === userId);
 
-const mayBringAgent = (m: Membership, userId: string, a: Agent) => can(m, "manage_agents") || a.ownerUserId === userId;
+/** Its owner or who manages it here (`ownsOrManagesAgent`, ADR 0085 addendum of 2026-11-17): a private agent stays theirs. */
+const mayBringAgent = (m: Membership, userId: string, a: Agent) => ownsOrManagesAgent(a, userId, m);
 
 /**
  * Where each connection was first made, following "brought from" through every hop, revoked ones included: a

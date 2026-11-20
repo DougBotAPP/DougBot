@@ -11135,6 +11135,10 @@ html:not([data-pointer]) .agp-cell:focus-visible {
       "value value value";
     row-gap: 2px;
   }
+  /* The value runs under the key, so the hairline does too: from the key's edge to the row's end. */
+  .agp-ficha__card .agp-frow + .agp-frow::before {
+    left: 12px;
+  }
   /* The usage's words stay, its bar goes: a narrow card has no room for both on the value's line. */
   .agp-frow__usage .ac-meter {
     display: none;

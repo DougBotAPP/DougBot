@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "..", "..", "src", path), "utf8");
 
-test("Settings → Aprovações: the workspace's level for who manages agents, with its ⓘ and how many keep their own", () => {
+test("Settings → Aprovações: the workspace's level for owners and administrators, with its ⓘ and how many keep their own", () => {
   const row = read("features/agents/ApprovalsLevelRow.tsx");
   expect(row).toContain(
     'hint={{ name: t("common.about", { label: title }), text: t("approvalsLevel.workspaceHelp") }}',
@@ -13,14 +13,16 @@ test("Settings → Aprovações: the workspace's level for who manages agents, w
   expect(row).toContain("set.mutate({ level: next }, { onError: failed })");
   expect(row).toContain("disabled={set.isPending || !settings.data}");
   const general = read("features/settings/GeneralScreen.tsx");
-  expect(general).toMatch(/can\(org, "manage_agents"\) \? \(\s*<>\s*<WorkspaceApprovalsRow \/>/);
+  // It reaches private agents too, so the "Edit agents" key isn't enough (ADR 0085 addendum of 2026-11-17).
+  expect(general).toMatch(/can\(org, "administrator"\) \? \(\s*<>\s*<WorkspaceApprovalsRow \/>/);
 });
 
 test("Mudar quando perguntar: in the approval sheet's Da próxima vez and under a notification's decision", () => {
   const when = read("features/approvals/when-asks.tsx");
-  // Only for who decides it and may set the agent's level; the switch for every agent only for who manages agents.
-  expect(when).toContain("changesWhenAsks(org, approval)");
-  expect(when).toContain('toggle: { label: t("approvalsLevel.everyAgent")');
+  // Only for who decides it and manages its agent (who may set its level); the switch for every agent only for owners
+  // and administrators, as the workspace's level.
+  expect(when).toContain("changesWhenAsks(agent, approval)");
+  expect(when).toMatch(/can\(org, "administrator"\)\s*\? \{ toggle: \{ label: t\("approvalsLevel\.everyAgent"\)/);
   // A choice approves nothing: it saves the level, then a toast with Desfazer.
   expect(when).not.toContain("useDecideApproval");
   expect(when).toContain("{ agentId: agent.id, level: next, everyAgent }");

@@ -8,6 +8,7 @@ import {
   nextLevel,
   resourcesOf,
 } from "@dougbot/client/lib/access-levels";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { addsConnectors, can } from "@dougbot/client/lib/permissions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,7 +41,8 @@ export function AccessScreen() {
   const { orgId, org } = useOrg();
   const admin = can(org, "manage_agents");
   const agents = useAgents(orgId);
-  const list = agents.data ?? [];
+  // The agents whose access this person changes (the server's `canManage`, ADR 0085 addendum of 2026-11-17).
+  const list = (agents.data ?? []).filter((a) => managesAgent(a));
   const access = useAgentsAccess(list, admin);
   const items = useConnectedById();
   const set = useSetLevels();

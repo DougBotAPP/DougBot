@@ -385,6 +385,14 @@ export const AgentAudience = z
   })
   .openapi("AgentAudience");
 
+/** "Quem pode editar" (ADR 0085, addendum of 2026-11-17): who edits an agent besides its owner and who manages it. */
+export const AgentEditors = z
+  .object({
+    userIds: z.array(z.string()).max(500),
+    roleIds: z.array(z.uuid()).max(100),
+  })
+  .openapi("AgentEditors");
+
 /** How much an agent asks before acting (ADR 0173). */
 export const ApprovalsLevel = z.enum(["always", "risky", "never"]).openapi("ApprovalsLevel", {
   description:
@@ -495,6 +503,10 @@ export const FormerAgent = z
         "Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look.",
     }),
     deleted: z.boolean().openapi({ description: "Deleted for good; false: archived (an admin may still delete it)." }),
+    canManage: z.boolean().optional().openapi({
+      description:
+        "An archived one: whether the current person manages it (ADR 0085, addendum of 2026-11-17: `manage_agents` where it reaches), so brings it back or deletes it for good. Absent once deleted.",
+    }),
   })
   .openapi("FormerAgent");
 
@@ -550,9 +562,25 @@ export const Agent = z
     audience: AgentAudience,
     audienceMode: z.enum(["everyone", "people", "owner"]),
     canTalk: z.boolean().openapi({ description: "Whether the current person can talk to it (mentions, DMs)." }),
+    canManage: z.boolean().openapi({
+      description:
+        "Whether the current person manages it (ADR 0085, addendum of 2026-11-17): `manage_agents` where it reaches (owners and administrators every agent, anyone else the agents whose audience takes them and the ones with no owner). Everything about it, its apps, budget and owner included.",
+    }),
+    canEdit: z.boolean().openapi({
+      description:
+        "Whether the current person edits how it works: its instructions, role, skills and routines. Its owner, who manages it, and who its `editors` name.",
+    }),
+    canManageRoutines: z.boolean().openapi({
+      description:
+        "Whether the current person sets up its routines: who edits it, and `manage_routines` where it reaches.",
+    }),
+    editors: AgentEditors.openapi({
+      description:
+        '"Quem pode editar": who edits it besides its owner and who manages it. Empty for who doesn\'t see how it works.',
+    }),
     seesDetails: z.boolean().openapi({
       description:
-        "Whether the current person sees how it works: its owner, who manages agents, and whoever it answers. Without it `instructions` is empty and its tools, memory, usage and activity answer 403 `agent.details_hidden`.",
+        "Whether the current person sees how it works: who edits it (`canEdit`) and whoever it answers. Without it `instructions` is empty and its tools, memory, usage and activity answer 403 `agent.details_hidden`.",
     }),
     appearance: AgentAppearance.nullable().openapi({ description: "Its look; null = the default." }),
     photo: z.string().nullable().openapi({

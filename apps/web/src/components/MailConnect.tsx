@@ -8,7 +8,7 @@ import {
   useMailSuggestedAddresses,
 } from "@dougbot/client";
 import { LEVELS, type Level } from "@dougbot/client/lib/access-levels";
-import { canTalk } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { errorText, knownErrorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import {
@@ -31,7 +31,6 @@ import {
   setMailLevel,
   splitEmails,
 } from "@dougbot/client/lib/mail";
-import { can } from "@dougbot/client/lib/permissions";
 import {
   Alert,
   Button,
@@ -731,7 +730,7 @@ function WhoStep({
     const may = mailAccessOf(account, {
       userId: me.user.id,
       talks: canTalk(a),
-      managesAgent: can(org, "manage_agents") || a.ownerUserId === me.user.id,
+      managesAgent: managesAgent(a) || a.ownerUserId === me.user.id,
     });
     if (may.gives) return LEVELS;
     return may.removes ? LEVELS.slice(0, LEVELS.indexOf(current(a.id)) + 1) : [current(a.id)];

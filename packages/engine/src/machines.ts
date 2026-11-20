@@ -16,6 +16,7 @@ import {
 import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import { getAgent, workspaceHomeId } from "./agents";
+import { managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
 import { type AuditEntry, recordAudit } from "./audit";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
@@ -312,7 +313,7 @@ export interface DrivingPerson {
   /** `own_computers`: the whole computer of an agent they own, or of one they paired. */
   own: boolean;
   owner: boolean;
-  /** `manage_agents`: drives it on its owner's plan too. */
+  /** Manages the agent (`managesAgent`, ADR 0085 addendum of 2026-11-17): drives it on its owner's plan too. */
   manages?: boolean;
   /** `control_browsers`: told `role` rather than `not_allowed`. */
   browsers?: boolean;
@@ -384,10 +385,9 @@ export async function computerDriving(db: Database, userId: string, orgId: strin
   const [agent] = await db
     .select({
       machineId: agents.machineId,
-      owner: agents.ownerUserId,
-      brain: agents.brain,
       account: agents.brainAccountId,
       builtin: agents.builtin,
+      ...REACH_COLUMNS,
     })
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
@@ -406,8 +406,8 @@ export async function computerDriving(db: Database, userId: string, orgId: strin
     userId,
     admin: can(membership, "control_computers"),
     own: can(membership, "own_computers"),
-    owner: agent.owner === userId,
-    manages: can(membership, "manage_agents"),
+    owner: agent.ownerUserId === userId,
+    manages: managesAgent(agent, userId, membership),
     browsers: can(membership, "control_browsers"),
   };
   // The shared seat is driven like any agent's computer, by the rule above. Its OS user never holds a plan's sign-in:
@@ -444,13 +444,15 @@ export async function computerDrivers(db: Database, orgId: string, agentId: stri
   if (!agent || !machine) return [];
   const signIn = !home && lentAccount(agent) !== null;
   const named = [agent.owner, machine.pairedByUserId].filter((id): id is string => !!id);
-  // Who may drive it (`control_computers`, `own_computers`, ADR 0085), read once per member, and the people named above.
+  // Who may drive it (`control_computers`, `own_computers`, ADR 0085), read once per member, and the people named above;
+  // `manages`: who manages this agent (`managesAgentSql`, ADR 0085 addendum of 2026-11-17).
   const everyone = await db
     .select({
       userId: organizationMembers.userId,
       admin: maySql(orgId, organizationMembers.userId, "control_computers"),
       own: maySql(orgId, organizationMembers.userId, "own_computers"),
-      manages: maySql(orgId, organizationMembers.userId, "manage_agents"),
+      manages: sql<boolean>`exists (select 1 from ${agents} ag where ag.id = ${agentId}::uuid
+        and ag.org_id = ${orgId}::uuid and ${managesAgentSql("ag", sql`${organizationMembers.userId}`)})`,
     })
     .from(organizationMembers)
     .where(eq(organizationMembers.orgId, orgId))
@@ -969,9 +971,9 @@ export function setWorkspaceComputers(on: boolean) {
 export const mayBeHome = (m: Pick<MachineRow, "kind">) => !workspaceComputers || m.kind !== "connected";
 
 /**
- * Points an agent at a connected machine, or at none with null. An admin (`manage_agents`) may; so may the
- * agent's owner when they paired that machine or it is the workspace's own (leaving it with none only needs
- * the owner). Never at a brought computer where workspaces have their own (`mayBeHome`).
+ * Points an agent at a connected machine, or at none with null. Who manages it (`managesAgent`, ADR 0085 addendum of
+ * 2026-11-17) may; so may the agent's owner when they paired that machine or it is the workspace's own (leaving it with
+ * none only needs the owner). Never at a brought computer where workspaces have their own (`mayBeHome`).
  */
 export async function setAgentComputerTarget(
   deps: Pick<MachineDeps, "db" | "pubsub">,
@@ -986,7 +988,7 @@ export async function setAgentComputerTarget(
   const agent = await getAgent(deps.db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (machineId && isRightHand(agent)) throw rightHandPermanent("given a computer");
-  const admin = can(membership, "manage_agents");
+  const admin = managesAgent(agent, actorId, membership);
   const machine = machineId ? await getMachine(deps.db, orgId, machineId) : null;
   if (machineId && !machine) throw new NotFoundError("Computer not found", "machine.not_found");
   if (machine && !mayBeHome(machine)) {
