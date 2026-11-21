@@ -99,7 +99,7 @@ export const STORED = {
   /** The tools pinned to Início's front row, per workspace (JSON by workspace id: tool keys; features/chats/all-tools). */
   homePins: "home-pins",
   /**
-   * Nova sessão's local boundaries while the server has no sessions (docs/adr/doug-0054-redesign-vidro.md), per
+   * Nova sessão's local boundaries while the server has no sessions (docs/adr/doug-0056-redesign-vidro-celular.md), per
    * conversation (JSON by `<workspace id>:<channel id>`; features/chat/sessions.ts).
    */
   chatSessions: "chat-sessions",

@@ -219,8 +219,9 @@ function AgentView({ call, active }: { call: PhoneAgentCall; active: ActiveCall 
       onMinimize={goBack}
       onMic={() => call.toggleMic()}
       onSpeaker={() => call.setRoute(s.route === "speaker" ? "earpiece" : "speaker")}
-      // Writing goes back to the conversation with the call still on (its bar on top).
-      onWrite={goBack}
+      // Showing the screen goes back to the conversation with the call still on (its bar on top), where "+" sends a
+      // picture of it: the call code has no screen sharing of its own yet.
+      onShare={goBack}
       onHangUp={() => {
         calls?.hangUp();
         goBack();

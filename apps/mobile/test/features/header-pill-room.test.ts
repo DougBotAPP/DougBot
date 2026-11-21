@@ -16,8 +16,10 @@ test("the conversation's pill never runs under the bar's buttons: its room comes
   // The bar is drawn from that list alone, and the room is its sum less the "…" the pill already leaves.
   expect(chat).toContain("const right = barButtons.length ? barButtons.map(");
   expect(chat).toContain("const barRoom = Math.max(0, barButtons.reduce((sum, b) => sum + b.room, 0) - 1);");
-  // The call button is in the list, for a group too.
-  expect(chat).toMatch(/key: "call",\s+room: 1,/);
+  // The redesign's pill at the top right (pencil and "···") is in the list with its own room; the call moved to the
+  // composer's live-voice button and to "···".
+  expect(chat).toMatch(/key: "more",\s+room: CHAT_TOP_PILL_ROOM,/);
+  expect(chat).not.toMatch(/key: "call",/);
   // A button that may draw nothing keeps no room while it does: the computer's says when it shows.
   expect(chat).toContain("room: computerShown ? 1 : 0,");
   expect(source("DmComputerButton.tsx")).toContain("onShown?.(shown);");

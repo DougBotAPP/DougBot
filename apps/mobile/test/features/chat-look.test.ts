@@ -153,7 +153,8 @@ describe("the rows follow the same choice as the web", () => {
   });
 
   test("the look says it, and every row with a face column and every quiet row reads it", async () => {
-    expect(await read("chat/look.ts")).toContain("faces: facesShown(style, dm)");
+    // The redesign (rule 12): in bubbles a small face beside the other side's messages, in a DM too.
+    expect(await read("chat/look.ts")).toContain('faces: style === "bubbles" || facesShown(style, dm)');
     expect(await read("chat/look.ts")).toContain("paddingLeft: BUBBLES_INSET");
     expect(await read("chat/MessageRow.tsx")).toContain("{look.faces ? (");
     const queue = await read("queue/parts.tsx");

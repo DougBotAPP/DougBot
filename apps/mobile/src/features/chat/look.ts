@@ -57,7 +57,8 @@ export function useConversationLook(dm: boolean): RowLook {
   const text = CHAT_TEXT[textSizeOf(org?.chatPrefs)];
   const { fill, edge, ink } = ownBubble(tone, colors);
   return useMemo(
-    () => ({ style, tone, fill, edge, ink, names: !dm, faces: facesShown(style, dm), text }),
+    // The redesign (rule 12): a small face beside the other side's messages in bubbles, in a DM too.
+    () => ({ style, tone, fill, edge, ink, names: !dm, faces: style === "bubbles" || facesShown(style, dm), text }),
     [style, tone, fill, edge, ink, dm, text],
   );
 }

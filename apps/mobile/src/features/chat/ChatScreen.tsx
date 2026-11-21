@@ -165,7 +165,6 @@ import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
 import { OpenHandoffProvider } from "../browser/open";
-import { CallButton } from "../call/CallButton";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
 import { ImageMaking } from "../files/ImageMaking";
@@ -206,6 +205,7 @@ import { ChannelPicker } from "./ChannelPicker";
 import { ChannelWelcome } from "./ChannelWelcome";
 import { ChatBackdrop } from "./ChatBackdrop";
 import { ChatSkeleton } from "./ChatSkeleton";
+import { CHAT_TOP_PILL_ROOM, ChatTopPill } from "./ChatTopPill";
 import { type OpenedMessages, OpenedMessagesContext } from "./ClippedMessage";
 import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
@@ -247,6 +247,7 @@ import { PinnedLines, PinsSheet } from "./PinsSheet";
 import { QuoteBar } from "./QuoteLine";
 import { AgentLocked, UnavailableLines } from "./ReachLines";
 import { ReturnLine, ReturnsSheet, useReturnsHere } from "./Returns";
+import { SessionsSheet, useChatSessions, useNewSession } from "./SessionsSheet";
 import { SwipeReply } from "./SwipeReply";
 import {
   appendedKeys,
@@ -258,6 +259,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
+import { afterSession } from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -269,6 +271,7 @@ import {
 } from "./sheets";
 import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, stoppedRunsOf } from "./stopped-runs";
 import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
+import { useLiveVoiceButton } from "./useLiveVoiceButton";
 import { JumpToMessageContext } from "./WorkLine";
 
 /** A run's messages this recent are asked whether a take over still holds the agent's browser. */
@@ -490,14 +493,18 @@ function Chat({
   );
   const [older, setOlder] = useState<Message[]>([]);
   const [olderDone, setOlderDone] = useState(false);
+  // Nova sessão (the redesign's pencil): the screen starts at the current session, filtered here too so it holds before
+  // the server filters (and on a server without sessions, where the boundary is the phone's own).
+  const session = useChatSessions(orgId, channelId, readable && !isThread);
+  const newSession = useNewSession(orgId, channelId);
   const list = useMemo(() => {
     if (isThread) {
       // My replies still sending wait in the channel's list.
       const mine = (top.data ?? []).filter((m) => m.local && m.threadId === threadId);
       return mergeTimeline(threadMessages.data ?? [], [mine]);
     }
-    return mergeTimeline([...older, ...(top.data ?? [])], []);
-  }, [isThread, threadId, top.data, threadMessages.data, older]);
+    return [...afterSession(mergeTimeline([...older, ...(top.data ?? [])], []), session.start)];
+  }, [isThread, threadId, top.data, threadMessages.data, older, session.start]);
   // Messages said in the channel itself: a "thinking" row the app guessed hangs off one of them.
   const topIds = useMemo(() => new Set(list.flatMap((m) => (m.threadId ? [] : [m.id]))), [list]);
   // A DM with a person: their face beside my latest message once they read it (live: `channel.read`).
@@ -1772,7 +1779,14 @@ function Chat({
             about={personDm ? <PersonStatusCard userId={personDm} /> : undefined}
             onPins={openPins}
             onMembers={channel && !dm ? openMembers : undefined}
-            onSearch={dm && searchPlace ? openSearch : undefined}
+            onSearch={searchPlace ? openSearch : undefined}
+            onSessions={() => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />)}
+            onPhoneCall={(mode) =>
+              router.push({
+                pathname: "/phone-call",
+                params: { mode, channelId, ...(dmAgentId ? { agentId: dmAgentId } : {}) },
+              })
+            }
             callable={!isThread && Boolean(dm || channel?.isMember)}
           />,
         );
@@ -1845,20 +1859,8 @@ function Chat({
                   ),
                 }
               : null,
-          // A voice call here (an agent's DM calls the agent), as the web's header (docs/adr/doug-0006-live-voice.md).
-          !isThread && (dm || channel?.isMember)
-            ? {
-                key: "call",
-                room: 1,
-                node: (
-                  <CallButton
-                    channelId={channelId}
-                    title={dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title}
-                    dmAgentId={dmAgentId}
-                  />
-                ),
-              }
-            : null,
+          // The voice call left the bar (the redesign, rule 12): the composer's live-voice button starts it, and "···"
+          // keeps "Ligar" (docs/adr/doug-0006-live-voice.md).
           // The task this thread is the conversation of (ADR doug-0018): "Tarefa #N" opens it.
           isThread && info?.task
             ? {
@@ -1876,18 +1878,18 @@ function Chat({
                 ),
               }
             : null,
-          // A DM searches from its "…" (its name and the agent's own buttons keep the room).
-          searchPlace && !dm
-            ? {
-                key: "search",
-                room: 1,
-                node: <IconButton icon="search" label={t("searchPage.searchHere")} onPress={openSearch} />,
-              }
-            : null,
+          // The redesign's pill at the top right (rule 12, the ChatGPT app's place): the pencil, a new conversation, and
+          // "···", the options, where finding here now lives in every conversation.
           {
             key: "more",
-            room: 1,
-            node: <IconButton icon="more" label={t("mobile.chat.options")} onPress={openOptions} />,
+            room: CHAT_TOP_PILL_ROOM,
+            node: (
+              <ChatTopPill
+                {...(isThread ? {} : { onNew: () => newSession.mutate() })}
+                newBusy={newSession.isPending}
+                onMore={openOptions}
+              />
+            ),
           },
         ].filter((b) => b !== null)
       : [];
@@ -1971,6 +1973,11 @@ function Chat({
         label={t("mobile.chat.headerChannel", { who: who(title, subtitle ?? "") })}
       />
     ) : null;
+  const liveVoice = useLiveVoiceButton(
+    channelId,
+    dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title,
+    dmAgentId ?? null,
+  );
   const placeholder = isThread
     ? rootTask
       ? // One line on the phone: the tip after "·" in the web's placeholder doesn't fit.
@@ -2861,6 +2868,7 @@ function Chat({
                       toEnd();
                     }}
                     stop={lineStop}
+                    onIdea={() => setReplyAt(Date.now())}
                     rest={returns.length > 0 ? <ReturnLine returns={returns} onOpen={openReturns} /> : null}
                   />
                 ) : null}
@@ -2901,6 +2909,8 @@ function Chat({
                     channelId={channelId}
                     agentId={dmAgentId}
                     voiceOn={voiceOn}
+                    // The green waveform at the field's end (rule 12): live voice with this conversation's agent.
+                    {...(!isThread && (dm || channel?.isMember) ? { voice: liveVoice } : {})}
                   />
                 ) : (
                   <>

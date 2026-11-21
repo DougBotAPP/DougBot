@@ -27,7 +27,7 @@ const counts = (over: Partial<Record<PortalColumn, number>> = {}) => ({
   ...over,
 });
 
-describe("the redesign's portal board (docs/adr/doug-0054-redesign-vidro.md)", () => {
+describe("the redesign's portal board (docs/adr/doug-0056-redesign-vidro-celular.md)", () => {
   test("the cards are solid steps under the theme's words, in both themes", () => {
     for (const dark of [false, true]) {
       const p = glassBoardPaint(dark);

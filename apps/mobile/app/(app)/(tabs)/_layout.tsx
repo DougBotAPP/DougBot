@@ -14,7 +14,7 @@ import { FloatingTabBar } from "@/ui/FloatingTabBar";
 import { stageLook } from "@/ui/glass-look";
 
 /**
- * The five places of the redesign (docs/adr/doug-0054-redesign-vidro.md, rule 3), exactly: Conversas, Portal, Decisões,
+ * The five places of the redesign (docs/adr/doug-0056-redesign-vidro-celular.md, rule 3), exactly: Conversas, Portal, Decisões,
  * Revisão and Ferramentas, on our own floating glass bar (`FloatingTabBar`) instead of the system's. A dot shows where
  * something waits: unread conversations, what the portal's clients sent back or what is ready to schedule, what waits
  * on your decision, videos to review. Settings left the bar for the person's face at the top (a sheet); its old tab

@@ -1,6 +1,6 @@
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { type ReactNode, useEffect, useState } from "react";
-import { type LayoutChangeEvent, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -16,17 +16,16 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
-import { Dither } from "@/sky/Dither";
-import { softTones } from "@/sky/math";
-import { Glass, haptics, liquidHere, PressScale, Text, useFontScale, useReducedMotion, useTheme } from "@/ui";
+import { haptics, liquidHere, PressScale, Text, useFontScale, useReducedMotion, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 
 /** The pill's own padding, the face's box and the gaps: the face sits in the capsule's curve. */
 /**
  * DougBot, as the phone's board draws it: a round glass pill 46 tall, the face 32 at 7 from its start, centred on the
  * pill's height (7 above and below).
  */
-const PAD_LEFT = 7;
-const PAD_RIGHT = 16;
+const PAD_LEFT = 0;
+const PAD_RIGHT = 6;
 const LEAD = 32;
 const GAP = 9;
 const TRAILING_GAP = 2;
@@ -48,7 +47,6 @@ const WORDS_INSET = 4;
 const WORDS_MAX_SCALE = (HEIGHT - 2 * WORDS_INSET) / (TITLE_LINE + STATUS_LINE);
 const WIDTH_SPRING = { stiffness: 300, damping: 30, mass: 1 };
 const LINE_SPRING = { stiffness: 260, damping: 26, mass: 1 };
-const SKY_SPRING = { stiffness: 90, damping: 18, mass: 1 };
 /** How far a line rolls in and out. */
 const ROLL = 15;
 /** Breathing while an agent works: a scale this small reads as alive, never as motion. */
@@ -97,7 +95,6 @@ export function HeaderPill({
   lead,
   title,
   subtitle,
-  color,
   working = false,
   trailing,
   onPress,
@@ -110,7 +107,7 @@ export function HeaderPill({
   lead?: ReactNode;
   title: string;
   subtitle?: string | undefined;
-  /** An agent's color: its sky lives in the pill. */
+  /** An agent's color (kept for callers: the redesign draws no sky in the title). */
   color?: AgentColorName | undefined;
   working?: boolean;
   /** Only the lead, in a circle (reading far up the conversation); the words fade and come back with the width. */
@@ -126,7 +123,8 @@ export function HeaderPill({
   /** What a screen reader says the hold does. */
   holdHint?: string;
 }) {
-  const { colors, shadows } = useTheme();
+  const { scheme } = useTheme();
+  const green = glassInk(scheme).green;
   const reduced = useReducedMotion();
   const { width: screen } = useWindowDimensions();
   // The bar's margins, the back and "…" circles and a gap on each side. No floor past the closed pill's circle: a
@@ -153,7 +151,6 @@ export function HeaderPill({
 
   // -1 until the words are measured: the first width is set, not sprung.
   const pillWidth = useSharedValue(-1);
-  const work = useSharedValue(working ? 1 : 0);
   // The words' presence: they fade before the width closes on them and come back as it opens.
   const open = useSharedValue(closed ? 0 : 1);
   const breath = useSharedValue(1);
@@ -161,9 +158,6 @@ export function HeaderPill({
     if (target === null) return;
     pillWidth.value = reduced || pillWidth.value < 0 ? target : withSpring(target, WIDTH_SPRING);
   }, [target, reduced, pillWidth]);
-  useEffect(() => {
-    work.value = reduced ? (working ? 1 : 0) : withSpring(working ? 1 : 0, SKY_SPRING);
-  }, [working, reduced, work]);
   useEffect(() => {
     open.value = withTiming(closed ? 0 : 1, { duration: closed ? 120 : 200, easing: EASE_OUT });
   }, [closed, open]);
@@ -244,30 +238,11 @@ export function HeaderPill({
         accessibilityRole={onPress ? "button" : "header"}
         accessibilityLabel={label}
         accessibilityHint={holdHint}
-        style={[
-          sized,
-          // Android's pill is opaque: a short shadow floats it over the conversation, as the glass does on iOS.
-          Platform.OS === "android" && { borderRadius: RADIUS, boxShadow: shadows.e1 },
-        ]}
+        style={sized}
       >
-        {/* The same Liquid Glass as the bar's own buttons beside it (iOS 26); the blur and a hairline before. */}
+        {/* The redesign (rule 12): no plate, the face, the name in Manrope 800 and the line in green, from the left. */}
         <Animated.View style={breathing}>
-          <Glass
-            liquid
-            intensity={70}
-            style={[styles.pill, closed && styles.pillClosed, { borderColor: colors.line2 }]}
-          >
-            {color ? (
-              <Dither
-                kind="pill"
-                tones={softTones(color, colors.glassSolid)}
-                pixel={3}
-                clear
-                liveWidth={pillWidth}
-                liveWork={work}
-                style={[styles.sky, { width: room }]}
-              />
-            ) : null}
+          <View style={[styles.pill, closed && styles.pillClosed]}>
             {lead ? <View style={styles.lead}>{lead}</View> : null}
             <Animated.View
               style={[styles.text, wordsShown]}
@@ -288,6 +263,8 @@ export function HeaderPill({
               </Text>
               {subtitle ? (
                 <StatusLine
+                  working={working}
+                  color={green}
                   text={subtitle}
                   height={lineBox}
                   natural={lineWidth}
@@ -298,7 +275,7 @@ export function HeaderPill({
               ) : null}
             </Animated.View>
             {showTrailing ? <Animated.View style={[styles.trailing, wordsShown]}>{trailing}</Animated.View> : null}
-          </Glass>
+          </View>
         </Animated.View>
       </PressScale>
     </View>
@@ -312,7 +289,11 @@ function StatusLine({
   natural,
   box,
   reduced,
+  working,
+  color,
 }: {
+  working: boolean;
+  color: string;
   text: string;
   height: number;
   natural: number;
@@ -322,8 +303,19 @@ function StatusLine({
   return (
     <View style={[styles.lineBox, { height }]}>
       <LayoutAnimationConfig skipEntering>
-        <Animated.View key={text} {...(reduced ? {} : { entering: rollIn, exiting: rollOut })} style={styles.line}>
-          <SlidingText text={text} natural={natural} box={box} reduced={reduced} />
+        <Animated.View
+          key={text}
+          {...(reduced ? {} : { entering: rollIn, exiting: rollOut })}
+          style={[styles.line, styles.lineRow]}
+        >
+          {working ? <WorkDots color={color} /> : null}
+          <SlidingText
+            text={text}
+            natural={natural}
+            box={box - (working ? DOTS_W : 0)}
+            reduced={reduced}
+            color={color}
+          />
         </Animated.View>
       </LayoutAnimationConfig>
     </View>
@@ -331,12 +323,26 @@ function StatusLine({
 }
 
 /** A line longer than the pill slides once to its end and back, so all of it gets read; it rests with "…". */
+/** The three dots before the line while an agent works (`.dots`: 4 wide, the first two fainter). */
+const DOTS_W = 18;
+function WorkDots({ color }: { color: string }) {
+  return (
+    <View style={styles.dots}>
+      {[0.4, 0.7, 1].map((o) => (
+        <View key={o} style={[styles.dot, { backgroundColor: color, opacity: o }]} />
+      ))}
+    </View>
+  );
+}
+
 function SlidingText({
   text,
   natural,
   box,
   reduced,
+  color,
 }: {
+  color: string;
   text: string;
   natural: number;
   box: number;
@@ -372,7 +378,7 @@ function SlidingText({
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
     <Animated.View style={[free && { width: natural + 2 }, moved]}>
-      <Text variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={WORDS_MAX_SCALE}>
+      <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={WORDS_MAX_SCALE} style={{ color }}>
         {text}
       </Text>
     </Animated.View>
@@ -381,7 +387,8 @@ function SlidingText({
 
 const styles = StyleSheet.create({
   // Centered on the screen's axis as iOS centers a bar's title (and in a browser); Android starts it after the back button.
-  slot: { alignItems: Platform.OS === "android" ? "flex-start" : "center" },
+  // From the left on both platforms (the redesign's conversation header, as the ChatGPT app's).
+  slot: { alignItems: "flex-start" },
   measure: { position: "absolute", top: 0, left: 0, width: 1000, alignItems: "flex-start", opacity: 0 },
   pill: {
     flexDirection: "row",
@@ -391,7 +398,6 @@ const styles = StyleSheet.create({
     paddingLeft: PAD_LEFT,
     paddingRight: PAD_RIGHT,
     borderRadius: RADIUS,
-    borderWidth: BORDER,
     overflow: "hidden",
   },
   // A circle: the lead's box centered in the pill's height (the words, clipped, sit outside it).
@@ -401,8 +407,11 @@ const styles = StyleSheet.create({
   lead: { alignItems: "center", justifyContent: "center", width: LEAD },
   text: { flex: 1, minWidth: 0 },
   // The name in Manrope (DougBot's names and titles).
-  title: { fontFamily: DB_FONTES.titulo700, fontWeight: "700", lineHeight: TITLE_LINE, letterSpacing: -0.2 },
+  title: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", lineHeight: TITLE_LINE, letterSpacing: -0.3 },
   lineBox: { overflow: "hidden" },
   line: { position: "absolute", top: 0, left: 0, right: 0 },
+  lineRow: { flexDirection: "row", alignItems: "center" },
+  dots: { flexDirection: "row", gap: 3, width: DOTS_W, alignItems: "center" },
+  dot: { width: 4, height: 4, borderRadius: 2 },
   trailing: { flexDirection: "row", alignItems: "center", marginLeft: TRAILING_GAP },
 });

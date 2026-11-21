@@ -71,7 +71,7 @@ export function primaryLook(theme: Pick<Theme, "colors">) {
 }
 
 /**
- * The redesign's button (docs/adr/doug-0054-redesign-vidro.md, rule 10): primary is the green action (solid lime with
+ * The redesign's button (docs/adr/doug-0056-redesign-vidro-celular.md, rule 10): primary is the green action (solid lime with
  * dark words in dark, green glass with dark green words in light), secondary clear glass, both with a rim drawn as a
  * per-side border. No shadow: a button sits in list rows and cards, where a shadow is a layer redrawn on every frame.
  */

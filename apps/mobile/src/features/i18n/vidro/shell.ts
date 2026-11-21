@@ -1,5 +1,5 @@
 /**
- * The redesign's words for the shell (docs/adr/doug-0054-redesign-vidro.md): the five places, the top bar, the
+ * The redesign's words for the shell (docs/adr/doug-0056-redesign-vidro-celular.md): the five places, the top bar, the
  * settings sheet and Ferramentas, in English (the source) and Brazilian Portuguese. Every other language has its copy
  * in `../locales/*.json` under `vidro`.
  */
@@ -40,7 +40,7 @@ export const shellEn = {
     kanban: "boards and cards",
     wiki: "what the team knows",
     vault: "logins and keys",
-    computer: "connected computers",
+    computer: "where agents work",
     people: "who is in the workspace",
     settings: "everything you can change",
     review: "videos to review",
@@ -86,7 +86,7 @@ export const shellPtBR = {
     kanban: "quadros e cartões",
     wiki: "o que o time sabe",
     vault: "logins e chaves",
-    computer: "computadores conectados",
+    computer: "onde os agentes trabalham",
     people: "quem está no workspace",
     settings: "tudo que você pode mudar",
     review: "vídeos para revisar",

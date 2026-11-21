@@ -3,7 +3,7 @@ import { serverUrl } from "./server";
 
 /**
  * Requests to routes the redesign's server pieces add (Nova sessão, a person's call request, their own number:
- * docs/adr/doug-0055-redesign-vidro.md) before `@dougbot/client` has them on this branch. Same session and headers as
+ * docs/adr/doug-0056-redesign-vidro-celular.md) before `@dougbot/client` has them on this branch. Same session and headers as
  * every other call (`createApi`). A server from before them answers 404 or 405: `missing`, so each screen falls back.
  */
 export class PendingRouteError extends Error {

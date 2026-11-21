@@ -37,14 +37,15 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withTiming,
   ZoomIn,
 } from "react-native-reanimated";
+import Svg, { Circle } from "react-native-svg";
 import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
-import { Dither } from "@/sky/Dither";
-import { softTones } from "@/sky/math";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -100,6 +101,7 @@ export function WorkingLine({
   onSeeConsult,
   stop,
   rest = null,
+  onIdea,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -116,11 +118,13 @@ export function WorkingLine({
   stop?: { runs: LiveRun[]; onStop: (run: LiveRun) => void; about?: RunAbout } | undefined;
   /** What the line holds while nobody works here: a return (`ReturnLine`). Work comes first. */
   rest?: ReactNode;
+  /** The steps sheet's "Dar uma ideia": the field takes the focus (what is sent reaches the run). */
+  onIdea?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const { org } = useOrg();
-  const { colors: c, shadows } = useTheme();
+  const { colors: c } = useTheme();
   const reduced = useReducedMotion();
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const entries = workingEntries(runs, consults, agentName, typing, (id) => dir.memberById.get(id)?.name);
@@ -222,14 +226,14 @@ export function WorkingLine({
         // In and out on an ease-out, under 200 ms: the line is chrome that comes and goes many times a day.
         entering={reduced ? undefined : LINE_IN}
         exiting={reduced ? undefined : LINE_OUT}
-        style={[styles.pill, { backgroundColor: c.glassSolid, boxShadow: `${shadows.e1}, ${shadows.top}` }]}
+        // The redesign (rule 12): one plain line in the conversation, no plate, no band, no shadow.
+        style={styles.pill}
         accessibilityLiveRegion="polite"
       >
-        {color ? (
-          <Dither kind="sweep" tones={softTones(color, c.raised)} pixel={3} style={StyleSheet.absoluteFill} />
-        ) : null}
         {color || !someoneTypes(entries) || bothAtIt(entries) ? null : <TypingDots color={c.muted} />}
-        {faces.length > 0 ? (
+        {/* One agent at work: the small ring turning where its face would be (its message above shows its face). */}
+        {step !== null && solo && !asking ? <WorkRing reduced={reduced} /> : null}
+        {faces.length > 0 && !(step !== null && solo && !asking) ? (
           <View style={styles.stack} importantForAccessibility="no-hide-descendants">
             {faces.map((e, i) => {
               const gap = i > 0 ? styles.overlap : undefined;
@@ -336,9 +340,23 @@ export function WorkingLine({
             </Text>
           </Pressable>
         ) : null}
+        {/* "ver" at the right opens the steps (rule 12), where "Parar" and "Dar uma ideia" are. */}
+        {openSteps && !openBrowser ? (
+          <Pressable
+            onPress={openSteps}
+            accessibilityRole="button"
+            accessibilityLabel={t("mobile.vidro.chat.seeSteps")}
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+            style={({ pressed }) => [styles.see, pressed && styles.pressed]}
+          >
+            <Text variant="caption" tone="faint" maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+              {t("mobile.vidro.chat.see")}
+            </Text>
+          </Pressable>
+        ) : null}
         {/* "Parar" as a word, last: the one stop on screen while the rows are out of view (the row's tail has its own
-            while it shows; the composer keeps only its send). */}
-        {stop && stopHere.length > 0 ? (
+            while it shows; the composer keeps only its send). With the steps a tap away, it lives in their sheet. */}
+        {stop && stopHere.length > 0 && !openSteps ? (
           <LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />
         ) : null}
       </Animated.View>
@@ -349,9 +367,49 @@ export function WorkingLine({
           agentName={lead.name}
           open={stepsRun?.runId === stepsOf}
           onClose={() => setStepsOf(null)}
+          about={(stepsRun ? stop?.about?.(stepsRun) : undefined) ?? undefined}
+          onIdea={onIdea}
+          {...(stop && stepsRun && stopHere.some((r) => r.runId === stepsRun.runId)
+            ? { onStop: () => stop.onStop(stepsRun) }
+            : {})}
         />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The small ring of an agent at work (`.ring`): a lime arc over a faint track, turning on the UI thread; still with
+ * Reduce Motion.
+ */
+function WorkRing({ reduced }: { reduced: boolean }) {
+  const { scheme } = useTheme();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    if (reduced) return;
+    turn.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1, false);
+  }, [reduced, turn]);
+  const spun = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
+  const track = scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)";
+  const arc = scheme === "dark" ? "#9CFA05" : glassInk(scheme).green;
+  // r 6.25 in a 16 box: its length, half of it lit.
+  const length = 2 * Math.PI * 6.25;
+  return (
+    <Animated.View style={[styles.ring, spun]} importantForAccessibility="no-hide-descendants">
+      <Svg width={16} height={16} viewBox="0 0 16 16">
+        <Circle cx={8} cy={8} r={6.25} stroke={track} strokeWidth={2.5} fill="none" />
+        <Circle
+          cx={8}
+          cy={8}
+          r={6.25}
+          stroke={arc}
+          strokeWidth={2.5}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${length / 2} ${length}`}
+        />
+      </Svg>
+    </Animated.View>
   );
 }
 
@@ -740,18 +798,18 @@ const styles = StyleSheet.create({
   },
   // As wide as the box under it, its edges on the box's, whatever it says: a turning phrase or a face coming and going
   // never moves its edge.
-  dock: { paddingBottom: 6 },
+  // Under the last message, from the words' edge (the face's column and its gap: 10 + 24 + 8).
+  dock: { paddingBottom: 6, paddingLeft: 32 },
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     // One line, a second only for a name that needs it.
     minHeight: 28,
     paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: 999,
-    overflow: "hidden",
+    paddingHorizontal: 2,
   },
+  ring: { width: 16, height: 16 },
   stack: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   tok: { padding: 1.5, borderRadius: 7 },
   pair: { flexDirection: "row", alignItems: "center", gap: 1 },

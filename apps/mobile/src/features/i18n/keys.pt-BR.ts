@@ -3737,7 +3737,7 @@ export const featureKeysPtBR = {
       notHere: "Esta parte se edita no computador",
     },
   },
-  /** The redesign (docs/adr/doug-0054-redesign-vidro.md): its own files under `vidro/`. */
+  /** The redesign (docs/adr/doug-0056-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellPtBR,
     ...homePtBR,

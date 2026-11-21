@@ -5,10 +5,11 @@ import Svg, { Circle } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, useTheme } from "@/ui";
 import { GLASS_END, GLASS_START, glassInk, glassLook } from "@/ui/glass-look";
+import { SCREEN_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 
 /**
- * Small pieces the redesign's portal, board and Revisão share (docs/adr/doug-0054-redesign-vidro.md): the filter chips
+ * Small pieces the redesign's portal, board and Revisão share (docs/adr/doug-0056-redesign-vidro-celular.md): the filter chips
  * (`.chip`, the chosen one in green), the segmented switch (`.vt`), and the progress ring of a client. Static views,
  * no blur: they sit in scrolling lists.
  */
@@ -204,7 +205,7 @@ export function GlassLabel({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
-  chips: { gap: 6, paddingHorizontal: 20, paddingBottom: 12 },
+  chips: { gap: 6, paddingHorizontal: SCREEN_X, paddingBottom: 12 },
   chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, overflow: "hidden" },
   chipWord: { fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },
   chipOn: { fontFamily: DB_FONTES.texto600 },

@@ -402,7 +402,8 @@ describe("working line", () => {
     expect(line).toContain(
       "{color || !someoneTypes(entries) || bothAtIt(entries) ? null : <TypingDots color={c.muted} />}",
     );
-    expect(line).toContain("{faces.length > 0 ? (");
+    // One agent at work shows its ring where its face would be (the redesign: its message above shows the face).
+    expect(line).toContain("{faces.length > 0 && !(step !== null && solo && !asking) ? (");
     expect(line).toContain('faces={{ typing: groupFaces("typing"), voice: groupFaces("recordingVoice") }}');
     const words = lines.slice(lines.indexOf("function BarWords("), lines.indexOf("function TypingDots("));
     expect(words).toContain("<RecordingBars color={c.muted} />");

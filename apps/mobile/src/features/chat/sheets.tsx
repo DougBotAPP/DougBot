@@ -582,7 +582,13 @@ export function ChannelOptions({
   onMembers,
   onSearch,
   callable = false,
+  onSessions,
+  onPhoneCall,
 }: {
+  /** "Sessões anteriores" (Nova sessão, docs/adr/doug-0056-redesign-vidro-celular.md). */
+  onSessions?: (() => void) | undefined;
+  /** "Me ligue" and "Ligar para alguém": Doug calls by phone (the redesign's phone calls). */
+  onPhoneCall?: ((mode: "me" | "someone") => void) | undefined;
   channelId: string;
   title: string;
   subtitle?: string;
@@ -644,8 +650,34 @@ export function ChannelOptions({
         ]
       : []),
   ];
-  const rest: ActionItem[] =
-    onMembers && moves
+  const rest: ActionItem[] = [
+    ...(onSessions
+      ? [
+          {
+            key: "sessions",
+            icon: "clock" as const,
+            label: t("mobile.vidro.chat.earlierSessions"),
+            onPress: onSessions,
+          },
+        ]
+      : []),
+    ...(onPhoneCall
+      ? [
+          {
+            key: "callMe",
+            icon: "phone" as const,
+            label: t("mobile.vidro.chat.callMe"),
+            onPress: () => sheet.close(() => onPhoneCall("me")),
+          },
+          {
+            key: "callSomeone",
+            icon: "handset" as const,
+            label: t("mobile.vidro.chat.callSomeone"),
+            onPress: () => sheet.close(() => onPhoneCall("someone")),
+          },
+        ]
+      : []),
+    ...(onMembers && moves
       ? [
           {
             key: "category",
@@ -658,7 +690,8 @@ export function ChannelOptions({
             },
           },
         ]
-      : [];
+      : []),
+  ];
   return (
     <>
       <SheetTitle leading={leading} title={title} {...(subtitle ? { subtitle } : {})} />

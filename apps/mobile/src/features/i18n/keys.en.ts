@@ -3857,7 +3857,7 @@ export const featureKeysEn = {
       notHere: "This part is edited on the computer",
     },
   },
-  /** The redesign (docs/adr/doug-0054-redesign-vidro.md): its own files under `vidro/`. */
+  /** The redesign (docs/adr/doug-0056-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellEn,
     ...homeEn,

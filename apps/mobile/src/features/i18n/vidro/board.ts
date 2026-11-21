@@ -1,5 +1,5 @@
 /**
- * The redesign's words for the portal, its board and Revisão (docs/adr/doug-0054-redesign-vidro.md), English (the
+ * The redesign's words for the portal, its board and Revisão (docs/adr/doug-0056-redesign-vidro-celular.md), English (the
  * source) and Brazilian Portuguese.
  */
 export const boardEn = {

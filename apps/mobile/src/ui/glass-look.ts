@@ -2,7 +2,7 @@ import type { ViewStyle } from "react-native";
 import type { Scheme } from "./palette";
 
 /**
- * The glass of the redesign (docs/adr/doug-0054-redesign-vidro.md), pure so it is unit-tested. Everything here is
+ * The glass of the redesign (docs/adr/doug-0056-redesign-vidro-celular.md), pure so it is unit-tested. Everything here is
  * static: a translucent gradient fill and a rim drawn as a plain border with one color per side (bright on the top and
  * the left, silver on the right and the bottom), never a blur and never a box shadow. React Native draws a per-side
  * border with the corners blended for nothing, where a gradient border or an inset shadow costs an offscreen layer per
@@ -48,30 +48,55 @@ const rim = (top: string, left: string, right: string, bottom: string): GlassRim
 
 const DARK: Record<GlassKind, GlassLook> = {
   card: {
-    fill: ["rgba(232, 236, 240, 0.11)", "rgba(255, 255, 255, 0.025)", "rgba(255, 255, 255, 0.015)", "rgba(210, 216, 222, 0.07)"],
+    fill: [
+      "rgba(232, 236, 240, 0.11)",
+      "rgba(255, 255, 255, 0.025)",
+      "rgba(255, 255, 255, 0.015)",
+      "rgba(210, 216, 222, 0.07)",
+    ],
     locations: [0, 0.4, 0.6, 1],
-    rim: rim("rgba(255, 255, 255, 0.34)", "rgba(255, 255, 255, 0.2)", "rgba(190, 196, 204, 0.12)", "rgba(200, 206, 212, 0.16)"),
+    rim: rim(
+      "rgba(255, 255, 255, 0.34)",
+      "rgba(255, 255, 255, 0.2)",
+      "rgba(190, 196, 204, 0.12)",
+      "rgba(200, 206, 212, 0.16)",
+    ),
     rimWidth: 1,
     ink: "#F2F3EF",
   },
   clear: {
     fill: ["rgba(255, 255, 255, 0.14)", "rgba(255, 255, 255, 0.06)"],
     locations: [0, 1],
-    rim: rim("rgba(255, 255, 255, 0.22)", "rgba(255, 255, 255, 0.09)", "rgba(255, 255, 255, 0.07)", "rgba(255, 255, 255, 0.06)"),
+    rim: rim(
+      "rgba(255, 255, 255, 0.22)",
+      "rgba(255, 255, 255, 0.09)",
+      "rgba(255, 255, 255, 0.07)",
+      "rgba(255, 255, 255, 0.06)",
+    ),
     rimWidth: 1,
     ink: "#F2F3EF",
   },
   green: {
     fill: ["#E2FF8F", "#C5FF52", "#9CFA05", "#84E407"],
     locations: [0, 0.35, 0.7, 1],
-    rim: rim("rgba(255, 255, 255, 0.55)", "rgba(226, 255, 143, 0.6)", "rgba(132, 228, 7, 0.7)", "rgba(110, 196, 0, 0.7)"),
+    rim: rim(
+      "rgba(255, 255, 255, 0.55)",
+      "rgba(226, 255, 143, 0.6)",
+      "rgba(132, 228, 7, 0.7)",
+      "rgba(110, 196, 0, 0.7)",
+    ),
     rimWidth: 1,
     ink: "#0A0A0A",
   },
   own: {
     fill: ["rgba(156, 250, 5, 0.2)", "rgba(156, 250, 5, 0.1)"],
     locations: [0, 1],
-    rim: rim("rgba(214, 255, 120, 0.42)", "rgba(156, 250, 5, 0.24)", "rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0.18)"),
+    rim: rim(
+      "rgba(214, 255, 120, 0.42)",
+      "rgba(156, 250, 5, 0.24)",
+      "rgba(156, 250, 5, 0.16)",
+      "rgba(156, 250, 5, 0.18)",
+    ),
     rimWidth: 1,
     ink: "#F2F3EF",
   },
@@ -120,7 +145,9 @@ export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({
 
 /** The lit corner of a card that leads the screen (`.g.lit`): white in dark, a touch of lime in light. */
 export const litCorner = (scheme: Scheme): readonly [string, string] =>
-  scheme === "dark" ? ["rgba(225, 230, 236, 0.14)", "rgba(225, 230, 236, 0)"] : ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0)"];
+  scheme === "dark"
+    ? ["rgba(225, 230, 236, 0.14)", "rgba(225, 230, 236, 0)"]
+    : ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0)"];
 
 /**
  * The stage behind every screen (rule 9): near black with a faint silver light from the top in dark, ice and silver
@@ -159,7 +186,9 @@ export const barTint = (scheme: Scheme, blurred: boolean): string =>
 
 /** A sheet's fill, top to bottom (`.sheet`): over the blur on iOS, nearly opaque elsewhere. */
 export const sheetFill = (scheme: Scheme): readonly [string, string] =>
-  scheme === "dark" ? ["rgba(44, 46, 48, 0.9)", "rgba(14, 15, 14, 0.97)"] : ["rgba(255, 255, 255, 0.97)", "rgba(244, 246, 242, 0.98)"];
+  scheme === "dark"
+    ? ["rgba(44, 46, 48, 0.9)", "rgba(14, 15, 14, 0.97)"]
+    : ["rgba(255, 255, 255, 0.97)", "rgba(244, 246, 242, 0.98)"];
 
 /** A small count or dot that says something waits (`.n`, the tab's dot). */
 export const pendingDot = (scheme: Scheme) =>
@@ -168,5 +197,17 @@ export const pendingDot = (scheme: Scheme) =>
 /** The quiet words' colors of the redesign (`--t2`, `--t3`), and the green that reads as words (`--accT`). */
 export const glassInk = (scheme: Scheme) =>
   scheme === "dark"
-    ? { ink: "#F2F3EF", ink2: "rgba(242, 243, 239, 0.62)", ink3: "rgba(242, 243, 239, 0.5)", green: "#BFF36A", hair: "rgba(255, 255, 255, 0.07)" }
-    : { ink: "#0D0E0C", ink2: "rgba(13, 14, 12, 0.64)", ink3: "rgba(13, 14, 12, 0.58)", green: "#3F8500", hair: "rgba(13, 14, 12, 0.08)" };
+    ? {
+        ink: "#F2F3EF",
+        ink2: "rgba(242, 243, 239, 0.62)",
+        ink3: "rgba(242, 243, 239, 0.5)",
+        green: "#BFF36A",
+        hair: "rgba(255, 255, 255, 0.07)",
+      }
+    : {
+        ink: "#0D0E0C",
+        ink2: "rgba(13, 14, 12, 0.64)",
+        ink3: "rgba(13, 14, 12, 0.58)",
+        green: "#3F8500",
+        hair: "rgba(13, 14, 12, 0.08)",
+      };

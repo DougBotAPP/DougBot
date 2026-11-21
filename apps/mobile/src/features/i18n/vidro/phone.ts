@@ -1,4 +1,4 @@
-/** The redesign's words for a person asking Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md), English and pt-BR. */
+/** The redesign's words for a person asking Doug for a phone call (docs/adr/doug-0056-redesign-vidro-celular.md), English and pt-BR. */
 export const phoneEn = {
   phone: {
     title: "Phone call",

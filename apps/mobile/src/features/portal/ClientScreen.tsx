@@ -36,6 +36,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { goBack } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
@@ -56,7 +57,7 @@ type Section = "plan" | "materials";
 type PlanView = "board" | "calendar";
 
 /**
- * One client of the portal (ADR 9001) in the redesign (docs/adr/doug-0054-redesign-vidro.md, rule 14), pushed from the
+ * One client of the portal (ADR 9001) in the redesign (docs/adr/doug-0056-redesign-vidro-celular.md, rule 14), pushed from the
  * Portal tab: the way back, the client's mark and name with the view in green under it ("Cronograma estratégico") and
  * "···"; then Cronograma | Materiais and, for the schedule, Quadro | Calendário, each a glass switch; then the board as
  * Trello's (glass lists side by side, cards without covers, cards and lists dragged, everything renamed in place:
@@ -343,7 +344,13 @@ function Posted({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   in: { paddingHorizontal: 16, paddingTop: 16, gap: 16 },
-  intro: { paddingHorizontal: 20, paddingBottom: 4, fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 18 },
+  intro: {
+    paddingHorizontal: SCREEN_X,
+    paddingBottom: 4,
+    fontFamily: DB_FONTES.texto400,
+    fontSize: 13,
+    lineHeight: 18,
+  },
   // The mockup's `.ctop`: back, the 32 mark, name and the green line, "···" (44 round) at the end.
   head: {
     flexDirection: "row",

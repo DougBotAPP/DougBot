@@ -21,7 +21,7 @@ describe("a reply's tools sit last", () => {
         at(row, [
           "{openerPart}\n                    {words}\n                  </>\n                )}",
           "<Receipts message={m} onTap={onTap} onLongPress={press} />",
-          "{cards}\n            {/* Its tools after",
+          "{cards}\n            {phoneCall ? <PhoneCallCard callId={phoneCall} /> : null}\n            {/* Its tools after",
           "<TurnTools",
           "<SavedTools",
           "<NoAiCard message={m} />",
@@ -73,7 +73,9 @@ describe("a reply's tools sit last", () => {
     expect(live).toContain("const tap = openBrowser ?? openSteps;");
     const sheet = source("StepsSheet.tsx");
     expect(sheet).toContain("<Sheet open={open && Boolean(run)}");
-    expect(sheet).toContain("<TurnTools\n          open\n");
+    // Simple screens get the steps in words on a timeline (doug-0046); technical ones keep the block, already open.
+    expect(sheet).toContain("<Timeline steps={steps} />");
+    expect(sheet).toContain("<TurnTools\n            open\n");
   });
 });
 

@@ -73,6 +73,7 @@ import Animated, {
   LinearTransition,
   withTiming,
 } from "react-native-reanimated";
+import { DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import {
@@ -107,6 +108,7 @@ import { MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
 import { AwayPill, BrainWait } from "../outages/WaitCard";
+import { PhoneCallCard } from "../phone-call/PhoneCallCard";
 import { ReviewChatCards } from "../review/ReviewChatCard";
 import { SettingsProposals } from "../right-hand/SettingsCard";
 import { ReplyChips, TeamCard } from "../right-hand/TeamCard";
@@ -118,6 +120,8 @@ import { tapHaptic } from "../shared/parts";
 import { VoiceMessage } from "../voice/VoiceMessage";
 import { FilesTextOnlyFix, ReceiptMark } from "./AgentReceipts";
 import { secretRequestOf } from "./ask-store";
+import { BubbleSheen } from "./BubbleSheen";
+import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
 import { ConsultPairRow, useRunConsults } from "./ConsultGroup";
@@ -503,13 +507,9 @@ function RowBody({
   const roles = useRoles(orgId).data?.roles;
   const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
   const roleColor = member ? memberRoleColor(member, roles ?? []) : undefined;
-  const nameColor = !bubbled
-    ? undefined
-    : isAgent
-      ? nameInk(color, scheme === "dark")
-      : roleColor
-        ? nameInk(roleColor as AgentColorName, scheme === "dark")
-        : undefined;
+  // The redesign (rule 12): in bubbles the name is prominent and in ink (Manrope 800), its role and time small after
+  // it; the other looks keep the role's color.
+  const nameColor = bubbled || !roleColor ? undefined : nameInk(roleColor as AgentColorName, scheme === "dark");
   // The words on my bubble: the green's own ink on Tom forte (`ownBubble`), the theme's otherwise.
   const solidInk = look.ink ?? undefined;
   const quote = replyOf(meta);
@@ -538,6 +538,8 @@ function RowBody({
     </>
   );
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
+  // A phone call Doug placed (the redesign's "Me ligue" and "Ligar para alguém"): its progress and transcript, a card.
+  const phoneCall = phoneCallIdOf(meta);
   // Under everything: the thread it started, its reactions and whether it went out.
   const foot = (
     <>
@@ -576,6 +578,12 @@ function RowBody({
   );
 
   if (onRight) {
+    // Tom forte keeps the brand's green bubble; any other tone is the redesign's glass.
+    const strongMine = look.tone === "strong";
+    const myGlass = bubbleGlass(scheme, true);
+    // In a group, "Você · 09:12" over the first of a run of my rows, as anyone's name over theirs (rule 12); a DM's two
+    // sides already say who spoke.
+    const meLine = bubbled && look.names && (run === "start" || run === "solo") && !m.local;
     const stamp = (
       <View style={styles.stamp}>
         <Text variant="caption" tone="muted" style={solidInk ? { color: solidInk } : undefined}>
@@ -601,14 +609,23 @@ function RowBody({
           bubbled ? lookRows.bubble : styles.bubble,
           styles.bubbleEnd,
           BUBBLE_RUN[run],
-          // My bubble in every style: the brand's lime (`ownBubble`), its rim a border.
-          { backgroundColor: look.fill ?? c.bubble, borderColor: look.edge ?? c.bubbleEdge },
+          // My bubble: the redesign's glass (`bubbleGlass`: neutral in dark, pale green in light), its rim a per-side
+          // border; with Tom forte the brand's green itself (`ownBubble`).
+          strongMine
+            ? { backgroundColor: look.fill ?? c.bubble, borderColor: look.edge ?? c.bubbleEdge }
+            : {
+                backgroundColor: myGlass.base,
+                ...myGlass.look.rim,
+                borderWidth: myGlass.look.rimWidth,
+                overflow: "hidden",
+              },
         ]}
       >
+        {strongMine ? null : <BubbleSheen look={myGlass.look} />}
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
         <View style={bubbled ? styles.bubbleLine : undefined}>
           <View style={bubbled ? styles.bubbleWords : undefined}>
-            <ClippedMessage id={m.id} behind={[look.fill ?? c.bubble]} ink={solidInk}>
+            <ClippedMessage id={m.id} behind={[strongMine ? (look.fill ?? c.bubble) : myGlass.base]} ink={solidInk}>
               <MessageText
                 body={body}
                 muted={m.local === "pending"}
@@ -620,7 +637,7 @@ function RowBody({
               />
             </ClippedMessage>
           </View>
-          {myBubble && !m.local ? stamp : null}
+          {myBubble && !m.local && !meLine ? stamp : null}
         </View>
       </View>
     ) : player ? (
@@ -652,6 +669,17 @@ function RowBody({
                 </Text>
               </View>
             ) : null}
+            {meLine ? (
+              <View style={[styles.meLine, styles.meEnd]}>
+                <Text variant="footnote" tone="ink" style={[styles.youName, nameSize]} numberOfLines={1}>
+                  {t("mobile.vidro.chat.you")}
+                </Text>
+                <Text variant="caption" tone="faint" style={timeSize}>
+                  {when.time(m.createdAt)}
+                </Text>
+                <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} />
+              </View>
+            ) : null}
             {/* With no words there is no bubble to hold it. */}
             {quote && (!body || choiceReply) ? (
               <View style={styles.meEnd}>
@@ -671,6 +699,7 @@ function RowBody({
               </View>
             ) : null}
             {cards}
+            {phoneCall ? <PhoneCallCard callId={phoneCall} /> : null}
             {missionDecision}
             {foot}
           </View>
@@ -705,7 +734,7 @@ function RowBody({
         <Text
           variant="footnote"
           tone="ink2"
-          style={[styles.name, nameSize, nameColor ? { color: nameColor } : undefined]}
+          style={[styles.name, bubbled && styles.nameProminent, nameSize, nameColor ? { color: nameColor } : undefined]}
           numberOfLines={1}
           maxFontSizeMultiplier={nameSize ? CHAT_TEXT_MAX_SCALE : undefined}
         >
@@ -759,12 +788,12 @@ function RowBody({
         </Text>
       ) : null}
       {helping ? <HelpingTag consultation={helping} channelId={m.channelId} inBubble={inBubble} /> : null}
-      {!reminder && !routine && !talker && !helping && agent?.role && !bubbled && !compact ? (
+      {!reminder && !routine && !talker && !helping && agent?.role && !inBubble && !compact ? (
         <Text variant="caption" tone="faint" numberOfLines={1} style={styles.shrink}>
-          {agent.role}
+          {bubbled ? `${agent.role} · ${when.time(m.createdAt)}` : agent.role}
         </Text>
       ) : null}
-      {inBubble || compact ? null : (
+      {inBubble || compact || (bubbled && !reminder && !routine && !talker && !helping && agent?.role) ? null : (
         <Text
           variant="footnote"
           tone="faint"
@@ -794,7 +823,9 @@ function RowBody({
     ) : null;
   // What is painted behind someone else's words, bottom first: the screen, then the bubble or a mention's tint.
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
-  const behindWords = tinted ?? [bubbled ? c.bubbleTheirs : c.bg];
+  // Someone else's bubble: the redesign's neutral glass (a mention of me keeps its amber tint).
+  const theirsGlass = bubbled && !mentionsMe && !isAgent ? bubbleGlass(scheme, false) : null;
+  const behindWords = tinted ?? [bubbled ? (isAgent ? c.bg : bubbleGlass(scheme, false).base) : c.bg];
   const messageWords = body ? (
     <MessageText
       body={body}
@@ -830,7 +861,8 @@ function RowBody({
   const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // An agent's words in its own DM read as plain text across the column, no plate behind them: only my side keeps a
   // bubble (the phone's board, docs/adr/doug-0016-doug-pinned.md). A mention of me keeps its tint.
-  const bare = inBubble && isAgent && !look.names && !mentionsMe;
+  // The redesign (rule 12): an agent's words never sit in a bubble, in a DM or a group; only people's do.
+  const bare = inBubble && isAgent && !mentionsMe;
   const tagged = Boolean(reminder || via || routine || talker || helping || m.pinned);
   const opener = opened?.said ? <MessageText body={opened.said} selectable={false} accent={accent} /> : null;
   // Outside a bubble the line it opened with is a part of its own, as the web's second text.
@@ -906,26 +938,33 @@ function RowBody({
                           : [
                               lookRows.bubble,
                               OTHER_RUN[run],
-                              {
-                                backgroundColor: mentionsMe ? `${c.amber}21` : c.bubbleTheirs,
-                                borderColor: mentionsMe ? `${c.amber}40` : c.bubbleTheirsEdge,
-                              },
+                              theirsGlass
+                                ? {
+                                    backgroundColor: theirsGlass.base,
+                                    ...theirsGlass.look.rim,
+                                    borderWidth: theirsGlass.look.rimWidth,
+                                    overflow: "hidden",
+                                  }
+                                : { backgroundColor: `${c.amber}21`, borderColor: `${c.amber}40` },
                             ]
                       }
                     >
-                      {!grouped && (look.names || tagged) ? who(true) : null}
+                      {theirsGlass ? <BubbleSheen look={theirsGlass.look} /> : null}
+                      {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {opener}
                       <View style={styles.bubbleLine}>
                         <View style={styles.bubbleWords}>{words}</View>
-                        <View style={styles.stamp}>
-                          <Text variant="caption" tone="muted">
-                            {when.time(m.createdAt)}
-                          </Text>
-                          {receipt || seenBy ? (
-                            <ReceiptMark message={m} mine={mine} receipt={receipt} seenBy={seenBy} />
-                          ) : null}
-                        </View>
+                        {bare && look.names && !grouped ? null : (
+                          <View style={styles.stamp}>
+                            <Text variant="caption" tone="muted">
+                              {when.time(m.createdAt)}
+                            </Text>
+                            {receipt || seenBy ? (
+                              <ReceiptMark message={m} mine={mine} receipt={receipt} seenBy={seenBy} />
+                            ) : null}
+                          </View>
+                        )}
                       </View>
                     </View>
                   </>
@@ -983,6 +1022,7 @@ function RowBody({
             {isAgent && !workFolded ? <ProofLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
+            {phoneCall ? <PhoneCallCard callId={phoneCall} /> : null}
             {/* Its tools after its words, what it changed and its cards: the same place live, kept and saved. Left
                 open, they come back open (`keptOpen`). */}
             {kept ? (
@@ -1521,6 +1561,11 @@ const styles = StyleSheet.create({
   stamp: { flexDirection: "row", alignItems: "center", gap: 4, height: 16, marginLeft: "auto" },
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   name: { fontWeight: "600", fontSize: 14, lineHeight: 19, flexShrink: 1 },
+  // The redesign's prominent name (rule 12): Manrope 800 in ink.
+  nameProminent: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", fontSize: 14.5, letterSpacing: -0.15 },
+  // "Você · 09:12" over my first bubble of a run in a group.
+  meLine: { flexDirection: "row", alignItems: "baseline", gap: 7, marginBottom: 2 },
+  youName: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", fontSize: 14.5, letterSpacing: -0.15 },
   me: { paddingLeft: 64, paddingRight: 16, alignItems: "flex-end" },
   meParts: { alignSelf: "stretch" },
   meTime: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, height: 16 },
@@ -1584,6 +1629,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
 });
+
+/** The phone call a message carries (`meta.phoneCall.id`), if one. */
+function phoneCallIdOf(meta: unknown): string | null {
+  const call = (meta as { phoneCall?: { id?: unknown } } | null | undefined)?.phoneCall;
+  return call && typeof call.id === "string" ? call.id : null;
+}
 
 /** Taps on the name line's small words and chips (16 to 20 points tall) reach 44 points without spreading them. */
 const NAME_LINE_SLOP = { top: 14, bottom: 14, left: 6, right: 6 };

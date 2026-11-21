@@ -24,7 +24,7 @@ import { ownSource, useReviewWords } from "./media";
 const NOTES_SHOWN = 3;
 
 /**
- * The first piece to see, on the Revisão tab (the redesign's `rev`, docs/adr/doug-0054-redesign-vidro.md): its glass
+ * The first piece to see, on the Revisão tab (the redesign's `rev`, docs/adr/doug-0056-redesign-vidro-celular.md): its glass
  * card with the play mark (a design piece shows its first slide), its title, version and who made it; the timeline with
  * a numbered silver pin per note at its moment, lime up to the last one already handled; the newest notes (their
  * moment in a lime tag, who wrote them and whether they were handled); then "Aprovar" (after the same question as the
