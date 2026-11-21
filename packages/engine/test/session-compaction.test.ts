@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
-import { systemText, textOf } from "@dougbot/providers";
+import { customModelId, systemText, textOf } from "@dougbot/providers";
 import {
   addChannelMember,
   buildRunContext,
   compactSession,
+  createCredential,
+  endpointPricesFromUsd,
   insertMessage,
   listContextItems,
   listSessions,
@@ -402,6 +404,38 @@ describe("Nova sessão: compaction with no API key (docs/adr/doug-0056-conversat
     await runJob(job as OutboxJob, { attempts: 2 });
     const [row] = await sessionSummaryRows(f.db, f.org.id, dm.id);
     expect([row?.status, row?.title, row?.lastError ?? null]).toEqual(["done", "Reunião", null]);
+  });
+
+  test("a workspace endpoint's key alone (custom, ADR 0146): its own model writes it, as the agents answer", async () => {
+    const calls = await world(() => ({ chunks: [SUMMARY] }));
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const before = await say(f.owner.id, dm.id, "Anota: reunião às 15h");
+    await finish(before.run?.id);
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    // The catalog's keys go: the workspace thinks only through its endpoint.
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const cred = await createCredential(
+      f.db,
+      f.keyWrapper,
+      f.owner.id,
+      f.org.id,
+      {
+        provider: "custom",
+        label: "OpenGateway",
+        apiKey: "gw-key-1234567",
+        endpoint: {
+          style: "openai",
+          baseURL: "https://gw.example/v1",
+          models: [{ id: "llama-4", prices: endpointPricesFromUsd({ input: 1, output: 2 }) }],
+        },
+      },
+      { net: { allowPrivate: false, resolveHost: async () => ["93.184.216.34"] } },
+    );
+    const [job] = await compactJobs();
+    await runJob(job as OutboxJob);
+    const [row] = await sessionSummaryRows(f.db, f.org.id, dm.id);
+    expect([row?.status, row?.title]).toEqual(["done", "Reunião"]);
+    expect(calls.map((c) => c.model)).toEqual([customModelId(cred.id, "llama-4")]);
   });
 
   test("subscriptions only: the agent's plan writes it on its computer (brain.route), no key needed", async () => {

@@ -16,6 +16,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { getAgent } from "./agents";
+import { type AutoModels, autoLine, autoModelFor, orgAutoModels } from "./auto-model";
 import {
   changesPermissions,
   consolidateItem,
@@ -299,11 +300,13 @@ export async function compactSession(
 }
 
 /**
- * The session's summary from whatever can write it, as the rest of the engine's side calls (never an Anthropic key
- * required): the workspace's summary model where a key reaches it, else its small model (`smallModelFor`, any
- * provider it has a key of, or the server's own), else the brain of an agent of the session (`thinkOnce`: its plan on
- * its computer through `brain.route`, its person's stand-in accounts, the workspace's key, the house AI), newest
- * speaker first. Throws `SummaryUnavailableError` when none can.
+ * The session's summary from whatever the agents themselves answer with (never an Anthropic key required): the
+ * workspace's summary model where a key reaches it; else the model its default key answers with on Automático
+ * (`autoLine`, `autoModelFor`), a workspace endpoint's own model included (a `custom` key, ADR 0146, which neither the
+ * summary model nor the small one reaches); else its small model (`smallModelFor`, any provider it has a key of, or the
+ * server's own); else the brain of an agent of the session (`thinkOnce`: its plan on its computer through
+ * `brain.route`, its person's stand-in accounts, the workspace's key, the house AI), newest speaker first. Throws
+ * `SummaryUnavailableError` when none can.
  */
 async function writeSummary(
   deps: CompactDeps,
@@ -331,6 +334,10 @@ async function writeSummary(
       : Promise.resolve(false);
   const own = await resolveSummaryModel(deps, row.orgId).catch(() => null);
   if (own && (await reachable(own))) return complete(own);
+  const line = await autoLine(db, { orgId: row.orgId, credentialId: null }).catch(() => null);
+  const tiers = line ? (await orgAutoModels(db, row.orgId).catch((): AutoModels => ({})))[line.provider] : undefined;
+  const keyed = line ? autoModelFor(line.provider, "medium", tiers, line.endpoint ?? null) : null;
+  if (keyed && keyed !== own && (await reachable(keyed))) return complete(keyed);
   const small = await smallModelFor({ db, gateway }, row.orgId).catch(() => null);
   if (small && (await reachable(small))) return complete(small);
   const routePrompt = `<session>\n${cutTextEnd(input.lines.join("\n"), ROUTE_LIMITS.prompt - 200)}\n</session>`;
