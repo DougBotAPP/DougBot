@@ -10,12 +10,21 @@ import { useOrg } from "@/providers/org";
 import { EmptyState, SectionHeader, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useCreateAgent } from "../agents/elsewhere";
+import { ChannelFace } from "../chats/ConversationRowView";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { previewOf } from "../shared/logic";
 import { ActionList, Tile } from "../shared/parts";
-import { hitHref, isEmpty, SEARCH_KINDS, type SearchAction, searchResults } from "./logic";
+import {
+  filterResults,
+  hitHref,
+  isEmpty,
+  SEARCH_KINDS,
+  type SearchAction,
+  type SearchFilter,
+  searchResults,
+} from "./logic";
 import { RESULT_LEAD } from "./SearchFilters";
 
 const ACTION_ICON = { newConversation: "compose", newTask: "target", newAgent: "agent" } as const;
@@ -26,7 +35,7 @@ const ACTION_ICON = { newConversation: "compose", newTask: "target", newAgent: "
  * the lines. A message opens its conversation at that message; a file opens in the app's own viewer. While the
  * results come, rows of their shape stand in.
  */
-export function SearchResults({ q }: { q: string }) {
+export function SearchResults({ q, filter = "all" }: { q: string; filter?: SearchFilter }) {
   const createAgent = useCreateAgent();
   const { t } = useTranslation();
   const orgId = useOrgId();
@@ -49,7 +58,9 @@ export function SearchResults({ q }: { q: string }) {
     hits: hits.data ?? [],
   });
   // "Novo agente" only for who may create one (ADR 0085).
-  const r = createsAgents ? found : { ...found, actions: found.actions.filter((a) => a !== "newAgent") };
+  const allowed = createsAgents ? found : { ...found, actions: found.actions.filter((a) => a !== "newAgent") };
+  // A chip of the search in place keeps one kind (Conversas, Mensagens, Arquivos).
+  const r = filterResults(allowed, filter);
   const runAction = (a: SearchAction) => {
     if (a === "newConversation") router.push("/new-chat");
     else if (a === "newAgent") createAgent();
@@ -109,8 +120,9 @@ export function SearchResults({ q }: { q: string }) {
                 })),
                 ...r.channels.map((ch) => ({
                   key: `c:${ch.id}`,
-                  leading: <Tile icon="hash" size={RESULT_LEAD} />,
-                  label: `#${ch.name}`,
+                  leading: <ChannelFace channelId={ch.id} icon={ch.icon} size={RESULT_LEAD} />,
+                  // Its name as the roster says it ("Café Aurora"), never the address's slug.
+                  label: ch.displayName ?? `#${ch.name}`,
                   marks: terms,
                   oneLine: true,
                   ...(ch.topic ? { hint: ch.topic } : {}),

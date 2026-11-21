@@ -161,6 +161,8 @@ const GLASS_INKS: Record<Scheme, Partial<AppColors>> = {
     attention: "#BFF36A",
     warnSoft: "rgba(156, 250, 5, 0.12)",
     attentionSoft: "rgba(156, 250, 5, 0.12)",
+    // No blue: a found word's mark and the few words that point somewhere are the lime too (rule 7).
+    info: "#BFF36A",
     // My bubble in dark is the glass itself (the mockups' `.mine.g`); theirs carry no bubble.
     bubble: "#1B1C1B",
     bubbleEdge: "rgba(255, 255, 255, 0.16)",
@@ -197,6 +199,7 @@ const GLASS_INKS: Record<Scheme, Partial<AppColors>> = {
     attention: "#3F8500",
     warnSoft: "rgba(156, 250, 5, 0.2)",
     attentionSoft: "rgba(156, 250, 5, 0.2)",
+    info: "#3F8500",
     // My bubble in light: pale green glass (the mockups' `.mine` in light).
     bubble: "#E6F6CC",
     bubbleEdge: "rgba(255, 255, 255, 0.9)",

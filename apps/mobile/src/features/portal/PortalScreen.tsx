@@ -21,6 +21,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { matches } from "../search/logic";
 import { useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { usePersonPhoto } from "../shared/photo";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
@@ -81,9 +82,15 @@ function Clients() {
         entries,
       ).map((r) => ({ client: r.client, status: r.status, own: r.entries as PortalPipelineEntry[] }))
     : sortPortalClients(clients).map((c) => ({ client: c.client, status: summaryStatus(c), own: null }));
-  const shown = onlyAsking ? rows.filter((r) => asking(r.client)) : rows;
-  const answers = useMemo(() => latestAnswers(entries ?? []), [entries]);
-  const scheduled = useMemo(() => (entries ?? []).filter((e) => e.stage === "scheduled"), [entries]);
+  // Procurar in place: the clients whose name holds what is typed, and the posts whose title does.
+  const [query, setQuery] = useState("");
+  const named = (client: string) => matches(query, summaries.get(client)?.name, client);
+  const shown = (onlyAsking ? rows.filter((r) => asking(r.client)) : rows).filter((r) => named(r.client));
+  const allAnswers = useMemo(() => latestAnswers(entries ?? []), [entries]);
+  const allScheduled = useMemo(() => (entries ?? []).filter((e) => e.stage === "scheduled"), [entries]);
+  const told = (e: PortalPipelineEntry) => named(e.client) || matches(query, e.title, e.note);
+  const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
+  const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
   const ready = !off && known && !overview.isLoading && Boolean(overview.data) && clients.length > 0;
   const chips = (
     <GlassChips
@@ -100,6 +107,7 @@ function Clients() {
     <TabScreen
       title={w.title}
       {...useTabHeader()}
+      find={{ query, onQuery: setQuery }}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
       below={ready ? chips : null}
@@ -146,6 +154,9 @@ function Clients() {
               >
                 <SeeAll text={w.seeAllClients} />
               </Pressable>
+            ) : null}
+            {shown.length === 0 && query.trim() ? (
+              <EmptyLine text={t("mobile.find.nothing", { q: query.trim() })} />
             ) : null}
             {shown.map(({ client, status, own }) => {
               const summary = summaries.get(client);

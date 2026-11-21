@@ -476,9 +476,9 @@ const styles = StyleSheet.create({
 
 /**
  * A group's face on its row (the redesign's `.pair`): its photo, else two of its agents (then people), read from the
- * group's roster; the "#" tile while that loads or for a group nobody in it has a face for.
+ * group's roster; the "#" tile while that loads or for a group nobody in it has a face for. Also the search's results.
  */
-function ChannelFace({
+export function ChannelFace({
   channelId,
   icon,
   size,

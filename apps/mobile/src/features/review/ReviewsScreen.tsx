@@ -30,6 +30,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { GlassChips, GlassLabel, GlassSegment } from "../portal/glass-parts";
+import { matches } from "../search/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
@@ -74,6 +75,8 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
   const shownWho = tabs.some((x) => x.key === who) ? who : "agents";
   const [row, setRow] = useState<RowState>({ person: null, medium: "all", status: "open" });
   const [chip, setChip] = useState<Chip3>("open");
+  // Procurar in place (the Revisão tab): the pieces whose title, agent or sender holds what is typed.
+  const [query, setQuery] = useState("");
   const people = teamPeople(everything, meId);
   const person = shownWho === "team" && people.some((p) => p.id === row.person) ? row.person : null;
   const mixed = mixedIn(everything, shownWho, meId);
@@ -159,7 +162,9 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
       everything,
       { who: shownWho, person, medium, status: chip === "open" ? "open" : "all" },
       meId,
-    ).filter((r) => chip === "open" || r.status === chip);
+    )
+      .filter((r) => chip === "open" || r.status === chip)
+      .filter((r) => matches(query, r.title, r.agent?.name, r.sender?.name));
     const featured = chip === "open" ? chosen[0] : undefined;
     const rest = featured ? chosen.slice(1) : chosen;
     // Equipe's people and Vídeos or Peças stay a row of their own, only where the list is long enough to need them (the
@@ -201,6 +206,7 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
       <TabScreen
         title={w.title}
         {...header}
+        find={{ query, onQuery: setQuery }}
         refreshControl={
           <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />
         }
@@ -222,6 +228,8 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
                 onPress={() => void reviews.refetch()}
               />
             </View>
+          ) : chosen.length === 0 && query.trim() ? (
+            <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
           ) : chosen.length === 0 ? (
             <EmptyState
               size="page"

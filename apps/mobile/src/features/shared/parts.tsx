@@ -153,7 +153,7 @@ function ActionRow({ item: it, leading }: { item: ActionItem; leading: ReactNode
             ? markTerms(it.label, it.marks).map((part, k) =>
                 part.mark ? (
                   // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
-                  <Text key={k} variant="body" style={{ backgroundColor: withAlpha(c.info, 0.22) }}>
+                  <Text key={k} variant="body" style={{ backgroundColor: withAlpha(c.info, 0.3) }}>
                     {part.text}
                   </Text>
                 ) : (

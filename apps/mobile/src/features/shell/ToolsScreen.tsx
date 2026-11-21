@@ -1,13 +1,14 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
-import { Icon, useTheme } from "@/ui";
+import { EmptyState, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { openTool, type ToolShown, useAllTools } from "../chats/AllSheet";
+import { matches } from "../search/logic";
 import { WhatsAppMark } from "../whatsapp/look";
 import { TabScreen } from "./TabScreen";
 import { toolTiles } from "./tools";
@@ -20,14 +21,22 @@ import { toolTiles } from "./tools";
 export function ToolsScreen() {
   const { t } = useTranslation();
   const { tools } = useAllTools({ whatsappCount: true });
-  const tiles = toolTiles(tools);
+  // Procurar in place: the tiles whose name or line holds the words.
+  const [query, setQuery] = useState("");
+  const tiles = toolTiles(tools)
+    .map((tool) => ({ tool, line: t(`mobile.vidro.toolLine.${tool.key}`) }))
+    .filter(({ tool, line }) => matches(query, tool.label, line));
   return (
-    <TabScreen title={t("mobile.vidro.place.tools")}>
-      <View style={styles.grid}>
-        {tiles.map((tool) => (
-          <ToolTile key={tool.key} tool={tool} line={t(`mobile.vidro.toolLine.${tool.key}`)} />
-        ))}
-      </View>
+    <TabScreen title={t("mobile.vidro.place.tools")} find={{ query, onQuery: setQuery }}>
+      {tiles.length === 0 && query.trim() ? (
+        <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
+      ) : (
+        <View style={styles.grid}>
+          {tiles.map(({ tool, line }) => (
+            <ToolTile key={tool.key} tool={tool} line={line} />
+          ))}
+        </View>
+      )}
     </TabScreen>
   );
 }

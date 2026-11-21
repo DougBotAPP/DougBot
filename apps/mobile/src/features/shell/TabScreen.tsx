@@ -1,20 +1,30 @@
 import { BlurView } from "expo-blur";
 import { useIsFocused, useScrollToTop } from "expo-router";
-import { type ReactElement, type ReactNode, useContext, useRef } from "react";
+import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, type RefreshControlProps, Text as RNText, StyleSheet, TextInput, View } from "react-native";
+import {
+  Pressable,
+  type RefreshControlProps,
+  Text as RNText,
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  View,
+} from "react-native";
 import Animated, {
+  Easing,
   interpolate,
   type SharedValue,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
-import { type HeaderAction, Icon, PersonAvatar, TabFoot, useTheme } from "@/ui";
+import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
 import { blurHere, tabBarRoom, useReducedTransparency } from "@/ui/FloatingTabBar";
 import { GlassCard } from "@/ui/GlassCard";
@@ -135,23 +145,48 @@ export function initialsOf(name: string): string {
   return `${first}${last}`.toLocaleUpperCase() || "?";
 }
 
-/** The page's title, small (≈22 Manrope 800), with the small search field beside it (rule 5). */
+/** The small search field's width beside the title (rule 5), and the room between it and "Cancelar" once open. */
+const SEARCH_W = 148;
+const CANCEL_GAP = 10;
+
+/**
+ * A tab's search in place (the owner's call on the redesign): the words typed, given back to the page, which filters
+ * what it shows as they come; a row of chips under the field while there are words.
+ */
+export interface TabSearch {
+  query: string;
+  onQuery: (query: string) => void;
+  /** Under the field while there are words (`Filters`: one scrollable row, faded at its ends). */
+  chips?: ReactNode;
+}
+
+/**
+ * The page's title, small (≈22 Manrope 800), with the small search field beside it (rule 5). With `find`, the field
+ * is the page's own search: a tap grows it over the title, full width with "Cancelar" beside it, and the page
+ * filters as the words come; "Cancelar" clears them and puts the title back. Without it, the field opens the
+ * workspace's search.
+ */
 export function TitleRow({
   title,
   actions,
   search = true,
+  find,
 }: {
   title: string;
   actions?: HeaderAction[];
   search?: boolean;
+  find?: TabSearch;
 }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const sunk = scheme === "dark";
   const clear = glassLook(scheme, "clear");
-  return (
-    <View style={styles.titleRow}>
+  const well = sunk
+    ? styles.sunk
+    : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" };
+  const words = (
+    <>
       <RNText accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: ink.ink }]}>
         {title}
       </RNText>
@@ -168,18 +203,24 @@ export function TitleRow({
           <Icon name={a.icon} size={18} color={ink.ink2} />
         </Pressable>
       ))}
+    </>
+  );
+  if (find && search)
+    return (
+      <SearchInPlace find={find} well={well}>
+        {words}
+      </SearchInPlace>
+    );
+  return (
+    <View style={styles.titleRow}>
+      {words}
       {search ? (
         <Pressable
           onPress={() => router.push("/search")}
           accessibilityRole="search"
           accessibilityLabel={t("mobile.vidro.search")}
           hitSlop={6}
-          style={[
-            styles.search,
-            sunk
-              ? styles.sunk
-              : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" },
-          ]}
+          style={[styles.search, well]}
         >
           <Icon name="search" size={14} color={ink.ink3} />
           <RNText
@@ -191,6 +232,87 @@ export function TitleRow({
           </RNText>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The title row with its search in place: the field sits beside the title until it is focused, then grows to the
+ * row's width over the title as the title fades, "Cancelar" coming in quietly at its end; the caret and selection in
+ * the lime. One shared value drives the three, on the UI thread.
+ */
+function SearchInPlace({ find, well, children }: { find: TabSearch; well: object; children: ReactNode }) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const reduced = useReducedMotion();
+  const input = useRef<TextInputInstance>(null);
+  const [open, setOpen] = useState(false);
+  const [rowWidth, setRowWidth] = useState(0);
+  const [cancelWidth, setCancelWidth] = useState(64);
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) });
+  }, [open, reduced, progress]);
+  const full = Math.max(SEARCH_W, rowWidth - 2 * SCREEN_X - cancelWidth - CANCEL_GAP);
+  const fieldStyle = useAnimatedStyle(() => ({
+    width: SEARCH_W + progress.value * (full - SEARCH_W),
+    right: SCREEN_X + progress.value * (cancelWidth + CANCEL_GAP),
+  }));
+  const titleStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+  const cancelStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateX: (1 - progress.value) * 16 }],
+  }));
+  const cancel = () => {
+    find.onQuery("");
+    input.current?.blur();
+    setOpen(false);
+  };
+  const lime = scheme === "dark" ? "#C5FF52" : "#3F8500";
+  return (
+    <View>
+      <View style={styles.titleRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+        <Animated.View
+          pointerEvents={open ? "none" : "auto"}
+          style={[styles.titleWords, { marginRight: SEARCH_W + CANCEL_GAP }, titleStyle]}
+        >
+          {children}
+        </Animated.View>
+        <Animated.View style={[styles.search, styles.searchOver, well, fieldStyle]}>
+          <Icon name="search" size={14} color={ink.ink3} />
+          <TextInput
+            ref={input}
+            value={find.query}
+            onChangeText={find.onQuery}
+            onFocus={() => setOpen(true)}
+            placeholder={t("mobile.vidro.search")}
+            placeholderTextColor={ink.ink3}
+            accessibilityRole="search"
+            accessibilityLabel={t("mobile.vidro.search")}
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            clearButtonMode="while-editing"
+            maxFontSizeMultiplier={CHROME_MAX_SCALE}
+            selectionColor={lime}
+            cursorColor={lime}
+            style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
+          />
+        </Animated.View>
+        <Animated.View pointerEvents={open ? "auto" : "none"} style={[styles.cancel, cancelStyle]}>
+          <Pressable onPress={cancel} accessibilityRole="button" hitSlop={8}>
+            <RNText
+              onLayout={(e) => setCancelWidth(Math.ceil(e.nativeEvent.layout.width))}
+              maxFontSizeMultiplier={CHROME_MAX_SCALE}
+              style={[styles.cancelText, { color: ink.ink2 }]}
+            >
+              {t("mobile.common.cancel")}
+            </RNText>
+          </Pressable>
+        </Animated.View>
+      </View>
+      {find.query.trim() && find.chips ? <View style={styles.chips}>{find.chips}</View> : null}
     </View>
   );
 }
@@ -252,6 +374,8 @@ export interface TabScreenProps {
   actions?: HeaderAction[];
   /** No search field beside the title. */
   noSearch?: boolean;
+  /** The page's own search, in place (`TabSearch`); without it the field opens the workspace's search. */
+  find?: TabSearch;
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
@@ -274,6 +398,7 @@ export function TabScreen({
   title,
   actions,
   noSearch,
+  find,
   below,
   children,
   refreshControl,
@@ -306,7 +431,7 @@ export function TabScreen({
             paddingBottom: tabBarRoom(safe.bottom) + (foot?.height ?? 0),
           }}
         >
-          <TitleRow title={title} {...(actions ? { actions } : {})} search={!noSearch} />
+          <TitleRow title={title} {...(actions ? { actions } : {})} {...(find ? { find } : {})} search={!noSearch} />
           {below}
           {children}
         </Animated.ScrollView>
@@ -354,6 +479,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
   },
   sunk: { backgroundColor: "rgba(0, 0, 0, 0.28)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.05)" },
+  // Over the row's right end, grown by `SearchInPlace` (its `right` and `width` animated).
+  // The row's 14 on top, the 32 well centered on the 32 of the title's line.
+  searchOver: { position: "absolute", top: 14, marginLeft: 0 },
+  titleWords: { flex: 1, minWidth: 0, minHeight: 32, flexDirection: "row", alignItems: "center", gap: 10 },
+  cancel: { position: "absolute", right: SCREEN_X, top: 14, height: 32, justifyContent: "center" },
+  cancelText: { fontFamily: DB_FONTES.texto500, fontSize: 14, lineHeight: 20 },
+  chips: { paddingBottom: 8 },
   searchText: { flex: 1, fontFamily: DB_FONTES.texto400, fontSize: 12.5 },
   searchInput: { paddingVertical: 0, height: 30 },
 });

@@ -70,6 +70,7 @@ import { usePortalOn, useToSchedule } from "../portal/hooks";
 import { openClient } from "../portal/parts";
 import { ScheduleOneSheet } from "../portal/ScheduleOneSheet";
 import { ChangeRequestCard } from "../right-hand/SettingsCard";
+import { matches } from "../search/logic";
 import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
@@ -148,7 +149,10 @@ function ActivityPage() {
   const waitingCount = decisionCount(waiting, counts);
   useBadgeAgrees(orgId, list.data ? waitingCount : null);
   const chip: DecisionChip = view === "history" || view === "done" ? "all" : view;
-  const shown = decisionsFor(waiting, chip);
+  // Procurar in place: the decisions and the history whose words hold what is typed.
+  const [query, setQuery] = useState("");
+  const said = (n: (typeof items)[number]) => matches(query, n.latest.title, n.latest.text, n.latest.quote);
+  const shown = decisionsFor(waiting, chip).filter(said);
   const kinds = decisionCounts(waiting);
   // What agents are on right now (not what waits on you: that is a row above), under the decisions.
   const running = useWorkingNow();
@@ -162,9 +166,12 @@ function ActivityPage() {
   const chipLabel = (c: DecisionChip) =>
     c === "all" ? t("mobile.vidro.places.chipAll", { count: waitingCount }) : t(`mobile.vidro.places.chip.${c}`);
   const deciding = view !== "done";
+  // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
+  const asIs = !query.trim();
   return (
     <TabScreen
       title={t("mobile.vidro.place.decisions")}
+      find={{ query, onQuery: setQuery }}
       {...(clearAll ? { actions: [clearAll] } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
     >
@@ -196,6 +203,8 @@ function ActivityPage() {
         <SkeletonList rows={4} />
       ) : list.isError && !list.data ? (
         <RetryLine onRetry={() => void list.refetch()} />
+      ) : deciding && !asIs ? (
+        <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
       ) : deciding ? (
         // Nothing needs a decision of this kind; posts to schedule still do, so the clear sky waits for those too.
         toSchedule.length === 0 || chip !== "all" ? (
@@ -209,20 +218,22 @@ function ActivityPage() {
         <EmptyState size="inline" title={t("mobile.activity.noneDone")} />
       ) : null}
       {/* Approved posts ready to schedule: a tap opens the day and time. */}
-      {deciding && (chip === "all" || chip === "approve") && !list.isLoading ? <ToSchedule items={toSchedule} /> : null}
+      {asIs && deciding && (chip === "all" || chip === "approve") && !list.isLoading ? (
+        <ToSchedule items={toSchedule} />
+      ) : null}
       {/* Clients asking for changes on the portal (its own counts, ADR 9001): one row per client. */}
-      {deciding && (chip === "all" || chip === "approve") && !list.isLoading ? <ClientChanges /> : null}
+      {asIs && deciding && (chip === "all" || chip === "approve") && !list.isLoading ? <ClientChanges /> : null}
       {/* What the team suggests: ideas to turn into the agents' way of working. */}
-      {deciding && chip === "all" && !list.isLoading ? <TeamIdeas /> : null}
+      {asIs && deciding && chip === "all" && !list.isLoading ? <TeamIdeas /> : null}
       {/* Then what is running now (the history is history alone). */}
-      {deciding && chip === "all" && !list.isLoading ? <RunningNow work={running} /> : null}
+      {asIs && deciding && chip === "all" && !list.isLoading ? <RunningNow work={running} /> : null}
       {/* Kept rows under a load that failed: the line says so, what loaded stays readable. */}
       {list.isError && list.data && !list.isLoading ? <RetryLine onRetry={() => void list.refetch()} /> : null}
       {days.map(([group, groupItems]) => (
         <View key={group}>
           <SectionHeader title={t(`mobile.activity.day.${group satisfies DayGroup}`)} />
           {/* Loose rows on the page, as Conversas' (no card around them). */}
-          {groupItems.map((n, i) => (
+          {groupItems.filter(said).map((n, i) => (
             <ActivityRow key={n.id} item={n} divider={i > 0} />
           ))}
         </View>

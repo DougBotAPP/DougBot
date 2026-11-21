@@ -209,3 +209,21 @@ describe("the glass costs nothing per frame", () => {
     expect(src("features/shell/TabScreen.tsx")).toContain("BlurView");
   });
 });
+
+describe("search in place (Procurar grows over the title)", () => {
+  test("each of the five places filters itself as the words come, never a page of its own", () => {
+    for (const file of [
+      "features/chats/ChatsScreen.tsx",
+      "features/activity/ActivityScreen.tsx",
+      "features/portal/PortalScreen.tsx",
+      "features/review/ReviewsScreen.tsx",
+      "features/shell/ToolsScreen.tsx",
+    ]) {
+      expect(src(file)).toContain("find={");
+    }
+    const tab = src("features/shell/TabScreen.tsx");
+    // The caret and the selection in the lime; "Cancelar" clears the words and puts the title back.
+    expect(tab).toContain("selectionColor={lime}");
+    expect(tab).toContain('find.onQuery("")');
+  });
+});
