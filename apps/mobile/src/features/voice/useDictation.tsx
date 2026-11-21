@@ -724,7 +724,7 @@ const styles = StyleSheet.create({
     paddingRight: INSET + BUTTON + GAP + 4,
   },
   lead: { flexDirection: "row", alignItems: "center", gap: 7 },
-  wave: { flex: 1, minWidth: 24, height: BUTTON, flexDirection: "row", alignItems: "center" },
+  wave: { flex: 1, minWidth: 0, height: BUTTON, flexDirection: "row", alignItems: "center" },
   time: { flexShrink: 0, fontVariant: ["tabular-nums"], fontWeight: "600" },
   transcribing: { flex: 1, minWidth: 0, lineHeight: BUTTON, paddingLeft: 4 },
   lock: {

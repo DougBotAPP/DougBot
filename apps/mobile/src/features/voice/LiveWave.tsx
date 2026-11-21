@@ -97,5 +97,7 @@ const styles = StyleSheet.create({
   },
   bar: { width: BAR_W, borderRadius: BAR_W / 2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  hint: { flexDirection: "row", alignItems: "center", gap: 4, marginLeft: 4, flexShrink: 0 },
+  // Whole, never under the held mic, which grows about 9 into the strip (a quarter of 40, and 4 in from the edge): the
+  // wave gives way instead.
+  hint: { flexDirection: "row", alignItems: "center", gap: 4, marginLeft: 4, marginRight: 12, flexShrink: 0 },
 });

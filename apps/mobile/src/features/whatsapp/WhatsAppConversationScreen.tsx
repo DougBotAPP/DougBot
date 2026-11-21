@@ -1254,7 +1254,7 @@ const styles = StyleSheet.create({
   micWrap: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
   strip2: { flex: 1, minWidth: 0, minHeight: 42, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 6 },
   lead: { flexDirection: "row", alignItems: "center", gap: 7 },
-  liveWave: { flex: 1, minWidth: 24, height: 42, flexDirection: "row", alignItems: "center" },
+  liveWave: { flex: 1, minWidth: 0, height: 42, flexDirection: "row", alignItems: "center" },
   inputBox: { flex: 1, minWidth: 0 },
   input: {
     fontFamily: WA_FONT.r,
