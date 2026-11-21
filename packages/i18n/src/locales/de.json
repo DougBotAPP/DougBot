@@ -2673,12 +2673,19 @@
     "phone": "Handy",
     "phoneText": "Benachrichtigungen in der Tasche, um von überall zu antworten.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Über TestFlight, Apples App für Betaversionen.",
+    "stepTestflight": "Installiere <0>TestFlight</0> aus dem App Store.",
+    "stepInvite": "Öffne die Einladung auf dem iPhone oder gib den Code <0>{{code}}</0> in TestFlight ein und installiere DougBot.",
+    "stepServer": "Tippe in DougBot auf Wechseln, wähle Auf deinem eigenen Server und gib <0>{{host}}</0> ein.",
+    "openInvite": "Einladung öffnen"
   },
   "openOnPhone": {
     "qr": "QR-Code zum Anmelden in der agentes-App",
     "making": "Code wird erstellt…",
     "stepApp": "Installiere die agentes-App auf deinem Handy.",
+    "stepAppTestflight": "Installiere DougBot auf einem iPhone über TestFlight (Code {{code}}).",
     "stepTailscale": "Installiere Tailscale auf deinem Handy und melde dich mit demselben Tailscale-Konto an wie dieser Server.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5452,6 +5459,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Nutze DougBot auf deinem Mac, Windows-PC und iPhone",
+      "action": "Apps ansehen"
+    },
     "greeting": {
       "morning": "Guten Morgen, {{name}}",
       "afternoon": "Guten Tag, {{name}}",
@@ -6058,7 +6069,7 @@
     "noInstructions": "{{name}} hat noch keine Anweisungen. Sag, wie er arbeiten soll.",
     "noInstructions_female": "{{name}} hat noch keine Anweisungen. Sag, wie sie arbeiten soll.",
     "savedToast": "Änderungen an {{name}} gespeichert.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "integrierte Berechtigungen",
     "connectHint": "Dienste verbinden",
     "subtitle": "{{role}} · Inhaber <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6500,7 +6511,7 @@
         "two": "Einstellungen",
         "three": "Browser einschalten",
         "done": "Das war’s. Diese Seite merkt es von selbst, kein Neuladen nötig.",
-        "menuOpen": "agentes öffnen",
+        "menuOpen": "DougBot öffnen",
         "menuPrefs": "Einstellungen…",
         "menuPause": "Pausieren",
         "menuQuit": "Beenden",
@@ -6684,7 +6695,7 @@
       "setAll": "Alle ändern",
       "connectors": "Konnektoren von {{org}}",
       "connectorsPersonal": "Deine Konnektoren",
-      "builtin": "In agentes integriert",
+      "builtin": "In DougBot integriert",
       "noMatch": "Nichts zu „{{q}}“",
       "noneHere": "Nichts in diesem Filter",
       "library": "Skill-Bibliothek",
@@ -9530,7 +9541,7 @@
         "pr_opened": "PR auf GitHub geöffnet"
       },
       "issue": {
-        "created": "Aufgabe in agentes erstellt"
+        "created": "Aufgabe in DougBot erstellt"
       },
       "deploy": {
         "succeeded": "Deploy abgeschlossen"
@@ -11304,7 +11315,7 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Aktualisiere agentes auf dem Computer, um den Schlüssel eines Abos zu nutzen"
+        "keys": "Aktualisiere DougBot auf dem Computer, um den Schlüssel eines Abos zu nutzen"
       },
       "noComputer": "Konten bleiben auf einem verbundenen Computer. Verbinde zuerst einen deiner Computer.",
       "addComputer": "Computer verbinden",
@@ -17475,7 +17486,7 @@
     "reconnectDoneText": "{{name}} ist wieder in {{org}}.",
     "deniedTitle": "Nicht verbunden",
     "denied": "Der Computer wurde nicht verbunden. Falls du ihn nicht geöffnet hast, hat niemand Zugriff erhalten.",
-    "home": "Zu agentes"
+    "home": "Zu DougBot"
   },
   "apps": {
     "connect": "App verbinden",
@@ -20580,7 +20591,7 @@
       "screensOff": "Bildschirme sind auf {{computer}} aus. Schalte sie dort ein:",
       "screensOffOne": "Die Bildschirme sind auf {{computer}} ausgeschaltet.",
       "screensMissing": "{{computer}} kann noch keine Bildschirme zeigen. Dort:",
-      "outdated": "Aktualisiere agentes auf {{computer}}, um den Bildschirm von {{name}} zu sehen.",
+      "outdated": "Aktualisiere DougBot auf {{computer}}, um den Bildschirm von {{name}} zu sehen.",
       "noScreen": "{{name}} hat hier keinen Bildschirm zum Anzeigen",
       "noScreenHelp": "Erlaube den Bildschirm oder den Browser unter Tools und Zugriff.",
       "noComputer": "Wähle einen Computer für {{name}}.",
@@ -20726,7 +20737,7 @@
       "browser": "Browser",
       "screen": "Bildschirm des Computers",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Denkt nach",
       "inside": "{{program}} · {{detail}}"
     },

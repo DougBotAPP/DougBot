@@ -51,7 +51,7 @@
       "certificate": "Le certificat de {{host}} n'est pas valide. Contactez la personne qui gère le serveur.",
       "notAgentes": "{{host}} n'est pas un serveur agentes.chat. Vérifiez l'adresse.",
       "serverTooOld": "{{host}} doit être mis à jour pour fonctionner avec cette app.",
-      "appTooOld": "Mettez à jour l'app agentes pour utiliser {{host}}.",
+      "appTooOld": "Mettez à jour l'app DougBot pour utiliser {{host}}.",
       "down": {
         "line": "{{host}} n'a pas répondu.",
         "text": "Il est peut-être hors service ou en dehors de votre réseau. L'app s'ouvrira d'elle-même dès son retour.",

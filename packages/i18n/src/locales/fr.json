@@ -699,7 +699,7 @@
       "confirmYes": "Oui, connecter l'app",
       "confirmNo": "Ce n'était pas moi",
       "done": "Tout est prêt.",
-      "doneLead": "Vous êtes connecté à l'app agentes. Vous pouvez fermer cet onglet.",
+      "doneLead": "Vous êtes connecté à l'app DougBot. Vous pouvez fermer cet onglet.",
       "expired": "Cette demande a expiré.",
       "expiredLead": "Retournez dans l'app et choisissez de nouveau {{provider}}.",
       "handover": "Connexion avec votre compte depuis l'autre appareil…",
@@ -2743,12 +2743,19 @@
     "phone": "Téléphone",
     "phoneText": "Les notifications dans la poche, pour répondre de partout.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Avec TestFlight, l'app d'Apple pour les versions bêta.",
+    "stepTestflight": "Installez <0>TestFlight</0> depuis l'App Store.",
+    "stepInvite": "Ouvrez l'invitation sur l'iPhone, ou saisissez le code <0>{{code}}</0> dans TestFlight, puis installez DougBot.",
+    "stepServer": "Dans DougBot, touchez Changer, choisissez Sur votre propre serveur et saisissez <0>{{host}}</0>.",
+    "openInvite": "Ouvrir l'invitation"
   },
   "openOnPhone": {
-    "qr": "QR code pour vous connecter à l'app agentes",
+    "qr": "QR code pour vous connecter à l'app DougBot",
     "making": "Création du code…",
-    "stepApp": "Installez l'app agentes sur votre téléphone.",
+    "stepApp": "Installez l'app DougBot sur votre téléphone.",
+    "stepAppTestflight": "Sur un iPhone, installez DougBot avec TestFlight (code {{code}}).",
     "stepTailscale": "Installez Tailscale sur votre téléphone et connectez-vous avec le même compte Tailscale que ce serveur.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5600,6 +5607,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Utilisez DougBot sur votre Mac, votre PC Windows et votre iPhone",
+      "action": "Voir les apps"
+    },
     "greeting": {
       "morning": "Bonjour, {{name}}",
       "afternoon": "Bon après-midi, {{name}}",
@@ -6244,7 +6255,7 @@
     "noInstructions_female": "{{name}} n'a pas encore d'instructions. Dites-lui comment travailler.",
     "savedToast": "Modifications de {{name}} enregistrées.",
     "savedToast_female": "Modifications de {{name}} enregistrées.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "permissions intégrées",
     "connectHint": "Connecter des services",
     "subtitle": "{{role}} · à <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6717,7 +6728,7 @@
         "two": "Préférences",
         "three": "Activez Navigateur",
         "done": "C'est tout. Cette page le détecte toute seule, pas besoin de recharger.",
-        "menuOpen": "Ouvrir agentes",
+        "menuOpen": "Ouvrir DougBot",
         "menuPrefs": "Préférences…",
         "menuPause": "Pause",
         "menuQuit": "Quitter",
@@ -6918,7 +6929,7 @@
       "setAll": "Tout modifier",
       "connectors": "Connecteurs de {{org}}",
       "connectorsPersonal": "Vos connecteurs",
-      "builtin": "Intégré à agentes",
+      "builtin": "Intégré à DougBot",
       "noMatch": "Aucun résultat pour « {{q}} »",
       "noneHere": "Rien dans ce filtre",
       "library": "Bibliothèque de compétences",
@@ -9848,7 +9859,7 @@
         "pr_opened": "PR ouverte sur GitHub"
       },
       "issue": {
-        "created": "Tâche créée dans agentes"
+        "created": "Tâche créée dans DougBot"
       },
       "deploy": {
         "succeeded": "Déploiement terminé"
@@ -11712,7 +11723,7 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Mettez à jour agentes sur l'ordinateur pour utiliser la clé d'un abonnement"
+        "keys": "Mettez à jour DougBot sur l'ordinateur pour utiliser la clé d'un abonnement"
       },
       "noComputer": "Les comptes restent sur un ordinateur connecté. Connectez d'abord l'un des vôtres.",
       "addComputer": "Connecter un ordinateur",
@@ -18027,7 +18038,7 @@
     "reconnectDoneText": "{{name}} est de retour dans {{org}}.",
     "deniedTitle": "Non connecté",
     "denied": "L'ordinateur n'a pas été connecté. Si ce n'est pas vous qui l'avez ouvert, personne n'a obtenu l'accès.",
-    "home": "Aller sur agentes"
+    "home": "Aller sur DougBot"
   },
   "apps": {
     "connect": "Connecter une app",
@@ -21286,8 +21297,8 @@
       "screensOff": "Les écrans sont désactivés sur {{computer}}. Activez-les là-bas :",
       "screensOffOne": "Les écrans sont désactivés sur {{computer}}.",
       "screensMissing": "{{computer}} ne peut pas encore afficher d'écrans. Sur cet ordinateur :",
-      "outdated": "Mettez à jour agentes sur {{computer}} pour voir l'écran de {{name}}.",
-      "outdated_female": "Mettez à jour agentes sur {{computer}} pour voir l'écran de {{name}}.",
+      "outdated": "Mettez à jour DougBot sur {{computer}} pour voir l'écran de {{name}}.",
+      "outdated_female": "Mettez à jour DougBot sur {{computer}} pour voir l'écran de {{name}}.",
       "noScreen": "{{name}} n'a aucun écran à afficher ici",
       "noScreen_female": "{{name}} n'a aucun écran à afficher ici",
       "noScreenHelp": "Autorisez l'écran ou le navigateur dans Outils et accès.",
@@ -21448,7 +21459,7 @@
       "browser": "Navigateur",
       "screen": "Écran de l'ordinateur",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Réflexion",
       "inside": "{{program}} · {{detail}}"
     },

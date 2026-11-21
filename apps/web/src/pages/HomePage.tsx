@@ -2,6 +2,7 @@ import { Icon, PageHeader } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { AppsNudge } from "@/components/AppsDownload";
 import { useOrg } from "@/components/org-context";
 import { openPalette } from "@/components/shell-events";
 import { HomeRoster } from "@/components/widgets/HomeRoster";
@@ -17,7 +18,7 @@ import "./home.css";
  */
 export function HomePage() {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const navigate = useNavigate();
   // A widget of the person's home board (a notice's link, ADR 0135) opens in Meu Início, where that board lives now.
   const [widget] = useOpenParam("widget");
@@ -44,6 +45,8 @@ export function HomePage() {
       />
       <HomeWidgets />
       <HomeRoster />
+      {/* Once per person on this browser: DougBot on their computer and iPhone (doug-0055). */}
+      <AppsNudge orgId={org.id} userId={me.user.id} />
     </div>
   );
 }

@@ -2673,12 +2673,19 @@
     "phone": "Telefoon",
     "phoneText": "Meldingen op zak, om overal te antwoorden.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Via TestFlight, de app van Apple voor bètaversies.",
+    "stepTestflight": "Installeer <0>TestFlight</0> uit de App Store.",
+    "stepInvite": "Open de uitnodiging op de iPhone, of typ de code <0>{{code}}</0> in TestFlight, en installeer DougBot.",
+    "stepServer": "Tik in DougBot op Wijzigen, kies Op je eigen server en typ <0>{{host}}</0>.",
+    "openInvite": "Uitnodiging openen"
   },
   "openOnPhone": {
     "qr": "QR-code om in te loggen in de agentes-app",
     "making": "Code maken…",
     "stepApp": "Installeer de agentes-app op je telefoon.",
+    "stepAppTestflight": "Installeer DougBot op een iPhone via TestFlight (code {{code}}).",
     "stepTailscale": "Installeer Tailscale op je telefoon en log in met hetzelfde Tailscale-account als deze server.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5453,6 +5460,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Gebruik DougBot op je Mac, Windows-pc en iPhone",
+      "action": "Apps bekijken"
+    },
     "greeting": {
       "morning": "Goedemorgen, {{name}}",
       "afternoon": "Goedemiddag, {{name}}",
@@ -6066,7 +6077,7 @@
     "noInstructions_female": "{{name}} heeft nog geen instructies. Vertel hoe zij moet werken.",
     "savedToast": "Wijzigingen van {{name}} opgeslagen.",
     "savedToast_female": "Wijzigingen van {{name}} opgeslagen.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "ingebouwde rechten",
     "connectHint": "Diensten koppelen",
     "subtitle": "{{role}} · eigendom van <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6526,7 +6537,7 @@
         "two": "Voorkeuren",
         "three": "Zet Browser aan",
         "done": "Dat was het. Deze pagina merkt het vanzelf op, opnieuw laden is niet nodig.",
-        "menuOpen": "agentes openen",
+        "menuOpen": "DougBot openen",
         "menuPrefs": "Voorkeuren…",
         "menuPause": "Pauzeren",
         "menuQuit": "Stoppen",
@@ -6716,7 +6727,7 @@
       "setAll": "Alles wijzigen",
       "connectors": "Connectors van {{org}}",
       "connectorsPersonal": "Je connectors",
-      "builtin": "Ingebouwd in agentes",
+      "builtin": "Ingebouwd in DougBot",
       "noMatch": "Niets gevonden voor “{{q}}”",
       "noneHere": "Niets in dit filter",
       "library": "Skillbibliotheek",
@@ -9575,7 +9586,7 @@
         "pr_opened": "PR geopend op GitHub"
       },
       "issue": {
-        "created": "Taak gemaakt in agentes"
+        "created": "Taak gemaakt in DougBot"
       },
       "deploy": {
         "succeeded": "Deploy voltooid"
@@ -11356,7 +11367,7 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Werk agentes bij op de computer om de sleutel van een abonnement te gebruiken"
+        "keys": "Werk DougBot bij op de computer om de sleutel van een abonnement te gebruiken"
       },
       "noComputer": "Accounts blijven op een gekoppelde computer. Koppel eerst een van jouw computers.",
       "addComputer": "Computer koppelen",
@@ -17544,7 +17555,7 @@
     "reconnectDoneText": "{{name}} is terug in {{org}}.",
     "deniedTitle": "Niet gekoppeld",
     "denied": "De computer is niet gekoppeld. Als jij hem niet hebt geopend, heeft niemand toegang gekregen.",
-    "home": "Naar agentes"
+    "home": "Naar DougBot"
   },
   "apps": {
     "connect": "App koppelen",
@@ -20759,8 +20770,8 @@
       "screensOff": "Schermen staan uit op {{computer}}. Zet ze daar aan:",
       "screensOffOne": "De schermen staan uit op {{computer}}.",
       "screensMissing": "{{computer}} kan nog geen schermen tonen. Doe daar dit:",
-      "outdated": "Werk agentes bij op {{computer}} om het scherm van {{name}} te zien.",
-      "outdated_female": "Werk agentes bij op {{computer}} om het scherm van {{name}} te zien.",
+      "outdated": "Werk DougBot bij op {{computer}} om het scherm van {{name}} te zien.",
+      "outdated_female": "Werk DougBot bij op {{computer}} om het scherm van {{name}} te zien.",
       "noScreen": "{{name}} heeft hier geen scherm om te tonen",
       "noScreen_female": "{{name}} heeft hier geen scherm om te tonen",
       "noScreenHelp": "Sta het scherm of de browser toe bij Tools en toegang.",
@@ -20910,7 +20921,7 @@
       "browser": "Browser",
       "screen": "Computerscherm",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Denkt na",
       "inside": "{{program}} · {{detail}}"
     },

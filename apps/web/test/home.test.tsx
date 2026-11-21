@@ -68,7 +68,8 @@ describe("Conversas, the home (docs/adr/doug-0055-redesign-vidro.md)", () => {
     // What Início held moved (Decisões, Ferramentas, Ajustes): no section, no Personalizar, no start choice here.
     expect(screen().queryByRole("button", { name: "Personalizar" })).toBeNull();
     expect(screen().queryByRole("combobox", { name: "Ao abrir o app" })).toBeNull();
-    expect(document.querySelector(".home-section, .ac-mediarow")).toBeNull();
+    // The one row besides them: DougBot's apps on this person's computer and iPhone, once on this browser.
+    expect(document.querySelector(".home-section, .ac-mediarow:not(.home-apps)")).toBeNull();
   });
 
   test("Editar: '−' takes one out, '+ Widget' puts one in; each change kept for me on the server", async () => {

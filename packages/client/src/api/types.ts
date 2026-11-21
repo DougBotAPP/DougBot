@@ -328,6 +328,11 @@ export interface Instance {
    */
   cloud?: boolean;
   /**
+   * Where to get the iPhone app before the App Store lists it (docs/adr/doug-0055-plug-and-play-install.md): the
+   * TestFlight link and the code typed in TestFlight instead. Null or absent (an older server): none to offer.
+   */
+  testflight?: { url: string; code: string } | null;
+  /**
    * This server's client customizations (ADR doug-0032), from `clients/<DOUG_CLIENT_CODE>/config.json`: the name and
    * color to show. Absent: a server with no client (and so is it on an older one), which answers exactly as the build
    * does.

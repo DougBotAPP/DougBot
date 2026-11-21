@@ -64,13 +64,17 @@ import {
   jevStep,
   lastLine,
   MIN_COMPOSE,
+  managedEntries,
   memoryEntries,
   type Network,
   networkOf,
   normalizeDomain,
   type OnOff,
   type Options,
+  OVERRIDE_MARK,
+  operatorOverride,
   outputLine,
+  overrideFileOf,
   PROBLEMS,
   type Problem,
   parseOptions,
@@ -103,6 +107,7 @@ import {
   TYPESAFE_KEYS,
   tailscaleKeyEntries,
   tailscaleKeyProblem,
+  testflightOf,
   theEnd,
   upsertEnv,
   versionAtLeast,
@@ -142,6 +147,12 @@ It asks only for what it needs and fills in only what's missing, so running it a
                                       asking: ${REQUIREMENTS.join(", ")} (default: asked, yes each)
   --telemetry <on|off>                Send anonymous usage statistics to DougBot (default on)
   --typesafe-key <key>                TypeSafe key for Jev, or an OpenRouter key (sk-or-…), optional (${TYPESAFE_KEYS})
+  --owner-claim <sha256>              For a server you set up for someone else: the SHA-256 (64 hex) of
+                                      the owner link's token, as OWNER_CLAIM_SHA256. Only
+                                      <address>/owner#claim=<token> creates the first account.
+  --operator-port <port>              Turns on the operator API for your own automation: an
+                                      OPERATOR_API_TOKEN in .env (made once, never printed) and
+                                      docker-compose.override.yml publishing it on 127.0.0.1:<port>.
   --no-start                          Write .env and docker-compose.yml, start nothing
   --timeout <seconds>                 How long each wait may take (default 300)
   --tailscale-status <file|->         Finish from \`tailscale status --json\` (setup inside the image)
@@ -760,6 +771,8 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const jev = await jevStep({ flag: opts.typesafeKey, content, dryRun: opts.dryRun, check: (key) => checkJevKey(key) });
   if ("problem" in jev) throw new SetupError(jev.problem);
   Object.assign(entries, jev.entries);
+  // A managed install's (doug-0055): written before the app's first start, so only the owner link makes the owner.
+  Object.assign(entries, managedEntries(content, opts));
   if (jev.said?.ok) ui.ok(jev.said.text);
   else if (jev.said) ui.warn(jev.said.text);
   const choices: Choices = { computer, requirements, telemetry: telemetry.value, jev: jev.value };
@@ -784,6 +797,12 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     start: opts.start,
     image,
   });
+  if (opts.ownerClaim) plan.push("OWNER_CLAIM_SHA256: only the owner link creates the first account");
+  if (opts.operatorPort) {
+    plan.push(
+      `operator API: OPERATOR_API_TOKEN in .env${envValue(content, "OPERATOR_API_TOKEN") ? " (kept)" : " (made)"}, published on 127.0.0.1:${opts.operatorPort} by ${overrideFileOf(composeFile ?? "docker-compose.yml")}`,
+    );
+  }
   if (opts.dryRun) {
     ui.list("The plan (--dry-run: nothing is written or started)", plan);
     ui.ending = "";
@@ -804,6 +823,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   }
 
   await ensureComposeFile(ui, dir, composeFile, network);
+  if (opts.operatorPort) publishOperator(ui, dir, composeFile ?? "docker-compose.yml", opts.operatorPort, env.read());
 
   if (image || !opts.start) return printCommands(ui, image, network, domain, content, stop, choices);
   ui.gap();
@@ -844,6 +864,28 @@ const results = (c: Choices) => ({
   telemetry: c.telemetry,
   jev: c.jev,
 });
+
+/**
+ * `--operator-port`: the compose override that publishes the operator API on this machine's loopback (doug-0055).
+ * Written again only when it changes; an override the setup didn't write is the person's own, and stays.
+ */
+function publishOperator(ui: Ui, dir: string, composeFile: string, port: string, content: string | null) {
+  const name = overrideFileOf(composeFile);
+  const file = join(dir, name);
+  const inside = envValue(content, "OPERATOR_API_PORT") || "3001";
+  const body = operatorOverride(port, inside);
+  const now = readOrNull(file);
+  if (now === body) return;
+  if (now !== null && !now.startsWith(OVERRIDE_MARK)) {
+    throw new SetupError({
+      check: "compose.override",
+      error: `${name} is your own, so the setup leaves it as it is.`,
+      fix: `Add "127.0.0.1:${port}:${inside}" under services.agentes.ports in it, then run the setup again without --operator-port.`,
+    });
+  }
+  writeFileSync(file, body);
+  ui.ok(`${name}: the operator API on 127.0.0.1:${port}`);
+}
 
 /** A file readable by its owner only, like .env. */
 function saveSecret(file: string, content: string) {
@@ -1609,6 +1651,7 @@ async function finish(
       ui.fail(failed);
     }
   }
+  const envNow = readOrNull(join(process.cwd(), ".env"));
   const end = theEnd({
     network,
     url,
@@ -1618,6 +1661,8 @@ async function finish(
     first,
     failed,
     ssh: sshTarget(process.env),
+    testflight: testflightOf(envNow),
+    claimed: Boolean(envValue(envNow, "OWNER_CLAIM_SHA256")),
   });
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? "DougBot is up" : "DougBot's address");

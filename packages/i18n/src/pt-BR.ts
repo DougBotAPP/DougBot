@@ -2726,11 +2726,18 @@ export const ptBR = {
     phoneText: "Os avisos no bolso, para responder de qualquer lugar.",
     appStore: "App Store",
     googlePlay: "Google Play",
+    iphone: "iPhone",
+    iphoneText: "Pelo TestFlight, o app da Apple para versões de teste.",
+    stepTestflight: "Instale o <0>TestFlight</0> pela App Store.",
+    stepInvite: "Abra o convite no iPhone, ou digite o código <0>{{code}}</0> no TestFlight, e instale o DougBot.",
+    stepServer: "No DougBot, toque em Trocar, escolha No seu servidor e digite <0>{{host}}</0>.",
+    openInvite: "Abrir o convite",
   },
   openOnPhone: {
     qr: "QR code para entrar no app DougBot",
     making: "Gerando o código…",
     stepApp: "Instale o app DougBot no celular.",
+    stepAppTestflight: "No iPhone, instale o DougBot pelo TestFlight (código {{code}}).",
     stepTailscale: "Instale o Tailscale no celular e entre com a mesma conta do Tailscale deste servidor.",
     appStore: "App Store",
     googlePlay: "Google Play",
@@ -5730,6 +5737,10 @@ export const ptBR = {
     },
   },
   home: {
+    apps: {
+      title: "Use o DougBot no Mac, no Windows e no iPhone",
+      action: "Ver os apps",
+    },
     greeting: {
       morning: "Bom dia, {{name}}",
       afternoon: "Boa tarde, {{name}}",
@@ -6868,7 +6879,7 @@ export const ptBR = {
         two: "Preferências",
         three: "Ligue o Navegador",
         done: "Pronto. Esta página percebe sozinha, não precisa recarregar.",
-        menuOpen: "Abrir agentes",
+        menuOpen: "Abrir DougBot",
         menuPrefs: "Preferências…",
         menuPause: "Pausar",
         menuQuit: "Sair",
@@ -11672,7 +11683,7 @@ export const ptBR = {
       antigravity: "Gemini",
       opencode: "OpenCode",
       needs: {
-        keys: "Atualize o agentes no computador para usar a chave de um plano",
+        keys: "Atualize o DougBot no computador para usar a chave de um plano",
       },
       noComputer: "As IAs ficam no computador do agente. Conecte um seu primeiro.",
       addComputer: "Conectar um computador",
@@ -21211,7 +21222,7 @@ export const ptBR = {
       /** The buttons that turn them on follow. */
       screensOffOne: "As telas estão desligadas no {{computer}}.",
       screensMissing: "O {{computer}} ainda não mostra telas. Nele:",
-      outdated: "Atualize o agentes no {{computer}} para ver a tela do {{name}}.",
+      outdated: "Atualize o DougBot no {{computer}} para ver a tela do {{name}}.",
       outdated_female: "Atualize o agentes no {{computer}} para ver a tela da {{name}}.",
       noScreen: "O {{name}} não tem tela para mostrar aqui",
       noScreen_female: "A {{name}} não tem tela para mostrar aqui",

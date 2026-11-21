@@ -671,7 +671,7 @@
       "confirmYes": "네, 앱에 로그인할게요",
       "confirmNo": "제가 한 게 아니에요",
       "done": "모두 끝났어요.",
-      "doneLead": "agentes 앱에 로그인했어요. 이 탭은 닫아도 돼요.",
+      "doneLead": "DougBot 앱에 로그인했어요. 이 탭은 닫아도 돼요.",
       "expired": "이 요청은 만료됐어요.",
       "expiredLead": "앱으로 돌아가 {{provider}}을(를) 다시 선택하세요.",
       "handover": "다른 기기의 계정으로 로그인하는 중…",
@@ -2605,12 +2605,19 @@
     "phone": "휴대폰",
     "phoneText": "주머니 속 알림으로 어디서든 답할 수 있어요.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Apple의 베타 앱인 TestFlight로 설치해요.",
+    "stepTestflight": "App Store에서 <0>TestFlight</0>를 설치하세요.",
+    "stepInvite": "iPhone에서 초대를 열거나 TestFlight에 코드 <0>{{code}}</0>를 입력한 뒤 DougBot을 설치하세요.",
+    "stepServer": "DougBot에서 변경을 누르고 내 서버에서를 고른 뒤 <0>{{host}}</0>를 입력하세요.",
+    "openInvite": "초대 열기"
   },
   "openOnPhone": {
-    "qr": "agentes 앱에 로그인하는 QR 코드",
+    "qr": "DougBot 앱에 로그인하는 QR 코드",
     "making": "코드를 만드는 중…",
-    "stepApp": "휴대폰에 agentes 앱을 설치하세요.",
+    "stepApp": "휴대폰에 DougBot 앱을 설치하세요.",
+    "stepAppTestflight": "iPhone에서는 TestFlight로 DougBot을 설치하세요(코드 {{code}}).",
     "stepTailscale": "휴대폰에 Tailscale을 설치하고 이 서버와 같은 Tailscale 계정으로 로그인하세요.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5276,6 +5283,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Mac, Windows PC, iPhone에서 DougBot 사용하기",
+      "action": "앱 보기"
+    },
     "greeting": {
       "morning": "좋은 아침이에요, {{name}}님",
       "afternoon": "좋은 오후예요, {{name}}님",
@@ -5847,7 +5858,7 @@
     "noInstructions": "{{name}}에게 아직 지침이 없어요. 어떻게 일할지 알려 주세요.",
     "noInstructions_female": "{{name}}에게 아직 지침이 없어요. 어떻게 일할지 알려 주세요.",
     "savedToast": "{{name}}의 변경 사항을 저장했어요.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "기본 제공 권한",
     "connectHint": "서비스 연결",
     "subtitle": "{{role}} · 소유자 <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6276,7 +6287,7 @@
         "two": "환경설정",
         "three": "브라우저 켜기",
         "done": "끝났어요. 새로고침하지 않아도 이 페이지가 알아서 감지해요.",
-        "menuOpen": "agentes 열기",
+        "menuOpen": "DougBot 열기",
         "menuPrefs": "환경설정…",
         "menuPause": "일시 중지",
         "menuQuit": "종료",
@@ -6449,7 +6460,7 @@
       "setAll": "모두 변경",
       "connectors": "{{org}}의 커넥터",
       "connectorsPersonal": "내 커넥터",
-      "builtin": "agentes 기본 제공",
+      "builtin": "DougBot 기본 제공",
       "noMatch": "“{{q}}”와 일치하는 항목이 없어요",
       "noneHere": "이 필터에 해당하는 항목이 없어요",
       "library": "스킬 라이브러리",
@@ -20083,7 +20094,7 @@
       "browser": "브라우저",
       "screen": "컴퓨터 화면",
       "terminal": "터미널",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "생각 중",
       "inside": "{{program}} · {{detail}}"
     },

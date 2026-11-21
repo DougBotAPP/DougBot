@@ -6494,6 +6494,24 @@
   "appsDownload.googlePlay": {
     "value": "Google Play"
   },
+  "appsDownload.iphone": {
+    "value": "iPhone"
+  },
+  "appsDownload.iphoneText": {
+    "value": "Through TestFlight, Apple's app for betas."
+  },
+  "appsDownload.stepTestflight": {
+    "value": "Install <0>TestFlight</0> from the App Store."
+  },
+  "appsDownload.stepInvite": {
+    "value": "Open the invitation on the iPhone, or type the code <0>{{code}}</0> in TestFlight, and install DougBot."
+  },
+  "appsDownload.stepServer": {
+    "value": "In DougBot, tap Change, choose On your own server and type <0>{{host}}</0>."
+  },
+  "appsDownload.openInvite": {
+    "value": "Open the invitation"
+  },
   "openOnPhone.qr": {
     "value": "QR code to sign in to the agentes app"
   },
@@ -6502,6 +6520,9 @@
   },
   "openOnPhone.stepApp": {
     "value": "Install the agentes app on your phone."
+  },
+  "openOnPhone.stepAppTestflight": {
+    "value": "On an iPhone, install DougBot through TestFlight (code {{code}})."
   },
   "openOnPhone.stepTailscale": {
     "value": "Install Tailscale on your phone and sign in with the same Tailscale account as this server."
@@ -14717,7 +14738,7 @@
     "value": "{{name}}'s changes saved."
   },
   "agent.builtinName": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "agent.builtinNote": {
     "value": "built-in permissions"
@@ -50344,7 +50365,7 @@
     "value": "Terminal"
   },
   "taskManager.program.agentes": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "taskManager.program.thinking": {
     "value": "Thinking"
@@ -59330,5 +59351,11 @@
   },
   "decisionsPage.act.portal": {
     "value": "Send to the portal"
+  },
+  "home.apps.title": {
+    "value": "Use DougBot on your Mac, Windows PC and iPhone"
+  },
+  "home.apps.action": {
+    "value": "See the apps"
   }
 }

@@ -713,7 +713,7 @@
       "confirmYes": "Да, войти в приложение",
       "confirmNo": "Это не я",
       "done": "Всё готово.",
-      "doneLead": "Вы вошли в приложение agentes. Эту вкладку можно закрыть.",
+      "doneLead": "Вы вошли в приложение DougBot. Эту вкладку можно закрыть.",
       "expired": "Срок запроса истёк.",
       "expiredLead": "Вернитесь в приложение и снова выберите {{provider}}.",
       "handover": "Входим с вашим аккаунтом с другого устройства…",
@@ -2812,12 +2812,19 @@
     "phone": "Телефон",
     "phoneText": "Уведомления в кармане, чтобы отвечать откуда угодно.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Через TestFlight, приложение Apple для бета-версий.",
+    "stepTestflight": "Установите <0>TestFlight</0> из App Store.",
+    "stepInvite": "Откройте приглашение на iPhone или введите код <0>{{code}}</0> в TestFlight и установите DougBot.",
+    "stepServer": "В DougBot нажмите «Сменить», выберите «На своём сервере» и введите <0>{{host}}</0>.",
+    "openInvite": "Открыть приглашение"
   },
   "openOnPhone": {
-    "qr": "QR-код для входа в приложение agentes",
+    "qr": "QR-код для входа в приложение DougBot",
     "making": "Создаём код…",
-    "stepApp": "Установите приложение agentes на телефон.",
+    "stepApp": "Установите приложение DougBot на телефон.",
+    "stepAppTestflight": "На iPhone установите DougBot через TestFlight (код {{code}}).",
     "stepTailscale": "Установите Tailscale на телефон и войдите в тот же аккаунт Tailscale, что и у этого сервера.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5776,6 +5783,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Пользуйтесь DougBot на Mac, ПК с Windows и iPhone",
+      "action": "Посмотреть приложения"
+    },
     "greeting": {
       "morning": "Доброе утро, {{name}}",
       "afternoon": "Добрый день, {{name}}",
@@ -6448,7 +6459,7 @@
     "noInstructions": "У {{name}} пока нет инструкций. Опишите, как ему работать.",
     "noInstructions_female": "У {{name}} пока нет инструкций. Опишите, как ей работать.",
     "savedToast": "Изменения для {{name}} сохранены.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "встроенные разрешения",
     "connectHint": "Подключить сервисы",
     "subtitle": "{{role}} · владелец <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6916,7 +6927,7 @@
         "two": "Настройки",
         "three": "Включите «Браузер»",
         "done": "Готово. Эта страница заметит всё сама, перезагружать не нужно.",
-        "menuOpen": "Открыть agentes",
+        "menuOpen": "Открыть DougBot",
         "menuPrefs": "Настройки…",
         "menuPause": "Пауза",
         "menuQuit": "Выйти",
@@ -7122,7 +7133,7 @@
       "setAll": "Изменить все",
       "connectors": "Коннекторы {{org}}",
       "connectorsPersonal": "Ваши коннекторы",
-      "builtin": "Встроено в agentes",
+      "builtin": "Встроено в DougBot",
       "noMatch": "Ничего не найдено по запросу «{{q}}»",
       "noneHere": "В этом фильтре ничего нет",
       "library": "Библиотека навыков",
@@ -10100,7 +10111,7 @@
         "pr_opened": "Открыт PR в GitHub"
       },
       "issue": {
-        "created": "Создана задача в agentes"
+        "created": "Создана задача в DougBot"
       },
       "deploy": {
         "succeeded": "Деплой завершён"
@@ -12056,7 +12067,7 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Обновите agentes на компьютере, чтобы использовать ключ тарифа"
+        "keys": "Обновите DougBot на компьютере, чтобы использовать ключ тарифа"
       },
       "noComputer": "Аккаунты хранятся на подключённом компьютере. Сначала подключите один из своих.",
       "addComputer": "Подключить компьютер",
@@ -18530,7 +18541,7 @@
     "reconnectDoneText": "{{name}} снова в {{org}}.",
     "deniedTitle": "Не подключено",
     "denied": "Компьютер не подключён. Если открывали не вы, никто не получил доступ.",
-    "home": "Перейти в agentes"
+    "home": "Перейти в DougBot"
   },
   "apps": {
     "connect": "Подключить приложение",
@@ -21753,7 +21764,7 @@
       "screensOff": "Экраны на {{computer}} выключены. Включите их там:",
       "screensOffOne": "Экраны выключены на {{computer}}.",
       "screensMissing": "{{computer}} пока не умеет показывать экраны. На нём:",
-      "outdated": "Обновите agentes на {{computer}}, чтобы видеть экран {{name}}.",
+      "outdated": "Обновите DougBot на {{computer}}, чтобы видеть экран {{name}}.",
       "noScreen": "У {{name}} нет экрана, который можно здесь показать",
       "noScreenHelp": "Разрешите экран или браузер в разделе «Инструменты и доступ».",
       "noComputer": "Выберите компьютер для {{name}}.",
@@ -21921,7 +21932,7 @@
       "browser": "Браузер",
       "screen": "Экран компьютера",
       "terminal": "Терминал",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Думает",
       "inside": "{{program}} · {{detail}}"
     },
