@@ -106,6 +106,9 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".portal-table__wrap": "content",
   ".dr-strip": "content",
   ".spec-block__slides": "content",
+  // The redesign's (docs/adr/doug-0055-redesign-vidro.md): the home's widgets swipe sideways, Portal's chips too.
+  ".vd-widgets__track": "strip",
+  ".ph-chips": "strip",
 };
 
 describe("our scrollbars, never the browser's", () => {

@@ -80,8 +80,8 @@
 .vd-acct__row:hover {
   background: color-mix(in srgb, var(--vd-ink) 5%, transparent);
 }
-.vd-acct__row:focus-visible,
-.vd-acct__out:focus-visible {
+html:not([data-pointer]) .vd-acct__row:focus-visible,
+html:not([data-pointer]) .vd-acct__out:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
@@ -125,7 +125,6 @@
     max-width: none;
     max-height: calc(100dvh - 48px);
     padding-bottom: calc(20px + env(safe-area-inset-bottom));
-    overflow-y: auto;
     border-radius: 28px 28px 0 0;
     transform: none;
   }

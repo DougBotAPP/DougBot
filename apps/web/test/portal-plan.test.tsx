@@ -581,8 +581,8 @@ describe("a card opened", () => {
     await act(async () => fireEvent.change(add, { target: { value: "Edição" } }));
     await act(async () => fireEvent.keyDown(add, { key: "Enter" }));
     await settle(4);
-    const checklist = (sent().at(-1)?.[1] as { checklist: { text: string }[] }).checklist;
-    expect(checklist.map((c) => c.text)).toEqual(["Roteiro", "Gravação", "Edição"]);
+    const last = sent().at(-1)?.[1] as { checklist?: { text: string }[] } | undefined;
+    expect(last?.checklist?.map((c) => c.text)).toEqual(["Roteiro", "Gravação", "Edição"]);
 
     // A member: an agent joins the card.
     await click(

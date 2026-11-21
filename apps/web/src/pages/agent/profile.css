@@ -34,7 +34,7 @@
 .agp-back:hover {
   color: var(--vd-ink);
 }
-.agp-back:focus-visible {
+html:not([data-pointer]) .agp-back:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: -2px;
 }
@@ -147,7 +147,7 @@
   opacity: 0.5;
   cursor: default;
 }
-.agp-btn:focus-visible {
+html:not([data-pointer]) .agp-btn:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
 }
@@ -205,7 +205,7 @@
 .agp-row--link:hover {
   background: color-mix(in srgb, var(--vd-ink) 4%, transparent);
 }
-.agp-row--link:focus-visible {
+html:not([data-pointer]) .agp-row--link:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: -2px;
 }
@@ -309,7 +309,7 @@
 .agp-more__link:hover {
   color: var(--vd-ink-2);
 }
-.agp-more__link:focus-visible {
+html:not([data-pointer]) .agp-more__link:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
   border-radius: 8px;

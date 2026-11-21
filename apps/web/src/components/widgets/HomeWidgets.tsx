@@ -1,14 +1,18 @@
 import {
   MISSIONS_WAITING_COUNT,
+  useApprovals,
   useCalendar,
   useMissionList,
   usePortalOverview,
+  usePortalPipeline,
   useRoutines,
   useSetChatPrefs,
   useVideoReviews,
   useWaitingOnMe,
   useWorkingRuns,
 } from "@dougbot/client";
+import { clientChangeRequests } from "@dougbot/client/lib/decisions";
+import { relativeTime } from "@dougbot/client/lib/format";
 import {
   type HomeWidget,
   homeWidgetsOf,
@@ -19,12 +23,14 @@ import {
   widgetPages,
 } from "@dougbot/client/lib/home-widgets";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, DialogBody, Icon, type IconName } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
+import { approvalPictureId, usePictureUrl } from "@/pages/Decisions";
 import { useOrg } from "../org-context";
 import { usePortalOn } from "../SidebarSetup";
 
@@ -56,6 +62,11 @@ interface Face {
   number: number | null;
   word: string;
   line: string | null;
+  /** Under the line, as the phone mock's widgets: who and when (or what about). */
+  sub?: string | null;
+  /** Beside them: the piece's own picture, else a letter on a tile (a client's). */
+  picture?: string | null;
+  mark?: string | null;
 }
 
 /** A query's count once it arrives; null while it loads, 0 when it never will (off, or failed). */
@@ -69,12 +80,24 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const askerName = (a: { type: string; id: string } | null) =>
+    !a
+      ? null
+      : a.type === "agent"
+        ? shownName(dir.anyAgent(a.id)?.name ?? "")
+        : (dir.memberById.get(a.id)?.name ?? null);
   const has = (w: HomeWidget) => shown.includes(w);
   const waiting = useWaitingOnMe(org.id).data?.items;
+  // The first decision's piece and who asks: its picture (an approval's own), "Rosa · amanhã 10h".
+  const firstApprovalId = waiting?.[0]?.source.approvalId;
+  const approval = useApprovals(org.id).data?.find((a) => a.id === firstApprovalId);
+  const firstPicture = usePictureUrl(approvalPictureId(approval?.params));
   // The same count as Decisões in the sidebar, on its page and in the phone's tab bar.
   const waitingCount = useDecisionsCount();
   const portalOn = usePortalOn();
   const portalQuery = usePortalOverview(org.id, portalOn && (has("changes") || has("portal") || has("deliveries")));
+  // The clients' latest words for Alterações ("“Verde claro?”", "Ipê · há 1 h"), from the same read as Decisões'.
+  const asked = clientChangeRequests(usePortalPipeline(org.id, portalOn && has("changes")).data?.entries)[0];
   const portal = portalQuery.data;
   const workingQuery = useWorkingRuns(org.id, has("working"));
   const working = workingQuery.data;
@@ -103,11 +126,32 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
       number: waitingCount,
       word: t("places.widgets.waiting"),
       line: firstWait?.question ?? null,
+      sub: firstWait
+        ? [
+            askerName(firstWait.asker),
+            approval?.detail.includes(" · ")
+              ? approval.detail.split(" · ").pop()
+              : relativeTime(t, i18n.language, firstWait.since),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
+      picture: firstPicture,
     },
     changes: {
       number: portalCount(() => adjusting.length),
       word: t("places.widgets.fromClients"),
-      line: adjusting[0] ? (adjusting[0].name ?? portalClientName(adjusting[0].client)) : null,
+      line: asked?.note
+        ? `“${asked.note.trim()}”`
+        : adjusting[0]
+          ? (adjusting[0].name ?? portalClientName(adjusting[0].client))
+          : null,
+      sub: asked
+        ? [portalClientName(asked.client), asked.noteAt ? relativeTime(t, i18n.language, asked.noteAt) : null]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
+      mark: asked ? portalClientName(asked.client).charAt(0) : null,
     },
     working: {
       number: countOf(workingQuery, (w) => w.length),
@@ -226,7 +270,21 @@ export function HomeWidgets() {
                       <b>{face.number}</b> {face.word}
                     </span>
                   )}
-                  {face?.line && <span className="vd-widget__line">{face.line}</span>}
+                  {face?.line && (
+                    <span className="vd-widget__item">
+                      {face.picture ? (
+                        <img className="vd-widget__pic" src={face.picture} alt="" />
+                      ) : face.mark ? (
+                        <span className="vd-widget__pic vd-widget__pic--mark" aria-hidden="true">
+                          {face.mark}
+                        </span>
+                      ) : null}
+                      <span className="vd-widget__words">
+                        <span className="vd-widget__line">{face.line}</span>
+                        {face.sub && <small className="vd-widget__sub">{face.sub}</small>}
+                      </span>
+                    </span>
+                  )}
                 </>
               );
               return (

@@ -111,7 +111,13 @@ function PortalHere() {
   const actions = changes && !off && (client ? board.data && lists : clients.length > 0) && (
     <>
       {!client && (
-        <Button variant="primary" icon="send" title={t("portal.send")} onClick={() => setSending({ card: null })}>
+        <Button
+          variant="primary"
+          icon="send"
+          className="portal-send"
+          title={t("portal.send")}
+          onClick={() => setSending({ card: null })}
+        >
           <span className="portal-act__words">{t("portal.send")}</span>
         </Button>
       )}

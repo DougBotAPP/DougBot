@@ -1139,6 +1139,47 @@ button.vd-menu__row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The phone mock's widget foot: the piece's picture (or a client's letter), its title, and who and when under it. */
+.vd-widget__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--vd-rim);
+}
+.vd-widget__item .vd-widget__line {
+  margin-top: 0;
+}
+.vd-widget__pic {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.vd-widget__pic--mark {
+  display: grid;
+  place-items: center;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+.vd-widget__words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vd-widget__sub {
+  overflow: hidden;
+  color: var(--vd-ink-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .vd-widget--empty {
   display: grid;
   place-items: center;
@@ -3130,4 +3171,23 @@ html[data-theme] .ac-composer .ac-btn {
 /* The client's own page (/p/…): its column lets the page's ground show instead of a flat gray band over it. */
 [data-theme] .cportal {
   background: transparent;
+}
+
+/*
+ * A phone's tap targets (WCAG 2.5.5, Apple's 44 pt): the top bar's round buttons, the conversation pill's and a
+ * message's actions are 44 px boxes at a narrow width, not only a wider hit area around a smaller drawing.
+ */
+@media (max-width: 760px) {
+  [data-theme] .shell__bar-round {
+    width: 44px;
+    height: 44px;
+  }
+  [data-theme] .vd-convpill__btn {
+    width: 44px;
+    height: 44px;
+  }
+  [data-theme] .ac-msg__actions .ac-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
