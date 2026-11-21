@@ -243,3 +243,19 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
 .ph .ph-ring {
   flex: none;
 }
+/* At a phone's width the small search sits beside the title, as phone.html?s=portal, left of the page's action. */
+@media (max-width: 760px) {
+  .page.portal:has(.ph) {
+    position: relative;
+  }
+  .page.portal .ph-search {
+    position: absolute;
+    z-index: 1;
+    top: 22px;
+    right: 72px;
+    width: 128px;
+  }
+  .ph-bar {
+    flex-direction: row;
+  }
+}

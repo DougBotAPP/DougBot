@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { SIDEBAR_TOOLS, useHiddenTools, useMediaOn } from "@/components/SidebarSetup";
+import { openPalette } from "@/components/shell-events";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import "./tools.css";
 
@@ -56,7 +57,17 @@ export function ToolsPage() {
     id === "notifications" ? "bell" : id === "memory" ? "star" : SIDEBAR_TOOLS[id].icon;
   return (
     <div className="page tools-page">
-      <PageHeader title={t("places.tools")} meta={t("places.toolsLead")} />
+      <PageHeader
+        title={t("places.tools")}
+        meta={t("places.toolsLead")}
+        actions={
+          // The phone's small search beside the title (phone.html); hidden on a wide window (vidro.css).
+          <button type="button" className="vd-home-search vd-pill" onClick={openPalette}>
+            <Icon name="search" size={14} />
+            <span>{t("places.search")}</span>
+          </button>
+        }
+      />
       <ul className="tools-grid">
         {tiles.map((id) => {
           const count = counts[id] ?? 0;
