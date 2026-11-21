@@ -569,6 +569,19 @@ export const envVars = {
       "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
     section: "Search",
   },
+  GOOGLE_PLACES_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Google Places API (New) key, optional (docs/adr/doug-0054-rich-answers.md). Agents' `place_search` uses it first: places with their ratings, reviews, photos and whether they are open now, shown as cards and on a map in replies. Each search is billed by Google (Text Search Pro). Without it: OpenStreetMap's Nominatim, with names, addresses, positions and sites but no ratings nor photos.",
+    section: "Search",
+    secret: true,
+  },
+  MAP_TILES_URL: {
+    schema: z.string().optional(),
+    description:
+      "Where the maps in agents' replies take their tiles, optional (docs/adr/doug-0054-rich-answers.md): an https address with `{z}`, `{x}` and `{y}`, of a service in a light look (the apps dim it in dark mode). This server fetches and keeps them, and the apps ask only this server, so no person's address reaches the tile service. Default: OpenStreetMap's own tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`), fine for light use under its tile policy; set your own service (a key in its address) for heavy use. `off` turns the maps off (the cards stay).",
+    section: "Search",
+  },
   APPROVAL_PORTAL_URL: {
     schema: z.url().optional(),
     description:

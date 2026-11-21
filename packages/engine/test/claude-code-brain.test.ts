@@ -556,7 +556,7 @@ test("end to end through the real hub: the runner's brain.event frames reach the
 
 const LONG_ANSWER = "Olá, ".repeat(70);
 
-test("the runner's partial text never reaches the channel: it says it writes, then its reply is posted whole", async () => {
+test("the runner's partial text reaches the channel only as the reply being written, then its reply is posted whole", async () => {
   f = await setup({ machines: true });
   const fx = f;
   const hub = fx.machineHub;
@@ -627,7 +627,8 @@ test("the runner's partial text never reaches the channel: it says it writes, th
   });
   await drainOutbox(fx.db, handlers);
 
-  // Before the turn ended: that it writes, no message of its own and none of its words.
+  // Before the turn ended: that it writes, no message of its own, and its words only as the reply being written
+  // (`agent.draft`, docs/adr/doug-0054-rich-answers.md), which its message then takes the place of.
   expect(seenBeforeDone.map((e) => e.type)).toContain("agent.typing");
   const agentPosts = seenBeforeDone.filter(
     (e) =>
@@ -635,7 +636,9 @@ test("the runner's partial text never reaches the channel: it says it writes, th
       (e as { message?: { author: { type: string } } }).message?.author.type === "agent",
   );
   expect(agentPosts).toEqual([]);
-  expect(JSON.stringify(events.filter((e) => e.type !== "message.created"))).not.toContain("tudo certo");
+  expect(JSON.stringify(events.filter((e) => e.type !== "message.created" && e.type !== "agent.draft"))).not.toContain(
+    "tudo certo",
+  );
   const timeline = await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id);
   expect(timeline.map((m) => m.body)).toEqual(["@dev oi", `${LONG_ANSWER}tudo certo.`]);
 });

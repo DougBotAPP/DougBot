@@ -3126,6 +3126,15 @@
     "long": {
       "more": "Mostra altro"
     },
+    "answers": {
+      "openNow": "Aperto ora",
+      "closedNow": "Chiuso ora",
+      "expandMap": "Ingrandisci la mappa",
+      "mapTitle": "Mappa",
+      "zoomIn": "Avvicina",
+      "zoomOut": "Allontana",
+      "sources": "Fonti"
+    },
     "retrySend": "Riprova",
     "thinking": "{{name}} sta pensando…",
     "typing_one": "{{names}} sta scrivendo…",
@@ -15768,7 +15777,8 @@
       "edit_canvas": "Modifica lavagna",
       "read_document": "Leggi documento",
       "edit_document": "Modifica documento",
-      "image_search": "Cerca immagini"
+      "image_search": "Cerca immagini",
+      "place_search": "Cerca luoghi"
     }
   },
   "toolReview": {

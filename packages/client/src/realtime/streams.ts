@@ -1,3 +1,4 @@
+import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import type { ActiveRun, BrowserProfileWait, ChannelEvent, Message, RunStatus } from "../api/types";
 import { isMediaAfterReply } from "../lib/media";
 import { NO_AI } from "../lib/no-ai";
@@ -156,6 +157,33 @@ export interface LiveRun {
   output?: LiveOutput[];
   /** Messages sent with "Parar e mandar" it hasn't read yet. */
   steerNow?: string[];
+  /**
+   * Its reply as it is written (`agent.draft`, docs/adr/doug-0054-rich-answers.md): the stretch's key and its words so
+   * far. Its message, once posted, takes its place.
+   */
+  draft?: LiveDraft;
+  /** The search cards its reply names (`::card[p1]`), by id, for the draft's lines. */
+  cards?: Record<string, AnswerCard>;
+}
+
+export interface LiveDraft {
+  key: string;
+  text: string;
+}
+
+/**
+ * What the app holds of a reply being written after `event`: a stretch's text cut at `at` and followed by the new
+ * words; a new key starts from nothing; words past what it holds (it opened the conversation mid-way) wait for a
+ * whole one. `at` -1 changes only the cards.
+ */
+export function nextDraft(
+  draft: LiveDraft | undefined,
+  event: { key: string; at: number; text: string },
+): LiveDraft | undefined {
+  if (event.at < 0) return draft;
+  const held = draft?.key === event.key ? draft.text : "";
+  if (event.at > held.length) return draft?.key === event.key ? draft : { key: event.key, text: "" };
+  return { key: event.key, text: held.slice(0, event.at) + event.text };
 }
 
 export interface LiveStep {
@@ -669,6 +697,16 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       const s = reopen(state, event.runId);
       if (s.finished[event.runId]) return state;
       return upsert(s, event, { status: "running" });
+    }
+    case "agent.draft": {
+      // Never reopens a run: its words come before its message, and one late after it would draw the reply twice.
+      if (state.finished[event.runId]) return state;
+      const s = state;
+      const r = s.runs[event.runId];
+      const cards = event.cards?.length
+        ? { ...r?.cards, ...Object.fromEntries(event.cards.map((c) => [c.id, c])) }
+        : r?.cards;
+      return upsert(s, event, { status: "running", draft: nextDraft(r?.draft, event), ...(cards ? { cards } : {}) });
     }
     case "agent.idle": {
       const settled = settleAfterRun(state, event);

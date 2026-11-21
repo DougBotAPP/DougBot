@@ -20,6 +20,7 @@ import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
 import { agentRoutes } from "./routes/app/agents";
+import { answerRoutes } from "./routes/app/answers";
 import { approvalRoutes } from "./routes/app/approvals";
 import { appRoutes } from "./routes/app/apps";
 import { artifactRoutes } from "./routes/app/artifacts";
@@ -204,6 +205,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", agentRoutes(deps));
     api.route("/app", chatRoutes(deps));
     api.route("/app", gifRoutes(deps));
+    api.route("/app", answerRoutes(deps));
     api.route("/app", portalRoutes(deps));
     api.route("/app", mediaRoutes(deps));
     api.route("/app", actionRoutes(deps));

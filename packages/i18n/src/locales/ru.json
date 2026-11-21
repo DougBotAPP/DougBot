@@ -3208,6 +3208,15 @@
     "long": {
       "more": "Показать ещё"
     },
+    "answers": {
+      "openNow": "Сейчас открыто",
+      "closedNow": "Сейчас закрыто",
+      "expandMap": "Развернуть карту",
+      "mapTitle": "Карта",
+      "zoomIn": "Приблизить",
+      "zoomOut": "Отдалить",
+      "sources": "Источники"
+    },
     "retrySend": "Попробовать снова",
     "thinking": "{{name}} думает…",
     "typing_one": "{{names}} печатает…",
@@ -16205,7 +16214,8 @@
       "edit_canvas": "Редактировать холст",
       "read_document": "Прочитать документ",
       "edit_document": "Редактировать документ",
-      "image_search": "Искать изображения"
+      "image_search": "Искать изображения",
+      "place_search": "Искать места"
     }
   },
   "toolReview": {

@@ -2955,6 +2955,15 @@
     "long": {
       "more": "もっと見る"
     },
+    "answers": {
+      "openNow": "営業中",
+      "closedNow": "営業時間外",
+      "expandMap": "地図を拡大",
+      "mapTitle": "地図",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "sources": "出典"
+    },
     "retrySend": "もう一度試す",
     "thinking": "{{name}}が考えています…",
     "typing_other": "{{names}}が入力中…",
@@ -14711,7 +14720,8 @@
       "edit_canvas": "キャンバスを編集",
       "read_document": "ドキュメントを読み取り",
       "edit_document": "ドキュメントを編集",
-      "image_search": "画像を検索"
+      "image_search": "画像を検索",
+      "place_search": "場所を検索"
     }
   },
   "toolReview": {

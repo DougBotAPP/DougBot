@@ -2955,6 +2955,15 @@
     "long": {
       "more": "Lihat selengkapnya"
     },
+    "answers": {
+      "openNow": "Buka sekarang",
+      "closedNow": "Tutup sekarang",
+      "expandMap": "Perbesar peta",
+      "mapTitle": "Peta",
+      "zoomIn": "Perbesar",
+      "zoomOut": "Perkecil",
+      "sources": "Sumber"
+    },
     "retrySend": "Coba lagi",
     "thinking": "{{name}} sedang berpikir…",
     "typing_other": "{{names}} sedang mengetik…",
@@ -14765,7 +14774,8 @@
       "edit_canvas": "Ubah kanvas",
       "read_document": "Baca dokumen",
       "edit_document": "Ubah dokumen",
-      "image_search": "Cari gambar"
+      "image_search": "Cari gambar",
+      "place_search": "Cari tempat"
     }
   },
   "toolReview": {

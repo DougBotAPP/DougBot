@@ -3041,6 +3041,15 @@
     "long": {
       "more": "Meer tonen"
     },
+    "answers": {
+      "openNow": "Nu open",
+      "closedNow": "Nu gesloten",
+      "expandMap": "Kaart vergroten",
+      "mapTitle": "Kaart",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "sources": "Bronnen"
+    },
     "retrySend": "Opnieuw proberen",
     "thinking": "{{name}} denkt na…",
     "typing_one": "{{names}} typt…",
@@ -15317,7 +15326,8 @@
       "edit_canvas": "Whiteboard bewerken",
       "read_document": "Document lezen",
       "edit_document": "Document bewerken",
-      "image_search": "Afbeeldingen zoeken"
+      "image_search": "Afbeeldingen zoeken",
+      "place_search": "Plaatsen zoeken"
     }
   },
   "toolReview": {

@@ -502,3 +502,45 @@ describe("an agent's words on a card", () => {
     expect(inlineWords(<i>já</i>)).toEqual(<i>já</i>);
   });
 });
+
+describe("rich answers (docs/adr/doug-0054-rich-answers.md)", () => {
+  const cards = {
+    p1: {
+      id: "p1",
+      kind: "place" as const,
+      title: "La Boulange",
+      url: "https://maps.example.com/p1",
+      address: "R. Domingos de Morais, 800",
+      rating: 4.6,
+      reviews: 2830,
+      price: "R$ 340,00",
+      lat: -23.58,
+      lng: -46.63,
+      website: "https://laboulange.example.com",
+    },
+    w1: { id: "w1", kind: "page" as const, title: "Guia", url: "https://guia.example.com/a", site: "guia.example.com" },
+  };
+  const text = "Achei estas:\n::card[p1]\nÓtima para croissants.\n::card[w1,p9]\n::map[p1]";
+
+  test("a reply's lines draw its cards, a ghost for one on its way, and its map; the words around stay", () => {
+    const el = render(<MessageBody body={text} answers={{ runId: "r1", cards }} />).container;
+    const [place, page, waiting] = Array.from(el.querySelectorAll(".ac-answer-card"));
+    expect(place?.querySelector(".ac-answer-card__title")?.getAttribute("href")).toBe("https://maps.example.com/p1");
+    expect(place?.textContent).toContain("R. Domingos de Morais, 800");
+    expect(place?.querySelector(".ac-answer-card__rating")?.textContent).toContain("2");
+    expect(place?.querySelector(".ac-answer-card__price")?.textContent).toBe("R$ 340,00");
+    // Pictures load from our server, never the site.
+    expect(place?.querySelector("img")?.getAttribute("src")).toContain("/runs/r1/cards/p1/picture");
+    expect(page?.textContent).toContain("guia.example.com");
+    expect(waiting?.getAttribute("aria-hidden")).toBe("true");
+    expect(el.querySelector(".ac-answer-map")).not.toBeNull();
+    expect(el.textContent).toContain("Ótima para croissants.");
+    expect(el.textContent).not.toContain("::card");
+  });
+
+  test("anywhere else the lines stay as written", () => {
+    const el = render(<MessageBody body={text} />).container;
+    expect(el.querySelector(".ac-answer-card")).toBeNull();
+    expect(el.textContent).toContain("::card[p1]");
+  });
+});
