@@ -21,17 +21,20 @@ export type ActivityFilter = "all" | "waiting" | "done";
 /**
  * Waiting ones in this order: an agent stuck in its browser or waiting for a secret (both expire in minutes), an
  * agent's question, my turn at the table, an approval, then someone asking to join (nobody's work waits on it);
- * newest first within a kind.
+ * newest first within a kind. Any other decision (to connect, to spend, an idea) ranks with the approvals, newest
+ * first among them: never above what expires in minutes.
  */
 const WAITING_ORDER: string[] = ["browser_handoff", "secret_request", "agent_question", "approval", "join_request"];
+const waitingRank = (kind: string) => {
+  const at = WAITING_ORDER.indexOf(kind);
+  return at >= 0 ? at : WAITING_ORDER.indexOf("approval");
+};
 
 export const isVisible = (n: Pick<AppNotification, "doneAt" | "snoozedUntil">, now = Date.now()) =>
   !n.doneAt && !(n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now);
 
 export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort(
-    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || b.updatedAt.localeCompare(a.updatedAt),
-  );
+  return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export type DayGroup = "today" | "yesterday" | "week" | "older";

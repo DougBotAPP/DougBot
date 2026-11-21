@@ -80,7 +80,6 @@ import {
   DECISION_CHIPS,
   type DecisionChip,
   type DecisionKind,
-  decisionCounts,
   decisionKindOf,
   decisionsFor,
   emojisOf,
@@ -148,7 +147,6 @@ function ActivityPage() {
   const shown = decisionsFor(waiting, chip)
     .filter(said)
     .filter((n) => !(n.source.proposalId && listed.has(n.source.proposalId)));
-  const kinds = decisionCounts(waiting);
   // Approved posts ready to schedule (the portal's, for who may schedule): their own rows.
   const toSchedule = useToSchedule().items;
   const pull = usePullRefresh(list.refetch);
@@ -170,11 +168,8 @@ function ActivityPage() {
     >
       <Filters
         items={[
-          ...DECISION_CHIPS.map((c) => ({
-            key: c,
-            label: chipLabel(c),
-            ...(c !== "all" && kinds[c] > 0 ? { count: kinds[c] } : {}),
-          })),
+          // Only Tudo says how many (the mockups' chips): the kinds are a way to look, not more numbers.
+          ...DECISION_CHIPS.map((c) => ({ key: c, label: chipLabel(c) })),
           // The history stays a tap away: everything that happened, and what was done.
           { key: "history", label: t("mobile.vidro.places.chip.history"), divider: true },
           { key: "done", label: t("mobile.activity.filter.done") },
@@ -246,9 +241,13 @@ function ActivityPage() {
 const DECISION_ICON: Record<DecisionKind, IconName> = {
   approve: "checkc",
   connect: "plug",
-  spend: "wallet",
+  spend: "coin",
   other: "chat",
 };
+
+/** An approval that spends money (ads, a payment, a budget): the coin, as Gastos' own decisions. */
+const spends = (request: { scope?: string | null; tool?: string | null } | undefined) =>
+  /spend|pay|charge|budget|billing/i.test(`${request?.scope ?? ""} ${request?.tool ?? ""}`);
 
 /**
  * One thing waiting on you, as Decisões' glass row: who asks or the kind's square, the exact request, who · where ·
@@ -271,8 +270,9 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const request = waitingApprovals.find((a) => a.id === n.source.approvalId);
   // One notification per approval card: how many on it still wait for you.
   const onCard = request?.messageId ? waitingApprovals.filter((a) => a.messageId === request.messageId).length : 0;
-  // Decided here when it stands for one request this person may decide; a card of several opens where they are.
-  const decidable = card.kind === "approval" && request?.canDecide && onCard <= 1 ? request : null;
+  // Decided here when it stands for one request this person may decide; a card of several opens where they are, and
+  // money going out is seen on its own screen before it is approved ("Ver", the `dec` mockup's R$ 40).
+  const decidable = card.kind === "approval" && request?.canDecide && onCard <= 1 && !spends(request) ? request : null;
   // Someone asking to join: who asked (the first names, how many in all), with their faces.
   const join = card.kind === "join" ? joinRequestLine(t, n) : null;
   const notice = useNoticeTitle(n);
@@ -335,7 +335,8 @@ function DecisionView({ item: n }: { item: AppNotification }) {
     ) : undefined;
   // A request says who asks and what it is about ("Rosa · Café Aurora · amanhã 10h", the mockups' row); the rest who
   // and where, and how long it has or since when.
-  const about = card.kind === "approval" ? (n.latest.detail ?? request?.detail ?? null) : null;
+  const about =
+    card.kind === "approval" || decision === "connect" ? (n.latest.detail ?? request?.detail ?? null) : null;
   const sub = (about ? [name, about] : [name, place, left ?? when.short(n.updatedAt)]).filter(Boolean).join(" · ");
   const action = decidable ? (
     <ApproveHere approval={decidable} />
@@ -344,7 +345,9 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   ) : null;
   return (
     <DecisionRow
-      {...(leading ? { leading } : { icon: decision === "other" ? kind.icon : DECISION_ICON[decision] })}
+      {...(leading
+        ? { leading }
+        : { icon: decision === "other" ? kind.icon : spends(request) ? "coin" : DECISION_ICON[decision] })}
       // A decision about a file (a live file's conversation, a piece to review): its picture, the icon without one.
       thumb={leading ? null : noticeThumbPath(orgId, n)}
       title={title || kind.label}

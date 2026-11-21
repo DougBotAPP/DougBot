@@ -11,7 +11,6 @@ import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { openTool, type ToolShown, useAllTools } from "../chats/AllSheet";
 import { matches } from "../search/logic";
 import { useOrgId } from "../shared/hooks";
-import { WhatsAppMark } from "../whatsapp/look";
 import { TabScreen } from "./TabScreen";
 import { toolLiveLine, toolTiles } from "./tools";
 
@@ -68,11 +67,8 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
       <GlassCard radius={22} style={styles.tile}>
         <View style={styles.head}>
           <GlassCard kind="clear" radius={12} style={styles.glyph}>
-            {tool.icon === "whatsapp" ? (
-              <WhatsAppMark size={18} />
-            ) : (
-              <Icon name={tool.icon} size={18} color={ink.ink} />
-            )}
+            {/* The grid's glyphs are all one line, WhatsApp's too (its round bubble, the mockup's): no brand color. */}
+            <Icon name={tool.icon === "whatsapp" ? "bubble" : tool.icon} size={18} color={ink.ink} />
           </GlassCard>
           {tool.count > 0 ? (
             <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.count, { color: ink.ink }]}>

@@ -55,8 +55,8 @@ export const TOOLS: readonly ToolDef[] = [
   { key: "review", href: "/reviews", icon: "play", tab: true },
   { key: "portal", href: "/portal", icon: "flag", tab: true, needs: "portal" },
   // "team" is the web's key for the agents' tool: Agentes here, as Início's "Mais" had it.
-  { key: "team", href: "/agents", icon: "agent" },
-  { key: "routines", href: "/routines", icon: "clock" },
+  { key: "team", href: "/agents", icon: "grid" },
+  { key: "routines", href: "/routines", icon: "repeat" },
   { key: "dashboards", href: "/dashboards", icon: "chart" },
   { key: "wiki", href: "/wiki", icon: "book" },
   { key: "media", href: "/media", icon: "image", needs: "media" },

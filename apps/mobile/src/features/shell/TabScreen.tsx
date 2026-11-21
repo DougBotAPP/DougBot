@@ -486,6 +486,7 @@ const styles = StyleSheet.create({
   cancel: { position: "absolute", right: SCREEN_X, top: 14, height: 32, justifyContent: "center" },
   cancelText: { fontFamily: DB_FONTES.texto500, fontSize: 14, lineHeight: 20 },
   chips: { paddingBottom: 8 },
-  searchText: { flex: 1, fontFamily: DB_FONTES.texto400, fontSize: 12.5 },
+  // `minWidth: 0`: a field's own width never squeezes the magnifier beside it out of the pill.
+  searchText: { flex: 1, minWidth: 0, fontFamily: DB_FONTES.texto400, fontSize: 12.5 },
   searchInput: { paddingVertical: 0, height: 30 },
 });

@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ComponentRef, memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
 import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, useAnimatedRef, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -872,15 +872,22 @@ function RenameField({
       style={[
         styles.renameField,
         field,
+        // The name keeps its own face while it is written (the mockups' `.ed`): Manrope 800, as the list's head.
+        styles.renameWords,
         {
           color: c.ink,
           backgroundColor: scheme === "dark" ? "rgba(0, 0, 0, 0.35)" : "#FFFFFF",
           borderColor: "#9CFA05",
+          boxShadow: scheme === "dark" ? RENAME_GLOW_DARK : RENAME_GLOW_LIGHT,
         },
       ]}
     />
   );
 }
+
+/** The field being written in glows lime on the dark stage, a lime halo on the light one (the mockups' `.ed`). */
+const RENAME_GLOW_DARK = "0px 0px 14px -4px rgba(156, 250, 5, 0.6)";
+const RENAME_GLOW_LIGHT = "0px 0px 0px 4px rgba(156, 250, 5, 0.2)";
 
 /** "+ Adicionar …": the plus and the words, quiet, as Trello's list foot. */
 function AddLabel({ label }: { label: string }) {
@@ -1389,6 +1396,9 @@ const styles = StyleSheet.create({
   // The week's name in Manrope 800 and its days small beside it (`.lh`).
   listName: { fontFamily: DB_FONTES.titulo800, fontSize: 14.5, lineHeight: 20, letterSpacing: -0.15 },
   listDates: { fontFamily: DB_FONTES.texto400, fontSize: 11.5, letterSpacing: 0 },
+  // The list name's face without its line height: a field's own line keeps the words centered on every platform.
+  renameWords: { fontFamily: DB_FONTES.titulo800, fontSize: 14.5, letterSpacing: -0.15 },
+  // The redesign's field in place (`.ed`): its lime rim the only ring, no focus outline of its own.
   renameField: {
     flex: 1,
     minWidth: 0,
@@ -1396,6 +1406,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 2,
     paddingHorizontal: 8,
+    outlineWidth: 0,
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null),
   },
   tabular: { fontVariant: ["tabular-nums"] },
   // The count's small plate sits on the name's first line.

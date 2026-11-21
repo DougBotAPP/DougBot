@@ -71,8 +71,8 @@ export const DecisionRow = memo(function DecisionRow({
             {title}
           </RNText>
           {sub ? (
-            // One short line (Decisões: "Fontes · aprovado"); the title takes two at most.
-            <RNText numberOfLines={1} style={[styles.sub, { color: ink.ink2 }]}>
+            // Who and what it is about ("Rosa · Café Aurora · amanhã 10h"), two lines at most as the title.
+            <RNText numberOfLines={2} style={[styles.sub, { color: ink.ink2 }]}>
               {sub}
             </RNText>
           ) : null}

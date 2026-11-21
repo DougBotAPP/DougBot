@@ -239,6 +239,15 @@ describe("Atividade: cards and what comes next", () => {
     expect(sortWaiting([approval, question, secret]).map((n) => n.id)).toEqual(["s", "q", "a"]);
   });
 
+  test("a decision of another kind (to connect, to spend) sits with the approvals, newest first, under the urgent", () => {
+    const post = notification({ id: "post", kind: "approval", waiting: true, updatedAt: at(30) });
+    const gmail = notification({ id: "gmail", kind: "admin_ask", waiting: true, updatedAt: at(50) });
+    const ads = notification({ id: "ads", kind: "approval", waiting: true, updatedAt: at(70) });
+    const secret = notification({ id: "s", kind: "secret_request", waiting: true, updatedAt: at(90) });
+    const join = notification({ id: "j", kind: "join_request", waiting: true, updatedAt: at(1) });
+    expect(sortWaiting([join, ads, gmail, secret, post]).map((n) => n.id)).toEqual(["s", "post", "gmail", "ads", "j"]);
+  });
+
   test("the next routine: active, ahead, the soonest", () => {
     const now = NOW.getTime();
     const r = (id: string, minutesAhead: number | null, active = true) => ({

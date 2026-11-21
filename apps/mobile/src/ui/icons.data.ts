@@ -191,6 +191,15 @@ export const ICONS = {
   play: [p("M8 5.5v13l10.5-6.5Z")],
   // The video player: a video that ended, the sound off, full screen.
   replay: [p("M5.5 12a6.5 6.5 0 1 0 2-4.7M6.5 3.5v4.5H11")],
+  // The redesign's tools grid (its `ferr` mockup): routines going round, a conversation's round bubble, four tiles.
+  repeat: [p("M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5")],
+  bubble: [p("M4 20l1.5-4A8 8 0 1 1 12 20a8 8 0 0 1-4-1Z")],
+  grid: [r(4, 4, 7, 7, 2), r(13, 4, 7, 7, 2), r(4, 13, 7, 7, 2), r(13, 13, 7, 7, 2)],
+  // Money going out (Decisões' Gastos, an approval that spends): a coin with its sign.
+  coin: [
+    c(12, 12, 9),
+    p("M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"),
+  ],
   mute: [p("M4 9.5v5h3.5l5 4.5V5L7.5 9.5Z"), p("M16 9.5l5 5M21 9.5l-5 5")],
   fullscreen: [p("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")],
   trash: [p("M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5")],

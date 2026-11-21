@@ -700,7 +700,7 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   const dark = useTheme().scheme === "dark";
   const orgId = useOrgId();
   const failed = usePortalFailed();
-  const field = useFieldText("body");
+  const field = useFieldText("subhead");
   const save = useSavePortalCard(orgId);
   const { changes } = usePortalRights();
   const [draft, setDraft] = useState<string | null>(null);
@@ -769,8 +769,8 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
             pressed ? styles.pressed : null,
           ]}
         >
-          <Text variant="body" tone={text ? "ink" : "muted"}>
-            {text ? <Linked text={text} variant="body" /> : w.addDescription}
+          <Text variant="subhead" tone={text ? "ink" : "muted"}>
+            {text ? <Linked text={text} variant="subhead" /> : w.addDescription}
           </Text>
         </Pressable>
       )}
@@ -1081,7 +1081,13 @@ const styles = StyleSheet.create({
   box: { paddingHorizontal: 13, paddingVertical: 10, gap: 3 },
   boxLabel: { fontFamily: DB_FONTES.texto500, fontSize: 10, lineHeight: 13, letterSpacing: 1.2 },
   boxValue: { fontFamily: DB_FONTES.texto600, fontSize: 14, lineHeight: 19 },
-  editing: { borderWidth: 1.5, borderColor: "#9CFA05" },
+  // The lime rim is the field's only ring: no focus outline of its own (the web's would draw over it).
+  editing: {
+    borderWidth: 1.5,
+    borderColor: "#9CFA05",
+    outlineWidth: 0,
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null),
+  },
   editActs: { flexDirection: "row", justifyContent: "flex-end", gap: 6, marginTop: 6 },
   fill: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
