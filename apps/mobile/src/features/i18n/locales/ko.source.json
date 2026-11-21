@@ -9281,6 +9281,30 @@
   "vidro.chat.sessionsLocal": {
     "value": "For now only the screen starts over. The agent still remembers the earlier conversation."
   },
+  "vidro.chat.sessionStartedBy": {
+    "value": "{{name}} started a new session"
+  },
+  "vidro.chat.sessionStartedByYou": {
+    "value": "You started a new session"
+  },
+  "vidro.chat.sessionNotAllowed": {
+    "value": "Only people who can write in this conversation can start a new session in it."
+  },
+  "vidro.chat.sessionSummarizing": {
+    "value": "Writing this session's summary…"
+  },
+  "vidro.chat.sessionSummaryFailed": {
+    "value": "This session's summary couldn't be written. Its messages are all there."
+  },
+  "vidro.chat.sessionDecided": {
+    "value": "Decided"
+  },
+  "vidro.chat.sessionStillOpen": {
+    "value": "Still open"
+  },
+  "vidro.chat.sessionFiles": {
+    "value": "Files"
+  },
   "vidro.chat.see": {
     "value": "see"
   },

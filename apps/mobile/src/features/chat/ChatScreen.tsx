@@ -179,6 +179,7 @@ import { FILE_PART_MAX_BYTES, filePart } from "../review/media";
 import { RightHandIntro } from "../right-hand/Intro";
 import { ConversationSearch } from "../search/ConversationSearch";
 import { hitTarget } from "../search/logic";
+import { startedByOf } from "../sessions/session-summary";
 import { takeShareHandoff, useShareHandoff } from "../share/handoff";
 import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
@@ -502,6 +503,18 @@ function Chat({
   const newSession = useNewSession(orgId, channelId);
   // A session started with the pencil opens empty: no greeting, checklist or first-day message (the owner's call).
   const fresh = !isThread && freshSession(session.view?.sessions ?? []);
+  // Who started it, as a quiet first line (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
+  const startedBy = fresh
+    ? startedByOf(
+        session.view?.sessions.find((s) => s.current),
+        meId ?? "",
+      )
+    : null;
+  const startedLine = startedBy
+    ? startedBy.you
+      ? t("mobile.vidro.chat.sessionStartedByYou")
+      : t("mobile.vidro.chat.sessionStartedBy", { name: startedBy.name })
+    : null;
   // A new agent's checklist shows only in its first session.
   const setupIntro = setupSteps && !fresh;
   const list = useMemo(() => {
@@ -2765,7 +2778,12 @@ function Chat({
                 // A conversation with nothing yet: the agent's first day or a quiet line, over the empty list.
                 <View style={StyleSheet.absoluteFill} {...tapAway}>
                   {start === "fresh" ? (
-                    <FreshSession doug={rightHand} bottomInset={composerHeight} />
+                    <FreshSession
+                      doug={rightHand}
+                      bottomInset={composerHeight}
+                      topInset={headerHeight}
+                      startedLine={startedLine}
+                    />
                   ) : dmAgent && start === "rightHand" ? (
                     <ScrollView contentContainerStyle={{ paddingTop: headerHeight, paddingBottom: composerHeight }}>
                       <RightHandIntro agent={dmAgent} channelId={channelId} waveFrom={waveFrom} />
