@@ -110,3 +110,24 @@
     white-space: nowrap;
   }
 }
+@media (max-width: 760px) {
+  .tools-page .ac-pagehead__row {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .tools-page .ac-pagehead__actions {
+    margin: 0;
+  }
+  .tools-grid {
+    align-items: start;
+  }
+  .tools-tile {
+    height: auto;
+  }
+  .tools-tile__icon {
+    margin-bottom: 8px;
+  }
+  .tools-tile__name {
+    line-height: 18px;
+  }
+}
