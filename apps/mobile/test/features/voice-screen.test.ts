@@ -103,3 +103,40 @@ describe("the screen is drawn, not boxed", () => {
     expect(view).toContain("<RoutePill");
   });
 });
+
+describe("the minimized call's bar", () => {
+  test("it shows while a call is on, never on the call's own screen nor after it ends", async () => {
+    const { callBarShown } = await import("../../src/features/call/logic");
+    expect(callBarShown(true, "live", "/chat/abc")).toBe(true);
+    expect(callBarShown(true, "live", "/call")).toBe(false);
+    expect(callBarShown(true, "ended", "/chat/abc")).toBe(false);
+    expect(callBarShown(false, null, "/")).toBe(false);
+  });
+
+  test("the app is laid out under it: the strip clears the status bar, the bar and a gap; nothing without it", async () => {
+    const { CALL_BAR_H, callBarRoom } = await import("../../src/features/call/logic");
+    expect(callBarRoom(false, 59)).toBe(0);
+    expect(callBarRoom(true, 59)).toBe(59 + 4 + CALL_BAR_H + 8);
+    const provider = src("features/call/CallProvider.tsx");
+    expect(provider).toContain("<SafeAreaInsetsContext.Provider value={under}>");
+    expect(provider).toContain("paddingTop: room");
+  });
+
+  test("the live dot follows the agent's voice, or the loudest one in a room", async () => {
+    const { callLevel } = await import("../../src/features/call/logic");
+    expect(callLevel({ level: 0.4 })).toBe(0.4);
+    expect(callLevel({ levels: { "person:a": 0.2, "agent:b": 0.7 } })).toBe(0.7);
+    expect(callLevel({ levels: {} })).toBe(0);
+    expect(callLevel({ level: 3 })).toBe(1);
+  });
+
+  test("it is real glass: blurred, the bright rim, clear glass to go back, a chrome glass hang-up", () => {
+    const provider = src("features/call/CallProvider.tsx");
+    const bar = provider.slice(provider.indexOf("function CallBar"), provider.indexOf("function RingCard"));
+    expect(bar).toContain("<BlurView");
+    expect(bar).toContain("card.rim");
+    expect(bar).toContain('<GlassCard kind="clear"');
+    expect(bar).toContain("<GlassDisc size={34} chrome");
+    expect(bar).not.toMatch(/c\.danger|#16240A/);
+  });
+});

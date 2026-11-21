@@ -82,3 +82,30 @@ export function callPress({
   if (dmAgent) return keyOk === false ? "needs-key" : "call-agent";
   return "start";
 }
+
+// ── The minimized call's bar (docs/adr/doug-0056-redesign-vidro-celular.md) ──
+
+/** The bar's height and the room under it before the app starts. */
+export const CALL_BAR_H = 44;
+const CALL_BAR_GAP = 8;
+
+/**
+ * Whether the bar shows: a call on and not over, and the person not on the call's own screen (`/call`, where the bar
+ * would sit under it on Android and say nothing new anywhere).
+ */
+export const callBarShown = (on: boolean, phase: string | null, pathname: string) =>
+  on && phase !== "ended" && pathname !== "/call";
+
+/**
+ * The strip the bar takes at the top while it shows: the status bar's room, the bar and a gap. The app is laid out
+ * under it, so the bar never covers a screen's own buttons; zero with no bar.
+ */
+export const callBarRoom = (shown: boolean, statusTop: number) =>
+  shown ? statusTop + 4 + CALL_BAR_H + CALL_BAR_GAP : 0;
+
+/** The call's voice level for the bar's live dot (0..1): the agent's, or the loudest one in a room. */
+export function callLevel(state: { level?: number; levels?: Partial<Record<string, number>> }): number {
+  if (typeof state.level === "number") return Math.max(0, Math.min(1, state.level));
+  const all = Object.values(state.levels ?? {}).filter((v): v is number => typeof v === "number");
+  return all.length ? Math.max(0, Math.min(1, Math.max(...all))) : 0;
+}
