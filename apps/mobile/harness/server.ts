@@ -4,8 +4,23 @@
  * server; the session is a fixed one.
  */
 import { join } from "node:path";
+import { BOARD_FIXTURES } from "./areas/board";
+import { PEOPLE_FIXTURES } from "./areas/people";
+import { SETTINGS_FIXTURES } from "./areas/settings";
+import { TABS_FIXTURES } from "./areas/tabs";
+import { TOOLS_FIXTURES } from "./areas/tools";
 import { readDefaults } from "./defaults";
-import { FIXTURES, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
+import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
+
+/** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
+const FIXTURES = [
+  ...TABS_FIXTURES,
+  ...BOARD_FIXTURES,
+  ...PEOPLE_FIXTURES,
+  ...SETTINGS_FIXTURES,
+  ...TOOLS_FIXTURES,
+  ...CORE,
+];
 
 const port = Number(process.argv[2] ?? 8098);
 const repoRoot = join(import.meta.dir, "../../..");

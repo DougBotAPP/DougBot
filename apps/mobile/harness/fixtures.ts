@@ -5,22 +5,9 @@
  * now. Each answer names only what matters: the server completes the rest from the client's own types.
  */
 import type { Me } from "@dougbot/client";
+import { ago, ahead, at, type Fixture, fixed, get, ID, id, ME_ID, ORG } from "./kit";
 
-/** Ids shaped like the server's (review links are read only with uuids). */
-const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-export const ORG = id(1);
-export const ME_ID = "u-ana";
-const now = Date.now();
-const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-const ahead = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
-/** Today at h:m (the mockups' clock times), or yesterday when that is still ahead. */
-const at = (h: number, m: number, daysBack = 0) => {
-  const d = new Date(now);
-  d.setHours(h, m, 0, 0);
-  if (d.getTime() > now) d.setDate(d.getDate() - 1);
-  d.setDate(d.getDate() - daysBack);
-  return d.toISOString();
-};
+export { ME_ID, ORG };
 
 export const SESSION = {
   session: { id: "s1", userId: ME_ID, token: "harness", expiresAt: ahead(60 * 24) },
@@ -458,23 +445,9 @@ export const RUNS = [
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
-/** One answer: a method, a path pattern and the body (or a function of the match and the URL). */
-export interface Fixture {
-  method: string;
-  pattern: RegExp;
-  body: unknown | ((m: RegExpMatchArray, url: URL) => unknown);
-}
-
-const o = (path: string) => new RegExp(`^/api/app/organizations/[^/]+${path}$`);
-const get = (path: string, body: Fixture["body"]): Fixture => ({ method: "GET", pattern: o(path), body });
-const fixed = (method: string, path: string, body: Fixture["body"]): Fixture => ({
-  method,
-  pattern: new RegExp(`^${path}$`),
-  body,
-});
-const ID = "([^/]+)";
 const channelOf = (cid: string) => CHANNELS.find((c) => c.id === cid);
 
+/** The core answers: the workspace, its people, conversations and files (`server.ts` puts each area's before them). */
 export const FIXTURES: Fixture[] = [
   fixed("GET", "/api/app/auth-config", {
     socialProviders: { google: true, github: false, apple: true },
