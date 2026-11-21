@@ -32,6 +32,7 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
+import type { CSSProperties } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonAvatar } from "@/components/AgentAvatar";
@@ -258,6 +259,13 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
           const people = who.known(pipelinePeople(own));
           const next = portalWhen(i18n.language, pipelineNextPost(own, day));
           const waits = portalStatusWaits(status);
+          // The ring (docs/adr/doug-0055-redesign-vidro.md): how much of what is open got past the client's approval.
+          const steps = pipelineSteps(own);
+          const total = steps.reduce((n, s) => n + s.count, 0);
+          const past = steps
+            .filter((s) => s.stage === "approved" || s.stage === "scheduled" || s.stage === "posted")
+            .reduce((n, s) => n + s.count, 0);
+          const pct = total > 0 ? Math.round((past / total) * 100) : 0;
           // A group named after the client lends it its photo.
           const photo = channels.find(
             (c) => c.icon && [client, name.toLowerCase()].includes(c.name.toLowerCase()),
@@ -278,6 +286,16 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
                   </span>
                   {own.length > 0 && (
                     <span className="portal-clientcard__open">{t("portal.open", { count: own.length })}</span>
+                  )}
+                  {total > 0 && (
+                    <span
+                      className="portal-ring"
+                      role="img"
+                      aria-label={t("places.portalRing", { pct })}
+                      style={{ "--p": pct } as CSSProperties}
+                    >
+                      {pct}%
+                    </span>
                   )}
                 </span>
                 <span className="portal-clientcard__status" data-attention={waits || undefined}>

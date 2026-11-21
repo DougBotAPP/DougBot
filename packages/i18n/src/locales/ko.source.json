@@ -58229,5 +58229,476 @@
   },
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
+  },
+  "places.nav": {
+    "value": "Places"
+  },
+  "places.conversations": {
+    "value": "Conversations"
+  },
+  "places.portal": {
+    "value": "Portal"
+  },
+  "places.decisions": {
+    "value": "Decisions"
+  },
+  "places.review": {
+    "value": "Review"
+  },
+  "places.tools": {
+    "value": "Tools"
+  },
+  "places.portalWaiting": {
+    "value": "Something in the portal waits for the team"
+  },
+  "places.reviewWaiting": {
+    "value": {
+      "one": "{{count}} video to review",
+      "other": "{{count}} videos to review"
+    }
+  },
+  "places.search": {
+    "value": "Search or ask"
+  },
+  "places.fixed": {
+    "value": "Pinned"
+  },
+  "places.clients": {
+    "value": "Clients"
+  },
+  "places.team": {
+    "value": "Team"
+  },
+  "places.toolsLead": {
+    "value": "Everything the team uses, in one place."
+  },
+  "places.toolHint.whatsapp": {
+    "value": "Your numbers' conversations"
+  },
+  "places.toolHint.notifications": {
+    "value": "Everything that happened, in order"
+  },
+  "places.session.new": {
+    "value": "New session"
+  },
+  "places.session.started": {
+    "value": "New session. The agent starts fresh; its memory stays."
+  },
+  "places.session.more": {
+    "value": "More"
+  },
+  "places.session.earlier": {
+    "value": "Earlier sessions"
+  },
+  "places.session.none": {
+    "value": "No earlier sessions yet. The pencil starts a new one."
+  },
+  "places.session.untitled": {
+    "value": "Untitled session"
+  },
+  "places.session.messages": {
+    "value": {
+      "one": "{{count}} message",
+      "other": "{{count}} messages"
+    }
+  },
+  "places.session.continue": {
+    "value": "Continue this session"
+  },
+  "places.session.reopened": {
+    "value": "Session reopened"
+  },
+  "places.call.me": {
+    "value": "Call me"
+  },
+  "places.call.other": {
+    "value": "Call someone"
+  },
+  "places.call.you": {
+    "value": "you"
+  },
+  "places.call.noLineTitle": {
+    "value": "The Doug has no phone line yet"
+  },
+  "places.call.noLineOwner": {
+    "value": "Connect your calling service once in Settings › Voice and the Doug can call."
+  },
+  "places.call.noLineMember": {
+    "value": "An owner of the workspace connects the phone line. Ask them."
+  },
+  "places.call.notAllowed": {
+    "value": "Only owners and admins ask the Doug for calls."
+  },
+  "places.call.toMine": {
+    "value": "The Doug calls you at {{number}}."
+  },
+  "places.call.myNumber": {
+    "value": "Your number"
+  },
+  "places.call.myNumberHint": {
+    "value": "With the country code. Saved for next time."
+  },
+  "places.call.number": {
+    "value": "Number"
+  },
+  "places.call.name": {
+    "value": "Who"
+  },
+  "places.call.aboutMine": {
+    "value": "About what? (optional)"
+  },
+  "places.call.about": {
+    "value": "What the call is for"
+  },
+  "places.call.setUp": {
+    "value": "Connect the line"
+  },
+  "places.call.go": {
+    "value": "Call now"
+  },
+  "places.call.cardTitle": {
+    "value": "Call to {{who}}"
+  },
+  "places.call.calling": {
+    "value": "Calling {{number}}…"
+  },
+  "places.call.ended": {
+    "value": {
+      "one": "Ended · {{count}} min",
+      "other": "Ended · {{count}} min"
+    }
+  },
+  "places.call.failed": {
+    "value": "Nobody answered"
+  },
+  "places.call.showTranscript": {
+    "value": "See the conversation"
+  },
+  "places.call.hideTranscript": {
+    "value": "Hide the conversation"
+  },
+  "places.settings.entry.start": {
+    "value": "General"
+  },
+  "places.settings.entry.members": {
+    "value": "People and agents"
+  },
+  "places.settings.entry.connectors": {
+    "value": "Connected apps"
+  },
+  "places.settings.entry.usage": {
+    "value": "AI and plan"
+  },
+  "places.settings.entry.account": {
+    "value": "Your account"
+  },
+  "places.settings.entry.developer": {
+    "value": "Developer"
+  },
+  "places.settings.devOnLead": {
+    "value": "Dev mode is on: the technical settings are in Developer, with the same look."
+  },
+  "places.settings.company": {
+    "value": "Company"
+  },
+  "places.settings.companySub": {
+    "value": "{{name}} · logo, name and time zone"
+  },
+  "places.settings.about": {
+    "value": "About the company"
+  },
+  "places.settings.aboutSub": {
+    "value": "What every agent knows before working"
+  },
+  "places.settings.media": {
+    "value": "GIFs and stickers"
+  },
+  "places.settings.mediaSub": {
+    "value": "What agents send in the chat"
+  },
+  "places.settings.voice": {
+    "value": "Voice and calls"
+  },
+  "places.settings.voiceSub": {
+    "value": "Live voice and the Doug's phone line"
+  },
+  "places.settings.portal": {
+    "value": "Clients' portal"
+  },
+  "places.settings.portalSub": {
+    "value": "Your clients and their links"
+  },
+  "places.settings.approvals": {
+    "value": "Ask for my approval"
+  },
+  "places.settings.approvalsSub": {
+    "value": "Who approves for me, and what I approve"
+  },
+  "places.settings.notifications": {
+    "value": "Notifications"
+  },
+  "places.settings.notificationsSub": {
+    "value": "What reaches your devices"
+  },
+  "places.settings.devMode": {
+    "value": "Dev mode"
+  },
+  "places.settings.devModeOff": {
+    "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
+  },
+  "places.settings.devModeOn": {
+    "value": "On for you. The other members keep the simple mode."
+  },
+  "places.dev.mcp": {
+    "value": "MCP connectors"
+  },
+  "places.dev.mcpSub": {
+    "value": "The servers your agents reach, and how"
+  },
+  "places.dev.keys": {
+    "value": "API keys and credentials"
+  },
+  "places.dev.keysSub": {
+    "value": "Kept sealed, never shown"
+  },
+  "places.dev.webhooks": {
+    "value": "Webhooks and routines by event"
+  },
+  "places.dev.webhooksSub": {
+    "value": "POST /api/hooks/…"
+  },
+  "places.dev.computers": {
+    "value": "Connected computers"
+  },
+  "places.dev.computersSub": {
+    "value": "The agents' desktops and terminals"
+  },
+  "places.dev.tools": {
+    "value": "Tools per agent"
+  },
+  "places.dev.toolsSub": {
+    "value": "Each agent's scopes in each connector"
+  },
+  "places.dev.history": {
+    "value": "Technical history"
+  },
+  "places.dev.historySub": {
+    "value": "Tool calls, costs and errors"
+  },
+  "places.dev.skills": {
+    "value": "Skills"
+  },
+  "places.dev.skillsSub": {
+    "value": "The team's SKILL.md files"
+  },
+  "places.dev.vault": {
+    "value": "Vault"
+  },
+  "places.dev.vaultSub": {
+    "value": "Logins, keys and contacts"
+  },
+  "places.dev.storage": {
+    "value": "Storage"
+  },
+  "places.dev.storageSub": {
+    "value": "Where the files are kept"
+  },
+  "places.dev.import": {
+    "value": "Import and export"
+  },
+  "places.dev.importSub": {
+    "value": "Bring or take the workspace's data"
+  },
+  "places.widgets.title": {
+    "value": "Widgets"
+  },
+  "places.widgets.add": {
+    "value": "+ Widget"
+  },
+  "places.widgets.dragHint": {
+    "value": "Drag to reorder"
+  },
+  "places.widgets.done": {
+    "value": "Done"
+  },
+  "places.widgets.edit": {
+    "value": "Edit"
+  },
+  "places.widgets.remove": {
+    "value": "Remove {{name}}"
+  },
+  "places.widgets.pages": {
+    "value": "Widget pages"
+  },
+  "places.widgets.page": {
+    "value": "Page {{n}} of {{count}}"
+  },
+  "places.widgets.addTitle": {
+    "value": "Add a widget"
+  },
+  "places.widgets.addHint": {
+    "value": "Tap to add or remove."
+  },
+  "places.widgets.waiting": {
+    "value": "waiting"
+  },
+  "places.widgets.fromClients": {
+    "value": "from clients"
+  },
+  "places.widgets.working": {
+    "value": "working"
+  },
+  "places.widgets.today": {
+    "value": "today"
+  },
+  "places.widgets.open": {
+    "value": "open"
+  },
+  "places.widgets.toReview": {
+    "value": "to review"
+  },
+  "places.widgets.delivered": {
+    "value": "delivered"
+  },
+  "places.widgets.new": {
+    "value": "new"
+  },
+  "places.widgets.automatic": {
+    "value": "automatic"
+  },
+  "places.widgets.kind.decisions": {
+    "value": "Decisions"
+  },
+  "places.widgets.kind.changes": {
+    "value": "Changes"
+  },
+  "places.widgets.kind.working": {
+    "value": "Team now"
+  },
+  "places.widgets.kind.agenda": {
+    "value": "Today's agenda"
+  },
+  "places.widgets.kind.portal": {
+    "value": "Portal"
+  },
+  "places.widgets.kind.review": {
+    "value": "Review"
+  },
+  "places.widgets.kind.deliveries": {
+    "value": "This week's deliveries"
+  },
+  "places.widgets.kind.aiUsage": {
+    "value": "AI use"
+  },
+  "places.widgets.kind.whatsapp": {
+    "value": "WhatsApp"
+  },
+  "places.widgets.kind.tasks": {
+    "value": "Tasks"
+  },
+  "places.widgets.kind.routines": {
+    "value": "Routines"
+  },
+  "places.widgets.what.decisions": {
+    "value": "Important decisions"
+  },
+  "places.widgets.what.changes": {
+    "value": "Clients' change requests"
+  },
+  "places.widgets.what.working": {
+    "value": "Who is working"
+  },
+  "places.widgets.what.agenda": {
+    "value": "Your calendar"
+  },
+  "places.widgets.what.portal": {
+    "value": "Approvals"
+  },
+  "places.widgets.what.review": {
+    "value": "Videos"
+  },
+  "places.widgets.what.deliveries": {
+    "value": "Posted and scheduled"
+  },
+  "places.widgets.what.aiUsage": {
+    "value": "Of the plan"
+  },
+  "places.widgets.what.whatsapp": {
+    "value": "New conversations"
+  },
+  "places.widgets.what.tasks": {
+    "value": "What waits on you"
+  },
+  "places.widgets.what.routines": {
+    "value": "Running on their own"
+  },
+  "places.decisionsPage.changes": {
+    "value": "Clients' change requests"
+  },
+  "places.decisionsPage.adjusting": {
+    "value": {
+      "one": "{{count}} change asked in the portal",
+      "other": "{{count}} changes asked in the portal"
+    }
+  },
+  "places.decisionsPage.open": {
+    "value": "Open"
+  },
+  "places.run.tabs": {
+    "value": "What the agent is doing"
+  },
+  "places.run.now": {
+    "value": "Now"
+  },
+  "places.run.screen": {
+    "value": "Screen"
+  },
+  "places.run.files": {
+    "value": "Files"
+  },
+  "places.run.working": {
+    "value": "working now"
+  },
+  "places.run.since": {
+    "value": {
+      "one": "started {{count}} min ago",
+      "other": "started {{count}} min ago"
+    }
+  },
+  "places.run.thinking": {
+    "value": "Thinking"
+  },
+  "places.run.stop": {
+    "value": "Stop"
+  },
+  "places.run.idea": {
+    "value": "Give an idea"
+  },
+  "places.run.noFiles": {
+    "value": "Nothing made in this conversation yet."
+  },
+  "places.run.noScreen": {
+    "value": "No computer of its own here."
+  },
+  "settings.section.start": {
+    "value": "General"
+  },
+  "settings.section.developer": {
+    "value": "Developer"
+  },
+  "settings.sectionText.start": {
+    "value": "The basics of the company. Ask the Doug for the rest."
+  },
+  "settings.sectionText.developer": {
+    "value": "The technical settings: MCP connectors, keys, webhooks, computers, tools per agent and the technical history."
+  },
+  "chat.body.phone_call_self": {
+    "value": "Calling you at {{to}}"
+  },
+  "places.portalRing": {
+    "value": "{{pct}}% approved"
+  },
+  "chat.body.phone_call_someone": {
+    "value": "Calling {{name}}"
   }
 }

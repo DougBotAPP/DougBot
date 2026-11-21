@@ -19779,8 +19779,8 @@ export const en = {
         "Let's start with something real: **give me a boring task you do every week.** I'll do it right here, now, and if it comes out the way you like I can take it off your hands every week.",
       action_open_page: "Open a screen",
       /** A call a person asked the Doug for (docs/adr/doug-0055-redesign-vidro.md): its card's line. */
-      phone_call_me: "Calling you at {{to}}",
-      phone_call_other: "Calling {{name}}",
+      phone_call_self: "Calling you at {{to}}",
+      phone_call_someone: "Calling {{name}}",
       calendar_proposal: "Event proposal: {{title}}",
       action_workspace: "Proposed a change in the workspace",
       agent_proposal: "Proposed a new agent: {{name}}",
@@ -24730,7 +24730,7 @@ export const en = {
       other: "Call someone",
       you: "you",
       noLineTitle: "The Doug has no phone line yet",
-      noLineOwner: "Connect your calling service once in Settings › Voice and the Doug can call.",
+      noLineOwner: "Connect your calling service once in Settings › Voice and the Doug can call.",
       noLineMember: "An owner of the workspace connects the phone line. Ask them.",
       notAllowed: "Only owners and admins ask the Doug for calls.",
       toMine: "The Doug calls you at {{number}}.",
@@ -24867,6 +24867,7 @@ export const en = {
       noFiles: "Nothing made in this conversation yet.",
       noScreen: "No computer of its own here.",
     },
+    portalRing: "{{pct}}% approved",
   },
   // vidro:end
 };

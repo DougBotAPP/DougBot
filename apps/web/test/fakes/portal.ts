@@ -65,6 +65,8 @@ export interface FakePortal {
   state: PortalState;
   /** The next call throws this, once. */
   fail: ApiError | null;
+  /** How many calls `fail` answers before it clears (one by default): the sidebar reads the overview too. */
+  failCount?: number;
   /** Keeps a send `sending` until `finish`. */
   holdSends: boolean;
   /** A held send ends: done (what it still lacks) or failed with the portal's words. */
@@ -145,7 +147,8 @@ export function createFakePortal(
     if (!on()) throw new ApiError(404, "portal.off", "This server has no approval portal");
     const fail = fake.fail;
     if (fail) {
-      fake.fail = null;
+      fake.failCount = (fake.failCount ?? 1) - 1;
+      if (fake.failCount <= 0) fake.fail = null;
       throw fail;
     }
   };

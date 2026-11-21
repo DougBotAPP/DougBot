@@ -17864,7 +17864,9 @@
       "about": "DougBot hakkında",
       "generalPersonal": "Hakkınızda",
       "keysPersonal": "Yapay zeka ve uygulamalar",
-      "membersPersonal": "Kişiler"
+      "membersPersonal": "Kişiler",
+      "start": "Genel",
+      "developer": "Geliştirici"
     },
     "advanced": "Gelişmiş",
     "tab": {
@@ -17900,7 +17902,9 @@
       "usagePersonal": "Ajanlarınızın ne kadar yapay zeka kullandığı ve planınız.",
       "connectorsPersonal": "Uygulamalarınız ve MCP sunucularınız, ajanlarınız için bir kez bağlanır.",
       "membersPersonal": "Burada sizinle kimler var.",
-      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir."
+      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir.",
+      "start": "Şirketin temel bilgileri. Gerisini Doug'dan isteyin.",
+      "developer": "Teknik ayarlar: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, ajan başına araçlar ve teknik geçmiş."
     },
     "support": {
       "title": "Desteğe ulaş",
@@ -19179,7 +19183,9 @@
       },
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
-      "stuck": "Takıldım ve bitirmeden durdum."
+      "stuck": "Takıldım ve bitirmeden durdum.",
+      "phone_call_self": "Sizi arıyor: {{to}}",
+      "phone_call_someone": "{{name}} aranıyor"
     }
   },
   "builtinTools": {
@@ -23783,5 +23789,180 @@
         "YEARFRAC": "İki tarih arasındaki sürenin yıl içindeki payı"
       }
     }
+  },
+  "places": {
+    "nav": "Yerler",
+    "conversations": "Sohbetler",
+    "portal": "Portal",
+    "decisions": "Kararlar",
+    "review": "İnceleme",
+    "tools": "Araçlar",
+    "portalWaiting": "Portalda ekibi bekleyen bir şey var",
+    "search": "Ara veya iste",
+    "fixed": "Sabitlendi",
+    "clients": "Müşteriler",
+    "team": "Ekip",
+    "toolsLead": "Ekibin kullandığı her şey tek yerde.",
+    "toolHint": {
+      "whatsapp": "Numaralarınızdaki sohbetler",
+      "notifications": "Olan her şey, sırayla"
+    },
+    "session": {
+      "new": "Yeni oturum",
+      "started": "Yeni oturum. Ajan sıfırdan başlar; hafızası kalır.",
+      "more": "Daha fazla",
+      "earlier": "Önceki oturumlar",
+      "none": "Henüz önceki oturum yok. Kalem yeni bir oturum başlatır.",
+      "untitled": "Başlıksız oturum",
+      "continue": "Bu oturuma devam et",
+      "reopened": "Oturum yeniden açıldı",
+      "messages_other": "{{count}} mesaj",
+      "messages_one": "{{count}} mesaj"
+    },
+    "call": {
+      "me": "Beni ara",
+      "other": "Birini ara",
+      "you": "siz",
+      "noLineTitle": "Doug'ın henüz telefon hattı yok",
+      "noLineOwner": "Arama hizmetinizi Ayarlar › Ses bölümünde bir kez bağlayın, Doug arayabilsin.",
+      "noLineMember": "Telefon hattını çalışma alanının bir sahibi bağlar. Ondan isteyin.",
+      "notAllowed": "Doug'dan arama yalnızca sahipler ve yöneticiler isteyebilir.",
+      "toMine": "Doug, {{number}} numaranızı arar.",
+      "myNumber": "Numaranız",
+      "myNumberHint": "Ülke koduyla. Bir dahaki sefer için kaydedilir.",
+      "number": "Numara",
+      "name": "Kim",
+      "aboutMine": "Ne hakkında? (isteğe bağlı)",
+      "about": "Aramanın amacı",
+      "setUp": "Hattı bağla",
+      "go": "Şimdi ara",
+      "cardTitle": "Arama: {{who}}",
+      "calling": "{{number}} aranıyor…",
+      "failed": "Kimse açmadı",
+      "showTranscript": "Konuşmayı gör",
+      "hideTranscript": "Konuşmayı gizle",
+      "ended_other": "Bitti · {{count}} dk",
+      "ended_one": "Bitti · {{count}} dk"
+    },
+    "settings": {
+      "entry": {
+        "start": "Genel",
+        "members": "Kişiler ve ajanlar",
+        "connectors": "Bağlı uygulamalar",
+        "usage": "Yapay zekâ ve plan",
+        "account": "Hesabınız",
+        "developer": "Geliştirici"
+      },
+      "devOnLead": "Geliştirici modu açık: teknik ayarlar aynı görünümle Geliştirici bölümünde.",
+      "company": "Şirket",
+      "companySub": "{{name}} · logo, ad ve saat dilimi",
+      "about": "Şirket hakkında",
+      "aboutSub": "Her ajanın işe başlamadan bildikleri",
+      "media": "GIFs ve çıkartmalar",
+      "mediaSub": "Ajanların sohbette gönderdikleri",
+      "voice": "Ses ve aramalar",
+      "voiceSub": "Canlı ses ve Doug'ın telefon hattı",
+      "portal": "Müşteri portalı",
+      "portalSub": "Müşterileriniz ve bağlantıları",
+      "approvals": "Onayımı iste",
+      "approvalsSub": "Benim yerime kim onaylar, ben neyi onaylarım",
+      "notifications": "Bildirimler",
+      "notificationsSub": "Cihazlarınıza ulaşanlar",
+      "devMode": "Geliştirici modu",
+      "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, günlükler",
+      "devModeOn": "Sizin için açık. Diğer üyeler basit modda kalır."
+    },
+    "dev": {
+      "mcp": "MCP bağlayıcıları",
+      "mcpSub": "Ajanlarınızın ulaştığı sunucular ve nasıl ulaştıkları",
+      "keys": "API anahtarları ve kimlik bilgileri",
+      "keysSub": "Şifreli saklanır, asla gösterilmez",
+      "webhooks": "Webhook'lar ve olaya göre rutinler",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "Bağlı bilgisayarlar",
+      "computersSub": "Ajanların masaüstleri ve terminalleri",
+      "tools": "Ajan başına araçlar",
+      "toolsSub": "Her ajanın her bağlayıcıdaki yetkileri",
+      "history": "Teknik geçmiş",
+      "historySub": "Araç çağrıları, maliyetler ve hatalar",
+      "skills": "Beceriler (skills)",
+      "skillsSub": "Ekibin SKILL.md dosyaları",
+      "vault": "Kasa",
+      "vaultSub": "Girişler, anahtarlar ve kişiler",
+      "storage": "Depolama",
+      "storageSub": "Dosyaların saklandığı yer",
+      "import": "İçe ve dışa aktar",
+      "importSub": "Çalışma alanının verilerini getir veya götür"
+    },
+    "widgets": {
+      "title": "Widget'lar",
+      "add": "+ Widget",
+      "dragHint": "Sıralamak için sürükleyin",
+      "done": "Bitti",
+      "edit": "Düzenle",
+      "remove": "{{name}} öğesini kaldır",
+      "pages": "Widget sayfaları",
+      "page": "Sayfa {{n}} / {{count}}",
+      "addTitle": "Widget ekle",
+      "addHint": "Eklemek veya kaldırmak için dokunun.",
+      "waiting": "bekliyor",
+      "fromClients": "müşterilerden",
+      "working": "çalışıyor",
+      "today": "bugün",
+      "open": "açık",
+      "toReview": "incelenecek",
+      "delivered": "teslim edildi",
+      "new": "yeni",
+      "automatic": "otomatik",
+      "kind": {
+        "decisions": "Kararlar",
+        "changes": "Değişiklikler",
+        "working": "Ekip şu an",
+        "agenda": "Bugünün ajandası",
+        "portal": "Portal",
+        "review": "İnceleme",
+        "deliveries": "Haftanın teslimleri",
+        "aiUsage": "Yapay zekâ kullanımı",
+        "whatsapp": "WhatsApp",
+        "tasks": "Görevler",
+        "routines": "Rutinler"
+      },
+      "what": {
+        "decisions": "Önemli kararlar",
+        "changes": "Müşterilerin değişiklik istekleri",
+        "working": "Kim çalışıyor",
+        "agenda": "Takviminiz",
+        "portal": "Onaylar",
+        "review": "Videolar",
+        "deliveries": "Paylaşılan ve planlanan",
+        "aiUsage": "Planın",
+        "whatsapp": "Yeni sohbetler",
+        "tasks": "Sizi bekleyenler",
+        "routines": "Kendi kendine çalışanlar"
+      }
+    },
+    "decisionsPage": {
+      "changes": "Müşterilerin değişiklik istekleri",
+      "open": "Aç",
+      "adjusting_other": "Portalda {{count}} değişiklik istendi",
+      "adjusting_one": "Portalda {{count}} değişiklik istendi"
+    },
+    "run": {
+      "tabs": "Ajanın şu an yaptıkları",
+      "now": "Şimdi",
+      "screen": "Ekran",
+      "files": "Dosyalar",
+      "working": "şu an çalışıyor",
+      "thinking": "Düşünüyor",
+      "stop": "Durdur",
+      "idea": "Fikir ver",
+      "noFiles": "Bu sohbette henüz bir şey yapılmadı.",
+      "noScreen": "Burada kendine ait bilgisayarı yok.",
+      "since_other": "{{count}} dk önce başladı",
+      "since_one": "{{count}} dk önce başladı"
+    },
+    "reviewWaiting_other": "İncelenecek {{count}} video",
+    "portalRing": "%{{pct}} onaylandı",
+    "reviewWaiting_one": "İncelenecek {{count}} video"
   }
 }

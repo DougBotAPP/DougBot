@@ -354,7 +354,9 @@ describe("other things that appear after my socket connected", () => {
 
   test("a task someone else creates shows on my board", async () => {
     const w = await workspace();
-    await click(links().find((a) => a.getAttribute("href")?.endsWith("/issues")));
+    // Tarefas is a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md).
+    await click(document.querySelector('a.places__item[data-place="tools"]'));
+    await click(document.querySelector('a.tools-tile[data-tool="issues"]'));
     expect((await w.as.admin("/issues", { json: { title: "Revisar contrato" } })).status).toBe(201);
     await burst();
     expect(mainText()).toContain("Revisar contrato");

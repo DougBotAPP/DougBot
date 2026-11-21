@@ -98,7 +98,7 @@ describe("the sidebar's agents", () => {
     expect(ada.querySelector(".work-line")?.textContent).toBe("esperando você · 3 min");
     expect(ada.querySelector(".work-line")?.getAttribute("data-tone")).toBe("you");
     expect(ada.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("waiting");
-    const head = within(nav()).getByRole("button", { name: "Agentes" }).closest(".sidebar__section-head");
+    const head = within(nav()).getByRole("button", { name: "Time" }).closest(".sidebar__section-head");
     expect(head?.querySelector(".sidebar__section-working")?.textContent).toBe("1 trabalhando");
   });
 

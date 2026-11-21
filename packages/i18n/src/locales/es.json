@@ -18410,7 +18410,9 @@
       "about": "Acerca de DougBot",
       "generalPersonal": "Sobre ti",
       "keysPersonal": "IA y apps",
-      "membersPersonal": "Personas"
+      "membersPersonal": "Personas",
+      "start": "General",
+      "developer": "Desarrollador"
     },
     "advanced": "Avanzado",
     "tab": {
@@ -18446,7 +18448,9 @@
       "usagePersonal": "Cuánta IA usan tus agentes, y tu plan.",
       "connectorsPersonal": "Tus apps y servidores MCP, conectados una vez para tus agentes.",
       "membersPersonal": "Quién está aquí contigo.",
-      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo."
+      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
+      "start": "Lo básico de la empresa. Pide el resto a Doug.",
+      "developer": "Los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, herramientas por agente y el historial técnico."
     },
     "support": {
       "title": "Contactar al soporte",
@@ -19755,7 +19759,9 @@
       },
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
-      "stuck": "Me trabé y me detuve antes de terminar."
+      "stuck": "Me trabé y me detuve antes de terminar.",
+      "phone_call_self": "Llamándote al {{to}}",
+      "phone_call_someone": "Llamando a {{name}}"
     }
   },
   "builtinTools": {
@@ -24485,5 +24491,185 @@
         "YEARFRAC": "La fracción de año entre dos fechas"
       }
     }
+  },
+  "places": {
+    "nav": "Lugares",
+    "conversations": "Conversaciones",
+    "portal": "Portal",
+    "decisions": "Decisiones",
+    "review": "Revisión",
+    "tools": "Herramientas",
+    "portalWaiting": "Algo en el portal espera al equipo",
+    "search": "Buscar o pedir",
+    "fixed": "Fijado",
+    "clients": "Clientes",
+    "team": "Equipo",
+    "toolsLead": "Todo lo que usa el equipo, en un solo lugar.",
+    "toolHint": {
+      "whatsapp": "Las conversaciones de tus números",
+      "notifications": "Todo lo que pasó, en orden"
+    },
+    "session": {
+      "new": "Nueva sesión",
+      "started": "Nueva sesión. El agente empieza de cero; su memoria se queda.",
+      "more": "Más",
+      "earlier": "Sesiones anteriores",
+      "none": "Aún no hay sesiones anteriores. El lápiz empieza una nueva.",
+      "untitled": "Sesión sin título",
+      "continue": "Continuar esta sesión",
+      "reopened": "Sesión reabierta",
+      "messages_one": "{{count}} mensaje",
+      "messages_many": "{{count}} mensajes",
+      "messages_other": "{{count}} mensajes"
+    },
+    "call": {
+      "me": "Llámame",
+      "other": "Llamar a alguien",
+      "you": "tú",
+      "noLineTitle": "Doug aún no tiene línea telefónica",
+      "noLineOwner": "Conecta tu servicio de llamadas una vez en Ajustes › Voz y Doug podrá llamar.",
+      "noLineMember": "Un propietario del espacio de trabajo conecta la línea telefónica. Pídeselo.",
+      "notAllowed": "Solo los propietarios y administradores piden llamadas a Doug.",
+      "toMine": "Doug te llama al {{number}}.",
+      "myNumber": "Tu número",
+      "myNumberHint": "Con el código de país. Se guarda para la próxima vez.",
+      "number": "Número",
+      "name": "Quién",
+      "aboutMine": "¿Sobre qué? (opcional)",
+      "about": "Para qué es la llamada",
+      "setUp": "Conectar la línea",
+      "go": "Llamar ahora",
+      "cardTitle": "Llamada a {{who}}",
+      "calling": "Llamando al {{number}}…",
+      "failed": "Nadie respondió",
+      "showTranscript": "Ver la conversación",
+      "hideTranscript": "Ocultar la conversación",
+      "ended_one": "Terminó · {{count}} min",
+      "ended_many": "Terminó · {{count}} min",
+      "ended_other": "Terminó · {{count}} min"
+    },
+    "settings": {
+      "entry": {
+        "start": "General",
+        "members": "Personas y agentes",
+        "connectors": "Apps conectadas",
+        "usage": "IA y plan",
+        "account": "Tu cuenta",
+        "developer": "Desarrollador"
+      },
+      "devOnLead": "Modo dev activado: los ajustes técnicos están en Desarrollador, con el mismo aspecto.",
+      "company": "Empresa",
+      "companySub": "{{name}} · logo, nombre y zona horaria",
+      "about": "Sobre la empresa",
+      "aboutSub": "Lo que todo agente sabe antes de trabajar",
+      "media": "GIFs y stickers",
+      "mediaSub": "Lo que los agentes envían en el chat",
+      "voice": "Voz y llamadas",
+      "voiceSub": "Voz en vivo y la línea telefónica de Doug",
+      "portal": "Portal de clientes",
+      "portalSub": "Tus clientes y sus enlaces",
+      "approvals": "Pedir mi aprobación",
+      "approvalsSub": "Quién aprueba por mí y qué apruebo yo",
+      "notifications": "Notificaciones",
+      "notificationsSub": "Lo que llega a tus dispositivos",
+      "devMode": "Modo dev",
+      "devModeOff": "Muestra los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, registros",
+      "devModeOn": "Activado para ti. Los demás miembros siguen en el modo simple."
+    },
+    "dev": {
+      "mcp": "Conectores MCP",
+      "mcpSub": "Los servidores a los que llegan tus agentes, y cómo",
+      "keys": "Claves de API y credenciales",
+      "keysSub": "Guardadas cifradas, nunca se muestran",
+      "webhooks": "Webhooks y rutinas por evento",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "Computadoras conectadas",
+      "computersSub": "Los escritorios y terminales de los agentes",
+      "tools": "Herramientas por agente",
+      "toolsSub": "Los permisos de cada agente en cada conector",
+      "history": "Historial técnico",
+      "historySub": "Llamadas a herramientas, costos y errores",
+      "skills": "Habilidades (skills)",
+      "skillsSub": "Los archivos SKILL.md del equipo",
+      "vault": "Bóveda",
+      "vaultSub": "Inicios de sesión, claves y contactos",
+      "storage": "Almacenamiento",
+      "storageSub": "Dónde se guardan los archivos",
+      "import": "Importar y exportar",
+      "importSub": "Traer o llevar los datos del espacio de trabajo"
+    },
+    "widgets": {
+      "title": "Widgets",
+      "add": "+ Widget",
+      "dragHint": "Arrastra para reordenar",
+      "done": "Listo",
+      "edit": "Editar",
+      "remove": "Quitar {{name}}",
+      "pages": "Páginas de widgets",
+      "page": "Página {{n}} de {{count}}",
+      "addTitle": "Añadir un widget",
+      "addHint": "Toca para añadir o quitar.",
+      "waiting": "esperando",
+      "fromClients": "de clientes",
+      "working": "trabajando",
+      "today": "hoy",
+      "open": "abiertas",
+      "toReview": "para revisar",
+      "delivered": "entregadas",
+      "new": "nuevas",
+      "automatic": "automáticas",
+      "kind": {
+        "decisions": "Decisiones",
+        "changes": "Cambios",
+        "working": "Equipo ahora",
+        "agenda": "Agenda de hoy",
+        "portal": "Portal",
+        "review": "Revisión",
+        "deliveries": "Entregas de la semana",
+        "aiUsage": "Uso de IA",
+        "whatsapp": "WhatsApp",
+        "tasks": "Tareas",
+        "routines": "Rutinas"
+      },
+      "what": {
+        "decisions": "Decisiones importantes",
+        "changes": "Pedidos de cambio de clientes",
+        "working": "Quién trabaja",
+        "agenda": "Tu calendario",
+        "portal": "Aprobaciones",
+        "review": "Videos",
+        "deliveries": "Publicado y programado",
+        "aiUsage": "Del plan",
+        "whatsapp": "Conversaciones nuevas",
+        "tasks": "Lo que te espera",
+        "routines": "Funcionan solas"
+      }
+    },
+    "decisionsPage": {
+      "changes": "Pedidos de cambio de los clientes",
+      "open": "Abrir",
+      "adjusting_one": "{{count}} cambio pedido en el portal",
+      "adjusting_many": "{{count}} cambios pedidos en el portal",
+      "adjusting_other": "{{count}} cambios pedidos en el portal"
+    },
+    "run": {
+      "tabs": "Lo que hace el agente",
+      "now": "Ahora",
+      "screen": "Pantalla",
+      "files": "Archivos",
+      "working": "trabajando ahora",
+      "thinking": "Pensando",
+      "stop": "Detener",
+      "idea": "Dar una idea",
+      "noFiles": "Aún no se hizo nada en esta conversación.",
+      "noScreen": "Aquí no tiene computadora propia.",
+      "since_one": "empezó hace {{count}} min",
+      "since_many": "empezó hace {{count}} min",
+      "since_other": "empezó hace {{count}} min"
+    },
+    "reviewWaiting_one": "{{count}} video para revisar",
+    "reviewWaiting_many": "{{count}} videos para revisar",
+    "reviewWaiting_other": "{{count}} videos para revisar",
+    "portalRing": "{{pct}}% aprobado"
   }
 }

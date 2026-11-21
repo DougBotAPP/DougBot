@@ -60,13 +60,13 @@ describe("what a member's sidebar lists", () => {
     expect(agentRows()).toEqual(["Atlas"]);
     expect(sections()).not.toContain("Integrations");
     expect(nav().querySelector(".sidebar__lock")).toBeNull();
-    // The team's directory stays a click away.
-    expect(within(nav()).getByRole("link", { name: "Equipe" })).toBeTruthy();
+    // The team's directory stays a click away: Ferramentas (docs/adr/doug-0055-redesign-vidro.md).
+    expect(within(nav()).getByRole("link", { name: "Ferramentas" })).toBeTruthy();
   });
 
   test("no category whose channels are all private ones they're not in", async () => {
     await go(acme("member"));
-    expect(sections()).toEqual(["Grupos", "Engenharia", "Agentes", "Mensagens diretas"]);
+    expect(sections()).toEqual(["Clientes", "Engenharia", "Time"]);
   });
 
   test("@ offers only the agents that answer them", async () => {
@@ -109,13 +109,13 @@ describe("what a member's sidebar lists", () => {
 
   test("owners and admins see every category, and the agents that talk to them until they show the rest", async () => {
     await go(acme("owner"));
-    expect(sections()).toEqual(["Grupos", "Engenharia", "Diretoria", "Agentes", "Mensagens diretas"]);
+    expect(sections()).toEqual(["Clientes", "Engenharia", "Diretoria", "Time"]);
     expect(agentRows()).toEqual(["Atlas"]);
     cleanup();
     const state = acme("owner");
     state.sidebarView = { agentSort: "arranged", showAllAgents: true, pins: null };
     await go(state);
-    expect(sections()).toEqual(["Grupos", "Engenharia", "Diretoria", "Agentes", "Integrations", "Mensagens diretas"]);
+    expect(sections()).toEqual(["Clientes", "Engenharia", "Diretoria", "Time", "Integrations"]);
     expect(agentRows()).toEqual(["Atlas", "Ada"]);
     // The lock explains itself: the line under the name says who it talks to.
     const ada = within(nav()).getByRole("link", { name: /^Ada/ });
@@ -126,17 +126,20 @@ describe("what a member's sidebar lists", () => {
   });
 });
 
-describe("Equipe, a tool row of its own", () => {
+describe("Equipe, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md)", () => {
   const team = () =>
     within(nav().querySelector(".sidebar__tools") as HTMLElement).getByRole("link", { name: "Equipe" });
 
-  test("among the tools, marked while the page is open", async () => {
-    await go(acme("owner"));
-    expect(team().getAttribute("href")).toBe(`/org/${ORG_ID}/team`);
-    expect(team().getAttribute("data-status")).toBeNull();
+  test("a tile of Ferramentas, which is marked while the page is open", async () => {
+    await go(acme("owner"), "tools");
+    expect(
+      screen()
+        .getByRole("link", { name: /^Equipe/ })
+        .getAttribute("href"),
+    ).toBe(`/org/${ORG_ID}/team`);
     cleanup();
     await go(acme("owner"), "team");
-    expect(team().getAttribute("data-status")).toBe("active");
+    expect(within(nav()).getByRole("link", { name: "Ferramentas" }).getAttribute("aria-current")).toBe("page");
   });
 
   test("the icon rail keeps it with the other tools", async () => {

@@ -329,7 +329,7 @@ describe("a person asks their Doug for a call (docs/adr/doug-0055-redesign-vidro
     expect(first.channelId).toBe(dm.id);
     const [card] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, first.messageId));
     expect(card?.authorAgentId).toBe(doug);
-    expect(card?.meta).toMatchObject({ phoneCall: { id: first.call.id, target: "me" }, bodyCode: "phone_call_me" });
+    expect(card?.meta).toMatchObject({ phoneCall: { id: first.call.id, target: "me" }, bodyCode: "phone_call_self" });
     // The next "Me ligue" needs nothing: the number was kept.
     await requestPhoneCall(d, f.owner.id, f.org.id, { target: "me" });
     expect(fake.calls).toHaveLength(2);

@@ -189,7 +189,7 @@ describe("the toggle", () => {
 });
 
 describe("what the viewer sees", () => {
-  test("at work, heard here: the word under its name wears the face's badge, in the face's blue", async () => {
+  test("at work, heard here: Agora shows its run; the status line keeps the face's working badge color", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const state = seedState();
     state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
@@ -211,9 +211,11 @@ describe("what the viewer sees", () => {
       ],
     };
     await openDm({ state });
-    const status = (side() as HTMLElement).querySelector("p.dm-side__status") as HTMLElement;
-    expect(status.textContent).toBe("Trabalhando agora");
-    expect(status.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("working");
+    // While it works here, the pane's Agora is its run (docs/adr/doug-0055-redesign-vidro.md): its name over the
+    // steps, in lay words; the agent's page is back once nothing works.
+    const pane = side() as HTMLElement;
+    expect(pane.querySelector(".vd-runpane__head")?.textContent).toContain("Ada");
+    expect(pane.querySelector(".vd-timeline")).not.toBeNull();
     // The kit gives the working badge its blue on faces only: this line takes it too.
     const css = await Bun.file(new URL("../src/components/agents/agent-sidebar.css", import.meta.url)).text();
     expect(css).toMatch(/\.dm-side__status \.ac-presence\[data-presence="working"\] \{\s*--presence: var\(--agent\);/);

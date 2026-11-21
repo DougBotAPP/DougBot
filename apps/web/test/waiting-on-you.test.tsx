@@ -65,30 +65,29 @@ const noApprovals = (notifications: AppNotification[]) => {
 };
 
 describe("Esperando você", () => {
-  test("the sidebar's entry comes into the list with its count while something waits, and opens the list", async () => {
+  // Decisões, one of the five places (docs/adr/doug-0055-redesign-vidro.md), is "Esperando você" with its tabs.
+  const decisions = () => within(nav()).getByRole("link", { name: /^Decisões/ });
+
+  test("the sidebar's Decisões counts what waits, and opens the list", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(noApprovals(inbox())) });
     await settle(8);
-    const row = within(nav()).getByRole("link", { name: /Esperando você/ });
+    const row = decisions();
     expect(row.getAttribute("href")).toBe(`/org/${ORG_ID}/waiting`);
-    expect(row.closest(".sidebar__tools")).toBeTruthy();
-    const count = row.querySelector(".ac-count") as HTMLElement;
+    const count = row.querySelector(".places__count") as HTMLElement;
     expect(count.textContent).toBe("2");
     expect(count.getAttribute("aria-label")).toBe("2 coisas esperando você");
     // A count of things, not the red of a mention.
-    expect(count.classList.contains("sidebar__unread")).toBe(false);
+    expect(count.classList.contains("places__count--mention")).toBe(false);
   });
 
-  test("one entry for all that waits: approvals and proposals count in it, and Aprovações is a tab of its page", async () => {
+  test("one place for all that waits: approvals and proposals count in it, and Aprovações is a tab of its page", async () => {
     // The seed's two approvals and two proposals, and the inbox's question and secret: each counted once.
     await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(seedState({ notifications: inbox() })) });
     await settle(10);
-    const tools = [...nav().querySelectorAll(".sidebar__tools .sidebar__item-label")].map((l) => l.textContent);
-    expect(tools).toContain("Esperando você");
-    expect(tools).not.toContain("Pedidos de autorização");
-    const row = within(nav()).getByRole("link", { name: /Esperando você/ });
-    expect(row.querySelector(".ac-count")?.textContent).toBe("6");
-    // On Pedidos de autorização, a tab of its page, its row is the one lit.
-    expect(row.getAttribute("data-status")).toBe("active");
+    const row = decisions();
+    expect(row.querySelector(".places__count")?.textContent).toBe("6");
+    // On Pedidos de autorização, a tab of its page, Decisões is the place marked.
+    expect(row.getAttribute("aria-current")).toBe("page");
     expect(
       screen()
         .getAllByRole("tab")
@@ -96,22 +95,22 @@ describe("Esperando você", () => {
     ).toEqual(["Esperando você", "Pedidos de autorização", "Propostas de melhoria"]);
   });
 
-  test("nothing waiting: the entry waits in More, and the page says so in one sentence", async () => {
+  test("nothing waiting: Decisões has no count, and the page says so in one sentence", async () => {
     await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(noApprovals([])) });
     await settle(8);
-    expect(nav().querySelector(`.sidebar__tools > a[href="/org/${ORG_ID}/waiting"]`)).toBeNull();
-    expect(screen().getByRole("heading", { level: 1, name: "Esperando você" })).toBeTruthy();
+    expect(decisions().querySelector(".places__count")).toBeNull();
+    expect(screen().getByRole("heading", { level: 1, name: "Decisões" })).toBeTruthy();
     expect(document.querySelector(".nt")?.textContent).toContain("Ninguém está esperando você.");
   });
 
   test("the page: only what waits, each as its own card with the question whole, no filters and nothing to mark read", async () => {
     await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(seedState({ notifications: inbox() })) });
     await settle(8);
-    const title = screen().getByRole("heading", { level: 1, name: "Esperando você" });
+    const title = screen().getByRole("heading", { level: 1, name: "Decisões" });
     // What waits is the line under the title, as on the Approvals page: not beside it.
     expect(title.nextElementSibling?.className).toBe("ac-pagehead__meta");
     expect(title.nextElementSibling?.textContent).toContain("2 coisas esperando você");
-    expect(document.title).toBe("Esperando você");
+    expect(document.title).toBe("Decisões");
     expect(screen().queryByRole("radiogroup", { name: "Filtrar notificações" })).toBeNull();
     expect(screen().queryByRole("button", { name: "Marcar tudo como lido" })).toBeNull();
     const list = screen().getByRole("region", { name: "Esperando você" });

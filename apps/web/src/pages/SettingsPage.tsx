@@ -262,8 +262,13 @@ function Settings({
         onClick={s.id === "support" && current !== "support" ? () => setSupportCameFrom(pathname) : undefined}
       >
         {s.id === "account" ? <MyFace size="xs" /> : <Icon name={s.icon} size={18} />}
+        {/* Before the name in the DOM (the name stays the link's last words), drawn at the row's end. */}
+        {s.id === "developer" && (
+          <span className="vd-devtag" aria-hidden="true">
+            DEV
+          </span>
+        )}
         {entryName(s.id)}
-        {s.id === "developer" && <span className="vd-devtag">DEV</span>}
       </Link>
     </li>
   );

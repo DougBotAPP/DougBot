@@ -2142,3 +2142,30 @@ html:not([data-pointer]) .portal-tile:focus-visible {
     transition: none;
   }
 }
+
+/* A client's ring on the overview (docs/adr/doug-0055-redesign-vidro.md): the lime share of what got past approval, a
+   static conic gradient (no animation). */
+.portal-ring {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--vd-base) 78%, transparent 80% 100%),
+    conic-gradient(#9cfa05 calc(var(--p) * 1%), color-mix(in srgb, var(--vd-ink) 16%, transparent) 0);
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.portal-clientcard {
+  border: 1.5px solid transparent;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}

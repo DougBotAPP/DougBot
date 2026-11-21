@@ -72,6 +72,7 @@ import {
 import { recentDms } from "@dougbot/client/lib/recent";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { SERVER_PLACE_ICON } from "@dougbot/client/lib/server";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { inSidebarList, sidebarItemOrder, sidebarPlace } from "@dougbot/client/lib/sidebar-items";
 import { AGENT_SORTS, sortAgents, splitPinned } from "@dougbot/client/lib/sidebar-view";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
@@ -1090,7 +1091,7 @@ export function Sidebar() {
             // The redesign (docs/adr/doug-0055-redesign-vidro.md): the official logo, the product's name over the
             // workspace's, and the collapse; Agora and the bell sit at the foot with the person.
             <div className="sidebar__brand">
-              <DougLogoImage size={30} className="sidebar__brand-logo" />
+              <DougLogoImage size={30} className="sidebar__brand-logo" label={brand} />
               <span className="sidebar__brand-text">
                 <b className="sidebar__brand-name">{brand}</b>
                 <small className="sidebar__brand-org">{org.name}</small>
@@ -1177,7 +1178,8 @@ export function Sidebar() {
               from it the workspaces'), Agora and the bell beside them, and the gear opens the settings. */}
           {!rail && (
             <div className="sidebar__person" ref={headRef}>
-              <AccountMenu onWorkspace={() => setWorkspaceOpen(true)} actions={accountActions} />
+              {/* The head's own button: one click opens the workspace's full-screen menu, "Você" first in it. */}
+              <AccountMenu head onWorkspace={() => setWorkspaceOpen(true)} actions={accountActions} />
               <WorkspaceMenu
                 summary={summary}
                 control={{ open: workspaceOpen, onOpenChange: setWorkspaceOpen, anchor: headRef }}
@@ -2229,7 +2231,7 @@ function AgentRow({
         />
         <span className="sidebar__item-text">
           <span className={doing || under ? "sidebar__item-label ac-captop" : "sidebar__item-label"}>
-            {a.name}
+            {shownName(a.name)}
             {working && (
               <PixelSpinner
                 size={14}

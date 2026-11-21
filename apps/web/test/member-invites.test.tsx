@@ -569,7 +569,7 @@ describe("People › Convites", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Membros", "Convites 1"]);
+    ).toEqual(["Membros", "Convites 1", "Cargos"]);
     expect(screen().queryByRole("region", { name: "Esperando você" })).toBeNull();
     expect(text()).toContain("Walter");
     cleanup();

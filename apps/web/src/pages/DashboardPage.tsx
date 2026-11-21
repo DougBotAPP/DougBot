@@ -26,7 +26,7 @@ import {
   Textarea,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { ProposalBanner } from "@/components/dashboards/ProposalBanner";
@@ -42,6 +42,7 @@ import { useNow } from "@/hooks/useNow";
 import { lookOf } from "@/lib/look";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
+import { MyHomePage } from "@/pages/MyHomePage";
 import "./dashboards.css";
 
 /**
@@ -54,24 +55,13 @@ import "./dashboards.css";
 export function DashboardPage({ dashboardId }: { dashboardId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const navigate = useNavigate();
   const query = useDashboard(org.id, dashboardId);
   const [widgetId, setWidgetId] = useOpenParam("widget");
   const board = query.data;
   const list = useDashboards(org.id);
-  // A person's home board is their Home page: its widgets open there, unless Início shows another board (ADR 0135
-  // §18); then "My Home" is a page like any board's.
+  // A person's home board is Meu Início (its widgets open there), unless Início shows another board (ADR 0135 §18);
+  // then "My Home" is a page like any board's.
   const homeElsewhere = Boolean(list.data?.homeDashboardId);
-  const redirectHome = board?.kind === "home" && list.data !== undefined && !homeElsewhere;
-  useEffect(() => {
-    if (!redirectHome) return;
-    void navigate({
-      to: "/org/$orgId/home",
-      params: { orgId: org.id },
-      search: (widgetId ? { widget: widgetId } : {}) as never,
-      replace: true,
-    });
-  }, [redirectHome, navigate, org.id, widgetId]);
   if (query.isLoading)
     return (
       <div className="page page--list dashboards">
@@ -91,7 +81,9 @@ export function DashboardPage({ dashboardId }: { dashboardId: string }) {
       </div>
     );
   }
-  if (board.kind === "home" && !homeElsewhere) return null;
+  // The person's own home board is Meu Início, the page Início was before the redesign
+  // (docs/adr/doug-0055-redesign-vidro.md): its mural, what waits and who works.
+  if (board.kind === "home") return <MyHomePage />;
   return <Board board={frozenBoard(board, org)} widgetId={widgetId} onWidget={setWidgetId} />;
 }
 

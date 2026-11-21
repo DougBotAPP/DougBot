@@ -17409,7 +17409,9 @@
       "about": "关于 DougBot",
       "generalPersonal": "关于你",
       "keysPersonal": "AI 和应用",
-      "membersPersonal": "成员"
+      "membersPersonal": "成员",
+      "start": "常规",
+      "developer": "开发者"
     },
     "advanced": "高级",
     "tab": {
@@ -17445,7 +17447,9 @@
       "usagePersonal": "你的智能体用了多少 AI，以及你的套餐。",
       "connectorsPersonal": "你的应用和 MCP 服务器，连接一次即可供智能体使用。",
       "membersPersonal": "谁和你一起在这里。",
-      "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。"
+      "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。",
+      "start": "公司的基本信息。其余的请让 Doug 处理。",
+      "developer": "技术设置：MCP 连接器、密钥、Webhook、计算机、每个智能体的工具和技术记录。"
     },
     "support": {
       "title": "联系支持",
@@ -18712,7 +18716,9 @@
       },
       "interrupted": "因服务器重启而中断。请再问一次以继续。",
       "step_limit": "完成前步骤已用完。",
-      "stuck": "我卡住了，在完成前停了下来。"
+      "stuck": "我卡住了，在完成前停了下来。",
+      "phone_call_self": "正在拨打 {{to}} 联系你",
+      "phone_call_someone": "正在拨打给 {{name}}"
     }
   },
   "builtinTools": {
@@ -23345,5 +23351,175 @@
         "YEARFRAC": "两个日期之间占一年的比例"
       }
     }
+  },
+  "places": {
+    "nav": "版块",
+    "conversations": "对话",
+    "portal": "门户",
+    "decisions": "决策",
+    "review": "审核",
+    "tools": "工具",
+    "portalWaiting": "门户里有事项在等团队处理",
+    "search": "搜索或提问",
+    "fixed": "已置顶",
+    "clients": "客户",
+    "team": "团队",
+    "toolsLead": "团队用的一切，都在一处。",
+    "toolHint": {
+      "whatsapp": "你的号码上的对话",
+      "notifications": "发生的一切，按顺序排列"
+    },
+    "session": {
+      "new": "新会话",
+      "started": "新会话。智能体从头开始，记忆仍会保留。",
+      "more": "更多",
+      "earlier": "之前的会话",
+      "none": "还没有之前的会话。点铅笔开始新会话。",
+      "untitled": "未命名会话",
+      "continue": "继续此会话",
+      "reopened": "会话已重新打开",
+      "messages_other": "{{count}} 条消息"
+    },
+    "call": {
+      "me": "给我打电话",
+      "other": "给别人打电话",
+      "you": "你",
+      "noLineTitle": "Doug 还没有电话线路",
+      "noLineOwner": "在 设置 › 语音 中连接一次通话服务，Doug 就能打电话。",
+      "noLineMember": "电话线路由工作区所有者连接。请联系所有者。",
+      "notAllowed": "只有所有者和管理员能让 Doug 打电话。",
+      "toMine": "Doug 会拨打 {{number}} 联系你。",
+      "myNumber": "你的号码",
+      "myNumberHint": "包含国家代码。会保存供下次使用。",
+      "number": "号码",
+      "name": "打给谁",
+      "aboutMine": "关于什么？（可选）",
+      "about": "通话目的",
+      "setUp": "连接线路",
+      "go": "立即拨打",
+      "cardTitle": "打给 {{who}} 的电话",
+      "calling": "正在拨打 {{number}}…",
+      "failed": "无人接听",
+      "showTranscript": "查看对话",
+      "hideTranscript": "隐藏对话",
+      "ended_other": "已结束 · {{count}} 分钟"
+    },
+    "settings": {
+      "entry": {
+        "start": "常规",
+        "members": "成员和智能体",
+        "connectors": "已连接的应用",
+        "usage": "AI 和套餐",
+        "account": "你的账户",
+        "developer": "开发者"
+      },
+      "devOnLead": "开发模式已开启：技术设置位于“开发者”中，外观相同。",
+      "company": "公司",
+      "companySub": "{{name}} · 标志、名称和时区",
+      "about": "关于公司",
+      "aboutSub": "每个智能体工作前都知道的内容",
+      "media": "GIFs 和贴纸",
+      "mediaSub": "智能体在聊天中发送的内容",
+      "voice": "语音和通话",
+      "voiceSub": "实时语音和 Doug 的电话线路",
+      "portal": "客户门户",
+      "portalSub": "你的客户及其链接",
+      "approvals": "请求我的批准",
+      "approvalsSub": "谁替我批准，以及我批准什么",
+      "notifications": "通知",
+      "notificationsSub": "发送到你设备上的内容",
+      "devMode": "开发模式",
+      "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
+      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
+    },
+    "dev": {
+      "mcp": "MCP 连接器",
+      "mcpSub": "你的智能体能访问的服务器，以及访问方式",
+      "keys": "API 密钥和凭据",
+      "keysSub": "加密保存，从不显示",
+      "webhooks": "Webhook 和按事件触发的例行任务",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "已连接的计算机",
+      "computersSub": "智能体的桌面和终端",
+      "tools": "每个智能体的工具",
+      "toolsSub": "每个智能体在各连接器中的权限范围",
+      "history": "技术记录",
+      "historySub": "工具调用、费用和错误",
+      "skills": "技能",
+      "skillsSub": "团队的 SKILL.md 文件",
+      "vault": "保险库",
+      "vaultSub": "登录信息、密钥和联系人",
+      "storage": "存储",
+      "storageSub": "文件存放的位置",
+      "import": "导入和导出",
+      "importSub": "导入或导出工作区数据"
+    },
+    "widgets": {
+      "title": "小组件",
+      "add": "+ 小组件",
+      "dragHint": "拖动以重新排序",
+      "done": "完成",
+      "edit": "编辑",
+      "remove": "移除 {{name}}",
+      "pages": "小组件页面",
+      "page": "第 {{n}} 页，共 {{count}} 页",
+      "addTitle": "添加小组件",
+      "addHint": "点按以添加或移除。",
+      "waiting": "等待中",
+      "fromClients": "来自客户",
+      "working": "工作中",
+      "today": "今天",
+      "open": "未完成",
+      "toReview": "待审核",
+      "delivered": "已交付",
+      "new": "新",
+      "automatic": "自动",
+      "kind": {
+        "decisions": "决策",
+        "changes": "变更",
+        "working": "团队动态",
+        "agenda": "今日日程",
+        "portal": "门户",
+        "review": "审核",
+        "deliveries": "本周交付",
+        "aiUsage": "AI 用量",
+        "whatsapp": "WhatsApp",
+        "tasks": "任务",
+        "routines": "例行任务"
+      },
+      "what": {
+        "decisions": "重要决策",
+        "changes": "客户的变更请求",
+        "working": "谁在工作",
+        "agenda": "你的日历",
+        "portal": "审批",
+        "review": "视频",
+        "deliveries": "已发布和已排期",
+        "aiUsage": "套餐用量",
+        "whatsapp": "新对话",
+        "tasks": "等你处理的事",
+        "routines": "自动运行"
+      }
+    },
+    "decisionsPage": {
+      "changes": "客户的变更请求",
+      "open": "打开",
+      "adjusting_other": "门户中有 {{count}} 个变更请求"
+    },
+    "run": {
+      "tabs": "智能体正在做什么",
+      "now": "现在",
+      "screen": "屏幕",
+      "files": "文件",
+      "working": "正在工作",
+      "thinking": "思考中",
+      "stop": "停止",
+      "idea": "提个想法",
+      "noFiles": "此对话中还没有产出任何内容。",
+      "noScreen": "这里没有它自己的计算机。",
+      "since_other": "{{count}} 分钟前开始"
+    },
+    "reviewWaiting_other": "{{count}} 个视频待审核",
+    "portalRing": "已批准 {{pct}}%"
   }
 }

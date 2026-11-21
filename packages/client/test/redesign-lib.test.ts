@@ -72,3 +72,14 @@ describe("a call's card", () => {
     expect(phoneCallOf({})).toBeNull();
   });
 });
+
+describe("a name as the screens show it", () => {
+  test("a name in capitals reads as a name; acronyms, handles and mixed case stay", async () => {
+    const { shownName } = await import("../src/lib/shown-name");
+    expect(shownName("ROSA")).toBe("Rosa");
+    expect(shownName("JOÃO SEO")).toBe("João Seo");
+    expect(shownName("MAX")).toBe("MAX");
+    expect(shownName("Ada")).toBe("Ada");
+    expect(shownName("Pesquisador Growth")).toBe("Pesquisador Growth");
+  });
+});

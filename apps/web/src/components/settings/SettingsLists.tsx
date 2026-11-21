@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
+import { StartChoice } from "./StartChoice";
 
 /*
  * The settings' two lists (docs/adr/doug-0055-redesign-vidro.md): Geral, the workspace's own pages as rows with Modo
@@ -172,6 +173,7 @@ export function StartSection() {
             title: t("places.settings.notifications"),
             sub: t("places.settings.notificationsSub"),
           },
+          { id: "start-page", title: t("home.start.label"), control: <StartChoice /> },
         ]}
       />
       {org.chatPrefs !== undefined && (

@@ -17331,7 +17331,9 @@
       "about": "DougBot 정보",
       "generalPersonal": "나에 대해",
       "keysPersonal": "AI와 앱",
-      "membersPersonal": "사람"
+      "membersPersonal": "사람",
+      "start": "일반",
+      "developer": "개발자"
     },
     "advanced": "고급",
     "tab": {
@@ -17367,7 +17369,9 @@
       "usagePersonal": "에이전트가 쓰는 AI의 양과 내 요금제예요.",
       "connectorsPersonal": "내 앱과 MCP 서버를 한 번 연결해 에이전트가 쓰게 해요.",
       "membersPersonal": "여기에 함께 있는 사람이에요.",
-      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요."
+      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
+      "start": "회사의 기본 정보예요. 나머지는 Doug에게 요청하세요.",
+      "developer": "기술 설정: MCP 커넥터, 키, 웹훅, 컴퓨터, 에이전트별 도구, 기술 기록."
     },
     "support": {
       "title": "지원팀에 연락",
@@ -18628,7 +18632,9 @@
       },
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
-      "stuck": "막혀서 끝내기 전에 멈췄어요."
+      "stuck": "막혀서 끝내기 전에 멈췄어요.",
+      "phone_call_self": "{{to}}(으)로 나에게 거는 중",
+      "phone_call_someone": "{{name}}에게 거는 중"
     }
   },
   "builtinTools": {
@@ -23151,5 +23157,175 @@
         "YEARFRAC": "두 날짜 사이의 기간이 1년 중 차지하는 비율"
       }
     }
+  },
+  "places": {
+    "nav": "장소",
+    "conversations": "대화",
+    "portal": "포털",
+    "decisions": "결정",
+    "review": "검토",
+    "tools": "도구",
+    "portalWaiting": "포털에서 팀을 기다리는 항목이 있어요",
+    "search": "검색하거나 요청하기",
+    "fixed": "고정됨",
+    "clients": "고객",
+    "team": "팀",
+    "toolsLead": "팀이 쓰는 모든 것을 한곳에.",
+    "toolHint": {
+      "whatsapp": "내 번호의 대화",
+      "notifications": "일어난 모든 일을 순서대로"
+    },
+    "session": {
+      "new": "새 세션",
+      "started": "새 세션입니다. 에이전트는 처음부터 시작하고 기억은 그대로 남아요.",
+      "more": "더보기",
+      "earlier": "이전 세션",
+      "none": "아직 이전 세션이 없어요. 연필을 누르면 새 세션이 시작돼요.",
+      "untitled": "제목 없는 세션",
+      "continue": "이 세션 이어가기",
+      "reopened": "세션을 다시 열었어요",
+      "messages_other": "메시지 {{count}}개"
+    },
+    "call": {
+      "me": "나에게 전화",
+      "other": "다른 사람에게 전화",
+      "you": "나",
+      "noLineTitle": "Doug에게 아직 전화 회선이 없어요",
+      "noLineOwner": "설정 › 음성에서 통화 서비스를 한 번 연결하면 Doug가 전화할 수 있어요.",
+      "noLineMember": "전화 회선은 워크스페이스 소유자가 연결해요. 소유자에게 요청하세요.",
+      "notAllowed": "소유자와 관리자만 Doug에게 전화를 요청할 수 있어요.",
+      "toMine": "Doug가 {{number}}(으)로 전화해요.",
+      "myNumber": "내 번호",
+      "myNumberHint": "국가 번호를 포함해 입력하세요. 다음을 위해 저장돼요.",
+      "number": "번호",
+      "name": "누구",
+      "aboutMine": "무슨 일인가요? (선택)",
+      "about": "통화 목적",
+      "setUp": "회선 연결",
+      "go": "지금 전화",
+      "cardTitle": "{{who}}에게 전화",
+      "calling": "{{number}}(으)로 거는 중…",
+      "failed": "아무도 받지 않았어요",
+      "showTranscript": "대화 보기",
+      "hideTranscript": "대화 숨기기",
+      "ended_other": "종료 · {{count}}분"
+    },
+    "settings": {
+      "entry": {
+        "start": "일반",
+        "members": "사람과 에이전트",
+        "connectors": "연결된 앱",
+        "usage": "AI와 요금제",
+        "account": "내 계정",
+        "developer": "개발자"
+      },
+      "devOnLead": "개발자 모드가 켜져 있어요. 기술 설정은 같은 모양으로 ‘개발자’에 있어요.",
+      "company": "회사",
+      "companySub": "{{name}} · 로고, 이름, 시간대",
+      "about": "회사 소개",
+      "aboutSub": "모든 에이전트가 일하기 전에 아는 내용",
+      "media": "GIFs와 스티커",
+      "mediaSub": "에이전트가 채팅에 보내는 것",
+      "voice": "음성과 통화",
+      "voiceSub": "실시간 음성과 Doug의 전화 회선",
+      "portal": "고객 포털",
+      "portalSub": "고객과 고객의 링크",
+      "approvals": "내 승인 요청하기",
+      "approvalsSub": "누가 나 대신 승인하고, 내가 무엇을 승인하는지",
+      "notifications": "알림",
+      "notificationsSub": "내 기기에 오는 것",
+      "devMode": "개발자 모드",
+      "devModeOff": "기술 설정을 보여줘요: MCP 커넥터, 키, 웹훅, 컴퓨터, 로그",
+      "devModeOn": "나에게만 켜져 있어요. 다른 멤버는 간단 모드를 유지해요."
+    },
+    "dev": {
+      "mcp": "MCP 커넥터",
+      "mcpSub": "에이전트가 접속하는 서버와 방법",
+      "keys": "API 키와 자격 증명",
+      "keysSub": "암호화해 보관하고 절대 보여주지 않아요",
+      "webhooks": "웹훅과 이벤트별 루틴",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "연결된 컴퓨터",
+      "computersSub": "에이전트의 데스크톱과 터미널",
+      "tools": "에이전트별 도구",
+      "toolsSub": "커넥터마다 각 에이전트의 권한",
+      "history": "기술 기록",
+      "historySub": "도구 호출, 비용, 오류",
+      "skills": "스킬",
+      "skillsSub": "팀의 SKILL.md 파일",
+      "vault": "보관함",
+      "vaultSub": "로그인, 키, 연락처",
+      "storage": "저장소",
+      "storageSub": "파일이 보관되는 곳",
+      "import": "가져오기와 내보내기",
+      "importSub": "워크스페이스 데이터를 가져오거나 내보내기"
+    },
+    "widgets": {
+      "title": "위젯",
+      "add": "+ 위젯",
+      "dragHint": "끌어서 순서 바꾸기",
+      "done": "완료",
+      "edit": "편집",
+      "remove": "{{name}} 제거",
+      "pages": "위젯 페이지",
+      "page": "{{count}}쪽 중 {{n}}쪽",
+      "addTitle": "위젯 추가",
+      "addHint": "탭해서 추가하거나 제거하세요.",
+      "waiting": "대기 중",
+      "fromClients": "고객 요청",
+      "working": "작업 중",
+      "today": "오늘",
+      "open": "진행 중",
+      "toReview": "검토 대기",
+      "delivered": "전달됨",
+      "new": "새 항목",
+      "automatic": "자동",
+      "kind": {
+        "decisions": "결정",
+        "changes": "변경",
+        "working": "지금 팀",
+        "agenda": "오늘 일정",
+        "portal": "포털",
+        "review": "검토",
+        "deliveries": "이번 주 전달",
+        "aiUsage": "AI 사용량",
+        "whatsapp": "WhatsApp",
+        "tasks": "작업",
+        "routines": "루틴"
+      },
+      "what": {
+        "decisions": "중요한 결정",
+        "changes": "고객의 변경 요청",
+        "working": "일하는 사람",
+        "agenda": "내 캘린더",
+        "portal": "승인",
+        "review": "동영상",
+        "deliveries": "게시됨 및 예약됨",
+        "aiUsage": "요금제 기준",
+        "whatsapp": "새 대화",
+        "tasks": "나를 기다리는 일",
+        "routines": "알아서 실행 중"
+      }
+    },
+    "decisionsPage": {
+      "changes": "고객의 변경 요청",
+      "open": "열기",
+      "adjusting_other": "포털에서 요청된 변경 {{count}}건"
+    },
+    "run": {
+      "tabs": "에이전트가 하는 일",
+      "now": "지금",
+      "screen": "화면",
+      "files": "파일",
+      "working": "지금 작업 중",
+      "thinking": "생각 중",
+      "stop": "중지",
+      "idea": "아이디어 주기",
+      "noFiles": "이 대화에서 아직 만든 것이 없어요.",
+      "noScreen": "여기에는 전용 컴퓨터가 없어요.",
+      "since_other": "{{count}}분 전에 시작"
+    },
+    "reviewWaiting_other": "검토할 동영상 {{count}}개",
+    "portalRing": "{{pct}}% 승인됨"
   }
 }

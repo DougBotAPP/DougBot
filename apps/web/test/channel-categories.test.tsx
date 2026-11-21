@@ -22,7 +22,8 @@ const go = async (state = seedState(), { api = createFakeApi(state), channel = G
 };
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
 /** "Canais", the sidebar's part with the channels in no category (all of them, with no categories). */
-const canais = () => within(nav()).getByRole("button", { name: "Grupos" }).closest(".sidebar__section") as HTMLElement;
+const canais = () =>
+  within(nav()).getByRole("button", { name: "Clientes" }).closest(".sidebar__section") as HTMLElement;
 const names = () =>
   [...canais().querySelectorAll(".sidebar__section-body a.sidebar__item > .sidebar__item-label")].map(
     (l) => l.textContent,
@@ -356,7 +357,7 @@ describe("a category in the sidebar (ADR 0080)", () => {
     const { body } = category("Engenharia");
     expect(body.contains(channel("eng"))).toBe(true);
     // Under the Canais part, not in the category.
-    const loose = category("Grupos").body;
+    const loose = category("Clientes").body;
     expect(loose.contains(channel("general"))).toBe(true);
     expect(body.contains(channel("general"))).toBe(false);
     // No step in: a channel's # sits in its header's chevron column, as the ones in no category (sidebar-css.test.ts).
@@ -421,19 +422,20 @@ describe("a category in the sidebar (ADR 0080)", () => {
       await settle(8);
     };
     const sidebar = nav();
-    await click(category("Mensagens diretas").toggle);
-    expect(saved(ORG_ID)).toEqual(["people"]);
+    // Time holds the agents and the people one talks to (docs/adr/doug-0055-redesign-vidro.md): its key is the agents'.
+    await click(category("Time").toggle);
+    expect(saved(ORG_ID)).toEqual(["agents"]);
 
     await switchTo(BETA_ID);
     expect(nav()).toBe(sidebar);
-    expect(open("Mensagens diretas")).toBe("true");
-    await click(category("Grupos").toggle);
+    expect(open("Time")).toBe("true");
+    await click(category("Clientes").toggle);
     expect(saved(BETA_ID)).toEqual(["channels"]);
-    expect(saved(ORG_ID)).toEqual(["people"]);
+    expect(saved(ORG_ID)).toEqual(["agents"]);
 
     await switchTo(ORG_ID);
-    expect(open("Mensagens diretas")).toBe("false");
-    expect(open("Grupos")).toBe("true");
+    expect(open("Time")).toBe("false");
+    expect(open("Clientes")).toBe("true");
   });
 });
 
@@ -472,16 +474,16 @@ describe("dragging a channel into, out of and between categories (ADR 0080)", ()
 
   test("out to Grupos it leaves its category; let go on its own row, it stays where it was", async () => {
     const state = await go(withCategory());
-    expect(await dragInto(channel("eng"), category("Grupos").body, () => category("Grupos").root)).toBe("into");
+    expect(await dragInto(channel("eng"), category("Clientes").body, () => category("Clientes").root)).toBe("into");
     expect(places(state)).toEqual([[ENG_ID, { categoryId: null }]]);
-    expect(category("Grupos").body.contains(channel("eng"))).toBe(true);
+    expect(category("Clientes").body.contains(channel("eng"))).toBe(true);
 
     // A short drag that ends on the row it started from sends nothing (not "to the end of the part around it").
     await act(async () => fireEvent.dragStart(channel("general"), { dataTransfer }));
     const own = createEvent.dragOver(channel("general"), { dataTransfer });
     await act(async () => fireEvent(channel("general"), own));
     expect(own.defaultPrevented).toBe(false);
-    expect(category("Grupos").root.getAttribute("data-drop")).toBeNull();
+    expect(category("Clientes").root.getAttribute("data-drop")).toBeNull();
     await act(async () => fireEvent.drop(channel("general"), { dataTransfer }));
     await settle(3);
     expect(places(state)).toHaveLength(1);
@@ -505,7 +507,7 @@ describe("dragging a channel into, out of and between categories (ADR 0080)", ()
     const state = await go(withCategory());
     expect(await dragOnto(channel("eng"), head("Engenharia"), "top")).toBeNull();
     expect(await dragInto(channel("eng"), category("Engenharia").body, () => head("Engenharia"))).toBeNull();
-    expect(await dragInto(channel("general"), category("Grupos").body, () => category("Grupos").root)).toBeNull();
+    expect(await dragInto(channel("general"), category("Clientes").body, () => category("Clientes").root)).toBeNull();
     expect(places(state)).toEqual([]);
   });
 });

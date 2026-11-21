@@ -93,10 +93,10 @@ describe("the sidebar on a phone (drawer)", () => {
     onPhone();
     const { router } = await go(`c/${GENERAL_ID}`);
     await click(menuButton());
-    // Docs starts closed: Drive is the icon on its header.
-    await click(within(nav()).getAllByRole("link", { name: "Drive" })[0] as HTMLElement);
+    // Ferramentas, one of the five places (docs/adr/doug-0055-redesign-vidro.md).
+    await click(within(nav()).getByRole("link", { name: "Ferramentas" }));
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/drive`);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/tools`);
     expect(nav().getAttribute("data-open")).toBe("false");
     // Not a chat page: the shell's bar carries the menu, the workspace and search.
     const bar = document.querySelector(".shell__bar") as HTMLElement;
@@ -106,11 +106,10 @@ describe("the sidebar on a phone (drawer)", () => {
 
   test("a link to the page already open closes it too", async () => {
     onPhone();
-    await go("drive");
+    await go("tools");
     await click(menuButton());
     expect(nav().getAttribute("data-open")).toBe("true");
-    // Docs starts closed: Drive is the icon on its header.
-    await click(within(nav()).getAllByRole("link", { name: "Drive" })[0] as HTMLElement);
+    await click(within(nav()).getByRole("link", { name: "Ferramentas" }));
     await settle();
     expect(nav().getAttribute("data-open")).toBe("false");
   });

@@ -17998,7 +17998,9 @@
       "about": "Over DougBot",
       "generalPersonal": "Over jou",
       "keysPersonal": "AI en apps",
-      "membersPersonal": "Mensen"
+      "membersPersonal": "Mensen",
+      "start": "Algemeen",
+      "developer": "Ontwikkelaar"
     },
     "advanced": "Geavanceerd",
     "tab": {
@@ -18034,7 +18036,9 @@
       "usagePersonal": "Hoeveel AI je agents gebruiken, en je abonnement.",
       "connectorsPersonal": "Je apps en MCP-servers, één keer verbonden voor je agents.",
       "membersPersonal": "Wie hier met je is.",
-      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles."
+      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
+      "start": "De basis van het bedrijf. Vraag Doug om de rest.",
+      "developer": "De technische instellingen: MCP-connectors, sleutels, webhooks, computers, hulpmiddelen per agent en de technische geschiedenis."
     },
     "support": {
       "title": "Support bereiken",
@@ -19325,7 +19329,9 @@
       },
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
-      "stuck": "Ik liep vast en stopte voordat ik klaar was."
+      "stuck": "Ik liep vast en stopte voordat ik klaar was.",
+      "phone_call_self": "Belt je op {{to}}",
+      "phone_call_someone": "Belt {{name}}"
     }
   },
   "builtinTools": {
@@ -24039,5 +24045,180 @@
         "YEARFRAC": "Het deel van een jaar tussen twee datums"
       }
     }
+  },
+  "places": {
+    "nav": "Plekken",
+    "conversations": "Gesprekken",
+    "portal": "Portaal",
+    "decisions": "Beslissingen",
+    "review": "Beoordeling",
+    "tools": "Hulpmiddelen",
+    "portalWaiting": "Er wacht iets in het portaal op het team",
+    "search": "Zoeken of vragen",
+    "fixed": "Vastgezet",
+    "clients": "Klanten",
+    "team": "Team",
+    "toolsLead": "Alles wat het team gebruikt, op één plek.",
+    "toolHint": {
+      "whatsapp": "De gesprekken van je nummers",
+      "notifications": "Alles wat er gebeurde, op volgorde"
+    },
+    "session": {
+      "new": "Nieuwe sessie",
+      "started": "Nieuwe sessie. De agent begint opnieuw; zijn geheugen blijft.",
+      "more": "Meer",
+      "earlier": "Eerdere sessies",
+      "none": "Nog geen eerdere sessies. Het potlood start een nieuwe.",
+      "untitled": "Sessie zonder titel",
+      "continue": "Deze sessie voortzetten",
+      "reopened": "Sessie heropend",
+      "messages_one": "{{count}} bericht",
+      "messages_other": "{{count}} berichten"
+    },
+    "call": {
+      "me": "Bel mij",
+      "other": "Iemand bellen",
+      "you": "jij",
+      "noLineTitle": "Doug heeft nog geen telefoonlijn",
+      "noLineOwner": "Koppel je beldienst één keer in Instellingen › Stem en Doug kan bellen.",
+      "noLineMember": "Een eigenaar van de werkruimte koppelt de telefoonlijn. Vraag het hem.",
+      "notAllowed": "Alleen eigenaren en beheerders vragen Doug om te bellen.",
+      "toMine": "Doug belt je op {{number}}.",
+      "myNumber": "Je nummer",
+      "myNumberHint": "Met de landcode. Bewaard voor de volgende keer.",
+      "number": "Nummer",
+      "name": "Wie",
+      "aboutMine": "Waarover? (optioneel)",
+      "about": "Waar het gesprek voor is",
+      "setUp": "Lijn koppelen",
+      "go": "Nu bellen",
+      "cardTitle": "Gesprek met {{who}}",
+      "calling": "{{number}} bellen…",
+      "failed": "Niemand nam op",
+      "showTranscript": "Gesprek bekijken",
+      "hideTranscript": "Gesprek verbergen",
+      "ended_one": "Beëindigd · {{count}} min",
+      "ended_other": "Beëindigd · {{count}} min"
+    },
+    "settings": {
+      "entry": {
+        "start": "Algemeen",
+        "members": "Mensen en agents",
+        "connectors": "Gekoppelde apps",
+        "usage": "AI en abonnement",
+        "account": "Je account",
+        "developer": "Ontwikkelaar"
+      },
+      "devOnLead": "Dev-modus staat aan: de technische instellingen staan onder Ontwikkelaar, in dezelfde stijl.",
+      "company": "Bedrijf",
+      "companySub": "{{name}} · logo, naam en tijdzone",
+      "about": "Over het bedrijf",
+      "aboutSub": "Wat elke agent weet voordat hij aan het werk gaat",
+      "media": "GIFs en stickers",
+      "mediaSub": "Wat agents in de chat sturen",
+      "voice": "Stem en gesprekken",
+      "voiceSub": "Live stem en de telefoonlijn van Doug",
+      "portal": "Klantenportaal",
+      "portalSub": "Je klanten en hun links",
+      "approvals": "Om mijn goedkeuring vragen",
+      "approvalsSub": "Wie voor mij goedkeurt, en wat ik goedkeur",
+      "notifications": "Meldingen",
+      "notificationsSub": "Wat er op je apparaten binnenkomt",
+      "devMode": "Dev-modus",
+      "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
+      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus."
+    },
+    "dev": {
+      "mcp": "MCP-connectors",
+      "mcpSub": "De servers die je agents bereiken, en hoe",
+      "keys": "API-sleutels en inloggegevens",
+      "keysSub": "Versleuteld bewaard, nooit getoond",
+      "webhooks": "Webhooks en routines per gebeurtenis",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "Gekoppelde computers",
+      "computersSub": "De desktops en terminals van de agents",
+      "tools": "Hulpmiddelen per agent",
+      "toolsSub": "De rechten van elke agent in elke connector",
+      "history": "Technische geschiedenis",
+      "historySub": "Aanroepen van hulpmiddelen, kosten en fouten",
+      "skills": "Vaardigheden (skills)",
+      "skillsSub": "De SKILL.md-bestanden van het team",
+      "vault": "Kluis",
+      "vaultSub": "Logins, sleutels en contacten",
+      "storage": "Opslag",
+      "storageSub": "Waar de bestanden staan",
+      "import": "Importeren en exporteren",
+      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen"
+    },
+    "widgets": {
+      "title": "Widgets",
+      "add": "+ Widget",
+      "dragHint": "Sleep om de volgorde te wijzigen",
+      "done": "Klaar",
+      "edit": "Bewerken",
+      "remove": "{{name}} verwijderen",
+      "pages": "Widgetpagina's",
+      "page": "Pagina {{n}} van {{count}}",
+      "addTitle": "Widget toevoegen",
+      "addHint": "Tik om toe te voegen of te verwijderen.",
+      "waiting": "wachtend",
+      "fromClients": "van klanten",
+      "working": "aan het werk",
+      "today": "vandaag",
+      "open": "openstaand",
+      "toReview": "te beoordelen",
+      "delivered": "geleverd",
+      "new": "nieuw",
+      "automatic": "automatisch",
+      "kind": {
+        "decisions": "Beslissingen",
+        "changes": "Wijzigingen",
+        "working": "Team nu",
+        "agenda": "Agenda van vandaag",
+        "portal": "Portaal",
+        "review": "Beoordeling",
+        "deliveries": "Leveringen deze week",
+        "aiUsage": "AI-gebruik",
+        "whatsapp": "WhatsApp",
+        "tasks": "Taken",
+        "routines": "Routines"
+      },
+      "what": {
+        "decisions": "Belangrijke beslissingen",
+        "changes": "Wijzigingsverzoeken van klanten",
+        "working": "Wie er werkt",
+        "agenda": "Je agenda",
+        "portal": "Goedkeuringen",
+        "review": "Video's",
+        "deliveries": "Gepost en gepland",
+        "aiUsage": "Van het abonnement",
+        "whatsapp": "Nieuwe gesprekken",
+        "tasks": "Wat op jou wacht",
+        "routines": "Lopen vanzelf"
+      }
+    },
+    "decisionsPage": {
+      "changes": "Wijzigingsverzoeken van klanten",
+      "open": "Openen",
+      "adjusting_one": "{{count}} wijziging gevraagd in het portaal",
+      "adjusting_other": "{{count}} wijzigingen gevraagd in het portaal"
+    },
+    "run": {
+      "tabs": "Wat de agent doet",
+      "now": "Nu",
+      "screen": "Scherm",
+      "files": "Bestanden",
+      "working": "nu aan het werk",
+      "thinking": "Denkt na",
+      "stop": "Stoppen",
+      "idea": "Idee geven",
+      "noFiles": "Nog niets gemaakt in dit gesprek.",
+      "noScreen": "Hier geen eigen computer.",
+      "since_one": "{{count}} min geleden begonnen",
+      "since_other": "{{count}} min geleden begonnen"
+    },
+    "reviewWaiting_one": "{{count}} video om te beoordelen",
+    "reviewWaiting_other": "{{count}} video's om te beoordelen",
+    "portalRing": "{{pct}}% goedgekeurd"
   }
 }

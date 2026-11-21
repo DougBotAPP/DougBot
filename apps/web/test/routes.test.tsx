@@ -76,7 +76,9 @@ describe("route guards", () => {
   test("signed in: / → the organization → Início (ADR 0108)", async () => {
     const { router } = await renderApp("/", { api: createFakeApi() });
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
-    expect(screen().getByRole("heading", { level: 1 }).textContent).toMatch(/, Walter$/);
+    // Conversas (docs/adr/doug-0055-redesign-vidro.md), the greeting under its title.
+    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Conversas");
+    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toMatch(/, Walter/);
     expect(screen().getByRole("navigation", { name: "Navegação do workspace" })).toBeTruthy();
   });
 

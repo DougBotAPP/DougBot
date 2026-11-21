@@ -152,13 +152,14 @@ describe("the strategic schedule", () => {
     expect(card("Carrossel de receitas").dataset.stage).toBe("approved");
     expect(card("Story de enquete").dataset.stage).toBe("todo");
     const face = card("Reel do treino");
-    // The board's own card: its type, its stage and the team's labels as chips, then its facts.
+    // The redesign's Trello card (docs/adr/doug-0055-redesign-vidro.md): its type and the team's labels as chips on
+    // top, the stage as a dot and its word, then its facts.
     expect([...face.querySelectorAll(".portal-card__chips .ac-chip")].map((c) => c.textContent)).toEqual([
       "Reel",
-      "Em produção",
       "em edição",
     ]);
-    expect(face.querySelector(".portal-dot")?.getAttribute("data-stage")).toBe("doing");
+    expect(face.querySelector(".plan-card__stage")?.getAttribute("data-stage")).toBe("doing");
+    expect(face.querySelector(".plan-card__stage")?.textContent).toBe("Em produção");
     expect(face.querySelector(".portal-swatch")?.getAttribute("data-color")).toBe("yellow");
     expect([...face.querySelectorAll(".ac-factline__fact")].map((f) => f.getAttribute("title"))).toEqual([
       expect.stringMatching(/^Post: 14 de /),

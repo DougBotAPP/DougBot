@@ -17339,7 +17339,9 @@
       "about": "DougBot について",
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
-      "membersPersonal": "メンバー"
+      "membersPersonal": "メンバー",
+      "start": "一般",
+      "developer": "開発者"
     },
     "advanced": "詳細設定",
     "tab": {
@@ -17375,7 +17377,9 @@
       "usagePersonal": "エージェントが使うAIの量と、あなたのプラン。",
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
-      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。"
+      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
+      "start": "会社の基本情報です。残りは Doug に頼んでください。",
+      "developer": "技術的な設定: MCP コネクタ、キー、Webhook、コンピューター、エージェントごとのツール、技術履歴。"
     },
     "support": {
       "title": "サポートに連絡",
@@ -18636,7 +18640,9 @@
       },
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
-      "stuck": "行き詰まったため、完了前に停止しました。"
+      "stuck": "行き詰まったため、完了前に停止しました。",
+      "phone_call_self": "{{to}} であなたに発信中",
+      "phone_call_someone": "{{name}} に発信中"
     }
   },
   "builtinTools": {
@@ -23159,5 +23165,175 @@
         "YEARFRAC": "2つの日付の間の期間が1年に占める割合"
       }
     }
+  },
+  "places": {
+    "nav": "場所",
+    "conversations": "会話",
+    "portal": "ポータル",
+    "decisions": "決定",
+    "review": "レビュー",
+    "tools": "ツール",
+    "portalWaiting": "ポータルでチームを待っている項目があります",
+    "search": "検索または依頼",
+    "fixed": "ピン留め",
+    "clients": "クライアント",
+    "team": "チーム",
+    "toolsLead": "チームが使うものをすべて一か所に。",
+    "toolHint": {
+      "whatsapp": "あなたの番号の会話",
+      "notifications": "起きたことすべてを順番に"
+    },
+    "session": {
+      "new": "新しいセッション",
+      "started": "新しいセッションです。エージェントは最初から始めますが、記憶は残ります。",
+      "more": "その他",
+      "earlier": "以前のセッション",
+      "none": "以前のセッションはまだありません。鉛筆で新しいセッションを始められます。",
+      "untitled": "無題のセッション",
+      "continue": "このセッションを続ける",
+      "reopened": "セッションを再開しました",
+      "messages_other": "{{count}} 件のメッセージ"
+    },
+    "call": {
+      "me": "自分に電話",
+      "other": "誰かに電話",
+      "you": "あなた",
+      "noLineTitle": "Doug にはまだ電話回線がありません",
+      "noLineOwner": "設定 › 音声 で通話サービスを一度つなぐと、Doug が電話できるようになります。",
+      "noLineMember": "電話回線はワークスペースのオーナーがつなぎます。オーナーに頼んでください。",
+      "notAllowed": "Doug に電話を頼めるのはオーナーと管理者だけです。",
+      "toMine": "Doug が {{number}} に電話します。",
+      "myNumber": "あなたの番号",
+      "myNumberHint": "国番号から入力してください。次回のために保存されます。",
+      "number": "番号",
+      "name": "相手",
+      "aboutMine": "用件は？（任意）",
+      "about": "電話の目的",
+      "setUp": "回線をつなぐ",
+      "go": "今すぐ電話",
+      "cardTitle": "{{who}} への電話",
+      "calling": "{{number}} に発信中…",
+      "failed": "応答がありませんでした",
+      "showTranscript": "会話を見る",
+      "hideTranscript": "会話を隠す",
+      "ended_other": "終了 · {{count}} 分"
+    },
+    "settings": {
+      "entry": {
+        "start": "一般",
+        "members": "メンバーとエージェント",
+        "connectors": "連携アプリ",
+        "usage": "AI とプラン",
+        "account": "あなたのアカウント",
+        "developer": "開発者"
+      },
+      "devOnLead": "開発モードがオンです。技術的な設定は「開発者」に同じ見た目で表示されます。",
+      "company": "会社",
+      "companySub": "{{name}} · ロゴ、名前、タイムゾーン",
+      "about": "会社について",
+      "aboutSub": "すべてのエージェントが仕事の前に知っていること",
+      "media": "GIFs とステッカー",
+      "mediaSub": "エージェントがチャットで送るもの",
+      "voice": "音声と通話",
+      "voiceSub": "ライブ音声と Doug の電話回線",
+      "portal": "クライアントポータル",
+      "portalSub": "クライアントとそのリンク",
+      "approvals": "自分の承認を求める",
+      "approvalsSub": "誰が代わりに承認し、自分が何を承認するか",
+      "notifications": "通知",
+      "notificationsSub": "デバイスに届くもの",
+      "devMode": "開発モード",
+      "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
+      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
+    },
+    "dev": {
+      "mcp": "MCP コネクタ",
+      "mcpSub": "エージェントが接続するサーバーと、その方法",
+      "keys": "API キーと認証情報",
+      "keysSub": "暗号化して保管し、表示しません",
+      "webhooks": "Webhook とイベント別ルーティン",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "接続済みのコンピューター",
+      "computersSub": "エージェントのデスクトップとターミナル",
+      "tools": "エージェントごとのツール",
+      "toolsSub": "各コネクタでの各エージェントの権限",
+      "history": "技術履歴",
+      "historySub": "ツール呼び出し、コスト、エラー",
+      "skills": "スキル",
+      "skillsSub": "チームの SKILL.md ファイル",
+      "vault": "保管庫",
+      "vaultSub": "ログイン、キー、連絡先",
+      "storage": "ストレージ",
+      "storageSub": "ファイルの保存先",
+      "import": "インポートとエクスポート",
+      "importSub": "ワークスペースのデータを取り込む・持ち出す"
+    },
+    "widgets": {
+      "title": "ウィジェット",
+      "add": "+ ウィジェット",
+      "dragHint": "ドラッグして並べ替え",
+      "done": "完了",
+      "edit": "編集",
+      "remove": "{{name}} を削除",
+      "pages": "ウィジェットのページ",
+      "page": "{{n}} / {{count}} ページ",
+      "addTitle": "ウィジェットを追加",
+      "addHint": "タップして追加・削除します。",
+      "waiting": "待機中",
+      "fromClients": "クライアントから",
+      "working": "作業中",
+      "today": "今日",
+      "open": "未完了",
+      "toReview": "レビュー待ち",
+      "delivered": "納品済み",
+      "new": "新着",
+      "automatic": "自動",
+      "kind": {
+        "decisions": "決定",
+        "changes": "変更",
+        "working": "チームの今",
+        "agenda": "今日の予定",
+        "portal": "ポータル",
+        "review": "レビュー",
+        "deliveries": "今週の納品",
+        "aiUsage": "AI の利用",
+        "whatsapp": "WhatsApp",
+        "tasks": "タスク",
+        "routines": "ルーティン"
+      },
+      "what": {
+        "decisions": "重要な決定",
+        "changes": "クライアントの変更依頼",
+        "working": "作業中のメンバー",
+        "agenda": "あなたのカレンダー",
+        "portal": "承認",
+        "review": "動画",
+        "deliveries": "投稿済みと予約済み",
+        "aiUsage": "プランのうち",
+        "whatsapp": "新しい会話",
+        "tasks": "あなた待ちのもの",
+        "routines": "自動で実行中"
+      }
+    },
+    "decisionsPage": {
+      "changes": "クライアントからの変更依頼",
+      "open": "開く",
+      "adjusting_other": "ポータルで依頼された変更 {{count}} 件"
+    },
+    "run": {
+      "tabs": "エージェントがしていること",
+      "now": "今",
+      "screen": "画面",
+      "files": "ファイル",
+      "working": "作業中",
+      "thinking": "考え中",
+      "stop": "停止",
+      "idea": "アイデアを伝える",
+      "noFiles": "この会話ではまだ何も作られていません。",
+      "noScreen": "ここには専用のコンピューターがありません。",
+      "since_other": "{{count}} 分前に開始"
+    },
+    "reviewWaiting_other": "レビュー待ちの動画 {{count}} 本",
+    "portalRing": "{{pct}}% 承認済み"
   }
 }

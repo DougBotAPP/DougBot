@@ -1,4 +1,4 @@
-import { usePortalOverview, useVideoReviews } from "@dougbot/client";
+import { usePortalOverview, useTasksUnread, useVideoReviews } from "@dougbot/client";
 import { type PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import { portalTotals } from "@dougbot/client/lib/portal";
 import { badgeCount } from "@dougbot/client/lib/unread";
@@ -46,13 +46,24 @@ export function PlacesNav({ waiting }: { waiting: number }) {
     return counts.adjusting + counts.approved > 0;
   })();
   const reviewsWaiting = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  // Tarefas is a tile of Ferramentas: a mention of me in a task's conversation counts on Ferramentas (red, as on a
+  // channel), a reply I haven't read makes it bold (ADR 0145).
+  const tasks = useTasksUnread(org.id);
   const shown = PLACES.filter(
     (p) =>
       (p !== "portal" || (portalOn && !hidden.includes("portal"))) &&
       (p !== "review" || (reviews.isSuccess && !hidden.includes("review"))),
   );
   const mark = (p: Place) =>
-    p === "decisions" && waiting > 0 ? (
+    p === "tools" && tasks.mentions > 0 ? (
+      <span
+        className="places__count places__count--mention"
+        role="img"
+        aria-label={t("shell.unreadMentions", { count: tasks.mentions })}
+      >
+        {badgeCount(tasks.mentions)}
+      </span>
+    ) : p === "decisions" && waiting > 0 ? (
       <span className="places__count" role="img" aria-label={t("notifications.summaryWaiting", { count: waiting })}>
         {badgeCount(waiting)}
       </span>
@@ -73,6 +84,7 @@ export function PlacesNav({ waiting }: { waiting: number }) {
           className="places__item"
           data-place={p}
           aria-current={here === p ? "page" : undefined}
+          data-unread={p === "tools" ? tasks.unread > 0 : undefined}
         >
           <Icon name={PLACE_ICONS[p]} size={18} />
           <span className="places__label">{t(`places.${p}`)}</span>

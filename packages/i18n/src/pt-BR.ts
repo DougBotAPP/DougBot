@@ -19644,8 +19644,8 @@ export const ptBR = {
         "Vamos começar por algo de verdade: **me passa uma tarefa chata que você faz toda semana.** Eu resolvo agora, aqui mesmo, e se ficar do seu jeito eu passo a fazer toda semana pra você.",
       action_open_page: "Abrir uma tela",
       /** A call a person asked the Doug for (docs/adr/doug-0055-redesign-vidro.md): its card's line. */
-      phone_call_me: "Ligando para você no {{to}}",
-      phone_call_other: "Ligando para {{name}}",
+      phone_call_self: "Ligando para você no {{to}}",
+      phone_call_someone: "Ligando para {{name}}",
       calendar_proposal: "Proposta de evento: {{title}}",
       action_workspace: "Propôs uma mudança no workspace",
       agent_proposal: "Propôs um novo agente: {{name}}",
@@ -24525,7 +24525,7 @@ export const ptBR = {
       other: "Ligar para alguém",
       you: "você",
       noLineTitle: "O Doug ainda não tem linha de telefone",
-      noLineOwner: "Conecte seu serviço de ligações uma vez em Ajustes › Voz e o Doug passa a ligar.",
+      noLineOwner: "Conecte seu serviço de ligações uma vez em Ajustes › Voz e o Doug passa a ligar.",
       noLineMember: "Um dono do workspace conecta a linha de telefone. Peça a ele.",
       notAllowed: "Só donos e administradores pedem ligações ao Doug.",
       toMine: "O Doug liga para você no {{number}}.",
@@ -24662,6 +24662,7 @@ export const ptBR = {
       noFiles: "Nada feito nesta conversa ainda.",
       noScreen: "Sem computador próprio aqui.",
     },
+    portalRing: "{{pct}}% aprovado",
   },
   // vidro:end
 } satisfies LocaleStrings;

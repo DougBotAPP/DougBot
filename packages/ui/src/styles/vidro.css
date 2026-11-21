@@ -1387,3 +1387,49 @@ a.vd-menu__row:focus-visible {
     var(--vd-shadow),
     inset 0 0 0 1px var(--vd-hair);
 }
+
+/* Performance (docs/adr/doug-0055-redesign-vidro.md): no backdrop blur per message or per button. A message's
+   hover bar and the header's pieces are opaque glass; the composer keeps its blur (the one fixed layer over moving
+   content here). */
+html[data-theme] .ac-msg__actions {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(var(--vd-base), var(--vd-base));
+  box-shadow:
+    var(--vd-pill-shadow),
+    0 6px 16px -8px rgba(0, 0, 0, 0.5);
+}
+html[data-theme] .channel__header :is(.channel__head-text, .channel__acts, .dm-who),
+html[data-theme] .ac-composer .ac-btn {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* A mention of me in a task (Ferramentas' Tarefas): the count a channel's mention has; a reply unread, bold. */
+.places__count--mention {
+  background: var(--db-erro);
+  color: #fff;
+  box-shadow: none;
+}
+.places__item[data-unread="true"] {
+  color: var(--vd-ink);
+  font-weight: 700;
+}
+.settings__link > .vd-devtag {
+  order: 1;
+}
+/* The person at the foot: the head's button, flat, the face and the name. */
+[data-theme] .sidebar__person .sidebar__org-button {
+  min-height: 0;
+  padding: 4px;
+  gap: 10px;
+  background: none;
+  box-shadow: none;
+  border-radius: 12px;
+}
+[data-theme] .sidebar__person .sidebar__org-button:hover {
+  background: color-mix(in srgb, var(--vd-ink) 4%, transparent);
+}
+[data-theme] .sidebar__person .sidebar__org-name {
+  font-size: 13px;
+  font-weight: 600;
+}

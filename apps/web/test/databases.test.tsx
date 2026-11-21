@@ -346,7 +346,9 @@ describe("Quais bancos: one database, or every database of the server", () => {
     });
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    const row = (await screen().findByText("Clientes")).closest(".connected-row") as HTMLElement;
+    const row = (await screen().findAllByText("Clientes"))
+      .find((e) => e.closest(".connected-row"))
+      ?.closest(".connected-row") as HTMLElement;
     expect(row.textContent).toContain("reader@db.acme.com · 3 bancos · bancos que começam com cliente_");
     await openConnected();
     await click(within(row).getByRole("button", { name: "Atualizar a lista de bancos de Clientes" }));
@@ -367,7 +369,9 @@ describe("Bancos of a connected database: ask before more databases open", () =>
       await databases.client.setAgent(ORG_ID, agentId, c.id, { level: "read", policy: defaultDatabasePolicy() });
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    const row = (await screen().findByText("Clientes")).closest(".connected-row") as HTMLElement;
+    const row = (await screen().findAllByText("Clientes"))
+      .find((e) => e.closest(".connected-row"))
+      ?.closest(".connected-row") as HTMLElement;
     await openConnected();
     await click(within(row).getByRole("button", { name: "Bancos de Clientes" }));
     const updates = () => state.calls.filter((c) => c.method === "databases.update");
@@ -421,7 +425,9 @@ describe("Bancos of a connected database: ask before more databases open", () =>
     const ARCHIVED_ID = "00000000-0000-4000-8000-0000000000a9";
     await connected({}, [ADA_ID, ARCHIVED_ID]);
     await click(within(flow()).getByRole("button", { name: "Cancelar" }));
-    const row = (await screen().findByText("Clientes")).closest(".connected-row") as HTMLElement;
+    const row = (await screen().findAllByText("Clientes"))
+      .find((e) => e.closest(".connected-row"))
+      ?.closest(".connected-row") as HTMLElement;
     await openConnected();
     await click(within(row).getByRole("button", { name: "Desconectar Clientes" }));
     expect(flow().textContent).toContain("1 agente perde o acesso na hora.");
@@ -429,7 +435,9 @@ describe("Bancos of a connected database: ask before more databases open", () =>
 
     await connected({}, [ARCHIVED_ID]);
     await click(within(flow()).getByRole("button", { name: "Cancelar" }));
-    const only = (await screen().findByText("Clientes")).closest(".connected-row") as HTMLElement;
+    const only = (await screen().findAllByText("Clientes"))
+      .find((e) => e.closest(".connected-row"))
+      ?.closest(".connected-row") as HTMLElement;
     await openConnected();
     await click(within(only).getByRole("button", { name: "Desconectar Clientes" }));
     expect(flow().textContent).toContain("Nenhum agente usa agora.");

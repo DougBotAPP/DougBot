@@ -595,7 +595,7 @@ export async function requestPhoneCall(
     body: input.target === "me" ? `Calling you at ${to}` : `Calling ${name || to}`,
     meta: {
       phoneCall: { id: placed.id, target: input.target, to, name: name || null },
-      ...bodyCode(input.target === "me" ? "phone_call_me" : "phone_call_other", { to, name: name || to }),
+      ...bodyCode(input.target === "me" ? "phone_call_self" : "phone_call_someone", { to, name: name || to }),
     },
   });
   if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(card));

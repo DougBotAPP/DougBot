@@ -262,7 +262,9 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     expect(within(header).getByRole("heading", { level: 1, name: LONG_AGENT })).toBeTruthy();
     expect(acts.querySelector(".tm-pill")).not.toBeNull();
     expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
-    expect(acts.lastElementChild?.matches(".dm-side-toggle")).toBe(true);
+    // Then the conversation's glass pill: the pencil and "···" (docs/adr/doug-0055-redesign-vidro.md).
+    expect(acts.lastElementChild?.matches(".vd-convpill")).toBe(true);
+    expect(acts.lastElementChild?.previousElementSibling?.matches(".dm-side-toggle")).toBe(true);
   });
 
   test("a channel: the # and its name, then threads, pins, settings, members and the search", async () => {
