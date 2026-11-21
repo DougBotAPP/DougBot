@@ -447,6 +447,25 @@ export function chatRoutes(deps: AppDeps) {
                   description:
                     "Work in the background (a routine's, or long work, ADR 0121): not the conversation's working row.",
                 }),
+                work: z
+                  .array(
+                    z.object({
+                      id: z.string(),
+                      tool: z.string(),
+                      connector: z.string().nullable(),
+                      service: z.string().nullable().optional(),
+                      serviceIcon: z.string().nullable().optional(),
+                      detail: z.string().nullable(),
+                      running: z.boolean(),
+                      since: z.number(),
+                      failed: z.boolean().optional(),
+                    }),
+                  )
+                  .optional()
+                  .openapi({
+                    description:
+                      "A running run's latest calls (the fields the task manager's steps show, never a tool's input or output), so its steps show again after a reload.",
+                  }),
               }),
             ),
             consults: z

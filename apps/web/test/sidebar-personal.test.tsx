@@ -422,7 +422,10 @@ describe("a personal workspace's sidebar", () => {
   test("a team's sidebar (docs/adr/doug-0055-redesign-vidro.md): the brand on top, the small search, the five places, Clientes and Time, me at the foot", async () => {
     await go(seedState());
     expect(nav().querySelector(".sidebar__end")).toBeNull();
-    expect(nav().querySelector(".sidebar__brand-org")?.textContent).toContain("Acme");
+    // The workspace switcher (the approved placement): the workspace's name and "DougBot · N workspace(s)".
+    const pill = nav().querySelector(".vd-wspill") as HTMLElement;
+    expect(pill.textContent).toContain("Acme");
+    expect(pill.textContent).toMatch(/DougBot · \d+ workspaces?/);
     expect(nav().querySelector(".sidebar__search")).not.toBeNull();
     // Portal and Revisão show where the workspace has them; these three always.
     const places = [...nav().querySelectorAll(".sidebar__top .places__item")].map((a) => a.getAttribute("href"));
@@ -430,5 +433,28 @@ describe("a personal workspace's sidebar", () => {
     expect(nav().querySelector(".sidebar__foot .sidebar__person")).not.toBeNull();
     expect(nav().querySelector(".sidebar__dock")).toBeNull();
     expect(blocks()).toEqual(["channels", "agents"]);
+  });
+});
+
+describe("the workspace switcher (docs/adr/doug-0055-redesign-vidro.md, the approved placement)", () => {
+  test("its list: every workspace, the current one checked, the others one click away, and adding one", async () => {
+    const state = seedState();
+    const me = state.me;
+    if (me)
+      me.organizations = [
+        ...me.organizations,
+        { ...(me.organizations[0] as (typeof me.organizations)[number]), id: "org-2", name: "Farol Filmes" },
+      ];
+    await go(state);
+    const pill = nav().querySelector(".vd-wspill") as HTMLElement;
+    expect(pill.textContent).toContain("DougBot · 2 workspaces");
+    await act(async () => fireEvent.click(pill));
+    await settle(2);
+    const list = screen().getByRole("dialog", { name: "Seus workspaces" });
+    const rows = [...list.querySelectorAll(".vd-wsmenu__list .vd-wsmenu__row")];
+    expect(rows.map((r) => r.querySelector("b")?.textContent)).toEqual(["Acme", "Farol Filmes"]);
+    expect(rows[0]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[1]?.hasAttribute("aria-current")).toBe(false);
+    expect(within(list).getByRole("button", { name: "Adicionar workspace ou entrar em outra conta" })).toBeTruthy();
   });
 });

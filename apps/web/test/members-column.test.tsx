@@ -33,7 +33,26 @@ afterEach(() => {
 });
 
 const COLUMN_KEY = `${STORAGE_KEYS.membersColumn}.u-walter.${ORG_ID}`;
-const toggle = () => screen().getByRole("button", { name: "Membros do grupo (4)" });
+/** The header's "···" (docs/adr/doug-0055-redesign-vidro.md: the members' toggle moved there). */
+const more = () =>
+  within(screen().getByRole("main").querySelector(".channel__header") as HTMLElement).getByRole("button", {
+    name: "Mais",
+  });
+/** The members' item in "···", opened with the keyboard like any of our menus. */
+const membersItem = async () => {
+  await act(async () => {
+    fireEvent.keyDown(more(), { key: "Enter" });
+    fireEvent.keyUp(more(), { key: "Enter" });
+  });
+  await settle(2);
+  return within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitem", { name: /membros$/ });
+};
+/** Shows or hides the members from "···". */
+const toggleMembers = async () => {
+  const item = await membersItem();
+  await act(async () => fireEvent.click(item));
+  await settle(2);
+};
 const column = () => screen().queryByRole("complementary", { name: "Membros de #eng" });
 const sheet = () => screen().queryByRole("dialog", { name: "Membros de #eng" });
 /** A member's row, found by the name it shows. */
@@ -60,16 +79,19 @@ describe("the members column", () => {
     widthIs(DESKTOP_QUERY);
     await open(seedState(), true);
     expect(column()).toBeNull();
-    expect(toggle().getAttribute("aria-pressed")).toBe("false");
-    expect(toggle().querySelectorAll(".ac-avatar")).toHaveLength(0);
-    await act(async () => fireEvent.click(toggle()));
+    expect((await membersItem()).textContent).toBe("Mostrar membros");
+    await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
+    await settle(1);
+    await toggleMembers();
     expect(column()).toBeTruthy();
-    expect(toggle().getAttribute("title")).toBe("Esconder membros");
+    expect((await membersItem()).textContent).toBe("Esconder membros");
+    await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
+    await settle(1);
     expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
     cleanup();
     await open(seedState(), true);
     expect(column()).toBeTruthy();
-    await act(async () => fireEvent.click(toggle()));
+    await toggleMembers();
     expect(localStorage.getItem(COLUMN_KEY)).toBe("0");
     cleanup();
     await open(seedState(), true);
@@ -100,12 +122,10 @@ describe("the members column", () => {
       return state;
     };
     // The toggle and the column by their count and the channel's name: a personal workspace may word them its way.
-    const button = () => screen().getByRole("button", { name: /\(4\)/ });
     const side = () => screen().queryByRole("complementary", { name: /eng/ });
     await open(personal(), true);
     expect(side()).toBeNull();
-    expect(button().getAttribute("aria-pressed")).toBe("false");
-    await act(async () => fireEvent.click(button()));
+    await toggleMembers();
     expect(side()).toBeTruthy();
     expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
     cleanup();
@@ -117,7 +137,7 @@ describe("the members column", () => {
     widthIs(TABLET_QUERY);
     await open(seedState(), true);
     expect(column()).toBeNull();
-    await act(async () => fireEvent.click(toggle()));
+    await toggleMembers();
     expect(column()).toBeTruthy();
     expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
   });
@@ -354,7 +374,7 @@ describe("the members column", () => {
     widthIs(COMPACT_QUERY);
     await open(withRightHand(seedState()));
     expect(column()).toBeNull();
-    await act(async () => fireEvent.click(toggle()));
+    await toggleMembers();
     await settle(2);
     const panel = sheet() as HTMLElement;
     expect(panel.classList.contains("members-sheet")).toBe(true);
@@ -412,7 +432,7 @@ describe("Adicionar pessoa ou agente at the bottom", () => {
   test("the phone's sheet has it too, and it closes the sheet", async () => {
     widthIs(COMPACT_QUERY);
     await open();
-    await act(async () => fireEvent.click(toggle()));
+    await toggleMembers();
     await settle(2);
     await act(async () =>
       fireEvent.click(within(sheet() as HTMLElement).getByRole("button", { name: "Adicionar pessoa ou agente" })),
@@ -436,13 +456,13 @@ describe("the phone's members sheet: a dialog over the channel", () => {
   const openSheet = async () => {
     widthIs(COMPACT_QUERY);
     await open();
-    toggle().focus();
-    await act(async () => fireEvent.click(toggle()));
+    more().focus();
+    await toggleMembers();
     await settle(2);
     return sheet() as HTMLElement;
   };
 
-  test("focus goes in, the channel behind is inert; Esc closes it and focus is back on the toggle", async () => {
+  test("focus goes in, the channel behind is inert; Esc closes it and the focus goes back", async () => {
     const panel = await openSheet();
     expect(panel.contains(document.activeElement)).toBe(true);
     expect((screen().getByRole("main") as HTMLElement).inert).toBe(true);
@@ -450,7 +470,10 @@ describe("the phone's members sheet: a dialog over the channel", () => {
     await settle(1);
     expect(sheet()).toBeNull();
     expect((screen().getByRole("main") as HTMLElement).inert).toBe(false);
-    expect(document.activeElement === toggle()).toBe(true);
+    // Opened from "···" (docs/adr/doug-0055-redesign-vidro.md), whose menu let the focus go: it goes back to "···", else
+    // to the conversation's composer, as `useModalSheet` does for a sheet a menu opened.
+    const back = document.activeElement as HTMLElement | null;
+    expect(back === more() || Boolean(back?.id.startsWith("composer-"))).toBe(true);
   });
 
   test("a swipe to the right closes it; a short one doesn't", async () => {
@@ -523,8 +546,15 @@ describe("answering without a mention, as true for my own messages as who picks 
   };
   /** The details' row line of an agent that answers on its own, and its menu's "Por conta própria" line. */
   const onItsOwn = async () => {
+    await act(async () => {
+      fireEvent.keyDown(more(), { key: "Enter" });
+      fireEvent.keyUp(more(), { key: "Enter" });
+    });
+    await settle(2);
     await act(async () =>
-      fireEvent.click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" })),
+      fireEvent.click(
+        within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitem", { name: "Configurações do grupo" }),
+      ),
     );
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });

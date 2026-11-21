@@ -843,6 +843,8 @@ export function reconcileRuns(
           ...s.runs,
           [a.runId]: {
             ...r,
+            // Its steps so far, when this device heard none of them (a reload, a reconnect after a long gap).
+            ...(!r.work?.length && a.work?.length ? { work: liveWorkOf(a.work) } : {}),
             ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
             ...(startedAt ? { startedAt } : {}),
             ...(workingSince !== undefined ? { workingSince } : {}),
@@ -861,10 +863,28 @@ export function reconcileRuns(
       workingSince: served ?? startedAt ?? now,
       lastEventAt: now,
       ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
+      ...(a.work?.length ? { work: liveWorkOf(a.work) } : {}),
     });
   }
   return s;
 }
+
+/** A run's calls as the server listed them, as the live events would have built them (`ActiveRun.work`). */
+const liveWorkOf = (calls: NonNullable<ActiveRun["work"]>): LiveWork[] =>
+  calls.map((c) => ({
+    kind: "call" as const,
+    id: c.id,
+    tool: c.tool,
+    connector: c.connector,
+    ...(c.service !== undefined ? { service: c.service } : {}),
+    ...(c.serviceIcon !== undefined ? { serviceIcon: c.serviceIcon } : {}),
+    detail: c.detail,
+    code: null,
+    output: [],
+    running: c.running,
+    since: c.since,
+    ...(c.failed ? { failed: true } : {}),
+  }));
 
 /** Forget a failed run after the person has seen it. */
 export function dismissRun(state: StreamsState, runId: string): StreamsState {

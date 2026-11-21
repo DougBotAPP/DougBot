@@ -111,7 +111,6 @@ import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
 import {
   entersWithMotion,
-  greetingSuggestions,
   isScrollUpKey,
   messageUsage,
   nearBottom,
@@ -515,8 +514,6 @@ export interface ChannelChrome {
   lockedAction?: ReactNode;
   /** Empty conversation: "Diga oi para o Theo". */
   emptyTitle?: string;
-  /** Empty conversation: first messages to pick (they go to the composer). */
-  suggestions?: string[];
   /** Above the messages (a thread's origin and context block). */
   top?: ReactNode;
   /**
@@ -2439,14 +2436,7 @@ function ChannelView({
     catchUp.current = true;
     markUnseen(key);
   }, [serverRead, messages.isFetching]);
-  const emptySuggestions = useMemo(() => {
-    if (chrome?.suggestions) return chrome.suggestions.map((text) => ({ label: text, text }));
-    const a = suggestedAgent;
-    // The chip names the agent as a sent message shows its mention; the text keeps the handle.
-    return a
-      ? greetingSuggestions(t, a.role).map((s) => ({ label: `@${a.name} ${s}`, text: `@${a.handle} ${s}` }))
-      : [];
-  }, [chrome?.suggestions, suggestedAgent, t]);
+  // No ready-made suggestion chips under an empty conversation (the owner, docs/adr/doug-0055-redesign-vidro.md).
 
   // "Ajustar trecho": the channel's messages that can be in the range (and the moved ones, back in
   // their place), with the selection band in place of the timeline and its bar in place of the composer.
@@ -2802,25 +2792,6 @@ function ChannelView({
                                         ? t("chat.readOnlyEmpty")
                                         : (chrome?.emptyTitle ?? t("chat.sayHiChannel", { channel: channel.name }))
                                     }
-                                    actions={
-                                      emptySuggestions.length > 0 && channel.can?.post !== false ? (
-                                        <fieldset className="channel__suggestions">
-                                          <legend className="ac-visually-hidden">{t("chat.suggestions")}</legend>
-                                          {emptySuggestions.map((s) => (
-                                            <Button
-                                              key={s.text}
-                                              size="sm"
-                                              onClick={() => {
-                                                setDraft(s.text);
-                                                composer.current?.focus();
-                                              }}
-                                            >
-                                              {s.label}
-                                            </Button>
-                                          ))}
-                                        </fieldset>
-                                      ) : undefined
-                                    }
                                   >
                                     {channel.can?.post === false
                                       ? undefined
@@ -3051,12 +3022,16 @@ function ChannelView({
                                   })
                                 }
                                 placeholder={
-                                  // Never the header's name again (the owner's rule): "Mensagem" in a DM, "Mensagem · @
-                                  // chama um agente" in a group.
-                                  chrome?.composerLabel ??
-                                  (chrome?.composerTarget
-                                    ? t("channel.composerDm", { name: chrome.composerTarget })
-                                    : t("channel.composerPlaceholder", { channel: composerName(channel) }))
+                                  // Who the message goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md; the
+                                  // owner chose it over the older "never the header's name"): "Fale com o Doug", "Fale com
+                                  // Café Aurora".
+                                  chrome?.composerTarget
+                                    ? chrome.dmAgentId
+                                      ? t("places.composer.agent", {
+                                          ...agentGrammar(chrome.composerTarget, shownName(chrome.composerTarget)),
+                                        })
+                                      : t("places.composer.person", { name: chrome.composerTarget })
+                                    : t("places.composer.channel", { name: channelTitle(channel) })
                                 }
                                 sendLabel={t("channel.send")}
                                 sendText={t("channel.send")}

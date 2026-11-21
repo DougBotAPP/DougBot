@@ -411,6 +411,10 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
   );
   const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
   const now = Date.now();
+  const work = await activeRunWork(
+    db,
+    rows.filter((r) => r.status === "running").map((r) => r.id),
+  );
   return rows.map((r) => ({
     runId: r.id,
     agentId: r.agent_id,
@@ -429,7 +433,76 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
     pendingMessageIds: pendingIds(r.pending),
     // A routine's work, or long work (ADR 0121): it holds no conversation's working row.
     background: r.background === true || r.background === "t",
+    // The calls it made so far, so the steps show again after a reload (docs/adr/doug-0055-redesign-vidro.md: the
+    // conversation's "Agora" pane); a running run only.
+    ...(work.has(r.id) ? { work: work.get(r.id) } : {}),
   }));
+}
+
+/** How many of a run's latest calls a reload shows. */
+export const ACTIVE_RUN_WORK_MAX = 12;
+
+/** One call of a run at work, as the live events carried it: what it was, whether it still runs, how it ended. */
+export interface ActiveRunCall {
+  id: string;
+  tool: string;
+  connector: string | null;
+  service?: string | null;
+  serviceIcon?: string | null;
+  detail: string | null;
+  running: boolean;
+  since: number;
+  failed?: boolean;
+}
+
+/**
+ * The latest calls of each running run (`ACTIVE_RUN_WORK_MAX`), from its steps: the same fields the task manager's
+ * "Ver passos" shows (ADR 0128), never a tool's input or output.
+ */
+async function activeRunWork(db: Database, runIds: string[]): Promise<Map<string, ActiveRunCall[]>> {
+  const out = new Map<string, ActiveRunCall[]>();
+  if (runIds.length === 0) return out;
+  const steps = rowsOf<{
+    run_id: string;
+    kind: string;
+    data: Record<string, unknown> | string;
+    created_at: string | Date;
+  }>(
+    await db.execute(sql`select s.run_id, s.kind, s.data, s.created_at from ${agentRunSteps} s
+      where s.run_id in (${sql.join(
+        runIds.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )}) and s.kind in ('tool_call', 'tool_result')
+      order by s.run_id, s.seq`),
+  );
+  const text = (v: unknown) => (typeof v === "string" && v ? v : null);
+  for (const step of steps) {
+    const data = typeof step.data === "string" ? (JSON.parse(step.data) as Record<string, unknown>) : step.data;
+    const id = text(data.toolUseId);
+    if (!id) continue;
+    const calls = out.get(step.run_id) ?? [];
+    out.set(step.run_id, calls);
+    if (step.kind === "tool_call") {
+      calls.push({
+        id,
+        tool: text(data.name) ?? "",
+        connector: text(data.connector),
+        ...(text(data.service) ? { service: text(data.service) } : {}),
+        ...(text(data.serviceIcon) ? { serviceIcon: text(data.serviceIcon) } : {}),
+        detail: text(data.detail),
+        running: true,
+        since: new Date(step.created_at).getTime(),
+      });
+    } else {
+      const call = calls.find((c) => c.id === id);
+      if (call) {
+        call.running = false;
+        if (data.isError === true) call.failed = true;
+      }
+    }
+  }
+  for (const [runId, calls] of out) out.set(runId, calls.slice(-ACTIVE_RUN_WORK_MAX));
+  return out;
 }
 
 /** `array_to_json(uuid[])`: parsed by the driver, or still text. */

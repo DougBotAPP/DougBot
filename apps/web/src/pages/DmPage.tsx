@@ -1,11 +1,11 @@
 import type { DmTarget } from "@dougbot/client";
-import { addDm } from "@dougbot/client";
+import { addDm, useChannels } from "@dougbot/client";
+import { WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
 import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audience";
-import { greetingSuggestions } from "@dougbot/client/lib/chat";
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
-import { Avatar, Button, EmptyState } from "@dougbot/ui";
+import { Avatar, Button, EmptyState, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,11 +13,13 @@ import { useApi } from "@/api/context";
 import { AudienceChip } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
+import { AgentWorkLine } from "@/components/AgentWorkLine";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
+import { useNow } from "@/components/missions/MissionBits";
 import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
@@ -26,12 +28,15 @@ import { RightHandIntro } from "@/components/RightHandIntro";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useAgentPresence } from "@/hooks/usePresence";
+import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
   const { t } = useTranslation();
+  const headerSearch = useHeaderSearch();
   const { org, me } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
@@ -120,8 +125,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 <span className="channel__name">{name}</span>
                 {agent && <AudienceChip agent={agent} />}
               </h1>
+              {agent && <DmWorkLine agentId={agent.id} />}
               {agent && (
-                <span className="channel__topic" data-right-hand={rightHand || undefined}>
+                <span className="channel__topic channel__topic--role" data-right-hand={rightHand || undefined}>
                   {rightHand
                     ? // Doug: a phone keeps the right hand's line to what it is, as it keeps every agent's to its role.
                       // With the rest the line took the whole row and the header's glyphs went under it, a second
@@ -165,7 +171,17 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               />
             )}
             {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice call is the composer's waveform. */}
-            <ConversationPill channelId={dm.data.channelId} />
+            <ConversationPill
+              channelId={dm.data.channelId}
+              more={
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon="search" onSelect={() => headerSearch?.field.current?.focus()}>
+                    {t("places.header.search")}
+                  </MenuItem>
+                </>
+              }
+            />
           </div>
         </div>
       </header>
@@ -203,7 +219,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         lockedAction: agent ? <LetMeTalkButton agent={agent} /> : undefined,
         emptyText: agent ? t("dm.emptyAgent", agentGrammar(agent.name)) : undefined,
         emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name)) : t("chat.sayHiPerson", { name }),
-        suggestions: agent ? greetingSuggestions(t, agent.role) : [],
       }}
     />
   );
@@ -248,4 +263,25 @@ function DmWho({
       ) : null}
     </div>
   );
+}
+
+/**
+ * Under an agent's name while it works, as the mock and the sidebar's row (docs/adr/doug-0055-redesign-vidro.md): the
+ * green "···" line of what it does ("montando o relatório"); the role line steps aside meanwhile (style sheet).
+ */
+function DmWorkLine({ agentId }: { agentId: string }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const channels = useChannels(org.id).data;
+  const work = useAgentPresence(agentId)?.work ?? null;
+  const clock = useNow(work !== null, WORK_TICK_MS);
+  const line = workLine(
+    t,
+    i18n.language,
+    work,
+    { agentName: (id) => dir.agentById.get(id)?.name, channelName: (id) => channels?.find((c) => c.id === id)?.name },
+    clock,
+  );
+  return line ? <AgentWorkLine line={line} className="channel__topic channel__topic--work" /> : null;
 }

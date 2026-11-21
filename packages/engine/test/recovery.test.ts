@@ -222,6 +222,28 @@ describe("server restarts", () => {
     ]);
   });
 
+  test("a running run's calls so far come with it, ended or not, never their input (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+    const { run } = await interruptedRun();
+    await addRunStep(f.db, run, "tool_call", {
+      toolUseId: "toolu_sheet",
+      name: "sheets_update",
+      connector: "Planilhas Google",
+      detail: "Relatório semanal",
+      input: { secret: "never sent" },
+    });
+    const [listed] = await activeRunsIn(f.db, f.org.id, f.general.id);
+    const work = listed?.work ?? [];
+    expect(work.at(-1)).toMatchObject({
+      id: "toolu_sheet",
+      tool: "sheets_update",
+      connector: "Planilhas Google",
+      detail: "Relatório semanal",
+      running: true,
+    });
+    expect(work.some((c) => c.tool === "long_task" && c.running === false)).toBe(true);
+    expect(JSON.stringify(work)).not.toContain("never sent");
+  });
+
   test("an interrupted run's secret card that is up closes with it and says why, with no click", async () => {
     const { run } = await interruptedRun();
     await orphan(run.id);

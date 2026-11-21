@@ -1,7 +1,10 @@
-import type { Agent, Channel, Member } from "@dougbot/client";
+import type { Agent, Channel, Member, PortalClientSummary } from "@dougbot/client";
+import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Icon } from "@dougbot/ui";
+import { Icon, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChannelPinsButton } from "@/components/ChannelPins";
@@ -11,8 +14,10 @@ import { useChannelMenu } from "@/components/entity-menus";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto } from "@/components/ProfilePhoto";
+import { usePortalOn } from "@/components/SidebarSetup";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
+import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
 import "./channel-header.css";
 
@@ -49,7 +54,10 @@ export function ChannelHeader({
   onMembers: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { me } = useOrg();
+  const { org, me } = useOrg();
+  const search = useHeaderSearch();
+  const [opened, setOpened] = useState<"threads" | "pins" | null>(null);
+  const client = usePortalClientOf(channel);
   const channelEntries = useChannelMenu();
   // The mock's header (docs/adr/doug-0055-redesign-vidro.md): two of its agents' faces, and who is in it under the
   // name ("Rosa, Sony, Doug, você e Bruno"), the agents first; the topic is the name's tooltip and the details'.
@@ -103,34 +111,127 @@ export function ChannelHeader({
         </div>
         <div className="channel__acts">
           <QueueButton machineId={queueMachine} />
-          {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />}
-          {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
-          <button
-            type="button"
-            className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__cog"
-            aria-label={settings}
-            title={settings}
-            onClick={onDetails}
-          >
-            <Icon name="cog" />
-          </button>
-          {total > 0 && (
-            <button
-              type="button"
-              className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__members-toggle"
-              aria-label={t("channel.membersButton", { count: total })}
-              aria-pressed={membersOpen}
-              title={t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
-              onClick={onMembers}
-            >
-              <Icon name="members" />
-            </button>
+          {/* The mock's header (docs/adr/doug-0055-redesign-vidro.md): a client's group shows its portal and its
+              Cronograma, then the glass pill; threads, pins, the group's settings, members and the search are in its
+              "···" (nothing lost, moved), opening where their icons did. */}
+          {client && (
+            <>
+              <Link
+                to="/org/$orgId/portal"
+                params={{ orgId: org.id }}
+                search={{ client: client.client }}
+                className="vd-headpill"
+              >
+                <Icon name="portalHouse" size={16} />
+                {t("places.header.portal")}
+              </Link>
+              <Link
+                to="/org/$orgId/portal"
+                params={{ orgId: org.id }}
+                search={{ client: client.client, tab: "plan" }}
+                className="vd-headpill"
+              >
+                <Icon name="issues" size={16} />
+                {t("places.header.plan")}
+              </Link>
+            </>
+          )}
+          {isMember && (
+            <ChannelThreadsButton
+              channelId={channel.id}
+              channelName={channel.name}
+              control={{ open: opened === "threads", onOpenChange: (o) => setOpened(o ? "threads" : null) }}
+            />
+          )}
+          {isMember && (
+            <ChannelPinsButton
+              channelId={channel.id}
+              channelName={channel.name}
+              control={{ open: opened === "pins", onOpenChange: (o) => setOpened(o ? "pins" : null) }}
+            />
           )}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
-          {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice room is the composer's waveform. */}
-          {isMember && <ConversationPill channelId={channel.id} />}
+          {isMember ? (
+            <ConversationPill
+              channelId={channel.id}
+              more={
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon="search" onSelect={() => search?.field.current?.focus()}>
+                    {t("places.header.search")}
+                  </MenuItem>
+                  <MenuItem icon="thread" onSelect={() => setOpened("threads")}>
+                    {t("threads.popover.title")}
+                  </MenuItem>
+                  <MenuItem icon="pin" onSelect={() => setOpened("pins")}>
+                    {t("channel.header.pins")}
+                  </MenuItem>
+                  {total > 0 && (
+                    // After the menu closes and gives the focus back to "···": the sheet then returns it there.
+                    <MenuItem icon="members" onSelect={() => setTimeout(onMembers, 0)}>
+                      {t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
+                    </MenuItem>
+                  )}
+                  <MenuItem icon="cog" onSelect={() => setTimeout(onDetails, 0)}>
+                    {settings}
+                  </MenuItem>
+                </>
+              }
+            />
+          ) : (
+            <>
+              <button
+                type="button"
+                className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__cog"
+                aria-label={settings}
+                title={settings}
+                onClick={onDetails}
+              >
+                <Icon name="cog" />
+              </button>
+              {total > 0 && (
+                <button
+                  type="button"
+                  className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__members-toggle"
+                  aria-label={t("channel.membersButton", { count: total })}
+                  aria-pressed={membersOpen}
+                  title={t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
+                  onClick={onMembers}
+                >
+                  <Icon name="members" />
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
     </header>
+  );
+}
+
+/** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so a client
+ * whose name or key the group's name holds ("Café Aurora" in #cafe-aurora); none where the portal is off or nothing
+ * matches, and then the header shows no pills.
+ */
+function usePortalClientOf(channel: Channel): PortalClientSummary | null {
+  const { org } = useOrg();
+  const on = usePortalOn();
+  const overview = usePortalOverview(org.id, on);
+  if (!on) return null;
+  const here = [plain(channel.name), plain(channelTitle(channel))];
+  return (
+    (overview.data?.clients ?? []).find((c) => {
+      const keys = [plain(c.client), plain(c.name ?? "")].filter((k) => k.length >= 3);
+      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
+    }) ?? null
   );
 }
