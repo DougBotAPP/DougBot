@@ -1,0 +1,1355 @@
+/*
+ * Vidro: the redesign the owner approved on 21 November 2026 (docs/adr/doug-0055-redesign-vidro.md), over doug.css,
+ * loaded last (apps/web/src/styles.css). Frosted glass with a strong silver rim, only the brand's colors (black,
+ * silver, the lime), Manrope 800 for titles, Inter for words; dark and light.
+ *
+ * Performance (the owner: "leve e fluido"): the glass is faked. A panel is a translucent gradient over an opaque base
+ * of the ground's color, with its rim as a gradient border (`border-box`) and an inner highlight in one box-shadow:
+ * no pseudo-element, no extra DOM, no backdrop-filter. The ground is one static gradient on the body. Real blur stays
+ * only where content moves under a floating layer (menus, dialogs, sheets, the composer), as doug.css already has it.
+ * Animations move only transform and opacity. `prefers-reduced-transparency` turns every glass into solid fills,
+ * `prefers-reduced-motion` stops what moves.
+ */
+
+/* ── Tokens: the mock's own values ── */
+:root,
+[data-theme="dark"] {
+  --vd-ground: #070807;
+  --vd-base: #0c0d0c;
+  --vd-ink: #f2f3ef;
+  --vd-ink-2: rgba(242, 243, 239, 0.6);
+  --vd-ink-3: rgba(242, 243, 239, 0.4);
+  --vd-hair: rgba(255, 255, 255, 0.07);
+  --vd-accent: #c5ff52;
+  --vd-glass: linear-gradient(
+    160deg,
+    rgba(232, 236, 240, 0.1),
+    rgba(255, 255, 255, 0.025) 40%,
+    rgba(255, 255, 255, 0.015) 60%,
+    rgba(210, 216, 222, 0.06)
+  );
+  --vd-rim: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.6),
+    rgba(190, 196, 204, 0.16) 22%,
+    rgba(255, 255, 255, 0.03) 50%,
+    rgba(170, 178, 186, 0.12) 72%,
+    rgba(255, 255, 255, 0.35)
+  );
+  --vd-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --vd-pill: rgba(255, 255, 255, 0.06);
+  --vd-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --vd-chosen: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  --vd-green: linear-gradient(135deg, #e2ff8f, #c5ff52 35%, #9cfa05 70%, #84e407);
+  --vd-on-green: #0a0a0a;
+  --vd-green-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 24px -10px rgba(156, 250, 5, 0.6);
+  --vd-mine: linear-gradient(180deg, #2a2d27, #1f211d);
+  --vd-on-mine: #f2f3ef;
+  --vd-card: linear-gradient(180deg, rgba(40, 42, 44, 0.92), rgba(24, 25, 26, 0.94));
+  --vd-ground-art:
+    radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.035), transparent 70%),
+    radial-gradient(500px 400px at 100% 55%, rgba(200, 206, 214, 0.1), transparent 70%),
+    radial-gradient(500px 300px at 40% 110%, rgba(170, 176, 184, 0.08), transparent 70%);
+  /* The stage colors of the portal's cards: lime, silver and graphite only (no blue, violet or red). */
+  --vd-stage-todo: #6b6f6a;
+  --vd-stage-doing: #aab1b9;
+  --vd-stage-approval: #c5ff52;
+  --vd-stage-adjusting: #f2f3ef;
+  --vd-stage-approved: #9cfa05;
+  --vd-stage-scheduled: #84e407;
+  --vd-stage-posted: #5f8f1f;
+}
+[data-theme="light"] {
+  --vd-ground: #eef0ec;
+  --vd-base: #f6f7f4;
+  --vd-ink: #0d0e0c;
+  --vd-ink-2: rgba(13, 14, 12, 0.6);
+  --vd-ink-3: rgba(13, 14, 12, 0.48);
+  --vd-hair: rgba(13, 14, 12, 0.08);
+  --vd-accent: #3f8500;
+  --vd-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.6) 45%, rgba(246, 248, 250, 0.72));
+  --vd-rim: linear-gradient(
+    140deg,
+    #fff 0%,
+    rgba(255, 255, 255, 0.95) 18%,
+    rgba(190, 198, 206, 0.7) 38%,
+    rgba(255, 255, 255, 0.5) 55%,
+    rgba(170, 178, 186, 0.75) 78%,
+    #fff 100%
+  );
+  --vd-shadow: inset 0 2px 0 #fff, inset 0 0 14px rgba(255, 255, 255, 0.6), 0 14px 30px -16px rgba(20, 24, 16, 0.22);
+  --vd-pill: linear-gradient(160deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.3) 55%, rgba(255, 255, 255, 0.55));
+  --vd-pill-shadow:
+    inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.95), inset 0 0 10px rgba(255, 255, 255, 0.55),
+    0 0 0 0.5px rgba(13, 14, 12, 0.12), 0 8px 16px -10px rgba(13, 14, 12, 0.3);
+  --vd-chosen: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.45));
+  --vd-green: linear-gradient(160deg, rgba(214, 255, 110, 0.85), rgba(156, 250, 5, 0.55) 55%, rgba(190, 255, 70, 0.75));
+  --vd-on-green: #173a00;
+  --vd-green-shadow:
+    inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.85), inset 0 0 12px rgba(255, 255, 255, 0.5),
+    0 0 0 0.5px rgba(80, 150, 0, 0.35), 0 10px 22px -12px rgba(110, 200, 0, 0.6);
+  --vd-mine: linear-gradient(160deg, rgba(214, 255, 120, 0.5), rgba(156, 250, 5, 0.2) 60%, rgba(200, 255, 110, 0.38));
+  --vd-on-mine: #0d0e0c;
+  --vd-card: linear-gradient(180deg, #fff, #fbfcfa);
+  --vd-ground-art:
+    radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.07), transparent 70%),
+    radial-gradient(500px 400px at 100% 55%, rgba(210, 214, 220, 0.45), transparent 70%),
+    radial-gradient(500px 300px at 40% 110%, rgba(200, 206, 214, 0.45), transparent 70%);
+  --vd-stage-todo: #8a8e85;
+  --vd-stage-doing: #9aa1a9;
+  --vd-stage-approval: #7cc800;
+  --vd-stage-adjusting: #c9cdc4;
+  --vd-stage-approved: #5fa800;
+  --vd-stage-scheduled: #3f8500;
+  --vd-stage-posted: #2f5f00;
+}
+
+/* The identity's tokens follow (doug.css reads them everywhere). Blue and teal leave: info is silver now. */
+:root,
+[data-theme] {
+  --db-palco: var(--vd-ground);
+  --db-texto: var(--vd-ink);
+  --db-texto-2: var(--vd-ink-2);
+  --db-texto-leve: var(--vd-ink-3);
+  --db-verde-acento: var(--vd-accent);
+  --db-verde-botao: var(--vd-green);
+  --db-azul: #aab1b9;
+  --db-turquesa: #aab1b9;
+  --db-violeta: #aab1b9;
+  --info: var(--vd-ink-2);
+  --line: var(--vd-hair);
+  --ink: var(--vd-ink);
+  --muted: var(--vd-ink-2);
+  --faint: var(--vd-ink-3);
+  --agent: var(--vd-accent);
+  --accent-text: var(--vd-accent);
+  --focus-color: var(--vd-accent);
+}
+
+/* ── The ground: near black (ice in light) with a faint silver light and a touch of lime, one static gradient ── */
+[data-theme] body,
+[data-theme] .shell,
+[data-theme] .auth {
+  background: var(--vd-ground-art), var(--vd-ground);
+  background-attachment: fixed;
+}
+
+/* ── Glass: a translucent gradient over the ground's base, the rim as a gradient border, an inner highlight ── */
+.vd-glass,
+.vd-card,
+[data-theme] .sidebar,
+[data-theme] .shell__pages {
+  border: 1.5px solid transparent;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+@media (min-width: 761px) {
+  [data-theme] .sidebar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-radius: 24px;
+    margin: 12px 0 12px 12px;
+    flex-basis: 272px;
+    width: 272px;
+    min-width: 272px;
+    padding: 16px 12px 12px;
+    gap: 0;
+  }
+  [data-theme] .sidebar[data-rail="true"] {
+    flex-basis: 68px;
+    width: 68px;
+    min-width: 68px;
+  }
+  [data-theme] .shell__pages {
+    border-radius: 24px;
+  }
+}
+.vd-card {
+  border-radius: 22px;
+}
+.vd-pill {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  border-radius: 999px;
+}
+
+/* ── Sidebar: the logo and the names, search, the five places, then Fixado, Clientes and Time ── */
+.sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 14px;
+}
+.sidebar__brand-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex: none;
+}
+.sidebar__brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.sidebar__brand-name {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 20px;
+  letter-spacing: -0.03em;
+  color: var(--vd-ink);
+}
+.sidebar__brand-org {
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--vd-ink-3);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-theme] .sidebar__brand .sidebar__collapse {
+  color: var(--vd-ink-3);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--out);
+}
+[data-theme] .sidebar:is(:hover, :focus-within) .sidebar__brand .sidebar__collapse {
+  opacity: 1;
+}
+.sidebar__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-3);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar__search:hover {
+  color: var(--vd-ink-2);
+}
+.sidebar__search-label {
+  flex: 1;
+  min-width: 0;
+}
+.sidebar__search-keys {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.places {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.places__item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: var(--vd-ink-2);
+  font-weight: 500;
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--out), color var(--dur-fast) var(--out);
+}
+.places__item:hover {
+  color: var(--vd-ink);
+  background: color-mix(in srgb, var(--vd-ink) 4%, transparent);
+}
+.places__item[aria-current="page"] {
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+.places__item[aria-current="page"] > .ac-icon {
+  color: var(--vd-accent);
+}
+.places__label {
+  flex: 1;
+  min-width: 0;
+}
+.places__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9cfa05;
+  box-shadow: 0 0 8px #9cfa05;
+}
+.places__count,
+.vd-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Section labels: tiny capitals, wide, quiet. */
+[data-theme] .sidebar:not([data-rail="true"]) :is(.sidebar__label, .sidebar__fixed-label) {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vd-ink-3);
+  font-weight: 600;
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__fixed > .sidebar__section-head {
+  padding: 14px 10px 4px;
+}
+/* Rows: a clear glass pill on the open one, no lime wash and no edge bar. */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item[data-status="active"],
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item[data-status="active"]:hover {
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item[data-status="active"]::after {
+  content: none;
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item-label {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item-role {
+  font-size: 12px;
+  color: var(--vd-ink-3);
+}
+/* The rows of the list: the mock's 30 faces and 6 px rows, one name line and one muted line. */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item {
+  min-height: 0;
+  padding: 6px 10px;
+  gap: 10px;
+  border-radius: 12px;
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item > .ac-avatar {
+  width: 30px;
+  height: 30px;
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item[data-right-hand] > .ac-avatar {
+  width: 32px;
+  height: 32px;
+}
+/* At work: the line under the name in the lime (the mock's "• • • relatório da semana"), no orbit of the agent's color. */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item[data-busy="true"] .sidebar__item-role {
+  color: var(--vd-accent);
+}
+[data-theme] .sidebar:not([data-rail="true"]) :is(.sidebar__item-spin, .sidebar__trail, .sidebar__glow) {
+  display: none;
+}
+/* Counts: the brand's lime pill, never red. */
+[data-theme] .sidebar .sidebar__unread:not(.sidebar__unread--quiet),
+[data-theme] .sidebar .ac-count {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+}
+[data-theme] .sidebar__person .sidebar__user {
+  background: none;
+  box-shadow: none;
+  padding: 2px;
+}
+/* The person at the foot: face, name, then Agora, the bell while something is unread, and the gear. */
+.sidebar__person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 2px 2px;
+  border-top: 1px solid var(--vd-hair);
+}
+.sidebar__person > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.sidebar__me-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sidebar__gear,
+[data-theme] .sidebar__me-acts > :is(.sidebar__agora, .sidebar__bell),
+[data-theme] .sidebar__me-acts > .sidebar__agora.ac-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--vd-ink-3);
+  background: none;
+  box-shadow: none;
+}
+.sidebar__gear:hover,
+.sidebar__gear[data-status="active"] {
+  color: var(--vd-accent);
+}
+[data-theme] .sidebar__me-acts > .sidebar__bell {
+  position: relative;
+}
+[data-theme] .sidebar__me-acts > .sidebar__bell > .sidebar__unread {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+}
+
+/* ── Buttons, pills, segmented: the green is the brand's lime, everything else clear glass ── */
+[data-theme] .ac-btn--primary {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+  border-color: transparent;
+}
+[data-theme] .ac-btn--primary:hover:not(:disabled) {
+  background: var(--vd-green);
+  filter: brightness(1.04);
+}
+[data-theme] .ac-btn--secondary {
+  background: var(--vd-pill);
+  border-color: transparent;
+  box-shadow: var(--vd-pill-shadow);
+}
+[data-theme] .ac-seg {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+[data-theme] .ac-seg__pill {
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+}
+
+/* ── Page titles: Manrope 800, 24 ── */
+[data-theme] .ac-pagehead__title {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+/* ── Fallbacks ── */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme] {
+    --vd-glass: linear-gradient(var(--vd-base), var(--vd-base));
+    --vd-pill: color-mix(in srgb, var(--vd-ink) 8%, var(--vd-base));
+    --vd-chosen: color-mix(in srgb, var(--vd-ink) 14%, var(--vd-base));
+    --vd-ground-art: linear-gradient(transparent, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .places__item,
+  .vd-card,
+  [data-theme] .sidebar__brand .sidebar__collapse {
+    transition: none;
+  }
+}
+
+/* Agora at the foot: quiet silver, not the agents' colors. */
+[data-theme] .sidebar__me-acts .sidebar__agora :is(svg, .ac-icon) {
+  color: var(--vd-ink-3);
+  filter: grayscale(1);
+}
+
+/* ════ The conversation (the mock's chat and grupo) ════ */
+/* The header: no pills around the name; the actions are quiet icons, then the glass pill (pencil and "···"). */
+[data-theme] .channel__header {
+  background: none;
+  border-bottom: 1px solid var(--vd-hair);
+  margin-bottom: 0;
+  padding-bottom: 12px;
+}
+[data-theme] .channel__head-text {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding-inline: 0;
+}
+[data-theme] .channel__acts {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  gap: 8px;
+}
+[data-theme] .channel__acts > .channel__icon,
+[data-theme] .channel__acts > .dm-side-toggle {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+.vd-convpill {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-convpill__btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--vd-ink);
+  cursor: pointer;
+}
+.vd-convpill__btn--new {
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-convpill__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.vd-convpill__btn:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 1px;
+}
+
+/* Messages: small faces, an agent's words straight on the page, its name prominent (Manrope 800) with the rest muted;
+   mine in a bubble on the right (dark graphite, pale green glass in light). */
+[data-theme] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+[data-theme] .ac-msg[data-look="bubbles"] .ac-msg__avatar > .ac-avatar {
+  width: 24px;
+  height: 24px;
+}
+[data-theme] .ac-msg .ac-msg__name {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  color: var(--vd-ink);
+}
+[data-theme] .ac-msg--own[data-look="bubbles"] {
+  --own-bubble: var(--vd-mine);
+}
+[data-theme] .ac-msg--own[data-look="bubbles"] .ac-msg__text {
+  background: var(--vd-mine);
+  color: var(--vd-on-mine);
+  box-shadow: var(--vd-pill-shadow);
+  border-radius: 20px 20px 6px 20px;
+}
+
+/* The composer: one glass bar, + on the left, the mic, and the green waveform at the end while it is empty. */
+[data-theme] .ac-composer {
+  border-radius: 28px;
+  border: 1.5px solid transparent;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+[data-theme] .ac-composer:focus-within {
+  box-shadow: var(--vd-shadow), 0 0 0 1px color-mix(in srgb, var(--vd-accent) 30%, transparent);
+}
+.ac-composer[data-trailing] .ac-composer__send:not([data-ready]) {
+  display: none;
+}
+.ac-composer[data-trailing]:has(.ac-composer__send[data-ready]) .ac-composer__trailing {
+  display: none;
+}
+.ac-composer__trailing {
+  display: inline-flex;
+}
+.vd-voice {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--out);
+}
+.vd-voice:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+.vd-voice:disabled {
+  opacity: 0.5;
+}
+.vd-voice:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 2px;
+}
+
+/* The call card (docs/adr/doug-0055-redesign-vidro.md). */
+.vd-callcard {
+  max-width: 460px;
+  padding: 14px;
+  margin-top: 6px;
+}
+.vd-callcard__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.vd-callcard__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-callcard[data-status="calling"] .vd-callcard__icon {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+}
+.vd-callcard__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vd-callcard__text small {
+  color: var(--vd-ink-2);
+  font-size: 12.5px;
+}
+.vd-callcard__live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9cfa05;
+  box-shadow: 0 0 10px #9cfa05;
+  animation: vd-pulse 1.6s ease-in-out infinite;
+}
+@keyframes vd-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+.vd-callcard__toggle {
+  margin-top: 10px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--vd-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vd-callcard__lines {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.vd-callcard__lines b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+}
+
+/* Sessões anteriores and the call's setup card. */
+.vd-muted {
+  color: var(--vd-ink-2);
+}
+.vd-sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vd-sessions__row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--vd-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vd-sessions__row:hover {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-sessions__title {
+  font-weight: 600;
+}
+.vd-sessions__meta {
+  font-size: 12.5px;
+  color: var(--vd-ink-3);
+}
+.vd-sessionview {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.vd-sessionview__msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vd-sessionview__msg b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 13.5px;
+}
+.vd-setup {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+}
+.vd-setup p {
+  margin: 4px 0 0;
+  color: var(--vd-ink-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-callcard__live {
+    animation: none;
+  }
+  .vd-voice {
+    transition: none;
+  }
+}
+
+/* The list rows' two lines, tight: name 18, the line under it 16. */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item-text {
+  gap: 0;
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item-label {
+  line-height: 18px;
+}
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item-role {
+  line-height: 16px;
+}
+/* A sender's name: the page's ink in Manrope 800 (an agent's color stays on its face). */
+[data-theme] .ac-msg :is(.ac-msg__author, .ac-msg__name) .profile-trigger--name,
+[data-theme] .ac-msg :is(.ac-msg__author, .ac-msg__name) {
+  color: var(--vd-ink);
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 14.5px;
+}
+
+/* ════ Ajustes (the mock's ajustes and dev) ════ */
+.vd-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+}
+.vd-settings__head h2 {
+  margin: 0;
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vd-settings__head p {
+  margin: 2px 0 0;
+  color: var(--vd-ink-2);
+}
+.vd-menu {
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.vd-menu__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--vd-hair);
+  color: var(--vd-ink);
+  text-decoration: none;
+}
+.vd-menu__row:first-child {
+  border-top: 0;
+}
+a.vd-menu__row:hover {
+  background: color-mix(in srgb, var(--vd-ink) 3%, transparent);
+}
+a.vd-menu__row:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: -2px;
+}
+.vd-menu__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-menu__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vd-menu__title {
+  font-weight: 500;
+}
+.vd-menu__sub {
+  color: var(--vd-ink-3);
+  font-size: 12.5px;
+}
+.vd-menu__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--vd-ink-2);
+  font-size: 13px;
+}
+.vd-menu__chev {
+  color: var(--vd-ink-3);
+}
+.vd-devtag {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+  font-family: var(--db-f-texto);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.vd-settings__head .vd-devtag {
+  margin-left: 0;
+}
+.vd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+  color: var(--vd-ink-2);
+  font-size: 13px;
+  text-decoration: none;
+}
+.vd-back:hover {
+  color: var(--vd-ink);
+}
+/* The settings' nav: the title in Manrope 800, the entries as the sidebar's places (no icons), the open one clear
+   glass. */
+[data-theme] .settings__title {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+[data-theme] .settings__nav {
+  border-right: 1px solid var(--vd-hair);
+}
+[data-theme] .settings__link {
+  border-radius: 12px;
+  color: var(--vd-ink-2);
+}
+[data-theme] .settings__link[aria-current="page"] {
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+[data-theme] .settings__link > .ac-icon {
+  display: none;
+}
+
+/* ════ The home's widgets: two to a page, swiped by the browser's own snap scroll ════ */
+.vd-widgets {
+  margin: 4px 0 18px;
+}
+.vd-widgets__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.vd-widgets__hint {
+  flex: 1;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vd-ink-3);
+  font-weight: 600;
+}
+.vd-widgets__track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  /* Room for the "−" above the cards, so it is never clipped. */
+  padding-top: 10px;
+  margin-top: -10px;
+}
+.vd-widgets__track::-webkit-scrollbar {
+  display: none;
+}
+.vd-widgets__page {
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 0 2px 4px;
+  scroll-snap-align: start;
+  box-sizing: border-box;
+}
+.vd-widget {
+  position: relative;
+  min-height: 144px;
+  border-radius: 22px;
+}
+.vd-widget__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  min-height: 144px;
+  padding: 14px 16px;
+  color: var(--vd-ink);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.vd-widget__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vd-ink-3);
+  font-weight: 600;
+}
+.vd-widget__label i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9cfa05;
+  box-shadow: 0 0 8px #9cfa05;
+}
+.vd-widget__big {
+  font-size: 14px;
+  color: var(--vd-ink-2);
+}
+.vd-widget__big b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--vd-ink);
+}
+.vd-widget__line {
+  margin-top: auto;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vd-widget--empty {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  border: 0;
+  color: var(--vd-ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.vd-widget__remove {
+  position: absolute;
+  top: -8px;
+  left: -6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--vd-base);
+  color: var(--vd-ink);
+  box-shadow: var(--vd-pill-shadow), 0 2px 6px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.vd-widgets[data-editing] .vd-widget {
+  animation: vd-jiggle 0.32s ease-in-out infinite alternate;
+  cursor: grab;
+}
+.vd-widgets[data-editing] .vd-widget:nth-child(2n) {
+  animation-delay: -0.16s;
+}
+@keyframes vd-jiggle {
+  from {
+    transform: rotate(-0.8deg);
+  }
+  to {
+    transform: rotate(0.8deg);
+  }
+}
+.vd-widgets__foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+  position: relative;
+}
+.vd-widgets__dots {
+  display: flex;
+  gap: 6px;
+}
+.vd-widgets__dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--vd-ink) 25%, transparent);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--out), background-color var(--dur-fast) var(--out);
+}
+.vd-widgets__dot[aria-selected="true"] {
+  background: var(--vd-ink);
+  transform: scaleX(2.4);
+}
+.vd-widgets__edit {
+  position: absolute;
+  right: 2px;
+  border: 0;
+  background: none;
+  color: var(--vd-ink-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.vd-widgets__edit:hover {
+  color: var(--vd-ink);
+}
+.vd-widgets__sheet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.vd-pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 96px;
+  padding: 12px;
+  border-radius: 18px;
+  color: var(--vd-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vd-pick[aria-pressed="true"] {
+  box-shadow: var(--vd-shadow), 0 0 0 1.5px color-mix(in srgb, #9cfa05 70%, transparent);
+}
+.vd-pick__icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-bottom: auto;
+  border-radius: 10px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-pick__on {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+}
+.vd-pick b {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.vd-pick small {
+  color: var(--vd-ink-3);
+  font-size: 11.5px;
+}
+@media (max-width: 760px) {
+  .vd-widgets__sheet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-widgets[data-editing] .vd-widget {
+    animation: none;
+  }
+  .vd-widgets__track {
+    scroll-behavior: auto;
+  }
+}
+
+/* The official logo as an image fills the box it is drawn in (a mark, an avatar), never its own 1024. */
+.db-logo {
+  max-width: 100%;
+  max-height: 100%;
+}
+:is(.ac-logo__mark, .ac-avatar) > .db-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ac-avatar > .ac-bot--logo {
+  border-radius: 28%;
+}
+
+/* ════ The conversation's right pane: Agora / Tela / Arquivos ════ */
+.vd-runpane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+}
+.vd-runpane .ac-seg {
+  align-self: stretch;
+}
+.vd-runpane__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vd-runpane__head b {
+  display: block;
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 15px;
+}
+.vd-runpane__head small {
+  color: var(--vd-ink-3);
+  font-size: 12px;
+}
+.vd-timeline {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vd-timeline::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 12px;
+  bottom: 14px;
+  width: 1.5px;
+  background: linear-gradient(#9cfa05, rgba(156, 250, 5, 0.3) 55%, var(--vd-hair));
+}
+.vd-timeline__step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  font-weight: 500;
+}
+.vd-timeline__dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--vd-base);
+  box-shadow: 0 0 0 1px var(--vd-hair);
+}
+.vd-timeline__step[data-state="done"] .vd-timeline__dot {
+  background: rgba(156, 250, 5, 0.15);
+  color: var(--vd-accent);
+  box-shadow: 0 0 0 1px rgba(156, 250, 5, 0.4);
+}
+.vd-timeline__step[data-state="run"] .vd-timeline__dot {
+  box-shadow: 0 0 0 1.5px #9cfa05, 0 0 14px rgba(156, 250, 5, 0.5);
+}
+.vd-timeline__step[data-state="run"] .vd-timeline__dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9cfa05;
+}
+.vd-runpane__acts {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+.vd-runpane__btn {
+  flex: 1;
+  border-radius: 999px;
+}
+.vd-runfiles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vd-runfiles li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+/* The pane is the third glass panel (fake glass), beside the conversation. */
+@media (min-width: 761px) {
+  [data-theme] .dm-side:not(.dm-side--float) {
+    margin: 0 0 0 12px;
+    padding: 14px;
+    border: 1.5px solid transparent;
+    border-radius: 24px;
+    background:
+      var(--vd-glass) padding-box,
+      linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+      var(--vd-rim) border-box;
+    box-shadow: var(--vd-shadow);
+  }
+}
+
+/* ════ Decisões ════ */
+[data-theme] .tabs-bar .ac-tabs__list,
+[data-theme] .tabs-bar [role="tablist"] {
+  gap: 6px;
+  border-bottom: 0;
+}
+[data-theme] .tabs-bar [role="tab"] {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+  font-size: 12.5px;
+}
+[data-theme] .tabs-bar [role="tab"][aria-selected="true"] {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+  font-weight: 600;
+}
+[data-theme] .tabs-bar [role="tab"]::after {
+  content: none;
+}
+.vd-label {
+  margin: 22px 6px 10px;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vd-ink-3);
+  font-weight: 600;
+}
+.vd-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vd-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px;
+}
+.vd-row__lead {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+}
+.vd-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vd-row__text small {
+  color: var(--vd-ink-2);
+  font-size: 12.5px;
+}
+.vd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .vd-grid2 {
+    grid-template-columns: 1fr;
+  }
+}

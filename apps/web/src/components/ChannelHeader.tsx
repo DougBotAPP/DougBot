@@ -3,6 +3,7 @@ import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { Icon } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { ChannelPinsButton } from "@/components/ChannelPins";
+import { ConversationPill } from "@/components/ConversationPill";
 import { QueueButton } from "@/components/ComputerQueue";
 import { useChannelMenu } from "@/components/entity-menus";
 import { NavToggle } from "@/components/NavDrawer";
@@ -10,7 +11,6 @@ import { ChannelPhoto } from "@/components/ProfilePhoto";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { entityMenu } from "@/lib/entity-menu";
-import { CallButton } from "@/live-voice/LiveVoice";
 import "./channel-header.css";
 
 /**
@@ -72,8 +72,6 @@ export function ChannelHeader({
           <QueueButton machineId={queueMachine} />
           {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />}
           {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
-          {/* A voice room with the people and agents here (ADR doug-0006). */}
-          {isMember && <CallButton channelId={channel.id} title={`#${channelTitle(channel)}`} agents={agents} />}
           <button
             type="button"
             className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__cog"
@@ -96,6 +94,8 @@ export function ChannelHeader({
             </button>
           )}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
+          {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice room is the composer's waveform. */}
+          {isMember && <ConversationPill channelId={channel.id} />}
         </div>
       </div>
     </header>

@@ -646,12 +646,18 @@ export function CallButton({
   title,
   agents,
   dmAgent,
+  variant = "header",
 }: {
   channelId: string;
   /** The conversation's name as its header shows it ("#geral", or the person or agent of a DM). */
   title: string;
   agents: Agent[];
   dmAgent?: Agent;
+  /**
+   * `composer`: the green waveform at the composer's end (docs/adr/doug-0055-redesign-vidro.md); with no voice engine
+   * it still shows, and says why and how to turn it on.
+   */
+  variant?: "header" | "composer";
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -681,13 +687,15 @@ export function CallButton({
     <>
       <button
         type="button"
-        className="ac-btn ac-btn--ghost ac-btn--icon channel__icon"
+        className={
+          variant === "composer" ? "vd-voice" : "ac-btn ac-btn--ghost ac-btn--icon channel__icon"
+        }
         aria-label={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         title={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         disabled={inThisCall || Boolean(dmAgent && live.agentCall && live.agentCall.getState().phase !== "ended")}
         onClick={start}
       >
-        <HandsetIcon />
+        {variant === "composer" ? <Icon name="waveform" size={20} /> : <HandsetIcon />}
       </button>
       {needsKey && <NeedsKeyDialog name={dmAgent?.name ?? ""} onClose={() => setNeedsKey(false)} />}
       {picking && (

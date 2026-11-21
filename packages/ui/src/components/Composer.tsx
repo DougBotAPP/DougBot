@@ -228,6 +228,11 @@ export interface ComposerProps {
   agentBusy?: boolean;
   /** The microphone: absent, there is none. */
   voice?: ComposerVoice;
+  /**
+   * At the bar's right end, in the send button's place while there is nothing to send (live voice's waveform,
+   * docs/adr/doug-0055-redesign-vidro.md): once there is text, Send takes its place, as in a chat app.
+   */
+  trailing?: ReactNode;
 }
 
 /**
@@ -523,6 +528,7 @@ export function Composer({
   working,
   agentBusy,
   voice,
+  trailing,
 }: ComposerProps) {
   const locked = useLocked();
   const disabled = off || locked;
@@ -1005,6 +1011,7 @@ export function Composer({
           <div
             ref={box}
             className={cx("ac-composer", className)}
+            data-trailing={trailing ? "" : undefined}
             data-disabled={disabled || undefined}
             data-dragging={dragging || undefined}
             data-voice={recording ? rec.phase : undefined}
@@ -1178,6 +1185,7 @@ export function Composer({
                     disabled={!ready && !takeReady}
                   />
                 )}
+                {trailing && <span className="ac-composer__trailing">{trailing}</span>}
               </div>
             </div>
           </div>

@@ -1,0 +1,315 @@
+import {
+  useCalendar,
+  useMissionList,
+  useNotificationCount,
+  usePortalOverview,
+  useRoutines,
+  useSetChatPrefs,
+  useVideoReviews,
+  useWaitingOnMe,
+  useWorkingRuns,
+} from "@dougbot/client";
+import {
+  HOME_WIDGETS,
+  type HomeWidget,
+  homeWidgetsOf,
+  moveWidget,
+  toggleWidget,
+  WIDGET_ICONS,
+  widgetPages,
+} from "@dougbot/client/lib/home-widgets";
+import { MISSIONS_WAITING_COUNT } from "@dougbot/client";
+import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
+import { Button, Dialog, DialogBody, Icon, type IconName } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useDirectory } from "@/hooks/useDirectory";
+import { useOrg } from "../org-context";
+import { usePortalOn } from "../SidebarSetup";
+
+/*
+ * The home's widgets (docs/adr/doug-0055-redesign-vidro.md): a row that swipes sideways, two to a page, dots under it.
+ * The swipe is the browser's own scroll with snap points (the compositor moves it, no JavaScript per frame); the dots
+ * follow the scroll at most once a frame. Hold a widget (or "Editar") to edit: they jiggle (a transform animation),
+ * "−" takes one out, dragging moves one, "+ Widget" lists every one there is, "Pronto" ends. Kept per person,
+ * per workspace (`chatPrefs.homeWidgets`).
+ */
+
+const HOLD_MS = 500;
+const LINKS: Record<HomeWidget, string> = {
+  decisions: "/org/$orgId/waiting",
+  changes: "/org/$orgId/portal",
+  working: "/org/$orgId/task-manager",
+  agenda: "/org/$orgId/calendar",
+  portal: "/org/$orgId/portal",
+  review: "/org/$orgId/review",
+  deliveries: "/org/$orgId/portal",
+  aiUsage: "/org/$orgId/settings/usage",
+  whatsapp: "/org/$orgId/whatsapp",
+  tasks: "/org/$orgId/issues",
+  routines: "/org/$orgId/routines",
+};
+
+interface Face {
+  number: number;
+  word: string;
+  line: string | null;
+}
+
+/** What each widget shows, from what the app already reads (no store of its own). */
+function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face | null> {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const has = (w: HomeWidget) => shown.includes(w);
+  const waiting = useWaitingOnMe(org.id).data?.items;
+  // The same live count as Decisões in the sidebar (what waits on me, approvals included).
+  const waitingCount = useNotificationCount(org.id).data?.waiting ?? waiting?.length ?? 0;
+  const portalOn = usePortalOn();
+  const portal = usePortalOverview(org.id, portalOn && (has("changes") || has("portal") || has("deliveries"))).data;
+  const working = useWorkingRuns(org.id, has("working")).data;
+  const reviews = useVideoReviews(org.id).data;
+  const routines = useRoutines(org.id).data;
+  const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT).data;
+  const day = useMemo(() => {
+    const from = new Date();
+    from.setHours(0, 0, 0, 0);
+    return { from: from.toISOString(), to: new Date(from.getTime() + 86_400_000).toISOString() };
+  }, []);
+  const agenda = useCalendar(org.id, day.from, day.to).data;
+  const clients = portal?.clients ?? [];
+  const totals = portalTotals(clients);
+  const adjusting = clients.filter((c) => c.counts.adjusting > 0);
+  const firstWait = waiting?.[0];
+  const firstRun = working?.[0];
+  const firstEvent = agenda?.events[0];
+  const inReview = (reviews ?? []).filter((r) => r.status === "in_review");
+  const activeRoutines = (routines ?? []).filter((r) => r.pausedReason === null);
+  const time = (iso: string) => new Date(iso).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  return {
+    decisions: { number: waitingCount, word: t("places.widgets.waiting"), line: firstWait?.question ?? null },
+    changes: {
+      number: adjusting.length,
+      word: t("places.widgets.fromClients"),
+      line: adjusting[0] ? (adjusting[0].name ?? portalClientName(adjusting[0].client)) : null,
+    },
+    working: {
+      number: working?.length ?? 0,
+      word: t("places.widgets.working"),
+      line: firstRun ? (dir.agentById.get(firstRun.agentId)?.name ?? null) : null,
+    },
+    agenda: {
+      number: agenda?.events.length ?? 0,
+      word: t("places.widgets.today"),
+      line: firstEvent ? `${firstEvent.allDay ? "" : `${time(firstEvent.start)} · `}${firstEvent.title}` : null,
+    },
+    portal: { number: totals.open, word: t("places.widgets.open"), line: clients[0] ? (clients[0].name ?? portalClientName(clients[0].client)) : null },
+    review: { number: inReview.length, word: t("places.widgets.toReview"), line: inReview[0]?.title ?? null },
+    deliveries: {
+      number: totals.counts.posted + totals.counts.scheduled,
+      word: t("places.widgets.delivered"),
+      line: null,
+    },
+    aiUsage: { number: working?.length ?? 0, word: t("places.widgets.working"), line: null },
+    whatsapp: { number: 0, word: t("places.widgets.new"), line: null },
+    tasks: { number: missions?.counts.waitingYou ?? 0, word: t("places.widgets.waiting"), line: null },
+    routines: { number: activeRoutines.length, word: t("places.widgets.automatic"), line: activeRoutines[0]?.name ?? null },
+  };
+}
+
+export function HomeWidgets() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const save = useSetChatPrefs(org.id);
+  const list = homeWidgetsOf(org.chatPrefs);
+  const faces = useWidgetFaces(list);
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [page, setPage] = useState(0);
+  const track = useRef<HTMLDivElement>(null);
+  const hold = useRef<number | null>(null);
+  const dragging = useRef<HomeWidget | null>(null);
+  const pages = widgetPages(list);
+  const put = (next: HomeWidget[]) => save.mutate({ homeWidgets: next });
+
+  // The dots follow the swipe, read once a frame.
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  const goTo = (i: number) => track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: "smooth" });
+  const startHold = (e: PointerEvent) => {
+    if (editing || e.button !== 0) return;
+    hold.current = window.setTimeout(() => setEditing(true), HOLD_MS);
+  };
+  const endHold = () => {
+    if (hold.current) window.clearTimeout(hold.current);
+    hold.current = null;
+  };
+
+  return (
+    <section className="vd-widgets" aria-label={t("places.widgets.title")} data-editing={editing || undefined}>
+      {editing && (
+        <div className="vd-widgets__bar">
+          <Button size="sm" variant="default" icon="plus" onClick={() => setAdding(true)}>
+            {t("places.widgets.add")}
+          </Button>
+          <span className="vd-widgets__hint">{t("places.widgets.dragHint")}</span>
+          <Button size="sm" variant="primary" onClick={() => setEditing(false)}>
+            {t("places.widgets.done")}
+          </Button>
+        </div>
+      )}
+      <div className="vd-widgets__track" ref={track}>
+        {pages.map((p, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a page is its place in the row
+          <div key={i} className="vd-widgets__page">
+            {p.map((id) => {
+              const face = faces[id];
+              const body = (
+                <>
+                  <span className="vd-widget__label">
+                    <i aria-hidden="true" />
+                    {t(`places.widgets.kind.${id}`)}
+                  </span>
+                  <span className="vd-widget__big">
+                    <b>{face?.number ?? 0}</b> {face?.word}
+                  </span>
+                  {face?.line && <span className="vd-widget__line">{face.line}</span>}
+                </>
+              );
+              return (
+                <div
+                  key={id}
+                  className="vd-widget vd-card"
+                  data-widget={id}
+                  draggable={editing}
+                  onDragStart={() => {
+                    dragging.current = id;
+                  }}
+                  onDragOver={(e) => editing && e.preventDefault()}
+                  onDrop={() => {
+                    const from = dragging.current;
+                    dragging.current = null;
+                    if (from && from !== id) put(moveWidget(list, from, list.indexOf(id)));
+                  }}
+                  onPointerDown={startHold}
+                  onPointerUp={endHold}
+                  onPointerLeave={endHold}
+                  onPointerCancel={endHold}
+                  onContextMenu={(e) => {
+                    if (!editing) {
+                      e.preventDefault();
+                      setEditing(true);
+                    }
+                  }}
+                >
+                  {editing ? (
+                    <div className="vd-widget__inner">{body}</div>
+                  ) : (
+                    <Link to={LINKS[id]} params={{ orgId: org.id }} className="vd-widget__inner">
+                      {body}
+                    </Link>
+                  )}
+                  {editing && (
+                    <button
+                      type="button"
+                      className="vd-widget__remove"
+                      aria-label={t("places.widgets.remove", { name: t(`places.widgets.kind.${id}`) })}
+                      onClick={() => put(toggleWidget(list, id))}
+                    >
+                      <Icon name="dash" size={14} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {pages.length === 0 && (
+          <div className="vd-widgets__page">
+            <button type="button" className="vd-widget vd-widget--empty vd-card" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={18} />
+              {t("places.widgets.add")}
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="vd-widgets__foot">
+        {pages.length > 1 && (
+          <div className="vd-widgets__dots" role="tablist" aria-label={t("places.widgets.pages")}>
+            {pages.map((_, i) => (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: a dot is its page's place
+                key={i}
+                type="button"
+                role="tab"
+                aria-selected={i === page}
+                aria-label={t("places.widgets.page", { n: i + 1, count: pages.length })}
+                className="vd-widgets__dot"
+                onClick={() => goTo(i)}
+              />
+            ))}
+          </div>
+        )}
+        {!editing && (
+          <button type="button" className="vd-widgets__edit" onClick={() => setEditing(true)}>
+            {t("places.widgets.edit")}
+          </button>
+        )}
+      </div>
+      {adding && (
+        <Dialog
+          open
+          onOpenChange={(o) => !o && setAdding(false)}
+          title={t("places.widgets.addTitle")}
+          closeLabel={t("common.close")}
+          width={520}
+        >
+          <DialogBody>
+            <p className="vd-muted">{t("places.widgets.addHint")}</p>
+            <div className="vd-widgets__sheet">
+              {HOME_WIDGETS.map((id) => {
+                const on = list.includes(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="vd-pick vd-card"
+                    aria-pressed={on}
+                    onClick={() => put(toggleWidget(list, id))}
+                  >
+                    <span className="vd-pick__icon">
+                      <Icon name={WIDGET_ICONS[id] as IconName} size={16} />
+                    </span>
+                    {on && (
+                      <span className="vd-pick__on" aria-hidden="true">
+                        <Icon name="check" size={14} />
+                      </span>
+                    )}
+                    <b>{t(`places.widgets.kind.${id}`)}</b>
+                    <small>{t(`places.widgets.what.${id}`)}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </DialogBody>
+        </Dialog>
+      )}
+    </section>
+  );
+}

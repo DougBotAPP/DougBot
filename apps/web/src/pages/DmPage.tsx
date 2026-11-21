@@ -22,11 +22,11 @@ import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
+import { ConversationPill } from "@/components/ConversationPill";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { rightHandSeen } from "@/lib/storage";
-import { CallButton } from "@/live-voice/LiveVoice";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
@@ -149,8 +149,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               beside the chat, or one tap away on a phone), so the line of glyphs keeps to one row. */}
             {agent && !rightHand && !sideSays && <ModelPickerButton agent={agent} className="channel__brain" />}
             {agent && !rightHand && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
-            {/* A voice call with this agent or person (ADR doug-0006). */}
-            <CallButton channelId={dm.data.channelId} title={name} agents={agent ? [agent] : []} dmAgent={agent} />
             {/* The same field as a channel's, held to this DM. */}
             <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
             {side && (
@@ -166,6 +164,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 onClick={side.toggle}
               />
             )}
+            {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice call is the composer's waveform. */}
+            <ConversationPill channelId={dm.data.channelId} />
           </div>
         </div>
       </header>

@@ -241,28 +241,29 @@
 }
 
 /* ── Stages and labels (ADR 9001 §8) ────────────────────────────────────── */
-/* A stage's colour is the same wherever it shows (a card's edge, a calendar chip, the legend) and in both themes, so
-   the schedule reads at a glance. A label's colour is the team's pick among ten names. */
+/* A stage's colour is the same wherever it shows (a card's edge, a calendar chip, the legend), from the brand's lime and
+   silver, so the schedule reads at a glance. A label's colour is the team's pick among ten names. */
 :is(.portal-dot, .plan-cal__chip)[data-stage] {
-  --stage: #8a909c;
+  /* The brand's lime, silver and graphite only (docs/adr/doug-0055-redesign-vidro.md: vidro.css's --vd-stage-*). */
+  --stage: var(--vd-stage-todo);
 }
 :is(.portal-dot, .plan-cal__chip)[data-stage="doing"] {
-  --stage: #3b82f6;
+  --stage: var(--vd-stage-doing);
 }
 :is(.portal-dot, .plan-cal__chip)[data-stage="approval"] {
-  --stage: #f59e0b;
+  --stage: var(--vd-stage-approval);
 }
 :is(.portal-dot, .plan-cal__chip)[data-stage="adjusting"] {
-  --stage: #ef4444;
+  --stage: var(--vd-stage-adjusting);
 }
 :is(.portal-dot, .plan-cal__chip)[data-stage="approved"] {
-  --stage: #22c55e;
+  --stage: var(--vd-stage-approved);
 }
 :is(.portal-dot, .plan-cal__chip)[data-stage="scheduled"] {
-  --stage: #8b5cf6;
+  --stage: var(--vd-stage-scheduled);
 }
 :is(.portal-dot, .plan-cal__chip)[data-stage="posted"] {
-  --stage: #14b8a6;
+  --stage: var(--vd-stage-posted);
 }
 [data-color="green"] {
   --label: #22a34a;
@@ -2028,5 +2029,114 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   .page.portal .plan-legend .ac-chip {
     height: 22px;
     font-size: 12px;
+  }
+}
+
+/* ── The Cronograma estratégico as the redesign's Trello (docs/adr/doug-0055-redesign-vidro.md) ──────────────────
+   No canvas behind the lists; each list a glass panel (fake glass: vidro.css's `.vd-card` recipe, no blur), its name
+   in Manrope 800 with its count in a pill; each card a light card with its labels on top (the kind and the team's, in
+   the brand's lime or clear glass), the title, the stage as a dot and its word, then the badges and its people. */
+.portal-plan .portal-canvas {
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.portal-plan .plan-board {
+  --cw: 290px;
+}
+.portal-plan .plan-col {
+  border: 1.5px solid transparent;
+  border-radius: 20px;
+  padding: 10px 8px 8px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+.portal-plan .plan-col > .issues-col__head {
+  padding: 2px 6px 6px;
+  gap: 8px;
+}
+.portal-plan .plan-col > .issues-col__head :is(h2, .plan-col__name) {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 14.5px;
+}
+.portal-plan .plan-col > .issues-col__head .tabular {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+  font-size: 11px;
+}
+.portal-plan .plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: var(--vd-card);
+  box-shadow: 0 0 0 1px var(--vd-hair), 0 8px 16px -10px rgba(0, 0, 0, 0.5);
+}
+.portal-plan .plan-card > .portal-card__chips {
+  order: -1;
+  gap: 4px;
+}
+.portal-plan .plan-card .portal-card__chips > * {
+  min-height: 0;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+.portal-plan .plan-card .portal-card__chips > .plan-card__kind {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+}
+.portal-plan .plan-card .issue-card__title {
+  font-weight: 500;
+  font-size: 14px;
+}
+.portal-plan .plan-card .portal-card__head .ac-btn {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--out);
+}
+.portal-plan .plan-card:is(:hover, :focus-within) .portal-card__head .ac-btn {
+  opacity: 1;
+}
+.plan-card__stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--vd-ink-2);
+}
+.plan-card__stage::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--stage);
+}
+.portal-plan .plan-card > .portal-card__meta {
+  order: 2;
+  font-size: 11.5px;
+  color: var(--vd-ink-2);
+}
+.portal-plan .plan-add {
+  align-self: flex-start;
+  border-radius: 20px;
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-plan .plan-card .portal-card__head .ac-btn {
+    transition: none;
   }
 }

@@ -105,6 +105,7 @@ import { matchesNow } from "@/hooks/useMatchMedia";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
+import { ClientChanges } from "@/components/portal/ClientChanges";
 import "./notifications.css";
 
 const TTL_MS = 24 * 3_600_000;
@@ -1404,7 +1405,8 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
   const live = useLiveStore();
   const [filter, setFilter] = useState<NotificationFilter>(waitingOnly ? "waiting" : "all");
   const list = useNotifications(org.id, filter);
-  const title = waitingOnly ? t("shell.waiting") : t("notifications.title");
+  // "Esperando você" is Decisões now, one of the five places (docs/adr/doug-0055-redesign-vidro.md).
+  const title = waitingOnly ? t("places.decisions") : t("notifications.title");
   const badge = useNotificationCount(org.id);
   const action = useNotificationAction(org.id);
   const reply = useNotificationReply(org.id);
@@ -1923,6 +1925,8 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
           </Button>
         </div>
       )}
+      {/* Decisões also holds the clients' change requests, read from the portal (no store of its own). */}
+      {waitingOnly && <ClientChanges />}
     </div>
   );
 }

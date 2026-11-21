@@ -16,7 +16,6 @@ import {
   Chip,
   Dialog,
   DialogFooter,
-  Icon,
   Input,
   type LineFact,
   Menu,
@@ -43,7 +42,7 @@ import {
 import { useCopyCardLink } from "./card-link";
 import { MemberFaces } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
-import { LabelChip, StageChip, stageWords } from "./stage";
+import { LabelChip, stageWords } from "./stage";
 
 type Column = { id: string; name: string; cards: PlanCard[]; list: boolean };
 
@@ -603,6 +602,11 @@ export function PlanCardFace({
             <MenuItem icon="link" onSelect={() => copyLink(card)}>
               {t("portal.card.copyLink")}
             </MenuItem>
+            {link && (
+              <MenuItem icon="external" onSelect={() => window.open(link, "_blank", "noopener,noreferrer")}>
+                {t("portal.openAtPortal")}
+              </MenuItem>
+            )}
             {moves.length > 0 && <MenuSeparator />}
             {moves.map((m) => (
               <MenuItem key={m.id} icon={m.away ? (card.material ? "calendar" : "archive") : "move"} onSelect={m.go}>
@@ -620,10 +624,12 @@ export function PlanCardFace({
           </Menu>
         </>
       }
+      // The redesign's Trello card (docs/adr/doug-0055-redesign-vidro.md): its labels on top (the kind first), the
+      // title, the stage as a dot and its word, then the badges with its people at the end; "Abrir no portal" is in
+      // its menu.
       chips={
         <>
-          <Chip>{t(`portal.types.${card.type}`)}</Chip>
-          {!card.material && <StageChip stage={card.stage} review={card.review} />}
+          <Chip className="plan-card__kind">{t(`portal.types.${card.type}`)}</Chip>
           {mine.map((label) => (
             <LabelChip key={label.id} label={label} />
           ))}
@@ -632,11 +638,10 @@ export function PlanCardFace({
       facts={facts}
       people={<MemberFaces ids={card.members} className="portal-card__who" />}
     >
-      {link && (
-        <a className="ac-link small portal-card__link" href={link} target="_blank" rel="noopener noreferrer">
-          {t("portal.openAtPortal")}
-          <Icon name="external" size={14} />
-        </a>
+      {!card.material && (
+        <span className="plan-card__stage portal-dot" data-stage={card.stage}>
+          {stageWords(t, card.stage, card.review)}
+        </span>
       )}
       {onSend && portalReadyToSend(card) && !card.item && (
         <Button size="sm" icon="send" block onClick={onSend}>

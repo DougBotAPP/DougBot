@@ -48,6 +48,7 @@ import { ScheduleDialog } from "@/components/portal/ScheduleDialog";
 import { usePortalOn } from "@/components/SidebarSetup";
 import { TeamAgenda } from "@/components/TeamAgenda";
 import { HomeMural } from "@/components/widgets/HomeMural";
+import { HomeWidgets } from "@/components/widgets/HomeWidgets";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
@@ -129,9 +130,13 @@ export function HomePage() {
 
   return (
     <div className="page page--list home">
+      {/* Conversas, the first of the five places (docs/adr/doug-0055-redesign-vidro.md): its small title, the greeting
+          under it, then the widgets' row; the rest of Início follows, as before. */}
       <PageHeader
-        title={t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) })}
-        meta={loaded && summary}
+        title={t("places.conversations")}
+        meta={[t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) }), loaded && summary]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <span className="home-head__acts">
             <HomeCustomize hidden={hidden} />
@@ -139,6 +144,8 @@ export function HomePage() {
           </span>
         }
       />
+
+      <HomeWidgets />
 
       {showSteps && lodi && (
         <Link

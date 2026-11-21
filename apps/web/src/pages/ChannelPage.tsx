@@ -22,6 +22,8 @@ import type {
 import {
   ApiError,
   agentStateOfRun,
+  inCurrentSession,
+  useCurrentSession,
   browserHandoffOf,
   browserTrailOf,
   type ConnectionStatus,
@@ -438,6 +440,7 @@ import { lookOf } from "@/lib/look";
 import { type AgentPanelPlace, agentPanelSearch, threadSearch, useAgentPanel, useThreadPanel } from "@/lib/open-param";
 import { reportPainted } from "@/lib/perf";
 import { useToast } from "@/lib/toast";
+import { CallButton } from "@/live-voice/LiveVoice";
 import {
   reconcileChannelRuns,
   useChannelRealtime,
@@ -1310,11 +1313,17 @@ function ChannelView({
     qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
   );
   const anchor = useRef<{ height: number; top: number } | null>(null);
+  // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the screen shows the current session only, so older
+  // pages stop at its earliest stretch.
+  const session = useCurrentSession(org.id, chrome?.panel ? null : channel.id);
+  const sessionFloor = session
+    ? [session.startedAt, ...session.spans.map((s) => s.from)].reduce((a, b) => (b < a ? b : a))
+    : null;
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
     if (thread || olderState !== "idle" || !messages.data) return;
     const oldest = older[0] ?? messages.data[0];
-    if (!oldest || messages.data.length < MESSAGES_PAGE) {
+    if (!oldest || messages.data.length < MESSAGES_PAGE || (sessionFloor && oldest.createdAt <= sessionFloor)) {
       setOlderState("done");
       return;
     }
@@ -1360,9 +1369,9 @@ function ChannelView({
     const top = [...older, ...(channelMessages.data ?? [])];
     const hidden = hiddenByThreads(threadList, top);
     // My replies from the panel wait in the channel's page until sent: they belong to the thread.
-    const visible = top.filter((m) => !m.threadId && !hidden(m));
+    const visible = top.filter((m) => !m.threadId && !hidden(m) && inCurrentSession(m, session));
     return { visible, lines: threadLines };
-  }, [thread, older, channelMessages.data, threadList, threadLines]);
+  }, [thread, older, channelMessages.data, threadList, threadLines, session]);
   // The channel's threads as the timeline draws them (none in a thread view). Every row reads this context, so it
   // must not change with the messages: a new message or an older page would draw every row again.
   const threadsView = useMemo<ChannelThreadsView | null>(() => {
@@ -2943,6 +2952,19 @@ function ChannelView({
                           ) : (
                             <>
                               <Composer
+                                // Live voice at the bar's end (docs/adr/doug-0055-redesign-vidro.md): this DM's agent,
+                                // or a voice room here; a thread talks in its channel's.
+                                trailing={
+                                  isMember && !thread ? (
+                                    <CallButton
+                                      variant="composer"
+                                      channelId={channel.id}
+                                      title={dmAgent ? dmAgent.name : `#${channelTitle(channel)}`}
+                                      agents={channelAgents}
+                                      dmAgent={dmAgent}
+                                    />
+                                  ) : undefined
+                                }
                                 header={
                                   quote ? (
                                     <>
@@ -3194,10 +3216,12 @@ function ChannelView({
                   ) : (
                     side &&
                     dmAgent &&
-                    dmSidebar.sheet && <AgentSidebar agent={dmAgent} onClose={dmSidebar.closeSheet} />
+                    dmSidebar.sheet && (
+                      <AgentSidebar agent={dmAgent} onClose={dmSidebar.closeSheet} channelId={channel.id} />
+                    )
                   )}
                   {side && dmAgent && side.docked && !dmSidebar.sheet ? (
-                    <AgentSidebar agent={dmAgent} />
+                    <AgentSidebar agent={dmAgent} channelId={channel.id} />
                   ) : (
                     !chrome &&
                     membersColumn.column && (

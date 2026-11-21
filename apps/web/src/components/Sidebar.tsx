@@ -1121,7 +1121,7 @@ export function Sidebar() {
                 <Icon name="search" size={16} />
                 <span className="sidebar__search-label">{t("places.search")}</span>
                 <span className="sidebar__search-keys" aria-hidden="true">
-                  {modKey()}K
+                  {modKey()} K
                 </span>
               </button>
             )}
@@ -1177,7 +1177,7 @@ export function Sidebar() {
           {/* The person at the foot (docs/adr/doug-0055-redesign-vidro.md): their face and name open their menu (and
               from it the workspaces'), Agora and the bell beside them, and the gear opens the settings. */}
           {!rail && (
-            <div className="sidebar__me sidebar__me--foot" ref={headRef}>
+            <div className="sidebar__person" ref={headRef}>
               <AccountMenu onWorkspace={() => setWorkspaceOpen(true)} actions={accountActions} />
               <WorkspaceMenu
                 summary={summary}
