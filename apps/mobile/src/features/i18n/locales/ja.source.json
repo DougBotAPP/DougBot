@@ -8965,5 +8965,11 @@
   },
   "live.doc.notHere": {
     "value": "This part is edited on the computer"
+  },
+  "agentLite.editGets": {
+    "value": "What it gets"
+  },
+  "agentLite.editGetsHelp": {
+    "value": "Turn off what it shouldn't get. You can give it later."
   }
 }

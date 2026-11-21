@@ -1569,6 +1569,8 @@
     "past": "请选择一个尚未过去的时间"
   },
   "agentLite": {
+    "editGets": "会得到什么",
+    "editGetsHelp": "关掉不该给它的内容。之后还可以再给。",
     "uses": "可使用",
     "usesNone": "暂无",
     "menu": "更多选项",

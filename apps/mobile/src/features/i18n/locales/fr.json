@@ -1761,6 +1761,8 @@
     "past": "Choisissez une heure qui n’est pas encore passée"
   },
   "agentLite": {
+    "editGets": "Ce qu'il reçoit",
+    "editGetsHelp": "Désactive ce qu'il ne doit pas recevoir. Tu pourras le donner plus tard.",
     "uses": "Peut utiliser",
     "usesNone": "Rien pour l'instant",
     "menu": "Plus d'options",

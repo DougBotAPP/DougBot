@@ -183,7 +183,7 @@ describe("Aprovar sempre on the phone", () => {
     };
     expect(approveAlwaysOffered(routine)).toBe(true);
     expect(approveAlwaysLabel(pt, routine)).toBe("Sempre nesta tarefa que se repete");
-    expect(approveAlwaysHint(pt, routine, "Ada")).toContain("Para desfazer: configurações da tarefa que se repete.");
+    expect(approveAlwaysHint(pt, routine, "Ada")).toContain("Para desfazer: nas configurações dela.");
     expect(approveAlwaysToast(pt, "Ada", "Resumo da semana")).toEqual({
       title: "Aprovado. Resumo da semana não pede mais para isso.",
       subtitle: "Para desfazer, vá nas configurações da tarefa que se repete.",

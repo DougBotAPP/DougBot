@@ -1569,6 +1569,8 @@
     "past": "Pilih waktu yang belum lewat"
   },
   "agentLite": {
+    "editGets": "Yang didapat",
+    "editGetsHelp": "Matikan yang tidak boleh didapat. Kamu bisa memberikannya nanti.",
     "uses": "Bisa memakai",
     "usesNone": "Belum ada",
     "menu": "Opsi lainnya",

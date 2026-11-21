@@ -1866,6 +1866,8 @@
     "past": "Wybierz godzinę, która jeszcze nie minęła"
   },
   "agentLite": {
+    "editGets": "Co dostaje",
+    "editGetsHelp": "Wyłącz to, czego nie powinien dostać. Możesz dać to później.",
     "uses": "Może używać",
     "usesNone": "Na razie nic",
     "menu": "Więcej opcji",
