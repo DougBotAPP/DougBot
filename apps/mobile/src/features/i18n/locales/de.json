@@ -3662,12 +3662,10 @@
     "sheet": {
       "switch": "Wechseln",
       "account": "Dein Konto",
-      "general": "Allgemein",
+      "general": "Unternehmen",
       "members": "Personen und Agenten",
       "connectors": "Verbundene Apps",
       "usage": "KI und Tarif",
-      "devMode": "Dev-Modus",
-      "devModeHint": "Zeigt die technischen Einstellungen",
       "developer": "Entwickler"
     },
     "toolLine": {

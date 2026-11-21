@@ -1,4 +1,50 @@
-/** The screen harness's fixtures for Você, Configurações and every page under them, members, invitations, notifications, onboarding (harness/README.md). */
-import type { Fixture } from "../kit";
+/**
+ * The screen harness's fixtures for Você, Configurações and every page under them, members, invitations,
+ * notifications, onboarding (harness/README.md): the mockups' own sample (5 people and 6 agents, 6 apps connected,
+ * 64% of the month's AI spent).
+ */
+import { ago, type Fixture, fixed, get, id, ORG } from "../kit";
 
-export const SETTINGS_FIXTURES: Fixture[] = [];
+const connection = (id: string, connector: string, label: string, accountLabel: string | null) => ({
+  id,
+  connector,
+  label,
+  serverUrl: "",
+  authType: "oauth",
+  accountLabel,
+  tokenExpiresAt: null,
+  createdAt: ago(60 * 24 * 30),
+  revokedAt: null,
+  status: "active",
+  ownerUserId: null,
+});
+
+export const SETTINGS_FIXTURES: Fixture[] = [
+  // What waits in each workspace, for the switcher's counts.
+  fixed("GET", "/api/app/me/unread", {
+    organizations: [
+      { orgId: ORG, unread: 3, waiting: 4 },
+      { orgId: id(2), unread: 4, waiting: 1 },
+      { orgId: id(3), unread: 0, waiting: 0 },
+    ],
+  }),
+  get("/overview", {
+    name: "Estúdio Farol",
+    role: "owner",
+    people: 5,
+    agents: 6,
+    budgetUsedPercent: 64,
+    approvalsWaitingForMe: 2,
+    proposalsWaitingForMe: 1,
+  }),
+  get("/connectors", {
+    connections: [
+      connection("c-instagram", "instagram", "Instagram", "@estudiofarol"),
+      connection("c-drive", "googledrive", "Google Drive", "ana@estudiofarol.com"),
+      connection("c-canva", "canva", "Canva", "Estúdio Farol"),
+      connection("c-gmail", "gmail", "Gmail", "ana@estudiofarol.com"),
+      connection("c-calendar", "googlecalendar", "Google Agenda", "ana@estudiofarol.com"),
+      connection("c-meta", "metaads", "Meta Ads", "Estúdio Farol"),
+    ],
+  }),
+];

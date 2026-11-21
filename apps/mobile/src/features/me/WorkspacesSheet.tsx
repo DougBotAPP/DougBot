@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
+import { CORES_BOTS } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
-import { Count, GroupedList, GroupedRow, SheetScreen, Text, useTheme } from "@/ui";
+import { Count, SheetScreen, Text, useTheme } from "@/ui";
+import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { goBack } from "../shared/parts";
@@ -29,30 +31,39 @@ export function WorkspacesSheet() {
         </Text>
         <Text variant="eyebrow">{String(rows.length)}</Text>
       </View>
-      <GroupedList>
+      <GlassMenu>
         {rows.map((r) => (
-          <GroupedRow
+          <GlassMenuRow
             key={`${r.group.place}:${r.org.id}`}
             leading={<WorkspaceTile here={r.here} org={r.org} server={r.group.place} />}
             label={r.org.name}
+            strong
             sub={r.place}
             faint={r.group.quiet}
-            trailing={r.here ? <HereMark /> : r.org.unread > 0 ? <Count value={r.org.unread} inverted /> : undefined}
+            trailing={
+              r.here ? (
+                <HereMark />
+              ) : r.org.unread > 0 ? (
+                // The mockups' `.n`: what waits there, on the lime.
+                <Count value={r.org.unread} size={11} inverted fill={CORES_BOTS.verde} color="#0A0A0A" />
+              ) : null
+            }
             onPress={() => open(r.group, r.org)}
           />
         ))}
-      </GroupedList>
-      <View style={styles.gap} />
-      <GroupedList>
-        <GroupedRow
+      </GlassMenu>
+      <GlassMenu>
+        <GlassMenuRow
+          key="add"
           icon="plus"
           label={t("mobile.vidro.workspaces.add")}
+          trailing={null}
           onPress={() => {
             goBack();
             router.push("/me/add-workspace");
           }}
         />
-      </GroupedList>
+      </GlassMenu>
     </SheetScreen>
   );
 }
@@ -89,7 +100,6 @@ function HereMark() {
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 6, paddingTop: 6, paddingBottom: 12 },
   grow: { flex: 1 },
-  gap: { height: 12 },
   tile: {
     width: 38,
     height: 38,

@@ -83,10 +83,12 @@ function AppStack() {
   const setupSheet = useFormSheetOptions([0.7, 1]);
   const requestsSheet = useFormSheetOptions([0.7, 1]);
   const pushSheet = useFormSheetOptions("fitToContents");
-  // The workspaces as a sheet (ADR 0154): tall enough for a few servers, the top detent for many.
-  const workspacesSheet = useFormSheetOptions([0.76, 1]);
-  // Settings from the person's face (the redesign's rule 4): tall enough for its five sections and Modo Dev.
-  const settingsSheet = useFormSheetOptions([0.86, 1]);
+  // The workspaces as a sheet (ADR 0154, the mockup's `wssheet`): three workspaces and "Adicionar" at rest, the top
+  // detent for many.
+  const workspacesSheet = useFormSheetOptions([0.5, 1]);
+  // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): as tall as its sections, the top
+  // detent for Desenvolvedor and small screens.
+  const settingsSheet = useFormSheetOptions([0.62, 1]);
   // Asking Doug for a phone call (the owner's addition to the redesign): its fields, the keyboard over them.
   const phoneCallSheet = useFormSheetOptions([0.8, 1]);
   const wikiSheet = useFormSheetOptions([0.55, 1]);

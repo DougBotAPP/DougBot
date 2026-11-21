@@ -9009,7 +9009,7 @@
     "value": "Your account"
   },
   "vidro.sheet.general": {
-    "value": "General"
+    "value": "Company"
   },
   "vidro.sheet.members": {
     "value": "People and agents"
@@ -9019,12 +9019,6 @@
   },
   "vidro.sheet.usage": {
     "value": "AI and plan"
-  },
-  "vidro.sheet.devMode": {
-    "value": "Dev mode"
-  },
-  "vidro.sheet.devModeHint": {
-    "value": "Shows the technical settings"
   },
   "vidro.sheet.developer": {
     "value": "Developer"

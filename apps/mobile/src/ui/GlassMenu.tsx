@@ -41,6 +41,12 @@ export interface GlassMenuRowProps {
   value?: string;
   /** A switch at the row's end instead of the chevron. */
   toggle?: boolean;
+  /** Its own mark at the row's end instead of the chevron (the open workspace's check, a count). */
+  trailing?: ReactNode;
+  /** The label in semibold, as a name in a list of them (the mockups' `.wsrow b`). */
+  strong?: boolean;
+  /** Faded but still pressable (a workspace whose server didn't answer the last refresh). */
+  faint?: boolean;
   danger?: boolean;
   disabled?: boolean;
   onPress?: () => void;
@@ -53,6 +59,9 @@ export const GlassMenuRow = memo(function GlassMenuRow({
   leading,
   value,
   toggle,
+  trailing,
+  strong = false,
+  faint = false,
   danger = false,
   disabled = false,
   onPress,
@@ -73,7 +82,7 @@ export const GlassMenuRow = memo(function GlassMenuRow({
       style={({ pressed }) => [
         styles.row,
         pressed ? { backgroundColor: ink.hair } : null,
-        disabled ? styles.off : null,
+        disabled || faint ? styles.off : null,
       ]}
     >
       {leading ? (
@@ -84,7 +93,13 @@ export const GlassMenuRow = memo(function GlassMenuRow({
         </GlassCard>
       ) : null}
       <View style={styles.words}>
-        <RNText style={[styles.label, { color: danger ? (scheme === "dark" ? "#FF8A8A" : "#D33333") : ink.ink }]}>
+        <RNText
+          style={[
+            styles.label,
+            strong ? styles.strong : null,
+            { color: danger ? (scheme === "dark" ? "#FF8A8A" : "#D33333") : ink.ink },
+          ]}
+        >
           {label}
         </RNText>
         {sub ? (
@@ -95,6 +110,8 @@ export const GlassMenuRow = memo(function GlassMenuRow({
       </View>
       {isSwitch ? (
         <ToggleSwitch value={toggle} />
+      ) : trailing !== undefined ? (
+        trailing
       ) : onPress && !danger ? (
         <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.value, { color: ink.ink3 }]}>
           {value ? `${value} ›` : "›"}
@@ -119,6 +136,7 @@ const styles = StyleSheet.create({
   tile: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },
   label: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 21 },
+  strong: { fontFamily: DB_FONTES.texto600 },
   sub: { fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 19 },
   value: { fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 19 },
 });

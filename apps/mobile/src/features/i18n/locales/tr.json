@@ -3662,12 +3662,10 @@
     "sheet": {
       "switch": "Değiştir",
       "account": "Hesabın",
-      "general": "Genel",
+      "general": "Şirket",
       "members": "Kişiler ve ajanlar",
       "connectors": "Bağlı uygulamalar",
       "usage": "Yapay zeka ve plan",
-      "devMode": "Geliştirici modu",
-      "devModeHint": "Teknik ayarları gösterir",
       "developer": "Geliştirici"
     },
     "toolLine": {

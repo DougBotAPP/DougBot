@@ -3508,12 +3508,10 @@
     "sheet": {
       "switch": "切换",
       "account": "你的账号",
-      "general": "通用",
+      "general": "公司",
       "members": "成员和智能体",
       "connectors": "已连接的应用",
       "usage": "AI 和套餐",
-      "devMode": "开发者模式",
-      "devModeHint": "显示技术设置",
       "developer": "开发者"
     },
     "toolLine": {

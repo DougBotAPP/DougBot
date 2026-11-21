@@ -3662,12 +3662,10 @@
     "sheet": {
       "switch": "Wisselen",
       "account": "Jouw account",
-      "general": "Algemeen",
+      "general": "Bedrijf",
       "members": "Mensen en agents",
       "connectors": "Gekoppelde apps",
       "usage": "AI en abonnement",
-      "devMode": "Dev mode",
-      "devModeHint": "Toont de technische instellingen",
       "developer": "Ontwikkelaar"
     },
     "toolLine": {

@@ -3508,12 +3508,10 @@
     "sheet": {
       "switch": "切り替え",
       "account": "アカウント",
-      "general": "一般",
+      "general": "会社",
       "members": "メンバーとエージェント",
       "connectors": "連携アプリ",
       "usage": "AIとプラン",
-      "devMode": "開発者モード",
-      "devModeHint": "技術的な設定を表示します",
       "developer": "開発者"
     },
     "toolLine": {

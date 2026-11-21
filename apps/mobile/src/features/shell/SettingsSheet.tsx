@@ -1,5 +1,5 @@
-import { useSetChatPrefs } from "@dougbot/client";
-import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { useOverview } from "@dougbot/client";
+import { upperFirst } from "@dougbot/client/lib/format";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
 import { Alert, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { signOut } from "@/features/account";
 import { useOrg } from "@/providers/org";
-import { PersonAvatar, useTheme, useToast } from "@/ui";
+import { type IconName, PersonAvatar, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
@@ -17,34 +17,36 @@ import { simpleSections, visibleSections } from "../settings/logic";
 import { useAreaValues } from "../settings/WorkspaceScreen";
 import { useMyFace } from "../shared/tabHeader";
 import { devSectionShown, sheetSections } from "./settings-sheet";
+import { initialsOf } from "./TabScreen";
+
+/** The mockup's tiles for the workspace's sections (`V.conta`): a link for the apps, a spark for the AI. */
+const SHEET_ICONS: Record<string, IconName> = { connectors: "link", usage: "sparkle" };
 
 /**
- * Settings from the person's face (rule 4 of the redesign): a sheet with who you are and "Trocar" (the workspaces),
- * Sua conta and Notificações, the four sections of the workspace (Geral, Pessoas e agentes, Apps conectados, IA e
- * plano), the Modo Dev switch and, while it is on, Desenvolvedor with every technical setting (connectors, keys,
+ * Settings from the person's face (rule 4 of the redesign, the mockup's `conta`): a sheet with who you are and
+ * "Trocar" (the workspaces), Sua conta and Notificações, the workspace's sections (Empresa, Pessoas e agentes, Apps
+ * conectados, IA e plano) and, while Modo Dev is on, Desenvolvedor with every technical setting (connectors, keys,
  * webhooks, computers, tools per agent, audit, skills, databases, vault), then Sair. Modo Dev is each person's own
- * choice in the workspace, kept on the server with their other choices (`chatPrefs.advanced`, the same "Mostrar opções
- * avançadas" of docs/adr/doug-0045-simple-mode.md), off by default, so the web and the phone show the same. Every row
- * opens the screen it always opened: nothing here changes what anyone may open.
+ * choice in the workspace (`chatPrefs.advanced`, the "Mostrar opções avançadas" of docs/adr/doug-0045-simple-mode.md),
+ * switched in Sua conta, off by default, so the web and the phone show the same. Every row opens the screen it always
+ * opened: nothing here changes what anyone may open.
  */
 export function SettingsSheet() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const safe = useSafeAreaInsets();
-  const toast = useToast();
   const { org, orgId } = useOrg();
   const me = useMyFace();
-  const prefs = useSetChatPrefs(orgId);
+  const overview = useOverview(orgId).data;
   const { main } = simpleSections(org);
   const values = useAreaValues(main);
   const sections = sheetSections(main);
-  // Geral: the workspace's own page for who opens it, else the person's choices.
-  const generalHref = visibleSections(org).some((s) => s.id === "general") ? "/settings/general" : "/me";
-  const dev = showsAdvanced(org);
-  // A server from before the choice sends no `chatPrefs` and can't keep it: no switch, every option already shows.
-  const canSwitch = org?.chatPrefs !== undefined;
-  const role = org ? t(modeKey(org, `mobile.me.role.${org.role}`)) : "";
+  // Empresa: the workspace's own page, for who may open it (everyone else has Sua conta above).
+  const company = visibleSections(org).some((s) => s.id === "general");
+  // "Pessoas e agentes" counts both, as its name says.
+  const teamCount = overview ? String(overview.people + overview.agents) : values.members;
+  const role = org ? upperFirst(t(modeKey(org, `mobile.me.role.${org.role}`)), i18n.language) : "";
   const sub = [role, org?.name].filter(Boolean).join(" · ");
   // Closes the sheet, then opens what was asked over the screen behind it.
   const open = (href: string) => {
@@ -63,8 +65,6 @@ export function SettingsSheet() {
         },
       },
     ]);
-  const flipDev = () =>
-    prefs.mutate({ advanced: !dev }, { onError: () => toast({ title: t("simpleMode.toggle.failed"), icon: "x" }) });
 
   return (
     <ScrollView
@@ -72,7 +72,14 @@ export function SettingsSheet() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.who}>
-        <PersonAvatar name={me.name} size={50} radius={25} photo={me.photo} />
+        {me.photo ? (
+          <PersonAvatar name={me.name} size={50} radius={25} photo={me.photo} />
+        ) : (
+          // The mockup's `.orb.md`: the initials on a glass sphere, as the face at the top of every place.
+          <GlassCard kind="clear" radius={25} style={styles.orb}>
+            <RNText style={[styles.initials, { color: ink.ink }]}>{initialsOf(me.name)}</RNText>
+          </GlassCard>
+        )}
         <View style={styles.whoWords}>
           <RNText numberOfLines={1} style={[styles.name, { color: ink.ink }]}>
             {me.name}
@@ -103,52 +110,35 @@ export function SettingsSheet() {
         />
       </GlassMenu>
       <GlassMenu>
-        <GlassMenuRow
-          key="general"
-          icon="home"
-          label={t("mobile.vidro.sheet.general")}
-          onPress={() => open(generalHref)}
-        />
-        {sections.map((s) => (
+        {company ? (
           <GlassMenuRow
-            key={s.id}
-            icon={s.icon}
-            label={t(`mobile.vidro.sheet.${s.id}`)}
-            {...(values[s.id] ? { value: values[s.id] } : {})}
-            onPress={() => open(s.href)}
+            key="general"
+            icon="home"
+            label={t("mobile.vidro.sheet.general")}
+            onPress={() => open("/settings/general")}
           />
-        ))}
-      </GlassMenu>
-      {canSwitch ? (
-        <GlassMenu>
-          <GlassMenuRow
-            key="dev"
-            icon="code"
-            label={t("mobile.vidro.sheet.devMode")}
-            sub={t("mobile.vidro.sheet.devModeHint")}
-            toggle={dev}
-            disabled={prefs.isPending}
-            onPress={flipDev}
-          />
-          {devSectionShown(org) ? (
+        ) : null}
+        {sections.map((s) => {
+          const value = s.id === "members" ? teamCount : values[s.id];
+          return (
             <GlassMenuRow
-              key="developer"
-              icon="sliders"
-              label={t("mobile.vidro.sheet.developer")}
-              onPress={() => open("/settings/advanced")}
+              key={s.id}
+              icon={SHEET_ICONS[s.id] ?? s.icon}
+              label={t(`mobile.vidro.sheet.${s.id}`)}
+              {...(value ? { value } : {})}
+              onPress={() => open(s.href)}
             />
-          ) : null}
-        </GlassMenu>
-      ) : (
-        <GlassMenu>
+          );
+        })}
+        {devSectionShown(org) ? (
           <GlassMenuRow
             key="developer"
             icon="sliders"
             label={t("mobile.vidro.sheet.developer")}
             onPress={() => open("/settings/advanced")}
           />
-        </GlassMenu>
-      )}
+        ) : null}
+      </GlassMenu>
       <GlassMenu>
         <GlassMenuRow key="signOut" label={t("mobile.me.signOut")} danger onPress={confirmSignOut} />
       </GlassMenu>
@@ -157,11 +147,14 @@ export function SettingsSheet() {
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: 18, paddingTop: 22, gap: 14 },
+  // The mockup's `.sheet`: 18 at the sides, the face 29 under the top (the grabber's 10, 5 and 14), 14 apart.
+  sheet: { paddingHorizontal: 18, paddingTop: 29, gap: 14 },
   who: { flexDirection: "row", alignItems: "center", gap: 12 },
   whoWords: { flex: 1, minWidth: 0 },
   name: { fontFamily: DB_FONTES.titulo800, fontSize: 18, lineHeight: 24, letterSpacing: -0.4 },
   role: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17 },
+  orb: { width: 50, height: 50, alignItems: "center", justifyContent: "center" },
+  initials: { fontFamily: DB_FONTES.titulo700, fontSize: 15 },
   switch: { height: 34, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
   switchWords: { fontFamily: DB_FONTES.texto600, fontSize: 13 },
 });

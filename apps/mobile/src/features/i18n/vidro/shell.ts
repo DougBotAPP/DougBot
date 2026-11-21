@@ -25,12 +25,10 @@ export const shellEn = {
   sheet: {
     switch: "Switch",
     account: "Your account",
-    general: "General",
+    general: "Company",
     members: "People and agents",
     connectors: "Connected apps",
     usage: "AI and plan",
-    devMode: "Dev mode",
-    devModeHint: "Shows the technical settings",
     developer: "Developer",
   },
   toolLine: {
@@ -77,12 +75,10 @@ export const shellPtBR = {
   sheet: {
     switch: "Trocar",
     account: "Sua conta",
-    general: "Geral",
+    general: "Empresa",
     members: "Pessoas e agentes",
     connectors: "Apps conectados",
     usage: "IA e plano",
-    devMode: "Modo Dev",
-    devModeHint: "Mostra os ajustes técnicos",
     developer: "Desenvolvedor",
   },
   toolLine: {

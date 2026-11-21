@@ -3801,12 +3801,10 @@
     "sheet": {
       "switch": "Changer",
       "account": "Ton compte",
-      "general": "Général",
+      "general": "Entreprise",
       "members": "Personnes et agents",
       "connectors": "Apps connectées",
       "usage": "IA et forfait",
-      "devMode": "Mode dev",
-      "devModeHint": "Affiche les réglages techniques",
       "developer": "Développeur"
     },
     "toolLine": {

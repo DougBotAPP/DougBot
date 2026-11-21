@@ -3508,12 +3508,10 @@
     "sheet": {
       "switch": "전환",
       "account": "내 계정",
-      "general": "일반",
+      "general": "회사",
       "members": "사람과 에이전트",
       "connectors": "연결된 앱",
       "usage": "AI와 요금제",
-      "devMode": "개발자 모드",
-      "devModeHint": "기술 설정을 보여줘요",
       "developer": "개발자"
     },
     "toolLine": {

@@ -78,6 +78,25 @@ export const ME: Me = {
       hiddenTools: [],
       portal: true,
     },
+    // Two more of Ana's workspaces on this server, for the workspace switcher (the mockups' `wssheet`).
+    ...[
+      { id: id(2), name: "Agência Norte", role: "admin" as const },
+      { id: id(3), name: "Ana Ribeiro", role: "owner" as const },
+    ].map((o, i) => ({
+      ...o,
+      permissions: ALL_PERMISSIONS,
+      rank: i + 1,
+      logo: null,
+      createdAt: "2026-09-01T12:00:00.000Z",
+      standing: { state: "active" as const, reason: null },
+      start: { page: "home" as const, channelId: null },
+      showActivity: false,
+      agentStyle: "simple" as const,
+      chatPrefs: {},
+      mode: "team" as const,
+      hiddenTools: [],
+      portal: true,
+    })),
   ],
   clientCode: null,
 };

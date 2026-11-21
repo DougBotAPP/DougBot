@@ -3508,12 +3508,10 @@
     "sheet": {
       "switch": "Ganti",
       "account": "Akun kamu",
-      "general": "Umum",
+      "general": "Perusahaan",
       "members": "Orang dan agen",
       "connectors": "Aplikasi terhubung",
       "usage": "AI dan paket",
-      "devMode": "Mode dev",
-      "devModeHint": "Menampilkan pengaturan teknis",
       "developer": "Pengembang"
     },
     "toolLine": {

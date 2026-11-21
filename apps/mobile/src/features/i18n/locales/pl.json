@@ -3970,12 +3970,10 @@
     "sheet": {
       "switch": "Zmień",
       "account": "Twoje konto",
-      "general": "Ogólne",
+      "general": "Firma",
       "members": "Ludzie i agenci",
       "connectors": "Połączone aplikacje",
       "usage": "AI i plan",
-      "devMode": "Tryb dev",
-      "devModeHint": "Pokazuje ustawienia techniczne",
       "developer": "Deweloper"
     },
     "toolLine": {
