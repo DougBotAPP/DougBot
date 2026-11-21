@@ -271,6 +271,8 @@ export const pendingDot = (scheme: Scheme) =>
 /**
  * The quiet words' colors of the redesign (`--t2`, `--t3`), and the green that reads as words (`--accT`). On the light
  * stage a step darker than the mockups' tokens, so small words keep 4.5:1 (AA) on the stage and on white glass.
+ * `label`: a small caps name on glass (a widget's, a card field's). On the dark stage the faint tone keeps 4.8:1, but
+ * on a card where its sheen is brightest it fell to 4.1:1, so there it reads at the quiet one (5.1:1).
  */
 export const glassInk = (scheme: Scheme) =>
   scheme === "dark"
@@ -278,6 +280,7 @@ export const glassInk = (scheme: Scheme) =>
         ink: "#F2F3EF",
         ink2: "rgba(242, 243, 239, 0.62)",
         ink3: "rgba(242, 243, 239, 0.5)",
+        label: "rgba(242, 243, 239, 0.62)",
         green: "#BFF36A",
         hair: "rgba(255, 255, 255, 0.07)",
       }
@@ -285,6 +288,7 @@ export const glassInk = (scheme: Scheme) =>
         ink: "#0D0E0C",
         ink2: "rgba(13, 14, 12, 0.64)",
         ink3: "rgba(13, 14, 12, 0.62)",
+        label: "rgba(13, 14, 12, 0.62)",
         green: "#336B00",
         hair: "rgba(13, 14, 12, 0.08)",
       };

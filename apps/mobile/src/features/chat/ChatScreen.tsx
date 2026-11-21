@@ -562,14 +562,19 @@ function Chat({
   useEffect(() => {
     if (list.length > 0) seedReceipts(list);
   }, [list, seedReceipts]);
-  // A run still working from before the pencil stays in the session it began in: no working line in the new one.
+  // Every run of this conversation, in any session: the header says an agent works while any of its runs does (a
+  // report asked for before the pencil goes on, and so does the agent).
+  const runsHere = useMemo(
+    () => live.runs.filter((r) => (isThread ? r.threadId === threadId : inMainTimeline(r, topIds))),
+    [live.runs, isThread, threadId, topIds],
+  );
+  // The timeline's: a run still working from before the pencil stays in the session it began in, with no working line
+  // in the new one; reopening that session brings it back (the server holds only the runs from outside what a
+  // reopened session carries, docs/adr/doug-0056-conversation-sessions.md).
   const keptBefore = useMemo(() => heldRuns(session.current), [session.current]);
   const runs = useMemo(
-    () =>
-      live.runs.filter((r) =>
-        isThread ? r.threadId === threadId : inMainTimeline(r, topIds) && !keptBefore.has(r.runId),
-      ),
-    [live.runs, isThread, threadId, topIds, keptBefore],
+    () => (isThread || keptBefore.size === 0 ? runsHere : runsHere.filter((r) => !keptBefore.has(r.runId))),
+    [runsHere, isThread, keptBefore],
   );
   const consults = useMemo(
     () => live.consults.filter((x) => (isThread ? x.threadId === threadId : inMainTimeline(x, topIds))),
@@ -1775,18 +1780,19 @@ function Chat({
         ? // People and agents counted apart: "1 pessoa · 3 agentes", never "4 membros · 3 agentes".
           `${t("mobile.chat.people", { count: roster.data.length - agentsHere })} · ${t("mobile.chat.agentsHere", { count: agentsHere })}`
         : undefined;
-  // An agent's DM while it works: the pill's quiet line says what it does ("Consultando o GitHub").
+  // An agent's DM while it works: the pill's quiet line says what it does ("Consultando o GitHub"), for any run of its
+  // in this conversation, the ones an earlier session keeps included (`runsHere`).
   const dmDoing = useMemo(() => {
     if (!dmAgentId || isThread) return null;
-    const entry = workingEntries(runs, lineConsults, (id) => dir.agentById.get(id)?.name ?? "").find(
+    const entry = workingEntries(runsHere, lineConsults, (id) => dir.agentById.get(id)?.name ?? "").find(
       (e) => e.type === "agent" && e.id === dmAgentId,
     );
     if (!entry) return null;
     // What the run says it does (its lay words, "Montando o relatório") before the activity's verb.
-    const own = runs.find((r) => r.agentId === dmAgentId && plans.get(r.runId)?.label);
+    const own = runsHere.find((r) => r.agentId === dmAgentId && plans.get(r.runId)?.label);
     const said = own ? plans.get(own.runId)?.label?.trim() : undefined;
     return said || capitalize(activityVerb(t, entry.activity), i18n.language);
-  }, [dmAgentId, isThread, runs, lineConsults, dir.agentById, t, i18n.language, plans]);
+  }, [dmAgentId, isThread, runsHere, lineConsults, dir.agentById, t, i18n.language, plans]);
   // A DM's pill says how the other side is (ADR 0084): an agent's presence and what it does, a person's line.
   const dmLine = useDmStatusLine(
     dm && !isThread ? { type: dm.with.type, id: dm.with.id } : null,

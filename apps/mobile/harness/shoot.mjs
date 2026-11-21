@@ -137,8 +137,17 @@ try {
       await sleep(600);
     }
     if (dragJs) {
-      const r = await s("Runtime.evaluate", { expression: dragJs, awaitPromise: true, returnByValue: true });
-      const d = r.result?.value;
+      // The hold waits for its words to stay put, 300 ms without a move (at most 5 s): the board settles a moment after
+      // it loads, and a hold at the place it left held nothing.
+      const where = async () =>
+        (await s("Runtime.evaluate", { expression: dragJs, awaitPromise: true, returnByValue: true })).result?.value;
+      let d = await where();
+      for (let still = 0, waited = 0; still < 300 && waited < 5000; waited += 100) {
+        await sleep(100);
+        const next = await where();
+        still = next && d && next.x === d.x && next.y === d.y ? still + 100 : 0;
+        d = next;
+      }
       if (d && typeof d.x === "number") {
         const at = (x, y) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
         await s("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(d.x, d.y) });

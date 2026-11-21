@@ -5,7 +5,7 @@ import type { ConversationSession } from "@dougbot/client";
 import type { ToolItem, ToolLine } from "@dougbot/client/lib/work";
 import { bubbleGlass } from "../../src/features/chat/bubble-glass";
 import { liveVoiceReady } from "../../src/features/chat/live-voice";
-import { openPickOf, pickOf, savedFilesOf } from "../../src/features/chat/logic";
+import { BUBBLES_FACE, BUBBLES_GAP, openPickOf, pickOf, savedFilesOf } from "../../src/features/chat/logic";
 import {
   ALL_ID,
   afterSession,
@@ -120,8 +120,30 @@ describe("Nova sessão (the redesign's pencil)", () => {
     expect(heldRuns(null).size).toBe(0);
     // The screen leaves out the held runs' working lines, and filters with the shared rule.
     const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
-    expect(screen).toContain("inMainTimeline(r, topIds) && !keptBefore.has(r.runId)");
+    expect(screen).toContain("runsHere.filter((r) => !keptBefore.has(r.runId))");
     expect(screen).toContain("inSessionView(mergeTimeline([...older, ...(top.data ?? [])], []), session.view)");
+  });
+
+  test("an agent's header says what it does while any run of its works here, one an earlier session keeps too", () => {
+    // After the pencil Doug's report goes on in the session before (the server holds it): the new session shows no
+    // working line for it, but the header keeps "montando o relatório"; reopened, the server holds nothing the session
+    // carries, so its line is back too (#24's `openSession`).
+    const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
+    expect(screen).toContain(
+      "live.runs.filter((r) => (isThread ? r.threadId === threadId : inMainTimeline(r, topIds)))",
+    );
+    expect(screen).toContain("workingEntries(runsHere, lineConsults");
+    expect(screen).toContain("const own = runsHere.find((r) => r.agentId === dmAgentId");
+    expect(screen).toContain("working={Boolean(dmDoing)}");
+  });
+
+  test("an agent's card alone in its row stands where its words would, to the column's end (the mockups' card)", () => {
+    // Every agent row takes the bare frame, a card's alone too (an approval with no words): 16 in on each side, then
+    // the face (24) and its gap (8), so the card runs from where the words start (48) to 16 from the edge.
+    expect(src("features/chat/MessageRow.tsx")).toContain("const agentFrame = bubbled && isAgent && !mentionsMe;");
+    expect(src("features/chat/MessageRow.tsx")).toContain("agentFrame && lookRows.bareRow,");
+    expect(src("features/chat/look.ts")).toContain("bareRow: { paddingLeft: 16, paddingRight: 16 },");
+    expect(16 + BUBBLES_FACE + BUBBLES_GAP).toBe(48);
   });
 
   test("on a server from before sessions the phone's own boundary still decides", () => {

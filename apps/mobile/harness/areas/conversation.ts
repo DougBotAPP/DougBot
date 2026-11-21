@@ -125,15 +125,29 @@ function startOne(channelId: string): Session {
   return fresh;
 }
 
-/** Back to an earlier session: a new current one that carries it (its span), as the server reopens. */
+/** A time inside one of `spans` (the server's `inSpans`). */
+const inSpans = (at: string, spans: Session["spans"]) => spans.some((s) => at >= s.from && at < s.until);
+
+/**
+ * Back to an earlier session, as the server reopens it (`reopenSession`): a new current one that carries it (what it
+ * carried itself, then its own stretch; the first session from the beginning), and holds only the runs at work from
+ * outside that: a run made in the reopened session is its own again, its working line back.
+ */
 function reopen(channelId: string, id: string | null): Session | undefined {
   const list = listOf(channelId);
   const earlier = list.find((s) => s.id === id && !s.current);
   if (!earlier) return undefined;
+  const spans = [
+    ...earlier.spans,
+    { from: earlier.id === null ? new Date(0).toISOString() : earlier.startedAt, until: earlier.endedAt ?? now() },
+  ];
   const fresh = startOne(channelId);
   fresh.title = earlier.title;
   fresh.continuesId = earlier.id;
-  fresh.spans = [{ from: earlier.startedAt, until: earlier.endedAt ?? now() }];
+  fresh.spans = spans;
+  fresh.heldRunIds = RUNS.filter((r) => fresh.heldRunIds.includes(r.runId) && !inSpans(r.createdAt, spans)).map(
+    (r) => r.runId,
+  );
   return fresh;
 }
 

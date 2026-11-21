@@ -238,6 +238,34 @@ describe("the glass costs nothing per frame", () => {
     expect(glassInk("dark").green).not.toBe(glassInk("light").green);
   });
 
+  test("a small label on glass keeps 4.5:1 where a dark card's sheen is brightest, and the stage's faint words too", () => {
+    // WCAG's ratio of a translucent ink laid on an opaque color.
+    const lum = (rgb: number[]) => {
+      const [r = 0, g = 0, b = 0] = rgb.map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const on = (ink: string, bg: number[]) => {
+      const [r, g, b, a = 1] = (ink.match(/[\d.]+/g) ?? []).map(Number) as [number, number, number, number?];
+      const fg = [r, g, b].map((v, i) => a * v + (1 - a) * (bg[i] ?? 0));
+      const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x) as [number, number];
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const dark = glassInk("dark");
+    // Behind "DECISÕES" on Conversas' first widget and "POST" in a card's editor, measured on the screen; the stage.
+    for (const bg of [
+      [55, 58, 52],
+      [44, 47, 40],
+    ])
+      expect(on(dark.label, bg)).toBeGreaterThanOrEqual(4.5);
+    expect(on(dark.ink3, [7, 8, 7])).toBeGreaterThanOrEqual(4.5);
+    expect(on(glassInk("light").label, [238, 240, 236])).toBeGreaterThanOrEqual(4.5);
+    expect(src("features/home/WidgetBodies.tsx")).toContain("styles.label, { color: ink.label }");
+    expect(src("features/portal/CardScreen.tsx")).toContain("styles.boxLabel, { color: ink.label }");
+  });
+
   test("real blur only on the fixed layers: the tab bar, the top bar and the sheets", () => {
     for (const file of [
       "features/home/WidgetBodies.tsx",

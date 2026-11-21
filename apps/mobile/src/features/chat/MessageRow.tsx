@@ -892,6 +892,10 @@ function RowBody({
   // bubble (the phone's board, docs/adr/doug-0016-doug-pinned.md). A mention of me keeps its tint.
   // The redesign (rule 12): an agent's words never sit in a bubble, in a DM or a group; only people's do.
   const bare = inBubble && isAgent && !mentionsMe;
+  // The row's frame is a bare one for any of an agent's rows, a card's alone included (an approval, a question, a
+  // wait): from where its words start to the column's end, as the mockups' card; only people's bubbles keep the room
+  // on the other side.
+  const agentFrame = bubbled && isAgent && !mentionsMe;
   const tagged = Boolean(reminder || via || routine || talker || helping || m.pinned);
   const opener = opened?.said ? <MessageText body={opened.said} selectable={false} accent={accent} /> : null;
   // Outside a bubble the line it opened with is a part of its own, as the web's second text.
@@ -922,7 +926,7 @@ function RowBody({
         style={({ pressed }) => [
           styles.msg,
           bubbled && lookRows.bubblesRow,
-          bare && lookRows.bareRow,
+          agentFrame && lookRows.bareRow,
           compact && lookRows.compactRow,
           rowFrame(rhythm.block, rowGap),
           // On the quote it answers, its plate never over it.

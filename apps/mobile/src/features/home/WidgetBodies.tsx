@@ -66,7 +66,7 @@ export const WidgetFrame = memo(function WidgetFrame({
     <GlassCard radius={24} lit={lit} style={styles.card}>
       <View style={styles.head}>
         {hot ? <View style={[styles.hot, { backgroundColor: scheme === "dark" ? "#9CFA05" : "#7FD800" }]} /> : null}
-        <RNText numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.label, { color: ink.ink3 }]}>
+        <RNText numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.label, { color: ink.label }]}>
           {label.toUpperCase()}
         </RNText>
       </View>

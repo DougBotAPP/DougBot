@@ -475,7 +475,7 @@ function DateBox({ label, value, onPress }: { label: string; value: string; onPr
       style={({ pressed }) => [styles.boxPress, pressed ? styles.pressed : null]}
     >
       <GlassCard kind="clear" radius={16} style={styles.box}>
-        <RNText style={[styles.boxLabel, { color: ink.ink3 }]}>{label.toLocaleUpperCase()}</RNText>
+        <RNText style={[styles.boxLabel, { color: ink.label }]}>{label.toLocaleUpperCase()}</RNText>
         <RNText numberOfLines={1} style={[styles.boxValue, { color: ink.ink }]}>
           {value}
         </RNText>
