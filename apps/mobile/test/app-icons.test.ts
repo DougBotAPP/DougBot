@@ -170,7 +170,8 @@ describe("app icons on the phone (ADR 0179; the Doug's, doug-0010)", () => {
       expect(Doug.iconSvg({ ...DEFAULT_MADE_ICON, pose: "peek" }, layer)).toMatch(
         /^<svg [^>]*width="1024"[\s\S]*<\/svg>$/,
       );
-  });
+    // It rasterizes many icons with resvg: under 1 s on a fast machine, 16 s on EAS's builder, past bun's 5 s default.
+  }, 60_000);
 
   test("the committed pictures are the drawing's: the ready icons' and the shipped icon's", () => {
     expect(Object.keys(Doug.READY_ICONS)).toEqual([...APP_ICONS]);
