@@ -515,6 +515,7 @@ export function Sidebar() {
     onDelete: () => setDeletingGroup(group),
   });
   const agentsUnread = shownAgents.reduce((n, a) => n + (dmOf.get(a.id)?.unread ?? 0), 0);
+  const teamUnread = agentsUnread + (rail || personal ? 0 : directsUnread);
   const workingAgents = shownAgents.filter((a) => busy.has(a.id)).length;
   // "Mudar de grupo" in an agent's right click: the keyboard's way to what dragging does.
   const groupEntries = (a: Agent): MenuEntry[] => {
@@ -822,7 +823,8 @@ export function Sidebar() {
                 <span className="sidebar__section-working">{t("sidebarAgents.working", { count: workingAgents })}</span>
               )
             }
-            summary={agentsUnread > 0 && <UnreadCount count={agentsUnread} />}
+            // Time holds the people too (outside the rail): closed, it keeps their unread with the agents'.
+            summary={teamUnread > 0 && <UnreadCount count={teamUnread} />}
             action={
               <>
                 <Menu

@@ -98,9 +98,9 @@ describe("the settings", () => {
     expect(rows()).toContain("Auditoria");
   });
 
-  test("Equipe holds the people, the invitations and the roles", async () => {
+  test("Pessoas e agentes holds the people, the invitations and the roles", async () => {
     await go("settings/roles");
-    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Equipe");
+    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Pessoas e agentes");
     expect(tabs()).toEqual(["Membros", "Convites", "Cargos"]);
   });
 
@@ -111,13 +111,13 @@ describe("the settings", () => {
     expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Auditoria");
   });
 
-  test("Mostrar opções avançadas in Sua conta saves the choice and brings the usual list back", async () => {
-    const { state } = await go("settings/account");
-    const toggle = screen().getByRole("switch", { name: "Mostrar opções avançadas" });
+  test("Modo Dev in Geral (doug-0045's choice, renamed: docs/adr/doug-0055-redesign-vidro.md) saves it and adds Desenvolvedor", async () => {
+    const { state } = await go("settings/start");
+    expect(rows()).not.toContain("Desenvolvedor");
+    const toggle = screen().getByRole("switch", { name: "Modo Dev" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     await click(toggle);
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true });
-    expect(rows()).toContain("Workspace");
-    expect(rows()).not.toContain("Equipe");
+    expect(rows()).toContain("Desenvolvedor");
   });
 });

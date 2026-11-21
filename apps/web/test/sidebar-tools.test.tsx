@@ -34,6 +34,14 @@ const rows = () =>
   ].map((l) => l.textContent);
 /** The tools in the rows on top, in order (the grid has them all), under Início, which always heads them. */
 const listed = () => rows().slice(1);
+/**
+ * The redesign (docs/adr/doug-0055-redesign-vidro.md): the full sidebar has the five places; the tools' rows, in the
+ * person's order, are the collapsed rail's. These tests read them there.
+ */
+const toRail = async () => {
+  const collapse = within(nav()).queryByRole("button", { name: "Minimizar barra lateral" });
+  if (collapse) await click(collapse);
+};
 /** DougBot's grid of every tool, beside Go to…. */
 const openGrid = async () => {
   await click(within(nav()).getByRole("button", { name: "Ferramentas" }));
@@ -46,7 +54,10 @@ const inGrid = (grid: HTMLElement) =>
     [...g.querySelectorAll(".sidebar__launcher-name, .sidebar__launcher-new span")].map((n) => n.textContent),
   ]);
 const openSetup = async () => {
-  await click(within(await openGrid()).getByRole("button", { name: "Personalizar a barra lateral" }));
+  // Personalizar is in the rail's More (docs/adr/doug-0055-redesign-vidro.md: the grid became Ferramentas).
+  await toRail();
+  await click(nav().querySelector(".sidebar__more") as HTMLElement);
+  await click(screen().getByRole("button", { name: "Personalizar a barra lateral" }));
   return screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
 };
 const choose = (dialog: HTMLElement, tool: string, place: string) =>
@@ -68,7 +79,7 @@ const noneWaiting = () => {
 };
 
 describe("the bell", () => {
-  test("beside me on top (DougBot's head), how many are unread in the sidebar's red count", async () => {
+  test("beside me at the foot, how many are unread in the sidebar's red count", async () => {
     await go(
       seedState({
         notifications: [notification({ id: "n1", kind: "mention" }), notification({ id: "n2", kind: "dm" })],
@@ -76,7 +87,8 @@ describe("the bell", () => {
     );
     const bell = within(nav()).getByRole("link", { name: "2 notificações não lidas" });
     expect(bell.getAttribute("href")).toBe(`/org/${ORG_ID}/notifications`);
-    expect(bell.closest(".sidebar__brand-row")).toBeTruthy();
+    // At the foot beside me while something is unread (docs/adr/doug-0055-redesign-vidro.md).
+    expect(bell.closest(".sidebar__person")).toBeTruthy();
     expect(bell.textContent).toBe("2");
     // Unread calls on me: red like a mention's count, not a neutral count of things.
     expect(bell.querySelector(".ac-count")?.classList.contains("sidebar__unread")).toBe(true);
@@ -90,10 +102,10 @@ describe("the bell", () => {
     expect(within(nav()).getByRole("link", { name: "120 notificações não lidas" }).textContent).toBe("99+");
   });
 
-  test("nothing unread: the bell alone, named Notificações", async () => {
+  test("nothing unread: no bell; Notificações is a tile of Ferramentas", async () => {
     await go();
-    const bell = within(nav()).getByRole("link", { name: "Notificações" });
-    expect(bell.textContent).toBe("");
+    expect(within(nav()).queryByRole("link", { name: "Notificações" })).toBeNull();
+    expect(within(nav()).getByRole("link", { name: "Ferramentas" })).toBeTruthy();
   });
 });
 
@@ -101,6 +113,10 @@ describe("the tools on top", () => {
   test("each tool row shows its own grip, saying what it moves; a click on it opens nothing; Início carries the section's", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
+    // The full sidebar's top is the five places: no tool row there.
+    expect(nav().querySelector(".sidebar__top .places")).not.toBeNull();
+    expect(within(nav().querySelector(".sidebar__top") as HTMLElement).queryByRole("link", { name: "Tarefas" })).toBeNull();
+    await toRail();
     const before = router.state.location.pathname;
     const tasks = within(nav()).getByRole("link", { name: "Tarefas" });
     const grip = tasks.querySelector(".sidebar__tool-grip") as HTMLElement;
@@ -110,16 +126,14 @@ describe("the tools on top", () => {
     const home = within(nav()).getByRole("link", { name: "Início" });
     expect(home.querySelector(".sidebar__tool-grip")).toBeNull();
     expect(home.getAttribute("draggable")).toBeNull();
-    // DougBot: the tools are rows on top, under Go to…, out of the list's sections; nothing at the foot.
-    expect(home.closest(".sidebar__top")).toBeTruthy();
-    expect(nav().querySelector(".sidebar__foot .sidebar__dock")).toBeNull();
+    await click(within(nav()).getByRole("button", { name: "Expandir barra lateral" }));
   });
 
   test("a row says its name on hover only where its words are hidden: the rail", async () => {
     await go();
     const row = (name: string) => within(nav()).getByRole("link", { name });
-    expect(row("Tarefas").getAttribute("title")).toBeNull();
-    expect(row("Início").getAttribute("title")).toBeNull();
+    // The full sidebar shows the places by name, with no tip.
+    expect(row("Conversas").getAttribute("title")).toBeNull();
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
     expect(row("Tarefas").getAttribute("title")).toBe("Tarefas");
     expect(row("Início").getAttribute("title")).toBe("Início");
@@ -199,6 +213,7 @@ describe("the tools on top", () => {
   test("another device moved a tool after this one loaded: Personalizar shows it, and a choice here keeps it", async () => {
     const state = await go(noneWaiting());
     state.sidebarItems = { wiki: "always" };
+    await toRail();
     const dialog = await openSetup();
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
     expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki"]);
@@ -439,24 +454,29 @@ describe("the tools on top", () => {
 });
 
 describe("the sidebar's parts", () => {
-  test("space, no lines, between the tools, the channels and the DMs; Grupos and Mensagens diretas aren't categories", async () => {
+  test("space, no lines, between Fixado, Clientes and Time; Clientes and Time aren't categories", async () => {
     const state = seedState();
     state.channelCategories = [{ id: "00000000-0000-4000-8000-0000000000f1", name: "Engenharia", position: 0 }];
     for (const c of state.channels) if (c.id === ENG_ID) c.categoryId = "00000000-0000-4000-8000-0000000000f1";
     await go(state);
+    // The rail is kept for the browser: an earlier test left it collapsed.
+    const expand = within(nav()).queryByRole("button", { name: "Expandir barra lateral" });
+    if (expand) await click(expand);
     const section = (name: string) =>
       within(nav()).getByRole("button", { name }).closest(".sidebar__section") as HTMLElement;
     expect(nav().querySelectorAll(".sidebar__divider")).toHaveLength(0);
-    // DougBot: the tools are on top, out of the list, so Grupos opens it.
-    expect(section("Grupos").closest(".sidebar__block")?.previousElementSibling).toBeNull();
-    expect(section("Mensagens diretas").closest(".sidebar__block")?.previousElementSibling?.className).toBe(
-      "sidebar__block",
-    );
-    for (const part of ["Grupos", "Mensagens diretas"]) {
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): the places are on top, out of the list; Fixado opens it,
+    // then the groups (Clientes) and the people and agents (Time).
+    const clients = section("Clientes").closest(".sidebar__block");
+    // Clientes comes before Time (Fixado, above them, is no block of the order).
+    const order = [...nav().querySelectorAll<HTMLElement>(".sidebar__block")].map((b) => b.dataset.section);
+    expect(order.indexOf("channels")).toBeLessThan(order.indexOf("agents"));
+    expect((clients as HTMLElement | null)?.dataset.section).toBe("channels");
+    for (const part of ["Clientes", "Time"]) {
       expect(section(part).classList.contains("sidebar__section--part")).toBe(true);
     }
     // The categories follow their part's channels, in its block.
-    expect(section("Engenharia").closest(".sidebar__block")).toBe(section("Grupos").closest(".sidebar__block"));
+    expect(section("Engenharia").closest(".sidebar__block") === clients).toBe(true);
     expect(section("Engenharia").classList.contains("sidebar__section--part")).toBe(false);
   });
 });

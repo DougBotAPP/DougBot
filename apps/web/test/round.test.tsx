@@ -54,8 +54,11 @@ describe("sidebar: no agent twice", () => {
     expect(adaLinks).toHaveLength(1);
     expect(adaLinks[0]?.getAttribute("href")).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
     expect(within(adaLinks[0] as HTMLElement).getByLabelText("3 mensagens não lidas").textContent).toBe("3");
-    const dmsGroup = within(nav()).getByText("Mensagens diretas").closest(".sidebar__group") as HTMLElement;
-    expect([...dmsGroup.querySelectorAll("a .sidebar__item-label")].map((l) => l.textContent)).toEqual(["João"]);
+    // People are under Time with the agents (docs/adr/doug-0055-redesign-vidro.md).
+    const team = within(nav()).getByRole("button", { name: "Time" }).closest(".sidebar__group") as HTMLElement;
+    expect([...team.querySelectorAll('a[href*="/dm/person/"] .sidebar__item-label')].map((l) => l.textContent)).toEqual([
+      "João",
+    ]);
   });
 });
 
