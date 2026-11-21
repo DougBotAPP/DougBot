@@ -4119,7 +4119,8 @@
     "workspaces": {
       "title": "I tuoi workspace",
       "add": "Aggiungi un workspace o accedi a un altro account",
-      "switch": "{{name}}, cambia workspace"
+      "switch": "{{name}}, cambia workspace",
+      "otherAccount": "altro account"
     },
     "agenda": {
       "today": "Oggi",

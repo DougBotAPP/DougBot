@@ -28,6 +28,7 @@ import {
   portalWriterName,
 } from "@dougbot/client/lib/portal";
 import * as Clipboard from "expo-clipboard";
+import { LinearGradient } from "expo-linear-gradient";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,7 +41,6 @@ import {
   Text as RNText,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -51,6 +51,7 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  Icon,
   IconButton,
   Text,
   useFieldText,
@@ -59,6 +60,7 @@ import {
 } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook } from "@/ui/glass-look";
+import { LimeInput } from "@/ui/LimeInput";
 import { router, useClearBarTop } from "@/ui/navigation";
 import { LinkPillText } from "../chat/LinkPillText";
 import { Face } from "../shared/Face";
@@ -134,8 +136,13 @@ function CardPage({ client, cardId }: { client: string; cardId: string }) {
     );
   }
   const post = card.item ? findItem(board.data, card.item) : null;
-  // Where the card lives, as the mockups' editor's small line over it: "SEMANA 1 · CRONOGRAMA".
-  const listName = plan.data.lists.find((l) => l.id === card.list)?.name ?? null;
+  // Where the card lives, as the mockups' editor's small line over it: "SEMANA 1 · CRONOGRAMA". A list's name's first
+  // part ("Semana 1" of "Semana 1 · Lançamento"): the line fits beside the menu.
+  const listName =
+    plan.data.lists
+      .find((l) => l.id === card.list)
+      ?.name.split(" · ")[0]
+      ?.trim() || null;
   const where = [listName, card.material ? w.tabs.materials : w.tabs.plan].filter(Boolean).join(" · ");
   return (
     <View style={styles.fill}>
@@ -647,7 +654,7 @@ function Words({ w, card }: { w: PortalWords; card: PlanCard }) {
       <GroupedHeader>{w.caption}</GroupedHeader>
       {draft !== null ? (
         <>
-          <TextInput
+          <LimeInput
             value={draft}
             onChangeText={setDraft}
             placeholder={w.edit.captionPlaceholder}
@@ -726,7 +733,7 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
       </RNText>
       {draft !== null ? (
         <>
-          <TextInput
+          <LimeInput
             value={draft}
             onChangeText={setDraft}
             placeholder={w.addDescription}
@@ -742,6 +749,7 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
               styles.described,
               styles.editing,
               field,
+              styles.editText,
               {
                 color: c.ink,
                 backgroundColor: dark ? "rgba(0, 0, 0, 0.35)" : "#FFFFFF",
@@ -751,8 +759,8 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
             ]}
           />
           <View style={styles.editActs}>
-            <Button variant="secondary" size="sm" label={w.cancel} onPress={() => setDraft(null)} />
-            <Button variant="primary" size="sm" label={w.save} onPress={done} loading={save.isPending} />
+            <EditPill label={w.cancel} onPress={() => setDraft(null)} />
+            <EditPill label={w.save} onPress={done} primary busy={save.isPending} />
           </View>
         </>
       ) : (
@@ -784,6 +792,7 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
  */
 function Checklist({ w, card }: { w: PortalWords; card: PlanCard }) {
   const c = useColors();
+  const ink = glassInk(useTheme().scheme);
   const field = useFieldText("body");
   const { patch } = useCardPatch(card.id);
   const { changes } = usePortalRights();
@@ -800,43 +809,47 @@ function Checklist({ w, card }: { w: PortalWords; card: PlanCard }) {
   };
   return (
     <View style={styles.say}>
-      <GroupedHeader
-        aside={
-          checks ? (
-            <Text variant="footnote" tone="faint" style={styles.count}>
-              {w.checks(checks.done, checks.total)}
-            </Text>
-          ) : undefined
-        }
-      >
-        {w.checklist}
-      </GroupedHeader>
-      {card.checklist.length > 0 ? (
-        <GroupedList>
+      {card.checklist.length > 0 || changes ? (
+        // The mock's `.cl2`: "Checklist" and its count over a lime bar, then each item compact, its box lime and its
+        // words struck through once done.
+        <GlassCard radius={18} style={styles.checkCard}>
+          <View style={styles.checkHead}>
+            <RNText accessibilityRole="header" style={[styles.checkTitle, { color: ink.ink }]}>
+              {w.checklist}
+            </RNText>
+            {checks ? (
+              <RNText style={[styles.checkCount, { color: ink.ink3 }]}>{w.checks(checks.done, checks.total)}</RNText>
+            ) : null}
+          </View>
+          {checks ? (
+            <View style={[styles.checkBar, { backgroundColor: ink.hair }]}>
+              <LinearGradient
+                colors={["#E2FF8F", "#9CFA05"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={[styles.checkBarOn, { width: `${Math.round((checks.done / checks.total) * 100)}%` }]}
+              />
+            </View>
+          ) : null}
           {card.checklist.map((x) => (
-            <GroupedRow
+            <CheckRow
               key={x.id}
-              label={x.text}
-              labelLines={3}
-              icon={x.done ? "checkc" : "circle"}
-              faint={x.done}
-              disabled={!changes}
+              text={x.text}
+              done={x.done}
               {...(changes
                 ? {
                     onPress: () => tick(x.id),
-                    remove: {
-                      label: w.edit.removeCheck(x.text),
-                      onPress: () => patch({ checklist: card.checklist.filter((y) => y.id !== x.id) }),
-                    },
+                    onRemove: () => patch({ checklist: card.checklist.filter((y) => y.id !== x.id) }),
+                    removeLabel: w.edit.removeCheck(x.text),
                   }
                 : {})}
             />
           ))}
-        </GroupedList>
+        </GlassCard>
       ) : null}
       {changes ? (
         <View style={styles.addRow}>
-          <TextInput
+          <LimeInput
             value={text}
             onChangeText={setText}
             placeholder={w.edit.addCheck}
@@ -852,6 +865,129 @@ function Checklist({ w, card }: { w: PortalWords; card: PlanCard }) {
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** One checklist item (the mock's `.chk`): an 18 box, lime with its check once done, the words struck through then. */
+function CheckRow({
+  text,
+  done,
+  onPress,
+  onRemove,
+  removeLabel,
+}: {
+  text: string;
+  done: boolean;
+  onPress?: () => void;
+  onRemove?: () => void;
+  removeLabel?: string;
+}) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  return (
+    <View style={styles.checkRow}>
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: done, disabled: !onPress }}
+        accessibilityLabel={text}
+        hitSlop={{ top: 6, bottom: 6 }}
+        style={({ pressed }) => [styles.checkTap, pressed ? styles.pressed : null]}
+      >
+        {done ? (
+          <LinearGradient
+            colors={["#E2FF8F", "#9CFA05"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.box}
+          >
+            <Icon name="check" size={12} color="#0A0A0A" />
+          </LinearGradient>
+        ) : (
+          <View
+            style={[
+              styles.box,
+              {
+                borderWidth: 1.5,
+                borderColor: scheme === "dark" ? "rgba(255, 255, 255, 0.2)" : "rgba(13, 14, 12, 0.25)",
+              },
+            ]}
+          />
+        )}
+        <RNText
+          style={[
+            styles.checkText,
+            done ? { color: ink.ink3, textDecorationLine: "line-through" } : { color: ink.ink },
+          ]}
+        >
+          {text}
+        </RNText>
+      </Pressable>
+      {onRemove ? (
+        <Pressable
+          onPress={onRemove}
+          accessibilityRole="button"
+          accessibilityLabel={removeLabel}
+          hitSlop={12}
+          style={({ pressed }) => [styles.checkRemove, pressed ? styles.pressed : null]}
+        >
+          <Icon name="x" size={13} color={ink.ink3} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Cancelar and Salvar at the end of a field written in place (the mock's `.edh`): 12 bold in a 26 pill, the plain one
+ * a faint plate, the one that saves on the lime; each keeps a 44 target by its slop.
+ */
+function EditPill({
+  label,
+  onPress,
+  primary = false,
+  busy = false,
+}: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  busy?: boolean;
+}) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const dark = scheme === "dark";
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy }}
+      hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
+      style={({ pressed }) => [pressed || busy ? styles.pressed : null]}
+    >
+      {primary ? (
+        <LinearGradient
+          colors={dark ? ["#E2FF8F", "#9CFA05"] : ["rgba(214, 255, 120, 0.62)", "rgba(156, 250, 5, 0.32)"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.pill, dark ? null : styles.pillLightRim]}
+        >
+          <RNText style={[styles.pillWord, { color: dark ? "#0A0A0A" : "#1F4A00" }]}>{label}</RNText>
+        </LinearGradient>
+      ) : (
+        <View
+          style={[
+            styles.pill,
+            { backgroundColor: dark ? "rgba(255, 255, 255, 0.08)" : "rgba(255, 255, 255, 0.7)" },
+            dark ? null : styles.pillLightRim,
+          ]}
+        >
+          <RNText style={[styles.pillWord, { color: ink.ink2 }]}>{label}</RNText>
+        </View>
+      )}
+    </Pressable>
   );
 }
 
@@ -973,7 +1109,7 @@ function Comments({ w, card }: { w: PortalWords; card: PlanCard }) {
       <GroupedHeader>{w.comments}</GroupedHeader>
       {mayPost ? (
         <View style={styles.say}>
-          <TextInput
+          <LimeInput
             value={text}
             onChangeText={setText}
             placeholder={w.writeComment}
@@ -1078,7 +1214,6 @@ const styles = StyleSheet.create({
   stageWord: { fontFamily: DB_FONTES.texto600, fontSize: 11.5, lineHeight: 15 },
   boxes: { flexDirection: "row", gap: 10 },
   boxPress: { flex: 1 },
-  box: { paddingHorizontal: 13, paddingVertical: 10, gap: 3 },
   boxLabel: { fontFamily: DB_FONTES.texto500, fontSize: 10, lineHeight: 13, letterSpacing: 1.2 },
   boxValue: { fontFamily: DB_FONTES.texto600, fontSize: 14, lineHeight: 19 },
   // The lime rim is the field's only ring: no focus outline of its own (the web's would draw over it).
@@ -1089,6 +1224,23 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null),
   },
   editActs: { flexDirection: "row", justifyContent: "flex-end", gap: 6, marginTop: 6 },
+  // The mock's `.ed` words: 14.5 on 21 while written in.
+  editText: { fontSize: 14.5, lineHeight: 21 },
+  pill: { height: 26, borderRadius: 13, paddingHorizontal: 11, alignItems: "center", justifyContent: "center" },
+  pillLightRim: { borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.9)" },
+  pillWord: { fontFamily: DB_FONTES.texto700, fontSize: 12, lineHeight: 16 },
+  // The checklist (`.cl2`, `.chk`): a glass card, its head and bar, compact rows.
+  checkCard: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 },
+  checkHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  checkTitle: { fontFamily: DB_FONTES.texto600, fontSize: 14, lineHeight: 19 },
+  checkCount: { marginLeft: "auto", fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },
+  checkBar: { height: 4, borderRadius: 2, marginTop: 8, marginBottom: 4, overflow: "hidden" },
+  checkBarOn: { height: 4, borderRadius: 2 },
+  checkRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  checkTap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7 },
+  box: { width: 18, height: 18, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  checkText: { flex: 1, fontFamily: DB_FONTES.texto400, fontSize: 13.5, lineHeight: 18 },
+  checkRemove: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
   fill: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
   centerText: { textAlign: "center" },

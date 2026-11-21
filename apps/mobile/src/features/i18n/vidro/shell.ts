@@ -21,6 +21,8 @@ export const shellEn = {
     add: "Add a workspace or sign in to another account",
     /** The top bar's workspace name, to a screen reader. */
     switch: "{{name}}, switch workspace",
+    /** After a workspace's server, for one on another account than the open one's. */
+    otherAccount: "another account",
   },
   sheet: {
     switch: "Switch",
@@ -97,6 +99,7 @@ export const shellPtBR = {
     add: "Adicionar workspace ou entrar em outra conta",
     /** O nome do workspace no topo, para o leitor de tela. */
     switch: "{{name}}, trocar de workspace",
+    otherAccount: "outra conta",
   },
   sheet: {
     switch: "Trocar",

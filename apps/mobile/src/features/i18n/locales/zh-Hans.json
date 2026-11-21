@@ -3812,7 +3812,8 @@
     "workspaces": {
       "title": "你的工作区",
       "add": "添加工作区或登录其他账号",
-      "switch": "{{name}}，切换工作区"
+      "switch": "{{name}}，切换工作区",
+      "otherAccount": "其他账号"
     },
     "agenda": {
       "today": "今天",

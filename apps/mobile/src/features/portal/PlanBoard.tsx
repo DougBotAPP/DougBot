@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ComponentRef, memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, useAnimatedRef, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,6 +24,7 @@ import {
   useToast,
 } from "@/ui";
 import { GLASS_END, GLASS_START, glassInk, glassLook } from "@/ui/glass-look";
+import { LimeInput } from "@/ui/LimeInput";
 import { Face } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
@@ -859,7 +860,7 @@ function RenameField({
     onClose();
   };
   return (
-    <TextInput
+    <LimeInput
       value={text}
       onChangeText={setText}
       accessibilityLabel={w.renameList}
@@ -1248,7 +1249,7 @@ function AddCard({
   };
   return (
     <View style={styles.form}>
-      <TextInput
+      <LimeInput
         value={title}
         onChangeText={setTitle}
         placeholder={w.cardTitle}
@@ -1325,7 +1326,7 @@ function AddList({
     <View style={[styles.list, styles.addList, { width, backgroundColor: paint.list }]}>
       {open ? (
         <View style={styles.form}>
-          <TextInput
+          <LimeInput
             value={name}
             onChangeText={setName}
             placeholder={w.listName}

@@ -3812,7 +3812,8 @@
     "workspaces": {
       "title": "내 워크스페이스",
       "add": "워크스페이스 추가 또는 다른 계정으로 로그인",
-      "switch": "{{name}}, 워크스페이스 전환"
+      "switch": "{{name}}, 워크스페이스 전환",
+      "otherAccount": "다른 계정"
     },
     "agenda": {
       "today": "오늘",

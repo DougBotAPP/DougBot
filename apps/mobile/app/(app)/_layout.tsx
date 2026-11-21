@@ -110,9 +110,9 @@ function AppStack() {
   const setupSheet = useFormSheetOptions([0.7, 1]);
   const requestsSheet = useFormSheetOptions([0.7, 1]);
   const pushSheet = useFormSheetOptions("fitToContents");
-  // The workspaces as a sheet (ADR 0154, the mockup's `wssheet`): three workspaces and "Adicionar" at rest, the top
-  // detent for many.
-  const workspacesSheet = useFormSheetOptions([0.5, 1]);
+  // The workspaces as a sheet (ADR 0154, the mockup's `wssheet`): as tall as its rows (the mock's sheet hugs them), the
+  // list scrolling inside past a cap for many.
+  const workspacesSheet = useFormSheetOptions("fitToContents");
   // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): as tall as its sections, the top
   // detent for Desenvolvedor and small screens.
   const settingsSheet = useFormSheetOptions([0.62, 1]);

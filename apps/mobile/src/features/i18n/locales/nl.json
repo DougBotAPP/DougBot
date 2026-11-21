@@ -3973,7 +3973,8 @@
     "workspaces": {
       "title": "Je werkruimtes",
       "add": "Werkruimte toevoegen of inloggen met een ander account",
-      "switch": "{{name}}, werkruimte wisselen"
+      "switch": "{{name}}, werkruimte wisselen",
+      "otherAccount": "ander account"
     },
     "agenda": {
       "today": "Vandaag",

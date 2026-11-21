@@ -3812,7 +3812,8 @@
     "workspaces": {
       "title": "Workspace kamu",
       "add": "Tambah workspace atau masuk ke akun lain",
-      "switch": "{{name}}, ganti workspace"
+      "switch": "{{name}}, ganti workspace",
+      "otherAccount": "akun lain"
     },
     "agenda": {
       "today": "Hari ini",

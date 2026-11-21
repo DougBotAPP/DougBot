@@ -598,7 +598,15 @@ export const FIXTURES: Fixture[] = [
   })),
   get("/unread-threads", { count: 0 }),
   // Voice messages on (the composer's mic), as on a server with speech.
-  get("/settings", { voiceAvailable: true, voiceMessages: true }),
+  // The workspace's own settings (Editar workspace, Geral): its name, zone and what every agent knows about it.
+  get("/settings", {
+    name: "Estúdio Farol",
+    timezone: "America/Sao_Paulo",
+    context:
+      "Estúdio de conteúdo para marcas de café, turismo e investimentos. Atendemos Café Aurora, Vento Sul e Ipê Investimentos com posts, vídeos e relatórios semanais.",
+    voiceAvailable: true,
+    voiceMessages: true,
+  }),
   // Every agent thinks (no "connect an AI" banner).
   get("/ai-status", { any: true, agents: AGENTS.map((a) => ({ agentId: a.id, ok: true })) }),
 ];

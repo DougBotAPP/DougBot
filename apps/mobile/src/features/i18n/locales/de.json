@@ -3973,7 +3973,8 @@
     "workspaces": {
       "title": "Deine Workspaces",
       "add": "Workspace hinzufügen oder mit einem anderen Konto anmelden",
-      "switch": "{{name}}, Workspace wechseln"
+      "switch": "{{name}}, Workspace wechseln",
+      "otherAccount": "anderes Konto"
     },
     "agenda": {
       "today": "Heute",

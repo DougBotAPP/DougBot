@@ -314,8 +314,10 @@ export function GeneralScreen() {
     </GroupedField>
   );
   const zoneField = (
+    // Stacked: "Fuso horário" and its ⓘ on one line over the zone (beside it, the label wrapped in two).
     <GroupedField
       key="zone"
+      stacked
       label={t("settings.timezone")}
       hint={{ name: t("common.about", { label: t("settings.timezone") }), text: t("settings.timezoneHelp") }}
       {...(editable ? { onPress: () => router.push("/settings/zone") } : {})}

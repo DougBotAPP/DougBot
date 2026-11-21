@@ -9844,5 +9844,8 @@
   },
   "vidro.sheet.devModeOn": {
     "value": "On for you. The other members stay in simple mode."
+  },
+  "vidro.workspaces.otherAccount": {
+    "value": "another account"
   }
 }

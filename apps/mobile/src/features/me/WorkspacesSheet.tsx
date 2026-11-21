@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { CORES_BOTS } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { Count, SheetScreen, Text, useTheme } from "@/ui";
@@ -22,36 +22,45 @@ export function WorkspacesSheet() {
   const { groups } = useWorkspacesAcross();
   const open = useOpenWorkspaceRow();
   const { orgId } = useOrg();
+  const { height } = useWindowDimensions();
   const rows = switcherRows(groups, orgId);
+  // The mock's lines: "dougbot.app · gabriel@" on the open one, "· outra conta" on another account's.
+  const where = (r: (typeof rows)[number]) =>
+    [r.place, r.whose ?? (r.otherAccount ? t("mobile.vidro.workspaces.otherAccount") : null)]
+      .filter(Boolean)
+      .join(" · ");
   return (
-    <SheetScreen>
+    // As tall as its rows (the mock's sheet hugs them); a long list scrolls inside, under a cap.
+    <SheetScreen fit>
       <View style={styles.head}>
         <Text variant="display2" accessibilityRole="header" style={styles.grow}>
           {t("mobile.vidro.workspaces.title")}
         </Text>
         <Text variant="eyebrow">{String(rows.length)}</Text>
       </View>
-      <GlassMenu>
-        {rows.map((r) => (
-          <GlassMenuRow
-            key={`${r.group.place}:${r.org.id}`}
-            leading={<WorkspaceTile here={r.here} org={r.org} server={r.group.place} />}
-            label={r.org.name}
-            strong
-            sub={r.place}
-            faint={r.group.quiet}
-            trailing={
-              r.here ? (
-                <HereMark />
-              ) : r.org.unread > 0 ? (
-                // The mockups' `.n`: what waits there, on the lime.
-                <Count value={r.org.unread} size={11} inverted fill={CORES_BOTS.verde} color="#0A0A0A" />
-              ) : null
-            }
-            onPress={() => open(r.group, r.org)}
-          />
-        ))}
-      </GlassMenu>
+      <ScrollView style={{ maxHeight: Math.round(height * 0.62) }} showsVerticalScrollIndicator={false} bounces={false}>
+        <GlassMenu>
+          {rows.map((r) => (
+            <GlassMenuRow
+              key={`${r.group.place}:${r.org.id}`}
+              leading={<WorkspaceTile here={r.here} org={r.org} server={r.group.place} />}
+              label={r.org.name}
+              strong
+              sub={where(r)}
+              faint={r.group.quiet}
+              trailing={
+                r.here ? (
+                  <HereMark />
+                ) : r.org.unread > 0 ? (
+                  // The mockups' `.n`: what waits there, on the lime.
+                  <Count value={r.org.unread} size={11} inverted fill={CORES_BOTS.verde} color="#0A0A0A" />
+                ) : null
+              }
+              onPress={() => open(r.group, r.org)}
+            />
+          ))}
+        </GlassMenu>
+      </ScrollView>
       <GlassMenu>
         <GlassMenuRow
           key="add"

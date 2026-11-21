@@ -3973,7 +3973,8 @@
     "workspaces": {
       "title": "Çalışma alanların",
       "add": "Çalışma alanı ekle veya başka bir hesapla giriş yap",
-      "switch": "{{name}}, çalışma alanını değiştir"
+      "switch": "{{name}}, çalışma alanını değiştir",
+      "otherAccount": "başka hesap"
     },
     "agenda": {
       "today": "Bugün",

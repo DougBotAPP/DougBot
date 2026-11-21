@@ -4295,7 +4295,8 @@
     "workspaces": {
       "title": "Twoje obszary robocze",
       "add": "Dodaj obszar roboczy lub zaloguj się na inne konto",
-      "switch": "{{name}}, zmień obszar roboczy"
+      "switch": "{{name}}, zmień obszar roboczy",
+      "otherAccount": "inne konto"
     },
     "agenda": {
       "today": "Dziś",

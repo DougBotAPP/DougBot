@@ -18392,7 +18392,7 @@ export const ptBR = {
     savedShort: "Salvo",
     context: "Contexto do workspace",
     contextPersonal: "Sobre você",
-    contextTitle: "O que os agentes sabem da {{name}}",
+    contextTitle: "O que os agentes sabem sobre {{name}}",
     contextTitlePersonal: "O que os seus agentes sabem de você",
     contextSubtitle: "Todo agente lê isto antes de cada conversa.",
     contextPlaceholder: "Ex.: Somos uma agência de viagens para famílias. Atendemos pelo WhatsApp…",
