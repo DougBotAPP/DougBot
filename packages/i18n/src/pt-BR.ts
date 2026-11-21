@@ -1011,7 +1011,7 @@ export const ptBR = {
         submit: "Entrar na lista",
         privacy: "Usamos seu e-mail só para mandar o convite. <link>Privacidade</link>",
         doneTitle: "Você está na lista.",
-        doneLead: "Confirme pelo link que mandamos no seu e-mail. O convite chega por lá.",
+        doneLead: "Confirme pelo link que acabamos de enviar para o seu e-mail. O convite chega por lá.",
         confirmedTitle: "E-mail confirmado.",
         confirmedLead: "Seu lugar está guardado. O convite chega no seu e-mail.",
       },
@@ -12227,7 +12227,7 @@ export const ptBR = {
       gptLiveHint: "A voz da OpenAI, com a chave do próprio serviço de ligação.",
       qwenCredits:
         "Paga com os créditos deste workspace: {{perMinute}} créditos por minuto, cobrados por segundo. Saldo: {{balance}} créditos, uns {{minutes}} min.",
-      qwenNoWallet: "Paga em créditos, que este servidor não consegue ler agora.",
+      qwenNoWallet: "Paga em créditos, cujo saldo não dá para ler agora.",
       addCredits: "Comprar créditos",
     },
     voices: {
@@ -16346,7 +16346,7 @@ export const ptBR = {
       soleOwner:
         "Você é a única pessoa dona de um workspace com outros membros. Passe a posse a alguém, ou apague o workspace, antes.",
       testFirst: "Teste a conexão com estes dados antes de ligar.",
-      providedOff: "Este servidor não oferece mais um servidor de armazenamento.",
+      providedOff: "O servidor de armazenamento não é mais oferecido aqui.",
       storageServer: "O servidor de armazenamento não respondeu. Tente de novo daqui a pouco.",
       voiceLength: "A gravação está longa ou curta demais.",
       sendAgain: "O arquivo não chegou inteiro. Envie de novo.",
@@ -19843,7 +19843,7 @@ export const ptBR = {
     generate_image: {
       label: "Gerar imagens",
       description:
-        "Cria imagens com os créditos de mídia do workspace; elas vão para o Drive e, se pedido, para um arquivo ao vivo.",
+        "Cria imagens com os créditos de mídia do workspace. Elas vão para o Drive e, se pedido, para um arquivo ao vivo.",
     },
     list_issues: {
       label: "Ver tarefas",
@@ -22603,7 +22603,7 @@ export const ptBR = {
     locale: "Avisado em {{language}}",
     localeLabel: "Idioma",
     localeHint:
-      "O idioma dos e-mails e das mensagens que os contatos deste cliente recebem. Nunca vem do nome de ninguém; sem escolha aqui, é o idioma da equipe.",
+      "O idioma dos e-mails e das mensagens que os contatos deste cliente recebem. Nunca vem do nome de ninguém: sem escolha aqui, é o idioma da equipe.",
     localeOwner: "O idioma da equipe",
     newLink: "Novo link",
     revoke: "Revogar link",

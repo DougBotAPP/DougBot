@@ -12233,7 +12233,7 @@ export const en = {
       gptLiveHint: "OpenAI's voice, on the calling service's own key.",
       qwenCredits:
         "Paid from this workspace's credits: {{perMinute}} credits a minute, by the second. Balance: {{balance}} credits, about {{minutes}} min.",
-      qwenNoWallet: "Paid in credits, which this server can't read now.",
+      qwenNoWallet: "Paid in credits, whose balance can't be read right now.",
       addCredits: "Add credits",
     },
     voices: {
@@ -16396,7 +16396,7 @@ export const en = {
       soleOwner:
         "You're the only owner of a workspace with other members. Make someone else an owner, or delete the workspace, first.",
       testFirst: "Test the connection with these settings before turning it on.",
-      providedOff: "This server doesn't offer a storage server anymore.",
+      providedOff: "The storage server isn't offered here anymore.",
       storageServer: "The storage server didn't answer. Try again in a moment.",
       voiceLength: "The recording is too long or too short.",
       sendAgain: "The file didn't arrive whole. Send it again.",
@@ -19982,7 +19982,7 @@ export const en = {
     generate_image: {
       label: "Generate images",
       description:
-        "Makes images with the workspace's media credits; they land in the Drive, and on a live file when asked.",
+        "Makes images with the workspace's media credits. They land in the Drive, and on a live file when asked.",
     },
     list_issues: {
       label: "View tasks",
@@ -22700,7 +22700,7 @@ export const en = {
     locale: "Told in {{language}}",
     localeLabel: "Language",
     localeHint:
-      "The language of the e-mails and messages this client's contacts get. Never guessed from a name; the team's own when it isn't picked here.",
+      "The language of the e-mails and messages this client's contacts get. Never guessed from a name: the team's own when it isn't picked here.",
     localeOwner: "The team's language",
     newLink: "New link",
     revoke: "Revoke link",

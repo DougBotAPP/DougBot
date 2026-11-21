@@ -2879,6 +2879,8 @@
     "runFailed": "{{agent}} tidak bisa menjawab: {{reason}}",
     "runRefused": "{{agent}} tidak menjawab. {{reason}}",
     "runFailedNoReason": "{{agent}} tidak bisa menjawab. Coba lagi.",
+    "copyRunDetails": "Salin detail",
+    "runDetailsCopied": "Detail disalin.",
     "runBusy": "{{agent}} tidak bisa menjawab: komputernya terus sibuk dengan tugas lain. Coba lagi sebentar lagi.",
     "waitingApproval": "menunggu persetujuan",
     "notMemberTitle": "Kamu tidak ada di kanal ini",
@@ -2986,6 +2988,7 @@
     },
     "unreadDivider": "Baru",
     "offline": "Tidak ada koneksi. Apa pun yang kamu kirim akan terkirim sendiri saat koneksi kembali.",
+    "serverReconnecting": "Menyambung ulang ke DougBot. Apa pun yang kamu kirim akan terkirim sendiri saat sudah tersambung.",
     "backOnline": "Terhubung lagi",
     "sendingOffline": "terkirim saat koneksi kembali",
     "endOfReply": "Akhir balasan",
@@ -7571,6 +7574,7 @@
     "create": "Buat {{name}}",
     "createBlank": "Buat agen",
     "failed": "Gagal membuat: {{reason}}",
+    "stillCreating": "Masih dibuat. Ini bisa sedikit lebih lama.",
     "level": {
       "read": "Membaca",
       "write": "Membaca dan menulis"
@@ -10921,7 +10925,6 @@
       "needsCloud": {
         "online": "{{computer}} sedang memulai ulang atau menyambung lagi. Ini berubah sendiri begitu ia kembali.",
         "installing": "{{program}} sedang dipasang di {{computer}}. Ini berubah sendiri setelah selesai.",
-        "updating": "{{program}} sedang diperbarui di {{computer}}. Ini berubah sendiri setelah selesai.",
         "runnerOld": "Program DougBot di {{computer}} sudah usang dan pembaruannya sedang dalam perjalanan. Ini berubah sendiri setelah selesai.",
         "execOff": "{{computer}} belum bisa menjalankan {{program}}. Kami sedang menanganinya, dan ini berubah sendiri.",
         "toolOff": "{{program}} belum diizinkan di {{computer}}. Itu urusan kami: coba lagi nanti.",
@@ -11110,6 +11113,22 @@
     "note": "Mengedit berarti mengubah instruksi, peran, skill, dan rutinitas {{name}}. Aplikasi, anggaran, dan pemilik tetap di tangan yang mengedit agen.",
     "summary": {
       "owner": "Hanya yang mengurusnya"
+    },
+    "change": "Ubah",
+    "saved": "Disimpan siapa yang bisa mengedit {{name}}",
+    "access": {
+      "text": "Pilih siapa lagi yang bisa mengubah cara kerja {{name}}: cara kerjanya, peran, keterampilan, dan tugas berulangnya.",
+      "base": "Yang mengurus {{name}}",
+      "baseDetail": "Pemilik, admin, dan siapa pun yang mengedit agen dan bicara dengannya",
+      "level": "Bisa mengedit",
+      "out": "Tidak mengedit",
+      "roleDetail": "Semua dengan peran ini, sekarang dan nanti",
+      "roles": "Peran",
+      "people": "Orang",
+      "add": "Tambah peran atau orang",
+      "addSearch": "Cari peran dan orang",
+      "noMatch": "Tidak ada yang ditemukan",
+      "levelOf": "Yang bisa dilakukan {{name}}"
     }
   },
   "composer": {
@@ -14712,6 +14731,16 @@
       "read_artifact": "Baca file di Drive",
       "list_artifacts": "Daftar file Drive",
       "share_artifact": "Bagikan file",
+      "read_spreadsheet": "Baca spreadsheet",
+      "edit_spreadsheet": "Ubah spreadsheet",
+      "create_presentation": "Buat presentasi",
+      "read_presentation": "Baca presentasi",
+      "edit_presentation": "Ubah presentasi",
+      "create_canvas": "Buat kanvas",
+      "read_canvas": "Baca kanvas",
+      "edit_canvas": "Ubah kanvas",
+      "read_document": "Baca dokumen",
+      "edit_document": "Ubah dokumen",
       "upload_file": "Unggah file",
       "import_file": "Impor file",
       "export_file": "Ekspor file",
@@ -14725,6 +14754,8 @@
       "commit_co_author": "Aktifkan atau nonaktifkan baris agen di commit",
       "web_search": "Cari di web",
       "web_fetch": "Baca halaman web",
+      "image_search": "Cari gambar",
+      "place_search": "Cari tempat",
       "create_routine": "Buat rutinitas",
       "update_routine": "Ubah rutinitas",
       "delete_routine": "Hapus rutinitas",
@@ -14774,19 +14805,7 @@
       "ignore_usage_limit": "Abaikan batas penggunaan",
       "send_feedback": "Kirim masukan",
       "offer_feedback": "Tawarkan laporan masalah",
-      "contact_support": "Minta bantuan dukungan",
-      "read_spreadsheet": "Baca spreadsheet",
-      "edit_spreadsheet": "Ubah spreadsheet",
-      "create_presentation": "Buat presentasi",
-      "read_presentation": "Baca presentasi",
-      "edit_presentation": "Ubah presentasi",
-      "create_canvas": "Buat kanvas",
-      "read_canvas": "Baca kanvas",
-      "edit_canvas": "Ubah kanvas",
-      "read_document": "Baca dokumen",
-      "edit_document": "Ubah dokumen",
-      "image_search": "Cari gambar",
-      "place_search": "Cari tempat"
+      "contact_support": "Minta bantuan dukungan"
     }
   },
   "toolReview": {
@@ -15851,6 +15870,29 @@
       "foldersFull": "Ruang kerja ini sudah punya {{max}} folder.",
       "folderName": "Beri nama folder."
     },
+    "live": {
+      "readOnly": "File ini sekarang hanya bisa dibaca, jadi tidak bisa diubah.",
+      "tooLarge": "File ini sudah mencapai batas ukurannya. Hapus sesuatu darinya dulu.",
+      "assetTooLarge": "Gambar ini lebih dari {{max}} MB, batas untuk setiap gambar.",
+      "assetType": "Hanya gambar yang bisa masuk ke file ini: PNG, JPEG, WebP, atau GIF.",
+      "liveOnly": "File ini diubah langsung di tempatnya, jadi tidak bisa diganti seluruhnya."
+    },
+    "office": {
+      "unreadable": "File ini tidak bisa dibuka di sini. Mungkin file ini rusak. Unduh untuk membukanya di aplikasinya sendiri.",
+      "tooLarge": "File ini terlalu besar untuk dibuka di sini. Unduh untuk melihatnya di aplikasinya sendiri.",
+      "unsupported": "File seperti ini hanya bisa diunduh.",
+      "encrypted": "File ini dilindungi kata sandi, jadi hanya bisa dibuka di aplikasinya sendiri.",
+      "tooLargeToEdit": "File ini terlalu besar untuk diubah di sini. Kamu tetap bisa melihat dan mengunduhnya."
+    },
+    "images": {
+      "noModel": "Untuk membuat gambar, tambahkan kunci OpenAI, Gemini, atau OpenRouter di pengaturan ruang kerja.",
+      "modelUnavailable": "AI gambar ini sudah tidak tersedia di ruang kerja. Pilih yang lain.",
+      "reference": "Pilih hingga 4 gambar di kanvas ini sebagai titik awal.",
+      "notCanvas": "Gambar hanya bisa dibuat di kanvas.",
+      "rate": "Kamu meminta banyak gambar dalam satu jam terakhir. Coba lagi sebentar lagi.",
+      "personLimit": "Kamu sudah mencapai batas pemakaian AI bulan ini.",
+      "provider": "AI tidak bisa melakukannya sekarang. Coba lagi sebentar lagi."
+    },
     "device": {
       "notLinkMaker": "Hanya orang yang membuat tautan ini yang bisa mengizinkan komputer ini bergabung.",
       "widenForbidden": "Admin hanya bisa mempersempit siapa yang boleh memakai perangkat milik seseorang.",
@@ -15978,29 +16020,6 @@
     "feedback": {
       "filesGone": "File yang ditambahkan sudah hilang. Tambahkan lagi.",
       "filesPending": "Terlalu banyak file menunggu dikirim. Kirim atau hapus beberapa, lalu coba lagi."
-    },
-    "live": {
-      "readOnly": "File ini sekarang hanya bisa dibaca, jadi tidak bisa diubah.",
-      "tooLarge": "File ini sudah mencapai batas ukurannya. Hapus sesuatu darinya dulu.",
-      "assetTooLarge": "Gambar ini lebih dari {{max}} MB, batas untuk setiap gambar.",
-      "assetType": "Hanya gambar yang bisa masuk ke file ini: PNG, JPEG, WebP, atau GIF.",
-      "liveOnly": "File ini diubah langsung di tempatnya, jadi tidak bisa diganti seluruhnya."
-    },
-    "office": {
-      "unreadable": "File ini tidak bisa dibuka di sini. Mungkin file ini rusak. Unduh untuk membukanya di aplikasinya sendiri.",
-      "tooLarge": "File ini terlalu besar untuk dibuka di sini. Unduh untuk melihatnya di aplikasinya sendiri.",
-      "unsupported": "File seperti ini hanya bisa diunduh.",
-      "encrypted": "File ini dilindungi kata sandi, jadi hanya bisa dibuka di aplikasinya sendiri.",
-      "tooLargeToEdit": "File ini terlalu besar untuk diubah di sini. Kamu tetap bisa melihat dan mengunduhnya."
-    },
-    "images": {
-      "noModel": "Untuk membuat gambar, tambahkan kunci OpenAI, Gemini, atau OpenRouter di pengaturan ruang kerja.",
-      "modelUnavailable": "AI gambar ini sudah tidak tersedia di ruang kerja. Pilih yang lain.",
-      "reference": "Pilih hingga 4 gambar di kanvas ini sebagai titik awal.",
-      "notCanvas": "Gambar hanya bisa dibuat di kanvas.",
-      "rate": "Kamu meminta banyak gambar dalam satu jam terakhir. Coba lagi sebentar lagi.",
-      "personLimit": "Kamu sudah mencapai batas pemakaian AI bulan ini.",
-      "provider": "AI tidak bisa melakukannya sekarang. Coba lagi sebentar lagi."
     }
   },
   "machines": {
@@ -18810,6 +18829,54 @@
       "label": "Bersihkan file sendiri",
       "description": "Memindahkan file buatannya yang tidak dibutuhkan siapa pun ke sampah (30 hari untuk memulihkan)."
     },
+    "read_spreadsheet": {
+      "label": "Baca spreadsheet",
+      "description": "Membaca sel dan rumus di spreadsheet."
+    },
+    "read_presentation": {
+      "label": "Baca presentasi",
+      "description": "Membaca slide dan catatan di presentasi."
+    },
+    "read_canvas": {
+      "label": "Baca kanvas",
+      "description": "Membaca isi kanvas: gambar, catatan, dan teks."
+    },
+    "create_spreadsheet": {
+      "label": "Buat spreadsheet",
+      "description": "Membuat spreadsheet beserta baris-baris pertamanya."
+    },
+    "edit_spreadsheet": {
+      "label": "Ubah spreadsheet",
+      "description": "Mengubah sel, rumus, format, baris, dan lembar sambil dilihat orang lain."
+    },
+    "create_presentation": {
+      "label": "Buat presentasi",
+      "description": "Membuat presentasi beserta slide-nya."
+    },
+    "edit_presentation": {
+      "label": "Ubah presentasi",
+      "description": "Mengubah slide, teks, gambar, grafik, dan catatannya sambil dilihat orang lain."
+    },
+    "create_canvas": {
+      "label": "Buat kanvas",
+      "description": "Membuat kanvas untuk gambar, catatan, dan ide."
+    },
+    "edit_canvas": {
+      "label": "Ubah kanvas",
+      "description": "Menambah dan memindahkan catatan, teks, gambar, dan panah."
+    },
+    "read_document": {
+      "label": "Baca dokumen",
+      "description": "Membaca teks dokumen, blok demi blok."
+    },
+    "edit_document": {
+      "label": "Ubah dokumen",
+      "description": "Menulis, menulis ulang, dan memformat teks dokumen sambil dilihat orang lain."
+    },
+    "generate_image": {
+      "label": "Buat gambar",
+      "description": "Membuat gambar dengan kredit media workspace. Gambar masuk ke Drive, dan ke file langsung jika diminta."
+    },
     "list_issues": {
       "label": "Lihat tugas",
       "description": "Menampilkan daftar dan membuka tugas."
@@ -19093,54 +19160,6 @@
     "desktop_screenshot": {
       "label": "Ambil tangkapan layar desktop",
       "description": "Menyimpan gambar desktop agen di foldernya."
-    },
-    "read_spreadsheet": {
-      "label": "Baca spreadsheet",
-      "description": "Membaca sel dan rumus di spreadsheet."
-    },
-    "read_presentation": {
-      "label": "Baca presentasi",
-      "description": "Membaca slide dan catatan di presentasi."
-    },
-    "read_canvas": {
-      "label": "Baca kanvas",
-      "description": "Membaca isi kanvas: gambar, catatan, dan teks."
-    },
-    "create_spreadsheet": {
-      "label": "Buat spreadsheet",
-      "description": "Membuat spreadsheet beserta baris-baris pertamanya."
-    },
-    "edit_spreadsheet": {
-      "label": "Ubah spreadsheet",
-      "description": "Mengubah sel, rumus, format, baris, dan lembar sambil dilihat orang lain."
-    },
-    "create_presentation": {
-      "label": "Buat presentasi",
-      "description": "Membuat presentasi beserta slide-nya."
-    },
-    "edit_presentation": {
-      "label": "Ubah presentasi",
-      "description": "Mengubah slide, teks, gambar, grafik, dan catatannya sambil dilihat orang lain."
-    },
-    "create_canvas": {
-      "label": "Buat kanvas",
-      "description": "Membuat kanvas untuk gambar, catatan, dan ide."
-    },
-    "edit_canvas": {
-      "label": "Ubah kanvas",
-      "description": "Menambah dan memindahkan catatan, teks, gambar, dan panah."
-    },
-    "read_document": {
-      "label": "Baca dokumen",
-      "description": "Membaca teks dokumen, blok demi blok."
-    },
-    "edit_document": {
-      "label": "Ubah dokumen",
-      "description": "Menulis, menulis ulang, dan memformat teks dokumen sambil dilihat orang lain."
-    },
-    "generate_image": {
-      "label": "Buat gambar",
-      "description": "Membuat gambar dengan AI gambar ruang kerja, di percakapan atau di kanvas. Dibayar dari anggaran agen."
     }
   },
   "browser": {
@@ -20878,18 +20897,18 @@
     "savedEveryonePersonal": "Sekarang semua orang di sini bisa melihat file ini.",
     "savedPeople": "Sekarang orang yang kamu pilih bisa melihat file ini.",
     "savedConversation": "Sekarang hanya percakapan yang bisa melihat file ini.",
-    "undo": "Urungkan",
-    "fileRef": "File {{title}}",
-    "fileRefNone": "File tanpa akses",
-    "also": "{{text}}. Juga dibagikan dengan {{who}}.",
-    "someOnlyHere": "Beberapa tautan ini hanya bisa dibuka oleh orang yang sudah bisa melihat file-nya.",
     "onlyYou": "Hanya kamu",
     "onlyMaker": "Hanya {{name}}",
     "onlyYouLink": "Hanya kamu yang bisa membuka tautan ini.",
     "onlyMakerLink": "Hanya {{name}} yang bisa membuka tautan ini.",
     "readOnlyDrive": "Hanya pembuat file dan admin yang bisa mengubah siapa yang bisa melihatnya.",
     "savedOnlyYou": "Sekarang hanya kamu yang bisa melihat file ini.",
-    "savedOnlyMaker": "Sekarang hanya {{name}} yang bisa melihat file ini."
+    "savedOnlyMaker": "Sekarang hanya {{name}} yang bisa melihat file ini.",
+    "undo": "Urungkan",
+    "fileRef": "File {{title}}",
+    "fileRefNone": "File tanpa akses",
+    "also": "{{text}}. Juga dibagikan dengan {{who}}.",
+    "someOnlyHere": "Beberapa tautan ini hanya bisa dibuka oleh orang yang sudah bisa melihat file-nya."
   },
   "linkErrors": {
     "signIn": {
@@ -21233,6 +21252,8 @@
     "photosHint": "Hingga {{images}} foto berukuran {{imageMb}} MB.",
     "photoType": "Hanya foto yang bisa dilampirkan.",
     "photosTooMany": "Satu masukan memuat hingga {{images}} foto.",
+    "device": "Sertakan detail perangkat",
+    "deviceHint": "Browser, ukuran jendela, tema, zona waktu, dan error terbaru. Ini membantu menemukan masalahnya.",
     "send": "Kirim",
     "thanks": "Terkirim. Terima kasih.",
     "reply": "Semua dibaca. Balasan, kalau perlu, dikirim ke {{email}}.",
@@ -21424,12 +21445,18 @@
     "noticesNoNumbers": "Belum ada nomor yang tersambung. Sambungkan satu di Pengaturan › WhatsApp untuk memberi tahu di sana juga.",
     "locale": "Diberi tahu dalam {{language}}",
     "localeLabel": "Bahasa",
-    "localeHint": "Bahasa email dan pesan yang diterima kontak klien ini. Tidak pernah ditebak dari nama; tanpa pilihan di sini, bahasanya bahasa timmu.",
+    "localeHint": "Bahasa email dan pesan yang diterima kontak klien ini. Tidak pernah ditebak dari nama: tanpa pilihan di sini, bahasanya bahasa timmu.",
     "localeOwner": "Bahasa tim",
     "newLink": "Tautan baru",
     "revoke": "Cabut tautan"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Disetujui tim",
+      "in_review": "Dalam tinjauan tim",
+      "changes": "Perubahan diminta tim",
+      "open": "Buka di Tinjauan"
+    },
     "title": "Portal",
     "subtitle": "Yang disetujui klienmu, per klien",
     "overview": "Ringkasan",
@@ -21741,6 +21768,7 @@
       "clients": "Klien",
       "status": {
         "late_other": "{{count}} terlambat",
+        "send_other": "{{count}} untuk diunggah",
         "schedule_other": "{{count}} perlu dijadwalkan",
         "client_other": "{{count}} di klien",
         "clear": "Semua sesuai jadwal",

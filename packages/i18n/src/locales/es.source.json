@@ -7199,6 +7199,12 @@
   "channel.runFailedNoReason": {
     "value": "{{agent}} couldn't answer. Try again."
   },
+  "channel.copyRunDetails": {
+    "value": "Copy details"
+  },
+  "channel.runDetailsCopied": {
+    "value": "Details copied."
+  },
   "channel.runBusy": {
     "value": "{{agent}} couldn't answer: the computer stayed busy with other tasks. Try again in a moment."
   },
@@ -7477,6 +7483,9 @@
   },
   "channel.offline": {
     "value": "No connection. Whatever you send goes out on its own when it's back."
+  },
+  "channel.serverReconnecting": {
+    "value": "Reconnecting to DougBot. Whatever you send goes out on its own when it's back."
   },
   "channel.backOnline": {
     "value": "Connected again"
@@ -18924,6 +18933,9 @@
   "newAgentCard.failed": {
     "value": "Couldn't create it: {{reason}}"
   },
+  "newAgentCard.stillCreating": {
+    "value": "Still creating. This can take a little longer."
+  },
   "newAgentCard.level.read": {
     "value": "Reads"
   },
@@ -27773,6 +27785,48 @@
   },
   "editors.summary.owner": {
     "value": "Only who looks after it"
+  },
+  "editors.change": {
+    "value": "Change"
+  },
+  "editors.saved": {
+    "value": "Saved who can edit {{name}}"
+  },
+  "editors.access.text": {
+    "value": "Pick who else can change how {{name}} works: its way of working, role, skills and recurring tasks."
+  },
+  "editors.access.base": {
+    "value": "Who looks after {{name}}"
+  },
+  "editors.access.baseDetail": {
+    "value": "Its owner, admins and whoever edits agents and talks to it"
+  },
+  "editors.access.level": {
+    "value": "Can edit"
+  },
+  "editors.access.out": {
+    "value": "Can't edit"
+  },
+  "editors.access.roleDetail": {
+    "value": "Everyone with this role, now and later"
+  },
+  "editors.access.roles": {
+    "value": "Roles"
+  },
+  "editors.access.people": {
+    "value": "People"
+  },
+  "editors.access.add": {
+    "value": "Add a role or a person"
+  },
+  "editors.access.addSearch": {
+    "value": "Search roles and people"
+  },
+  "editors.access.noMatch": {
+    "value": "Nobody found"
+  },
+  "editors.access.levelOf": {
+    "value": "What {{name}} can do"
   },
   "composer.commands": {
     "value": "Commands"
@@ -52779,6 +52833,12 @@
   "feedback.photosTooMany": {
     "value": "One feedback takes up to {{images}} photos."
   },
+  "feedback.device": {
+    "value": "Include device details"
+  },
+  "feedback.deviceHint": {
+    "value": "Browser, window size, theme, time zone and recent errors. It helps find the problem."
+  },
   "feedback.send": {
     "value": "Send"
   },
@@ -53269,7 +53329,7 @@
     "value": "Language"
   },
   "portalClients.localeHint": {
-    "value": "The language of the e-mails and messages this client's contacts get. Never guessed from a name; the team's own when it isn't picked here."
+    "value": "The language of the e-mails and messages this client's contacts get. Never guessed from a name: the team's own when it isn't picked here."
   },
   "portalClients.localeOwner": {
     "value": "The team's language"
@@ -53279,6 +53339,18 @@
   },
   "portalClients.revoke": {
     "value": "Revoke link"
+  },
+  "portal.teamReview.approved": {
+    "value": "Approved by the team"
+  },
+  "portal.teamReview.in_review": {
+    "value": "In the team's review"
+  },
+  "portal.teamReview.changes": {
+    "value": "Changes asked by the team"
+  },
+  "portal.teamReview.open": {
+    "value": "Open in Review"
   },
   "portal.title": {
     "value": "Portal"
@@ -54081,6 +54153,12 @@
       "other": "{{count}} late"
     }
   },
+  "portal.home.status.send": {
+    "value": {
+      "one": "{{count}} to send up",
+      "other": "{{count}} to send up"
+    }
+  },
   "portal.home.status.schedule": {
     "value": {
       "one": "{{count}} to schedule",
@@ -54580,7 +54658,7 @@
     "value": "Generate images"
   },
   "builtinTools.generate_image.description": {
-    "value": "Makes images with the workspace's image AI, in the conversation or on a canvas. Paid from its budget."
+    "value": "Makes images with the workspace's media credits. They land in the Drive, and on a live file when asked."
   },
   "share.onlyYou": {
     "value": "Only you"
