@@ -14,7 +14,7 @@ import {
 } from "../../src/features/voice/player-rules";
 
 /**
- * The one voice note of the app and its recording (docs/adr/doug-0056-redesign-vidro-celular.md; ADR 0100;
+ * The one voice note of the app and its recording (docs/adr/doug-0057-redesign-vidro-celular.md; ADR 0100;
  * docs/adr/doug-0034-whatsapp-files.md): the bars, the clock, the scrub, the live wave and the microphone's states.
  */
 

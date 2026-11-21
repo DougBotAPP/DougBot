@@ -15,7 +15,7 @@ import { BAR_FLOOR, BAR_GAP, BAR_W, LIVE_BARS } from "./player-rules";
 export const playedLime = (scheme: "dark" | "light") => (scheme === "dark" ? "#9CFA05" : "#3E6B00");
 
 /**
- * The microphone's level as it records (docs/adr/doug-0056-redesign-vidro-celular.md, the recording strip): rounded
+ * The microphone's level as it records (docs/adr/doug-0057-redesign-vidro-celular.md, the recording strip): rounded
  * lime bars, the newest at the right, older ones moving left. The recorder writes each reading into `levels` (about 25
  * a second, `METER_MS`); every bar reads its own slot on the UI thread, so the wave moves without a render.
  */

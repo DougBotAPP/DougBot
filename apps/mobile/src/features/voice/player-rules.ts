@@ -1,5 +1,5 @@
 /**
- * The voice note's rules, shared by the app's own conversations and WhatsApp's (docs/adr/doug-0056-redesign-vidro-celular.md,
+ * The voice note's rules, shared by the app's own conversations and WhatsApp's (docs/adr/doug-0057-redesign-vidro-celular.md,
  * docs/adr/doug-0034-whatsapp-files.md addendum 2026-11-21), pure so they are unit-tested: a recording's loudness as the
  * bars drawn, the microphone's level while recording, and what a hold on the mic means at each moment.
  */

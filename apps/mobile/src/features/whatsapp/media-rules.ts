@@ -191,6 +191,23 @@ export function viewerItems(messages: readonly WhatsAppMessage[]): WhatsAppMessa
 }
 
 /**
+ * Where the viewer opens, so it is always on the tapped photo or video, opened cold too (from a notification, with
+ * nothing loaded yet, or a message from an older page): `wait` while the messages load, `older` to load the next page
+ * when the item isn't in what's loaded, else the place to open on (the first when it was never found).
+ */
+export function viewerStart(
+  items: readonly Pick<WhatsAppMessage, "id">[],
+  messageId: string,
+  state: { loading: boolean; hasOlder: boolean; fetchingOlder: boolean },
+): { at: number } | "wait" | "older" {
+  const found = items.findIndex((m) => m.id === messageId);
+  if (found >= 0) return { at: found };
+  if (state.loading || state.fetchingOlder) return "wait";
+  if (state.hasOlder) return "older";
+  return { at: 0 };
+}
+
+/**
  * A photo's or a video's box in a bubble: `width` wide, as tall as its own shape says within `minH` and `maxH`
  * (unknown: square).
  */

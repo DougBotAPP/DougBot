@@ -18,6 +18,7 @@ import {
   swipeAt,
   VIDEO_AS_VIDEO_MAX_BYTES,
   viewerItems,
+  viewerStart,
 } from "../../src/features/whatsapp/media-rules";
 import { cancelUpload, retryUpload, startUpload, uploadsIn } from "../../src/features/whatsapp/uploads";
 
@@ -134,6 +135,17 @@ describe("the conversation's rows", () => {
     const v = message({ kind: "video", file: true, at: "2026-11-20T12:00:02Z" });
     const t = message({ body: "x" });
     expect(viewerItems([v, t, a]).map((m) => m.id)).toEqual([a.id, v.id]);
+  });
+
+  test("the viewer opens on the tapped item, opened cold too: it waits, loads older pages, never lands on the first", () => {
+    const items = [{ id: "a" }, { id: "b" }];
+    const idle = { loading: false, hasOlder: false, fetchingOlder: false };
+    expect(viewerStart(items, "b", idle)).toEqual({ at: 1 });
+    expect(viewerStart([], "b", { ...idle, loading: true })).toBe("wait");
+    expect(viewerStart(items, "z", { ...idle, hasOlder: true })).toBe("older");
+    expect(viewerStart(items, "z", { ...idle, hasOlder: true, fetchingOlder: true })).toBe("wait");
+    // Nowhere in the conversation (deleted meanwhile): the first, rather than nothing.
+    expect(viewerStart(items, "z", idle)).toEqual({ at: 0 });
   });
 
   test("a picture's box follows its shape within bounds", () => {

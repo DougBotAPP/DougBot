@@ -55,7 +55,7 @@ export interface VoicePlayerProps {
 }
 
 /**
- * The one voice note of the app (docs/adr/doug-0056-redesign-vidro-celular.md; the app's conversations, ADR 0100, and
+ * The one voice note of the app (docs/adr/doug-0057-redesign-vidro-celular.md; the app's conversations, ADR 0100, and
  * WhatsApp's, docs/adr/doug-0034-whatsapp-files.md): a round glass play button, the recording's loudness as smooth
  * rounded bars with the part played in the brand's lime (its deep green in light) and a dot where it is, the clock
  * under it, and while it plays the speed (1×, 1,5×, 2×). Drag or tap the wave to go anywhere. The played part and the

@@ -10,7 +10,7 @@ import { initialsOf, toneOf } from "./rules";
 /*
  * The WhatsApp screens' look (docs/adr/doug-0001-whatsapp-numbers.md; addendum of docs/adr/doug-0034-whatsapp-files.md,
  * 2026-11-21): WhatsApp's layout and behaviors (bubbles with tails, ticks inside, the day between days, the wall) in
- * DougBot's own colors and glass (docs/adr/doug-0056-redesign-vidro-celular.md): near black or ice, silver, and the
+ * DougBot's own colors and glass (docs/adr/doug-0057-redesign-vidro-celular.md): near black or ice, silver, and the
  * brand's lime for what is ours and what acts. No WhatsApp green, teal or blue: those are its brand, not ours. Every
  * color is a solid fill (no blur, no shadow per row), so a long conversation scrolls at full speed.
  */
@@ -147,7 +147,7 @@ export const WA_FONT = {
 
 /**
  * A photo with no picture: the initials on one of these silvers, fading to the dark (the brand has no other colors:
- * docs/adr/doug-0056-redesign-vidro-celular.md, rule 7).
+ * docs/adr/doug-0057-redesign-vidro-celular.md, rule 7).
  */
 const TONES = ["#5E6460", "#6E7470", "#4F5552", "#7A807B", "#575D59", "#686E69", "#474C49", "#737974"];
 

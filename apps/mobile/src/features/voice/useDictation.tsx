@@ -80,7 +80,7 @@ const removeFile = (uri: string | null) => {
 
 /**
  * The microphone of the conversation's field (ADR 0100 and its addendum of 2026-11-17; the recording strip of
- * docs/adr/doug-0056-redesign-vidro-celular.md):
+ * docs/adr/doug-0057-redesign-vidro-celular.md):
  *
  * - **a tap dictates**, as the system's own: the live wave and the clock take the field's place, the × throws it away and
  *   the same button stops it; the recording goes to the server's speech engine (`POST …/voice/dictate`) and its words

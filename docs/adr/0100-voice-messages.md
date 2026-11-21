@@ -186,7 +186,7 @@ for voice messages to agents back, as WhatsApp sends them, without losing dictat
   server took it, as the first phone voice messages did); slide left to drop it; slide up to lock it, then the trash or
   send end it (`micNext` in `player-rules.ts`). A take under `VOICE_MIN_MS` doesn't go and says so.
 
-Both draw on the field's own glass (docs/adr/doug-0056-redesign-vidro-celular.md): a small red dot, the clock and the
+Both draw on the field's own glass (docs/adr/doug-0057-redesign-vidro-celular.md): a small red dot, the clock and the
 microphone's level as rounded lime bars (its deep green in light), read from the recorder's metering about 25 times a
 second (`METER_MS`) into a shared value each bar reads on the UI thread (`LiveWave.tsx`); the held microphone grows a
 quarter in the green glass, inside the screen, with the lock above it in clear glass.

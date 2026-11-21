@@ -123,7 +123,7 @@ The owner reported four failures in the phone app's WhatsApp, and that it felt n
   on the other side while the mic is held. The list returns each message's quote and reactions.
 - **The look stays DougBot's**: WhatsApp's layout and behaviors in the brand's colors (near black or ice, silver, the
   lime for what is ours and what acts; no WhatsApp green, teal or blue), solid fills and hairline rims, no blur or
-  shadow per row (docs/adr/doug-0056-redesign-vidro-celular.md).
+  shadow per row (docs/adr/doug-0057-redesign-vidro-celular.md).
 
 **Consequences.** Sending a large HEVC video costs the server minutes of two ffmpeg threads; most iPhones send H.264
 already through the picker's compatible form. Evolution Go sends a video without its length and first frame (its

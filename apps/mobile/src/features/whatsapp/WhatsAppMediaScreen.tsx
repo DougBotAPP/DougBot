@@ -2,7 +2,7 @@ import { useWhatsAppMessages, type WhatsAppMessage, whatsappFileUrl, whatsappThu
 import { formatClock } from "@dougbot/client/lib/format";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type NativeScrollEvent,
@@ -22,7 +22,7 @@ import { ZoomableImage } from "../files/ZoomableImage";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { ownFile, showPhone } from "./logic";
 import { WA_FONT, WaGlyph } from "./look";
-import { viewerItems } from "./media-rules";
+import { viewerItems, viewerStart } from "./media-rules";
 import { useWhatsAppWords } from "./words";
 
 const WHITE = "#FFFFFF";
@@ -52,11 +52,22 @@ export function WhatsAppMediaScreen({
   const { width, height } = useWindowDimensions();
   const query = useWhatsAppMessages(orgId, accountId, chatId);
   const items = useMemo(() => viewerItems(query.data?.pages.flatMap((p) => p.messages) ?? []), [query.data]);
-  const first = Math.max(
-    0,
-    items.findIndex((m) => m.id === messageId),
-  );
-  const [index, setIndex] = useState(first);
+  // The item on screen, by id: older pages loading in front of it never move what the person looks at (F42 of the
+  // redesign's QA: opened cold, the viewer used to land on the first item).
+  const start = viewerStart(items, messageId, {
+    loading: query.isLoading,
+    hasOlder: Boolean(query.hasNextPage),
+    fetchingOlder: query.isFetchingNextPage,
+  });
+  const [shownId, setShownId] = useState<string | null>(null);
+  const wantsOlder = start === "older";
+  const fetchOlder = query.fetchNextPage;
+  useEffect(() => {
+    if (wantsOlder) void fetchOlder();
+  }, [wantsOlder, fetchOlder]);
+  const opened = typeof start === "object" ? start.at : null;
+  const found = shownId ? items.findIndex((m) => m.id === shownId) : -1;
+  const index = found >= 0 ? found : (opened ?? 0);
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
   const drag = useSharedValue(0);
@@ -87,7 +98,7 @@ export function WhatsAppMediaScreen({
 
   const onPage = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i !== index && i >= 0 && i < items.length) setIndex(i);
+    if (i !== index && i >= 0 && i < items.length) setShownId(items[i]?.id ?? null);
   };
   const backdrop = useAnimatedStyle(() => ({ opacity: 1 - Math.min(Math.abs(drag.value) / (height * 0.6), 0.85) }));
   const bar = useAnimatedStyle(() => ({ opacity: (chrome ? 1 : 0) * (1 - Math.min(Math.abs(drag.value) / 80, 1)) }));
@@ -96,14 +107,16 @@ export function WhatsAppMediaScreen({
     <View style={styles.screen}>
       <StatusBar style="light" hidden={!chrome} animated />
       <Animated.View style={[StyleSheet.absoluteFill, styles.black, backdrop]} />
-      {items.length > 0 ? (
+      {opened !== null && items.length > 0 ? (
         <ScrollView
+          // Opened once the tapped item is known, at its place; and again at the same item if older pages came.
+          key={`${items.length}`}
           ref={pager}
           horizontal
           pagingEnabled
           scrollEnabled={!zoomed && items.length > 1}
           showsHorizontalScrollIndicator={false}
-          contentOffset={{ x: first * width, y: 0 }}
+          contentOffset={{ x: index * width, y: 0 }}
           onMomentumScrollEnd={onPage}
           style={StyleSheet.absoluteFill}
         >
