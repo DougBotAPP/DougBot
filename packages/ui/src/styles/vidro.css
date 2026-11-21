@@ -2147,3 +2147,15 @@ html[data-theme] .ac-composer .ac-btn {
   width: 28px;
   height: 28px;
 }
+
+/* The right hand's request cards in the conversation (`.rq`: an approval, a question) are glass cards like the mock's, in
+   both themes, not a flat fill. */
+[data-theme] .rh-cards > .rq {
+  border: 1.5px solid transparent;
+  border-radius: 18px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}

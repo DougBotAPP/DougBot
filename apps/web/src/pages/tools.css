@@ -98,3 +98,15 @@
     white-space: nowrap;
   }
 }
+@media (max-width: 760px) {
+  .tools-tile__icon {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 10px;
+  }
+  .tools-tile__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
