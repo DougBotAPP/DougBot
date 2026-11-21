@@ -24012,7 +24012,9 @@
       "all": "Tümünü gör",
       "accept": "Kabul et",
       "accepted": "Kabul edildi.",
-      "openTip": "Önerinin tamamını gör"
+      "openTip": "Önerinin tamamını gör",
+      "makeRoutine": "Rutin oluştur",
+      "routineMade": "Rutin oluşturuldu."
     },
     "history": "Daha önce karar verilenler"
   },

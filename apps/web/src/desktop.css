@@ -319,3 +319,23 @@ html[data-desktop]
   color: var(--vd-ink-2);
   filter: grayscale(1);
 }
+/*
+ * The right-click menu's quick reactions (`MenuAt`): quiet silver faces at rest, so the menu stays in the brand's black,
+ * silver and lime as the app's own menus do; the one under the pointer or the keys shows its own colors.
+ */
+html[data-desktop] .ac-menu__reaction:not(.ac-menu__reaction--more) {
+  filter: grayscale(1) contrast(1.05);
+  opacity: 0.85;
+  transition:
+    filter 0.12s var(--out),
+    opacity 0.12s var(--out);
+}
+html[data-desktop] .ac-menu__reaction[data-highlighted] {
+  filter: none;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-desktop] .ac-menu__reaction {
+    transition: none;
+  }
+}

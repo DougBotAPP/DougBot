@@ -1,13 +1,15 @@
+import { useAiAccounts, useConnections } from "@dougbot/client";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, Icon, type IconName } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useOrg } from "./org-context";
 import { MyFace } from "./ProfilePhoto";
 import "./account-sheet.css";
 
-type Row = { section: string; icon: IconName; label: string };
+type Row = { section: string; icon: IconName; label: string; count?: string | null };
 
 /**
  * The phone's account sheet (docs/adr/doug-0055-redesign-vidro.md, phone.html's `conta`): the person's face from the
@@ -29,6 +31,13 @@ export function AccountSheet({
   const { org, me } = useOrg();
   const navigate = useNavigate();
   const { signOut } = useSignOut();
+  // The mock's counts beside the workspace's rows: who is in it, the apps connected, how much of the AI's plan is used
+  // (its fullest window), each only once it is known. Read only while the sheet is open.
+  const dir = useDirectory(org.id);
+  const connections = useConnections(org.id, open).data;
+  const accounts = useAiAccounts(org.id, open).data?.accounts;
+  const people = dir.members.length + dir.agents.length;
+  const fullest = Math.max(-1, ...(accounts ?? []).flatMap((a) => (a.usage?.windows ?? []).map((w) => w.usedPercent)));
   const go = (section: string) => {
     onOpenChange(false);
     void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } as never });
@@ -39,9 +48,24 @@ export function AccountSheet({
   ];
   const workspace: Row[] = [
     { section: "start", icon: "home", label: t("places.accountSheet.company") },
-    { section: "members", icon: "grid", label: t("places.settings.entry.members") },
-    { section: "connectors", icon: "link", label: t("places.settings.entry.connectors") },
-    { section: "usage", icon: "sparkle", label: t("places.settings.entry.usage") },
+    {
+      section: "members",
+      icon: "grid",
+      label: t("places.settings.entry.members"),
+      count: people > 0 ? String(people) : null,
+    },
+    {
+      section: "connectors",
+      icon: "link",
+      label: t("places.settings.entry.connectors"),
+      count: connections ? String(connections.length) : null,
+    },
+    {
+      section: "usage",
+      icon: "sparkle",
+      label: t("places.settings.entry.usage"),
+      count: fullest >= 0 ? `${Math.round(fullest)}%` : null,
+    },
   ];
   const group = (rows: Row[]) => (
     <ul className="vd-acct__group vd-card">
@@ -52,6 +76,7 @@ export function AccountSheet({
               <Icon name={r.icon} size={18} />
             </span>
             <span className="vd-acct__label">{r.label}</span>
+            {r.count && <span className="vd-acct__count">{r.count}</span>}
             <Icon name="chevronRight" size={16} className="vd-acct__chev" />
           </button>
         </li>

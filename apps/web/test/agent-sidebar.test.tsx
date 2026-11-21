@@ -221,6 +221,60 @@ describe("what the viewer sees", () => {
     expect(css).toMatch(/\.dm-side__status \.ac-presence\[data-presence="working"\] \{\s*--presence: var\(--agent\);/);
   });
 
+  test("Agora's steps: what an ended one came to under its title, the app under the one still at work", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const since = Date.now() - 60_000;
+    state.activeRuns = {
+      [channelId]: [
+        {
+          runId: "r-ada",
+          agentId: ADA_ID,
+          channelId,
+          threadId: `m-${channelId}`,
+          status: "running",
+          triggerMessageId: `m-${channelId}`,
+          startedAt: at,
+          heartbeatAt: at,
+          createdAt: at,
+          work: [
+            {
+              id: "t1",
+              tool: "instagram_list_posts",
+              connector: "Instagram",
+              service: "Instagram",
+              detail: "Li os posts da semana",
+              running: false,
+              since,
+              result: "18 posts em 3 contas",
+            },
+            {
+              id: "t2",
+              tool: "googlesheets_create_spreadsheet",
+              connector: "Planilhas Google",
+              service: "Planilhas Google",
+              detail: "Montando a planilha",
+              running: true,
+              since,
+            },
+          ],
+        } as ActiveRun,
+      ],
+    };
+    await openDm({ state });
+    const steps = [...(side() as HTMLElement).querySelectorAll(".vd-timeline__step")].map((li) => [
+      li.querySelector(".vd-timeline__text > span")?.textContent,
+      li.querySelector(".vd-timeline__text small")?.textContent ?? null,
+    ]);
+    expect(steps).toEqual([
+      ["Li os posts da semana", "18 posts em 3 contas"],
+      ["Montando a planilha", "Planilhas Google"],
+    ]);
+  });
+
   test("whoever may watch: the picture, Assumir o controle, the eye", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const { calls } = await openDm();

@@ -28,6 +28,7 @@ import {
 } from "./questions";
 import { PASS_TOOL } from "./reply-policy";
 import { routineBriefOf } from "./routine-brief";
+import { stepResult } from "./run-proof";
 import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";
@@ -453,6 +454,7 @@ export interface RunToolScope {
 /** How a call ended, as its `agent.tool` end says it. */
 type ChipEnd = {
   failed?: boolean;
+  result?: string | null;
   slip?: boolean;
   held?: boolean;
   why?: string;
@@ -464,6 +466,7 @@ type ChipEnd = {
 /** The end's fields that say something. */
 const endFields = (end: ChipEnd) => ({
   ...(end.failed ? { failed: true } : {}),
+  ...(end.result ? { result: end.result } : {}),
   ...(end.slip ? { slip: true } : {}),
   ...(end.held ? { held: true } : {}),
   ...(end.why ? { why: end.why } : {}),
@@ -592,6 +595,14 @@ export async function invokeWithChip(
             ? promptEnd(outcome.output)
             : {
                 failed: outcome.output.isError === true,
+                // What it came to, under the step in the agent's pane (the same reading as its tool_result step).
+                result: stepResult({
+                  name: use.name,
+                  isError: outcome.output.isError === true,
+                  external: def?.external === true,
+                  content: outcome.output.content,
+                  data: outcome.output.data ?? null,
+                }),
                 slip: outcome.output.isError === true && codeOf(outcome.output.content) === "tool.invalid_input",
                 ...gatewayRefusal(outcome.output),
                 autoApproved: outcome.autoApproved,

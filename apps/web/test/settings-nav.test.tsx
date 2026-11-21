@@ -110,10 +110,10 @@ describe("finding the settings", () => {
       ["access", "Agentes e acesso", "developer"],
       ["connectors", "Apps conectados", "connectors"],
       ["skills", "Habilidades", "developer"],
-      ["storage", "Armazenamento", "developer"],
+      ["storage", "Armazenamento", "usage"],
       ["devices", "Dispositivos", "developer"],
       ["usage", "IA e uso", "usage"],
-      ["import", "Importar e exportar", "developer"],
+      ["import", "Importar e exportar", "members"],
     ];
     for (const [id, heading, entry] of sections) {
       await go(`settings/${id}`);

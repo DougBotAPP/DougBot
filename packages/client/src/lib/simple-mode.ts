@@ -63,13 +63,15 @@ export const SIMPLE_SETTINGS_PARTS: Readonly<Record<string, string>> = {
   download: "account",
   support: "account",
   about: "account",
+  // Desenvolvedor is the mock's seven rows: the agents' logins and keys go with the connected apps, where the files
+  // live with the plan, bringing agents in or out with the team.
+  vault: "connectors",
+  storage: "usage",
+  import: "members",
   skills: DEV_SETTINGS,
-  vault: DEV_SETTINGS,
   access: DEV_SETTINGS,
   devices: DEV_SETTINGS,
   audit: DEV_SETTINGS,
-  storage: DEV_SETTINGS,
-  import: DEV_SETTINGS,
   companies: DEV_SETTINGS,
 };
 
@@ -88,9 +90,6 @@ export const DEV_ROWS = [
   { id: "tools", section: "access" },
   { id: "history", section: "audit" },
   { id: "skills", section: "skills" },
-  { id: "vault", section: "vault" },
-  { id: "storage", section: "storage" },
-  { id: "import", section: "import" },
 ] as const;
 export type DevRow = (typeof DEV_ROWS)[number];
 

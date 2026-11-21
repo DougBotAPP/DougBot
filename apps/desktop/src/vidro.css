@@ -119,11 +119,24 @@ body {
 .dk-job__end {
   color: var(--vd-ink-3);
 }
+/* A shortcut reads as a Mac menu's: "⌘O" in quiet silver after the words, no keycaps (no second set of buttons). */
+.dk-mi__end:has(.ac-kbd) {
+  gap: 1px;
+}
 .dk-mi__end .ac-kbd {
-  border-radius: 6px;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
   color: var(--vd-ink-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.dk-mi__end > .ac-icon + .ac-kbd {
+  margin-left: 6px;
 }
 .dk-psec + .dk-psec,
 .dk-pop__foot--ruled > .dk-psec:first-child {

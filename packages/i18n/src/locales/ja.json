@@ -23384,7 +23384,9 @@
       "all": "すべて見る",
       "accept": "受け入れる",
       "accepted": "受け入れました。",
-      "openTip": "提案の全文を見る"
+      "openTip": "提案の全文を見る",
+      "makeRoutine": "ルーティンを作成",
+      "routineMade": "ルーティンを作成しました。"
     },
     "history": "これまでの決定"
   },

@@ -24692,6 +24692,9 @@ export const ptBR = {
       all: "Ver todas",
       accept: "Aceitar",
       accepted: "Aceito.",
+      /** An idea that is a routine to make: its button, and the toast once made. */
+      makeRoutine: "Criar rotina",
+      routineMade: "Rotina criada.",
       openTip: "Ver a proposta inteira",
     },
   },

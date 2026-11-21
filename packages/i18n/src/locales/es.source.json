@@ -59510,5 +59510,11 @@
   },
   "places.accountSheet.switch": {
     "value": "Switch"
+  },
+  "decisionsPage.ideas.makeRoutine": {
+    "value": "Create routine"
+  },
+  "decisionsPage.ideas.routineMade": {
+    "value": "Routine created."
   }
 }

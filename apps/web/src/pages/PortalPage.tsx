@@ -1,7 +1,9 @@
-import type { PortalCard } from "@dougbot/client";
-import { isPortalOff, usePortalBoard, usePortalOverview, usePortalPlan } from "@dougbot/client";
+import type { Channel, PortalCard } from "@dougbot/client";
+import { isPortalOff, useChannels, usePortalBoard, usePortalOverview, usePortalPlan } from "@dougbot/client";
+import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   Button,
   Dialog,
@@ -34,7 +36,9 @@ import { PortalPlanTab } from "@/components/portal/PortalPlanTab";
 import { PortalPosted } from "@/components/portal/PortalPosted";
 import { SendDialog } from "@/components/portal/SendDialog";
 import { usePortalSearch } from "@/components/portal/search";
+import { ClientFaces } from "@/components/Sidebar";
 import { usePortalOn } from "@/components/SidebarSetup";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useScrollEdges } from "@/lib/scroll-edges";
 import "./issues.css";
@@ -70,7 +74,7 @@ function PortalSoon() {
         <p className="portal-soon__line" id="portal-soon-line">
           {t("portal.soon.line")}
         </p>
-        <span className="portal-soon__when vd-pill">{t("portal.soon.when")}</span>
+        <span className="portal-soon__when">{t("portal.soon.when")}</span>
       </section>
     </div>
   );
@@ -87,6 +91,11 @@ function PortalHere() {
   const [newList, setNewList] = useState(false);
   const [legend, setLegend] = useState(false);
   const plan = usePortalPlan(org.id, legend ? client : null);
+  // The client's group, as its sidebar row draws it (the mock's Cronograma header): who spoke last, the Doug over its
+  // corner. Matched by name, as the conversation header finds its client; a client with a logo keeps it.
+  const channels = useChannels(org.id).data;
+  const dir = useDirectory(org.id);
+  const rightHand = dir.agents.find((a) => isRightHand(a));
   const logo = usePortalClientLogos().get(client ?? "");
   const color = usePortalClientColors().get(client ?? "");
   const [sending, setSending] = useState<Sending | null>(null);
@@ -104,6 +113,7 @@ function PortalHere() {
   const clients = overview.data?.clients ?? [];
   const totals = portalTotals(clients);
   const summary = clients.find((c) => c.client === client);
+  const group = client ? clientGroupOf(channels ?? [], client, summary?.name ?? null) : undefined;
   const known = clients.map((c) => c.client);
   // On a client's page the mock keeps one action, "+ Lista", where there are lists (the schedule and the materials);
   // sending, the client's colour and the stages' legend are in the tabs' "···".
@@ -191,7 +201,13 @@ function PortalHere() {
                 title={t("portal.allClients")}
                 onClick={() => go({})}
               />
-              <ClientMark client={client} logo={logo} color={color} size={36} />
+              {group?.lastMessage && !logo ? (
+                <span className="portal-head-faces">
+                  <ClientFaces last={group.lastMessage} rightHandId={rightHand?.id ?? null} />
+                </span>
+              ) : (
+                <ClientMark client={client} logo={logo} color={color} size={36} />
+              )}
             </>
           )
         }
@@ -360,4 +376,20 @@ function PortalHere() {
       />
     </div>
   );
+}
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/** The group a client is the room of: its key or name inside the group's name ("Café Aurora" in #cafe-aurora). */
+function clientGroupOf(channels: readonly Channel[], client: string, name: string | null) {
+  const keys = [plain(client), plain(name ?? "")].filter((k) => k.length >= 3);
+  return channels.find((c) => {
+    const here = [plain(c.name), plain(channelTitle(c))];
+    return keys.some((k) => here.some((h) => h === k || h.includes(k)));
+  });
 }

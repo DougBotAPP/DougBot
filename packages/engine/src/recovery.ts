@@ -12,6 +12,7 @@ import { getMessage, insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
 import { closeRoutineRun } from "./routine-ledger";
 import { releaseInbox } from "./run-inbox";
+import { stepResult } from "./run-proof";
 import { revokeRunToolTokens } from "./run-tool-tokens";
 import {
   type AgentRun,
@@ -453,6 +454,8 @@ export interface ActiveRunCall {
   running: boolean;
   since: number;
   failed?: boolean;
+  /** What it came to in a few words (`stepResult`), once it ended. */
+  result?: string;
 }
 
 /**
@@ -498,6 +501,14 @@ async function activeRunWork(db: Database, runIds: string[]): Promise<Map<string
       if (call) {
         call.running = false;
         if (data.isError === true) call.failed = true;
+        const result = stepResult({
+          name: text(data.name) ?? call.tool,
+          isError: data.isError === true,
+          external: data.external === true,
+          content: data.content,
+          data: data.data && typeof data.data === "object" ? (data.data as Record<string, unknown>) : null,
+        });
+        if (result) call.result = result;
       }
     }
   }

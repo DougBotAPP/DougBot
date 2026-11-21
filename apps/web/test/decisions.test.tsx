@@ -243,11 +243,29 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     const section = screen().getByRole("region", { name: "Ideias do time" });
     const items = within(section).getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(within(section).getByRole("link", { name: "Ver todas" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/proposals`,
-    );
+    // Every idea is behind the head's "···" (Propostas de melhoria), as the mock: no "Ver todas" in the section.
+    expect(within(section).queryByRole("link", { name: "Ver todas" })).toBeNull();
     await click(within(items[0] as HTMLElement).getByRole("button", { name: "Aceitar" }));
     expect(s.calls.some((c) => c.method === "proposals.accept")).toBe(true);
+  });
+
+  test("an idea that is a routine to make says Criar rotina, and pressing it accepts it (the server makes the routine); a plain one keeps Aceitar", async () => {
+    const s = state();
+    const routineIdea = s.proposals.find((p) => p.status === "pending" && p.canDecide);
+    if (!routineIdea) throw new Error("no idea");
+    routineIdea.routine = { name: "Relatório toda sexta" };
+    await go(s);
+    const section = screen().getByRole("region", { name: "Ideias do time" });
+    const row = within(section)
+      .getAllByRole("listitem")
+      .find((li) => within(li).queryByRole("button", { name: "Criar rotina" })) as HTMLElement;
+    expect(row).toBeTruthy();
+    expect(within(section).getAllByRole("button", { name: "Aceitar" })).toHaveLength(1);
+    await click(within(row).getByRole("button", { name: "Criar rotina" }));
+    expect(s.calls.find((c) => c.method === "proposals.accept")?.args[1]).toBe(routineIdea.id);
+    expect(screen().getByText("Rotina criada.")).toBeTruthy();
+    // Decided, it leaves the team's ideas.
+    expect(within(section).queryByRole("button", { name: "Criar rotina" })).toBeNull();
   });
 
   test("the chips are the mock's four; the old views keep their addresses behind the head's ···", async () => {

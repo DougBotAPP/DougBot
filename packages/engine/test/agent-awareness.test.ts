@@ -58,9 +58,12 @@ describe("what earlier runs did", () => {
     const [start, end] = events.filter((e) => e.type === "agent.tool") as unknown as {
       toolUseId?: string;
       failed?: boolean;
+      result?: string;
     }[];
     expect(end?.toolUseId).toBe(start?.toolUseId);
     expect(end?.failed).toBeUndefined();
+    // What it came to, for the line under the step in the agent's pane: the task it made (`stepResult`).
+    expect(end?.result).toBe("#1");
     await post("@dev você criou mesmo?", root.id);
     await drainOutbox(f.db, f.handlers);
     const prompt = systemText(f.provider.calls.at(-1)?.request.system ?? "");

@@ -25496,7 +25496,9 @@
       "all": "Zobacz wszystkie",
       "accept": "Akceptuj",
       "accepted": "Zaakceptowano.",
-      "openTip": "Zobacz całą propozycję"
+      "openTip": "Zobacz całą propozycję",
+      "makeRoutine": "Utwórz rutynę",
+      "routineMade": "Rutyna utworzona."
     },
     "history": "Co już zdecydowano"
   },

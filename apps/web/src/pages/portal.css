@@ -688,6 +688,25 @@
   pointer-events: none;
 }
 
+/*
+ * While a list moves (`useListDrag`): the grabbing hand everywhere and no text selected, through a see-through veil
+ * over the page (nothing under the pointer is hovered or selected), and the tab that takes it marked. The class on
+ * <body> sets nothing inherited and has no rule for all its descendants: either would restyle the whole page as the
+ * list is lifted.
+ */
+.portal-list-moving__veil {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast);
+  cursor: grabbing;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.portal-list-moving .portal-tabs .ac-seg__item:has([data-drop-away]) {
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+
 /* The dots under the board (a phone's): one per column, the one in view filled, each pressed to go there. */
 .portal-dots {
   display: none;
@@ -726,7 +745,7 @@
     display: none;
   }
   /* While a card or a list is carried, the board slides under it near the edges: no stop pulls it back. */
-  body.issues-dragging .portal-canvas > .issues-boardwrap {
+  body:is(.issues-dragging, .portal-list-moving) .portal-canvas > .issues-boardwrap {
     scroll-snap-type: none;
   }
   .portal-dots {
@@ -2215,6 +2234,14 @@ html:not([data-pointer]) .portal-tile:focus-visible {
 .portal-plan .plan-card .portal-card__meta:empty {
   display: none;
 }
+/* The mock's card is a few pixels tighter: less gap between its lines and less padding around them. */
+.portal-plan .plan-card {
+  gap: 4px;
+  padding: 7px 10px 8px;
+}
+.portal-plan .plan-card > .portal-card__meta {
+  line-height: 16px;
+}
 .portal-plan .plan-card .plan-card__kind,
 .portal-plan .plan-card .plan-card__kind .ac-chip__text {
   height: 18px;
@@ -2428,6 +2455,23 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
 }
+/* In dark the mock's other kinds (Carrossel, Story) are a light silver plate with ink words, the Reel's lime beside. */
+[data-theme="dark"] .portal-plan .plan-card .portal-card__chips > .plan-card__kind:not([data-type="reel"]) {
+  background: linear-gradient(180deg, #e4e6e1, #c9ccc6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  color: #0d0e0c;
+}
+/* A phone, as phone.html?s=crono: the card's title a step larger, the card a little roomier. */
+@media (max-width: 760px) {
+  .portal-plan .plan-card .issue-card__title {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .portal-plan .plan-card {
+    gap: 5px;
+    padding: 9px 11px 10px;
+  }
+}
 [data-theme] .portal-plan .plan-card .portal-card__chips > .portal-labelchip {
   background: var(--vd-green);
   box-shadow: var(--vd-green-shadow);
@@ -2562,14 +2606,13 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   line-height: 1.45;
   text-wrap: balance;
 }
+/* A plain label, nothing to press: small capitals in the quiet ink. */
 .portal-soon__when {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 12px;
-  color: var(--vd-ink-2);
-  font-size: 12.5px;
+  color: var(--vd-ink-3);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 @media (max-width: 760px) {
   .portal-soon__card {

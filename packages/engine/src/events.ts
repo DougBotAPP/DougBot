@@ -234,6 +234,11 @@ export type ChannelEvent =
       command?: string;
       /** On the end (`tool: null`): the tool answered with an error. Never the error itself (it can carry data). */
       failed?: boolean;
+      /**
+       * On an end that answered: what it came to in a few words (`stepResult`: the tool's own summary, else what it
+       * delivered), the line under the step in the agent's pane. Never its output.
+       */
+      result?: string;
       /** On a failed end: the gateway refused its arguments, the tool never ran. */
       slip?: boolean;
       /** On the end: it didn't run, it waits on a person (an approval, a question, a secret). */

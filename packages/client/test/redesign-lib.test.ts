@@ -99,6 +99,17 @@ describe("a name as the screens show it", () => {
     expect(shownName("Pesquisador Growth")).toBe("Pesquisador Growth");
   });
 
+  test("a role's short form for a message's author line: its first part, whole words", async () => {
+    const { shortRole } = await import("../src/lib/shown-name");
+    expect(shortRole("Design e capas")).toBe("Design");
+    expect(shortRole("Vídeo e edição")).toBe("Vídeo");
+    expect(shortRole("Financeiro, cobrança")).toBe("Financeiro");
+    expect(shortRole("Research and writing")).toBe("Research");
+    expect(shortRole("CEO · braço direito")).toBe("CEO");
+    expect(shortRole("Social media")).toBe("Social media");
+    expect(shortRole("Edição de vídeo")).toBe("Edição de vídeo");
+  });
+
   test("an agent's name in capitals inside a line reads as a name; other words in capitals stay", async () => {
     const { shownNamesIn } = await import("../src/lib/shown-name");
     const names = ["ROSA", "SONY", "Junin", "MAX"];

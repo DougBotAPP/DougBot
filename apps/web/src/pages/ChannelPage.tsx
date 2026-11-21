@@ -176,7 +176,7 @@ import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
-import { shownName } from "@dougbot/client/lib/shown-name";
+import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import { contextMarks, hiddenByThreads, rangeCandidates, threadStartOf } from "@dougbot/client/lib/threads";
@@ -1842,8 +1842,8 @@ function ChannelView({
     [timeline],
   );
   const waitingHere = useMemo(
-    () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds) : []),
-    [isMember, waitingOnMe, channel.id, thread?.id, loadedIds],
+    () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds, sessionFloor) : []),
+    [isMember, waitingOnMe, channel.id, thread?.id, loadedIds, sessionFloor],
   );
   const openNotification = useNotificationOpener();
   const seeWaiting = (item: WaitingItem) => {
@@ -4659,7 +4659,8 @@ export const TimelineMessage = memo(function TimelineMessage({
   // A group's agent row says its role and its time after its name, muted, as the mock ("Rosa  Design · 09:19",
   // docs/adr/doug-0055-redesign-vidro.md); a DM's rows name nobody (the look's `names`).
   const namesShown = useContext(MessageLookContext)?.names !== false;
-  const roleLine = agent && namesShown && !live ? agent.role?.trim() || null : null;
+  // Its role's first part ("Design", not "Design e capas"); the profile keeps the whole role (`shortRole`).
+  const roleLine = agent && namesShown && !live && agent.role?.trim() ? shortRole(agent.role) : null;
   // What a routine found, told by its agent (`meta.routine`): a tag that opens the routine, and the report
   // it answers on demand (that report's own line folds into this message).
   const routine = routineReplyOf(m);

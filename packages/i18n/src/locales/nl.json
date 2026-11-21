@@ -24268,7 +24268,9 @@
       "all": "Alles bekijken",
       "accept": "Accepteren",
       "accepted": "Geaccepteerd.",
-      "openTip": "Het hele voorstel bekijken"
+      "openTip": "Het hele voorstel bekijken",
+      "makeRoutine": "Routine maken",
+      "routineMade": "Routine gemaakt."
     },
     "history": "Wat al besloten is"
   },
