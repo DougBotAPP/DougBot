@@ -15,12 +15,12 @@ import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtur
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
-  ...CONVERSATION_FIXTURES,
   ...TABS_FIXTURES,
   ...BOARD_FIXTURES,
   ...PEOPLE_FIXTURES,
   ...SETTINGS_FIXTURES,
   ...TOOLS_FIXTURES,
+  ...CONVERSATION_FIXTURES,
   ...CORE,
 ];
 

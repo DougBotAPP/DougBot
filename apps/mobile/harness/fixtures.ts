@@ -535,6 +535,25 @@ export const FIXTURES: Fixture[] = [
   get("/agents", { agents: AGENTS }),
   get(`/agents/${ID}`, (m: RegExpMatchArray) => AGENTS.find((a) => a.id === m[1]) ?? {}),
   get("/members", { members: PEOPLE }),
+  // Equipe and Seu time agora: the agents and people as the team's page reads them.
+  get("/team", {
+    agents: AGENTS.map((a) => ({
+      id: a.id,
+      name: a.name,
+      handle: a.handle,
+      role: a.role,
+      appearance: null,
+      ownerUserId: a.ownerUserId,
+      reportsToAgentId: (a as { reportsToAgentId?: string }).reportsToAgentId ?? null,
+      capabilities: [],
+      busy: a.id === "a-sony",
+      channelIds: [],
+      canTalk: true,
+      canManage: true,
+    })),
+    people: PEOPLE.map((p) => ({ id: p.userId, name: p.name, image: null })),
+    consultations: [],
+  }),
   get("/people", { people: PEOPLE }),
   get("/channels", { channels: CHANNELS }),
   get(`/channels/${ID}`, (m: RegExpMatchArray) => {
