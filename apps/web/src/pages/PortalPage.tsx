@@ -80,12 +80,16 @@ export function PortalPage() {
   return (
     <div className="page page--list portal">
       <PageHeader
-        title={client ? portalClientName(client) : t("portal.title")}
+        // The name the team gave the client, and on its Cronograma the tab's name as the line, as the mock
+        // (docs/adr/doug-0055-redesign-vidro.md).
+        title={client ? summary?.name || portalClientName(client) : t("portal.title")}
         meta={
           client
-            ? summary
-              ? t("portal.open", { count: summary.open })
-              : false
+            ? tab === "plan"
+              ? t("portal.plan.tab")
+              : summary
+                ? t("portal.open", { count: summary.open })
+                : false
             : clients.length > 0
               ? `${t("portal.clients", { count: clients.length })} · ${t("portal.open", { count: totals.open })}`
               : t("portal.subtitle")

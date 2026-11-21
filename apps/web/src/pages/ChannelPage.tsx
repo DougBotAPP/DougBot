@@ -1320,6 +1320,9 @@ function ChannelView({
   const sessionFloor = session
     ? [session.startedAt, ...session.spans.map((s) => s.from)].reduce((a, b) => (b < a ? b : a))
     : null;
+  // The conversation's opening card (an agent's greeting, its first card) belongs to its first session: a new one
+  // starts clean, as a new chat (docs/adr/doug-0056-conversation-sessions.md).
+  const intro = session?.id ? undefined : chrome?.intro;
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
     if (thread || olderState !== "idle" || !messages.data) return;
@@ -2766,7 +2769,7 @@ function ChannelView({
                             {/* Pushes short channels down, next to the composer. */}
                             <div className="channel__spacer" aria-hidden="true" />
                             {chrome?.top}
-                            {chrome?.intro}
+                            {intro}
                             {messages.isLoading && <LoadingConversation />}
                             {messages.isError && !messages.data && (
                               <ErrorState error={messages.error} onRetry={() => void messages.refetch()} />
@@ -2776,7 +2779,7 @@ function ChannelView({
                               slots.length === 0 &&
                               !thread &&
                               !adjusting &&
-                              !chrome?.intro && (
+                              !intro && (
                                 <div className="channel__empty">
                                   <EmptyState
                                     size="panel"
@@ -2874,7 +2877,7 @@ function ChannelView({
                         )}
                         <div className="channel__composer">
                           <ConnectionBanner status={status} />
-                          {!chrome?.intro && !org.deletion && (
+                          {!intro && !org.deletion && (
                             <NoAiBanner agentIds={channelAgents.map((a) => a.id)} dmAgentId={chrome?.dmAgentId} />
                           )}
                           <ActivityBar

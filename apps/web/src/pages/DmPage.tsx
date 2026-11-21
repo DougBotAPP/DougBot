@@ -148,7 +148,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           </DmWho>
           <div className="channel__acts">
             {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
-            {agent && <AgentTasksPill />}
+            {/* The docked pane's "Agora" already shows its work (the mock's header has only the toggle and the pill). */}
+            {agent && !side?.docked && <AgentTasksPill />}
             {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
               card gets the sidebar's head alone, so the way in stays for one who may still watch the computer. */}
             {/* Doug: the header leaves how it thinks to the side panel's Como pensa while that panel says it (open

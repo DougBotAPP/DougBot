@@ -1004,11 +1004,44 @@ async function shelveOlderCards() {
   created.shelved = loose.length;
 }
 
+/**
+ * Demo only: Ana's conversation with the Doug starts a session ("Nova sessão", docs/adr/doug-0056-conversation-
+ * sessions.md) just before this seed's exchange, so the screen shows the mock's conversation and not the demo's older
+ * messages, which stay in "Sessões anteriores".
+ */
+async function freshDougSession() {
+  const dm = await openPersonAgentDm(db, ORG_ID, anaId, doug);
+  const [first] = await db
+    .select({ at: schema.messages.createdAt })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, ORG_ID),
+        eq(schema.messages.channelId, dm.id),
+        eq(schema.messages.body, "Approvals waiting: 1"),
+      ),
+    )
+    .orderBy(schema.messages.createdAt)
+    .limit(1);
+  if (!first) return;
+  const startedAt = new Date(first.at.getTime() - 1000);
+  const [had] = await db
+    .select({ id: schema.conversationSessions.id })
+    .from(schema.conversationSessions)
+    .where(and(eq(schema.conversationSessions.channelId, dm.id), eq(schema.conversationSessions.startedAt, startedAt)));
+  if (had) return;
+  await db
+    .insert(schema.conversationSessions)
+    .values({ id: crypto.randomUUID(), orgId: ORG_ID, channelId: dm.id, startedBy: anaId, startedAt });
+  created.dougSession = startedAt.toISOString();
+}
+
 // ── Run (at the end of the file: the steps above use what the whole module declares) ────────────────────────────────
 
 try {
   await seedDecisions();
   await seedDougDm();
+  await freshDougSession();
   await seedGmailRequest();
   await seedClientChanges();
   await seedSchedule();

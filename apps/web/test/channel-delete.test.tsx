@@ -16,7 +16,6 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const go = async (channel: string, state = seedState()) => {
   const r = await renderApp(`/org/${ORG_ID}/c/${channel}`, { api: createFakeApi(state) });
   await settle(8);
-  const header = document.querySelector(".channel__header") as HTMLElement;
   await fromHeader("Configurações do grupo");
   await settle(4);
   return { ...r, state };
