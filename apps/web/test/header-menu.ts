@@ -14,7 +14,7 @@ export async function headerItem(name: string | RegExp): Promise<HTMLElement> {
   });
   await settle(2);
   return within(screen().getByRole("menu", { name: "Mais" })).getByRole(
-    typeof name === "string" && name.startsWith("Membros do grupo") ? "menuitemcheckbox" : "menuitem",
+    String(name).includes("Membros do grupo") ? "menuitemcheckbox" : "menuitem",
     { name },
   );
 }

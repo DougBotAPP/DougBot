@@ -21,6 +21,12 @@ import { errorText } from "./errors";
 import { previewKindOfName } from "./files";
 
 /**
+ * A portal card's id as an address carries it (`?card=`): the bridge's (`c-…`) or the server's own portal's UUID
+ * (ADR 9001 §18), the same two the server's routes take.
+ */
+export const PORTAL_CARD_ID = /^(?:c-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
  * The approval portal's board (ADR 9001), as the apps show it: the columns in order, what each status reads as, what
  * a send may carry. The server decides which column a post is in; this only orders and words what it sent.
  */

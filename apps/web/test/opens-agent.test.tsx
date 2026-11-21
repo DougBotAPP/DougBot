@@ -153,7 +153,8 @@ describe("the picture on the card from the phone's members sheet", () => {
     widthIs(COMPACT_QUERY);
     await go(seedState());
     const sheet = () => screen().queryByRole("dialog", { name: "Membros de #eng" });
-    await click(screen().getByRole("button", { name: /^Membros do grupo/ }));
+    // The members are an item of the header's "···" (docs/adr/doug-0055-redesign-vidro.md).
+    await fromHeader(/^Membros do grupo/);
     await click(within(sheet() as HTMLElement).getByRole("button", PICTURE));
     await click(picture(card() as HTMLElement) as HTMLElement);
     expect(panel()).toBeTruthy();

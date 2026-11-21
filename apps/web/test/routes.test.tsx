@@ -170,13 +170,12 @@ describe("route guards", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle();
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    // The head: me, the workspace and its agents under my name.
+    // The head: the workspace, the product's name under it (docs/adr/doug-0055-redesign-vidro.md).
     expect(nav.textContent).toContain("Acme");
-    expect(nav.textContent).toContain("2 agentes");
-    // Two approvals and the two proposals waiting, on the one entry for what waits on me (proposals count there
-    // unless they have a row of their own).
+    // Two approvals and the two proposals waiting, on Decisões, the one place for what waits on me.
     expect(screen().getByLabelText("4 coisas esperando você").textContent).toBe("4");
-    for (const name of ["Grupos", "eng", "general", "Mensagens diretas", "Ada", "Atlas", "João"]) {
+    // The groups under Clientes, the agents and people (DMs) under Time.
+    for (const name of ["Clientes", "eng", "general", "Time", "Ada", "Atlas", "João"]) {
       expect(nav.textContent).toContain(name);
     }
     // Money never shows in the sidebar (US$ 15,40 of US$ 60); the budget's use is the account menu's.

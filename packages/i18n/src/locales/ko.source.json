@@ -28252,7 +28252,7 @@
     "value": "Call {{name}}"
   },
   "liveVoice.call.keyWhere": {
-    "value": "To call agents, this workspace needs a GPT-Live key, added in Settings › Voice."
+    "value": "To call agents, this workspace needs a GPT-Live key, added in Settings › AI and plan › Voice."
   },
   "liveVoice.call.keyOpen": {
     "value": "Add the key"
@@ -28636,7 +28636,7 @@
     "value": "That audio couldn't be read. Try again."
   },
   "liveVoice.errors.off": {
-    "value": "This workspace has no GPT-Live key. Add one in Settings › Voice."
+    "value": "This workspace has no GPT-Live key. Add one in Settings › AI and plan › Voice."
   },
   "liveVoice.errors.keyInvalid": {
     "value": "OpenAI refused this key."
@@ -28675,7 +28675,7 @@
     "value": "Not enough credits for a minute of call. Buy credits on the Media page."
   },
   "liveVoice.errors.monthLimit": {
-    "value": "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › Voice."
+    "value": "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › AI and plan › Voice."
   },
   "liveVoice.errors.updateApp": {
     "value": "Calls here use the house voice. Update the app to call."
@@ -58525,7 +58525,7 @@
     "value": "The Doug has no phone line yet"
   },
   "places.call.noLineOwner": {
-    "value": "Connect your calling service once in Settings › Voice and the Doug can call."
+    "value": "Connect your calling service once in Settings › AI and plan › Voice and the Doug can call."
   },
   "places.call.noLineMember": {
     "value": "An owner of the workspace connects the phone line. Ask them."
@@ -58636,13 +58636,13 @@
     "value": "Ask for my approval"
   },
   "places.settings.approvalsSub": {
-    "value": "Who approves for me, and what I approve"
+    "value": "Before posting, sending or spending"
   },
   "places.settings.notifications": {
     "value": "Notifications"
   },
   "places.settings.notificationsSub": {
-    "value": "What reaches your devices"
+    "value": "Decisions and client requests"
   },
   "places.settings.devMode": {
     "value": "Dev mode"
@@ -59403,10 +59403,136 @@
   "places.pick.savedOne": {
     "value": "Saved to Files"
   },
+  "agentProfile.works": {
+    "value": "How it works"
+  },
+  "agentProfile.asks": {
+    "value": "Asks your OK"
+  },
+  "agentProfile.knows": {
+    "value": "What it already knows"
+  },
+  "agentProfile.knowsCount": {
+    "value": {
+      "one": "{{count}} thing",
+      "other": "{{count}} things"
+    }
+  },
+  "agentProfile.uses": {
+    "value": "{{name}} can use {{app}}"
+  },
+  "agentProfile.revokeTitle": {
+    "value": "Take {{app}} away from {{name}}?"
+  },
+  "agentProfile.revokeText": {
+    "value": "{{name}} stops using {{app}} now. You can give it back anytime."
+  },
+  "agentProfile.revoke": {
+    "value": "Take away"
+  },
+  "places.settings.valueSee": {
+    "value": "See"
+  },
+  "places.settings.brand": {
+    "value": "Brand"
+  },
+  "places.settings.brandSub": {
+    "value": "Colors, tone of voice and guide"
+  },
+  "places.settings.brandEmpty": {
+    "value": "No brand yet. The Doug asks for it in your conversation with it."
+  },
+  "places.settings.brandTone": {
+    "value": "Tone of voice"
+  },
+  "places.settings.brandSite": {
+    "value": "Site"
+  },
+  "places.settings.brandAudience": {
+    "value": "Who it is for"
+  },
+  "places.settings.brandFiles": {
+    "value": "Files"
+  },
+  "places.settings.brandOpen": {
+    "value": "Open the guide"
+  },
+  "places.settings.approvalsLevel.always": {
+    "value": "Everything"
+  },
+  "places.settings.approvalsLevel.risky": {
+    "value": "Only what matters"
+  },
+  "places.settings.approvalsLevel.never": {
+    "value": "Never"
+  },
+  "places.settings.theme.system": {
+    "value": "Automatic"
+  },
+  "places.settings.theme.light": {
+    "value": "Light"
+  },
+  "places.settings.theme.dark": {
+    "value": "Dark"
+  },
+  "places.settings.themeSub.system": {
+    "value": "Follows the computer"
+  },
+  "places.settings.themeSub.light": {
+    "value": "Always light"
+  },
+  "places.settings.themeSub.dark": {
+    "value": "Always dark"
+  },
+  "places.settings.notificationsOn": {
+    "value": "On"
+  },
+  "places.settings.notificationsOff": {
+    "value": "Off"
+  },
+  "places.dev.computersOnline": {
+    "value": "{{count}} online · the agents' desktops and terminals"
+  },
+  "places.dev.mcpCount": {
+    "value": {
+      "one": "{{count}} server · {{names}}",
+      "other": "{{count}} servers · {{names}}"
+    }
+  },
+  "places.dev.valueOpen": {
+    "value": "Open"
+  },
+  "mediaGen.off.title": {
+    "value": "Media isn't set up here"
+  },
+  "mediaGen.off.text": {
+    "value": "Making images and videos needs the media service, and it hasn't been set up yet."
+  },
+  "decisionsPage.history": {
+    "value": "What was decided before"
+  },
+  "decisionsPage.act.portal": {
+    "value": "Send to the portal"
+  },
   "home.apps.title": {
     "value": "Use DougBot on your Mac, Windows PC and iPhone"
   },
   "home.apps.action": {
     "value": "See the apps"
+  },
+  "portal.soon.line": {
+    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
+  },
+  "portal.soon.when": {
+    "value": "Coming soon"
+  },
+  "places.accountSheet.title": {
+    "value": "Your account and workspace"
+  },
+  "places.accountSheet.company": {
+    "value": "Company"
+  },
+  "places.accountSheet.switch": {
+    "value": "Switch"
   }
 }

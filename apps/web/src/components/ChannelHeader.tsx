@@ -11,11 +11,11 @@ import { ChannelPinsButton } from "@/components/ChannelPins";
 import { QueueButton } from "@/components/ComputerQueue";
 import { ConversationPill } from "@/components/ConversationPill";
 import { useChannelMenu } from "@/components/entity-menus";
-import { NavToggle } from "@/components/NavDrawer";
+import { NavBack } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto } from "@/components/ProfilePhoto";
 import { usePortalOn } from "@/components/SidebarSetup";
-import { HeaderSearch } from "@/components/search/HeaderSearch";
+import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
@@ -74,7 +74,7 @@ export function ChannelHeader({
   const total = people.length + agents.length;
   return (
     <header className="channel__header">
-      <NavToggle />
+      <NavBack />
       <div className="ac-actline channel__line">
         <div className="channel__head-text" {...entityMenu(() => channelEntries(channel))}>
           {faces.length > 0 && (
@@ -157,7 +157,8 @@ export function ChannelHeader({
               more={
                 <>
                   <MenuSeparator />
-                  <MenuItem icon="search" onSelect={() => search?.field.current?.focus()}>
+                  {/* After the menu has closed and handed the focus back to "···": then the field takes it. */}
+                  <MenuItem icon="search" onSelect={() => focusSearchSoon(search?.field)}>
                     {t("places.header.search")}
                   </MenuItem>
                   <MenuItem icon="thread" onSelect={() => setOpened("threads")}>

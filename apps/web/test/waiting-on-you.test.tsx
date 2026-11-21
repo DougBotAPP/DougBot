@@ -107,9 +107,13 @@ describe("Esperando você", () => {
     await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(seedState({ notifications: inbox() })) });
     await settle(8);
     const title = screen().getByRole("heading", { level: 1, name: "Decisões" });
-    // How many wait is on Tudo, the first chip on the title's row (docs/adr/doug-0055-redesign-vidro.md §9).
+    // How many wait is on Tudo, the first chip on the title's row (docs/adr/doug-0055-redesign-vidro.md §9): the
+    // same count as the sidebar's Decisões (`useDecisionsCount`), the seed's approvals included.
     const chips = within(title.parentElement as HTMLElement).getByRole("group", { name: "Mostrar" });
-    expect(within(chips).getByRole("button", { name: "Tudo · 2" }).getAttribute("aria-pressed")).toBe("true");
+    const tudo = within(chips).getByRole("button", { name: /^Tudo · \d+$/ });
+    expect(tudo.getAttribute("aria-pressed")).toBe("true");
+    const sidebar = document.querySelector('.places a[href$="/waiting"] .places__count')?.textContent?.trim();
+    expect(tudo.textContent).toBe(`Tudo · ${sidebar}`);
     expect(document.title).toBe("Decisões");
     expect(screen().queryByRole("radiogroup", { name: "Filtrar notificações" })).toBeNull();
     expect(screen().queryByRole("button", { name: "Marcar tudo como lido" })).toBeNull();

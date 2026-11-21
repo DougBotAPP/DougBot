@@ -6591,6 +6591,19 @@ export const en = {
     going: "in progress",
     failed: "didn't finish",
   },
+  /** An agent's profile in simple mode, as the mock (docs/adr/doug-0055-redesign-vidro.md). */
+  agentProfile: {
+    works: "How it works",
+    asks: "Asks your OK",
+    knows: "What it already knows",
+    knowsCount_one: "{{count}} thing",
+    knowsCount_other: "{{count}} things",
+    /** A switch's name for a screen reader: "Rosa can use Instagram". */
+    uses: "{{name}} can use {{app}}",
+    revokeTitle: "Take {{app}} away from {{name}}?",
+    revokeText: "{{name}} stops using {{app}} now. You can give it back anytime.",
+    revoke: "Take away",
+  },
   /** "Your team now" (docs/adr/doug-0017-agents-lean.md): the team's front, the right hand coordinating. */
   teamNow: {
     title: "Your team now",
@@ -12120,7 +12133,7 @@ export const en = {
       startWith_other: "Call with {{count}} agents",
       peopleOnly: "Call without agents",
       callAgent: "Call {{name}}",
-      keyWhere: "To call agents, this workspace needs a GPT-Live key, added in Settings › Voice.",
+      keyWhere: "To call agents, this workspace needs a GPT-Live key, added in Settings › AI and plan › Voice.",
       keyOpen: "Add the key",
       keyAsk: "Ask whoever runs the workspace to add it.",
       needsKeyTitle: "Calling {{name}} needs a GPT-Live key",
@@ -12271,7 +12284,7 @@ export const en = {
     },
     errors: {
       badAudio: "That audio couldn't be read. Try again.",
-      off: "This workspace has no GPT-Live key. Add one in Settings › Voice.",
+      off: "This workspace has no GPT-Live key. Add one in Settings › AI and plan › Voice.",
       keyInvalid: "OpenAI refused this key.",
       noAccess: "This key's OpenAI project has no access to GPT-Live.",
       unchecked: "Couldn't check the key with OpenAI. Try again.",
@@ -12285,7 +12298,7 @@ export const en = {
       notIn: "You're not in this call anymore.",
       noCredits: "Not enough credits for a minute of call. Buy credits on the Media page.",
       monthLimit:
-        "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › Voice.",
+        "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › AI and plan › Voice.",
       updateApp: "Calls here use the house voice. Update the app to call.",
       noHouse: "The house voice isn't available here.",
       badLimit: "A limit is a whole number of credits.",
@@ -22582,6 +22595,10 @@ export const en = {
   },
   /** The approval portal (ADR 9001): the board where a team follows what its clients approve. */
   mediaGen: {
+    off: {
+      title: "Media isn't set up here",
+      text: "Making images and videos needs the media service, and it hasn't been set up yet.",
+    },
     title: "Media",
     subtitle: "Generate images and videos with AI, paid with the workspace's credits",
     credits_one: "{{formatted}} credit",
@@ -22770,6 +22787,11 @@ export const en = {
     board: "Board",
     allClients: "All clients",
     unavailable: "The approval portal isn't answering right now.",
+    /** Portal where the workspace has no approval portal (ADR 9001 §18): what it will be. */
+    soon: {
+      line: "Here you'll approve posts and videos with your clients, through a link of their own.",
+      when: "Coming soon",
+    },
     /** Over the board while the portal doesn't answer and the last good read shows: {{time}} is when it was read. */
     stale: "The portal isn't answering. Showing what was read at {{time}}.",
     staleNoTime: "The portal isn't answering. Showing the last read.",
@@ -24853,13 +24875,21 @@ export const en = {
     },
     requests: "Requests",
     proposals: "Proposals",
+    /** The "···" beside the search: each kind's page with what was decided before. */
+    history: "What was decided before",
     search: "Search",
     clearSearch: "Clear the search",
     showAll: "Show all",
     noneHere: "Nothing here.",
     seeTip: "See the details",
     open: "Open",
-    act: { connect: "Connect", see: "See", fold: "Close" },
+    act: {
+      connect: "Connect",
+      see: "See",
+      fold: "Close",
+      /** A piece ready for the client: approving sends it to their portal. */
+      portal: "Send to the portal",
+    },
     changes: {
       title: "Clients' change requests",
       quote: "“{{note}}”",
@@ -24881,6 +24911,12 @@ export const en = {
   // vidro:start
   // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
   places: {
+    /** The phone's account sheet (phone.html's `conta`): the person's face in the narrow top bar opens it. */
+    accountSheet: {
+      title: "Your account and workspace",
+      company: "Company",
+      switch: "Switch",
+    },
     nav: "Places",
     /** The settings' title in a team (the gear's page). */
     settingsTitle: "Settings",
@@ -25008,7 +25044,7 @@ export const en = {
       other: "Call someone",
       you: "you",
       noLineTitle: "The Doug has no phone line yet",
-      noLineOwner: "Connect your calling service once in Settings › Voice and the Doug can call.",
+      noLineOwner: "Connect your calling service once in Settings › AI and plan › Voice and the Doug can call.",
       noLineMember: "An owner of the workspace connects the phone line. Ask them.",
       notAllowed: "Only owners and admins ask the Doug for calls.",
       toMine: "The Doug calls you at {{number}}.",
@@ -25051,10 +25087,36 @@ export const en = {
       voiceSub: "Live voice and the Doug's phone line",
       portal: "Clients' portal",
       portalSub: "Your clients and their links",
+      valueSee: "See",
+      brand: "Brand",
+      brandSub: "Colors, tone of voice and guide",
+      brandEmpty: "No brand yet. The Doug asks for it in your conversation with it.",
+      brandTone: "Tone of voice",
+      brandSite: "Site",
+      brandAudience: "Who it is for",
+      brandFiles: "Files",
+      brandOpen: "Open the guide",
       approvals: "Ask for my approval",
-      approvalsSub: "Who approves for me, and what I approve",
+      approvalsSub: "Before posting, sending or spending",
+      approvalsLevel: {
+        always: "Everything",
+        risky: "Only what matters",
+        never: "Never",
+      },
+      theme: {
+        system: "Automatic",
+        light: "Light",
+        dark: "Dark",
+      },
+      themeSub: {
+        system: "Follows the computer",
+        light: "Always light",
+        dark: "Always dark",
+      },
       notifications: "Notifications",
-      notificationsSub: "What reaches your devices",
+      notificationsSub: "Decisions and client requests",
+      notificationsOn: "On",
+      notificationsOff: "Off",
       devMode: "Dev mode",
       devModeOff: "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs",
       devModeOn: "On for you. The other members keep the simple mode.",
@@ -25068,6 +25130,10 @@ export const en = {
       webhooksSub: "POST /api/hooks/…",
       computers: "Computers",
       computersSub: "The agents' desktops and terminals",
+      computersOnline: "{{count}} online · the agents' desktops and terminals",
+      mcpCount_one: "{{count}} server · {{names}}",
+      mcpCount_other: "{{count}} servers · {{names}}",
+      valueOpen: "Open",
       tools: "Tools per agent",
       toolsSub: "Each agent's scopes in each connector",
       history: "Technical history",

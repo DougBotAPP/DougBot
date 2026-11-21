@@ -42,17 +42,18 @@ const toRail = async () => {
   const collapse = within(nav()).queryByRole("button", { name: "Minimizar barra lateral" });
   if (collapse) await click(collapse);
 };
-/** DougBot's grid of every tool, beside Go to…. */
-const openGrid = async () => {
-  await click(within(nav()).getByRole("button", { name: "Ferramentas" }));
-  return screen().getByRole("dialog", { name: "Ferramentas" });
+/**
+ * Every tool, as Ferramentas shows them (docs/adr/doug-0055-redesign-vidro.md: the old grid beside Go to… became that
+ * place): its tiles' ids in order, read from the full sidebar's Ferramentas.
+ */
+const openTools = async () => {
+  const expand = within(nav()).queryByRole("button", { name: "Expandir barra lateral" });
+  if (expand) await click(expand);
+  await click(within(nav()).getByRole("link", { name: /^Ferramentas/ }));
+  await settle(6);
+  return [...document.querySelectorAll<HTMLElement>(".tools-tile")];
 };
-/** What the grid shows: each group's tools by name, in its order. */
-const inGrid = (grid: HTMLElement) =>
-  [...grid.querySelectorAll(".sidebar__launcher-group")].map((g) => [
-    g.querySelector(".sidebar__launcher-head")?.textContent,
-    [...g.querySelectorAll(".sidebar__launcher-name, .sidebar__launcher-new span")].map((n) => n.textContent),
-  ]);
+const tileIds = (tiles: HTMLElement[]) => tiles.map((t) => t.dataset.tool);
 const openSetup = async () => {
   // Personalizar is in the rail's More (docs/adr/doug-0055-redesign-vidro.md: the grid became Ferramentas).
   await toRail();
@@ -142,30 +143,20 @@ describe("the tools on top", () => {
     await click(within(nav()).getByRole("button", { name: "Expandir barra lateral" }));
   });
 
-  test("by default Início, Tarefas and Configurações, Esperando você while something waits; the grid holds every tool by group, what I may create, then Personalizar", async () => {
+  test("by default Início, Tarefas and Quadros, Esperando você while something waits; Ferramentas holds every tool", async () => {
     await go();
+    await toRail();
     expect(rows()).toEqual(["Início", "Esperando você", "Tarefas", "Quadros"]);
-    expect(within(nav()).getByRole("link", { name: "Configurações" }).closest(".sidebar__nav")).toBeTruthy();
-    const grid = await openGrid();
-    expect(inGrid(grid)).toEqual([
-      ["Produção", ["Drive", "Calendário"]],
-      ["Conversas e tarefas", ["Esperando você", "Tarefas", "Quadros", "Propostas de melhoria"]],
-      ["Agentes e equipe", ["Repetições", "Atividade dos agentes", "Equipe", "Wiki", "Painéis"]],
-      ["Criar", ["Novo grupo", "Criar agente", "Nova mensagem", "Novo setor"]],
-    ]);
-    expect(
-      within(grid)
-        .getByRole("link", { name: /Painéis/ })
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/dashboards`);
-    expect(
-      within(grid)
-        .getByRole("link", { name: /Atividade dos agentes/ })
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/task-manager`);
-    expect(within(grid).getByRole("button", { name: "Personalizar a barra lateral" })).toBeTruthy();
+    const tiles = await openTools();
+    expect(tileIds(tiles)).toEqual(expect.arrayContaining(["issues", "routines", "drive", "calendar", "dashboards"]));
+    expect(tiles.find((t) => t.dataset.tool === "dashboards")?.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
+    // Personalizar stays in the rail's More.
+    await toRail();
+    await click(nav().querySelector(".sidebar__more") as HTMLElement);
+    expect(screen().getByRole("button", { name: "Personalizar a barra lateral" })).toBeTruthy();
     cleanup();
     await go(noneWaiting());
+    await toRail();
     expect(listed()).toEqual(["Tarefas", "Quadros"]);
   });
 
@@ -284,13 +275,10 @@ describe("the tools on top", () => {
 
   test("the choices are the server's: the same sidebar on every device", async () => {
     await go(seedState({ sidebarItems: { drive: "more", routines: "always", waiting: "more" } }));
+    await toRail();
     expect(listed()).toEqual(["Tarefas", "Quadros", "Repetições"]);
-    // The grid shows every tool, the ones in the rows too.
-    expect(inGrid(await openGrid()).slice(0, 3)).toEqual([
-      ["Produção", ["Drive", "Calendário"]],
-      ["Conversas e tarefas", ["Esperando você", "Tarefas", "Quadros", "Propostas de melhoria"]],
-      ["Agentes e equipe", ["Repetições", "Atividade dos agentes", "Equipe", "Wiki", "Painéis"]],
-    ]);
+    // Ferramentas shows every tool, the ones in the rows too.
+    expect(tileIds(await openTools())).toEqual(expect.arrayContaining(["issues", "routines", "drive"]));
   });
 
   test("the server refuses: the tool goes back where it was", async () => {

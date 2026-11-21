@@ -79,12 +79,12 @@ describe("every old address opens its new home", () => {
     ["approvals", "Geral", undefined],
     ["apps", "Apps conectados", "Apps de IA"],
     ["general", "Geral", undefined],
-    ["media", "Geral", undefined],
-    ["voice", "Geral", undefined],
+    ["media", "Pessoas e agentes", "GIFs e figurinhas"],
+    ["voice", "IA e plano", "Voz"],
     ["members", "Pessoas e agentes", "Membros"],
     ["invites", "Pessoas e agentes", "Convites"],
     ["roles", "Pessoas e agentes", "Cargos"],
-    ["usage", "IA e plano", undefined],
+    ["usage", "IA e plano", "IA e uso"],
     ["connectors", "Apps conectados", "Apps conectados"],
     ["skills", "Desenvolvedor", undefined],
     ["vault", "Desenvolvedor", undefined],
@@ -105,7 +105,8 @@ describe("every old address opens its new home", () => {
 
   test("the tabs of an entry are its sections, and a tab opens that section's address", async () => {
     const { router } = await go("settings/account");
-    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do DougBot"]);
+    // Sobre is a part of Sua conta on a self-hosted server (docs/adr/doug-0055-redesign-vidro.md).
+    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do DougBot", "Sobre o DougBot"]);
     await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Notificações" }), { button: 0 }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/notifications`);

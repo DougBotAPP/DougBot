@@ -5940,6 +5940,16 @@
     "going": "進行中",
     "failed": "完了しませんでした"
   },
+  "agentProfile": {
+    "works": "仕事のしかた",
+    "asks": "あなたの確認",
+    "knows": "知っていること",
+    "knowsCount_other": "{{count}}件",
+    "uses": "{{name}}は{{app}}を使えます",
+    "revokeTitle": "{{name}}から{{app}}を外しますか？",
+    "revokeText": "{{name}}は今から{{app}}を使いません。いつでも戻せます。",
+    "revoke": "外す"
+  },
   "teamNow": {
     "title": "いまのチーム",
     "coordinates_other": "{{name}}が{{count}}人のエージェントを統括",
@@ -11253,7 +11263,7 @@
       "startWith_other": "エージェント{{count}}人と通話",
       "peopleOnly": "エージェントなしで通話",
       "callAgent": "{{name}}に発信",
-      "keyWhere": "エージェントに発信するには、のキーがありません。設定 › 音声でこのワークスペースにGPT-Liveのキーを追加してください。",
+      "keyWhere": "エージェントに発信するには、このワークスペースに GPT-Live のキーが必要です。設定 › AI とプラン › 音声 で追加してください。",
       "keyOpen": "キーを追加",
       "keyAsk": "ワークスペースの管理者に追加を依頼してください。",
       "needsKeyTitle": "{{name}}への発信にはGPT-Liveのキーが必要です"
@@ -11399,7 +11409,7 @@
     },
     "errors": {
       "badAudio": "その音声を読み取れませんでした。もう一度お試しください。",
-      "off": "このワークスペースには GPT-Live のキーがありません。設定 › 音声 で追加してください。",
+      "off": "このワークスペースには GPT-Live のキーがありません。設定 › AI とプラン › 音声 で追加してください。",
       "keyInvalid": "OpenAI がこのキーを拒否しました。",
       "noAccess": "このキーの OpenAI プロジェクトは GPT-Live にアクセスできません。",
       "unchecked": "OpenAI でキーを確認できませんでした。もう一度お試しください。",
@@ -11412,7 +11422,7 @@
       "ended": "この通話は終了しました。",
       "notIn": "この通話にはもう参加していません。",
       "noCredits": "1分間の通話に必要なクレジットが足りません。メディアのページで購入してください。",
-      "monthLimit": "通話が今月のクレジット上限に達しました。ワークスペースの設定担当者が「設定 › 音声」で引き上げられます。",
+      "monthLimit": "通話が今月のクレジット上限に達しました。ワークスペースの設定担当者が「設定 › AI とプラン › 音声」で引き上げられます。",
       "updateApp": "ここの通話は標準の音声を使います。通話するにはアプリを更新してください。",
       "noHouse": "ここでは標準の音声を使えません。",
       "badLimit": "上限はクレジットの整数で指定します。"
@@ -21354,6 +21364,10 @@
       "askAboveHint": "これより高い生成はチャットで承認リクエストになります。空欄なら求めません。",
       "never": "求めない",
       "spent": "今月 {{monthly}} クレジット中 {{spent}} を使用"
+    },
+    "off": {
+      "title": "ここではメディアが設定されていません",
+      "text": "画像や動画の生成にはメディアサービスが必要ですが、まだ設定されていません。"
     }
   },
   "portalClients": {
@@ -21742,6 +21756,10 @@
       "empty": "Driveにアップロードされたファイルはありません。",
       "more": "さらに表示",
       "add_other": "{{count}} 件のファイルを追加"
+    },
+    "soon": {
+      "line": "ここで、クライアント専用のリンクを使って、投稿や動画をクライアントと一緒に承認できるようになります。",
+      "when": "近日公開"
     }
   },
   "dougTeam": {
@@ -23348,7 +23366,8 @@
     "act": {
       "connect": "接続",
       "see": "見る",
-      "fold": "閉じる"
+      "fold": "閉じる",
+      "portal": "ポータルに送る"
     },
     "changes": {
       "title": "クライアントからの修正依頼",
@@ -23366,7 +23385,8 @@
       "accept": "受け入れる",
       "accepted": "受け入れました。",
       "openTip": "提案の全文を見る"
-    }
+    },
+    "history": "これまでの決定"
   },
   "places": {
     "nav": "場所",
@@ -23443,7 +23463,7 @@
       "other": "誰かに電話",
       "you": "あなた",
       "noLineTitle": "Doug にはまだ電話回線がありません",
-      "noLineOwner": "設定 › 音声 で通話サービスを一度つなぐと、Doug が電話できるようになります。",
+      "noLineOwner": "設定 › AI とプラン › 音声 で通話サービスを一度つなぐと、Doug が電話できるようになります。",
       "noLineMember": "電話回線はワークスペースのオーナーがつなぎます。オーナーに頼んでください。",
       "notAllowed": "Doug に電話を頼めるのはオーナーと管理者だけです。",
       "toMine": "Doug が {{number}} に電話します。",
@@ -23483,14 +23503,40 @@
       "portal": "クライアントポータル",
       "portalSub": "クライアントとそのリンク",
       "approvals": "自分の承認を求める",
-      "approvalsSub": "誰が代わりに承認し、自分が何を承認するか",
+      "approvalsSub": "公開・送信・支出の前に",
       "notifications": "通知",
-      "notificationsSub": "デバイスに届くもの",
+      "notificationsSub": "判断とクライアントの依頼",
       "devMode": "開発モード",
       "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
       "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。",
       "valueChange": "変更",
-      "valueEdit": "編集"
+      "valueEdit": "編集",
+      "valueSee": "見る",
+      "brand": "ブランド",
+      "brandSub": "色・トーン・ガイド",
+      "brandEmpty": "ブランドはまだありません。Doug があなたとの会話で尋ねます。",
+      "brandTone": "トーン",
+      "brandSite": "サイト",
+      "brandAudience": "対象",
+      "brandFiles": "ファイル",
+      "brandOpen": "ガイドを開く",
+      "approvalsLevel": {
+        "always": "すべて",
+        "risky": "重要なことだけ",
+        "never": "しない"
+      },
+      "theme": {
+        "system": "自動",
+        "light": "ライト",
+        "dark": "ダーク"
+      },
+      "themeSub": {
+        "system": "コンピューターに合わせる",
+        "light": "常にライト",
+        "dark": "常にダーク"
+      },
+      "notificationsOn": "オン",
+      "notificationsOff": "オフ"
     },
     "dev": {
       "mcp": "MCP コネクタ",
@@ -23512,7 +23558,10 @@
       "storage": "ストレージ",
       "storageSub": "ファイルの保存先",
       "import": "インポートとエクスポート",
-      "importSub": "ワークスペースのデータを取り込む・持ち出す"
+      "importSub": "ワークスペースのデータを取り込む・持ち出す",
+      "computersOnline": "{{count}} 台オンライン · エージェントのデスクトップとターミナル",
+      "mcpCount_other": "{{count}} 件のサーバー · {{names}}",
+      "valueOpen": "開く"
     },
     "widgets": {
       "title": "ウィジェット",
@@ -23613,6 +23662,11 @@
       "agent_female": "{{name}} と話す",
       "person": "{{name}} と話す",
       "channel": "{{name}} と話す"
+    },
+    "accountSheet": {
+      "title": "アカウントとワークスペース",
+      "company": "会社",
+      "switch": "切り替え"
     }
   }
 }

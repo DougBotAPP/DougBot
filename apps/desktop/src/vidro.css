@@ -365,6 +365,89 @@ body[data-window="popover"] .dk-dev {
   box-shadow: var(--vd-shadow);
   color: var(--vd-ink);
 }
+/* "Onde seu workspace vai ficar?" (FirstRun.tsx `Choose`): the official logo large on its lime light, the place chosen
+   as a glass chip under it; on the right, each place a glass row with its icon, the chosen one rimmed in lime. */
+.dk-choose {
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+.dk-choose__main {
+  padding: 28px 30px;
+}
+.dk-choose__sky {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(58% 46% at 50% 50%, color-mix(in srgb, #9cfa05 16%, transparent), transparent 72%),
+    var(--vd-ground-art), var(--vd-ground);
+}
+.dk-choose__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+.dk-choose__hero .dk-brandface {
+  box-shadow:
+    0 26px 50px -20px color-mix(in srgb, #9cfa05 55%, transparent),
+    0 12px 28px -14px rgba(0, 0, 0, 0.55);
+}
+.dk-choose__where {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: dk-fade-up 0.25s var(--out) both;
+}
+.dk-choose__list .ac-optrow {
+  min-height: 68px;
+  gap: 12px;
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: none;
+}
+.dk-choose__list .ac-optrow:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-ink) 14%, transparent);
+}
+.dk-choose__list .ac-optrow[data-state="checked"] {
+  --optrow-chosen: 0 0 0 3px color-mix(in srgb, #9cfa05 16%, transparent);
+  background:
+    var(--vd-chosen) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    linear-gradient(135deg, #d9ff7a, #9cfa05 60%, #84e407) border-box;
+}
+.dk-choose__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+.dk-choose__list .ac-optrow[data-state="checked"] .dk-choose__icon {
+  background: var(--vd-green);
+  box-shadow: var(--vd-green-shadow);
+  color: var(--vd-on-green);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-choose__where {
+    animation: none;
+  }
+}
 /* The name over the art in the ink, as the web's wordmark. */
 .dk-choose__brand {
   z-index: 1;

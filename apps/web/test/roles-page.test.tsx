@@ -430,8 +430,9 @@ describe("a cargo's page (W2, W3, W4)", () => {
       "+2 permissões",
       "+1 canal",
     ]);
+    // The cargo's own tabs (its entry's, Membros to Cargos, are the settings' tablist above them).
     expect(
-      screen()
+      within(screen().getAllByRole("tablist").at(-1) as HTMLElement)
         .getAllByRole("tab")
         .map((t) => t.textContent),
     ).toEqual(["Permissões", "Canais", "Agentes", "Pessoas 2"]);

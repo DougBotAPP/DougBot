@@ -17,8 +17,9 @@
   --vd-ground: #070807;
   --vd-base: #0c0d0c;
   --vd-ink: #f2f3ef;
-  --vd-ink-2: rgba(242, 243, 239, 0.6);
-  --vd-ink-3: rgba(242, 243, 239, 0.4);
+  --vd-ink-2: rgba(242, 243, 239, 0.7);
+  /* The quiet words still read AA (4.5:1) at 11–13 px on the glass: the sidebar's labels, rows' last lines, hints. */
+  --vd-ink-3: rgba(242, 243, 239, 0.56);
   --vd-hair: rgba(255, 255, 255, 0.07);
   --vd-accent: #c5ff52;
   --vd-glass: linear-gradient(
@@ -64,10 +65,11 @@
   --vd-ground: #eef0ec;
   --vd-base: #f6f7f4;
   --vd-ink: #0d0e0c;
-  --vd-ink-2: rgba(13, 14, 12, 0.6);
-  --vd-ink-3: rgba(13, 14, 12, 0.48);
+  --vd-ink-2: rgba(13, 14, 12, 0.74);
+  --vd-ink-3: rgba(13, 14, 12, 0.62);
   --vd-hair: rgba(13, 14, 12, 0.08);
-  --vd-accent: #3f8500;
+  /* Lime deep enough for small text on the light ground and on its own lime tint (AA, 4.5:1 or more). */
+  --vd-accent: #367300;
   --vd-glass: linear-gradient(
     160deg,
     rgba(255, 255, 255, 0.92),
@@ -123,6 +125,13 @@
   --db-turquesa: #aab1b9;
   --db-violeta: #aab1b9;
   --info: var(--vd-ink-2);
+  /* Brand colors only (docs/adr/doug-0055-redesign-vidro.md): what waits on someone is the lime, as the counts, never
+     amber; its soft plate a faint lime. */
+  --db-atencao: var(--vd-accent);
+  --warn: var(--vd-accent);
+  --warn-soft: color-mix(in srgb, var(--vd-accent) 14%, transparent);
+  --attention: var(--vd-accent);
+  --attention-soft: color-mix(in srgb, var(--vd-accent) 14%, transparent);
   --line: var(--vd-hair);
   --ink: var(--vd-ink);
   --muted: var(--vd-ink-2);
@@ -486,6 +495,34 @@
 [data-theme] .sidebar__agora {
   filter: grayscale(1) opacity(0.75);
 }
+/* The mock's foot is the person and the gear: Agora and the bell show while the foot is hovered or focused, or Agora's
+   list is open. */
+[data-theme] .sidebar__me-acts > :is(.sidebar__agora, .sidebar__bell) {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--out);
+}
+[data-theme] .sidebar__person:is(:hover, :focus-within) .sidebar__me-acts > :is(.sidebar__agora, .sidebar__bell),
+[data-theme] .sidebar__me-acts > .sidebar__agora[data-state="open"] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme] .sidebar__me-acts > :is(.sidebar__agora, .sidebar__bell) {
+    transition: none;
+  }
+}
+/* A touch screen has no hover: they stay in sight there. */
+@media (hover: none) {
+  [data-theme] .sidebar__me-acts > :is(.sidebar__agora, .sidebar__bell) {
+    opacity: 1;
+  }
+}
+/* The collapse's focus ring, as every glass control's: 2px lime. */
+[data-theme] .sidebar .sidebar__collapse.ac-btn:focus-visible,
+[data-theme] .sidebar .sidebar__head-collapse.ac-btn:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 2px;
+}
 /* Names in display case (docs/adr/doug-0055-redesign-vidro.md §13): the agent's pane says "Doug", not "DOUG". */
 [data-theme] .dm-side__name {
   text-transform: none;
@@ -579,6 +616,24 @@
   color: var(--vd-on-mine);
   box-shadow: var(--vd-pill-shadow);
   border-radius: 20px 20px 6px 20px;
+}
+/* A group's line over my bubble (Message `ownHead`): "Você" as a name, the time muted after it, at the bubble's end. */
+.ac-msg__own-head {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ac-msg__own-head > b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 14.5px;
+  color: var(--vd-ink);
+}
+.ac-msg__own-head > time {
+  font-size: 12px;
+  color: var(--vd-ink-3);
 }
 
 /* The composer: one glass bar, + on the left, the mic, and the green waveform at the end while it is empty. */
@@ -854,8 +909,11 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  /* The mock's lists: about 500 wide, whatever the window. */
-  max-width: 500px;
+  /* The mock's lists: its settings body is 780 wide with 32 on each side, so a list is 716 wide at most. */
+  max-width: 716px;
+  /* Its text: 14 on 1.5, the rows' subtitles 12.5. */
+  font-size: 14px;
+  line-height: 1.5;
 }
 /* Whose settings is the sidebar's to say: the title stands alone, as in the mock. */
 [data-theme] .settings__head .settings__org {
@@ -886,7 +944,7 @@
   align-items: center;
   gap: 14px;
   min-height: 56px;
-  padding: 12px 16px;
+  padding: 13px 16px;
   border-top: 1px solid var(--vd-hair);
   color: var(--vd-ink);
   text-decoration: none;
@@ -894,12 +952,54 @@
 .vd-menu__row:first-child {
   border-top: 0;
 }
-a.vd-menu__row:hover {
+/* A row that opens a dialog or a small choice (Marca, Tema): a button that reads as the link rows. */
+button.vd-menu__row {
+  width: 100%;
+  margin: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+a.vd-menu__row:hover,
+button.vd-menu__row:hover {
   background: color-mix(in srgb, var(--vd-ink) 3%, transparent);
 }
-a.vd-menu__row:focus-visible {
+a.vd-menu__row:focus-visible,
+button.vd-menu__row:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: -2px;
+}
+.vd-mono {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  color: var(--vd-ink-2);
+}
+/* Marca's dialog: what the brand says, a line each, and its guide. */
+.vd-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.vd-brand__line dt {
+  color: var(--vd-ink-3);
+  font-size: 12.5px;
+}
+.vd-brand__line dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vd-brand__empty {
+  margin: 0;
+  color: var(--vd-ink-2);
+}
+.vd-brand__open {
+  margin-top: 16px;
+  align-self: flex-start;
 }
 .vd-menu__icon {
   display: grid;
@@ -1069,6 +1169,20 @@ a.vd-menu__row:focus-visible {
   letter-spacing: -0.03em;
   color: var(--vd-ink);
 }
+/* A count still on its way: a quiet bar the number's height, never "0" (the same shimmer as the pane's file). */
+.vd-widget__big--wait {
+  display: block;
+  width: 72px;
+  height: 37px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--vd-pill), color-mix(in srgb, var(--vd-ink) 8%, transparent), var(--vd-pill));
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vd-widget__big--wait {
+    animation: vd-wait 1.6s ease-in-out infinite;
+  }
+}
 .vd-widget__line {
   margin-top: auto;
   font-size: 13.5px;
@@ -1076,6 +1190,47 @@ a.vd-menu__row:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The phone mock's widget foot: the piece's picture (or a client's letter), its title, and who and when under it. */
+.vd-widget__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--vd-rim);
+}
+.vd-widget__item .vd-widget__line {
+  margin-top: 0;
+}
+.vd-widget__pic {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.vd-widget__pic--mark {
+  display: grid;
+  place-items: center;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+.vd-widget__words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vd-widget__sub {
+  overflow: hidden;
+  color: var(--vd-ink-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .vd-widget--empty {
   display: grid;
@@ -1251,6 +1406,8 @@ a.vd-menu__row:focus-visible {
 }
 .vd-runpane .ac-seg {
   align-self: stretch;
+  /* Full width as the mock's, never grown down the pane's column. */
+  flex: none;
 }
 .vd-runpane__head {
   display: flex;
@@ -1402,8 +1559,51 @@ a.vd-menu__row:focus-visible {
   [data-theme] .shell__main--chat > .channel__body > .dm-side:not(.dm-side--float) {
     grid-column: 2;
     grid-row: 1 / -1;
-    width: 300px;
+    width: 340px;
     min-height: 0;
+  }
+}
+
+/* The conversation's measures at a desk's width, the mock's own (desk.html): a 76 header (16 around a 44 head), the
+   messages 24 under it in a 660 column, a 56 composer bar. */
+@media (min-width: 761px) {
+  [data-theme] .shell__main--chat > .channel__header {
+    min-height: 76px;
+    box-sizing: border-box;
+    padding: 16px 22px;
+  }
+  [data-theme] .shell__main--chat > .channel__header .dm-who {
+    min-height: 44px;
+    padding-block: 0;
+  }
+  [data-theme] .shell__main--chat > .channel__header :is(.channel__line, .channel__acts) {
+    min-height: 44px;
+    padding-block: 0;
+  }
+  [data-theme] .shell__main--chat .channel__col > .channel__messages {
+    padding-top: 24px;
+  }
+  [data-theme] .shell__main--chat .ac-composer__row {
+    padding: 7px 8px;
+  }
+  [data-theme] .shell__main--chat .vd-voice {
+    width: 40px;
+    height: 40px;
+  }
+  [data-theme] .shell__main--chat .channel__composer {
+    padding-bottom: 20px;
+  }
+  /* The working line right under the last message, as the mock's "Montando a planilha". */
+  [data-theme] .shell__main--chat .vd-inl-list {
+    margin-top: -12px;
+    padding-top: 0;
+  }
+}
+/* A message's time at its end shows when the pointer rests on it or it has focus, as the mock's clean lines (a name
+   over a message keeps its time: "Rosa · Design · 09:19", "Você · 09:12"). Screen readers still read it. */
+@media (min-width: 761px) and (hover: hover) {
+  [data-theme] .shell__main--chat .channel__messages .ac-msg:not(:hover, :focus-within) .ac-msg__stamp .ac-msg__time {
+    opacity: 0;
   }
 }
 
@@ -1631,14 +1831,14 @@ html[data-theme] .ac-composer .ac-btn {
   }
 }
 
-/* The conversation reads in a centered column, as the mock: the messages and the composer about 720 wide, the rest of
-   the panel left as glass. Padding, not a max-width on each message, so the scroller still fills the panel. */
+/* The conversation reads in a centered column, as the mock: the messages and the composer 660 wide, the rest of the
+   panel left as glass. Padding, not a max-width on each message, so the scroller still fills the panel. */
 @media (min-width: 1100px) {
   [data-theme] .shell__main--chat .channel__col > .channel__messages {
-    padding-inline: max(16px, calc((100% - 720px) / 2));
+    padding-inline: max(16px, calc((100% - 660px) / 2));
   }
   [data-theme] .shell__main--chat .channel__col > .channel__composer {
-    padding-inline: max(16px, calc((100% - 720px) / 2));
+    padding-inline: max(16px, calc((100% - 660px) / 2));
   }
 }
 
@@ -1719,6 +1919,114 @@ html[data-theme] .ac-composer .ac-btn {
 .shell__bar-brand:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 3px;
+}
+/* The workspace switcher in the phone's top bar (the approved v6 phone header): no plate, the logo, the workspace's
+   name with its chevron over the brand's name; a 44 px tall hit area. */
+.vd-wspill.vd-wspill--phone {
+  flex: 0 1 auto;
+  min-height: 44px;
+  gap: 10px;
+  padding: 0 6px 0 0;
+  background: none;
+  box-shadow: none;
+}
+.vd-wspill--phone .sidebar__brand-logo {
+  border-radius: 11px;
+}
+.vd-wspill--phone .vd-wspill__text b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  line-height: 21px;
+}
+.vd-wspill--phone .vd-wspill__text small {
+  font-size: 12.5px;
+}
+.vd-wspill--phone .vd-wspill__chev {
+  flex: none;
+  color: var(--vd-ink-2);
+}
+
+/* A phone (docs/adr/doug-0055-redesign-vidro.md, phone.html's chat and grupo): a conversation is a pushed screen, so
+   the tab bar steps aside and the composer sits at the foot; its header is one row (back, faces, the name over who
+   is in it, the glass pill), the rest of the header's buttons in the pill's "···". Small controls keep their drawing
+   and get a 44 px hit area around it (WCAG 2.5.5). */
+@media (max-width: 760px) {
+  [data-theme] .shell:has(.channel__header) .vd-tabbar {
+    display: none;
+  }
+  [data-theme] .shell.shell:has(.channel__header) :is(.shell__work, .shell__pages) {
+    padding-bottom: 0;
+  }
+  /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). */
+  [data-theme] .channel__head-text .channel__topic.channel__who {
+    display: flex;
+  }
+  [data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
+    color: var(--vd-accent);
+  }
+  [data-theme] .channel__header {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 10px 12px;
+  }
+  [data-theme] .channel__header > .channel__line {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  [data-theme] .channel__header :is(.channel__head-text, .dm-who) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  [data-theme] .channel__header .channel__acts {
+    flex: none;
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+  /* Only the pill on the row, as the mock: the agent's pane opens from the working line's "ver", the queue from the
+     page. */
+  [data-theme] .channel__header .channel__acts > :not(.vd-convpill, .vd-pop-anchor) {
+    display: none;
+  }
+  [data-theme] .channel__header .nav-back {
+    flex: none;
+    width: 32px;
+    height: 44px;
+    margin-left: -4px;
+  }
+  :is(.shell__bar-round, .vd-convpill__btn, .ac-msg__actions .ac-btn, .vd-wspill--phone) {
+    position: relative;
+  }
+  :is(.shell__bar-round, .vd-convpill__btn, .ac-msg__actions .ac-btn)::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+  .vd-convpill__btn::after {
+    inset: -6px -2px;
+  }
+  .ac-msg__actions .ac-btn::after {
+    inset: -8px -4px;
+  }
+  /* An agent's options: three small covers side by side, as the phone mock's, then "Usar a 1ª" and "Mudar algo". */
+  [data-theme] .artifact-cards[data-options] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+  }
+  [data-theme] .artifact-cards[data-options] > .pick-file {
+    min-width: 0;
+  }
+  [data-theme] .artifact-cards[data-options] .artifact-tile {
+    --tile-w: 100%;
+    --tile-cover: 150px;
+  }
 }
 /* The five places, floating glass at the foot. */
 .vd-tabbar {
@@ -1879,8 +2187,9 @@ html[data-theme] .ac-composer .ac-btn {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vd-roster__row--doug small {
-  color: var(--vd-accent);
+/* The Doug's line: lime only while it works (its "···" line); its role otherwise, muted like the others. */
+.vd-roster__doing {
+  font-size: 13px;
 }
 .vd-roster__end {
   flex: none;
@@ -2120,13 +2429,19 @@ html[data-theme] .ac-composer .ac-btn {
   display: flex;
   flex-direction: column;
 }
+/* A workspace's whole name, on up to three lines: names that share a long start ("Workspace de teste número 4…") stay
+   told apart by their end. */
 .vd-wsmenu__text b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   font-size: 14px;
   font-weight: 600;
+  line-height: 18px;
   color: var(--vd-ink);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .vd-wsmenu__text small {
   font-size: 12px;
@@ -2373,6 +2688,61 @@ html[data-theme] .ac-composer .ac-btn {
   margin: 0;
   border-radius: 0;
   box-shadow: none;
+}
+/* The window's sheet, as the mock draws it: the filled cells only, white like the spreadsheet itself, in both themes;
+   its card's actions are the Arquivos tab's, never over the cells. */
+.vd-runscreen__sheet {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #fff;
+  color: #1d1f1b;
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+.vd-runscreen__sheet :is(th, td) {
+  padding: 6px 7px;
+  border: 1px solid #e3e5e0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.vd-runscreen__sheet :is(th, td):first-child {
+  width: 34%;
+}
+.vd-runscreen__sheet th {
+  background: #f3f4f1;
+  color: #5d6159;
+  font-weight: 600;
+}
+.vd-runscreen__sheet td[data-num] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.vd-runscreen__cover {
+  background: #fff;
+}
+.vd-runscreen__cover .lf-cover {
+  width: 100%;
+  border-radius: 0;
+}
+/* Before the file arrives: a quiet block the size of the sheet, never a black box. */
+.vd-runscreen__wait {
+  display: block;
+  height: 96px;
+  background: linear-gradient(90deg, var(--vd-pill), color-mix(in srgb, var(--vd-ink) 8%, transparent), var(--vd-pill));
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vd-runscreen__wait {
+    animation: vd-wait 1.6s ease-in-out infinite;
+  }
+}
+@keyframes vd-wait {
+  to {
+    background-position: -200% 0;
+  }
 }
 
 /* The composer's "+" menu opens the emoji picker from here: a point at the "+" (Composer.tsx). */
@@ -2678,6 +3048,18 @@ html[data-theme] .ac-composer .ac-btn {
   background: var(--vd-green);
   color: var(--vd-on-green);
   box-shadow: var(--vd-green-shadow);
+  z-index: 3;
+}
+/* The options are clean covers, as the mock's: a cover's download and "···" only under the pointer or the keyboard's
+   focus (a tap opens the file, where both are), on the corner away from the check. */
+.artifact-cards[data-options] .artifact-tile__acts {
+  right: auto;
+  left: 8px;
+  opacity: 0;
+}
+.artifact-cards[data-options] .artifact-tile:is(:hover, :focus-within) .artifact-tile__acts,
+.artifact-cards[data-options] .artifact-tile__acts:has([data-state="open"]) {
+  opacity: 1;
 }
 .pick-acts {
   display: flex;
@@ -2757,4 +3139,107 @@ html[data-theme] .ac-composer .ac-btn {
    semana"). */
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__item .sidebar__item-role.work-line[data-tone="working"] {
   color: var(--vd-accent);
+}
+
+/* ════ Brand colors only, clear glass in light (the web QA's round, docs/adr/doug-0055-redesign-vidro.md) ════ */
+/* A client's picked color stays stored (ADR 9001 §13) but is never painted: its mark is its logo, else silver initials
+   on glass; its dot and its cards' tints are silver. */
+[data-theme] [data-client-color] {
+  --client: color-mix(in srgb, var(--vd-ink) 42%, transparent);
+  --client-ink: var(--vd-ink);
+}
+/* A label's mark on a chip is silver too: the chosen colour stays only in the picker's own swatches. */
+[data-theme] .portal-swatch--mark {
+  background: color-mix(in srgb, var(--vd-ink) 42%, transparent);
+}
+[data-theme] .portal-mark,
+[data-theme] .portal-mark[data-client-color] {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+[data-theme] [data-client-color] > .portal-mark:not([data-client-color]) {
+  outline: none;
+}
+/* The calendar's "now" is the lime, not red. */
+[data-theme] .cal-week__now,
+[data-theme] .cal-week__now::before {
+  background: var(--vd-accent);
+}
+/* The official logo's tile is rounded wherever it stands as a mark (sign-in, the desktop's pages). */
+.ac-logo__mark > .db-logo {
+  border-radius: 24%;
+}
+/* A button with no variant is clear glass in both themes, as the pills: never the opaque gray of the old raised
+   surface ("Ver antes", "Comentar no vídeo"). Low weight, so a component's own look still wins. */
+:where([data-theme] .ac-btn):not(
+  .ac-btn--primary,
+  .ac-btn--agent,
+  .ac-btn--danger,
+  .ac-btn--ghost,
+  .ac-btn--link,
+  .ac-btn--icon,
+  .ac-btn--glyph
+) {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+:where([data-theme] .ac-btn):not(
+  .ac-btn--primary,
+  .ac-btn--agent,
+  .ac-btn--danger,
+  .ac-btn--ghost,
+  .ac-btn--link,
+  .ac-btn--icon,
+  .ac-btn--glyph
+):hover:not(:disabled) {
+  background: var(--vd-chosen);
+}
+/* Light: what was a sunken gray well (board columns, calendar days, the review's track, Drive's previews, read-only
+   values) is clear glass, white and translucent with a bright rim. */
+[data-theme="light"] {
+  --sunken: rgba(255, 255, 255, 0.58);
+  --surface-sunken: rgba(255, 255, 255, 0.58);
+  /* A card on the page (task cards, Drive's files, the routines list, the week) is a white card, never the page's own
+     gray; what sits inside one keeps a step of its own, lighter than before. */
+  --raised: #fbfcfa;
+  --surface-raised: #fbfcfa;
+  --raised-2: #f4f6f2;
+}
+[data-theme="light"]
+  :is(
+    .issues-col,
+    .plan-cal__day,
+    .cal-nav,
+    .vr-scrub__track,
+    .drive-pv,
+    .computers-agent__value,
+    .portal-stagechip,
+    .db-thumb
+  ) {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+/* The client's own page (/p/…): its column lets the page's ground show instead of a flat gray band over it. */
+[data-theme] .cportal {
+  background: transparent;
+}
+
+/*
+ * A phone's tap targets (WCAG 2.5.5, Apple's 44 pt): the top bar's round buttons, the conversation pill's and a
+ * message's actions are 44 px boxes at a narrow width, not only a wider hit area around a smaller drawing.
+ */
+@media (max-width: 760px) {
+  [data-theme] .shell__bar-round {
+    width: 44px;
+    height: 44px;
+  }
+  [data-theme] .vd-convpill__btn {
+    width: 44px;
+    height: 44px;
+  }
+  [data-theme] .ac-msg__actions .ac-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

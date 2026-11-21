@@ -59,7 +59,8 @@ describe("Conversas, the home (docs/adr/doug-0055-redesign-vidro.md)", () => {
     [...document.querySelectorAll(".vd-widgets__page")].map((p) => p.querySelectorAll(".vd-widget").length);
 
   test("its small title and the widgets, two to a page: Decisões and Alterações first; nothing else", async () => {
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(seedState()) });
+    // A workspace with the approval portal (`portalHere`); without it Alterações isn't there (portal-soon.test.tsx).
+    await renderApp(`/org/${ORG_ID}/home`, { api: backend(seedState({ authConfig: { approvalPortal: true } })) });
     await settle(4);
     expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Conversas");
     expect(widgets()).toEqual(["decisions", "changes", "working", "agenda"]);
@@ -68,11 +69,12 @@ describe("Conversas, the home (docs/adr/doug-0055-redesign-vidro.md)", () => {
     // What Início held moved (Decisões, Ferramentas, Ajustes): no section, no Personalizar, no start choice here.
     expect(screen().queryByRole("button", { name: "Personalizar" })).toBeNull();
     expect(screen().queryByRole("combobox", { name: "Ao abrir o app" })).toBeNull();
+    // Nothing else on the page (ADR doug-0055 §5): not even the apps' card, which lives in Ajustes › Sua conta.
     expect(document.querySelector(".home-section, .ac-mediarow")).toBeNull();
   });
 
   test("Editar: '−' takes one out, '+ Widget' puts one in; each change kept for me on the server", async () => {
-    const state = seedState();
+    const state = seedState({ authConfig: { approvalPortal: true } });
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
     await settle(4);
     await click(screen().getByRole("button", { name: "Editar" }));
@@ -177,9 +179,9 @@ describe("what opens when the app starts", () => {
     expect(screen().getByRole("dialog", { name: "Conectar uma IA" })).toBeTruthy();
   });
 
-  test("chosen in Ajustes › Geral (docs/adr/doug-0055-redesign-vidro.md), kept on the server for every device", async () => {
+  test("chosen in Ajustes › Sua conta (docs/adr/doug-0055-redesign-vidro.md), kept on the server for every device", async () => {
     const state = seedState();
-    await renderApp(`/org/${ORG_ID}/settings/start`, { api: backend(state) });
+    await renderApp(`/org/${ORG_ID}/settings/account`, { api: backend(state) });
     await settle(4);
     const choice = screen().getByRole("combobox", { name: "Ao abrir o app" });
     expect(choice.textContent).toBe("Início");

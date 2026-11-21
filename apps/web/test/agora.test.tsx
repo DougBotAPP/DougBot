@@ -185,13 +185,14 @@ async function go(state: FakeState) {
 }
 
 describe("the button", () => {
-  test("on the signature's line, before the bell and the collapse: the task manager's icon at rest, its tip says nobody works", async () => {
+  test("at the foot with the person, before the gear: the task manager's icon at rest, its tip says nobody works", async () => {
     await go(seedState());
-    // DougBot: the signature's line carries Agora, the bell and the collapse; Ir para… has the line under it.
-    const row = nav().querySelector(".sidebar__brand-acts") as HTMLElement;
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): Agora, the bell (with something unread) and the gear sit
+    // beside the person at the sidebar's foot.
+    const row = nav().querySelector(".sidebar__me-acts") as HTMLElement;
     const labels = [...row.children].map((c) => c.getAttribute("aria-label") ?? c.className);
     expect(labels[0]).toBe("Agora");
-    expect(labels.at(-1)).toBe("Minimizar barra lateral");
+    expect(labels.at(-1)).toBe("Configurações");
     expect(agora().dataset.mark).toBe("idle");
     expect(agora().getAttribute("title")).toBe("Nenhum agente trabalhando agora");
     // No count on it: the bell and "Esperando você" count.

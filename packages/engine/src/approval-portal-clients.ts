@@ -832,6 +832,16 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
     .where(eq(portalClientSettings.orgId, orgId));
   const names = new Map<string, string>();
   const hidden = new Set<string>();
+  // The name the team gave on the board (`display_name`) first, else the one typed in "Clientes do portal"
+  // (`portal_clients.name`, the server's own portal); the slug's only when neither is known.
+  const kept = await db
+    .select({ client: portalClients.client, name: portalClients.name })
+    .from(portalClients)
+    .where(eq(portalClients.orgId, orgId));
+  for (const row of kept) {
+    const name = row.name.replace(/\s+/g, " ").trim();
+    if (name) names.set(row.client, name);
+  }
   for (const row of rows) {
     if (row.name) names.set(row.client, row.name);
     if (row.hiddenAt) hidden.add(row.client);

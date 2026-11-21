@@ -80,13 +80,13 @@ describe("the settings: five sections, and Desenvolvedor with Modo Dev (doug-004
     expect(devModeOn({ chatPrefs: {} })).toBe(false);
   });
 
-  test("People holds invitations and roles; Apps the AI apps; Account the person's own; billing stays usage's", () => {
+  test("People holds invitations, roles and what agents send; Apps the AI apps and the portal; Account the person's own; the voice is the AI's", () => {
     const open = withLists(true);
     const tabs = (entry: string) => settingsTabs(entry, open, short(true), SIMPLE_SETTINGS_PARTS);
-    expect(tabs("members")).toEqual(["members", "invites", "roles"]);
-    expect(tabs("connectors")).toEqual(["connectors", "apps"]);
+    expect(tabs("members")).toEqual(["members", "media", "invites", "roles"]);
+    expect(tabs("connectors")).toEqual(["connectors", "apps", "portal"]);
     expect(tabs("account")).toEqual(["account", "notifications", "download", "support", "about"]);
-    expect(tabs("usage")).toEqual([]);
+    expect(tabs("usage")).toEqual(["usage", "voice"]);
     expect(LIST_ENTRIES).toEqual(["start", "developer"]);
     expect(settingsEntry("general", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("start");
     expect(settingsEntry("audit", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("developer");

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { inCurrentSession, phoneCallOf } from "../src/conversation/types";
 import { actionCardOf } from "../src/lib/action-cards";
-import { DEFAULT_HOME_WIDGETS, homeWidgetsOf, moveWidget, toggleWidget, widgetPages } from "../src/lib/home-widgets";
+import {
+  DEFAULT_HOME_WIDGETS,
+  homeWidgetsOf,
+  moveWidget,
+  toggleWidget,
+  widgetChoices,
+  widgetPages,
+} from "../src/lib/home-widgets";
 import { PLACES, placeOfPath, TOOL_TILES, toolTilesHere } from "../src/lib/places";
 
 /** The redesign's pure rules (docs/adr/doug-0055-redesign-vidro.md, docs/adr/doug-0056-conversation-sessions.md). */
@@ -33,6 +40,13 @@ describe("the home's widgets", () => {
     expect(homeWidgetsOf(undefined)).toEqual([...DEFAULT_HOME_WIDGETS]);
     expect(homeWidgetsOf({ homeWidgets: [] })).toEqual([]);
     expect(homeWidgetsOf({ homeWidgets: ["review", "nope", "review"] })).toEqual(["review"]);
+  });
+
+  test("where the workspace has no portal: other defaults, and no widget of the portal even when chosen", () => {
+    expect(homeWidgetsOf(undefined, false)).toEqual(["decisions", "working", "agenda", "tasks"]);
+    expect(homeWidgetsOf({ homeWidgets: ["changes", "review", "portal", "deliveries"] }, false)).toEqual(["review"]);
+    expect(widgetChoices(false)).not.toContain("changes");
+    expect(widgetChoices(true)).toContain("changes");
   });
 
   test("two to a page; put in, taken out and moved", () => {
@@ -79,8 +93,18 @@ describe("a name as the screens show it", () => {
     const { shownName } = await import("../src/lib/shown-name");
     expect(shownName("ROSA")).toBe("Rosa");
     expect(shownName("JOÃO SEO")).toBe("João Seo");
-    expect(shownName("MAX")).toBe("MAX");
+    expect(shownName("MAX")).toBe("Max");
+    expect(shownName("IA")).toBe("IA");
     expect(shownName("Ada")).toBe("Ada");
     expect(shownName("Pesquisador Growth")).toBe("Pesquisador Growth");
+  });
+
+  test("an agent's name in capitals inside a line reads as a name; other words in capitals stay", async () => {
+    const { shownNamesIn } = await import("../src/lib/shown-name");
+    const names = ["ROSA", "SONY", "Junin", "MAX"];
+    expect(shownNamesIn("ROSA revisa as capas do SONY", names)).toBe("Rosa revisa as capas do Sony");
+    expect(shownNamesIn("Relatório PDF para o MAX", names)).toBe("Relatório PDF para o Max");
+    expect(shownNamesIn("Junin fecha a semana", names)).toBe("Junin fecha a semana");
+    expect(shownNamesIn("ROSAS no jardim", names)).toBe("ROSAS no jardim");
   });
 });

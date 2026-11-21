@@ -39,7 +39,6 @@ import {
   useSkills,
   useTasksUnread,
   useVideoReviews,
-  useWaitingOnMe,
   useWhatsApp,
 } from "@dougbot/client";
 import { agentSections, groupOf } from "@dougbot/client/lib/agent-groups";
@@ -133,6 +132,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { agentLine, availabilityOf, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useServerPlace } from "@/hooks/useServerPlace";
@@ -303,9 +303,6 @@ export function Sidebar() {
   // The bell: unread notifications (live through `notification.counts`); the badge bumps when one arrives.
   const notificationCount = useNotificationCount(orgId).data;
   const unreadNotifications = notificationCount?.unread ?? 0;
-  // "Esperando você": everything that waits on me, the same live count (ADR 0172).
-  const waitingOnMe = notificationCount?.waiting ?? 0;
-  const waitingItems = useWaitingOnMe(orgId).data?.items;
   const lastUnread = useRef(unreadNotifications);
   const [bumps, setBumps] = useState(0);
   useEffect(() => {
@@ -326,9 +323,8 @@ export function Sidebar() {
   // One entry for all of it (ADR 0172 addendum): Aprovações is a tab of "Esperando você", so its count joins this
   // one. An approval I may decide is in both lists and counts once: the approvals, plus what else waits (a question,
   // a secret, a device). Until that list loads, the larger of the two counts.
-  const waitingTotal = waitingItems
-    ? pending + waitingItems.filter((i) => i.kind !== "approval").length
-    : Math.max(waitingOnMe, pending);
+  // The same count as the page's "Tudo", the home's widget and the phone's tab bar (`useDecisionsCount`).
+  const waitingTotal = useDecisionsCount() ?? 0;
   const counts: Partial<Record<SidebarItem, number>> = {
     waiting: waitingTotal,
     approvals: pending,
@@ -1190,7 +1186,9 @@ export function Sidebar() {
         <div className="sidebar__foot">
           {/* How many agents work now, as a quiet line over the account card (no sky rising from the foot). */}
           {/* The person at the foot (docs/adr/doug-0055-redesign-vidro.md): their face and name open their menu (and
-              from it the workspaces'), Agora and the bell beside them, and the gear opens the settings. */}
+              from it the workspaces'), then the gear for the settings. Agora and the bell (with something unread) show
+              while the foot is hovered or focused (vidro.css), so the foot reads as the mock's; the unread count also
+              stays on Ferramentas' Notificações tile. */}
           {!rail && (
             <div className="sidebar__person" ref={headRef}>
               {/* The head's own button: one click opens the workspace's full-screen menu, "Você" first in it. */}
@@ -1210,7 +1208,7 @@ export function Sidebar() {
                   title={t("shell.settings")}
                   aria-label={t("shell.settings")}
                 >
-                  <Icon name="settings" size={18} />
+                  <Icon name="cog" size={18} />
                 </Link>
               </span>
             </div>
@@ -2354,8 +2352,12 @@ function RightHandRow({
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
-  const fresh = rightHandSeen.useFresh(rightHandSeenKey(me.user.id, org.id));
+  const seenFresh = rightHandSeen.useFresh(rightHandSeenKey(me.user.id, org.id));
   const shown = useAgentPresence(a.id);
+  // Until the agents' statuses arrive the line waits (empty, its height kept): never its title and "Novo" first, then
+  // "trabalhando" a moment later.
+  const statusesIn = useAgentStatuses(org.id).data !== undefined;
+  const fresh = seenFresh && statusesIn;
   const label = t("rightHand.label");
   const dir = useDirectory(org.id);
   const channelList = useChannels(org.id).data;
@@ -2385,8 +2387,12 @@ function RightHandRow({
         <span className="sidebar__item-label ac-captop">{shownName(a.name)}</span>
         {doing ? (
           <AgentDoingLine agentId={a.id} className="sidebar__item-role" />
-        ) : (
+        ) : statusesIn ? (
           <span className="sidebar__item-role ac-tag">{label}</span>
+        ) : (
+          <span className="sidebar__item-role" aria-hidden="true">
+            {" "}
+          </span>
         )}
       </span>
       {unread > 0 ? (
@@ -2648,10 +2654,8 @@ function AccountMenu({
           <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
           <span className="sidebar__org-text">
             {/* The chevron follows the name, so the line under it keeps the row's width. */}
-            <span className="sidebar__org-name">
-              {me.user.name}
-              <Icon name="chevronDown" size={16} />
-            </span>
+            {/* The face and the name alone, as the mock's foot (docs/adr/doug-0055-redesign-vidro.md). */}
+            <span className="sidebar__org-name">{me.user.name}</span>
             {sub && (
               <span className="sidebar__org-meta">
                 {/* The "·" before each part is drawn by the sheet: one that lands at a line's start is clipped. */}

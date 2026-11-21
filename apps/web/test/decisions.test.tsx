@@ -5,6 +5,7 @@ setupDom();
 
 import type { AppNotification } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { ideaHeadline } from "../src/pages/Decisions";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
@@ -76,9 +77,9 @@ function state(notifications = inbox()) {
 const go = async (s = state(), seed?: (portal: FakePortal) => void) => {
   const api = createFakeApi(s);
   if (seed) seed(fakePortalOf.get(api) as FakePortal);
-  await renderApp(`/org/${ORG_ID}/waiting`, { api });
+  const { router } = await renderApp(`/org/${ORG_ID}/waiting`, { api });
   await settle(10);
-  return { api, state: s };
+  return { api, state: s, router };
 };
 const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
@@ -87,6 +88,10 @@ const click = async (el: Element) => {
 const rows = () => [...document.querySelectorAll<HTMLElement>(".dc-section--first [data-n]")];
 const chip = (name: string | RegExp) =>
   within(screen().getByRole("group", { name: "Mostrar" })).getByRole("button", { name });
+/** Tudo, whose count is the one the sidebar's Decisões says (`useDecisionsCount`). */
+const tudo = () => chip(/^Tudo · \d+$/);
+const sidebarCount = () =>
+  document.querySelector('.places a[href$="/waiting"] .places__count')?.textContent?.trim() ?? null;
 
 describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
   test("the chips sort what waits by what it asks, Tudo counts it all, and the search finds a row by its words", async () => {
@@ -96,7 +101,9 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
         .map((r) => r.dataset.n)
         .sort(),
     ).toEqual(["n-ap", "n-budget", "n-q", "n-secret"]);
-    expect(chip("Tudo · 4").getAttribute("aria-pressed")).toBe("true");
+    expect(tudo().getAttribute("aria-pressed")).toBe("true");
+    // One count everywhere: Tudo says what the sidebar's Decisões says.
+    expect(tudo().textContent).toBe(`Tudo · ${sidebarCount()}`);
 
     await click(chip("Aprovar"));
     expect(rows().map((r) => r.dataset.n)).toEqual(["n-ap"]);
@@ -105,7 +112,7 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     await click(chip("Gastos"));
     expect(rows().map((r) => r.dataset.n)).toEqual(["n-budget"]);
 
-    await click(chip("Tudo · 4"));
+    await click(tudo());
     const search = screen().getByRole("searchbox", { name: "Procurar" });
     await act(async () => fireEvent.change(search, { target: { value: "PAINEL" } }));
     await settle(2);
@@ -155,7 +162,7 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(row.querySelector(".dc-item__card textarea")).toBeTruthy();
   });
 
-  test("the clients' change requests: one row per request, Passar p/ the agent that made the piece first, Abrir beside it", async () => {
+  test("the clients' change requests: one row per request that opens the piece, Passar p/ the agent that made it first", async () => {
     const seeded = state([]);
     // Vento Sul's group, with its agent: the request nobody holds on the card goes to that agent.
     const VENTO_ID = "00000000-0000-4000-8000-00000000ve01";
@@ -209,20 +216,17 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(items[0]?.querySelector("a.dc-row__main")?.getAttribute("href")).toBe(
       `/org/${ORG_ID}/portal?client=acme-foods&card=c-000001`,
     );
-    // Abrir, in glass beside the hand-off, opens it there too; a post nobody holds on its client's board.
-    expect(
-      within(items[0] as HTMLElement)
-        .getByRole("link", { name: /Abrir/ })
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/portal?client=acme-foods&card=c-000001`);
-    const open = within(items[1] as HTMLElement).getByRole("link", { name: /Abrir/ });
-    expect(open.getAttribute("href")).toBe(`/org/${ORG_ID}/portal?client=vento-sul`);
+    // No Abrir beside it (the row opens it, as the mock); a post nobody holds opens on its client's board.
+    expect(within(items[0] as HTMLElement).queryByRole("link", { name: /Abrir/ })).toBeNull();
+    expect(items[1]?.querySelector("a.dc-row__main")?.getAttribute("href")).toBe(
+      `/org/${ORG_ID}/portal?client=vento-sul`,
+    );
     // Nobody on it: the client's group's agent takes it.
     expect(within(items[1] as HTMLElement).getByRole("button", { name: "Passar p/ Atlas" })).toBeTruthy();
 
     const pass = within(items[0] as HTMLElement).getByRole("button", { name: "Passar p/ Ada" });
-    // The lime one, the row's primary action (the mock's "Passar p/ Rosa").
-    expect(pass.classList.contains("ac-btn--primary")).toBe(true);
+    // Quiet as the mock's "Passar p/ Rosa": the lime is for Aprovar.
+    expect(pass.classList.contains("ac-btn--primary")).toBe(false);
     await click(pass);
     expect(s.calls.find((c) => c.method === "dms.open")?.args[1]).toEqual({ agentId: ADA_ID });
     const post = s.calls.find((c) => c.method === "chat.post");
@@ -246,12 +250,37 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(s.calls.some((c) => c.method === "proposals.accept")).toBe(true);
   });
 
-  test("the old views keep their addresses: Pedidos and Propostas are chips that go there", async () => {
-    await go();
+  test("the chips are the mock's four; the old views keep their addresses behind the head's ···", async () => {
+    const { router } = await go();
     const chips = screen().getByRole("group", { name: "Mostrar" });
-    expect(within(chips).getByRole("link", { name: "Pedidos" }).getAttribute("href")).toBe(`/org/${ORG_ID}/approvals`);
-    expect(within(chips).getByRole("link", { name: "Propostas" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/proposals`,
-    );
+    expect(within(chips).queryAllByRole("link")).toHaveLength(0);
+    expect(
+      within(chips)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual([tudo().textContent, "Aprovar", "Conectar", "Gastos"]);
+    const more = screen().getByRole("button", { name: "O que já foi decidido" });
+    more.focus();
+    await act(async () => {
+      fireEvent.keyDown(more, { key: "Enter" });
+      fireEvent.keyUp(more, { key: "Enter" });
+    });
+    await settle(2);
+    const menu = within(screen().getByRole("menu"));
+    expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Pedidos", "Propostas"]);
+    await click(menu.getByRole("menuitem", { name: "Pedidos" }));
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
+  });
+});
+
+describe("an idea's headline", () => {
+  test("the agent's own \"what: why\" titles the row by what; anything else keeps its kind's title", () => {
+    expect(
+      ideaHeadline({ why: "Relatório toda sexta: já fiz 3 vezes à mão, posso fazer sozinho.", whyCode: null }),
+    ).toEqual({ title: "Relatório toda sexta", rest: "já fiz 3 vezes à mão, posso fazer sozinho." });
+    // A reason code says it in the app's own words; a long head is a sentence, not a title.
+    expect(ideaHeadline({ why: "Pediu: algo", whyCode: "asked" })).toBeNull();
+    expect(ideaHeadline({ why: `${"palavra ".repeat(8)}: e o resto`, whyCode: null })).toBeNull();
+    expect(ideaHeadline({ why: "Sem dois-pontos aqui", whyCode: null })).toBeNull();
   });
 });

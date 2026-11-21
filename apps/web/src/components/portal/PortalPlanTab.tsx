@@ -9,12 +9,11 @@ import { useOrg } from "@/components/org-context";
 import { ItemDialog } from "./ItemDialog";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
-import { PlanLegend } from "./PlanLegend";
 import { PortalNotices } from "./PortalNotices";
 
 /**
- * A client's strategic schedule (ADR 9001 §8): its lists as a board, or the same cards on a calendar, with the
- * legend of stages and labels at the foot. A card opens in its dialog (`onOpen`); a post at the portal no card
+ * A client's strategic schedule (ADR 9001 §8): its lists as a board, or the same cards on a calendar; the legend of
+ * stages and labels is in the page's "···" (docs/adr/doug-0055-redesign-vidro.md). A card opens in its dialog (`onOpen`); a post at the portal no card
  * stands for opens the post's own dialog for who may change it, and at the portal for everyone else.
  *
  * With `section="materials"`, the client's materials instead (ADR 9001 §20): the lists the team keeps logins, links
@@ -93,7 +92,6 @@ export function PortalPlanTab({
           )}
         </>
       )}
-      {!materials && <PlanLegend labels={plan.data.labels} changes={changes} />}
       <ItemDialog item={item} onClose={() => setItem(null)} />
     </div>
   );

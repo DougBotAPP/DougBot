@@ -23,32 +23,47 @@ import {
   APPROVAL_DETAIL_CHARS,
   APPROVALS_CARD,
   actionHash,
+  addChannelMember,
   addReviewNote,
   addRunStep,
   bodyCode,
   CONNECT_APP_CARD,
   catalogConnector,
   clientDecision,
+  createAgent,
+  createChannel,
   createEmbeddedApprovalPortal,
   createFileArtifact,
   createLiveFile,
+  createOrganization,
+  ensureRightHand,
   highRisk,
   insertMessage,
+  MCP_PRESETS,
   memberIdsByName,
+  NEW_AGENT_DEFAULTS,
   notifiedIds,
   notify,
   notifyApproval,
   openPersonAgentDm,
   postPauseCards,
   proposeChange,
+  RIGHT_HAND,
   sendForReview,
   setMySidebarView,
   syncPortalTasks,
+  upsertPortalClient,
 } from "@dougbot/engine";
 import { type SheetCellData, SYSTEM, spreadsheetFromData } from "@dougbot/live";
+import { hashPassword } from "better-auth/crypto";
 
-const ORG_ID = "2c1f5343-c08a-45d8-a187-2d03207624db";
+/** The demo database's workspace; a fresh database gets a new one (`baseWorkspace`), found again by its name. */
+const FIXED_ORG_ID = "2c1f5343-c08a-45d8-a187-2d03207624db";
+const ORG_NAME = "Estúdio Farol";
 const PERSON_NAME = "Ana Ribeiro";
+/** Demo only: Ana's sign-in on a fresh database (`DEMO_PASSWORD` to choose another). */
+const PERSON_EMAIL = "ana@estudiofarol.demo";
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? "estudio-farol-demo";
 /** Demo only: what waits stays put for a month, so a later server's sweeps (expiry, stale runs) leave it alone. */
 const KEEP_MS = 30 * 24 * 3600_000;
 const MIN = 60_000;
@@ -66,6 +81,86 @@ const portal = createEmbeddedApprovalPortal({
   publicUrl: process.env.PUBLIC_URL ?? "http://localhost:3000",
   secret: process.env.AGENTES_SECRET ?? "",
 });
+
+// ── The base workspace (a fresh database) ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * Demo only: the workspace the rest of the seed fills. On the demo database it is there already (its fixed id, or the
+ * one an earlier run made, found by its name and Ana's email). On a fresh database it is made here: Ana Ribeiro with a
+ * password, "Estúdio Farol", the Doug (its right hand), Rosa, Sony, Kiara, Junin and Mark, the three clients' groups with
+ * their agents, and the three clients on this server's own portal.
+ */
+async function baseWorkspace(): Promise<string> {
+  const [fixed] = await db
+    .select({ id: schema.organizations.id })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, FIXED_ORG_ID));
+  if (fixed) return fixed.id;
+  const [made] = await db
+    .select({ id: schema.organizations.id })
+    .from(schema.organizations)
+    .innerJoin(schema.organizationMembers, eq(schema.organizationMembers.orgId, schema.organizations.id))
+    .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
+    .where(and(eq(schema.organizations.name, ORG_NAME), eq(schema.users.email, PERSON_EMAIL)));
+  if (made) return made.id;
+
+  const userId = Bun.randomUUIDv7().replaceAll("-", "");
+  await db
+    .insert(schema.users)
+    .values({ id: userId, name: PERSON_NAME, email: PERSON_EMAIL, emailVerified: true, locale: "pt-BR" });
+  await db.insert(schema.accounts).values({
+    id: Bun.randomUUIDv7().replaceAll("-", ""),
+    accountId: userId,
+    providerId: "credential",
+    userId,
+    password: await hashPassword(DEMO_PASSWORD),
+  });
+  const { organization } = await createOrganization(db, userId, {
+    name: ORG_NAME,
+    context: "Estúdio Farol é uma agência de conteúdo para pequenos negócios: posts, vídeos e anúncios.",
+  });
+  const orgId = organization.id;
+  await ensureRightHand(db, orgId);
+  await db
+    .update(schema.agents)
+    .set({ name: "Doug", handle: "doug", role: "Chefe de operações" })
+    .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.builtin, RIGHT_HAND)));
+  const team: Record<string, string> = {};
+  for (const [name, handle, role] of [
+    ["Rosa", "rosa", "Design e capas"],
+    ["Sony", "sony", "Edição de vídeo"],
+    ["Kiara", "kiara", "Financeiro e cobrança"],
+    ["Junin", "junin", "Tráfego pago"],
+    ["Mark", "mark", "Estratégia e conteúdo"],
+  ] as const) {
+    team[handle] = (
+      await createAgent(db, userId, orgId, { name, handle, role, ownerUserId: userId }, NEW_AGENT_DEFAULTS)
+    ).id;
+  }
+  for (const [name, shown, client, agents] of [
+    ["cafe-aurora", "Café Aurora", "aurora", ["rosa", "sony"]],
+    ["ipe-invest", "Ipê Investimentos", "ipe", ["rosa", "junin"]],
+    ["vento-sul", "Vento Sul Imóveis", "ventosul", ["sony"]],
+  ] as const) {
+    const channel = await createChannel(db, userId, orgId, { name });
+    await db.update(schema.channels).set({ displayName: shown }).where(eq(schema.channels.id, channel.id));
+    for (const h of agents) await addChannelMember(db, userId, orgId, channel.id, { agentId: team[h] as string });
+    await upsertPortalClient(
+      {
+        db,
+        publicUrl: process.env.PUBLIC_URL ?? "http://localhost:3000",
+        secret: process.env.AGENTES_SECRET ?? "",
+      },
+      orgId,
+      { client, name: shown },
+      userId,
+    );
+  }
+  console.log(`made the base workspace ${orgId}: sign in as ${PERSON_EMAIL} with ${DEMO_PASSWORD}`);
+  return orgId;
+}
+
+const ORG_ID = await baseWorkspace();
 
 // ── Who and where (demo workspace) ──────────────────────────────────────────────────────────────────────────────────
 
@@ -480,7 +575,8 @@ async function seedDougDm() {
       statusRunId: run.id,
       statusUntil: null,
       statusKind: null,
-      statusSubject: null,
+      // The task it works on: the pane heads with it, as the mock ("Relatório da semana").
+      statusSubject: "Relatório da semana",
       statusAt: ago(5 * MIN),
     })
     .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, doug)));
@@ -548,7 +644,7 @@ async function seedGmailRequest() {
   });
   const id = Bun.randomUUIDv7();
   const until = new Date(Date.now() + KEEP_MS);
-  const why = "6 cobranças esperando para sair";
+  const why = "6 cobranças esperando";
   const next = "Mando as 6 cobranças de novembro pelo seu Gmail e te aviso quando saírem.";
   const request = {
     id,
@@ -1137,6 +1233,17 @@ async function refreshDougRun() {
     .update(schema.agentRuns)
     .set({ startedAt: ago(6 * MIN), workingSince: ago(2 * MIN), heartbeatAt: new Date(Date.now() + KEEP_MS) })
     .where(eq(schema.agentRuns.id, run.id));
+  // Its own line, tied to this run (a line outlives its run only by its end time): what it does, and the task.
+  await db
+    .update(schema.agents)
+    .set({
+      statusSource: "self",
+      statusText: "montando o relatório da semana",
+      statusRunId: run.id,
+      statusSubject: "Relatório da semana",
+      statusAt: ago(5 * MIN),
+    })
+    .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, doug)));
   // Each call's step and its result: plain words for the title, the service as the grey line under it.
   const times = { call: [5, 4, 2], result: [4.5, 3] };
   for (const [i, step] of DOUG_STEPS.entries()) {
@@ -1207,8 +1314,8 @@ async function seedReport() {
     cells.push(
       { r: i + 1, c: 0, v: client },
       { r: i + 1, c: 1, v: posts },
-      // The reach as the mock writes it, in Brazilian digits ("42.310"): the preview the server keeps is in English.
-      { r: i + 1, c: 2, v: reach.toLocaleString("pt-BR"), s: right },
+      // The reach as a number: the pane writes it in the reader's digits ("42.310" in pt-BR).
+      { r: i + 1, c: 2, v: reach, s: { ...right, nf: "#,##0" } },
       { r: i + 1, c: 3, v: approved, s: { nf: "0%" } },
     );
   }
@@ -1290,20 +1397,17 @@ async function clientsOnly() {
     );
 }
 
-/**
- * Where a cover's words end: inside the middle band the conversation's picture row shows of a portrait picture (it
- * crops to about 1.5 wide for 1 high), so the title reads there as on the mock's cards.
- */
-const COVER_BOTTOM = 990;
+/** Where a cover's last line of title starts: near its foot, as the mock's cards (the row shows them nearly whole). */
+const COVER_BOTTOM = 1100;
 /** The covers' drawing, kept on Rosa's message: an older one is drawn again. */
-const COVER_V = 2;
+const COVER_V = 3;
 /** A cover as Rosa draws them: the gradient, the client's name small, the title in a serif under it. */
 function cover(name: string, colors: string[], title: string[]) {
   const font = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf";
   const text = (t: string) => t.replaceAll("\\", "").replaceAll(":", "\\:").replaceAll("'", "’");
   const lines = title.map(
     (line, i) =>
-      `drawtext=fontfile=${font}:text='${text(line)}':fontcolor=0xF7EFE6:fontsize=96:x=80:y=${COVER_BOTTOM - 96 - (title.length - 1 - i) * 110}`,
+      `drawtext=fontfile=${font}:text='${text(line)}':fontcolor=0xF7EFE6:fontsize=136:x=100:y=${COVER_BOTTOM - (title.length - 1 - i) * 150}`,
   );
   return ffmpeg(name, [
     "-f",
@@ -1312,7 +1416,7 @@ function cover(name: string, colors: string[], title: string[]) {
     `gradients=s=1080x1350:${colors.map((c, i) => `c${i}=0x${c}`).join(":")}:nb_colors=${colors.length}:seed=7:type=radial`,
     "-vf",
     [
-      `drawtext=fontfile=${font}:text='CAFÉ AURORA':fontcolor=0xF7EFE6@0.7:fontsize=34:x=82:y=${COVER_BOTTOM - 96 - (title.length - 1) * 110 - 56}`,
+      `drawtext=fontfile=${font}:text='CAFÉ AURORA':fontcolor=0xF7EFE6@0.75:fontsize=50:x=104:y=${COVER_BOTTOM - (title.length - 1) * 150 - 78}`,
       ...lines,
     ].join(","),
     "-frames:v",
@@ -1709,6 +1813,73 @@ async function dougDmAsTheMock() {
     );
 }
 
+// ── Rosa's apps (the agent's page, s=agente) ───────────────────────────────────────────────────────────────────────
+
+/**
+ * Demo only: the apps the studio connected, as the mock's "Pode usar" lists them (Instagram on the clients' accounts,
+ * the Drive's client folder, Canva), with Rosa allowed the first two. No secret: the demo calls none of them.
+ */
+async function seedApps() {
+  // An earlier demo wrote them as catalog connectors, which they are not: gone, so the servers below take their names.
+  await db
+    .delete(schema.connectorConnections)
+    .where(
+      and(
+        eq(schema.connectorConnections.orgId, ORG_ID),
+        inArray(schema.connectorConnections.connector, ["instagram", "drive", "canva"]),
+      ),
+    );
+  const apps = [
+    { preset: "instagram", tool: "create_post", account: "Café Aurora, Vento Sul", rosa: true },
+    { preset: "drive", tool: "upload_file", account: "Pasta Clientes", rosa: true },
+    { preset: "canva", tool: "create_design", account: null, rosa: false },
+  ];
+  for (const app of apps) {
+    const preset = MCP_PRESETS.find((p) => p.id === app.preset);
+    if (!preset) continue;
+    const [had] = await db
+      .select({ id: schema.connectorConnections.id })
+      .from(schema.connectorConnections)
+      .where(
+        and(
+          eq(schema.connectorConnections.orgId, ORG_ID),
+          eq(schema.connectorConnections.serverUrl, preset.serverUrl),
+          sql`${schema.connectorConnections.revokedAt} is null`,
+        ),
+      );
+    let id = had?.id;
+    if (!id) {
+      // As a server the person connected is kept (`custom:<id>`, its preset known by its address), with no secret.
+      id = crypto.randomUUID();
+      await db.insert(schema.connectorConnections).values({
+        id,
+        orgId: ORG_ID,
+        connector: `custom:${id}`,
+        label: preset.label,
+        serverUrl: preset.serverUrl,
+        authType: "none",
+        accountLabel: app.account,
+        toolPrefix: app.preset,
+        reviewedAt: new Date(),
+        createdByUserId: anaId,
+      });
+      await db.insert(schema.customTools).values({
+        orgId: ORG_ID,
+        connectionId: id,
+        name: app.tool,
+        label: app.tool.replaceAll("_", " "),
+        access: "write",
+        suggestedAccess: "write",
+      });
+    }
+    if (app.rosa)
+      await db
+        .insert(schema.agentScopes)
+        .values({ orgId: ORG_ID, agentId: rosa, connectionId: id, scope: "connector:*", grantedByUserId: anaId })
+        .onConflictDoNothing();
+  }
+}
+
 // ── Run (at the end of the file: the steps above use what the whole module declares) ────────────────────────────────
 
 try {
@@ -1729,6 +1900,7 @@ try {
   await seedRosaDm();
   await seedRoutinesAndAgenda();
   await seedIdea();
+  await seedApps();
   await dougDmAsTheMock();
   await displayNames();
   await unrouted();

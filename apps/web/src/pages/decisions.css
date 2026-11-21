@@ -56,19 +56,9 @@
   color: var(--vd-on-green);
   font-weight: 600;
 }
-.dc-chip:focus-visible {
+html:not([data-pointer]) .dc-chip:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
-}
-/* The two chips that go to another page: an arrow says so. */
-.dc-chip--go > .ac-icon {
-  opacity: 0.7;
-}
-.dc-chips__sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--vd-hair);
 }
 .dc-head__end {
   display: flex;
@@ -118,8 +108,8 @@
 .dc-item.is-open {
   grid-column: 1 / -1;
 }
-.dc-item:focus-visible > .dc-row,
-.dc-row__main:focus-visible {
+html:not([data-pointer]) .dc-item:focus-visible > .dc-row,
+html:not([data-pointer]) .dc-row__main:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -271,22 +261,21 @@
   }
 }
 
-/* A phone's width: one column, the search under the chips across the page. */
+/* A phone's width (the phone mock's s=dec): one column, a small search beside the title, the chips under them. */
 @media (max-width: 760px) {
   .dc-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* The chips wrap there: a line between them would dangle at a row's end. */
-  .dc-chips__sep {
-    display: none;
-  }
   .dc-head__end {
-    width: 100%;
-    margin-left: 0;
+    order: 1;
+    min-width: 0;
+  }
+  .dc-chips {
+    order: 2;
+    flex-basis: 100%;
   }
   .dc-search.ac-searchfield {
-    flex: 1;
-    width: auto;
+    width: 132px;
   }
   .dc-row {
     gap: 10px;
@@ -315,6 +304,31 @@
 @media (max-width: 760px) {
   /* A phone's width: the row itself opens the card, so "Abrir" steps aside for the hand-off. */
   .dc-row__acts > .dc-row__act:not(.ac-btn--primary):not(:only-child) {
+    display: none;
+  }
+}
+
+/*
+ * A phone (phone.html?s=dec): a row's title on one line, cut before its button, as the mock's; the words under it
+ * take two lines if they need them. The button keeps its words without the check.
+ */
+@media (max-width: 760px) {
+  .dc-row__title {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .dc-row__meta {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) {
+    height: 44px;
+    padding-inline: 14px;
+  }
+  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
     display: none;
   }
 }

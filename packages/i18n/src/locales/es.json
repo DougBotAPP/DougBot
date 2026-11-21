@@ -6326,6 +6326,17 @@
     "going": "en curso",
     "failed": "no terminó"
   },
+  "agentProfile": {
+    "works": "Cómo trabaja",
+    "asks": "Pide tu ok",
+    "knows": "Lo que ya sabe",
+    "knowsCount_one": "{{count}} cosa",
+    "knowsCount_other": "{{count}} cosas",
+    "uses": "{{name}} puede usar {{app}}",
+    "revokeTitle": "¿Quitar {{app}} a {{name}}?",
+    "revokeText": "{{name}} deja de usar {{app}} ahora. Puedes devolvérselo cuando quieras.",
+    "revoke": "Quitar"
+  },
   "teamNow": {
     "title": "Tu equipo ahora",
     "coordinates_one": "{{name}} coordina {{count}} agente",
@@ -12065,7 +12076,7 @@
       "startWith_other": "Llamar con {{count}} agentes",
       "peopleOnly": "Llamar sin agentes",
       "callAgent": "Llamar a {{name}}",
-      "keyWhere": "Para llamar a los agentes, este espacio de trabajo necesita una clave de GPT-Live en Configuración › Voz.",
+      "keyWhere": "Para llamar a los agentes, este espacio de trabajo necesita una clave de GPT-Live en Configuración › IA y plan › Voz.",
       "keyOpen": "Agregar la clave",
       "keyAsk": "Pide a quien administra el espacio de trabajo que la agregue.",
       "needsKeyTitle": "Llamar a {{name}} necesita una clave de GPT-Live"
@@ -12211,7 +12222,7 @@
     },
     "errors": {
       "badAudio": "No se pudo leer ese audio. Inténtalo de nuevo.",
-      "off": "Este espacio de trabajo no tiene clave de GPT-Live. Agrega una en Configuración › Voz.",
+      "off": "Este espacio de trabajo no tiene clave de GPT-Live. Agrega una en Configuración › IA y plan › Voz.",
       "keyInvalid": "OpenAI rechazó esta clave.",
       "noAccess": "El proyecto de OpenAI de esta clave no tiene acceso a GPT-Live.",
       "unchecked": "No se pudo verificar la clave con OpenAI. Inténtalo de nuevo.",
@@ -12224,7 +12235,7 @@
       "ended": "Esta llamada terminó.",
       "notIn": "Ya no estás en esta llamada.",
       "noCredits": "No hay créditos para un minuto de llamada. Compra créditos en la página Medios.",
-      "monthLimit": "Las llamadas llegaron al límite de créditos de este mes. Quien configura el workspace puede subirlo en Configuración › Voz.",
+      "monthLimit": "Las llamadas llegaron al límite de créditos de este mes. Quien configura el workspace puede subirlo en Configuración › IA y plan › Voz.",
       "updateApp": "Las llamadas aquí usan la voz de la casa. Actualiza la app para llamar.",
       "noHouse": "La voz de la casa no está disponible aquí.",
       "badLimit": "El límite es un número entero de créditos."
@@ -22608,6 +22619,10 @@
       "askAboveHint": "Una generación más cara se convierte en una solicitud de aprobación en el chat. Vacío: nunca pide.",
       "never": "Nunca pide",
       "spent": "{{spent}} de {{monthly}} créditos usados este mes"
+    },
+    "off": {
+      "title": "Los medios no están configurados aquí",
+      "text": "Crear imágenes y videos necesita el servicio de medios, y todavía no está configurado."
     }
   },
   "portalClients": {
@@ -23020,6 +23035,10 @@
       "add_one": "Agregar {{count}} archivo",
       "add_many": "Agregar {{count}} archivos",
       "add_other": "Agregar {{count}} archivos"
+    },
+    "soon": {
+      "line": "Aquí vas a aprobar posts y videos con tus clientes, con un enlace solo para ellos.",
+      "when": "Muy pronto"
     }
   },
   "dougTeam": {
@@ -24680,7 +24699,8 @@
     "act": {
       "connect": "Conectar",
       "see": "Ver",
-      "fold": "Cerrar"
+      "fold": "Cerrar",
+      "portal": "Enviar al portal"
     },
     "changes": {
       "title": "Pedidos de cambios de los clientes",
@@ -24698,7 +24718,8 @@
       "accept": "Aceptar",
       "accepted": "Aceptada.",
       "openTip": "Ver la propuesta completa"
-    }
+    },
+    "history": "Lo que ya se decidió"
   },
   "places": {
     "nav": "Lugares",
@@ -24782,7 +24803,7 @@
       "other": "Llamar a alguien",
       "you": "tú",
       "noLineTitle": "Doug aún no tiene línea telefónica",
-      "noLineOwner": "Conecta tu servicio de llamadas una vez en Ajustes › Voz y Doug podrá llamar.",
+      "noLineOwner": "Conecta tu servicio de llamadas una vez en Configuración › IA y plan › Voz y Doug podrá llamar.",
       "noLineMember": "Un propietario del espacio de trabajo conecta la línea telefónica. Pídeselo.",
       "notAllowed": "Solo los propietarios y administradores piden llamadas a Doug.",
       "toMine": "Doug te llama al {{number}}.",
@@ -24824,14 +24845,40 @@
       "portal": "Portal de clientes",
       "portalSub": "Tus clientes y sus enlaces",
       "approvals": "Pedir mi aprobación",
-      "approvalsSub": "Quién aprueba por mí y qué apruebo yo",
+      "approvalsSub": "Antes de publicar, enviar o gastar",
       "notifications": "Notificaciones",
-      "notificationsSub": "Lo que llega a tus dispositivos",
+      "notificationsSub": "Decisiones y pedidos de clientes",
       "devMode": "Modo dev",
       "devModeOff": "Muestra los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, registros",
       "devModeOn": "Activado para ti. Los demás miembros siguen en el modo simple.",
       "valueChange": "Cambiar",
-      "valueEdit": "Editar"
+      "valueEdit": "Editar",
+      "valueSee": "Ver",
+      "brand": "Marca",
+      "brandSub": "Colores, tono de voz y guía",
+      "brandEmpty": "Aún no hay marca. Doug la pregunta en su conversación contigo.",
+      "brandTone": "Tono de voz",
+      "brandSite": "Sitio web",
+      "brandAudience": "Para quién",
+      "brandFiles": "Archivos",
+      "brandOpen": "Abrir la guía",
+      "approvalsLevel": {
+        "always": "Todo",
+        "risky": "Solo lo importante",
+        "never": "Nunca"
+      },
+      "theme": {
+        "system": "Automático",
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "themeSub": {
+        "system": "Sigue a la computadora",
+        "light": "Siempre claro",
+        "dark": "Siempre oscuro"
+      },
+      "notificationsOn": "Activadas",
+      "notificationsOff": "Desactivadas"
     },
     "dev": {
       "mcp": "Conectores MCP",
@@ -24853,7 +24900,12 @@
       "storage": "Almacenamiento",
       "storageSub": "Dónde se guardan los archivos",
       "import": "Importar y exportar",
-      "importSub": "Traer o llevar los datos del espacio de trabajo"
+      "importSub": "Traer o llevar los datos del espacio de trabajo",
+      "computersOnline": "{{count}} en línea · escritorio y terminal de los agentes",
+      "mcpCount_one": "{{count}} servidor · {{names}}",
+      "mcpCount_many": "{{count}} servidores · {{names}}",
+      "mcpCount_other": "{{count}} servidores · {{names}}",
+      "valueOpen": "Abrir"
     },
     "widgets": {
       "title": "Widgets",
@@ -24966,6 +25018,11 @@
       "agent_female": "Habla con {{name}}",
       "person": "Habla con {{name}}",
       "channel": "Habla con {{name}}"
+    },
+    "accountSheet": {
+      "title": "Tu cuenta y el workspace",
+      "company": "Empresa",
+      "switch": "Cambiar"
     }
   }
 }

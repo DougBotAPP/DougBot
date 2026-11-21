@@ -377,15 +377,17 @@ describe("Where will your workspace live?", () => {
         expect(el.querySelector(".ac-chip")).toBeNull();
         expect(el.textContent).not.toContain("Free");
         expect(el.textContent).not.toContain("server");
-        const place = () => el.querySelector(".ac-place")?.getAttribute("data-place");
+        // The chosen place under the logo (docs/adr/doug-0055-redesign-vidro.md): its icon and name, its system.
+        const chip = () => el.querySelector(".dk-choose__where");
+        const place = () => chip()?.getAttribute("data-place");
         expect(place()).toBe("cloud");
         await press("On this Mac");
         expect(place()).toBe("here");
-        expect(el.querySelector(".ac-place .dk-mac")?.getAttribute("data-kind")).toBe("mac");
+        expect(chip()?.getAttribute("data-kind")).toBe("mac");
         expect(button("Get this Mac ready")).toBeDefined();
         await press("On a computer that's always on");
         expect(place()).toBe("box");
-        expect(el.querySelector(".ac-place .dk-mac")?.getAttribute("data-kind")).toBe("linux");
+        expect(chip()?.getAttribute("data-kind")).toBe("linux");
         expect(button("See how to install")).toBeDefined();
         await press("In the DougBot cloud");
         await press("Continue in the cloud");
@@ -405,7 +407,7 @@ describe("Where will your workspace live?", () => {
   test("on Windows, this PC by its own words and drawing", () =>
     firstRun("windows", async ({ el, press, button }) => {
       await press("On this PC");
-      expect(el.querySelector(".ac-place .dk-mac")?.getAttribute("data-kind")).toBe("windows");
+      expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("windows");
       expect(button("Get this PC ready")).toBeDefined();
     }));
 

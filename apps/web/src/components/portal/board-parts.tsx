@@ -153,6 +153,7 @@ export function BoardColumn({
   count,
   countKey,
   title,
+  sub,
   headEnd,
   headProps,
   over = false,
@@ -168,6 +169,8 @@ export function BoardColumn({
   countKey?: string;
   /** In place of the plain name (a name pressed to rename it, the field while it is renamed). */
   title?: ReactNode;
+  /** A quiet word after the name (a week's days, "1–7 dez"). */
+  sub?: ReactNode;
   headEnd?: ReactNode;
   headProps?: HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string | undefined>;
   over?: boolean;
@@ -184,6 +187,7 @@ export function BoardColumn({
       <div className="issues-col__head" {...headProps}>
         {icon && <Icon name={icon} size={16} />}
         {title ?? <h2>{name}</h2>}
+        {sub && <small className="portal-col__sub">{sub}</small>}
         <span className="tabular" data-count={countKey}>
           {count}
         </span>
@@ -382,27 +386,60 @@ export function useListDrag({
     let started = false;
     let index = latest.current.ids.indexOf(id);
     let frame = 0;
+    let pending = 0;
     const hold = touch ? window.setTimeout(() => start(), HOLD_MS) : 0;
+    // Read once when the list is lifted (the other lists don't move while it travels): each one's middle in the
+    // board's own coordinates, and where the board sits, so a move reads no layout but the board's scroll.
+    let mids: { id: string; mid: number }[] = [];
+    let wrapLeft = 0;
+    let lit: HTMLElement | null = null;
+    let shown = "";
+    const measure = () => {
+      const w = wrap.getBoundingClientRect();
+      wrapLeft = w.left;
+      mids = [...wrap.querySelectorAll<HTMLElement>("[data-list]")]
+        .filter((c) => c !== column)
+        .map((c) => {
+          const r = c.getBoundingClientRect();
+          return { id: c.dataset.list ?? "", mid: r.left - w.left + wrap.scrollLeft + r.width / 2 };
+        });
+    };
 
     const place = () => {
-      column.style.transform = `translateX(${x - x0 + (wrap.scrollLeft - scroll0)}px)`;
+      pending = 0;
+      const scroll = wrap.scrollLeft;
+      column.style.transform = `translateX(${x - x0 + (scroll - scroll0)}px)`;
       const over = latest.current.onAway ? awayAt(x, y) : null;
       away = over?.where ?? null;
-      lightAway(over?.box ?? null);
-      if (over) return setDrop(null);
-      const others = [...wrap.querySelectorAll<HTMLElement>("[data-list]")].filter((c) => c !== column);
-      let at = others.length;
-      for (let i = 0; i < others.length; i++) {
-        const r = (others[i] as HTMLElement).getBoundingClientRect();
-        if (x < r.left + r.width / 2) {
-          at = i;
-          break;
-        }
+      const box = over?.box ?? null;
+      if (box !== lit) {
+        lit = box;
+        lightAway(box);
       }
-      index = at;
-      const target = others[at] ?? others[at - 1];
-      const targetId = target?.dataset.list;
-      setDrop(targetId ? { id: targetId, where: at < others.length ? "before" : "after" } : null);
+      let next: { id: string; where: "before" | "after" } | null = null;
+      if (!over) {
+        const at0 = x - wrapLeft + scroll;
+        let at = mids.length;
+        for (let i = 0; i < mids.length; i++) {
+          if (at0 < (mids[i] as { mid: number }).mid) {
+            at = i;
+            break;
+          }
+        }
+        index = at;
+        const target = mids[at] ?? mids[at - 1];
+        if (target) next = { id: target.id, where: at < mids.length ? "before" : "after" };
+      }
+      // The board draws again only when the bar between lists moves, not on every pointer move.
+      const key = next ? `${next.id} ${next.where}` : "";
+      if (key !== shown) {
+        shown = key;
+        setDrop(next);
+      }
+    };
+    /** At most one placement per frame, however fast the pointer reports. */
+    const schedule = () => {
+      if (!pending) pending = requestAnimationFrame(place);
     };
     const tick = () => {
       if (away) {
@@ -418,14 +455,21 @@ export function useListDrag({
     };
     function start() {
       started = true;
+      measure();
       setLifted(id);
       document.body.classList.add("issues-dragging");
       place();
       frame = requestAnimationFrame(tick);
     }
     const end = (commit: boolean) => {
+      // The last move not yet placed decides where it lands.
+      if (commit && started && pending) {
+        cancelAnimationFrame(pending);
+        place();
+      }
       window.clearTimeout(hold);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(pending);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("pointercancel", onCancel);
@@ -460,8 +504,9 @@ export function useListDrag({
         if (touch) return far > TOUCH_SLOP ? end(false) : undefined;
         if (far < MOUSE_SLOP) return;
         start();
+        return;
       }
-      place();
+      schedule();
     };
     const onUp = (u: PointerEvent) => u.pointerId === pointerId && end(true);
     const onCancel = (u: PointerEvent) => u.pointerId === pointerId && end(false);

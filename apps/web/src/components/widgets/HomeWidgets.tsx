@@ -1,30 +1,36 @@
 import {
   MISSIONS_WAITING_COUNT,
+  useApprovals,
   useCalendar,
   useMissionList,
-  useNotificationCount,
   usePortalOverview,
+  usePortalPipeline,
   useRoutines,
   useSetChatPrefs,
   useVideoReviews,
   useWaitingOnMe,
   useWorkingRuns,
 } from "@dougbot/client";
+import { clientChangeRequests } from "@dougbot/client/lib/decisions";
+import { relativeTime } from "@dougbot/client/lib/format";
 import {
-  HOME_WIDGETS,
   type HomeWidget,
   homeWidgetsOf,
   moveWidget,
   toggleWidget,
   WIDGET_ICONS,
+  widgetChoices,
   widgetPages,
 } from "@dougbot/client/lib/home-widgets";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, DialogBody, Icon, type IconName } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
+import { approvalPictureId, usePictureUrl } from "@/pages/Decisions";
 import { useOrg } from "../org-context";
 import { usePortalOn } from "../SidebarSetup";
 
@@ -52,9 +58,21 @@ const LINKS: Record<HomeWidget, string> = {
 };
 
 interface Face {
-  number: number;
+  /** Null while it loads: nothing is said until the count arrives, never "0 esperando" (a skeleton instead). */
+  number: number | null;
   word: string;
   line: string | null;
+  /** Under the line, as the phone mock's widgets: who and when (or what about). */
+  sub?: string | null;
+  /** Beside them: the piece's own picture, else a letter on a tile (a client's). */
+  picture?: string | null;
+  mark?: string | null;
+}
+
+/** A query's count once it arrives; null while it loads, 0 when it never will (off, or failed). */
+function countOf<T>(q: { data: T | undefined; isLoading: boolean }, count: (data: T) => number): number | null {
+  if (q.data !== undefined) return count(q.data);
+  return q.isLoading ? null : 0;
 }
 
 /** What each widget shows, from what the app already reads (no store of its own). */
@@ -62,64 +80,113 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const askerName = (a: { type: string; id: string } | null) =>
+    !a
+      ? null
+      : a.type === "agent"
+        ? shownName(dir.anyAgent(a.id)?.name ?? "")
+        : (dir.memberById.get(a.id)?.name ?? null);
   const has = (w: HomeWidget) => shown.includes(w);
   const waiting = useWaitingOnMe(org.id).data?.items;
-  // The same live count as Decisões in the sidebar (what waits on me, approvals included).
-  const waitingCount = useNotificationCount(org.id).data?.waiting ?? waiting?.length ?? 0;
+  // The first decision's piece and who asks: its picture (an approval's own), "Rosa · amanhã 10h".
+  const firstApprovalId = waiting?.[0]?.source.approvalId;
+  const approval = useApprovals(org.id).data?.find((a) => a.id === firstApprovalId);
+  const firstPicture = usePictureUrl(approvalPictureId(approval?.params));
+  // The same count as Decisões in the sidebar, on its page and in the phone's tab bar.
+  const waitingCount = useDecisionsCount();
   const portalOn = usePortalOn();
-  const portal = usePortalOverview(org.id, portalOn && (has("changes") || has("portal") || has("deliveries"))).data;
-  const working = useWorkingRuns(org.id, has("working")).data;
-  const reviews = useVideoReviews(org.id).data;
-  const routines = useRoutines(org.id).data;
-  const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT).data;
+  const portalQuery = usePortalOverview(org.id, portalOn && (has("changes") || has("portal") || has("deliveries")));
+  // The clients' latest words for Alterações ("“Verde claro?”", "Ipê · há 1 h"), from the same read as Decisões'.
+  const asked = clientChangeRequests(usePortalPipeline(org.id, portalOn && has("changes")).data?.entries)[0];
+  const portal = portalQuery.data;
+  const workingQuery = useWorkingRuns(org.id, has("working"));
+  const working = workingQuery.data;
+  const reviewsQuery = useVideoReviews(org.id);
+  const routinesQuery = useRoutines(org.id);
+  const missionsQuery = useMissionList(org.id, MISSIONS_WAITING_COUNT);
   const day = useMemo(() => {
     const from = new Date();
     from.setHours(0, 0, 0, 0);
     return { from: from.toISOString(), to: new Date(from.getTime() + 86_400_000).toISOString() };
   }, []);
-  const agenda = useCalendar(org.id, day.from, day.to).data;
+  const agendaQuery = useCalendar(org.id, day.from, day.to);
+  const agenda = agendaQuery.data;
   const clients = portal?.clients ?? [];
   const totals = portalTotals(clients);
   const adjusting = clients.filter((c) => c.counts.adjusting > 0);
   const firstWait = waiting?.[0];
   const firstRun = working?.[0];
   const firstEvent = agenda?.events[0];
-  const inReview = (reviews ?? []).filter((r) => r.status === "in_review");
-  const activeRoutines = (routines ?? []).filter((r) => r.pausedReason === null);
+  const inReview = (reviewsQuery.data ?? []).filter((r) => r.status === "in_review");
+  const activeRoutines = (routinesQuery.data ?? []).filter((r) => r.pausedReason === null);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const portalCount = (count: () => number) => countOf(portalQuery, count);
   return {
-    decisions: { number: waitingCount, word: t("places.widgets.waiting"), line: firstWait?.question ?? null },
+    decisions: {
+      number: waitingCount,
+      word: t("places.widgets.waiting"),
+      line: firstWait?.question ?? null,
+      sub: firstWait
+        ? [
+            askerName(firstWait.asker),
+            approval?.detail.includes(" · ")
+              ? approval.detail.split(" · ").pop()
+              : relativeTime(t, i18n.language, firstWait.since),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
+      picture: firstPicture,
+    },
     changes: {
-      number: adjusting.length,
+      number: portalCount(() => adjusting.length),
       word: t("places.widgets.fromClients"),
-      line: adjusting[0] ? (adjusting[0].name ?? portalClientName(adjusting[0].client)) : null,
+      line: asked?.note
+        ? `“${asked.note.trim()}”`
+        : adjusting[0]
+          ? (adjusting[0].name ?? portalClientName(adjusting[0].client))
+          : null,
+      sub: asked
+        ? [portalClientName(asked.client), asked.noteAt ? relativeTime(t, i18n.language, asked.noteAt) : null]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
+      mark: asked ? portalClientName(asked.client).charAt(0) : null,
     },
     working: {
-      number: working?.length ?? 0,
+      number: countOf(workingQuery, (w) => w.length),
       word: t("places.widgets.working"),
       line: firstRun ? (dir.agentById.get(firstRun.agentId)?.name ?? null) : null,
     },
     agenda: {
-      number: agenda?.events.length ?? 0,
+      number: countOf(agendaQuery, (a) => a.events.length),
       word: t("places.widgets.today"),
       line: firstEvent ? `${firstEvent.allDay ? "" : `${time(firstEvent.start)} · `}${firstEvent.title}` : null,
     },
     portal: {
-      number: totals.open,
+      number: portalCount(() => totals.open),
       word: t("places.widgets.open"),
       line: clients[0] ? (clients[0].name ?? portalClientName(clients[0].client)) : null,
     },
-    review: { number: inReview.length, word: t("places.widgets.toReview"), line: inReview[0]?.title ?? null },
+    review: {
+      number: countOf(reviewsQuery, () => inReview.length),
+      word: t("places.widgets.toReview"),
+      line: inReview[0]?.title ?? null,
+    },
     deliveries: {
-      number: totals.counts.posted + totals.counts.scheduled,
+      number: portalCount(() => totals.counts.posted + totals.counts.scheduled),
       word: t("places.widgets.delivered"),
       line: null,
     },
-    aiUsage: { number: working?.length ?? 0, word: t("places.widgets.working"), line: null },
+    aiUsage: { number: countOf(workingQuery, (w) => w.length), word: t("places.widgets.working"), line: null },
     whatsapp: { number: 0, word: t("places.widgets.new"), line: null },
-    tasks: { number: missions?.counts.waitingYou ?? 0, word: t("places.widgets.waiting"), line: null },
+    tasks: {
+      number: countOf(missionsQuery, (m) => m.counts.waitingYou),
+      word: t("places.widgets.waiting"),
+      line: null,
+    },
     routines: {
-      number: activeRoutines.length,
+      number: countOf(routinesQuery, () => activeRoutines.length),
       word: t("places.widgets.automatic"),
       line: activeRoutines[0]?.name ?? null,
     },
@@ -130,7 +197,8 @@ export function HomeWidgets() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const save = useSetChatPrefs(org.id);
-  const list = homeWidgetsOf(org.chatPrefs);
+  const portalOn = usePortalOn();
+  const list = homeWidgetsOf(org.chatPrefs, portalOn);
   const faces = useWidgetFaces(list);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -173,7 +241,8 @@ export function HomeWidgets() {
     <section className="vd-widgets" aria-label={t("places.widgets.title")} data-editing={editing || undefined}>
       {editing && (
         <div className="vd-widgets__bar">
-          <Button size="sm" variant="default" icon="plus" onClick={() => setAdding(true)}>
+          {/* The words carry the "+" ("+ Widget"): no icon besides, never "+ + Widget". */}
+          <Button size="sm" variant="default" onClick={() => setAdding(true)}>
             {t("places.widgets.add")}
           </Button>
           <span className="vd-widgets__hint">{t("places.widgets.dragHint")}</span>
@@ -194,10 +263,28 @@ export function HomeWidgets() {
                     <i aria-hidden="true" />
                     {t(`places.widgets.kind.${id}`)}
                   </span>
-                  <span className="vd-widget__big">
-                    <b>{face?.number ?? 0}</b> {face?.word}
-                  </span>
-                  {face?.line && <span className="vd-widget__line">{face.line}</span>}
+                  {face?.number == null ? (
+                    <span className="vd-widget__big vd-widget__big--wait" aria-hidden="true" />
+                  ) : (
+                    <span className="vd-widget__big">
+                      <b>{face.number}</b> {face.word}
+                    </span>
+                  )}
+                  {face?.line && (
+                    <span className="vd-widget__item">
+                      {face.picture ? (
+                        <img className="vd-widget__pic" src={face.picture} alt="" />
+                      ) : face.mark ? (
+                        <span className="vd-widget__pic vd-widget__pic--mark" aria-hidden="true">
+                          {face.mark}
+                        </span>
+                      ) : null}
+                      <span className="vd-widget__words">
+                        <span className="vd-widget__line">{face.line}</span>
+                        {face.sub && <small className="vd-widget__sub">{face.sub}</small>}
+                      </span>
+                    </span>
+                  )}
                 </>
               );
               return (
@@ -252,7 +339,6 @@ export function HomeWidgets() {
         {pages.length === 0 && (
           <div className="vd-widgets__page">
             <button type="button" className="vd-widget vd-widget--empty vd-card" onClick={() => setAdding(true)}>
-              <Icon name="plus" size={18} />
               {t("places.widgets.add")}
             </button>
           </div>
@@ -292,7 +378,7 @@ export function HomeWidgets() {
           <DialogBody>
             <p className="vd-muted">{t("places.widgets.addHint")}</p>
             <div className="vd-widgets__sheet">
-              {HOME_WIDGETS.map((id) => {
+              {widgetChoices(portalOn).map((id) => {
                 const on = list.includes(id);
                 return (
                   <button

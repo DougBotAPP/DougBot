@@ -337,11 +337,21 @@ function Choose({
   };
   return (
     <div className="dk-choose">
-      <div className="dk-choose__sky">
-        <PlaceArt place={pick} computer={host.platform} shape="tall" />
-        <span className="dk-choose__brand" aria-hidden="true">
-          <BrandFace size="sm" />
-          DougBot
+      {/* The official logo large on its lime light, the place chosen as a glass chip under it (docs/adr/
+          doug-0055-redesign-vidro.md): the brand first, then where it will live. */}
+      <div className="dk-choose__sky" aria-hidden="true">
+        <span className="dk-choose__brand">DougBot</span>
+        <span className="dk-choose__hero">
+          <BrandFace size="xl" />
+          <span
+            className="dk-choose__where"
+            key={pick}
+            data-place={pick}
+            data-kind={pick === "cloud" ? undefined : pick === "box" ? "linux" : host.platform}
+          >
+            <Icon name={placeIcon(pick, host.platform)} size={16} />
+            {t(`desktop.place.${pick}`)}
+          </span>
         </span>
       </div>
       <div className="dk-choose__main">
@@ -354,6 +364,11 @@ function Choose({
           onValueChange={setPick}
           options={places.map((p) => ({
             value: p,
+            leading: (
+              <span className="dk-choose__icon">
+                <Icon name={placeIcon(p, host.platform)} size={20} />
+              </span>
+            ),
             title:
               p === "cloud" ? (
                 <>
@@ -392,6 +407,17 @@ function Choose({
       </div>
     </div>
   );
+}
+
+/** A place's icon: the cloud, this computer by its system, or the always-on computer (a Linux box or a Mac mini). */
+function placeIcon(place: Place, computer: "mac" | "windows" | "linux") {
+  if (place === "cloud") return "cloud" as const;
+  if (place === "box") return "computerLinux" as const;
+  return computer === "mac"
+    ? ("computerMac" as const)
+    : computer === "windows"
+      ? ("computerWindows" as const)
+      : ("computerLinux" as const);
 }
 
 function BackLink({ label, onClick }: { label: string; onClick: () => void }) {

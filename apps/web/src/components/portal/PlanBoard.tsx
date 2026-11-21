@@ -3,6 +3,7 @@ import { useMovePortalCard, useMovePortalCardAcross, usePortalLists, useSavePort
 import {
   PORTAL_NO_LIST,
   portalChecks,
+  portalDayOf,
   portalErrorText,
   portalLink,
   portalMovedAcross,
@@ -35,6 +36,65 @@ import { DeleteCardDialog } from "./PortalBoard";
 import { LabelChip, stageWords } from "./stage";
 
 type Column = { id: string; name: string; cards: PlanCard[]; list: boolean };
+
+const dayParts = (day: string) => {
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  return { y, m, d, date: new Date(y, m - 1, d) };
+};
+
+/** A day as the redesign's badge says it, short and without dots ("3 dez", "Dec 3"); another year's keeps its year. */
+export function shortDay(locale: string, date: string | null | undefined, now = new Date()): string | null {
+  const day = portalDayOf(date);
+  if (!day) return portalWhen(locale, date, now);
+  const { y, date: at } = dayParts(day);
+  if (y !== now.getFullYear()) return portalWhen(locale, date, now);
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" })
+    .formatToParts(at)
+    .filter((p) => p.type === "day" || p.type === "month")
+    .map((p) => p.value.replace(/\.$/, ""))
+    .join(" ");
+}
+
+const monthShort = (locale: string, at: Date) =>
+  new Intl.DateTimeFormat(locale, { month: "short" }).format(at).replace(/\.$/, "");
+
+/**
+ * The days a list of the schedule covers, beside its name, when its cards say it (docs/adr/doug-0055-redesign-vidro.md,
+ * the mock's "Semana 1 · 1–7 dez"): a list named for a week of the month ("Semana 2", "Week 2") whose dated cards all
+ * fall in that week shows the week's days (8–14); any other list whose dated cards fall within seven days shows from
+ * the first to the last. Nothing when its cards have no day, or spread wider.
+ */
+export function listDays(locale: string, name: string, cards: readonly { postOn: string | null }[]): string | null {
+  const days = cards.flatMap((c) => portalDayOf(c.postOn) ?? []).sort();
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (!first || !last) return null;
+  const a = dayParts(first);
+  const b = dayParts(last);
+  const week = Number(name.match(/\b(?:semana|week|semaine|woche|settimana|minggu)\s*(\d)\b/i)?.[1] ?? 0);
+  if (week > 0 && a.y === b.y && a.m === b.m) {
+    const start = (week - 1) * 7 + 1;
+    const end = Math.min(start + 6, new Date(a.y, a.m, 0).getDate());
+    if (a.d >= start && b.d <= end) return `${start}–${end} ${monthShort(locale, a.date)}`;
+  }
+  if ((b.date.getTime() - a.date.getTime()) / 86_400_000 > 6) return null;
+  if (first === last) return shortDay(locale, first);
+  return a.m === b.m
+    ? `${a.d}–${b.d} ${monthShort(locale, a.date)}`
+    : `${shortDay(locale, first)} – ${shortDay(locale, last)}`;
+}
+
+/** The card whose post goes out first from today on (not yet posted): the schedule marks its day in lime. */
+function soonestOf(cards: readonly PlanCard[], now = new Date()): string | null {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  let best: { id: string; day: string } | null = null;
+  for (const c of cards) {
+    const day = portalDayOf(c.postOn);
+    if (!day || day < today || c.stage === "posted" || c.material) continue;
+    if (!best || day < best.day) best = { id: c.id, day };
+  }
+  return best?.id ?? null;
+}
 
 /** Where a card can go from its menus: a list, and the part of the page it is in (the schedule or the materials). */
 export type CardMoveTo = { id: string; name: string; group: string; away: boolean; go: () => void };
@@ -87,6 +147,7 @@ export function PlanBoard({
       : []),
   ];
   const nameOf = (id: string) => columns.find((c) => c.id === id)?.name ?? "";
+  const soonest = section === "plan" ? soonestOf(columns.flatMap((c) => c.cards)) : null;
   const here = t(section === "materials" ? "portal.materials.tab" : "portal.plan.tab");
   const there = t(section === "materials" ? "portal.plan.tab" : "portal.materials.tab");
   const otherKind: PortalListKind = section === "materials" ? "plan" : "materials";
@@ -178,6 +239,7 @@ export function PlanBoard({
               key={col.id}
               className="plan-col"
               name={col.name}
+              sub={section === "plan" && col.list ? listDays(i18n.language, col.name, col.cards) : null}
               count={dnd.count(col.id)}
               countKey={col.id}
               over={dnd.over === col.id}
@@ -255,6 +317,7 @@ export function PlanBoard({
                   <PlanCardFace
                     card={card}
                     labels={plan.labels}
+                    soon={card.id === soonest}
                     picked={picked}
                     drag={changes ? { ...dnd.card(card, col.id), help: helpId } : undefined}
                     onOpen={() => onOpen(card.id)}
@@ -458,6 +521,7 @@ function AddCard({ client, list, cards }: { client: string; list: string; cards:
 export function PlanCardFace({
   card,
   labels,
+  soon = false,
   picked = false,
   drag,
   moves = [],
@@ -467,6 +531,8 @@ export function PlanCardFace({
 }: {
   card: PlanCard;
   labels: PortalLabel[];
+  /** The card whose post goes out first: its day in lime. */
+  soon?: boolean;
   picked?: boolean;
   drag?: CardDrag;
   moves?: CardMoveTo[];
@@ -480,8 +546,8 @@ export function PlanCardFace({
   const copyLink = useCopyCardLink();
   const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
   const checks = portalChecks(card);
-  const post = portalWhen(i18n.language, card.postOn);
-  const produce = portalWhen(i18n.language, card.produceOn);
+  const post = shortDay(i18n.language, card.postOn);
+  const produce = shortDay(i18n.language, card.produceOn);
   const link = portalLink(card.link);
   const rightClick = contextMenuHandler(() => {
     const entries: MenuEntry[] = [
@@ -505,15 +571,22 @@ export function PlanCardFace({
   });
   const facts: LineFact[] = [
     ...(post
-      ? [{ key: "post", icon: "calendar" as const, text: post, title: t("portal.plan.postOn", { when: post }) }]
+      ? [
+          {
+            key: "post",
+            icon: "clock" as const,
+            text: post,
+            title: t("portal.plan.postOn", { when: portalWhen(i18n.language, card.postOn) }),
+          },
+        ]
       : []),
     ...(produce
       ? [
           {
             key: "produce",
-            icon: "clock" as const,
+            icon: "calendar" as const,
             text: produce,
-            title: t("portal.plan.produceOn", { when: produce }),
+            title: t("portal.plan.produceOn", { when: portalWhen(i18n.language, card.produceOn) }),
           },
         ]
       : []),
@@ -559,6 +632,7 @@ export function PlanCardFace({
       label={`${card.title}, ${stageWords(t, card.stage, card.review)}`}
       className="plan-card"
       data-stage={card.stage}
+      data-soon={soon ? "" : undefined}
       picked={picked}
       drag={drag}
       onOpen={onOpen}
@@ -619,7 +693,9 @@ export function PlanCardFace({
       // its menu.
       chips={
         <>
-          <Chip className="plan-card__kind">{t(`portal.types.${card.type}`)}</Chip>
+          <Chip className="plan-card__kind" data-type={card.type}>
+            {t(`portal.types.${card.type}`)}
+          </Chip>
           {mine.map((label) => (
             <LabelChip key={label.id} label={label} />
           ))}

@@ -40,11 +40,11 @@ describe("voice messages in Configurações (ADR 0100)", () => {
     expect(screen().getByRole("switch", { name: "Mensagens de voz" }).hasAttribute("disabled")).toBe(false);
   });
 
-  test("Voz is a row of Geral on every server (live voice, ADR doug-0006); voice messages' own key only self-hosted", async () => {
-    // Geral lists the workspace's pages as rows (docs/adr/doug-0055-redesign-vidro.md): the list marks Geral.
+  test("Voz is a tab of IA e plano on every server (live voice, ADR doug-0006); voice messages' own key only self-hosted", async () => {
+    // Geral keeps the mock's six rows (docs/adr/doug-0055-redesign-vidro.md): the voice goes with the AI.
     const geral = () =>
       within(screen().getByRole("navigation", { name: "Seções das configurações" })).getByRole("link", {
-        name: "Geral",
+        name: "IA e plano",
       });
     await go({ authConfig: { cloud: false }, media: { voiceAvailable: true } });
     expect(geral().getAttribute("aria-current")).toBe("page");

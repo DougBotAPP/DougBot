@@ -7,10 +7,12 @@ import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ClientFaces } from "@/components/Sidebar";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useAgentPresence } from "@/hooks/usePresence";
 
 /** How many clients the home lists (the rest are in the sidebar). */
 const CLIENTS = 6;
@@ -26,8 +28,10 @@ export function HomeRoster() {
   const drawer = useNavDrawer();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id).data ?? [];
-  if (!drawer?.compact) return null;
   const doug = dir.agents.find((a) => isRightHand(a));
+  // Lime only while it works (the mock's "··· Montando o relatório semanal"); otherwise its role, muted.
+  const working = useAgentPresence(doug?.id)?.work?.state === "working";
+  if (!drawer?.compact) return null;
   const clients = channels
     .filter((c) => c.isMember && c.lastMessage)
     .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""))
@@ -47,7 +51,7 @@ export function HomeRoster() {
             <AgentAvatar agentId={doug.id} name={shownName(doug.name)} size="md" />
             <span className="vd-roster__text">
               <b>{shownName(doug.name)}</b>
-              <small>{doug.role}</small>
+              {working ? <AgentDoingLine agentId={doug.id} className="vd-roster__doing" /> : <small>{doug.role}</small>}
             </span>
           </Link>
         </section>

@@ -458,8 +458,8 @@ describe("a conversation shown again after another page", () => {
     await burst();
     const first = await openThread(root.id);
     expect(first.textContent).toContain("primeira resposta");
-    // Esperando você, where the approvals wait (the sidebar has no Aprovações row of its own).
-    await click(links().find((a) => a.getAttribute("href")?.endsWith("/waiting")));
+    // Decisões, where the approvals wait (a place of the sidebar, docs/adr/doug-0055-redesign-vidro.md).
+    await click(document.querySelector('.places a[href$="/waiting"]'));
     await w.as.admin(`/channels/${w.general}/messages`, {
       json: { body: "resposta enquanto eu aprovava", threadId: root.id },
     });

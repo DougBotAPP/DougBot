@@ -3541,6 +3541,8 @@ const Timeline = memo(function Timeline({
       );
     }
     if (item.kind === "day") {
+      // Between days only, as the mock: never a date on top of the conversation (docs/adr/doug-0055-redesign-vidro.md).
+      if (!rows.some((r) => r.props.message)) continue;
       rows.push(
         <DayDivider key={item.key} day={item.iso}>
           {dayLabel(t, i18n.language, item.iso)}
@@ -4956,6 +4958,15 @@ export const TimelineMessage = memo(function TimelineMessage({
         grouped={grouped && !waiting && !pair}
         own={own}
         run={run}
+        // Where the conversation names who speaks (a group), mine too, as the mock: "Você · 09:12" over my bubble.
+        ownHead={
+          own && namesShown && !live ? (
+            <>
+              <b>{t("shell.you")}</b>
+              <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time>
+            </>
+          ) : undefined
+        }
         bare={waiting || !bodyShown}
         quote={
           quoted || liveRef ? (

@@ -19,7 +19,9 @@ import { approvalCardItems } from "@dougbot/client/lib/approval-card";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import { approvalTitle } from "@dougbot/client/lib/approval-words";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
+import { channelTitle } from "@dougbot/client/lib/channel-name";
 import {
+  approvalAsks,
   type DecisionFilter,
   decisionKindOf,
   inDecisionFilter,
@@ -109,6 +111,7 @@ import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCa
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { colorOf, prepareBurst } from "@/components/Sky";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { lookOf } from "@/lib/look";
@@ -1413,7 +1416,8 @@ function DecisionRow({
     (a.messageId ? approvalCardItems(approvals.data, a.messageId, a) : [a]).filter((x) => x.status === "pending")
       .length > 1;
   const picture = usePictureUrl(approvalPictureId(a?.params));
-  const kind = decisionKindOf(n);
+  const kind = decisionKindOf(n, a);
+  const asks = a ? approvalAsks(a) : null;
   const found = teamWatchOf(n);
   const source = sourceOf(t, n, channelName);
   const when = whenText(t, i18n.language, n.createdAt);
@@ -1421,16 +1425,37 @@ function DecisionRow({
   const tt = t as unknown as (key: string) => string;
   const words = a ? approvalTitle(t, a) : (l.title ?? l.text ?? "");
   const label = [name, words].filter(Boolean).join(": ");
-  const title: ReactNode =
-    a || n.kind === "agent_question" ? words : <Headline n={n} dir={dir} channelName={channelName} />;
+  // An agent asking to connect an app reads as the mock's row: "Conectar Gmail", then who asks and why.
+  const connectAsk = n.kind === "admin_ask" && l.reason === "connector" && Boolean(l.title);
+  const title: ReactNode = connectAsk ? (
+    t("connectors.connectName", { name: l.title ?? "" })
+  ) : a || n.kind === "agent_question" ? (
+    words
+  ) : (
+    <Headline n={n} dir={dir} channelName={channelName} />
+  );
   const where = a ? channelName(a.channelId) || source?.[1] : source?.[1];
   // Who asks, where and when; a row whose headline names who says what it is about instead (a secret's name).
-  const asks = n.kind === "approval" || n.kind === "agent_question";
-  const meta = [asks ? name : waitSubLine(t, n, dir), where, when].filter(Boolean).join(" · ");
+  const asked = n.kind === "approval" || n.kind === "agent_question";
+  // An approval says what it is about where its detail has a last part of its own ("Instagram do Café Aurora ·
+  // amanhã 10h" → "amanhã 10h"), as the mock; else when it came.
+  const about = a?.detail.includes(" · ") ? a.detail.split(" · ").pop()?.trim() : undefined;
+  const meta = (connectAsk ? [name, l.text, when] : [asked ? name : waitSubLine(t, n, dir), where, about || when])
+    .filter(Boolean)
+    .join(" · ");
   const icon: IconName =
     kind === "approve" ? "approve" : kind === "connect" ? "plug" : kind === "spend" ? "coin" : (source?.[0] ?? "bell");
   const act = (() => {
-    if (a && a.status === "pending" && a.canDecide && !grouped) return <ApproveButton approval={a} />;
+    // The words by what it asks, as the mock: a spend opens to be seen first ("Ver", its Aprovar inside), a piece for
+    // the client goes to the portal ("Enviar ao portal"), the rest "Aprovar".
+    if (a && a.status === "pending" && a.canDecide && !grouped && asks === "spend")
+      return (
+        <Button size="sm" aria-expanded={open} onClick={() => h.onToggle(n)}>
+          {open ? t("decisionsPage.act.fold") : t("decisionsPage.act.see")}
+        </Button>
+      );
+    if (a && a.status === "pending" && a.canDecide && !grouped)
+      return <ApproveButton approval={a} label={asks === "portal" ? t("decisionsPage.act.portal") : undefined} />;
     if (n.kind === "agent_question")
       return (
         <Button size="sm" variant="primary" icon="reply" onClick={() => h.onReply(n)}>
@@ -1576,6 +1601,9 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
   // "Esperando você" is Decisões now, one of the five places (docs/adr/doug-0055-redesign-vidro.md).
   const title = waitingOnly ? t("places.decisions") : t("notifications.title");
   const badge = useNotificationCount(org.id);
+  const decisionsCount = useDecisionsCount();
+  // The requests themselves: a spend goes under Gastos (`decisionKindOf`).
+  const approvalList = useApprovals(org.id).data;
   const action = useNotificationAction(org.id);
   const reply = useNotificationReply(org.id);
   const [cur, setCur] = useState<string | null>(null);
@@ -1595,7 +1623,11 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
   const counts = list.data?.pages[0]?.counts;
   const { fresh, pulse } = useArrivals(items, filter, list.isSuccess && !list.isPlaceholderData);
   const mine = dir.memberById.get(me.user.id)?.handle ?? null;
-  const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? "";
+  // What everyone sees (a client's room is "Café Aurora", never its slug "cafe-aurora").
+  const channelName = (id: string) => {
+    const c = channels.data?.find((x) => x.id === id);
+    return c ? channelTitle(c) : "";
+  };
   // "Concluídas": by when each was marked done, waiting or not.
   const doneView = filter === "done";
   const waiting = doneView ? [] : sortWaiting(items.filter((n) => n.waiting));
@@ -1965,8 +1997,11 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
     const decisions = waiting.filter((n) => n.kind !== "proposal_waiting");
     const shown = decisions.filter(
       (n) =>
-        inDecisionFilter(kindFilter, n) &&
-        matchesQuery(query, notificationTexts(n, [nameOf(t, dir, n.actors[0]), sourceOf(t, n, channelName)?.[1]])),
+        inDecisionFilter(
+          kindFilter,
+          n,
+          n.kind === "approval" ? approvalList?.find((x) => x.id === n.source.approvalId) : undefined,
+        ) && matchesQuery(query, notificationTexts(n, [nameOf(t, dir, n.actors[0]), sourceOf(t, n, channelName)?.[1]])),
     );
     const narrowed = kindFilter !== "all" || query.trim() !== "";
     return (
@@ -1978,7 +2013,8 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
             setKindFilter(f);
             setCur(null);
           }}
-          total={decisions.length}
+          // One count everywhere (the sidebar's, the home's widget and the phone's tab bar read the same).
+          total={decisionsCount ?? decisions.length}
           query={query}
           onQuery={setQuery}
           tools={keysMenu(

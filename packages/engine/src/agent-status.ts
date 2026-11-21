@@ -437,7 +437,8 @@ function storedLine(a: StoredStatus, aliveRuns: Map<string, unknown>, now: Date)
           by: "self",
           text: a.statusText,
           kind: null,
-          subject: null,
+          // What its own line is about, when it says (the task it works on): the agent's pane heads with it.
+          subject: a.statusSubject,
           emoji: a.statusEmoji,
           until: a.statusUntil?.toISOString() ?? null,
         };

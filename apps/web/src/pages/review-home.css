@@ -99,8 +99,9 @@
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
 }
-:is(.rh__chip, .rh__send, .rh__row, .rh__all, .rh-tc, .rh-pin, .rh-more__link, .rh-player__play):focus-visible,
-.rh-tl__bar:focus-visible {
+html:not([data-pointer])
+  :is(.rh__chip, .rh__send, .rh__row, .rh__all, .rh-tc, .rh-pin, .rh-more__link, .rh-player__play):focus-visible,
+html:not([data-pointer]) .rh-tl__bar:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
 }
