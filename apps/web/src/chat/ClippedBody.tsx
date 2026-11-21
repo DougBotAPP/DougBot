@@ -1,4 +1,5 @@
 import { LONG_MESSAGE } from "@dougbot/client/lib/message-length";
+import { Icon } from "@dougbot/ui";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useChannelActions } from "@/components/channel-actions";
@@ -54,6 +55,7 @@ export function ClippedBody({
             }}
           >
             {t("channel.long.more")}
+            <Icon name="chevronDown" size={16} inline />
           </button>
         )}
       </div>
