@@ -349,7 +349,14 @@
     "transcribing": "Wird transkribiert…",
     "noWords": "Nichts gehört",
     "dictationFailed": "Transkription fehlgeschlagen. Versuche es erneut.",
-    "seeAll": "Alles anzeigen"
+    "seeAll": "Alles anzeigen",
+    "holdToRecord": "Halten, um eine Sprachnachricht aufzunehmen",
+    "slideCancel": "Zum Abbrechen wischen",
+    "recordingMessage": "Sprachnachricht wird aufgenommen",
+    "deleteTake": "Aufnahme löschen",
+    "sendTake": "Sprachnachricht senden",
+    "lockHint": "Nach oben wischen, um freihändig aufzunehmen",
+    "tooShort": "Zu kurz: etwas länger halten"
   },
   "chat": {
     "someone": "Jemand",

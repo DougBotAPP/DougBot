@@ -349,7 +349,14 @@
     "transcribing": "Bezig met uitschrijven…",
     "noWords": "Niets gehoord",
     "dictationFailed": "Uitschrijven lukte niet. Probeer het opnieuw.",
-    "seeAll": "Alles bekijken"
+    "seeAll": "Alles bekijken",
+    "holdToRecord": "Houd ingedrukt om een spraakbericht op te nemen",
+    "slideCancel": "Veeg om te annuleren",
+    "recordingMessage": "Spraakbericht wordt opgenomen",
+    "deleteTake": "Opname verwijderen",
+    "sendTake": "Spraakbericht versturen",
+    "lockHint": "Veeg omhoog om handsfree op te nemen",
+    "tooShort": "Te kort: houd iets langer ingedrukt"
   },
   "chat": {
     "someone": "Iemand",

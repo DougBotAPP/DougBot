@@ -385,6 +385,13 @@ export const featureKeysEn = {
     dictationFailed: "Couldn't transcribe. Try again.",
     /** Under a voice message's first line of words, when there is more. */
     seeAll: "See all",
+    holdToRecord: "Hold to record a voice message",
+    slideCancel: "Slide to cancel",
+    recordingMessage: "Recording a voice message",
+    deleteTake: "Delete the recording",
+    sendTake: "Send the voice message",
+    lockHint: "Slide up to keep recording hands free",
+    tooShort: "Too short: hold a little longer",
   },
   chat: {
     someone: "Someone",

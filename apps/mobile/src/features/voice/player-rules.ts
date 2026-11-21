@@ -1,0 +1,109 @@
+/**
+ * The voice note's rules, shared by the app's own conversations and WhatsApp's (docs/adr/doug-0056-redesign-vidro-celular.md,
+ * docs/adr/doug-0034-whatsapp-files.md addendum 2026-11-21), pure so they are unit-tested: a recording's loudness as the
+ * bars drawn, the microphone's level while recording, and what a hold on the mic means at each moment.
+ */
+
+/** A bar's width and the room after it, in points. */
+export const BAR_W = 3;
+export const BAR_GAP = 2;
+/** The lowest a bar is drawn, as a share of the wave's height: silence still reads as a voice note. */
+export const BAR_FLOOR = 0.14;
+
+/** How many bars fit `width` points. */
+export const barCount = (width: number) =>
+  width > 0 ? Math.max(8, Math.floor((width + BAR_GAP) / (BAR_W + BAR_GAP))) : 0;
+
+/**
+ * A recording's loudness taken to `count` bars, each 0 to 1 (never under `BAR_FLOOR`), the loudest at full height:
+ * WhatsApp's waveform (0 to 100) and the app's peaks (0 to 1) alike. With none, a calm shape of the message's own
+ * (`seed`), the same every time.
+ */
+export function barsOf(levels: readonly number[] | null | undefined, seed: string, count: number): number[] {
+  if (count <= 0) return [];
+  if (levels && levels.length > 0) {
+    const peak = Math.max(...levels, 1e-6);
+    return Array.from({ length: count }, (_, i) => {
+      const from = Math.floor((i * levels.length) / count);
+      const to = Math.max(from + 1, Math.floor(((i + 1) * levels.length) / count));
+      const value = Math.max(...levels.slice(from, to)) / peak;
+      return Math.max(BAR_FLOOR, Math.min(1, value));
+    });
+  }
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return Array.from({ length: count }, () => {
+    hash = (hash * 1103515245 + 12345) >>> 0;
+    return BAR_FLOOR + ((hash % 1000) / 1000) * 0.6;
+  });
+}
+
+/** What the clock under the wave says: the whole length at rest, where it is once played or moved (seconds). */
+export function clockSeconds(durationMs: number, at: number, started: boolean): number {
+  const total = Math.max(0, durationMs) / 1000;
+  return started ? total * Math.min(1, Math.max(0, at)) : total;
+}
+
+/** A fraction of the wave from a touch at `x` of `width`. */
+export function fractionAt(x: number, width: number): number {
+  "worklet";
+  return width > 0 ? Math.max(0, Math.min(0.999, x / width)) : 0;
+}
+
+// ── Recording ────────────────────────────────────────────────────────────────
+
+/** How often the live wave reads the microphone's level: about 25 times a second. */
+export const METER_MS = 40;
+/** The bars the live wave keeps: what fits the recording strip, the newest on the right. */
+export const LIVE_BARS = 40;
+/** The quietest level that still moves a bar (dBFS); below it is the room's hiss. */
+const QUIET_DB = -50;
+
+/** The microphone's level (`metering`, dBFS, -160 to 0) as a bar's height, 0 to 1 (never under `BAR_FLOOR`). */
+export function meterLevel(db: number | null | undefined): number {
+  if (db === null || db === undefined || !Number.isFinite(db)) return BAR_FLOOR;
+  const share = (db - QUIET_DB) / -QUIET_DB;
+  return Math.max(BAR_FLOOR, Math.min(1, share));
+}
+
+/** The live wave after one more reading: the newest last, the oldest dropped past `max`. */
+export function pushLevel(levels: readonly number[], level: number, max = LIVE_BARS): number[] {
+  "worklet";
+  const next = levels.length >= max ? levels.slice(levels.length - max + 1) : levels.slice();
+  next.push(level);
+  return next;
+}
+
+/** Where a voice note being recorded stands: nothing, held under the finger, or locked (hands free). */
+export type MicPhase = "idle" | "hold" | "locked";
+/** What happened to it. */
+export type MicEvent = "press" | "release" | "cancel" | "lock" | "send" | "drop" | "full" | "failed";
+/** What the screen does once the phase changes: send the take, drop it, or nothing. */
+export type MicOutcome = "send" | "drop" | null;
+
+/**
+ * A voice note's states, as WhatsApp's mic: pressed it records (`hold`); let go it sends; slid left it drops; slid up
+ * it locks, and then only the trash (`drop`) or send end it; full (the longest a note may be) it sends whatever the
+ * phase; a recorder that couldn't start goes back to rest.
+ */
+export function micNext(phase: MicPhase, event: MicEvent): { phase: MicPhase; outcome: MicOutcome } {
+  switch (event) {
+    case "press":
+      return { phase: phase === "idle" ? "hold" : phase, outcome: null };
+    case "lock":
+      return { phase: phase === "hold" ? "locked" : phase, outcome: null };
+    case "release":
+      // Let go while locked: the finger left, the take goes on.
+      return phase === "hold" ? { phase: "idle", outcome: "send" } : { phase, outcome: null };
+    case "cancel":
+      return phase === "hold" ? { phase: "idle", outcome: "drop" } : { phase, outcome: null };
+    case "send":
+      return phase === "locked" ? { phase: "idle", outcome: "send" } : { phase, outcome: null };
+    case "drop":
+      return phase === "locked" ? { phase: "idle", outcome: "drop" } : { phase, outcome: null };
+    case "full":
+      return phase === "idle" ? { phase, outcome: null } : { phase: "idle", outcome: "send" };
+    case "failed":
+      return { phase: "idle", outcome: null };
+  }
+}

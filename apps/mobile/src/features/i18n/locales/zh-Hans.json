@@ -340,7 +340,14 @@
     "transcribing": "正在转写…",
     "noWords": "没有听到内容",
     "dictationFailed": "无法转写，请重试。",
-    "seeAll": "查看全部"
+    "seeAll": "查看全部",
+    "holdToRecord": "按住录制语音消息",
+    "slideCancel": "滑动取消",
+    "recordingMessage": "正在录制语音消息",
+    "deleteTake": "删除录音",
+    "sendTake": "发送语音消息",
+    "lockHint": "向上滑动以免按住录音",
+    "tooShort": "太短了：请再按住一会儿"
   },
   "chat": {
     "someone": "某人",

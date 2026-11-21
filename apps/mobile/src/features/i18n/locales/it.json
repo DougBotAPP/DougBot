@@ -358,7 +358,14 @@
     "transcribing": "Trascrizione…",
     "noWords": "Non si è sentito nulla",
     "dictationFailed": "Impossibile trascrivere. Riprova.",
-    "seeAll": "Vedi tutto"
+    "seeAll": "Vedi tutto",
+    "holdToRecord": "Tieni premuto per registrare un messaggio vocale",
+    "slideCancel": "Scorri per annullare",
+    "recordingMessage": "Registrazione del messaggio vocale",
+    "deleteTake": "Elimina la registrazione",
+    "sendTake": "Invia il messaggio vocale",
+    "lockHint": "Scorri in su per registrare senza tenere premuto",
+    "tooShort": "Troppo breve: tieni premuto ancora un po’"
   },
   "chat": {
     "someone": "Qualcuno",

@@ -340,7 +340,14 @@
     "transcribing": "텍스트로 변환 중…",
     "noWords": "아무것도 들리지 않았어요",
     "dictationFailed": "변환하지 못했어요. 다시 시도해 주세요.",
-    "seeAll": "전체 보기"
+    "seeAll": "전체 보기",
+    "holdToRecord": "길게 눌러 음성 메시지 녹음",
+    "slideCancel": "밀어서 취소",
+    "recordingMessage": "음성 메시지 녹음 중",
+    "deleteTake": "녹음 삭제",
+    "sendTake": "음성 메시지 보내기",
+    "lockHint": "위로 밀어 손을 떼고 녹음",
+    "tooShort": "너무 짧아요: 조금 더 길게 누르세요"
   },
   "chat": {
     "someone": "누군가",

@@ -150,11 +150,13 @@ describe("dictation", () => {
     expect(spliceWords("a\n", 2, "b")).toEqual({ text: "a\nb", caret: 3 });
   });
 
-  test("one tap records, the same button stops, the × throws it away; nothing is held or dragged", () => {
+  test("one tap dictates, the same button stops, the × throws it away; a hold records a voice message", () => {
     const d = src("features/voice/useDictation.tsx");
-    expect(d).toContain('onPress={caught("dictation.press", () => void (recording ? stop() : start()))}');
+    expect(d).toContain('if (phaseRef.current === "recording") void stop();');
+    expect(d).toContain('else if (phaseRef.current === "idle") void start();');
     expect(d).toContain("onPress={() => void cancel()}");
-    expect(d).not.toMatch(/Gesture|onLongPress|activateAfterLongPress/);
+    // The hold is WhatsApp's: let go sends, left drops, up locks (`micNext`, `holdAt`).
+    expect(d).toContain("activateAfterLongPress: HOLD_MS");
     // A tap while the recorder starts ends it as soon as it records, never leaving it on.
     expect(d).toMatch(/if \(starting\.current\) \{\s*ending\.current = "stop";/);
     expect(d).toMatch(

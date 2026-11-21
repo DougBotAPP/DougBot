@@ -340,7 +340,14 @@
     "transcribing": "文字起こし中…",
     "noWords": "何も聞こえませんでした",
     "dictationFailed": "文字起こしできませんでした。もう一度お試しください。",
-    "seeAll": "すべて表示"
+    "seeAll": "すべて表示",
+    "holdToRecord": "長押しで音声メッセージを録音",
+    "slideCancel": "スワイプしてキャンセル",
+    "recordingMessage": "音声メッセージを録音中",
+    "deleteTake": "録音を削除",
+    "sendTake": "音声メッセージを送信",
+    "lockHint": "上にスワイプして手を離して録音",
+    "tooShort": "短すぎます：もう少し長く押してください"
   },
   "chat": {
     "someone": "誰か",

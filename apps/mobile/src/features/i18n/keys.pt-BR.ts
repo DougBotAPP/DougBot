@@ -375,6 +375,13 @@ export const featureKeysPtBR = {
     noWords: "Não ouvi nada",
     dictationFailed: "Não deu para transcrever. Tente de novo.",
     seeAll: "Ver tudo",
+    holdToRecord: "Segure para gravar uma mensagem de voz",
+    slideCancel: "Deslize para cancelar",
+    recordingMessage: "Gravando mensagem de voz",
+    deleteTake: "Apagar a gravação",
+    sendTake: "Enviar a mensagem de voz",
+    lockHint: "Deslize para cima para gravar sem segurar",
+    tooShort: "Muito curta: segure um pouco mais",
   },
   chat: {
     someone: "Alguém",

@@ -340,7 +340,14 @@
     "transcribing": "Mentranskripsikan…",
     "noWords": "Tidak ada yang terdengar",
     "dictationFailed": "Tidak bisa mentranskripsikan. Coba lagi.",
-    "seeAll": "Lihat selengkapnya"
+    "seeAll": "Lihat selengkapnya",
+    "holdToRecord": "Tahan untuk merekam pesan suara",
+    "slideCancel": "Geser untuk membatalkan",
+    "recordingMessage": "Merekam pesan suara",
+    "deleteTake": "Hapus rekaman",
+    "sendTake": "Kirim pesan suara",
+    "lockHint": "Geser ke atas untuk merekam tanpa menahan",
+    "tooShort": "Terlalu pendek: tahan sedikit lebih lama"
   },
   "chat": {
     "someone": "Seseorang",
