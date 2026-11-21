@@ -602,12 +602,14 @@ function RowBody({
     // In a group, "Você · 09:12" over the first of a run of my rows, as anyone's name over theirs (rule 12); a DM's two
     // sides already say who spoke.
     const meLine = bubbled && look.names && (run === "start" || run === "solo") && !m.local;
+    // The time and marks inside my bubble: the green's own ink on Tom forte, else the glass's (`bubbleGlass` stamp).
+    const stampInk = solidInk ?? (strongMine ? undefined : (myGlass.stamp ?? undefined));
     const stamp = (
       <View style={styles.stamp}>
-        <Text variant="caption" tone="muted" style={solidInk ? { color: solidInk } : undefined}>
+        <Text variant="caption" tone="muted" style={stampInk ? { color: stampInk } : undefined}>
           {when.time(m.createdAt)}
         </Text>
-        <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} {...(solidInk ? { ink: solidInk } : {})} />
+        <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} {...(stampInk ? { ink: stampInk } : {})} />
       </View>
     );
     // A voice message and a choice's answer lead with their own player or line, so their time stays under them.

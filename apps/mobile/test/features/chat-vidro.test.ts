@@ -16,6 +16,7 @@ import {
   withLocalStart,
 } from "../../src/features/chat/sessions-logic";
 import { planTimeline, stepsTimeline } from "../../src/features/chat/steps-timeline";
+import { contrast } from "../../src/features/portal/model";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 
@@ -98,6 +99,27 @@ describe("the conversation's glass", () => {
         expect(g.base).toMatch(/^#[0-9A-F]{6}$/i);
         expect(Object.values(g.look.rim).join(" ")).not.toMatch(/px|inset/);
       }
+  });
+
+  test("mine stands a step lighter than theirs on the dark stage, its words and time still AA", () => {
+    // What the glass reads as under the time: the sheen's brightest end over the solid fill.
+    const under = (hex: string) =>
+      `#${[1, 3, 5]
+        .map((i, k) => {
+          const end = [210, 216, 222][k] ?? 0;
+          return Math.round(Number.parseInt(hex.slice(i, i + 2), 16) * 0.93 + end * 0.07)
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("")}`;
+    const mine = bubbleGlass("dark", true);
+    const theirs = bubbleGlass("dark", false);
+    expect(contrast(mine.base, "#0A0A0A")).toBeGreaterThan(contrast(theirs.base, "#0A0A0A"));
+    expect(contrast("#F2F3EF", under(mine.base))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(mine.stamp ?? "", under(mine.base))).toBeGreaterThanOrEqual(4.5);
+    // The light theme keeps its pale green and the theme's own muted time.
+    expect(bubbleGlass("light", true).base).toBe("#E6F5CB");
+    expect(bubbleGlass("light", true).stamp).toBeNull();
   });
 
   test("live voice stops only where the server said it is off", () => {

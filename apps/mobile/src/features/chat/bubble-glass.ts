@@ -11,12 +11,22 @@ import type { Scheme } from "@/ui/palette";
 export interface BubbleGlass {
   base: string;
   look: GlassLook;
+  /** The small words inside it (its time, the read marks); null: the theme's muted. */
+  stamp: string | null;
 }
 
-const OWN_BASE: Record<Scheme, string> = { dark: "#171918", light: "#E6F5CB" };
+// Mine is a step lighter on the dark stage, so it stands apart from the page and from someone else's (the owner's
+// call); its time a touch lighter with it, keeping 4.5:1 where the sheen is brightest under it.
+const OWN_BASE: Record<Scheme, string> = { dark: "#232524", light: "#E6F5CB" };
+const OWN_STAMP: Record<Scheme, string | null> = { dark: "#A0A19E", light: null };
 const THEIRS_BASE: Record<Scheme, string> = { dark: "#151716", light: "#F8F9F7" };
 
 export function bubbleGlass(scheme: Scheme, mine: boolean): BubbleGlass {
-  if (mine) return { base: OWN_BASE[scheme], look: glassLook(scheme, scheme === "dark" ? "card" : "own") };
-  return { base: THEIRS_BASE[scheme], look: glassLook(scheme, "card") };
+  if (mine)
+    return {
+      base: OWN_BASE[scheme],
+      look: glassLook(scheme, scheme === "dark" ? "card" : "own"),
+      stamp: OWN_STAMP[scheme],
+    };
+  return { base: THEIRS_BASE[scheme], look: glassLook(scheme, "card"), stamp: null };
 }
