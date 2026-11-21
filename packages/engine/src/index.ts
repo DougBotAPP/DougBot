@@ -362,6 +362,7 @@ export * from "./sector-cards/google-calendar";
 export * from "./sector-cards/sectors";
 export * from "./sector-cards/words";
 export * from "./separate-operation";
+export * from "./session-compaction";
 export * from "./session-screening";
 export * from "./settings-proposals";
 export * from "./setup-checklist";

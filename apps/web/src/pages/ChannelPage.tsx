@@ -327,6 +327,7 @@ import {
   useConsultGroups,
   useReplyConsults,
 } from "@/components/ConsultGroup";
+import { SessionStartLine } from "@/components/ConversationPill";
 import { CorrectionAsk } from "@/components/CorrectionAsk";
 import { type ChannelActions, ChannelActionsContext, useChannelActions } from "@/components/channel-actions";
 import { DatePill, type DatePillHandle } from "@/components/DatePill";
@@ -1320,6 +1321,8 @@ function ChannelView({
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the screen shows the current session only, so older
   // pages stop at its earliest stretch.
   const session = useCurrentSession(org.id, chrome?.panel ? null : channel.id);
+  // A session someone started: an empty screen with its quiet line, no intro, setup card or suggestions.
+  const inNewSession = session !== null && !thread;
   const sessionFloor = session
     ? [session.startedAt, ...session.spans.map((s) => s.from)].reduce((a, b) => (b < a ? b : a))
     : null;
@@ -2688,7 +2691,7 @@ function ChannelView({
                         onClose={arrival.close}
                       />
                     )}
-                    {!chrome && isMember && !arriving && (
+                    {!chrome && isMember && !arriving && !inNewSession && (
                       <ChannelWelcome channelId={channel.id} messages={messages.data} agents={channelAgents} />
                     )}
 
@@ -2790,7 +2793,7 @@ function ChannelView({
                             {/* Pushes short channels down, next to the composer. */}
                             <div className="channel__spacer" aria-hidden="true" />
                             {chrome?.top}
-                            {intro}
+                            {inNewSession && session ? <SessionStartLine session={session} meId={me.user.id} /> : intro}
                             {messages.isLoading && <LoadingConversation />}
                             {messages.isError && !messages.data && (
                               <ErrorState error={messages.error} onRetry={() => void messages.refetch()} />
@@ -2800,6 +2803,7 @@ function ChannelView({
                               slots.length === 0 &&
                               !thread &&
                               !adjusting &&
+                              !inNewSession &&
                               !intro && (
                                 <div className="channel__empty">
                                   <EmptyState

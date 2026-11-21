@@ -9,7 +9,8 @@ import type { PhoneCallRequest } from "./types";
  * (docs/adr/doug-0055-redesign-vidro.md) in the apps. The web and the phone app read the same hooks.
  */
 
-const sessionKeys = {
+/** The sessions' query keys: the realtime event `conversation.session` refreshes `list` (web and phone). */
+export const sessionKeys = {
   list: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "sessions"] as const,
   messages: (orgId: string, channelId: string, sessionId: string) =>
     ["org", orgId, "channel", channelId, "sessions", sessionId, "messages"] as const,

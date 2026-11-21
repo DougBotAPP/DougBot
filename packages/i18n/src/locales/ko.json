@@ -23357,7 +23357,17 @@
       "untitled": "제목 없는 세션",
       "continue": "이 세션 이어가기",
       "reopened": "세션을 다시 열었어요",
-      "messages_other": "메시지 {{count}}개"
+      "messages_other": "메시지 {{count}}개",
+      "startedBy": "{{name}} 님이 새 세션을 시작했어요",
+      "startedByYou": "새 세션을 시작했어요",
+      "startedNote": "에이전트는 여기서 처음부터 시작해요. 이전에 중요했던 것은 기억에 남아요.",
+      "notAllowed": "이 대화에 글을 쓸 수 있는 사람만 새 세션을 시작할 수 있어요.",
+      "summarizing": "이 세션의 요약을 쓰는 중…",
+      "summaryFailed": "이 세션의 요약을 쓰지 못했어요. 메시지는 모두 여기 있어요.",
+      "decided": "결정된 것",
+      "stillOpen": "아직 남은 것",
+      "files": "파일",
+      "messagesTitle": "메시지"
     },
     "call": {
       "me": "나에게 전화",

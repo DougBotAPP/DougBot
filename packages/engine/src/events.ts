@@ -618,6 +618,17 @@ export type ChannelEvent =
     }
   /** A message was unpinned. */
   | { type: "message.unpinned"; channelId: string; messageId: string }
+  /**
+   * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): someone started a session here (`started`, everyone's
+   * screen empties to it) or the one it closed was compacted (`summarized`, "Sessões anteriores" shows its summary).
+   */
+  | {
+      type: "conversation.session";
+      channelId: string;
+      sessionId: string;
+      change: "started" | "summarized";
+      startedByUserId?: string;
+    }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /** An agent saved something to memory from this person's message: its current memory marks. */

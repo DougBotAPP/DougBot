@@ -39,6 +39,24 @@ export const ConversationSession = z
       description: "Runs at work when it started: they and their messages stay in the session before.",
     }),
     continuesId: z.uuid().nullable(),
+    startedBy: z
+      .object({ id: z.string(), name: z.string() })
+      .nullable()
+      .openapi({ description: "Who started it with the pencil; null for the first session." }),
+    summary: z
+      .object({
+        status: z.enum(["pending", "done", "empty", "failed"]),
+        title: z.string().nullable(),
+        text: z.string().nullable(),
+        decisions: z.array(z.string()),
+        openItems: z.array(z.string()),
+        files: z.array(z.string()),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "A closed session's compaction (`pending` while it is written or retried; `empty`: nothing was said). Null for the current one.",
+      }),
   })
   .openapi("ConversationSession");
 
@@ -110,7 +128,7 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       security,
       summary: "Start a new session (the pencil)",
       description:
-        "The agents here start fresh from now: their runs read only what comes after it (their memory, skills and the workspace's context stay), and a computer brain starts a new session. Runs at work keep going in the session before. Earlier sessions stay listed.",
+        "The agents here start fresh from now, for everyone in the conversation: their runs read only what comes after it (their memory, skills, the workspace's context and the earlier sessions' summaries stay), and a computer brain starts a new session. Runs at work keep going in the session before. The session it closes is compacted into a summary and memory by a job. Who may write here starts one, an administrator always (403 `session.not_allowed`). Earlier sessions stay listed.",
       request: { params: ChannelParams },
       responses: { 200: json(z.object({ session: ConversationSession.nullable() })), ...errors, ...tooMany },
     }),
@@ -119,7 +137,8 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed(`sessions:${user.id}`, SESSION_WRITES)))
         return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
-      return c.json({ session: await startSession(db, user.id, orgId, channelId) }, 200);
+      const session = await startSession(db, user.id, orgId, channelId, { pubsub: deps.adapters.pubsub });
+      return c.json({ session }, 200);
     },
   );
 
@@ -157,7 +176,38 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed(`sessions:${user.id}`, SESSION_WRITES)))
         return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
-      return c.json({ session: await reopenSession(db, user.id, orgId, channelId, sessionIdOf(sessionId)) }, 200);
+      const session = await reopenSession(db, user.id, orgId, channelId, sessionIdOf(sessionId), {
+        pubsub: deps.adapters.pubsub,
+      });
+      return c.json({ session }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/channels/{channelId}/sessions/current",
+      tags,
+      security,
+      summary: "Go back to an earlier session (the phone app's way to reopen one)",
+      description:
+        "The same as `POST …/sessions/{sessionId}/reopen`: `id` is the session's id, null or `first` for the conversation's first.",
+      request: {
+        params: ChannelParams,
+        body: body(z.object({ id: z.union([z.uuid(), z.literal("first")]).nullable() })),
+      },
+      responses: { 200: json(z.object({ session: ConversationSession.nullable() })), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      const { id } = c.req.valid("json");
+      const user = c.get("user");
+      if (!(await allowed(`sessions:${user.id}`, SESSION_WRITES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const session = await reopenSession(db, user.id, orgId, channelId, id === null ? null : sessionIdOf(id), {
+        pubsub: deps.adapters.pubsub,
+      });
+      return c.json({ session }, 200);
     },
   );
 

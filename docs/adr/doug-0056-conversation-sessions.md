@@ -42,3 +42,56 @@ keeps what it learned (memory, skills) and the earlier conversation stays one ta
 - A conversation with no boundary behaves exactly as before.
 - Search, the Drive and notifications are not split by session: they find a message wherever it is, and opening it
   from there shows it in its conversation as before.
+
+## Addendum 2026-11-21: for everyone in the conversation, and the closed session compacted into knowledge
+
+Asked by the owner: "iniciei nova sessão, ele limpa a sessão da pessoa ou de todos naquele canal, e enquanto limpou a
+sessão atual, a anterior é compactada e serve como knowledge, memória".
+
+1. **Who it clears.** A boundary is the conversation's, so it clears it for everyone in it. A DM between a person and
+   an agent is theirs alone: the pencil is that person's new session with that agent. In a channel (or a group DM) it
+   is one boundary for all its people and agents: every agent's next run there starts from it, and everyone's screen
+   moves to it (the channel event `conversation.session`, `started`). The new session opens with one quiet line, "Ana
+   começou uma nova sessão" (`startedBy` on the session), never a message: nothing is posted, so no agent reads it and
+   nothing wakes.
+2. **Who may.** Whoever reads the conversation and may write in it (`post`, with the channel's exceptions, ADR 0134),
+   and an administrator always (`requireSessionStarter`). Someone who only reads a channel (an announcements channel)
+   can't clear it for the others: `403 session.not_allowed`, said by the apps as "Só quem pode escrever nesta conversa
+   começa uma nova sessão nela." Reopening an earlier session is the same act and takes the same rule. Starting one
+   in a closing workspace is refused like posting (`closedRefusal`).
+3. **The screen.** A session someone started shows its quiet line and the messages after it: no intro, no setup card,
+   no suggestions. Runs at work keep reporting in the session before (§4), shown in "Sessões anteriores".
+4. **Compaction.** The boundary's transaction writes a `session_summaries` row for the session it closes (unique per
+   boundary, `closed_by`; created by `EXTRA_COLUMNS`, with `org_id`) and queues `session.compact` (Postgres outbox, ADR
+   0005; a long job, keyed by the boundary). The job (`session-compaction.ts`):
+   - waits while a run held in the closed session still works (its report belongs there): it comes back on the
+     outbox's backoff, at most `HELD_WAIT_ATTEMPTS` times, then compacts what is there;
+   - reads the session's messages (its stretch, minus replies of runs held from the session before, plus its own held
+     runs' replies) once, through the Model Gateway (kind `summary`, the workspace's summary model, billed to it with
+     its usage recorded), outside text marked untrusted as reflection does;
+   - keeps the summary on the row (title, summary, decisions, open items, who asked what, and the files its messages
+     carried, read from the messages themselves) and as the conversation's memory: a `thread_summary` item whose
+     `channel_ids` is the conversation alone, `reach: "here"`, searchable with `search_context`;
+   - consolidates what it distilled (decisions, facts, preferences, open questions, each citing its messages) into the
+     memory system like a thread's reflection: `consolidateItem` (merged with what exists), secrets and
+     permission-bending text refused, people's words as human evidence and agents' as agent claims, uncited items
+     dropped. Each item's `channel_ids` is the conversation, so a DM's knowledge is injected only in that DM and a
+     private channel's only there (`injectableChannels`); a public channel's reaches a DM only as any public channel's
+     memory does, read by whoever is there. `reach: "here"`: the workspace's business never travels to an agent's
+     copies in other workspaces (ADR doug-0013). Lessons stay with the run-end learning (ADR 0120).
+   - is idempotent: a done or empty row is left alone; the summary is written once under a row lock; what it distilled
+     waits on the row until saved, so a retry saves it without asking the model again. A session with nothing in it is
+     `empty` with no model call. A failure leaves the session closed and the job retries; at its last attempt the row
+     says `failed` ("Sessões anteriores" says the summary couldn't be written; the messages are all there).
+5. **The next session's context.** `buildRunContext` adds "# Earlier sessions here (summaries)": the latest
+   `EARLIER_SESSIONS_MAX` summaries of sessions closed before the run's own, short, with what is still open. The
+   memory retrieval (`retrieveForRun`) brings back the distilled items that match the request. The raw messages of an
+   earlier session never come back, and "what agents already did here" counts only this session's runs.
+6. **Computer brains.** Unchanged from §3: the next turn after a boundary starts a new CLI session (`sessionFor` never
+   resumes one from before it).
+7. **The apps.** `GET …/sessions` gives each session `startedBy` and, once closed, `summary` (`status`, `title`,
+   `text`, `decisions`, `openItems`, `files`). The web shows the quiet line and the summary above an earlier session's
+   messages; a session's name is its summary's title once written (`sessionTitle`). The phone's redesign calls `PUT
+   …/sessions/current` to go back to an earlier session, served as a reopen; its realtime handler reads the sessions
+   again on `conversation.session` (`apps/mobile/src/features/sessions/session-summary.ts`, with the summary's line
+   for its "Sessões anteriores").

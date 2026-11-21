@@ -24,7 +24,25 @@ export interface ConversationSession {
   /** Runs at work when it started: they and their messages stay in the session before. */
   heldRunIds: string[];
   continuesId: string | null;
+  /** Who started it with the pencil; null for the first session. Optional for older servers. */
+  startedBy?: { id: string; name: string } | null;
+  /** A closed session's compaction ("Sessões anteriores"); null for the current one. Optional for older servers. */
+  summary?: SessionSummary | null;
 }
+
+/** What a closed session left: its summary, decisions, what is still open and its files. `pending` while written. */
+export interface SessionSummary {
+  status: "pending" | "done" | "empty" | "failed";
+  title: string | null;
+  text: string | null;
+  decisions: string[];
+  openItems: string[];
+  files: string[];
+}
+
+/** A session's name in a list: its summary's title once written, else the first thing a person said in it. */
+export const sessionTitle = (s: Pick<ConversationSession, "title" | "summary">) =>
+  (s.summary?.status === "done" ? s.summary.title : null) ?? s.title;
 
 export interface SessionMessages {
   messages: Message[];

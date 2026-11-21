@@ -742,6 +742,28 @@ export const EXTRA_COLUMNS = [
     "held_run_ids" jsonb NOT NULL DEFAULT '[]'::jsonb
   )`,
   `CREATE INDEX IF NOT EXISTS "conversation_sessions_org_id_channel_id_started_at_index" ON "conversation_sessions" ("org_id", "channel_id", "started_at")`,
+  // A closed session compacted into knowledge (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
+  `CREATE TABLE IF NOT EXISTS "session_summaries" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "session_id" uuid,
+    "closed_by" uuid NOT NULL,
+    "from_at" timestamp with time zone,
+    "until_at" timestamp with time zone NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending',
+    "title" text,
+    "summary" text,
+    "digest" jsonb,
+    "distilled" jsonb,
+    "item_id" uuid,
+    "items" integer NOT NULL DEFAULT 0,
+    "last_error" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "session_summaries_closed_by_index" ON "session_summaries" ("closed_by")`,
+  `CREATE INDEX IF NOT EXISTS "session_summaries_org_id_channel_id_until_at_index" ON "session_summaries" ("org_id", "channel_id", "until_at")`,
   // The voice of the calls (docs/adr/doug-0035-phone-calls.md, addendum 2026-11-19): chosen per workspace, offered by
   // the line, and kept on each call with what it cost in credits.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text NOT NULL DEFAULT 'gpt-live'`,

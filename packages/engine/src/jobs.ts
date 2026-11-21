@@ -41,6 +41,7 @@ import { LEARN_JOB, learnRun } from "./context/learn";
 import { REFLECT_DEFAULTS, reflectThread } from "./context/reflect";
 import { judgeOf, summaryModelReady } from "./context/summaries";
 import { reportDroppedMentions, tellWakeSkipped } from "./continuation";
+import { SESSION_COMPACT_JOB } from "./conversation-sessions";
 import { DESIGN_DELIVER_JOB, deliverDesign } from "./design-delivery";
 import { DEVICE_WAIT_EXPIRED_JOB, expireDeviceWait } from "./device-waits";
 import {
@@ -137,6 +138,7 @@ import { type AgentRun, NO_AI } from "./runs";
 import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
 import { activateDeliveredSecret, discardClosedSecret } from "./secrets";
+import { compactSession } from "./session-compaction";
 import { runSkillUpdates, SKILL_UPDATES_JOB } from "./skill-updates";
 import type { SkillDeps } from "./skills";
 import { TEAM_HELLO_JOB } from "./standing";
@@ -970,6 +972,24 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         threadRootId: String(job.payload.threadRootId),
       });
       if (res.results.length > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");
+    },
+    // A session the pencil closed, compacted into its summary and memory (docs/adr/doug-0056-conversation-sessions.md,
+    // addendum 2026-11-21). With no model it retries (a key may come), and the row says failed at the last attempt.
+    [SESSION_COMPACT_JOB]: async (job, ctx) => {
+      if (!deps.context) throw new Error("no summary model here");
+      const res = await compactSession(
+        { ...deps.context, pubsub: deps.pubsub },
+        {
+          orgId: orgOf(job),
+          summaryId: String(job.payload.summaryId),
+          attempt: job.attempts,
+          finalAttempt: ctx.finalAttempt,
+        },
+      );
+      // A run that was at work when the session closed still reports in it: the backoff brings the job back.
+      if (res.status === "waiting")
+        throw Object.assign(new Error("a run of the session is still going"), { retryable: true });
+      if (res.status === "compacted" && res.saved > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");
     },
     // "Aprendi a fazer isso" once a run left a new or better skill (ADR 0120, addendum 2026-11-20).
     [LEARNED_LINE_JOB]: async (job) => {

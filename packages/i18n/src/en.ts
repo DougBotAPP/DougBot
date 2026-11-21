@@ -24949,6 +24949,18 @@ export const en = {
       messages_other: "{{count}} messages",
       continue: "Continue this session",
       reopened: "Session reopened",
+      /** A channel's new session, said to everyone: who started it. */
+      startedBy: "{{name}} started a new session",
+      startedByYou: "You started a new session",
+      /** Under it, for everyone: what the agents still have. */
+      startedNote: "The agents start fresh here. What mattered before stays in their memory.",
+      notAllowed: "Only people who can write in this conversation can start a new session in it.",
+      summarizing: "Writing this session's summary…",
+      summaryFailed: "This session's summary couldn't be written. Its messages are all here.",
+      decided: "Decided",
+      stillOpen: "Still open",
+      files: "Files",
+      messagesTitle: "Messages",
     },
     call: {
       me: "Call me",

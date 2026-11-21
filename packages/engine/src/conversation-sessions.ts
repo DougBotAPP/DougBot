@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { PubSub } from "@dougbot/adapters";
 import {
   and,
   asc,
@@ -16,9 +17,13 @@ import {
   sql,
 } from "@dougbot/db";
 import { requireChannelAccess } from "./channels";
-import { NotFoundError } from "./errors";
+import { ForbiddenError, NotFoundError } from "./errors";
+import { publishChannelEvent } from "./events";
 import { readableBody } from "./message-preview";
 import { withReceipts } from "./messages";
+import { can } from "./organizations";
+import { enqueue } from "./outbox";
+import { closedRefusal } from "./standing";
 
 type SessionSpan = schema.SessionSpan;
 
@@ -32,9 +37,18 @@ type SessionSpan = schema.SessionSpan;
  * Nothing at work is lost: the runs at work when a session starts (`held_run_ids`) keep the session they started in. A
  * run's window is the session that was current when the run was made, so a run that waits and comes back later still
  * reads what it read before.
+ *
+ * The pencil clears the conversation for everyone in it (addendum 2026-11-21): a DM between a person and an agent is
+ * theirs alone, so there it is that person's new session with that agent; in a channel it is one boundary for all its
+ * people and agents, started by whoever may write there (an administrator always) and announced on everyone's screen
+ * (`conversation.session`). The session it closes is compacted into knowledge by the `session.compact` job
+ * (`session-compaction.ts`): its row in `session_summaries` is written here, with the boundary, in one transaction.
  */
 
-const { conversationSessions, messages, agentRuns } = schema;
+const { conversationSessions, sessionSummaries, messages, agentRuns, users } = schema;
+
+/** The job that compacts a closed session (`session-compaction.ts`); its dedupe key is the boundary that closed it. */
+export const SESSION_COMPACT_JOB = "session.compact";
 
 /** Runs that are still at work: they keep the session they started in. */
 const AT_WORK = ["queued", "running", "waiting_input", "waiting_approval"] as const;
@@ -63,6 +77,20 @@ export interface ConversationSession {
   /** Runs at work when it started, which go on in the session before. */
   heldRunIds: string[];
   continuesId: string | null;
+  /** Who started it with the pencil (null: the first session, or an account that is gone). */
+  startedBy: { id: string; name: string } | null;
+  /** Its compaction once it closed ("Sessões anteriores"); null for the current one. */
+  summary: SessionSummaryView | null;
+}
+
+/** A closed session's summary as the apps show it. `pending`: being written (or retried). */
+export interface SessionSummaryView {
+  status: "pending" | "done" | "empty" | "failed";
+  title: string | null;
+  text: string | null;
+  decisions: string[];
+  openItems: string[];
+  files: string[];
 }
 
 /** The window a run in this conversation reads: messages at or after `from`, or inside one of `spans`. */
@@ -148,12 +176,36 @@ export function inSessionSql(window: SessionWindow, runId?: string): SQL {
 }
 
 /**
- * "Nova sessão": a boundary now, in a conversation the person reads. The runs at work there keep going in the session
- * before (`held_run_ids`). Returns the new session.
+ * Who may put a boundary here: whoever reads the conversation and may write in it, or an administrator. A DM is its
+ * own people's; in a channel one boundary holds for everyone in it, so a person who only reads there can't clear it
+ * for the others (`session.not_allowed`, said in lay words by the apps).
  */
-export async function startSession(db: Database, userId: string, orgId: string, channelId: string) {
-  await requireChannelAccess(db, userId, orgId, channelId);
-  return openSession(db, { orgId, channelId, userId, continues: null });
+async function requireSessionStarter(db: Database, userId: string, orgId: string, channelId: string) {
+  const place = await requireChannelAccess(db, userId, orgId, channelId);
+  const closed = closedRefusal(place.membership.standing);
+  if (closed) throw closed;
+  if (!can(place.membership, "post") && !can(place.workspace, "administrator"))
+    throw new ForbiddenError(
+      "Only who can write in this conversation starts a new session in it",
+      "session.not_allowed",
+    );
+  return place;
+}
+
+/**
+ * "Nova sessão": a boundary now, in a conversation the person may write in. The runs at work there keep going in the
+ * session before (`held_run_ids`). In a channel it is everyone's new session, announced on their screens. Returns the
+ * new session.
+ */
+export async function startSession(
+  db: Database,
+  userId: string,
+  orgId: string,
+  channelId: string,
+  options: { pubsub?: PubSub } = {},
+) {
+  await requireSessionStarter(db, userId, orgId, channelId);
+  return openSession(db, { orgId, channelId, userId, continues: null, pubsub: options.pubsub });
 }
 
 async function openSession(
@@ -163,31 +215,69 @@ async function openSession(
     channelId: string;
     userId: string;
     continues: { id: string | null; spans: SessionSpan[] } | null;
+    pubsub?: PubSub;
   },
 ) {
-  const atWork = await db
-    .select({ id: agentRuns.id })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, input.orgId),
-        eq(agentRuns.channelId, input.channelId),
-        inArray(agentRuns.status, [...AT_WORK]),
-      ),
-    );
-  const [row] = await db
-    .insert(conversationSessions)
-    .values({
-      id: randomUUID(),
+  const row = await db.transaction(async (tx) => {
+    // One boundary at a time per conversation: two pencils at once make two sessions in order, each closing one.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`session:${input.channelId}`}))`);
+    const atWork = await tx
+      .select({ id: agentRuns.id })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, input.orgId),
+          eq(agentRuns.channelId, input.channelId),
+          inArray(agentRuns.status, [...AT_WORK]),
+        ),
+      );
+    const [closing] = await tx
+      .select({ id: conversationSessions.id, startedAt: conversationSessions.startedAt })
+      .from(conversationSessions)
+      .where(and(eq(conversationSessions.orgId, input.orgId), eq(conversationSessions.channelId, input.channelId)))
+      .orderBy(desc(conversationSessions.startedAt))
+      .limit(1);
+    const [inserted] = await tx
+      .insert(conversationSessions)
+      .values({
+        id: randomUUID(),
+        orgId: input.orgId,
+        channelId: input.channelId,
+        startedBy: input.userId,
+        // The time after the lock, not the transaction's start: a boundary that waited on another comes after it.
+        startedAt: sql`clock_timestamp()`,
+        continuesId: input.continues?.id ?? null,
+        spans: (input.continues?.spans ?? []).slice(-SPANS_MAX),
+        heldRunIds: atWork.map((r) => r.id),
+      })
+      .returning();
+    if (!inserted) throw new Error("session not created");
+    // The session it closes, to compact (its own stretch: what a reopened one carries was compacted before).
+    const summaryId = randomUUID();
+    await tx.insert(sessionSummaries).values({
+      id: summaryId,
       orgId: input.orgId,
       channelId: input.channelId,
-      startedBy: input.userId,
-      continuesId: input.continues?.id ?? null,
-      spans: (input.continues?.spans ?? []).slice(-SPANS_MAX),
-      heldRunIds: atWork.map((r) => r.id),
-    })
-    .returning();
-  if (!row) throw new Error("session not created");
+      sessionId: closing?.id ?? null,
+      closedBy: inserted.id,
+      fromAt: closing?.startedAt ?? null,
+      untilAt: inserted.startedAt,
+    });
+    await enqueue(tx, {
+      orgId: input.orgId,
+      kind: SESSION_COMPACT_JOB,
+      payload: { summaryId },
+      dedupeKey: `${SESSION_COMPACT_JOB}:${inserted.id}`,
+    });
+    return inserted;
+  });
+  await publishChannelEvent(input.pubsub, {
+    type: "conversation.session",
+    channelId: input.channelId,
+    sessionId: row.id,
+    change: "started",
+    startedByUserId: input.userId,
+  });
   return (await listSessions(db, input.userId, input.orgId, input.channelId)).find((s) => s.id === row.id) ?? null;
 }
 
@@ -226,6 +316,18 @@ export async function listSessions(
   await requireChannelAccess(db, userId, orgId, channelId);
   const rows = await rowsOf(db, orgId, channelId);
   if (rows.length === 0) return [];
+  const starterIds = [...new Set(rows.flatMap((r) => (r.startedBy ? [r.startedBy] : [])))];
+  const [summaries, starters] = await Promise.all([
+    db
+      .select()
+      .from(sessionSummaries)
+      .where(and(eq(sessionSummaries.orgId, orgId), eq(sessionSummaries.channelId, channelId))),
+    starterIds.length > 0
+      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, starterIds))
+      : Promise.resolve([]),
+  ]);
+  const summaryOf = new Map(summaries.map((x) => [x.closedBy, summaryView(x)]));
+  const nameOf = new Map(starters.map((u) => [u.id, u.name]));
   const out: ConversationSession[] = [];
   // The first session: everything before the first boundary, while it has anything.
   const firstRow = rows[0];
@@ -242,6 +344,8 @@ export async function listSessions(
         spans: [],
         heldRunIds: [],
         continuesId: null,
+        startedBy: null,
+        summary: summaryOf.get(firstRow.id) ?? null,
       });
   }
   for (const [i, row] of rows.entries()) {
@@ -262,9 +366,22 @@ export async function listSessions(
       spans: row.spans,
       heldRunIds: row.heldRunIds,
       continuesId: row.continuesId,
+      startedBy: row.startedBy ? { id: row.startedBy, name: nameOf.get(row.startedBy) ?? "" } : null,
+      summary: next ? (summaryOf.get(next.id) ?? null) : null,
     });
   }
   return out.reverse().slice(0, LIST_MAX);
+}
+
+function summaryView(row: typeof sessionSummaries.$inferSelect): SessionSummaryView {
+  return {
+    status: row.status,
+    title: row.title,
+    text: row.summary,
+    decisions: row.digest?.decisions ?? [],
+    openItems: row.digest?.openItems ?? [],
+    files: row.digest?.files ?? [],
+  };
 }
 
 /** The stretches a session holds: its own and the ones it carries, oldest first. */
@@ -316,7 +433,9 @@ export async function reopenSession(
   orgId: string,
   channelId: string,
   sessionId: string | null,
+  options: { pubsub?: PubSub } = {},
 ) {
+  await requireSessionStarter(db, userId, orgId, channelId);
   const sessions = await listSessions(db, userId, orgId, channelId);
   const session = sessions.find((s) => s.id === sessionId && !s.current);
   if (!session) throw new NotFoundError("Session not found");
@@ -324,5 +443,5 @@ export async function reopenSession(
     session.id === null
       ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? new Date().toISOString() }]
       : stretchesOf(session);
-  return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans } });
+  return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans }, pubsub: options.pubsub });
 }

@@ -52,6 +52,8 @@ const KNOWN = {
   "github_event.not_found": "errors.said.gone",
   "github_event.agent_not_here": "errors.routine.agentNotInChannel",
   "channel.post_denied": "channel.perms.readOnlyComposer",
+  // "Nova sessão" in a conversation one may only read (docs/adr/doug-0056-conversation-sessions.md).
+  "session.not_allowed": "places.session.notAllowed",
   "channel.permission_forbidden": "channel.perms.forbidden",
   "agent.handle_taken": "newAgent.errors.handleTaken",
   "agent.right_hand_permanent": "errors.rightHand.permanent",

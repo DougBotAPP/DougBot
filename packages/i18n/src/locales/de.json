@@ -24069,7 +24069,17 @@
       "continue": "Diese Sitzung fortsetzen",
       "reopened": "Sitzung wieder geöffnet",
       "messages_one": "{{count}} Nachricht",
-      "messages_other": "{{count}} Nachrichten"
+      "messages_other": "{{count}} Nachrichten",
+      "startedBy": "{{name}} hat eine neue Sitzung gestartet",
+      "startedByYou": "Du hast eine neue Sitzung gestartet",
+      "startedNote": "Die Agenten fangen hier neu an. Was vorher wichtig war, bleibt in ihrem Gedächtnis.",
+      "notAllowed": "Nur wer in dieser Unterhaltung schreiben darf, kann darin eine neue Sitzung starten.",
+      "summarizing": "Die Zusammenfassung dieser Sitzung wird geschrieben…",
+      "summaryFailed": "Die Zusammenfassung dieser Sitzung konnte nicht geschrieben werden. Alle Nachrichten sind hier.",
+      "decided": "Entschieden",
+      "stillOpen": "Noch offen",
+      "files": "Dateien",
+      "messagesTitle": "Nachrichten"
     },
     "call": {
       "me": "Ruf mich an",

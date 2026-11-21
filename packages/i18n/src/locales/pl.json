@@ -25489,7 +25489,17 @@
       "messages_one": "{{count}} wiadomość",
       "messages_few": "{{count}} wiadomości",
       "messages_many": "{{count}} wiadomości",
-      "messages_other": "{{count}} wiadomości"
+      "messages_other": "{{count}} wiadomości",
+      "startedBy": "{{name}} rozpoczyna nową sesję",
+      "startedByYou": "Rozpoczynasz nową sesję",
+      "startedNote": "Agenci zaczynają tu od nowa. To, co było ważne wcześniej, zostaje w ich pamięci.",
+      "notAllowed": "Nową sesję w tej rozmowie może rozpocząć tylko ktoś, kto może w niej pisać.",
+      "summarizing": "Piszę podsumowanie tej sesji…",
+      "summaryFailed": "Nie udało się napisać podsumowania tej sesji. Wszystkie wiadomości są tutaj.",
+      "decided": "Ustalone",
+      "stillOpen": "Do zrobienia",
+      "files": "Pliki",
+      "messagesTitle": "Wiadomości"
     },
     "call": {
       "me": "Zadzwoń do mnie",

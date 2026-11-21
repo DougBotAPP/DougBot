@@ -759,6 +759,58 @@
   font-weight: 800;
   font-size: 13.5px;
 }
+.vd-sessions__summary {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--vd-ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* A closed session's summary above its messages. */
+.vd-sessionsum {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+.vd-sessionsum p {
+  margin: 0;
+}
+.vd-sessionsum__list {
+  margin-top: 8px;
+}
+.vd-sessionsum__list b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 13px;
+}
+.vd-sessionsum__list ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+.vd-sessionview__heading {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--vd-ink-3);
+}
+/* The quiet line a new session starts with: who started it, centered, muted. */
+.vd-sessionline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 16px 16px 8px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--vd-ink-3);
+  overflow-wrap: anywhere;
+}
+.vd-sessionline__who {
+  font-weight: 600;
+  color: var(--vd-ink-2);
+}
 .vd-setup {
   display: flex;
   gap: 12px;
