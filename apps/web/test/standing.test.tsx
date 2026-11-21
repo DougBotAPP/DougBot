@@ -155,7 +155,7 @@ describe("a billing hold (ADR 0079): its own words, and its fix for whoever runs
     await act(async () => fireEvent.click(within(banner()).getByRole("button", { name: "Ver planos do DougBot" })));
     await settle(4);
     expect(state.calls.find((c) => c.method === "orgs.billingLink")?.args).toEqual([ORG_ID, "hold"]);
-    expect(left).toEqual(["https://billing.example.com/link?t=hold"]);
+    expect(left).toEqual(["https://billing.example.com/link?t=hold&theme=light"]);
 
     await set({ state: "hold", reason: "unpaid" });
     expect(banner().textContent).toContain(
