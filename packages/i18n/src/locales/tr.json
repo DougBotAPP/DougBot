@@ -2669,12 +2669,19 @@
     "phone": "Telefon",
     "phoneText": "Bildirimler cebinizde, her yerden yanıt vermek için.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Apple'ın beta sürümler için uygulaması TestFlight ile.",
+    "stepTestflight": "App Store'dan <0>TestFlight</0>'ı yükleyin.",
+    "stepInvite": "Daveti iPhone'da açın veya TestFlight'a <0>{{code}}</0> kodunu yazın ve DougBot'u yükleyin.",
+    "stepServer": "DougBot'ta Değiştir'e dokunun, Kendi sunucunuzda'yı seçin ve <0>{{host}}</0> yazın.",
+    "openInvite": "Daveti aç"
   },
   "openOnPhone": {
     "qr": "agentes uygulamasına giriş yapmak için QR kodu",
     "making": "Kod oluşturuluyor…",
     "stepApp": "agentes uygulamasını telefonunuza yükleyin.",
+    "stepAppTestflight": "iPhone'da DougBot'u TestFlight ile yükleyin (kod {{code}}).",
     "stepTailscale": "Telefonunuza Tailscale'i kurun ve bu sunucuyla aynı Tailscale hesabıyla giriş yapın.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5427,6 +5434,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "DougBot'u Mac, Windows PC ve iPhone'da kullanın",
+      "action": "Uygulamaları gör"
+    },
     "greeting": {
       "morning": "Günaydın, {{name}}",
       "afternoon": "İyi günler, {{name}}",

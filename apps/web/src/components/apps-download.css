@@ -46,3 +46,6 @@
   display: flex;
   gap: 2px;
 }
+.gapps__steps {
+  margin-top: var(--space-2);
+}

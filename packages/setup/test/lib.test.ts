@@ -37,11 +37,15 @@ import {
   jevStateOf,
   jevStep,
   lastLine,
+  managedEntries,
   memoryEntries,
   networkOf,
   nextSteps,
   normalizeDomain,
+  OVERRIDE_MARK,
+  operatorOverride,
   outputLine,
+  overrideFileOf,
   type PlanInput,
   PROBLEMS,
   parseOptions,
@@ -64,6 +68,7 @@ import {
   tailscaleKeyEntries,
   tailscaleKeyProblem,
   telemetryOf,
+  testflightOf,
   theEnd,
   upsertEnv,
   versionAtLeast,
@@ -187,6 +192,45 @@ describe("options", () => {
     expect(resolveChoice(" Local ", values)).toBe("local");
     expect(resolveChoice("4", values)).toBeNull();
     expect(resolveChoice("vpn", values)).toBeNull();
+  });
+});
+
+describe("a managed install: --owner-claim and --operator-port (doug-0055)", () => {
+  const claim = "ab".repeat(32);
+
+  test("the flags, or AGENTES_SETUP_*, checked before anything runs", () => {
+    expect(parseOptions(["--owner-claim", claim.toUpperCase(), "--operator-port", "13001"], {})).toMatchObject({
+      options: { ownerClaim: claim, operatorPort: "13001" },
+    });
+    expect(parseOptions([], { AGENTES_SETUP_OWNER_CLAIM: claim, AGENTES_SETUP_OPERATOR_PORT: "9" })).toMatchObject({
+      options: { ownerClaim: claim, operatorPort: "9" },
+    });
+    expect(parseOptions(["--owner-claim", "abc"], {})).toEqual({
+      error: "--owner-claim: the SHA-256 of the owner link's token, 64 hex characters.",
+    });
+    for (const port of ["0", "70000", "x", "3.5"]) {
+      expect(parseOptions(["--operator-port", port], {})).toEqual({
+        error: "--operator-port: a port, from 1 to 65535.",
+      });
+    }
+  });
+
+  test(".env: the claim when it differs, a token only when there is none, so a run again changes nothing", () => {
+    const first = managedEntries(null, { ownerClaim: claim, operatorPort: "13001" });
+    expect(first.OWNER_CLAIM_SHA256).toBe(claim);
+    expect(first.OPERATOR_API_TOKEN?.length).toBeGreaterThanOrEqual(32);
+    const env = upsertEnv("", first);
+    expect(managedEntries(env, { ownerClaim: claim, operatorPort: "13001" })).toEqual({});
+    expect(managedEntries(env, {})).toEqual({});
+    expect(managedEntries(env, { ownerClaim: "cd".repeat(32) })).toEqual({ OWNER_CLAIM_SHA256: "cd".repeat(32) });
+  });
+
+  test("the override publishes the operator API on this machine's loopback alone, beside the compose file", () => {
+    expect(overrideFileOf("docker-compose.yml")).toBe("docker-compose.override.yml");
+    expect(overrideFileOf("compose.yaml")).toBe("compose.override.yaml");
+    const body = operatorOverride("13001", "3001");
+    expect(body.startsWith(OVERRIDE_MARK)).toBe(true);
+    expect(body).toContain('services:\n  agentes:\n    ports:\n      - "127.0.0.1:13001:3001"\n');
   });
 });
 
@@ -1112,6 +1156,8 @@ describe("the end", () => {
       ownerExists: false,
       appLink: tailnet.link,
       phoneLink: tailnet.link,
+      desktopDownload: "https://dougbot.app/download",
+      testflight: null,
       computer: "on",
       telemetry: "on",
       jev: "ok",
@@ -1190,11 +1236,73 @@ describe("the end", () => {
       ssh: SSH,
     });
     expect(proxy[0]).toBe("Open https://chat.example.com and sign in.");
-    expect(proxy[1]).toStartWith("Phone: point the camera at the QR code above");
+    expect(proxy[1]).toStartWith("Phone: install the DougBot app. Then point the camera at the QR code above");
+    expect(proxy[2]).toBe(
+      "Mac or Windows: install the DougBot app from https://dougbot.app/download, then open the App link above on that computer.",
+    );
     // An http proxy has no QR code to point at.
     expect(
       nextSteps({ network: "proxy", url: "http://192.168.1.5:3000", firstRun: false, keyExpiry: null, ssh: SSH }),
     ).toEqual(["Open http://192.168.1.5:3000 and sign in."]);
+  });
+
+  test("the iPhone app through TestFlight and the desktop app, next to the App link (doug-0055)", () => {
+    const testflight = testflightOf(null);
+    expect(testflight).toEqual({ url: "https://testflight.apple.com/join/AEMk4kub", code: "AEMk4kub" });
+    expect(testflightOf("IOS_TESTFLIGHT_URL=off\n")).toBeNull();
+    expect(testflightOf("IOS_TESTFLIGHT_URL=https://testflight.apple.com/join/Zz9\n")).toEqual({
+      url: "https://testflight.apple.com/join/Zz9",
+      code: "Zz9",
+    });
+    for (const network of ["tailscale", "domain"] as const) {
+      const steps = nextSteps({
+        network,
+        url: "https://chat.example.com",
+        firstRun: true,
+        keyExpiry: null,
+        ssh: SSH,
+        testflight,
+      });
+      expect(steps[1]).toContain(
+        "iPhone: install TestFlight from the App Store, then open https://testflight.apple.com/join/AEMk4kub on the iPhone or type the code AEMk4kub in TestFlight",
+      );
+      expect(steps).toContain(
+        "Mac or Windows: install the DougBot app from https://dougbot.app/download, then open the App link above on that computer.",
+      );
+    }
+    const end = theEnd({
+      network: "domain",
+      url: "https://chat.example.com",
+      app: null,
+      keyExpiry: null,
+      choices: null,
+      failed: null,
+      ssh: SSH,
+      testflight,
+    });
+    expect(end.result).toMatchObject({ desktopDownload: "https://dougbot.app/download", testflight });
+    expect(
+      nextSteps({
+        network: "domain",
+        url: "https://chat.example.com",
+        firstRun: true,
+        keyExpiry: null,
+        ssh: SSH,
+        claimed: true,
+      })[0],
+    ).toBe(
+      "Open https://chat.example.com and create the owner's account with the owner link (/owner#claim=…), the only way in until then.",
+    );
+    // No app reaches a server on this machine only: neither step.
+    const local = nextSteps({
+      network: "local",
+      url: "http://localhost:3000",
+      firstRun: true,
+      keyExpiry: null,
+      ssh: SSH,
+      testflight,
+    });
+    expect(local.join("\n")).not.toContain("TestFlight");
   });
 
   test("the phone app's sign-in screen, in the words it shows in English and in Portuguese", () => {

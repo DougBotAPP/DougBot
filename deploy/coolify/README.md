@@ -136,7 +136,7 @@ in a bucket instead of the volume), `LOG_LEVEL`.
 
 Two defaults send data to the project that makes DougBot, the upstream DougBot builds on:
 
-- `TELEMETRY=on` posts one anonymous usage report a day to `https://dougbot.app/api/telemetry`
+- `TELEMETRY=on` posts one anonymous usage report a day to `https://painel.dougbot.app/v1/report`
   (counts, sizes, tokens used; never messages, files, names or sites).
 - `FEEDBACK_RELAY=true` sends what someone types into the feedback form, when they press send.
 

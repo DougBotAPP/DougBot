@@ -2601,12 +2601,19 @@
     "phone": "휴대폰",
     "phoneText": "주머니 속 알림으로 어디서든 답할 수 있어요.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Apple의 베타 앱인 TestFlight로 설치해요.",
+    "stepTestflight": "App Store에서 <0>TestFlight</0>를 설치하세요.",
+    "stepInvite": "iPhone에서 초대를 열거나 TestFlight에 코드 <0>{{code}}</0>를 입력한 뒤 DougBot을 설치하세요.",
+    "stepServer": "DougBot에서 변경을 누르고 내 서버에서를 고른 뒤 <0>{{host}}</0>를 입력하세요.",
+    "openInvite": "초대 열기"
   },
   "openOnPhone": {
     "qr": "agentes 앱에 로그인하는 QR 코드",
     "making": "코드를 만드는 중…",
     "stepApp": "휴대폰에 agentes 앱을 설치하세요.",
+    "stepAppTestflight": "iPhone에서는 TestFlight로 DougBot을 설치하세요(코드 {{code}}).",
     "stepTailscale": "휴대폰에 Tailscale을 설치하고 이 서버와 같은 Tailscale 계정으로 로그인하세요.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5267,6 +5274,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Mac, Windows PC, iPhone에서 DougBot 사용하기",
+      "action": "앱 보기"
+    },
     "greeting": {
       "morning": "좋은 아침이에요, {{name}}님",
       "afternoon": "좋은 오후예요, {{name}}님",

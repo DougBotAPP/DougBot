@@ -38,6 +38,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AppsNudge } from "@/components/AppsDownload";
 import { useFirstRun } from "@/components/FirstRun";
 import { useMissionsWaitingYou } from "@/components/missions/MissionWaiting";
 import { useNotificationOpener } from "@/components/NotificationOpen";
@@ -160,6 +161,9 @@ export function HomePage() {
           </span>
         </Link>
       )}
+
+      {/* Once per person on this browser: DougBot on their computer and iPhone (doug-0055). */}
+      {loaded && <AppsNudge orgId={org.id} userId={me.user.id} />}
 
       {/* Owners and admins: what each person is doing now and has to do today and in the next days. */}
       {shows("team") && <TeamAgenda />}

@@ -2739,12 +2739,19 @@
     "phone": "Téléphone",
     "phoneText": "Les notifications dans la poche, pour répondre de partout.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Avec TestFlight, l'app d'Apple pour les versions bêta.",
+    "stepTestflight": "Installez <0>TestFlight</0> depuis l'App Store.",
+    "stepInvite": "Ouvrez l'invitation sur l'iPhone, ou saisissez le code <0>{{code}}</0> dans TestFlight, puis installez DougBot.",
+    "stepServer": "Dans DougBot, touchez Changer, choisissez Sur votre propre serveur et saisissez <0>{{host}}</0>.",
+    "openInvite": "Ouvrir l'invitation"
   },
   "openOnPhone": {
     "qr": "QR code pour vous connecter à l'app agentes",
     "making": "Création du code…",
     "stepApp": "Installez l'app agentes sur votre téléphone.",
+    "stepAppTestflight": "Sur un iPhone, installez DougBot avec TestFlight (code {{code}}).",
     "stepTailscale": "Installez Tailscale sur votre téléphone et connectez-vous avec le même compte Tailscale que ce serveur.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5591,6 +5598,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Utilisez DougBot sur votre Mac, votre PC Windows et votre iPhone",
+      "action": "Voir les apps"
+    },
     "greeting": {
       "morning": "Bonjour, {{name}}",
       "afternoon": "Bon après-midi, {{name}}",

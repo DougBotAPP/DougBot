@@ -2601,12 +2601,19 @@
     "phone": "Ponsel",
     "phoneText": "Notifikasi di saku, untuk membalas dari mana saja.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Lewat TestFlight, aplikasi Apple untuk versi beta.",
+    "stepTestflight": "Pasang <0>TestFlight</0> dari App Store.",
+    "stepInvite": "Buka undangan di iPhone, atau ketik kode <0>{{code}}</0> di TestFlight, lalu pasang DougBot.",
+    "stepServer": "Di DougBot, ketuk Ganti, pilih Di server sendiri, lalu ketik <0>{{host}}</0>.",
+    "openInvite": "Buka undangan"
   },
   "openOnPhone": {
     "qr": "Kode QR untuk masuk ke aplikasi agentes",
     "making": "Membuat kode…",
     "stepApp": "Pasang aplikasi agentes di ponselmu.",
+    "stepAppTestflight": "Di iPhone, pasang DougBot lewat TestFlight (kode {{code}}).",
     "stepTailscale": "Pasang Tailscale di ponselmu dan masuk dengan akun Tailscale yang sama dengan server ini.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5280,6 +5287,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Pakai DougBot di Mac, PC Windows, dan iPhone",
+      "action": "Lihat aplikasinya"
+    },
     "greeting": {
       "morning": "Selamat pagi, {{name}}",
       "afternoon": "Selamat siang, {{name}}",

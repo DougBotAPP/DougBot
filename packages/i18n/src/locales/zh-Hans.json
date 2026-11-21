@@ -2601,12 +2601,19 @@
     "phone": "手机",
     "phoneText": "通知随身带，随时随地都能回复。",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "通过 TestFlight（Apple 的测试版应用）安装。",
+    "stepTestflight": "从 App Store 安装 <0>TestFlight</0>。",
+    "stepInvite": "在 iPhone 上打开邀请，或在 TestFlight 中输入代码 <0>{{code}}</0>，然后安装 DougBot。",
+    "stepServer": "在 DougBot 中点按“更改”，选择“在你自己的服务器上”，然后输入 <0>{{host}}</0>。",
+    "openInvite": "打开邀请"
   },
   "openOnPhone": {
     "qr": "用于登录 agentes 应用的二维码",
     "making": "正在生成二维码…",
     "stepApp": "在手机上安装 agentes 应用。",
+    "stepAppTestflight": "在 iPhone 上通过 TestFlight 安装 DougBot（代码 {{code}}）。",
     "stepTailscale": "在手机上安装 Tailscale，并用与这台服务器相同的 Tailscale 账号登录。",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5270,6 +5277,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "在 Mac、Windows 电脑和 iPhone 上使用 DougBot",
+      "action": "查看应用"
+    },
     "greeting": {
       "morning": "早上好，{{name}}",
       "afternoon": "下午好，{{name}}",

@@ -2819,12 +2819,25 @@ export const en = {
     phoneText: "Notifications in your pocket, to answer from anywhere.",
     appStore: "App Store",
     googlePlay: "Google Play",
+    /**
+     * The iPhone app through TestFlight, Apple's app for betas (doug-0055). The last step uses the phone app's own
+     * words: its sign-in's "Change" (mobile.auth.server.footSwitch) and "On your own server" (hosting.own.name).
+     */
+    iphone: "iPhone",
+    iphoneText: "Through TestFlight, Apple's app for betas.",
+    stepTestflight: "Install <0>TestFlight</0> from the App Store.",
+    stepInvite:
+      "Open the invitation on the iPhone, or type the code <0>{{code}}</0> in TestFlight, and install DougBot.",
+    stepServer: "In DougBot, tap Change, choose On your own server and type <0>{{host}}</0>.",
+    openInvite: "Open the invitation",
   },
   openOnPhone: {
     qr: "QR code to sign in to the DougBot app",
     making: "Making the code…",
     /** Followed by the App Store and Google Play, each marked Soon until the app is in it. */
     stepApp: "Install the DougBot app on your phone.",
+    /** The iPhone app through TestFlight (doug-0055): its invitation's code beside the link that opens it. */
+    stepAppTestflight: "On an iPhone, install DougBot through TestFlight (code {{code}}).",
     stepTailscale: "Install Tailscale on your phone and sign in with the same Tailscale account as this server.",
     /** The links to Tailscale in each store, after the step: the store's own name. */
     appStore: "App Store",
@@ -5858,6 +5871,11 @@ export const en = {
     },
   },
   home: {
+    /** Home's one line about the apps (doug-0055): closed or followed, it never comes back on that browser. */
+    apps: {
+      title: "Use DougBot on your Mac, Windows PC and iPhone",
+      action: "See the apps",
+    },
     greeting: {
       morning: "Good morning, {{name}}",
       afternoon: "Good afternoon, {{name}}",

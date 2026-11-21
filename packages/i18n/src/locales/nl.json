@@ -2669,12 +2669,19 @@
     "phone": "Telefoon",
     "phoneText": "Meldingen op zak, om overal te antwoorden.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Via TestFlight, de app van Apple voor bètaversies.",
+    "stepTestflight": "Installeer <0>TestFlight</0> uit de App Store.",
+    "stepInvite": "Open de uitnodiging op de iPhone, of typ de code <0>{{code}}</0> in TestFlight, en installeer DougBot.",
+    "stepServer": "Tik in DougBot op Wijzigen, kies Op je eigen server en typ <0>{{host}}</0>.",
+    "openInvite": "Uitnodiging openen"
   },
   "openOnPhone": {
     "qr": "QR-code om in te loggen in de agentes-app",
     "making": "Code maken…",
     "stepApp": "Installeer de agentes-app op je telefoon.",
+    "stepAppTestflight": "Installeer DougBot op een iPhone via TestFlight (code {{code}}).",
     "stepTailscale": "Installeer Tailscale op je telefoon en log in met hetzelfde Tailscale-account als deze server.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5444,6 +5451,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Gebruik DougBot op je Mac, Windows-pc en iPhone",
+      "action": "Apps bekijken"
+    },
     "greeting": {
       "morning": "Goedemorgen, {{name}}",
       "afternoon": "Goedemiddag, {{name}}",
