@@ -3574,6 +3574,7 @@
       "withYou": "分配给你",
       "automatic": "自动",
       "nothingWaits": "没有等你处理的事",
+      "readFailed": "暂时无法读取",
       "noRequests": "没有请求",
       "nobodyWorking": "现在没有人在工作",
       "withClient": "客户处理中",

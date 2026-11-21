@@ -3728,6 +3728,7 @@
       "withYou": "sende",
       "automatic": "otomatik",
       "nothingWaits": "Seni bekleyen bir şey yok",
+      "readFailed": "Şu an okunamadı",
       "noRequests": "İstek yok",
       "nobodyWorking": "Şu an kimse çalışmıyor",
       "withClient": "müşteride",

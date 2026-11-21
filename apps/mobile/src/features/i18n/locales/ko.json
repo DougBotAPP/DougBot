@@ -3574,6 +3574,7 @@
       "withYou": "내 담당",
       "automatic": "자동",
       "nothingWaits": "기다리는 게 없어요",
+      "readFailed": "지금은 불러올 수 없어요",
       "noRequests": "요청이 없어요",
       "nobodyWorking": "지금 일하는 사람이 없어요",
       "withClient": "클라이언트 확인 중",

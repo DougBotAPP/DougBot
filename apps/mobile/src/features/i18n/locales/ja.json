@@ -3574,6 +3574,7 @@
       "withYou": "あなた担当",
       "automatic": "自動",
       "nothingWaits": "待っているものはありません",
+      "readFailed": "今は読み込めません",
       "noRequests": "依頼はありません",
       "nobodyWorking": "今は誰も作業していません",
       "withClient": "クライアント確認中",

@@ -9182,6 +9182,9 @@
   "vidro.home.nothingWaits": {
     "value": "Nothing waits on you"
   },
+  "vidro.home.readFailed": {
+    "value": "Couldn't read this now"
+  },
   "vidro.home.noRequests": {
     "value": "No requests"
   },

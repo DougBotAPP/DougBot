@@ -81,6 +81,7 @@ import { TabScreen } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { alongHref } from "../work-along/logic";
 import { DecisionRow } from "./DecisionRow";
+import { decisionCount } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
@@ -143,7 +144,8 @@ function ActivityPage() {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const counts = list.data?.pages[0]?.counts;
   const { waiting, days } = activitySections(items, filter);
-  const waitingCount = Math.max(waiting.length, counts?.waiting ?? waiting.length);
+  // The same count the home's Decisões widget shows (`decisionCount`): one read, one number.
+  const waitingCount = decisionCount(waiting, counts);
   useBadgeAgrees(orgId, list.data ? waitingCount : null);
   const chip: DecisionChip = view === "history" || view === "done" ? "all" : view;
   const shown = decisionsFor(waiting, chip);
