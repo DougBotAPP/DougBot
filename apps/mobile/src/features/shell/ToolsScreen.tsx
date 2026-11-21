@@ -1,3 +1,4 @@
+import { useIssues, useOverview, useRoutines } from "@dougbot/client";
 import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
@@ -9,9 +10,10 @@ import { PressScale } from "@/ui/PressScale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { openTool, type ToolShown, useAllTools } from "../chats/AllSheet";
 import { matches } from "../search/logic";
+import { useOrgId } from "../shared/hooks";
 import { WhatsAppMark } from "../whatsapp/look";
 import { TabScreen } from "./TabScreen";
-import { toolTiles } from "./tools";
+import { toolLiveLine, toolTiles } from "./tools";
 
 /**
  * Ferramentas (rule 15): every tool that isn't one of the five places, as glass tiles two to a row: Tarefas, Rotinas,
@@ -21,10 +23,21 @@ import { toolTiles } from "./tools";
 export function ToolsScreen() {
   const { t } = useTranslation();
   const { tools } = useAllTools({ whatsappCount: true });
+  // What a tile knows now (the mockups' "4 fazendo agora", "6 automáticas"): the same reads the pages make.
+  const orgId = useOrgId();
+  const issues = useIssues(orgId).data;
+  const routines = useRoutines(orgId).data;
+  const overview = useOverview(orgId).data;
+  const facts = {
+    doing: issues ? issues.filter((i) => i.status === "in_progress").length : null,
+    automatic: routines ? routines.filter((r) => r.state === "active" || r.state === "running").length : null,
+    agents: overview?.agents ?? null,
+    people: overview?.people ?? null,
+  };
   // Procurar in place: the tiles whose name or line holds the words.
   const [query, setQuery] = useState("");
   const tiles = toolTiles(tools)
-    .map((tool) => ({ tool, line: t(`mobile.vidro.toolLine.${tool.key}`) }))
+    .map((tool) => ({ tool, line: toolLiveLine(t, tool, facts) ?? t(`mobile.vidro.toolLine.${tool.key}`) }))
     .filter(({ tool, line }) => matches(query, tool.label, line));
   return (
     <TabScreen title={t("mobile.vidro.place.tools")} find={{ query, onQuery: setQuery }}>

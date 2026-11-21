@@ -1693,7 +1693,7 @@ export const featureKeysPtBR = {
     },
     next: {
       title: "Próximo: {{name}}",
-      routineOf: "Repetição de {{agent}} · {{when}}",
+      routineOf: "Rotina de {{agent}} · {{when}}",
       routine: "Tarefa que se repete · {{when}}",
       today: "hoje às {{time}}",
       tomorrow: "amanhã às {{time}}",
@@ -1859,7 +1859,7 @@ export const featureKeysPtBR = {
         calendar: "Agenda",
         wiki: "Wiki",
         skills: "Habilidades",
-        schedule: "Repetições",
+        schedule: "Rotinas",
         sandbox: "Computador próprio",
         browser: "Navegador",
         setup: "Configurar o workspace",

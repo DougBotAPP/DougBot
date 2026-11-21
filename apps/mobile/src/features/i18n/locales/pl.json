@@ -3976,6 +3976,17 @@
       "usage": "AI i plan",
       "developer": "Deweloper"
     },
+    "toolName": {
+      "team": "Zespół"
+    },
+    "toolLive": {
+      "issues": "{{count}} w toku",
+      "routines": "automatyczne: {{count}}",
+      "routinesOne": "1 automatyczna",
+      "whatsapp": "nowe rozmowy: {{count}}",
+      "whatsappOne": "1 nowa rozmowa",
+      "team": "agenci: {{agents}} · osoby: {{people}}"
+    },
     "toolLine": {
       "issues": "co robi zespół",
       "routines": "co działa samo",

@@ -119,7 +119,8 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     kanban: t("mobile.kanban.title"),
     review: review.title,
     portal: portalWords.title,
-    team: t("mobile.agents.title"),
+    // "Time" (the mockups' Ferramentas): agents and people, the page it opens.
+    team: t("mobile.vidro.toolName.team"),
     routines: t("routines.title"),
     dashboards: t("mobile.me.dashboards"),
     wiki: t("wiki.title"),

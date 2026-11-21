@@ -311,9 +311,16 @@ const AnswerCard = memo(function AnswerCard({ entry }: { entry: PortalPipelineEn
   const ink = glassInk(scheme);
   const when = useWhen();
   const open = () => (entry.kind === "card" ? openCard(entry.client, entry.id) : openPost(entry.client, entry.id));
-  const sub = [portalClientName(entry.client), entry.title, when.short(new Date(entry.updatedAt).toISOString())].join(
-    " · ",
-  );
+  // Who, what kind of post and when (the mockups' "Ipê · carrossel · há 1 h"): the quote above is the client's words.
+  const w = usePortalWords();
+  const kind = w.types[entry.type as keyof typeof w.types];
+  const sub = [
+    portalClientName(entry.client),
+    kind ? kind.charAt(0).toLocaleLowerCase() + kind.slice(1) : null,
+    when.short(new Date(entry.updatedAt).toISOString()),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <GlassCard radius={22} style={styles.answer}>
       <GlassCard kind="clear" radius={14} style={styles.thumb}>

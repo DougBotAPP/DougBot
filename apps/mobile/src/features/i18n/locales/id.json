@@ -3514,6 +3514,17 @@
       "usage": "AI dan paket",
       "developer": "Pengembang"
     },
+    "toolName": {
+      "team": "Tim"
+    },
+    "toolLive": {
+      "issues": "{{count}} sedang dikerjakan",
+      "routines": "{{count}} otomatis",
+      "routinesOne": "1 otomatis",
+      "whatsapp": "{{count}} percakapan baru",
+      "whatsappOne": "1 percakapan baru",
+      "team": "{{agents}} agen · {{people}} orang"
+    },
     "toolLine": {
       "issues": "apa yang dikerjakan tim",
       "routines": "apa yang jalan sendiri",

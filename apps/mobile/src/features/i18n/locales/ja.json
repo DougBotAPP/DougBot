@@ -3514,6 +3514,17 @@
       "usage": "AIとプラン",
       "developer": "開発者"
     },
+    "toolName": {
+      "team": "チーム"
+    },
+    "toolLive": {
+      "issues": "{{count}}件 進行中",
+      "routines": "{{count}}件 自動",
+      "routinesOne": "1件 自動",
+      "whatsapp": "新しい会話 {{count}}件",
+      "whatsappOne": "新しい会話 1件",
+      "team": "エージェント {{agents}} · メンバー {{people}}"
+    },
     "toolLine": {
       "issues": "チームの作業状況",
       "routines": "自動で動くもの",

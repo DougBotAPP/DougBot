@@ -3668,6 +3668,17 @@
       "usage": "Yapay zeka ve plan",
       "developer": "Geliştirici"
     },
+    "toolName": {
+      "team": "Ekip"
+    },
+    "toolLive": {
+      "issues": "{{count}} devam ediyor",
+      "routines": "{{count}} otomatik",
+      "routinesOne": "1 otomatik",
+      "whatsapp": "{{count}} yeni sohbet",
+      "whatsappOne": "1 yeni sohbet",
+      "team": "{{agents}} ajan · {{people}} kişi"
+    },
     "toolLine": {
       "issues": "ekibin yaptıkları",
       "routines": "kendiliğinden çalışanlar",

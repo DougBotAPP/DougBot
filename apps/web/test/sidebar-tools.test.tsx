@@ -134,7 +134,7 @@ describe("the tools on top", () => {
     expect(inGrid(grid)).toEqual([
       ["Produção", ["Drive", "Calendário"]],
       ["Conversas e tarefas", ["Esperando você", "Tarefas", "Threads", "Propostas de melhoria"]],
-      ["Agentes e equipe", ["Repetições", "Gerenciador de tarefas", "Equipe", "Wiki", "Painéis"]],
+      ["Agentes e equipe", ["Rotinas", "Gerenciador de tarefas", "Equipe", "Wiki", "Painéis"]],
       ["Criar", ["Novo grupo", "Criar agente", "Nova mensagem", "Novo setor"]],
     ]);
     expect(
@@ -236,7 +236,7 @@ describe("the tools on top", () => {
     await choose(dialog, "Drive", "Sempre");
     expect(state.sidebarItems).toEqual({ wiki: "always", routines: "always", drive: "always" });
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
-    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive", "Repetições"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive", "Rotinas"]);
   });
 
   test("proposals waiting count on Esperando você, and on their own row once a person gives them one", async () => {
@@ -267,12 +267,12 @@ describe("the tools on top", () => {
 
   test("the choices are the server's: the same sidebar on every device", async () => {
     await go(seedState({ sidebarItems: { drive: "more", routines: "always", waiting: "more" } }));
-    expect(listed()).toEqual(["Tarefas", "Repetições"]);
+    expect(listed()).toEqual(["Tarefas", "Rotinas"]);
     // The grid shows every tool, the ones in the rows too.
     expect(inGrid(await openGrid()).slice(0, 3)).toEqual([
       ["Produção", ["Drive", "Calendário"]],
       ["Conversas e tarefas", ["Esperando você", "Tarefas", "Threads", "Propostas de melhoria"]],
-      ["Agentes e equipe", ["Repetições", "Gerenciador de tarefas", "Equipe", "Wiki", "Painéis"]],
+      ["Agentes e equipe", ["Rotinas", "Gerenciador de tarefas", "Equipe", "Wiki", "Painéis"]],
     ]);
   });
 

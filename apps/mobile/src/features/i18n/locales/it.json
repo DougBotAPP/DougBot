@@ -3807,6 +3807,17 @@
       "usage": "IA e piano",
       "developer": "Sviluppatore"
     },
+    "toolName": {
+      "team": "Team"
+    },
+    "toolLive": {
+      "issues": "{{count}} in corso",
+      "routines": "{{count}} automatiche",
+      "routinesOne": "1 automatica",
+      "whatsapp": "{{count}} nuove conversazioni",
+      "whatsappOne": "1 nuova conversazione",
+      "team": "{{agents}} agenti · {{people}} persone"
+    },
     "toolLine": {
       "issues": "cosa fa il team",
       "routines": "cosa va da solo",

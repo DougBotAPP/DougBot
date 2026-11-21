@@ -19,7 +19,7 @@ import {
 import { askAsMessage, callOver, phoneNumberOf } from "../../src/features/phone-call/logic";
 import { PLACES, placeItems } from "../../src/features/shell/places";
 import { devSectionShown, sheetSections } from "../../src/features/shell/settings-sheet";
-import { TOOLS_FIRST, toolTiles } from "../../src/features/shell/tools";
+import { TOOLS_FIRST, toolLiveLine, toolTiles } from "../../src/features/shell/tools";
 import { glassBox, glassInk, glassLook, stageLook } from "../../src/ui/glass-look";
 import { translator } from "./fixtures";
 
@@ -225,5 +225,21 @@ describe("search in place (Procurar grows over the title)", () => {
     // The caret and the selection in the lime; "Cancelar" clears the words and puts the title back.
     expect(tab).toContain("selectionColor={lime}");
     expect(tab).toContain('find.onQuery("")');
+  });
+});
+
+describe("Ferramentas' tiles say what they know (the ferr mockup)", () => {
+  test("tasks in progress, automatic routines, new conversations, agents and people; nothing known, the fixed line", async () => {
+    const t = await translator("pt-BR");
+    const facts = { doing: 4, automatic: 6, agents: 6, people: 5 };
+    expect(toolLiveLine(t, { key: "issues" }, facts)).toBe("4 fazendo agora");
+    expect(toolLiveLine(t, { key: "routines" }, facts)).toBe("6 automáticas");
+    expect(toolLiveLine(t, { key: "routines" }, { ...facts, automatic: 1 })).toBe("1 automática");
+    expect(toolLiveLine(t, { key: "whatsapp", count: 4 }, facts)).toBe("4 conversas novas");
+    expect(toolLiveLine(t, { key: "team" }, facts)).toBe("6 agentes · 5 pessoas");
+    // Unknown, none, or a tile with no number: its fixed line.
+    expect(toolLiveLine(t, { key: "issues" }, { ...facts, doing: null })).toBeNull();
+    expect(toolLiveLine(t, { key: "whatsapp", count: 0 }, facts)).toBeNull();
+    expect(toolLiveLine(t, { key: "drive" }, facts)).toBeNull();
   });
 });

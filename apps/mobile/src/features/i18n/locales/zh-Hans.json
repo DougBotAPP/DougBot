@@ -3514,6 +3514,17 @@
       "usage": "AI 和套餐",
       "developer": "开发者"
     },
+    "toolName": {
+      "team": "团队"
+    },
+    "toolLive": {
+      "issues": "{{count}} 个进行中",
+      "routines": "{{count}} 个自动",
+      "routinesOne": "1 个自动",
+      "whatsapp": "{{count}} 个新对话",
+      "whatsappOne": "1 个新对话",
+      "team": "{{agents}} 个代理 · {{people}} 人"
+    },
     "toolLine": {
       "issues": "团队正在做的事",
       "routines": "自动运行的事",

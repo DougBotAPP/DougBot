@@ -3668,6 +3668,17 @@
       "usage": "AI en abonnement",
       "developer": "Ontwikkelaar"
     },
+    "toolName": {
+      "team": "Team"
+    },
+    "toolLive": {
+      "issues": "{{count}} bezig",
+      "routines": "{{count}} automatisch",
+      "routinesOne": "1 automatisch",
+      "whatsapp": "{{count}} nieuwe gesprekken",
+      "whatsappOne": "1 nieuw gesprek",
+      "team": "{{agents}} agents · {{people}} mensen"
+    },
     "toolLine": {
       "issues": "wat het team doet",
       "routines": "wat vanzelf draait",

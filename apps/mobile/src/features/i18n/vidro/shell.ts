@@ -31,6 +31,17 @@ export const shellEn = {
     usage: "AI and plan",
     developer: "Developer",
   },
+  /** Ferramentas' tile names that differ from the screens' own ("Time" opens the team's page). */
+  toolName: { team: "Team" },
+  /** What a tile says when it knows a number (the mockups' "4 fazendo agora"); else its fixed line. */
+  toolLive: {
+    issues: "{{count}} in progress",
+    routines: "{{count}} automatic",
+    routinesOne: "1 automatic",
+    whatsapp: "{{count}} new conversations",
+    whatsappOne: "1 new conversation",
+    team: "{{agents}} agents · {{people}} people",
+  },
   toolLine: {
     issues: "what the team is doing",
     routines: "what runs on its own",
@@ -80,6 +91,17 @@ export const shellPtBR = {
     connectors: "Apps conectados",
     usage: "IA e plano",
     developer: "Desenvolvedor",
+  },
+  /** Os nomes de blocos de Ferramentas que diferem do da tela ("Time" abre a página do time). */
+  toolName: { team: "Time" },
+  /** O que um bloco diz quando sabe um número (o "4 fazendo agora" dos mockups); senão a linha fixa. */
+  toolLive: {
+    issues: "{{count}} fazendo agora",
+    routines: "{{count}} automáticas",
+    routinesOne: "1 automática",
+    whatsapp: "{{count}} conversas novas",
+    whatsappOne: "1 conversa nova",
+    team: "{{agents}} agentes · {{people}} pessoas",
   },
   toolLine: {
     issues: "o que o time está fazendo",

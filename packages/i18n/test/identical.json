@@ -5211,6 +5211,7 @@
       "vidro.home.clientsCount"
     ],
     "de": [
+      "vidro.toolName.team",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
       "devices.status.offline",
@@ -5315,6 +5316,7 @@
       "vidro.phone.agent"
     ],
     "it": [
+      "vidro.toolName.team",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
       "devices.status.offline",
@@ -5386,6 +5388,7 @@
       "vidro.board.calendar.day"
     ],
     "nl": [
+      "vidro.toolName.team",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
       "devices.status.offline",

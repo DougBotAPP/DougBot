@@ -3976,6 +3976,17 @@
       "usage": "ИИ и тариф",
       "developer": "Разработчик"
     },
+    "toolName": {
+      "team": "Команда"
+    },
+    "toolLive": {
+      "issues": "в работе: {{count}}",
+      "routines": "автоматических: {{count}}",
+      "routinesOne": "1 автоматическая",
+      "whatsapp": "новых разговоров: {{count}}",
+      "whatsappOne": "1 новый разговор",
+      "team": "агентов: {{agents}} · людей: {{people}}"
+    },
     "toolLine": {
       "issues": "чем занята команда",
       "routines": "что работает само",

@@ -3514,6 +3514,17 @@
       "usage": "AI와 요금제",
       "developer": "개발자"
     },
+    "toolName": {
+      "team": "팀"
+    },
+    "toolLive": {
+      "issues": "{{count}}개 진행 중",
+      "routines": "{{count}}개 자동",
+      "routinesOne": "1개 자동",
+      "whatsapp": "새 대화 {{count}}개",
+      "whatsappOne": "새 대화 1개",
+      "team": "에이전트 {{agents}} · 사람 {{people}}"
+    },
     "toolLine": {
       "issues": "팀이 하고 있는 일",
       "routines": "저절로 돌아가는 일",

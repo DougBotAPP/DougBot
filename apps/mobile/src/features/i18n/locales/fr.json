@@ -3807,6 +3807,17 @@
       "usage": "IA et forfait",
       "developer": "Développeur"
     },
+    "toolName": {
+      "team": "Équipe"
+    },
+    "toolLive": {
+      "issues": "{{count}} en cours",
+      "routines": "{{count}} automatiques",
+      "routinesOne": "1 automatique",
+      "whatsapp": "{{count}} nouvelles conversations",
+      "whatsappOne": "1 nouvelle conversation",
+      "team": "{{agents}} agents · {{people}} personnes"
+    },
     "toolLine": {
       "issues": "ce que fait l'équipe",
       "routines": "ce qui tourne tout seul",

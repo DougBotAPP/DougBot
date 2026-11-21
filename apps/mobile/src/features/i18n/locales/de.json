@@ -3668,6 +3668,17 @@
       "usage": "KI und Tarif",
       "developer": "Entwickler"
     },
+    "toolName": {
+      "team": "Team"
+    },
+    "toolLive": {
+      "issues": "{{count}} in Arbeit",
+      "routines": "{{count}} automatisch",
+      "routinesOne": "1 automatisch",
+      "whatsapp": "{{count}} neue Gespräche",
+      "whatsappOne": "1 neues Gespräch",
+      "team": "{{agents}} Agenten · {{people}} Personen"
+    },
     "toolLine": {
       "issues": "was das Team gerade macht",
       "routines": "was von allein läuft",

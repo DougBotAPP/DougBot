@@ -92,6 +92,31 @@ const IDEA = {
   createdAt: ago(90),
 };
 
+/** A post on the portal's pipeline, at its stage; a client's words when it asked for a change. */
+const entry = (
+  client: string,
+  id: string,
+  title: string,
+  type: string,
+  stage: string,
+  note: string | null,
+  minutes: number,
+) => ({
+  client,
+  kind: "post",
+  id,
+  title,
+  type,
+  stage,
+  members: [],
+  produceOn: null,
+  postOn: null,
+  late: false,
+  note,
+  link: null,
+  updatedAt: Date.now() - minutes * 60_000,
+});
+
 export const TABS_FIXTURES: Fixture[] = [
   get("/proposals", { proposals: [IDEA] }),
   get("/notifications", { items: NOTIFICATIONS, counts: { waiting: NOTIFICATIONS.length }, nextCursor: null }),
@@ -124,21 +149,18 @@ export const TABS_FIXTURES: Fixture[] = [
   get("/portal/pipeline", {
     day: new Date().toISOString().slice(0, 10),
     entries: [
-      {
-        client: "ipe-investimentos",
-        kind: "post",
-        id: "pp-1",
-        title: "Pode ser num verde mais claro?",
-        type: "carousel",
-        stage: "adjusting",
-        members: [],
-        produceOn: null,
-        postOn: null,
-        late: false,
-        note: "Pode ser num verde mais claro?",
-        link: null,
-        updatedAt: Date.now() - 3600_000,
-      },
+      entry(
+        "ipe-investimentos",
+        "pp-1",
+        "Carrossel do Ipê",
+        "carousel",
+        "adjusting",
+        "Pode ser num verde mais claro?",
+        60,
+      ),
+      entry("cafe-aurora", "pp-2", "Notas de cacau & canela", "reel", "approval", null, 30),
+      entry("vento-sul", "pp-3", "Vista Mar", "carousel", "approval", null, 90),
+      entry("vento-sul", "pp-4", "Varanda gourmet", "image", "approval", null, 120),
     ],
   }),
 ];

@@ -9023,6 +9023,27 @@
   "vidro.sheet.developer": {
     "value": "Developer"
   },
+  "vidro.toolName.team": {
+    "value": "Team"
+  },
+  "vidro.toolLive.issues": {
+    "value": "{{count}} in progress"
+  },
+  "vidro.toolLive.routines": {
+    "value": "{{count}} automatic"
+  },
+  "vidro.toolLive.routinesOne": {
+    "value": "1 automatic"
+  },
+  "vidro.toolLive.whatsapp": {
+    "value": "{{count}} new conversations"
+  },
+  "vidro.toolLive.whatsappOne": {
+    "value": "1 new conversation"
+  },
+  "vidro.toolLive.team": {
+    "value": "{{agents}} agents · {{people}} people"
+  },
   "vidro.toolLine.issues": {
     "value": "what the team is doing"
   },
