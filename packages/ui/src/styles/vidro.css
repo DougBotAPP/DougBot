@@ -1880,3 +1880,14 @@ html[data-theme] .ac-composer .ac-btn {
     display: none;
   }
 }
+
+/* A live block in the conversation (the sector cards among them) is a glass card like the mock's, in both themes. */
+[data-theme] .live-block {
+  border: 1.5px solid transparent;
+  border-radius: 18px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}

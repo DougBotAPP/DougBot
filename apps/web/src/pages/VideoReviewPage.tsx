@@ -18,6 +18,7 @@ import {
   type VideoReviewSummary,
 } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Button,
   Chip,
@@ -118,7 +119,7 @@ export function VideoReviewsPage() {
       {r.medium === "design" && r.cover ? (
         <img className="vr-row__cover" src={api.artifacts.fileUrl(org.id, r.cover)} alt="" loading="lazy" />
       ) : r.agent ? (
-        <AgentAvatar agentId={r.agent.id} size="sm" name={r.agent.name} />
+        <AgentAvatar agentId={r.agent.id} size="sm" name={shownName(r.agent.name)} />
       ) : r.sender ? (
         <PersonAvatar id={r.sender.id} size="sm" name={r.sender.name} />
       ) : (
@@ -130,7 +131,7 @@ export function VideoReviewsPage() {
           {[
             inTask ? "" : r.client,
             w.version(r.version),
-            inTask ? "" : r.agent ? w.by(r.agent.name) : r.sender ? w.editor.sentBy(r.sender.name) : "",
+            inTask ? "" : r.agent ? w.by(shownName(r.agent.name)) : r.sender ? w.editor.sentBy(r.sender.name) : "",
             r.openNotes > 0 ? w.notesOpen(r.openNotes) : "",
             roundLine(r.round, w.editor, when),
             relativeTime(t, i18n.language, r.updatedAt),
