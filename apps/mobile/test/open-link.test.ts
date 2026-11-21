@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { IOS_APP_SCHEMES } from "../app.config";
+import { linkTapOf, linkTapScript, pdfMayLoad } from "../src/features/blocks/logic";
 import {
   APP_LINK_SITES,
   appleMapsUrl,
@@ -46,6 +47,7 @@ describe("which links open in their own app", () => {
       "https://www.linkedin.com/in/ana",
       "https://wa.me/5511999990000",
       "https://api.whatsapp.com/send?phone=5511999990000",
+      "https://chat.whatsapp.com/AbCdEf123",
       "https://open.spotify.com/track/1",
       "https://x.com/dougbot/status/1",
       "https://twitter.com/dougbot",
@@ -67,6 +69,9 @@ describe("which links open in their own app", () => {
       "https://maps.google.com/?q=Caf%C3%A9+Aurora",
       "https://www.google.com/maps/place/Caf%C3%A9+Aurora/@-23.5614,-46.6559,17z",
       "https://www.google.com.br/maps/search/padaria",
+      "https://maps.google.com.br/?q=Paulista",
+      "https://www.google.de/maps/place/Berlin",
+      "https://www.google.co.uk/maps/@51.5,-0.12,12z",
       "https://goo.gl/maps/abc123",
       "https://maps.app.goo.gl/abc123",
     ];
@@ -202,25 +207,98 @@ describe("opening a link", () => {
 });
 
 describe("every link tap goes through the one helper", () => {
-  test("messages, link pills, answers, the proof line, blocks, the portal, the trail, tasks, reviews and the Vault", () => {
-    for (const file of [
-      "features/chat/MessageSpans.tsx",
-      "features/chat/LinkPillText.tsx",
-      "features/chat/Answers.tsx",
-      "features/chat/ProofLine.tsx",
-      "features/blocks/SpecBlock.tsx",
-      "features/portal/PostPanel.tsx",
-      "features/portal/CardScreen.tsx",
-      "features/browser/TrailCard.tsx",
-      "features/issues/IssueScreen.tsx",
-      "features/review/ReviewNotes.tsx",
-      "features/review/ReviewScreen.tsx",
-      "features/review/DesignReview.tsx",
-      "features/vault/VaultSheet.tsx",
-    ])
-      expect([file, src(file).includes('import { openLink } from "@/lib/open-link";')]).toEqual([file, true]);
-    // The two old openers are gone: no second way to open a delivered link.
+  /** The ways out that stay as they are, each with why (the rest of the app goes through `openLink`). */
+  const ALLOWED: { file: string; snippet: string; why: string }[] = [
+    { file: "lib/open-link.ts", snippet: "Linking.openURL(url)", why: "the helper itself" },
+    { file: "lib/open-link.ts", snippet: "openBrowserAsync(url)", why: "the helper itself" },
+    {
+      file: "features/ai/parts.tsx",
+      snippet: "openBrowserAsync(href).catch(() => undefined)",
+      why: "our own website's pages: the system would hand them back to the app, in a loop",
+    },
+    { file: "features/auth/AuthFlow.tsx", snippet: "Linking.openURL(mail.url)", why: "the mail app, while signing in" },
+    {
+      file: "features/auth/AuthFlow.tsx",
+      snippet: "openBrowserAsync(url).catch(() => Linking.openURL(url))",
+      why: "the sign-up's terms, before any session",
+    },
+    { file: "features/auth/EmailSteps.tsx", snippet: "Linking.openURL(mailApp.url)", why: "the mail app" },
+    { file: "features/auth/LinkSteps.tsx", snippet: "Linking.openURL(mail.url)", why: "the mail app" },
+    {
+      file: "features/whatsapp/WhatsAppConversationScreen.tsx",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the source's own words, matched as text
+      snippet: "Linking.openURL(`tel:+${phone}`)",
+      why: "the WhatsApp change routes the conversation's links and call through openLink",
+    },
+    {
+      file: "features/whatsapp/WhatsAppConversationScreen.tsx",
+      snippet: "Linking.openURL(part.href as string)",
+      why: "the same",
+    },
+  ];
+
+  function sourceFiles(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) return sourceFiles(path);
+      return /\.(ts|tsx)$/.test(e.name) ? [path] : [];
+    });
+  }
+
+  test("the app's source opens nothing with Linking.openURL or openBrowserAsync but the listed exceptions", () => {
+    const root = join(import.meta.dir, "../src");
+    const strays: string[] = [];
+    for (const path of sourceFiles(root)) {
+      const file = path.slice(root.length + 1);
+      readFileSync(path, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (!/Linking\.openURL\(|openBrowserAsync\(/.test(line)) return;
+          if (/^\s*(?:\/\/|\*)/.test(line)) return;
+          if (ALLOWED.some((a) => a.file === file && line.includes(a.snippet))) return;
+          strays.push(`${file}:${i + 1}: ${line.trim()}`);
+        });
+    }
+    expect(strays).toEqual([]);
+  });
+
+  test("the old openers are gone, and a PDF's and a live block's links go through it too", () => {
     expect(src("features/ai/parts.tsx")).not.toContain("export function openPage");
     expect(src("features/portal/PostPanel.tsx")).not.toContain("export const openLink");
+    expect(src("features/files/DocumentViewer.tsx")).toContain(
+      "onShouldStartLoadWithRequest={(request) => pdfMayLoad(request, openLink)}",
+    );
+    expect(src("features/blocks/LiveBlock.tsx")).toContain(
+      "injectedJavaScriptBeforeContentLoaded={linkTapScript(tapKey)}",
+    );
+  });
+});
+
+describe("a link tapped in a block or a PDF", () => {
+  test("only this frame's key and an address a link may open; anything a page's script could send is refused", () => {
+    expect(linkTapOf(JSON.stringify({ __link: "k1", href: "https://www.instagram.com/p/1/" }), "k1")).toBe(
+      "https://www.instagram.com/p/1/",
+    );
+    expect(linkTapOf(JSON.stringify({ __link: "k1", href: "mailto:ana@farol.example" }), "k1")).toBe(
+      "mailto:ana@farol.example",
+    );
+    // Another key (a page guessing), a script address, words that aren't JSON: nothing.
+    expect(linkTapOf(JSON.stringify({ __link: "guess", href: "https://example.com" }), "k1")).toBeNull();
+    expect(linkTapOf(JSON.stringify({ __link: "k1", href: "javascript:alert(1)" }), "k1")).toBeNull();
+    expect(linkTapOf("not json", "k1")).toBeNull();
+    // The script catches only a real tap (isTrusted) on a link, and keeps the key in its own closure.
+    const script = linkTapScript("k1");
+    expect(script).toContain("e.isTrusted");
+    expect(script).toContain('closest("a[href]")');
+    expect(script).toContain('"k1"');
+  });
+
+  test("a PDF loads itself and its redirects; a tapped link opens outside it", () => {
+    const opened: string[] = [];
+    const open = (href: string) => void opened.push(href);
+    expect(pdfMayLoad({ url: "https://files.example/a.pdf", navigationType: "other" }, open)).toBe(true);
+    expect(pdfMayLoad({ url: "https://maps.app.goo.gl/abc", navigationType: "click" }, open)).toBe(false);
+    expect(pdfMayLoad({ url: "javascript:alert(1)", navigationType: "click" }, open)).toBe(false);
+    expect(opened).toEqual(["https://maps.app.goo.gl/abc"]);
   });
 });

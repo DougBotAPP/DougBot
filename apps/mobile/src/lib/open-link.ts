@@ -33,5 +33,10 @@ const SYSTEM: LinkSystem = {
  * browser). Our own website's pages (`openOwnPage`) and sign-ins (`openAuthSessionAsync`) keep their own ways.
  */
 export function openLink(href: string): void {
-  void openLinkWith(href, SYSTEM);
+  void openLinkAsync(href);
+}
+
+/** The same, for a screen that goes on once the link is closed (a page in the in-app browser resolves when it closes). */
+export function openLinkAsync(href: string): Promise<void> {
+  return openLinkWith(href, SYSTEM);
 }

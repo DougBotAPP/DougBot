@@ -33,7 +33,12 @@ export function useChatSessions(orgId: string, channelId: string, enabled: boole
     enabled,
     staleTime: 60_000,
   });
-  return { view: query.data, start: enabled ? sessionStart(query.data?.sessions ?? []) : null };
+  return {
+    view: enabled ? query.data : undefined,
+    start: enabled ? sessionStart(query.data?.sessions ?? []) : null,
+    /** The server's current session (its stretches and held runs), null on the phone's own boundaries. */
+    current: enabled ? (query.data?.current ?? null) : null,
+  };
 }
 
 /** The pencil: a fresh session, the screen empty, the conversation read again from the server. */

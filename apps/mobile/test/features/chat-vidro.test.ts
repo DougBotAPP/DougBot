@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ConversationSession } from "@dougbot/client";
 import type { ToolItem, ToolLine } from "@dougbot/client/lib/work";
 import { bubbleGlass } from "../../src/features/chat/bubble-glass";
 import { liveVoiceReady } from "../../src/features/chat/live-voice";
@@ -9,8 +10,11 @@ import {
   ALL_ID,
   afterSession,
   earlierSessions,
+  heldRuns,
+  inSessionView,
   localOf,
   localSessions,
+  sessionFloor,
   sessionStart,
   withLocal,
   withLocalStart,
@@ -65,6 +69,80 @@ describe("Nova sessão (the redesign's pencil)", () => {
     ];
     expect(afterSession(messages, now.toISOString()).map((m) => m.id)).toEqual(["new", "sending"]);
     expect(afterSession(messages, null)).toBe(messages);
+  });
+
+  /** The server's current session, as `GET …/sessions` sends it. */
+  const server = (over: Partial<ConversationSession>): ConversationSession =>
+    ({
+      id: "s-now",
+      startedAt: "2026-11-21T12:00:00.000Z",
+      endedAt: null,
+      current: true,
+      title: null,
+      messages: 0,
+      spans: [],
+      heldRunIds: [],
+      continuesId: null,
+      ...over,
+    }) as ConversationSession;
+  const view = (current: ConversationSession) => ({ sessions: [], current });
+
+  test("reopening an earlier session brings its messages back, agents' replies and cards included", () => {
+    const messages = [
+      { id: "before", createdAt: "2026-11-21T08:00:00.000Z" },
+      { id: "earlier-ask", createdAt: "2026-11-21T09:00:00.000Z" },
+      { id: "earlier-reply", createdAt: "2026-11-21T09:01:00.000Z", agentRunId: "r-old" },
+      { id: "between", createdAt: "2026-11-21T11:00:00.000Z" },
+      { id: "now", createdAt: "2026-11-21T12:05:00.000Z" },
+      { id: "sending", createdAt: "2026-11-21T07:00:00.000Z", local: "pending" },
+    ];
+    // Reopened: a new current session that carries the earlier one's stretch (`spans`), as the server reopens.
+    const reopened = server({ spans: [{ from: "2026-11-21T09:00:00.000Z", until: "2026-11-21T10:00:00.000Z" }] });
+    expect(inSessionView(messages, view(reopened)).map((m) => m.id)).toEqual([
+      "earlier-ask",
+      "earlier-reply",
+      "now",
+      "sending",
+    ]);
+    // Older pages stop at the earliest stretch it carries.
+    expect(sessionFloor(reopened)).toBe("2026-11-21T09:00:00.000Z");
+  });
+
+  test("after the pencil, a run that was working stays in the session before: its replies and working line too", () => {
+    const fresh = server({ heldRunIds: ["r-report"] });
+    const messages = [
+      { id: "report", createdAt: "2026-11-21T12:10:00.000Z", agentRunId: "r-report" },
+      { id: "new-ask", createdAt: "2026-11-21T12:11:00.000Z" },
+      { id: "new-reply", createdAt: "2026-11-21T12:12:00.000Z", agentRunId: "r-new" },
+    ];
+    expect(inSessionView(messages, view(fresh)).map((m) => m.id)).toEqual(["new-ask", "new-reply"]);
+    expect([...heldRuns(fresh)]).toEqual(["r-report"]);
+    expect(heldRuns(null).size).toBe(0);
+    // The screen leaves out the held runs' working lines, and filters with the shared rule.
+    const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
+    expect(screen).toContain("inMainTimeline(r, topIds) && !keptBefore.has(r.runId)");
+    expect(screen).toContain("inSessionView(mergeTimeline([...older, ...(top.data ?? [])], []), session.view)");
+  });
+
+  test("on a server from before sessions the phone's own boundary still decides", () => {
+    const messages = [
+      { id: "old", createdAt: "2026-11-21T09:00:00.000Z" },
+      { id: "new", createdAt: "2026-11-21T10:05:00.000Z" },
+    ];
+    const local = { sessions: localSessions(withLocalStart({ starts: [], current: null }, now)), current: null };
+    expect(inSessionView(messages, local).map((m) => m.id)).toEqual(["new"]);
+    expect(inSessionView(messages, null)).toEqual(messages);
+  });
+});
+
+describe("a conversation that can't open", () => {
+  test("its error and Tentar de novo show even while a run is live there, the retry centered under the words", () => {
+    const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
+    expect(screen).toContain("const openFailed = !isThread && top.isError && !top.data;");
+    // A live working run used to keep the (empty) list "shown", so the error never appeared.
+    expect(screen).toContain("const showList = !loading && !openFailed && !(rows.length === 0 && runs.length === 0);");
+    expect(screen).toContain("title={dm?.with.name ?? (channel ? groupTitle(channel) : null)}");
+    expect(screen).toContain('failedAct: { alignSelf: "center", marginTop: 4 }');
   });
 });
 

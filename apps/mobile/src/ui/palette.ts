@@ -193,14 +193,14 @@ const GLASS_INKS: Record<Scheme, Partial<AppColors>> = {
     plate: "rgba(13, 14, 12, 0.05)",
     plateSoft: "rgba(13, 14, 12, 0.03)",
     chip: "rgba(255, 255, 255, 0.7)",
-    // What waits on you: the lime's dark tone as words, 4.5:1 on the ice stage.
-    amber: "#3F8500",
-    amberInk: "#3B7A00",
-    warn: "#3F8500",
-    attention: "#3F8500",
+    // What waits on you: the lime's deep tone as words, 5.6:1 on the ice stage (#3F8500 was 4.0:1).
+    amber: "#336B00",
+    amberInk: "#2E6100",
+    warn: "#336B00",
+    attention: "#336B00",
     warnSoft: "rgba(156, 250, 5, 0.2)",
     attentionSoft: "rgba(156, 250, 5, 0.2)",
-    info: "#3F8500",
+    info: "#336B00",
     // My bubble in light: pale green glass (the mockups' `.mine` in light).
     bubble: "#E6F6CC",
     bubbleEdge: "rgba(255, 255, 255, 0.9)",

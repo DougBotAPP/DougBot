@@ -167,11 +167,12 @@ export interface ComposerProps {
 
 /**
  * DougBot's conversation field, as the phone's board draws it (docs/adr/doug-0016-doug-pinned.md): a round glass pill
- * 56 tall, its round buttons 42 at 7 from every edge ("+", the microphone and send), 8 apart. On iOS 26 the pill is
+ * 56 tall, its round buttons 44 (a finger's whole target, 2 over the mockup's 42) at 6 from every edge ("+", the
+ * microphone and send), 8 apart. On iOS 26 the pill is
  * the system's Liquid Glass, as the bar's own buttons; a blur under the theme's glass before it.
  */
 const FIELD = 54;
-const SEND = 42;
+const SEND = 44;
 /** Space around the buttons inside the field: they sit centered on the first line. */
 const INSET = (FIELD - SEND) / 2;
 /** Between the field's parts. */
@@ -712,7 +713,7 @@ export function Composer({
  * flashes them. Let go early and it empties fast. The ring closed, a firm haptic lands with it and the message goes
  * "now". Both run on the UI thread; React hears of the tap and the hold only.
  */
-/** The live-voice button (`.vbtn`): 42 round, solid lime in dark, green glass in light, a waveform. */
+/** The live-voice button (`.vbtn`): 44 round (the field's buttons), solid lime in dark, green glass in light, a waveform. */
 function VoiceButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { scheme } = useTheme();
   const look = glassLook(scheme, "green");
@@ -907,7 +908,7 @@ const inputText: TextStyle = {
   ...Platform.select<TextStyle>({
     // The board in a browser (prancha): no focus outline, the field's green edge says it.
     web: { outlineStyle: "none", paddingTop: 4, paddingBottom: 4, lineHeight: body.lineHeight } as unknown as TextStyle,
-    // The padding above and below the one line comes with the text size (`inputPad`): line and padding make the 42
+    // The padding above and below the one line comes with the text size (`inputPad`): line and padding make the 44
     // of the buttons beside it. Android centers the line in that height itself.
     ios: {},
     default: { lineHeight: body.lineHeight, textAlignVertical: "center", includeFontPadding: false },

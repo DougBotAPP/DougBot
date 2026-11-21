@@ -23,14 +23,15 @@ async function readLocal(orgId: string, channelId: string) {
 }
 
 async function localView(orgId: string, channelId: string): Promise<SessionsView> {
-  return { sessions: localSessions((await readLocal(orgId, channelId)).local), local: true };
+  return { sessions: localSessions((await readLocal(orgId, channelId)).local), local: true, current: null };
 }
 
 export async function fetchSessions(api: ApiClient, orgId: string, channelId: string): Promise<SessionsView> {
   if (!api.sessions) return localView(orgId, channelId);
   try {
     const res = await api.sessions.list(orgId, channelId);
-    return { sessions: fromServer(res.sessions ?? []), local: false };
+    const sessions = res.sessions ?? [];
+    return { sessions: fromServer(sessions), local: false, current: sessions.find((s) => s.current) ?? null };
   } catch (e) {
     if (!sessionsMissing(e)) throw e;
     return localView(orgId, channelId);

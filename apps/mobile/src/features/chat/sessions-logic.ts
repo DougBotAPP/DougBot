@@ -1,4 +1,4 @@
-import type { ConversationSession } from "@dougbot/client";
+import { type ConversationSession, inCurrentSession } from "@dougbot/client";
 
 /**
  * Nova sessão (the pencil at the conversation's top right, docs/adr/doug-0057-redesign-vidro-celular.md): a fresh session with
@@ -55,6 +55,11 @@ export interface SessionsView {
   sessions: ChatSession[];
   /** The server has no sessions yet: these are the phone's own boundaries. */
   local: boolean;
+  /**
+   * The server's current session as it sent it: its stretches (`spans`, a reopened session's earlier ones) and the runs
+   * that stayed in the session before (`heldRunIds`). Null on the phone's own boundaries.
+   */
+  current?: ConversationSession | null;
 }
 
 /** The whole conversation, before any boundary: the first of the local list, to go back to everything. */
@@ -137,6 +142,33 @@ export function afterSession<M extends { createdAt: string; local?: unknown }>(
   if (!Number.isFinite(at)) return messages;
   return messages.filter((m) => Boolean(m.local) || Date.parse(m.createdAt) >= at);
 }
+
+/**
+ * What the conversation shows in its current session: with the server's session, the shared rule the web uses
+ * (`inCurrentSession`: a reopened session comes back whole, a run that stayed in the session before keeps its replies
+ * there); on a server from before sessions, from the phone's own boundary (`afterSession`). A message of mine still
+ * being sent always belongs to now.
+ */
+export function inSessionView<M extends { createdAt: string; agentRunId?: string | null; local?: unknown }>(
+  messages: readonly M[],
+  view: Pick<SessionsView, "sessions" | "current"> | null | undefined,
+): readonly M[] {
+  if (view?.current) {
+    const current = view.current;
+    return messages.filter((m) => Boolean(m.local) || inCurrentSession(m, current));
+  }
+  return afterSession(messages, sessionStart(view?.sessions ?? []));
+}
+
+/** The earliest moment the current session reaches (its start or a stretch it carries): older pages stop there. */
+export function sessionFloor(current: Pick<ConversationSession, "startedAt" | "spans"> | null | undefined) {
+  if (!current) return null;
+  return [current.startedAt, ...current.spans.map((s) => s.from)].reduce((a, b) => (b < a ? b : a));
+}
+
+/** The runs that stayed in the session before the pencil: their working lines don't follow into the new one. */
+export const heldRuns = (current: Pick<ConversationSession, "heldRunIds"> | null | undefined): ReadonlySet<string> =>
+  new Set(current?.heldRunIds ?? []);
 
 /** The earlier sessions, for "Sessões anteriores": every one but the current, newest first. */
 export const earlierSessions = (sessions: readonly ChatSession[]) =>

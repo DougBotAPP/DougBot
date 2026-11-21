@@ -40,6 +40,13 @@ const cors = (req: Request): Record<string, string> => ({
 const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...cors(req) } });
 
+/**
+ * `HARNESS_FAIL=<pattern>`: every API request whose path matches answers 500, to see a screen's error state
+ * (`HARNESS_FAIL='/channels/[^/]+/messages$'` fails a conversation's messages; `HARNESS_FAIL='^/api/app/'` every
+ * workspace route). Unset: nothing fails.
+ */
+const failing = process.env.HARNESS_FAIL ? new RegExp(process.env.HARNESS_FAIL) : null;
+
 const seen = new Set<string>();
 const log = (line: string) => {
   if (!quiet && !seen.has(line)) {
@@ -75,6 +82,10 @@ Bun.serve({
       const svg = imageOfArtifact(fileOf[1] ?? "");
       if (!svg) return new Response("no", { status: 404, headers: cors(req) });
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    if (failing && path.startsWith("/api/") && failing.test(path)) {
+      log(`FAILING ${req.method} ${path}`);
+      return json(req, { error: { code: "internal", message: "harness: failing on purpose" } }, 500);
     }
     if (path === "/api/auth/get-session") return json(req, SESSION);
     if (path.startsWith("/api/auth/")) return json(req, {});

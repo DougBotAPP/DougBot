@@ -41,6 +41,9 @@ side-by-side photos.
   completed from the client's own types (`shapes.ts`), and every other route with an empty answer of the right shape
   (`defaults.ts`), so a screen nobody filled draws as an empty workspace, never as an error. Unknown routes are logged
   as `MISSING`.
+- **Error states**: `HARNESS_FAIL=<pattern> apps/mobile/harness/up.sh server` makes every API request whose path
+  matches answer 500, e.g. `HARNESS_FAIL='/channels/[^/]+/messages$'` (a conversation's messages) or
+  `HARNESS_FAIL='^/api/app/'` (every workspace route).
 - **No file watching**: Metro runs in CI mode (a busy machine runs out of inotify instances). Run `up.sh` again after
   editing the app; its transform cache keeps that to seconds.
 - **The frame**: 390×844 at 3×, insets of the mockups' frame (52 on top, 34 at the bottom; `?top=47` for an iPhone

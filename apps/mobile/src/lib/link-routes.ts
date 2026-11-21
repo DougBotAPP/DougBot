@@ -12,7 +12,10 @@
  * - `none`: what must never open (`javascript:`, `data:`, `file:`, an address that doesn't parse).
  */
 
-/** One site whose links open in its app: its host (and every subdomain of it), and the paths that count, if not all. */
+/**
+ * One site whose links open in its app: its host (and every subdomain of it), and the paths that count, if not all.
+ * `google.*` and `maps.google.*` are Google in any country (google.com.br, google.de, google.co.uk…).
+ */
 export interface AppLinkSite {
   host: string;
   /** Only links whose path starts with this ("/maps" of google.com). */
@@ -30,12 +33,13 @@ export const APP_LINK_SITES: readonly AppLinkSite[] = [
   { host: "linkedin.com" },
   { host: "wa.me" },
   { host: "api.whatsapp.com" },
+  // A WhatsApp group's invitation.
+  { host: "chat.whatsapp.com" },
   { host: "open.spotify.com" },
   { host: "x.com" },
   { host: "twitter.com" },
-  { host: "maps.google.com", maps: true },
-  { host: "google.com", path: "/maps", maps: true },
-  { host: "google.com.br", path: "/maps", maps: true },
+  { host: "maps.google.*", maps: true },
+  { host: "google.*", path: "/maps", maps: true },
   { host: "goo.gl", path: "/maps", maps: true },
   { host: "maps.app.goo.gl", maps: true },
   { host: "waze.com" },
@@ -56,7 +60,15 @@ export type LinkRoute = "app" | "maps" | "browser" | "system" | "none";
 /** Schemes that never open, whatever wrote them. */
 const NEVER = new Set(["javascript:", "data:", "file:", "about:", "blob:", "vbscript:"]);
 
-const onHost = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
+/** Google's domain in any country: google.com, google.de, google.com.br, google.co.uk (and their subdomains). */
+const GOOGLE = /^(?:[a-z0-9-]+\.)*google\.(?:[a-z]{2,3}|com?\.[a-z]{2})$/;
+const MAPS_GOOGLE = /^maps\.google\.(?:[a-z]{2,3}|com?\.[a-z]{2})$/;
+
+const onHost = (host: string, site: string) => {
+  if (site === "google.*") return GOOGLE.test(host);
+  if (site === "maps.google.*") return MAPS_GOOGLE.test(host);
+  return host === site || host.endsWith(`.${site}`);
+};
 
 /** The site of the app list a web address belongs to, if any. */
 export function appLinkSite(url: URL): AppLinkSite | null {

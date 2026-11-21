@@ -610,9 +610,10 @@ export const FIXTURES: Fixture[] = [
     return { ...r, versions: [{ version: r.version, artifactId: r.artifactId, createdAt: r.updatedAt }], notes };
   }),
   get(`/artifacts/${ID}`, (m: RegExpMatchArray) => ARTIFACTS[m[1] ?? ""] ?? {}),
-  // A file's short-lived link: this server's own `…/file` (the sample picture behind it).
-  get(`/artifacts/${ID}/download`, (m: RegExpMatchArray) => ({
-    url: `http://localhost:${process.env.HARNESS_API ?? "8098"}/api/app/organizations/${ORG}/artifacts/${m[1]}/file`,
+  // A file's short-lived link: this server's own `…/file` (the sample picture behind it), on the address it was asked
+  // at, so a harness on other ports (or behind a proxy) draws its own pictures.
+  get(`/artifacts/${ID}/download`, (m: RegExpMatchArray, url: URL) => ({
+    url: `${url.origin}/api/app/organizations/${ORG}/artifacts/${m[1]}/file`,
     expiresAt: ahead(60),
   })),
   get("/unread-threads", { count: 0 }),

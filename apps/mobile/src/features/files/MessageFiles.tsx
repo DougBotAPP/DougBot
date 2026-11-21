@@ -29,7 +29,7 @@ import {
   VIDEO_EXT,
   videoHeight,
 } from "./logic";
-import { useArtifacts, useRemoteFile } from "./source";
+import { thumbSource, useArtifacts, useRemoteFile } from "./source";
 import { VideoPlayer } from "./VideoPlayer";
 
 /**
@@ -246,8 +246,7 @@ function InlineImage({
   const orgId = useOrgId();
   const c = useColors();
   const version = detail?.shownVersion ?? file.version;
-  const link = useRemoteFile(orgId, file.id, version);
-  const [failed, setFailed] = useState(false);
+  const picture = usePictureSource(orgId, file.id, version);
   return (
     <Pressable
       onPress={onPress}
@@ -260,23 +259,56 @@ function InlineImage({
         pressed && styles.pressed,
       ]}
     >
-      {link.data && !failed ? (
-        <Image
-          source={{ uri: link.data.uri, headers: link.data.headers, cacheKey: `${file.id}@${version ?? "latest"}` }}
-          recyclingKey={`${file.id}@${version ?? "latest"}`}
-          contentFit="contain"
-          transition={160}
-          style={StyleSheet.absoluteFill}
-          onError={() => setFailed(true)}
-          accessible={false}
-        />
-      ) : null}
-      {failed || link.isError ? (
-        <View style={styles.center}>
-          <Icon name="image" size={22} color={c.faint} />
-        </View>
-      ) : null}
+      <PictureUnder shown={picture.shown} size={22} />
+      <Image
+        source={picture.source}
+        placeholder={picture.thumb}
+        placeholderContentFit="contain"
+        recyclingKey={picture.key}
+        contentFit="contain"
+        transition={160}
+        style={StyleSheet.absoluteFill}
+        onDisplay={picture.onDisplay}
+        onError={picture.onError}
+        accessible={false}
+      />
     </Pressable>
+  );
+}
+
+/**
+ * How a picture of a message draws: its small copy at once (`thumbSource`), the full file once its link comes, back to
+ * the small copy if the full one fails; `shown` once either is on screen (the glyph under it leaves then).
+ */
+function usePictureSource(orgId: string, id: string, version: number | undefined) {
+  const link = useRemoteFile(orgId, id, version);
+  const [fullFailed, setFullFailed] = useState(false);
+  const [shown, setShown] = useState(false);
+  const thumb = useMemo(() => thumbSource(orgId, id), [orgId, id]);
+  const key = `${id}@${version ?? "latest"}`;
+  const full = link.data ? { uri: link.data.uri, headers: link.data.headers, cacheKey: key } : null;
+  const source = full && !fullFailed ? full : thumb;
+  return {
+    source,
+    thumb,
+    key,
+    shown,
+    onDisplay: () => setShown(true),
+    // Only the full file's failure counts: a server with no small copy still shows the picture once its link comes.
+    onError: () => {
+      if (full && source === full) setFullFailed(true);
+    },
+  };
+}
+
+/** The image glyph under a picture: what shows while it comes or when it can't (offline), never a black tile. */
+function PictureUnder({ shown, size }: { shown: boolean; size: number }) {
+  const c = useColors();
+  if (shown) return null;
+  return (
+    <View style={styles.center} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon name="image" size={size} color={c.faint} />
+    </View>
   );
 }
 
@@ -336,8 +368,9 @@ function RowPicture({
   const orgId = useOrgId();
   const c = useColors();
   const version = detail?.shownVersion ?? file.version;
-  const link = useRemoteFile(orgId, file.id, version);
-  const [failed, setFailed] = useState(false);
+  // Every option draws its small copy at once, the agent's pick included (it shared its file with a decision's
+  // thumbnail and used to come last, black on the way).
+  const picture = usePictureSource(orgId, file.id, version);
   return (
     <Pressable
       onPress={onPress}
@@ -349,22 +382,19 @@ function RowPicture({
         pressed && styles.pressed,
       ]}
     >
-      {link.data && !failed ? (
-        <Image
-          source={{ uri: link.data.uri, headers: link.data.headers, cacheKey: `${file.id}@${version ?? "latest"}` }}
-          recyclingKey={`${file.id}@${version ?? "latest"}`}
-          contentFit="cover"
-          transition={160}
-          style={StyleSheet.absoluteFill}
-          onError={() => setFailed(true)}
-          accessible={false}
-        />
-      ) : null}
-      {failed || link.isError ? (
-        <View style={styles.center}>
-          <Icon name="image" size={20} color={c.faint} />
-        </View>
-      ) : null}
+      <PictureUnder shown={picture.shown} size={20} />
+      <Image
+        source={picture.source}
+        placeholder={picture.thumb}
+        placeholderContentFit="cover"
+        recyclingKey={picture.key}
+        contentFit="cover"
+        transition={160}
+        style={StyleSheet.absoluteFill}
+        onDisplay={picture.onDisplay}
+        onError={picture.onError}
+        accessible={false}
+      />
       {/* The pick's lime rim over the picture, never a change to the tile's own box: the picture under it keeps its
           place and never draws again when the pick arrives. */}
       {chosen ? <View pointerEvents="none" style={styles.chosen} /> : null}

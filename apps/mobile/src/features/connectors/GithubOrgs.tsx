@@ -1,9 +1,9 @@
 import { useGithubAccess } from "@dougbot/client";
 import { orgAccessChange } from "@dougbot/client/lib/connected";
-import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { openLinkAsync } from "@/lib/open-link";
 import { Button, InfoHint, Text } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 
@@ -58,7 +58,7 @@ export function GithubOrgs() {
             label={t("connectFlow.githubOrgs.open")}
             onPress={async () => {
               if (orgs) setBefore(orgs);
-              await WebBrowser.openBrowserAsync(manageUrl);
+              await openLinkAsync(manageUrl);
               await access.refetch();
             }}
           />

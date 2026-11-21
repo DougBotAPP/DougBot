@@ -14,6 +14,7 @@ import {
   latestFinished,
 } from "../../src/features/chats/now";
 import { chatHref, notificationHref } from "../../src/features/links/logic";
+import { contrast as contrastRatio } from "../../src/features/portal/model";
 import { appColors, appShadows } from "../../src/ui/palette";
 import { countStyle, weights } from "../../src/ui/type-scale";
 import { at, notification } from "./fixtures";
@@ -272,8 +273,9 @@ describe("the native look", () => {
     expect(c.bg).toBe("#EEF0EC");
     expect(c.raised).toBe("#FFFFFF");
     expect(c.grouped).toBe(c.bg);
-    // Only the brand's colors: what waits on you reads in the lime's dark tone, never amber.
-    expect(c.amber).toBe("#3F8500");
+    // Only the brand's colors: what waits on you reads in the lime's deep tone, never amber, at AA on the stage.
+    expect(c.amber).toBe("#336B00");
+    expect(contrastRatio(c.amber, c.bg)).toBeGreaterThanOrEqual(4.5);
     // The green is never a theme color: only its own tokens, and words in it take the dark variant (AA).
     expect(c.agent).not.toBe("#9CFA05");
     expect(c.green).toBe("#9CFA05");

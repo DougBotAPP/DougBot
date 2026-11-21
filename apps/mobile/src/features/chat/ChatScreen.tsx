@@ -268,7 +268,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
-import { afterSession, freshSession } from "./sessions";
+import { freshSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -537,8 +537,9 @@ function Chat({
       const mine = (top.data ?? []).filter((m) => m.local && m.threadId === threadId);
       return mergeTimeline(threadMessages.data ?? [], [mine]);
     }
-    return [...afterSession(mergeTimeline([...older, ...(top.data ?? [])], []), session.start)];
-  }, [isThread, threadId, top.data, threadMessages.data, older, session.start]);
+    // The current session as the web shows it (`inCurrentSession`): a reopened session comes back whole.
+    return [...inSessionView(mergeTimeline([...older, ...(top.data ?? [])], []), session.view)];
+  }, [isThread, threadId, top.data, threadMessages.data, older, session.view]);
   // Messages said in the channel itself: a "thinking" row the app guessed hangs off one of them.
   const topIds = useMemo(() => new Set(list.flatMap((m) => (m.threadId ? [] : [m.id]))), [list]);
   // A DM with a person: their face beside my latest message once they read it (live: `channel.read`).
@@ -561,9 +562,14 @@ function Chat({
   useEffect(() => {
     if (list.length > 0) seedReceipts(list);
   }, [list, seedReceipts]);
+  // A run still working from before the pencil stays in the session it began in: no working line in the new one.
+  const keptBefore = useMemo(() => heldRuns(session.current), [session.current]);
   const runs = useMemo(
-    () => live.runs.filter((r) => (isThread ? r.threadId === threadId : inMainTimeline(r, topIds))),
-    [live.runs, isThread, threadId, topIds],
+    () =>
+      live.runs.filter((r) =>
+        isThread ? r.threadId === threadId : inMainTimeline(r, topIds) && !keptBefore.has(r.runId),
+      ),
+    [live.runs, isThread, threadId, topIds, keptBefore],
   );
   const consults = useMemo(
     () => live.consults.filter((x) => (isThread ? x.threadId === threadId : inMainTimeline(x, topIds))),
@@ -1047,10 +1053,12 @@ function Chat({
   // The list asks for older rows on a layout change too, not only a scroll (Legend List 3.7): one page at a
   // time, whatever the state says this render.
   const fetchingOlder = useRef(false);
+  // The current session's earliest stretch: older pages stop there (the screen shows the current session only).
+  const floor = sessionFloor(session.current);
   const fetchOlder = useCallback(() => {
     if (isThread || olderDone || fetchingOlder.current || !top.data) return;
     const oldest = older[0] ?? top.data[0];
-    if (!oldest || top.data.length < MESSAGES_PAGE) {
+    if (!oldest || top.data.length < MESSAGES_PAGE || (floor && oldest.createdAt <= floor)) {
       setOlderDone(true);
       return;
     }
@@ -1068,7 +1076,7 @@ function Chat({
         fetchingOlder.current = false;
         setLoadingOlder(false);
       });
-  }, [api, orgId, channelId, isThread, olderDone, top.data, older]);
+  }, [api, orgId, channelId, isThread, olderDone, top.data, older, floor]);
   // The list's own asks (reaching the top, a layout) stop after a page failed: without a connection they would ask
   // again at every layout. "Try again" on the row asks again.
   const loadOlder = useCallback(() => {
@@ -2505,7 +2513,8 @@ function Chat({
   // mounts and measures itself out of sight, never under the person's eyes as they fling.
   const { height: windowHeight } = useWindowDimensions();
   const lift = Math.max(0, bottomPad - KEYBOARD_GAP);
-  const showList = !loading && !(rows.length === 0 && runs.length === 0);
+  // A conversation whose messages couldn't be read shows its error and "Tentar de novo", whatever runs are live here.
+  const showList = !loading && !openFailed && !(rows.length === 0 && runs.length === 0);
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
   // is one, already holds that room). iOS's automatic inset made keyboard moves land short at the end.
   const hasPin = pinned !== null;
@@ -2874,7 +2883,7 @@ function Chat({
                   <View style={StyleSheet.absoluteFill} {...tapAway}>
                     {openFailed ? (
                       <OpenFailed
-                        title={dm?.with.name ?? channel?.name ?? null}
+                        title={dm?.with.name ?? (channel ? groupTitle(channel) : null)}
                         topInset={headerHeight}
                         bottomInset={composerHeight}
                         retrying={top.isFetching}
@@ -3212,7 +3221,9 @@ function OpenFailed({
       <Text variant="footnote" style={[styles.failedLine, { color: c.faint }]}>
         {t("mobile.vidro.chat.openFailedHint")}
       </Text>
-      <Button variant="secondary" label={t("mobile.common.retry")} onPress={onRetry} loading={retrying} />
+      <View style={styles.failedAct}>
+        <Button variant="secondary" label={t("mobile.common.retry")} onPress={onRetry} loading={retrying} />
+      </View>
     </View>
   );
 }
@@ -3285,6 +3296,8 @@ const styles = StyleSheet.create({
   failed: { gap: 10 },
   failedTitle: { textAlign: "center" },
   failedLine: { textAlign: "center", maxWidth: 300 },
+  // "Tentar de novo" under the centered words, centered with them.
+  failedAct: { alignSelf: "center", marginTop: 4 },
   pin: { paddingHorizontal: 12, paddingBottom: 10 },
   day: { alignSelf: "center", textAlign: "center", fontWeight: "600" },
   dayNone: { height: 4 },

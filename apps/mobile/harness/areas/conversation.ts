@@ -5,7 +5,7 @@
  * pencil empties the conversation and an earlier session can be reopened; a restart of the server starts over.
  */
 
-import { DM_DOUG, MESSAGES } from "../fixtures";
+import { DM_DOUG, MESSAGES, RUNS } from "../fixtures";
 import { ago, at, type Fixture, fixed, get, ID, ME_ID } from "../kit";
 
 interface Session {
@@ -112,7 +112,8 @@ function startOne(channelId: string): Session {
     title: null,
     messages: 0,
     spans: [],
-    heldRunIds: [],
+    // The runs at work here when the pencil was pressed stay in the session before, as the server keeps them.
+    heldRunIds: RUNS.filter((r) => r.channelId === channelId && r.status === "running").map((r) => r.runId),
     continuesId: null,
     startedBy: ANA,
     summary: null,
