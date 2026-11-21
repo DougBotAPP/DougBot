@@ -1189,9 +1189,11 @@ describe("sidebar", () => {
       ["Repetições", "routines"],
       ["Calendário", "calendar"],
     ]) {
-      expect(screen().getByRole("link", { name: new RegExp(`^${name}`) }).getAttribute("href")).toBe(
-        `/org/${ORG_ID}/${path}`,
-      );
+      expect(
+        screen()
+          .getByRole("link", { name: new RegExp(`^${name}`) })
+          .getAttribute("href"),
+      ).toBe(`/org/${ORG_ID}/${path}`);
     }
   });
 });

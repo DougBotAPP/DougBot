@@ -56,9 +56,9 @@ describe("sidebar: no agent twice", () => {
     expect(within(adaLinks[0] as HTMLElement).getByLabelText("3 mensagens não lidas").textContent).toBe("3");
     // People are under Time with the agents (docs/adr/doug-0055-redesign-vidro.md).
     const team = within(nav()).getByRole("button", { name: "Time" }).closest(".sidebar__group") as HTMLElement;
-    expect([...team.querySelectorAll('a[href*="/dm/person/"] .sidebar__item-label')].map((l) => l.textContent)).toEqual([
-      "João",
-    ]);
+    expect([...team.querySelectorAll('a[href*="/dm/person/"] .sidebar__item-label')].map((l) => l.textContent)).toEqual(
+      ["João"],
+    );
   });
 });
 

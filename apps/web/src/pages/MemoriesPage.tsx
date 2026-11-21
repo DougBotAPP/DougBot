@@ -95,7 +95,7 @@ export function MemoriesPage() {
       ) : (
         <>
           {agentsHere.length > 1 && (
-            <div className="vd-mem__chips" role="group" aria-label={t("places.memory.title")}>
+            <fieldset className="vd-mem__chips" aria-label={t("places.memory.title")}>
               {[{ id: null, name: t("places.memory.all") }, ...agentsHere].map((a) => (
                 <button
                   key={a.id ?? "all"}
@@ -110,7 +110,7 @@ export function MemoriesPage() {
                   {a.name}
                 </button>
               ))}
-            </div>
+            </fieldset>
           )}
           {search ? (
             <section className="vd-mem__list vd-card" aria-label={t("places.memory.search")}>
