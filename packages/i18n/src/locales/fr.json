@@ -16734,7 +16734,17 @@
       "off": "Les GIF et les stickers sont désactivés dans cet espace de travail.",
       "notFound": "Ce GIF n'est plus disponible. Choisissez-en un autre.",
       "gifsOff": "Les GIF sont désactivés dans cet espace de travail.",
-      "gifsUnavailable": "La recherche de GIF n'a pas répondu. Réessayez dans un instant."
+      "gifsUnavailable": "La recherche de GIF n'a pas répondu. Réessayez dans un instant.",
+      "refTooLarge": "Ce fichier est trop volumineux pour servir de référence.",
+      "refType": "Utilisez une image, une vidéo ou un fichier audio comme référence."
+    },
+    "phone": {
+      "tokenInvalid": "Le service d’appels a refusé ce jeton.",
+      "unreachable": "Impossible de joindre le service d’appels à cette adresse.",
+      "noCredits": "La voix maison se paie en crédits, qui ne sont pas disponibles ici."
+    },
+    "review": {
+      "noConversation": "La conversation d’où vient ce travail a été archivée."
     },
     "role": {
       "nameRequired": "Un rôle doit avoir un nom.",
@@ -16999,7 +17009,9 @@
       "linkHoldsSeveral": "Son lien contient maintenant plusieurs compétences. Installez celle-ci à nouveau depuis son propre dossier.",
       "linkRenamed": "Son lien contient maintenant la compétence {{name}}.",
       "noLink": "Seule une compétence installée depuis un lien se met à jour depuis celui-ci.",
-      "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente."
+      "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente.",
+      "fileTooLarge": "{{name}} est trop volumineux pour le .zip d’une compétence.",
+      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md."
     },
     "agentGroup": {
       "notFound": "Ce service n'existe plus.",
@@ -19560,6 +19572,11 @@
         "testingOnPhone": "A testé sur un téléphone",
         "waitingForDevice": "A attendu un appareil",
         "readingDashboards": "A regardé les tableaux de bord",
+        "creatingVideo": "A créé une vidéo",
+        "readingWhatsApp": "A consulté WhatsApp",
+        "sendingWhatsApp": "A envoyé un message WhatsApp",
+        "readingBoards": "A consulté les tableaux",
+        "updatingBoard": "A travaillé sur un tableau",
         "pushingBranch": "A demandé à envoyer du code",
         "deletingBranches": "A supprimé des branches",
         "postingMessage": "A publié un message",
@@ -19684,6 +19701,11 @@
       "testingOnPhone": "test sur un téléphone",
       "waitingForDevice": "attente d'un appareil",
       "readingDashboards": "consultation des tableaux de bord",
+      "creatingVideo": "création d’une vidéo",
+      "readingWhatsApp": "consultation de WhatsApp",
+      "sendingWhatsApp": "envoi d’un message WhatsApp",
+      "readingBoards": "consultation des tableaux",
+      "updatingBoard": "travail sur un tableau",
       "pushingBranch": "demande d'envoi de code",
       "deletingBranches": "suppression de branches",
       "postingMessage": "publication d'un message",

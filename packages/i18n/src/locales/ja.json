@@ -15625,7 +15625,17 @@
       "off": "このワークスペースではGIFとステッカーがオフになっています。",
       "notFound": "そのGIFはもう利用できません。別のものを選んでください。",
       "gifsOff": "このワークスペースではGIFがオフになっています。",
-      "gifsUnavailable": "GIF検索が応答しませんでした。少し待ってからお試しください。"
+      "gifsUnavailable": "GIF検索が応答しませんでした。少し待ってからお試しください。",
+      "refTooLarge": "このファイルは参照に使うには大きすぎます。",
+      "refType": "参照には画像、動画、または音声ファイルを使ってください。"
+    },
+    "phone": {
+      "tokenInvalid": "通話サービスがこのトークンを拒否しました。",
+      "unreachable": "そのアドレスの通話サービスに接続できませんでした。",
+      "noCredits": "ハウスボイスはクレジットで支払いますが、ここでは利用できません。"
+    },
+    "review": {
+      "noConversation": "この作業の元になった会話はアーカイブされました。"
     },
     "role": {
       "nameRequired": "ロールには名前が必要です。",
@@ -15888,7 +15898,9 @@
       "linkHoldsSeveral": "リンクに複数のスキルが含まれるようになりました。このスキル専用のフォルダーからもう一度インストールしてください。",
       "linkRenamed": "リンクのスキルが{{name}}になりました。",
       "noLink": "リンクからインストールしたスキルだけが、そのリンクから更新されます。",
-      "noPendingUpdate": "このスキルの更新待ちはありません。"
+      "noPendingUpdate": "このスキルの更新待ちはありません。",
+      "fileTooLarge": "{{name}} はスキルの .zip には大きすぎます。",
+      "notASkillFile": "{{name}} はスキルではありません。スキルのフォルダを .zip で送るか、その SKILL.md を送ってください。"
     },
     "agentGroup": {
       "notFound": "この部署はもうありません。",
@@ -18362,6 +18374,11 @@
         "testingOnPhone": "スマートフォンでテストしました",
         "waitingForDevice": "デバイスを待ちました",
         "readingDashboards": "ダッシュボードを確認しました",
+        "creatingVideo": "動画を作成しました",
+        "readingWhatsApp": "WhatsAppを確認しました",
+        "sendingWhatsApp": "WhatsAppでメッセージを送りました",
+        "readingBoards": "ボードを確認しました",
+        "updatingBoard": "ボードを更新しました",
         "pushingBranch": "コードの送信を依頼しました",
         "deletingBranches": "ブランチを削除しました",
         "postingMessage": "メッセージを投稿しました",
@@ -18486,6 +18503,11 @@
       "testingOnPhone": "スマートフォンでテスト中",
       "waitingForDevice": "デバイスを待機中",
       "readingDashboards": "ダッシュボードを確認中",
+      "creatingVideo": "動画を作成中",
+      "readingWhatsApp": "WhatsAppを確認中",
+      "sendingWhatsApp": "WhatsAppでメッセージを送信中",
+      "readingBoards": "ボードを確認中",
+      "updatingBoard": "ボードを更新中",
       "pushingBranch": "コードの送信を依頼中",
       "deletingBranches": "ブランチを削除中",
       "postingMessage": "メッセージを投稿中",

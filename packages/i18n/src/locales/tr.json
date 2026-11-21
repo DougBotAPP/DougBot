@@ -16131,7 +16131,17 @@
       "off": "Bu çalışma alanında GIF'ler ve çıkartmalar kapalı.",
       "notFound": "O GIF artık kullanılamıyor. Başka birini seçin.",
       "gifsOff": "Bu çalışma alanında GIF'ler kapalı.",
-      "gifsUnavailable": "GIF araması şu anda yanıt vermedi. Birazdan tekrar deneyin."
+      "gifsUnavailable": "GIF araması şu anda yanıt vermedi. Birazdan tekrar deneyin.",
+      "refTooLarge": "Bu dosya referans olarak kullanmak için çok büyük.",
+      "refType": "Referans olarak bir görsel, video ya da ses dosyası kullan."
+    },
+    "phone": {
+      "tokenInvalid": "Arama hizmeti bu tokenı reddetti.",
+      "unreachable": "O adresteki arama hizmetine ulaşılamadı.",
+      "noCredits": "Ev sesi kredilerle ödenir, krediler burada kullanılamıyor."
+    },
+    "review": {
+      "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
     "role": {
       "nameRequired": "Bir rolün adı olmalı.",
@@ -16395,7 +16405,9 @@
       "linkHoldsSeveral": "Bağlantısında artık birden fazla beceri var. Bunu kendi klasöründen yeniden yükleyin.",
       "linkRenamed": "Bağlantısında artık {{name}} becerisi var.",
       "noLink": "Yalnızca bağlantıdan yüklenen bir beceri oradan güncellenir.",
-      "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok."
+      "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok.",
+      "fileTooLarge": "{{name}}, bir becerinin .zip dosyası için çok büyük.",
+      "notASkillFile": "{{name}} bir beceri değil. Becerinin klasörünü .zip olarak ya da SKILL.md dosyasını gönder."
     },
     "agentGroup": {
       "notFound": "Bu departman artık yok.",
@@ -18901,6 +18913,11 @@
         "testingOnPhone": "Telefonda test etti",
         "waitingForDevice": "Bir cihazı bekledi",
         "readingDashboards": "Panolara baktı",
+        "creatingVideo": "Bir video oluşturdu",
+        "readingWhatsApp": "WhatsApp’a baktı",
+        "sendingWhatsApp": "WhatsApp mesajı gönderdi",
+        "readingBoards": "Panolara baktı",
+        "updatingBoard": "Bir pano üzerinde çalıştı",
         "pushingBranch": "Kod göndermek için izin istedi",
         "deletingBranches": "Dalları sildi",
         "postingMessage": "Bir mesaj paylaştı",
@@ -19025,6 +19042,11 @@
       "testingOnPhone": "telefonda test ediyor",
       "waitingForDevice": "bir cihazı bekliyor",
       "readingDashboards": "panolara bakıyor",
+      "creatingVideo": "video oluşturuyor",
+      "readingWhatsApp": "WhatsApp’a bakıyor",
+      "sendingWhatsApp": "WhatsApp mesajı gönderiyor",
+      "readingBoards": "panolara bakıyor",
+      "updatingBoard": "bir pano üzerinde çalışıyor",
       "pushingBranch": "kod göndermek için izin istiyor",
       "deletingBranches": "dalları siliyor",
       "postingMessage": "bir mesaj paylaşıyor",

@@ -16265,7 +16265,17 @@
       "off": "GIF's en stickers staan uit in deze werkruimte.",
       "notFound": "Die GIF is niet meer beschikbaar. Kies een andere.",
       "gifsOff": "GIF's staan uit in deze werkruimte.",
-      "gifsUnavailable": "Zoeken naar GIF's gaf net geen antwoord. Probeer het zo opnieuw."
+      "gifsUnavailable": "Zoeken naar GIF's gaf net geen antwoord. Probeer het zo opnieuw.",
+      "refTooLarge": "Dat bestand is te groot om als referentie te gebruiken.",
+      "refType": "Gebruik een afbeelding, een video of een audiobestand als referentie."
+    },
+    "phone": {
+      "tokenInvalid": "De beldienst heeft dit token geweigerd.",
+      "unreachable": "De beldienst was op dat adres niet bereikbaar.",
+      "noCredits": "De huisstem wordt betaald met credits, en die zijn hier niet beschikbaar."
+    },
+    "review": {
+      "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
     "role": {
       "nameRequired": "Een rol heeft een naam nodig.",
@@ -16529,7 +16539,9 @@
       "linkHoldsSeveral": "De link bevat nu meerdere skills. Installeer deze opnieuw vanuit de eigen map.",
       "linkRenamed": "De link bevat nu de skill {{name}}.",
       "noLink": "Alleen een skill die vanaf een link is geïnstalleerd, werkt daarvandaan bij.",
-      "noPendingUpdate": "Er wacht geen update van deze skill."
+      "noPendingUpdate": "Er wacht geen update van deze skill.",
+      "fileTooLarge": "{{name}} is te groot voor de .zip van een skill.",
+      "notASkillFile": "{{name}} is geen skill. Stuur de map van de skill als .zip, of de SKILL.md ervan."
     },
     "agentGroup": {
       "notFound": "Deze afdeling bestaat niet meer.",
@@ -19046,6 +19058,11 @@
         "testingOnPhone": "Op een telefoon getest",
         "waitingForDevice": "Op een apparaat gewacht",
         "readingDashboards": "De dashboards bekeken",
+        "creatingVideo": "Een video gemaakt",
+        "readingWhatsApp": "WhatsApp bekeken",
+        "sendingWhatsApp": "Een WhatsApp-bericht gestuurd",
+        "readingBoards": "De borden bekeken",
+        "updatingBoard": "Aan een bord gewerkt",
         "pushingBranch": "Gevraagd om code te versturen",
         "deletingBranches": "Branches verwijderd",
         "postingMessage": "Een bericht geplaatst",
@@ -19170,6 +19187,11 @@
       "testingOnPhone": "op een telefoon aan het testen",
       "waitingForDevice": "op een apparaat aan het wachten",
       "readingDashboards": "de dashboards aan het bekijken",
+      "creatingVideo": "een video aan het maken",
+      "readingWhatsApp": "WhatsApp aan het bekijken",
+      "sendingWhatsApp": "een WhatsApp-bericht aan het sturen",
+      "readingBoards": "de borden aan het bekijken",
+      "updatingBoard": "aan een bord aan het werken",
       "pushingBranch": "aan het vragen om code te versturen",
       "deletingBranches": "branches aan het verwijderen",
       "postingMessage": "een bericht aan het plaatsen",

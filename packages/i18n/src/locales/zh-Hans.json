@@ -15695,7 +15695,17 @@
       "off": "此工作区已关闭 GIF 和贴纸。",
       "notFound": "那个 GIF 已不可用，请换一个。",
       "gifsOff": "此工作区已关闭 GIF。",
-      "gifsUnavailable": "GIF 搜索暂时没有响应，请稍后再试。"
+      "gifsUnavailable": "GIF 搜索暂时没有响应，请稍后再试。",
+      "refTooLarge": "这个文件太大，不能用作参考。",
+      "refType": "请用图片、视频或音频文件作为参考。"
+    },
+    "phone": {
+      "tokenInvalid": "通话服务拒绝了这个令牌。",
+      "unreachable": "无法连接到该地址的通话服务。",
+      "noCredits": "内置语音用点数支付，但这里没有可用的点数。"
+    },
+    "review": {
+      "noConversation": "这项工作所来自的对话已归档。"
     },
     "role": {
       "nameRequired": "角色需要一个名称。",
@@ -15958,7 +15968,9 @@
       "linkHoldsSeveral": "链接里现在有多个技能。请从这个技能自己的文件夹重新安装。",
       "linkRenamed": "链接里现在是技能 {{name}}。",
       "noLink": "只有从链接安装的技能才会从链接更新。",
-      "noPendingUpdate": "这个技能没有待处理的更新。"
+      "noPendingUpdate": "这个技能没有待处理的更新。",
+      "fileTooLarge": "{{name}} 太大，放不进技能的 .zip。",
+      "notASkillFile": "{{name}} 不是技能。请把技能文件夹作为 .zip 发送，或发送它的 SKILL.md。"
     },
     "agentGroup": {
       "notFound": "这个部门已不存在。",
@@ -18437,6 +18449,11 @@
         "testingOnPhone": "在手机上测试了",
         "waitingForDevice": "等待了设备",
         "readingDashboards": "查看了仪表盘",
+        "creatingVideo": "生成了一个视频",
+        "readingWhatsApp": "查看了 WhatsApp",
+        "sendingWhatsApp": "发送了一条 WhatsApp 消息",
+        "readingBoards": "查看了看板",
+        "updatingBoard": "更新了一个看板",
         "pushingBranch": "请求发送代码",
         "deletingBranches": "删除了分支",
         "postingMessage": "发布了一条消息",
@@ -18561,6 +18578,11 @@
       "testingOnPhone": "在手机上测试",
       "waitingForDevice": "等待设备",
       "readingDashboards": "查看仪表盘",
+      "creatingVideo": "生成视频",
+      "readingWhatsApp": "查看 WhatsApp",
+      "sendingWhatsApp": "发送 WhatsApp 消息",
+      "readingBoards": "查看看板",
+      "updatingBoard": "更新看板",
       "pushingBranch": "请求发送代码",
       "deletingBranches": "删除分支",
       "postingMessage": "发布消息",

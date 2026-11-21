@@ -17278,7 +17278,17 @@
       "off": "GIF-y i naklejki są wyłączone w tej przestrzeni roboczej.",
       "notFound": "Ten GIF nie jest już dostępny. Wybierz inny.",
       "gifsOff": "GIF-y są wyłączone w tej przestrzeni roboczej.",
-      "gifsUnavailable": "Wyszukiwarka GIF-ów nie odpowiedziała. Spróbuj za chwilę."
+      "gifsUnavailable": "Wyszukiwarka GIF-ów nie odpowiedziała. Spróbuj za chwilę.",
+      "refTooLarge": "Ten plik jest za duży, żeby użyć go jako odniesienia.",
+      "refType": "Jako odniesienia użyj obrazu, filmu lub pliku audio."
+    },
+    "phone": {
+      "tokenInvalid": "Usługa połączeń odrzuciła ten token.",
+      "unreachable": "Nie udało się połączyć z usługą połączeń pod tym adresem.",
+      "noCredits": "Głos domowy jest płatny kredytami, a tutaj nie są one dostępne."
+    },
+    "review": {
+      "noConversation": "Rozmowa, z której pochodzi ta praca, została zarchiwizowana."
     },
     "role": {
       "nameRequired": "Rola musi mieć nazwę.",
@@ -17544,7 +17554,9 @@
       "linkHoldsSeveral": "Pod linkiem jest teraz kilka umiejętności. Zainstaluj tę ponownie z jej własnego folderu.",
       "linkRenamed": "Pod linkiem jest teraz umiejętność {{name}}.",
       "noLink": "Z linku aktualizuje się tylko umiejętność z niego zainstalowana.",
-      "noPendingUpdate": "Żadna aktualizacja tej umiejętności nie czeka."
+      "noPendingUpdate": "Żadna aktualizacja tej umiejętności nie czeka.",
+      "fileTooLarge": "{{name}} jest za duży na plik .zip umiejętności.",
+      "notASkillFile": "{{name}} nie jest umiejętnością. Wyślij folder umiejętności jako .zip albo jej plik SKILL.md."
     },
     "agentGroup": {
       "notFound": "Ten dział już nie istnieje.",
@@ -20138,6 +20150,11 @@
         "testingOnPhone": "Przetestowano na telefonie",
         "waitingForDevice": "Czekano na urządzenie",
         "readingDashboards": "Przejrzano dashboardy",
+        "creatingVideo": "Utworzono film",
+        "readingWhatsApp": "Przejrzano WhatsApp",
+        "sendingWhatsApp": "Wysłano wiadomość na WhatsApp",
+        "readingBoards": "Przejrzano tablice",
+        "updatingBoard": "Zaktualizowano tablicę",
         "pushingBranch": "Poproszono o wysłanie kodu",
         "deletingBranches": "Usunięto gałęzie",
         "postingMessage": "Opublikowano wiadomość",
@@ -20262,6 +20279,11 @@
       "testingOnPhone": "testowanie na telefonie",
       "waitingForDevice": "czekanie na urządzenie",
       "readingDashboards": "przeglądanie dashboardów",
+      "creatingVideo": "tworzenie filmu",
+      "readingWhatsApp": "przeglądanie WhatsApp",
+      "sendingWhatsApp": "wysyłanie wiadomości na WhatsApp",
+      "readingBoards": "przeglądanie tablic",
+      "updatingBoard": "praca nad tablicą",
       "pushingBranch": "prośba o wysłanie kodu",
       "deletingBranches": "usuwanie gałęzi",
       "postingMessage": "publikowanie wiadomości",

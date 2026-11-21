@@ -89,6 +89,8 @@ describe("permissions", () => {
         showActivity: false,
         agentStyle: null,
         chatPrefs: {},
+        // The tools an admin took out of the sidebar for everyone: none yet.
+        hiddenTools: [],
         mode: "team",
         orgCreatedAt: expect.any(Date),
       },

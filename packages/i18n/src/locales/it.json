@@ -16748,7 +16748,17 @@
       "off": "GIF e sticker sono disattivati in questo spazio di lavoro.",
       "notFound": "Quella GIF non è più disponibile. Scegline un'altra.",
       "gifsOff": "Le GIF sono disattivate in questo spazio di lavoro.",
-      "gifsUnavailable": "La ricerca di GIF non ha risposto. Riprova tra poco."
+      "gifsUnavailable": "La ricerca di GIF non ha risposto. Riprova tra poco.",
+      "refTooLarge": "Questo file è troppo grande per usarlo come riferimento.",
+      "refType": "Usa un’immagine, un video o un audio come riferimento."
+    },
+    "phone": {
+      "tokenInvalid": "Il servizio di chiamate ha rifiutato questo token.",
+      "unreachable": "Non siamo riusciti a raggiungere il servizio di chiamate a quell’indirizzo.",
+      "noCredits": "La voce della casa si paga in crediti, che qui non sono disponibili."
+    },
+    "review": {
+      "noConversation": "La conversazione da cui è nato questo lavoro è stata archiviata."
     },
     "role": {
       "nameRequired": "Un ruolo ha bisogno di un nome.",
@@ -17013,7 +17023,9 @@
       "linkHoldsSeveral": "Il suo link ora contiene più skill. Installa di nuovo questa dalla sua cartella.",
       "linkRenamed": "Il suo link ora contiene la skill {{name}}.",
       "noLink": "Solo una skill installata da un link si aggiorna da lì.",
-      "noPendingUpdate": "Nessun aggiornamento di questa skill è in attesa."
+      "noPendingUpdate": "Nessun aggiornamento di questa skill è in attesa.",
+      "fileTooLarge": "{{name}} è troppo grande per lo .zip di una skill.",
+      "notASkillFile": "{{name}} non è una skill. Invia la cartella della skill come .zip, oppure il suo SKILL.md."
     },
     "agentGroup": {
       "notFound": "Questo reparto non esiste più.",
@@ -19568,6 +19580,11 @@
         "testingOnPhone": "Ha testato su un telefono",
         "waitingForDevice": "Ha atteso un dispositivo",
         "readingDashboards": "Ha guardato le dashboard",
+        "creatingVideo": "Ha creato un video",
+        "readingWhatsApp": "Ha guardato WhatsApp",
+        "sendingWhatsApp": "Ha inviato un messaggio su WhatsApp",
+        "readingBoards": "Ha guardato le bacheche",
+        "updatingBoard": "Ha lavorato su una bacheca",
         "pushingBranch": "Ha chiesto di inviare codice",
         "deletingBranches": "Ha eliminato dei branch",
         "postingMessage": "Ha pubblicato un messaggio",
@@ -19692,6 +19709,11 @@
       "testingOnPhone": "testando su un telefono",
       "waitingForDevice": "aspettando un dispositivo",
       "readingDashboards": "guardando le dashboard",
+      "creatingVideo": "creando un video",
+      "readingWhatsApp": "guardando WhatsApp",
+      "sendingWhatsApp": "inviando un messaggio su WhatsApp",
+      "readingBoards": "guardando le bacheche",
+      "updatingBoard": "lavorando su una bacheca",
       "pushingBranch": "chiedendo di inviare codice",
       "deletingBranches": "eliminando dei branch",
       "postingMessage": "pubblicando un messaggio",

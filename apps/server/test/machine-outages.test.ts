@@ -157,6 +157,8 @@ test("a computer's queue over HTTP: every member reads it, only the org's own co
   const res = await api(`/machines/${pro}/queue`);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({
+    // Whether the computer turned a waiting turn away for memory: not here.
+    full: false,
     machineId: pro,
     name: "MacBook Pro",
     working: [],

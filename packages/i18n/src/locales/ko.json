@@ -15619,7 +15619,17 @@
       "off": "이 워크스페이스에서는 GIF와 스티커가 꺼져 있어요.",
       "notFound": "그 GIF는 더 이상 사용할 수 없어요. 다른 걸 고르세요.",
       "gifsOff": "이 워크스페이스에서는 GIF가 꺼져 있어요.",
-      "gifsUnavailable": "지금 GIF 검색이 응답하지 않았어요. 잠시 후 다시 시도하세요."
+      "gifsUnavailable": "지금 GIF 검색이 응답하지 않았어요. 잠시 후 다시 시도하세요.",
+      "refTooLarge": "이 파일은 참고 자료로 쓰기에 너무 커요.",
+      "refType": "참고 자료로는 이미지, 동영상 또는 오디오 파일을 사용하세요."
+    },
+    "phone": {
+      "tokenInvalid": "통화 서비스가 이 토큰을 거부했어요.",
+      "unreachable": "그 주소의 통화 서비스에 연결하지 못했어요.",
+      "noCredits": "하우스 보이스는 크레딧으로 결제하는데, 여기서는 크레딧을 쓸 수 없어요."
+    },
+    "review": {
+      "noConversation": "이 작업이 시작된 대화가 보관되었어요."
     },
     "role": {
       "nameRequired": "역할에는 이름이 필요해요.",
@@ -15882,7 +15892,9 @@
       "linkHoldsSeveral": "링크에 이제 스킬이 여러 개 있어요. 이 스킬의 폴더에서 다시 설치하세요.",
       "linkRenamed": "링크에 이제 {{name}} 스킬이 있어요.",
       "noLink": "링크에서 설치한 스킬만 그 링크에서 업데이트돼요.",
-      "noPendingUpdate": "이 스킬의 대기 중인 업데이트가 없어요."
+      "noPendingUpdate": "이 스킬의 대기 중인 업데이트가 없어요.",
+      "fileTooLarge": "{{name}}은(는) 스킬 .zip에 넣기에 너무 커요.",
+      "notASkillFile": "{{name}}은(는) 스킬이 아니에요. 스킬 폴더를 .zip으로 보내거나 SKILL.md를 보내 주세요."
     },
     "agentGroup": {
       "notFound": "이 부서는 더 이상 없어요.",
@@ -18354,6 +18366,11 @@
         "testingOnPhone": "휴대폰에서 테스트했어요",
         "waitingForDevice": "기기를 기다렸어요",
         "readingDashboards": "대시보드를 살펴봤어요",
+        "creatingVideo": "동영상을 만들었어요",
+        "readingWhatsApp": "WhatsApp을 확인했어요",
+        "sendingWhatsApp": "WhatsApp 메시지를 보냈어요",
+        "readingBoards": "보드를 확인했어요",
+        "updatingBoard": "보드를 수정했어요",
         "pushingBranch": "코드를 보내도 되는지 요청했어요",
         "deletingBranches": "브랜치를 삭제했어요",
         "postingMessage": "메시지를 올렸어요",
@@ -18478,6 +18495,11 @@
       "testingOnPhone": "휴대폰에서 테스트하는 중",
       "waitingForDevice": "기기를 기다리는 중",
       "readingDashboards": "대시보드를 살펴보는 중",
+      "creatingVideo": "동영상을 만드는 중",
+      "readingWhatsApp": "WhatsApp을 확인하는 중",
+      "sendingWhatsApp": "WhatsApp 메시지를 보내는 중",
+      "readingBoards": "보드를 확인하는 중",
+      "updatingBoard": "보드를 수정하는 중",
       "pushingBranch": "코드를 보내도 되는지 요청하는 중",
       "deletingBranches": "브랜치를 삭제하는 중",
       "postingMessage": "메시지를 올리는 중",

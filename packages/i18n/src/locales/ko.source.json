@@ -39603,6 +39603,24 @@
   "errors.media.gifsUnavailable": {
     "value": "GIF search didn't answer just now. Try again in a moment."
   },
+  "errors.media.refTooLarge": {
+    "value": "That file is too large to use as a reference."
+  },
+  "errors.media.refType": {
+    "value": "Use a picture, a video or an audio file as a reference."
+  },
+  "errors.phone.tokenInvalid": {
+    "value": "The calling service refused this token."
+  },
+  "errors.phone.unreachable": {
+    "value": "Couldn't reach the calling service at that address."
+  },
+  "errors.phone.noCredits": {
+    "value": "The house voice is paid in credits, which aren't available here."
+  },
+  "errors.review.noConversation": {
+    "value": "The conversation this work came from was archived."
+  },
   "errors.role.nameRequired": {
     "value": "A role needs a name."
   },
@@ -40178,6 +40196,12 @@
   },
   "errors.skill.noPendingUpdate": {
     "value": "No update of this skill is waiting."
+  },
+  "errors.skill.fileTooLarge": {
+    "value": "{{name}} is too large for a skill's .zip."
+  },
+  "errors.skill.notASkillFile": {
+    "value": "{{name}} isn't a skill. Send the skill's folder as a .zip, or its SKILL.md."
   },
   "errors.agentGroup.notFound": {
     "value": "This department no longer exists."
@@ -46486,6 +46510,21 @@
   "chat.work.step.readingDashboards": {
     "value": "Looked at the dashboards"
   },
+  "chat.work.step.creatingVideo": {
+    "value": "Made a video"
+  },
+  "chat.work.step.readingWhatsApp": {
+    "value": "Looked at WhatsApp"
+  },
+  "chat.work.step.sendingWhatsApp": {
+    "value": "Sent a WhatsApp message"
+  },
+  "chat.work.step.readingBoards": {
+    "value": "Looked at the boards"
+  },
+  "chat.work.step.updatingBoard": {
+    "value": "Worked on a board"
+  },
   "chat.work.step.pushingBranch": {
     "value": "Asked to send code"
   },
@@ -46848,6 +46887,21 @@
   },
   "chat.activity.readingDashboards": {
     "value": "looking at the dashboards"
+  },
+  "chat.activity.creatingVideo": {
+    "value": "making a video"
+  },
+  "chat.activity.readingWhatsApp": {
+    "value": "looking at WhatsApp"
+  },
+  "chat.activity.sendingWhatsApp": {
+    "value": "sending a WhatsApp message"
+  },
+  "chat.activity.readingBoards": {
+    "value": "looking at the boards"
+  },
+  "chat.activity.updatingBoard": {
+    "value": "working on a board"
   },
   "chat.activity.pushingBranch": {
     "value": "asking to send code"

@@ -94,6 +94,7 @@ AI accounts, credentials, connections and billing stay.
 | `organization_settings` | kept, partly (`RESET_PARTIAL`) | Its `doug_team` goes to null, so the onboarding offers the Doug team again (docs/adr/doug-0030-time-doug.md) and `brandPending` reads false; `separate_operation`, `kept_names`, the voice and phone engines, `portal_notice_number` and the rest are workspace policy and stay. |
 | `block_actions`, `live_activities`, `connection_requests` | erased | A sector card's buttons (their blocks are erased), an iPhone's Live Activity of a run, and an agent's request to connect a service. The ronda is a routine and goes with `routines`. |
 | `issue_assignees` | erased | With the tasks (the original's list). |
+| `kanban_boards`, `kanban_lists`, `kanban_cards` | erased | The boards (docs/adr/doug-0050-boards.md) are work, as the tasks and the wiki are. |
 | `connector_connections` (personal ones included), `connector_sign_ins` | kept | Connections and sign-ins, the original's rule. |
 | `agents.editor_*`, `machines.disconnects` | columns | An agent's editors go with its tombstone; a computer's last disconnects stay with the computer. |
 

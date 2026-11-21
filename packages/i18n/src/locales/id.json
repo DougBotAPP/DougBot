@@ -15679,7 +15679,17 @@
       "off": "GIF dan stiker dinonaktifkan di ruang kerja ini.",
       "notFound": "GIF itu sudah tidak tersedia. Pilih yang lain.",
       "gifsOff": "GIF dinonaktifkan di ruang kerja ini.",
-      "gifsUnavailable": "Pencarian GIF tidak merespons barusan. Coba lagi sebentar lagi."
+      "gifsUnavailable": "Pencarian GIF tidak merespons barusan. Coba lagi sebentar lagi.",
+      "refTooLarge": "File itu terlalu besar untuk dipakai sebagai referensi.",
+      "refType": "Gunakan gambar, video, atau file audio sebagai referensi."
+    },
+    "phone": {
+      "tokenInvalid": "Layanan panggilan menolak token ini.",
+      "unreachable": "Tidak bisa menghubungi layanan panggilan di alamat itu.",
+      "noCredits": "Suara bawaan dibayar dengan kredit, yang tidak tersedia di sini."
+    },
+    "review": {
+      "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
     "role": {
       "nameRequired": "Peran harus punya nama.",
@@ -15942,7 +15952,9 @@
       "linkHoldsSeveral": "Tautannya sekarang berisi beberapa skill. Pasang skill ini lagi dari foldernya sendiri.",
       "linkRenamed": "Tautannya sekarang berisi skill {{name}}.",
       "noLink": "Hanya skill yang dipasang dari tautan yang diperbarui dari tautan itu.",
-      "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu."
+      "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu.",
+      "fileTooLarge": "{{name}} terlalu besar untuk .zip sebuah skill.",
+      "notASkillFile": "{{name}} bukan skill. Kirim folder skill sebagai .zip, atau SKILL.md-nya."
     },
     "agentGroup": {
       "notFound": "Departemen ini sudah tidak ada.",
@@ -18416,6 +18428,11 @@
         "testingOnPhone": "Menguji di ponsel",
         "waitingForDevice": "Menunggu perangkat",
         "readingDashboards": "Melihat dasbor",
+        "creatingVideo": "Membuat video",
+        "readingWhatsApp": "Melihat WhatsApp",
+        "sendingWhatsApp": "Mengirim pesan WhatsApp",
+        "readingBoards": "Melihat papan",
+        "updatingBoard": "Mengerjakan papan",
         "pushingBranch": "Meminta untuk mengirim kode",
         "deletingBranches": "Menghapus branch",
         "postingMessage": "Memposting pesan",
@@ -18540,6 +18557,11 @@
       "testingOnPhone": "menguji di ponsel",
       "waitingForDevice": "menunggu perangkat",
       "readingDashboards": "melihat dasbor",
+      "creatingVideo": "membuat video",
+      "readingWhatsApp": "melihat WhatsApp",
+      "sendingWhatsApp": "mengirim pesan WhatsApp",
+      "readingBoards": "melihat papan",
+      "updatingBoard": "mengerjakan papan",
       "pushingBranch": "meminta untuk mengirim kode",
       "deletingBranches": "menghapus branch",
       "postingMessage": "memposting pesan",

@@ -68,7 +68,7 @@ describe("emails under this instance's name", () => {
   });
 
   test("the name a person reads is ours: the sender, the subject and the footer", () => {
-    expect(defaultEmailFrom(HOME)).toBe(`${BRAND_NAME} <ping@time.zimcontent.com>`);
+    expect(defaultEmailFrom(HOME)).toBe(`${BRAND_NAME} <ping@dougbot.app>`);
     const invite = render(EMAIL_SAMPLES["invitation.en"] as EmailTemplate);
     expect(`${invite.subject}\n${invite.text}`).toContain(BRAND_NAME);
   });

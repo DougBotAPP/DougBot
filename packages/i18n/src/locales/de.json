@@ -16196,7 +16196,17 @@
       "off": "GIFs und Sticker sind in diesem Workspace ausgeschaltet.",
       "notFound": "Dieses GIF ist nicht mehr verfügbar. Wähl ein anderes.",
       "gifsOff": "GIFs sind in diesem Workspace ausgeschaltet.",
-      "gifsUnavailable": "Die GIF-Suche hat gerade nicht geantwortet. Versuch es gleich noch einmal."
+      "gifsUnavailable": "Die GIF-Suche hat gerade nicht geantwortet. Versuch es gleich noch einmal.",
+      "refTooLarge": "Diese Datei ist zu groß, um sie als Referenz zu verwenden.",
+      "refType": "Verwende ein Bild, ein Video oder eine Audiodatei als Referenz."
+    },
+    "phone": {
+      "tokenInvalid": "Der Telefondienst hat dieses Token abgelehnt.",
+      "unreachable": "Der Telefondienst war unter dieser Adresse nicht erreichbar.",
+      "noCredits": "Die Hausstimme wird mit Credits bezahlt, und die sind hier nicht verfügbar."
+    },
+    "review": {
+      "noConversation": "Die Unterhaltung, aus der diese Arbeit stammt, wurde archiviert."
     },
     "role": {
       "nameRequired": "Eine Rolle braucht einen Namen.",
@@ -16460,7 +16470,9 @@
       "linkHoldsSeveral": "Sein Link enthält jetzt mehrere Skills. Installiere diesen erneut aus seinem eigenen Ordner.",
       "linkRenamed": "Sein Link enthält jetzt den Skill {{name}}.",
       "noLink": "Nur ein Skill, der über einen Link installiert wurde, aktualisiert sich darüber.",
-      "noPendingUpdate": "Für diesen Skill wartet kein Update."
+      "noPendingUpdate": "Für diesen Skill wartet kein Update.",
+      "fileTooLarge": "{{name}} ist zu groß für die .zip-Datei eines Skills.",
+      "notASkillFile": "{{name}} ist kein Skill. Sende den Ordner des Skills als .zip oder seine SKILL.md."
     },
     "agentGroup": {
       "notFound": "Diese Abteilung gibt es nicht mehr.",
@@ -18972,6 +18984,11 @@
         "testingOnPhone": "Auf einem Handy getestet",
         "waitingForDevice": "Auf ein Gerät gewartet",
         "readingDashboards": "Die Dashboards angesehen",
+        "creatingVideo": "Ein Video erstellt",
+        "readingWhatsApp": "WhatsApp angesehen",
+        "sendingWhatsApp": "Eine WhatsApp-Nachricht gesendet",
+        "readingBoards": "Die Boards angesehen",
+        "updatingBoard": "An einem Board gearbeitet",
         "pushingBranch": "Um das Senden von Code gebeten",
         "deletingBranches": "Branches gelöscht",
         "postingMessage": "Eine Nachricht gepostet",
@@ -19096,6 +19113,11 @@
       "testingOnPhone": "Testen auf einem Handy",
       "waitingForDevice": "Warten auf ein Gerät",
       "readingDashboards": "Ansehen der Dashboards",
+      "creatingVideo": "Erstellen eines Videos",
+      "readingWhatsApp": "Ansehen von WhatsApp",
+      "sendingWhatsApp": "Senden einer WhatsApp-Nachricht",
+      "readingBoards": "Ansehen der Boards",
+      "updatingBoard": "Arbeiten an einem Board",
       "pushingBranch": "Bitten um das Senden von Code",
       "deletingBranches": "Löschen von Branches",
       "postingMessage": "Posten einer Nachricht",
