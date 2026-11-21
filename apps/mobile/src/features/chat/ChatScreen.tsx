@@ -79,6 +79,7 @@ import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import { makingImage, stopsMovedOn } from "@dougbot/client/lib/work";
 import type { HexColor } from "@dougbot/ui/agent/engine";
+import { MESSAGE_IN_MS, MESSAGE_RISE } from "@dougbot/ui/motion/micro";
 import { isIdHandle } from "@dougbot/ui/names";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import type { LegendListRef, OnViewableItemsChanged } from "@legendapp/list/react-native";
@@ -154,7 +155,6 @@ import {
   Icon,
   IconButton,
   LineIcon,
-  motion,
   PressScale,
   type SendHow,
   Text,
@@ -346,10 +346,12 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
  * A row that just arrived at the bottom rises 6pt into place (`--dur-base`, as on the web), on the strong ease-out
  * every entrance uses; only while it is fresh: history, a jump and a row scrolled back into view never do.
  */
+// A message that arrives (never the ones already there when the list opens): up and in, the shared numbers of
+// docs/adr/doug-0060-animations.md.
 const ENTER = new Keyframe({
-  0: { opacity: 0, transform: [{ translateY: 6 }] },
+  0: { opacity: 0, transform: [{ translateY: MESSAGE_RISE }] },
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
-}).duration(motion.base);
+}).duration(MESSAGE_IN_MS);
 const FRESH_MS = 800;
 /** How close to the end a scroll has to stop for a list held at a long message's start to follow again. */
 const READ_RELEASE_PX = 24;

@@ -1,0 +1,59 @@
+# doug-0060: Animations with the Doug (launch, pull to refresh, faces, small motions)
+
+Status: accepted (2026-11-21) · Builds on doug-0010 (the app icons), doug-0056 (the phone's glass redesign) and
+doug-0055 (the web's)
+
+## Context
+
+The owner asked for motion that makes the apps feel premium and easier to read: the logo animating when the app
+opens, a little Doug in pull to refresh, and small purposeful motions elsewhere. The redesign's rules hold: brand
+colors only, performance is a hard requirement (UI-thread animations, transform and opacity only on the web, 60 fps on
+a mid Android) and Reduce Motion / `prefers-reduced-motion` turns everything into a fade or nothing.
+
+## Decision
+
+1. **One face, numbers shared.** The Doug's eyes are the identity's (`olhosDoDoug`): two white pills whose shape says
+   the face. `packages/ui/src/motion/doug-face.ts` models each eye as one stroked quadratic curve with round caps (a
+   pill is a short straight stroke as wide as the pill, a smile a thin bent one, closed a flat one), with faces `idle`,
+   `lookLeft`, `lookRight`, `happy`, `thinking`, `sleeping`, `surprised`, `wink`, a blink as a squash about the eye's
+   middle, and face changes made behind a squash (the eye closes, the shape swaps, it opens) so nothing morphs through
+   an odd shape. The still drawing comes from the drawers: `iconParts` (`doug-icons.js`) splits the official logo into
+   its ground and its head without eyes, and the drawer's new `olhar: "sem-olhos"` draws the head alone without eyes.
+   Both additions are opt-in; every icon the drawers already made is byte-identical.
+2. **Phone: `DougFace`** (`apps/mobile/src/ui/motion/DougFace.tsx`): the still art as `SvgXml` (rasterized once), the
+   eyes in a small Skia canvas whose paths, widths and squash are Reanimated values: every change runs on the UI
+   thread, never a render. Idle blinks are scheduled by a timer (seconds apart) and played on the UI thread, so a
+   resting face redraws nothing between blinks; it pauses off screen (`LivePause`). Doug's avatar (`AgentAvatar`) is a
+   `DougFace` from 32 points up (thinking while he works); smaller (a message's 24) he stays the still logo, so a
+   scrolling chat never holds a Skia canvas per row.
+3. **Web: `DougFace`** (`packages/ui/src/components/DougFace.tsx`, `styles/motion.css`): the still art as images
+   (generated into `motion/doug-face-art.gen.ts` by `scripts/doug-face-art.ts`), the eyes as inline SVG, blinks and
+   loops as CSS on transform only.
+4. **Launch** (`motion/launch.ts`, `features/launch/LaunchSplash.tsx`): the native launch image is now the official
+   logo (`splash-icon.png`, written by `scripts/brand-assets.ts`), so the first frame is the image. He ducks, pops up
+   to peek with his eyes wide, blinks, settles; as soon as the app is ready the tile flies into the header's small
+   logo while the stage fades into the home, his eyes smiling on the way. Ready by the intro's end it is 0.9 s; ready at
+   once, only the 0.38 s flight: **nothing waits for the intro** (the old 0.9 s minimum is gone). One UI-thread clock,
+   stopped while he only idles. Without a header to land in (signed out) the tile lifts and fades. The web's boot screen
+   (`index.html`, only shown when loading is slow) gets the light version: the peek logo popping up and blinking in CSS.
+5. **Pull to refresh** (`motion/pull.ts`, `ui/motion/PullDoug.tsx`, wired once in `TabScreen`, so Conversas, Portal,
+   Decisões and Revisão get it with no screen change): in the gap a pull opens under the fixed top bar, his head rises
+   from behind the list's edge in step with the finger, eyes opening wider and looking up; he is surprised past the
+   threshold and hops when the refresh catches (the light tap there is `usePullRefresh`'s); reloading he looks left and
+   right and bobs; done, he smiles and slides down while the list stays open 480 ms more for it. iOS only: the wheel
+   goes clear. Android's list doesn't overscroll, so its system wheel stays, tinted lime.
+6. **Small motions** (`motion/micro.ts`): the tab bar's one glass pill slides between tabs on a spring and the chosen
+   glyph pops; a glass card inside a `PressScale` brightens its rim while pressed (`PressDepth` context, no call-site
+   change); the send button flies up after a send (it still shrinks in place when words are deleted); new messages rise
+   10 points over 220 ms (only ones that arrive); the approve check draws itself, with a little lime confetti only on
+   sensitive approvals (merge, deploy, rollback, release, publish, payment, read from the tool's name); a success toast
+   nods; skeletons get one silver sheen crossing the whole list; the home widgets' jiggle swings on a sine; empty states
+   show the Doug's face (asleep on Decisões' "Nada esperando você", the default agent of `EmptyState` is the Doug).
+
+## Consequences
+
+- No new dependency: Skia, Reanimated and Gesture Handler were already in the app; the web art adds about 1.7 KB gzip.
+- The native launch image changed: it shows in a new native build. A JS-only update over an old build would show the
+  old image for its first frame.
+- Previews of every animation, rendered frame by frame from these functions over the approved mock screens, are made
+  by `render-previews.ts` in the redesign mocks' `animacoes/` folder.

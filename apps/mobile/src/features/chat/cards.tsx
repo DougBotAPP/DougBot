@@ -47,6 +47,7 @@ import { formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
+import { importantApproval } from "@dougbot/ui/motion/micro";
 import { Image } from "expo-image";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -157,6 +158,7 @@ function useApprovalAnswer(a: Approval): AskAnswer | null {
     done: a.status === "approved",
     words: decisionOutcome(t, a, meId, (id) => dir.memberById.get(id)?.name),
     celebrate: celebrate.current,
+    burst: Boolean(celebrate.current) && importantApproval(a.tool),
     time: a.decidedAt ? when.short(a.decidedAt) : undefined,
     note: lines.join("\n") || null,
     actions:

@@ -1,4 +1,5 @@
 import { bodyTones, drawAccessory, drawAgent, drawSleep, type Expression, EYE_COLOR } from "@dougbot/ui/agent/engine";
+import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@dougbot/ui/sky/avatar";
 import { memo, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import { appHeaders, lastCookie } from "@/lib/auth";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
 import { DougLogo, scopeSvgIds } from "@/ui/DougLogo";
+import { DougFace } from "@/ui/motion/DougFace";
 import type { AgentLookInput } from "./looks";
 import { type AgentMode, agentLayout, framedLayout, poseFor, STILL_T } from "./poses";
 import { asCtx, compile, RecordingContext } from "./recorder";
@@ -193,8 +195,11 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
             },
           ]}
         />
+      ) : isDoug && size >= LIVE_DOUG ? (
+        // Doug's face everywhere is DougBot's official logo (the redesign's rule 6); the other agents keep theirs. Big
+        // enough to see, it lives (docs/adr/doug-0060-animations.md): he blinks now and then, thinks while he works.
+        <DougFace size={size} face={dougFaceOfMode(mode)} alive={!bodyless} />
       ) : isDoug ? (
-        // Doug's face everywhere is DougBot's official logo (the redesign's rule 6); the other agents keep theirs.
         <DougLogo size={size} />
       ) : (
         <SvgXml xml={xml} width={size} height={size} />
@@ -204,6 +209,19 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
 }
 
 const styles = StyleSheet.create({ photo: { position: "absolute" } });
+
+/**
+ * From this size the Doug's face moves (a header, a profile, a list's row); smaller (a message's 24, a chip) he stays
+ * the still logo: a Skia canvas per message would cost a scrolling chat frames for a blink nobody sees.
+ */
+const LIVE_DOUG = 32;
+
+/** The Doug's face for an agent's mode: thinking while he works, asleep at rest, else idle (his own blinks). */
+function dougFaceOfMode(mode: AgentMode): DougFaceName {
+  if (mode === "run" || mode === "think") return "thinking";
+  if (mode === "sleep") return "sleeping";
+  return "idle";
+}
 
 /** An agent's face: its photo or its DougBot (see `AgentAvatarView`). */
 export const AgentAvatar = memo(

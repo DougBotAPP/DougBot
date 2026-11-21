@@ -69,7 +69,7 @@ import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } fr
 import { Tile } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
-import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { TabScreen } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { DecisionRow } from "./DecisionRow";
@@ -450,7 +450,13 @@ function AllClear() {
   // The last card decided: the clear page fades in where the cards were.
   return (
     <Animated.View entering={reduced ? undefined : FadeIn.duration(160)}>
-      <TeamSkyEmpty title={t("mobile.activityNow.clear.title")} text={t("mobile.activityNow.clear.text")} />
+      {/* Nobody waiting on you: the Doug asleep (docs/adr/doug-0060-animations.md). */}
+      <EmptyState
+        size="panel"
+        doug="sleeping"
+        title={t("mobile.activityNow.clear.title")}
+        subtitle={t("mobile.activityNow.clear.text")}
+      />
       {/* The next run as a row of the list below it: who, the routine's name on one line, and when. */}
       {next ? (
         <>

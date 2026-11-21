@@ -11,35 +11,12 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type DougBotOpcoes, svgDoBot } from "../src/brand/bots";
+import { svgDoBot } from "../src/brand/bots";
 import { iconSvg, SHIPPED_ICON } from "../src/brand/doug-icons.js";
 import { opaquePng, png } from "./icon-png.mjs";
 
 const out = join(import.meta.dir, "..", "assets", "images");
 
-/** A drawing of the Doug's (viewBox 120) in a square of `side` units: `scale` of it, centered, `dy` of it down. */
-function _placed(side: number, scale: number, dy: number, opcoes: Partial<DougBotOpcoes>, id: string) {
-  const inner = svgDoBot({ bot: "doug", tamanho: 120, perto: false, brilho: false, id, ...opcoes })
-    .replace(/^<svg[^>]*>/, "")
-    .replace(/<\/svg>$/, "");
-  const k = (side * scale) / 120;
-  const at = (side - 120 * k) / 2;
-  return `<g transform="translate(${at} ${at + dy * side}) scale(${k})">${inner}</g>`;
-}
-/** The official logo at 82% of a `side` square, centered, clipped to the icon's corner (28% of its own side). */
-function splashLogo(side: number) {
-  const logo = Math.round(side * 0.82);
-  const at = (side - logo) / 2;
-  const inner = iconSvg({ ground: "day", color: "green", face: "normal", pose: "peek" })
-    .replace(/^<svg[^>]*>/, "")
-    .replace(/<\/svg>$/, "");
-  const k = logo / 1024;
-  return svg(
-    side,
-    `<defs><clipPath id="splash-corner"><rect x="${at}" y="${at}" width="${logo}" height="${logo}" rx="${logo * 0.28}"/></clipPath></defs>` +
-      `<g clip-path="url(#splash-corner)"><g transform="translate(${at} ${at}) scale(${k})">${inner}</g></g>`,
-  );
-}
 const svg = (side: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 ${side} ${side}">${body}</svg>`;
 
@@ -56,10 +33,25 @@ writeFileSync(join(out, "icon-tinted.png"), opaquePng(iconSvg(night, "tinted"), 
 writeFileSync(join(out, "adaptive-icon-background.png"), opaquePng(iconSvg(SHIPPED_ICON, "back"), S));
 writeFileSync(join(out, "adaptive-icon.png"), png(iconSvg(SHIPPED_ICON, "front"), S));
 writeFileSync(join(out, "adaptive-icon-monochrome.png"), png(iconSvg(SHIPPED_ICON, "mono"), S));
-// The native launch image: DougBot's official logo (the lime piece with the Doug peeking from its corner, rule 6 of
-// the redesign) at 82% of it, its corner the icon's, transparent around it (the splash's background is the theme's),
-// 120 pt wide on screen: the same drawing `LaunchSplash` starts with (`SPLASH_LOGO`).
-writeFileSync(join(out, "splash-icon.png"), png(splashLogo(512), 512));
+// The native launch image: the official logo (the Doug peeking from the green tile's corner) with the corners of
+// `DougFace`'s tile, transparent around it (the splash's background is the theme's), the tile 400 of the 512 px at
+// 120 pt on screen: the same picture `LaunchSplash` starts with and animates (docs/adr/doug-0060-animations.md).
+const TILE = 400;
+const logo = iconSvg({ ...SHIPPED_ICON, pose: "peek" })
+  .replace(/^<svg[^>]*>/, "")
+  .replace(/<\/svg>$/, "");
+const at = (512 - TILE) / 2;
+writeFileSync(
+  join(out, "splash-icon.png"),
+  png(
+    svg(
+      512,
+      `<defs><clipPath id="tile"><rect x="${at}" y="${at}" width="${TILE}" height="${TILE}" rx="${Math.round(TILE * 0.28)}"/></clipPath></defs>` +
+        `<g clip-path="url(#tile)"><g transform="translate(${at} ${at}) scale(${TILE / 1024})">${logo}</g></g>`,
+    ),
+    512,
+  ),
+);
 // Android's notification glyph: one color on transparent (the system tints it): his head, the eyes cut out of it.
 writeFileSync(
   join(out, "notification-icon.png"),

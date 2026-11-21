@@ -54,6 +54,7 @@ import {
   Button,
   Chip,
   cx,
+  DougFace,
   EmptyState,
   ExpiryFuse,
   GroupHeading,
@@ -1842,7 +1843,8 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
       {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
 
       {nothing && filter === "all" && (
-        <EmptyState size="page" agent={calmLook} mood="deal" title={t("notifications.calmTitle")}>
+        // Nobody waiting on you: the Doug asleep (docs/adr/doug-0060-animations.md).
+        <EmptyState size="page" art={<DougFace size={88} face="sleeping" />} title={t("notifications.calmTitle")}>
           {t("notifications.calmText")}
         </EmptyState>
       )}

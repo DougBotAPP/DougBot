@@ -38,5 +38,6 @@ export const SHIPPED_ICON: DougIcon;
 export const READY_ICONS: Record<ReadyIconId, { light: DougIcon; dark: DougIcon }>;
 
 export function iconSvg(icon: Partial<DougIcon>, layer?: IconLayer): string;
+export function iconParts(icon: Partial<DougIcon>): { ground: string; figure: string };
 export function madeIconId(icon: DougIcon): string;
 export function madeIcons(): DougIcon[];

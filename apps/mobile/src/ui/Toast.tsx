@@ -1,8 +1,16 @@
+import { toastNod } from "@dougbot/ui/motion/micro";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { AgentAvatar } from "@/agent/AgentAvatar";
@@ -56,6 +64,22 @@ const FLICK = -600;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 const noop: ToastFn = () => {};
+
+/** A success's nod: the leading face dips once, a few points, as the toast settles. Still with reduced motion. */
+function Nod({ on, children }: { on: boolean; children: ReactNode }) {
+  const { reducedMotion } = useTheme();
+  const t = useSharedValue(0);
+  useEffect(() => {
+    if (!on || reducedMotion) return;
+    t.set(withDelay(ENTER_MS * 0.6, withTiming(NOD_MS, { duration: NOD_MS, easing: Easing.linear })));
+  }, [on, reducedMotion, t]);
+  const style = useAnimatedStyle(() => {
+    const dip = toastNod(t.get());
+    return { transform: [{ translateY: dip }, { rotate: `${dip * 1.5}deg` }] };
+  });
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+const NOD_MS = 420;
 
 /** `const toast = useToast(); toast({ title, subtitle?, icon?, agentId?, action? })`: a glass note from the top. */
 export function useToast(): ToastFn {
@@ -164,13 +188,16 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
             style={[StyleSheet.absoluteFill, { borderRadius: TOAST_R }]}
             pointerEvents="none"
           />
-          {look ? (
-            <AgentAvatar agent={look} size={34} />
-          ) : (
-            <View style={[styles.tile, { backgroundColor: colors.raised, boxShadow: shadows.e1 }]}>
-              <Icon name={item.icon ?? "check"} size={18} color={toneColor(colors, tone)} />
-            </View>
-          )}
+          {/* Done: the face or the check nods once as it comes in (docs/adr/doug-0060-animations.md). */}
+          <Nod on={tone === "success"}>
+            {look ? (
+              <AgentAvatar agent={look} size={34} />
+            ) : (
+              <View style={[styles.tile, { backgroundColor: colors.raised, boxShadow: shadows.e1 }]}>
+                <Icon name={item.icon ?? "check"} size={18} color={toneColor(colors, tone)} />
+              </View>
+            )}
+          </Nod>
           <View style={styles.words}>
             <Text variant="subhead" numberOfLines={1} style={styles.title}>
               <CodeWords text={item.title} />

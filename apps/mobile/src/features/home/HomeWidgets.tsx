@@ -6,6 +6,7 @@ import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
+  Easing,
   interpolate,
   interpolateColor,
   runOnJS,
@@ -232,9 +233,11 @@ const Cell = memo(function Cell({
   const lifted = useSharedValue(0);
   useEffect(() => {
     if (editing && !still) {
+      // A soft sine swing, each widget at its own pace (130 to 150 ms a side), so the row never ticks in unison.
+      const side = { duration: 130 + (index % 3) * 10, easing: Easing.inOut(Easing.sin) };
       tilt.value = withDelay(
         (index % 3) * 70,
-        withRepeat(withSequence(withTiming(-1.2, { duration: 120 }), withTiming(1.2, { duration: 120 })), -1, true),
+        withRepeat(withSequence(withTiming(-1.2, side), withTiming(1.2, side)), -1, true),
       );
     } else {
       cancelAnimation(tilt);

@@ -1,0 +1,252 @@
+import { type DougArt, type DougFaceName, eyeShape, eyeStroke, faceSwap } from "@dougbot/ui/motion/doug-face";
+import { Canvas, Group, Path, Skia, usePathValue } from "@shopify/react-native-skia";
+import { memo, useEffect, useMemo } from "react";
+import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  type SharedValue,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
+import { SvgXml } from "react-native-svg";
+import { useLivePaused } from "@/agent/live";
+import { useReducedMotion, useTheme } from "../theme";
+import { eyeInk, eyeSteps, headArt, logoFigure, logoGround } from "./doug-art";
+
+/**
+ * What a caller moves on the UI thread, on top of the face (pull to refresh, the launch): each optional, each read
+ * every frame without a render.
+ */
+export interface DougDrive {
+  face?: SharedValue<DougFaceName>;
+  /** −1 left … 1 right, −1 up … 1 down. */
+  lookX?: SharedValue<number>;
+  lookY?: SharedValue<number>;
+  /** How wide the eyes are (1 at rest). */
+  open?: SharedValue<number>;
+  /** 0 open … 1 shut. */
+  blink?: SharedValue<number>;
+  /** His head inside the picture, as a share of its side (+ down): the logo's peek. */
+  head?: SharedValue<number>;
+}
+
+export interface DougFaceProps {
+  size: number;
+  /** The official logo (the green tile, the Doug peeking from its corner) or his head alone. */
+  art?: DougArt;
+  /** The face he makes (changes behind a quick blink). */
+  face?: DougFaceName;
+  /**
+   * Alive on his own: he blinks now and then, a thinking face drifts its eyes, a sleeping one breathes. Off for a
+   * still picture. Reduced motion keeps him still whatever this says.
+   */
+  alive?: boolean;
+  drive?: DougDrive;
+  /** The logo's corner (default the app icon's share, as `DougLogo`). */
+  radius?: number;
+  /** A seed so two faces on one screen don't blink together. */
+  seed?: number;
+  style?: StyleProp<ViewStyle>;
+}
+
+/** A face change: the eyes close, the shape swaps, they open. */
+const SWAP_MS = 180;
+const BLINK_HALF = 70;
+
+/**
+ * The Doug's face that moves (docs/adr/doug-0060-animations.md): the identity's own drawing, still, with his eyes drawn
+ * over it by Skia from `@dougbot/ui/motion/doug-face`, every change on the UI thread (Reanimated drives Skia's values
+ * directly: no render, no JS loop). Idle he blinks now and then; the faces are idle, looking left or right, happy,
+ * thinking, sleeping, surprised and a wink. One component for the launch, pull to refresh, empty states and his
+ * avatar. Hidden from screen readers (the place around it says what it means).
+ */
+export const DougFace = memo(function DougFace({
+  size,
+  art = "logo",
+  face = "idle",
+  alive = true,
+  drive,
+  radius,
+  seed = 1,
+  style,
+}: DougFaceProps) {
+  const { scheme } = useTheme();
+  const reduced = useReducedMotion();
+  const dark = scheme === "dark";
+  const logo = art === "logo";
+  const figure = logo ? logoFigure() : headArt(dark);
+  const ink = eyeInk(art, dark);
+
+  // The face: the one asked for (a prop, or a caller's shared value), changed behind a squash.
+  const asked = useSharedValue<DougFaceName>(face);
+  useEffect(() => {
+    asked.value = face;
+  }, [face, asked]);
+  const shown = useSharedValue<DougFaceName>(face);
+  const next = useSharedValue<DougFaceName>(face);
+  const swap = useSharedValue(1);
+  const driveFace = drive?.face;
+  useAnimatedReaction(
+    () => (driveFace ? driveFace.value : asked.value),
+    (target) => {
+      if (target === next.value) return;
+      if (reduced) {
+        shown.value = target;
+        next.value = target;
+        swap.value = 1;
+        return;
+      }
+      shown.value = swap.value >= 0.5 ? next.value : shown.value;
+      next.value = target;
+      swap.value = 0;
+      swap.value = withTiming(1, { duration: SWAP_MS });
+    },
+  );
+
+  // Alive: blinks every few seconds (his own pace from the seed), the thinking drift, the sleeping breath.
+  const autoBlink = useSharedValue(0);
+  const autoLookX = useSharedValue(0);
+  const breath = useSharedValue(0);
+  const moving = alive && !reduced;
+  // A timer for when (seconds apart, on the JS thread, nothing per frame), the blink itself on the UI thread: a face
+  // at rest costs nothing between blinks. Paused with the screen it is on (`LivePause`).
+  const paused = useLivePaused();
+  useEffect(() => {
+    if (!moving || paused || face === "sleeping" || face === "happy") {
+      autoBlink.value = 0;
+      return;
+    }
+    let n = seed;
+    let timer: ReturnType<typeof setTimeout>;
+    const blink = () => withSequence(withTiming(1, { duration: BLINK_HALF }), withTiming(0, { duration: BLINK_HALF }));
+    const plan = () => {
+      n += 1;
+      const wait = 2600 + ((n * 7919 + seed * 104729) % 2800);
+      timer = setTimeout(() => {
+        // Now and then twice in a row, as a person does.
+        autoBlink.value = n % 4 === 0 ? withSequence(blink(), withDelay(90, blink())) : blink();
+        plan();
+      }, wait);
+    };
+    plan();
+    return () => clearTimeout(timer);
+  }, [moving, paused, face, seed, autoBlink]);
+  useEffect(() => {
+    cancelAnimation(autoLookX);
+    cancelAnimation(breath);
+    autoLookX.value = 0;
+    breath.value = 0;
+    if (!moving || paused) return;
+    const soft = Easing.inOut(Easing.sin);
+    if (face === "thinking") {
+      autoLookX.value = withSequence(
+        withTiming(-0.35, { duration: 600, easing: soft }),
+        withRepeat(withTiming(0.35, { duration: 1200, easing: soft }), -1, true),
+      );
+    }
+    if (face === "sleeping") breath.value = withRepeat(withTiming(1, { duration: 1600, easing: soft }), -1, true);
+    return () => {
+      cancelAnimation(autoLookX);
+      cancelAnimation(breath);
+    };
+  }, [moving, paused, face, autoLookX, breath]);
+
+  const dLookX = drive?.lookX;
+  const dLookY = drive?.lookY;
+  const dOpen = drive?.open;
+  const dBlink = drive?.blink;
+  const dHead = drive?.head;
+  const thinkingY = face === "thinking" ? -0.5 : 0;
+
+  const stroke = (i: 0 | 1) => {
+    "worklet";
+    const swapping = faceSwap(swap.value);
+    const drawn = swapping.swapped ? next.value : shown.value;
+    return eyeStroke(eyeShape(drawn, i), {
+      lookX: (dLookX ? dLookX.value : 0) + autoLookX.value,
+      lookY: (dLookY ? dLookY.value : 0) + thinkingY,
+      open: dOpen ? dOpen.value : 1,
+      blink: Math.max(autoBlink.value, swap.value < 1 ? swapping.blink : 0, dBlink ? dBlink.value : 0),
+    });
+  };
+  const left = useDerivedValue(() => stroke(0));
+  const right = useDerivedValue(() => stroke(1));
+  const leftPath = usePathValue((p) => {
+    "worklet";
+    const s = left.value;
+    p.moveTo(s.x0, s.y0);
+    p.quadTo(s.cx, s.cy, s.x1, s.y1);
+  });
+  const rightPath = usePathValue((p) => {
+    "worklet";
+    const s = right.value;
+    p.moveTo(s.x0, s.y0);
+    p.quadTo(s.cx, s.cy, s.x1, s.y1);
+  });
+  const leftWidth = useDerivedValue(() => left.value.width);
+  const rightWidth = useDerivedValue(() => right.value.width);
+  const leftSquash = useDerivedValue(() => [
+    { translateY: left.value.my },
+    { scaleY: left.value.squash },
+    { translateY: -left.value.my },
+  ]);
+  const rightSquash = useDerivedValue(() => [
+    { translateY: right.value.my },
+    { scaleY: right.value.squash },
+    { translateY: -right.value.my },
+  ]);
+
+  // From the canvas to the drawer's coordinates, once per size.
+  const matrix = useMemo(() => {
+    const s = eyeSteps(art, size);
+    return Skia.Matrix()
+      .scale(s.scale, s.scale)
+      .translate(s.tx, s.ty)
+      .rotate(s.radians)
+      .scale(s.k, s.k)
+      .translate(-60, -60)
+      .translate(s.solta.tx, s.solta.ty)
+      .scale(s.solta.scale, s.solta.scale);
+  }, [art, size]);
+
+  const headStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: size * ((dHead ? dHead.value : 0) + 0.012 * breath.value) }],
+  }));
+
+  return (
+    <View
+      style={[
+        { width: size, height: size },
+        logo ? { borderRadius: radius ?? Math.round(size * 0.28), overflow: "hidden" } : null,
+        style,
+      ]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+    >
+      {logo ? <SvgXml xml={logoGround()} width={size} height={size} style={StyleSheet.absoluteFill} /> : null}
+      <Animated.View style={[StyleSheet.absoluteFill, headStyle]}>
+        <View style={StyleSheet.absoluteFill} shouldRasterizeIOS renderToHardwareTextureAndroid>
+          <SvgXml xml={figure} width={size} height={size} />
+        </View>
+        <Canvas style={StyleSheet.absoluteFill}>
+          <Group matrix={matrix}>
+            <Group transform={leftSquash}>
+              <Path path={leftPath} style="stroke" strokeWidth={leftWidth} strokeCap="round" color={ink} />
+            </Group>
+            <Group transform={rightSquash}>
+              <Path path={rightPath} style="stroke" strokeWidth={rightWidth} strokeCap="round" color={ink} />
+            </Group>
+          </Group>
+        </Canvas>
+      </Animated.View>
+    </View>
+  );
+});

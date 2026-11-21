@@ -414,6 +414,8 @@ export interface AskAnswer {
   actions?: ReactNode;
   /** You approved it just now: the check bursts once in the agent's tones (its color). Never on an old card. */
   celebrate?: string | null | undefined;
+  /** An important approval (`importantApproval`): the check throws a little lime confetti. */
+  burst?: boolean;
 }
 
 /**
@@ -595,7 +597,7 @@ export function AskCard({
               <View style={styles.answerRow}>
                 <View style={styles.answerMark}>
                   {answer.done && answer.celebrate ? (
-                    <SparkCheck size={14} color={c.ok} tone={answer.celebrate} />
+                    <SparkCheck size={14} color={c.ok} tone={answer.celebrate} burst={answer.burst ?? false} />
                   ) : (
                     <Icon name={answer.done ? "check" : "x"} size={14} color={answer.done ? c.ok : c.faint} />
                   )}
