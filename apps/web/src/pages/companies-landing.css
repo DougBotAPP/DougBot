@@ -486,7 +486,11 @@ html:has(.cl) {
 }
 .cl-window__dot[data-bot="mark"] {
   background: var(--db-atencao);
-  animation: cl-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cl-window__dot[data-bot="mark"] {
+    animation: cl-pulse 1.6s ease-in-out infinite;
+  }
 }
 .cl-window__main {
   display: flex;
@@ -1486,8 +1490,12 @@ html:has(.cl) {
   inline-size: 40px;
   block-size: 40px;
   margin-right: -6px;
-  animation: cl-bob 3.6s ease-in-out infinite;
-  animation-delay: var(--beat, 0s);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cl-join__face {
+    animation: cl-bob 3.6s ease-in-out infinite;
+    animation-delay: var(--beat, 0s);
+  }
 }
 .cl-join__card {
   padding: var(--space-6);
@@ -1570,7 +1578,11 @@ html:has(.cl) {
   background: radial-gradient(closest-side, rgb(156 250 5 / 0.34), rgb(156 250 5 / 0.08) 55%, transparent 76%);
   filter: blur(18px);
   pointer-events: none;
-  animation: dl-breathe 5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dl__glow {
+    animation: dl-breathe 5s ease-in-out infinite;
+  }
 }
 .dl__floor {
   position: absolute;
@@ -1581,14 +1593,22 @@ html:has(.cl) {
   filter: blur(10px);
   opacity: 0.9;
   pointer-events: none;
-  animation: dl-floor 6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dl__floor {
+    animation: dl-floor 6s ease-in-out infinite;
+  }
 }
 .dl__float {
   position: absolute;
   inset: 0;
   display: block;
   transform-style: preserve-3d;
-  animation: dl-float 6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dl__float {
+    animation: dl-float 6s ease-in-out infinite;
+  }
 }
 .dl__card {
   position: absolute;
@@ -1649,7 +1669,11 @@ html:has(.cl) {
     transparent 60%
   );
   translate: -120% 0;
-  animation: dl-sweep 8s 1.3s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dl__sweep {
+    animation: dl-sweep 8s 1.3s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+  }
 }
 /* The eyes look round; to the right less, where the glass's edge is near his right eye. */
 .dl__look {
@@ -2689,8 +2713,10 @@ html:has(.cl) {
   background: var(--db-laranja);
   filter: hue-rotate(calc(var(--i) * 110deg));
 }
-.cl-ops__org[data-on] .cl-ops__dot {
-  animation: cl-pulse 2s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .cl-ops__org[data-on] .cl-ops__dot {
+    animation: cl-pulse 2s ease-in-out infinite;
+  }
 }
 .cl-ops__board {
   display: grid;
