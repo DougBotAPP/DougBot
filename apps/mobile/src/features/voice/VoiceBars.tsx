@@ -116,7 +116,7 @@ export function PixelWave({
     </Group>
   );
   return (
-    <Canvas onLayout={layout} style={[styles.canvas, { height }, style]}>
+    <Canvas onLayout={layout} style={StyleSheet.flatten([styles.canvas, { height }, style])}>
       {fade ? (
         // An alpha mask, not a color painted over: on glass there is no one color to fade into.
         <Mask

@@ -3,6 +3,8 @@
  * screens draw on the web with the mockups' sample data. `bun harness/server.ts [port]`. Nothing here talks to a real
  * server; the session is a fixed one.
  */
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOARD_FIXTURES } from "./areas/board";
 import { CONVERSATION_FIXTURES } from "./areas/conversation";
@@ -10,11 +12,13 @@ import { PEOPLE_FIXTURES } from "./areas/people";
 import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
 import { TOOLS_FIXTURES } from "./areas/tools";
+import { VOICE_AUDIO, VOICE_FIXTURES } from "./areas/voice";
 import { readDefaults } from "./defaults";
 import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
+  ...VOICE_FIXTURES,
   ...TABS_FIXTURES,
   ...BOARD_FIXTURES,
   ...PEOPLE_FIXTURES,
@@ -75,6 +79,31 @@ Bun.serve({
       const svg = imageOfArtifact(fileOf[1] ?? "");
       if (!svg) return new Response("no", { status: 404, headers: cors(req) });
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    // A voice message's audio (WhatsApp's and the app's): a short tone, made once by ffmpeg in the system's temp.
+    if (req.method === "GET" && VOICE_AUDIO.some((p) => p.test(path))) {
+      const file = join(tmpdir(), "dougbot-harness-voice.m4a");
+      if (!existsSync(file)) {
+        Bun.spawnSync([
+          "ffmpeg",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=frequency=220:duration=40",
+          "-af",
+          "volume=0.2",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "64k",
+          file,
+        ]);
+      }
+      return new Response(Bun.file(file), { headers: { "content-type": "audio/mp4", ...cors(req) } });
     }
     if (path === "/api/auth/get-session") return json(req, SESSION);
     if (path.startsWith("/api/auth/")) return json(req, {});
