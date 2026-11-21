@@ -1,3 +1,4 @@
+import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -613,6 +614,32 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<VaultConnection>(`${org(orgId)}/vault/connections/${enc(connectionId)}/sync`, { json: {} }),
       removeConnection: (orgId, connectionId) =>
         request<void>(`${org(orgId)}/vault/connections/${enc(connectionId)}`, { method: "DELETE" }),
+    },
+    sessions: {
+      list: (orgId, channelId) =>
+        request<{ sessions: ConversationSession[] }>(`${org(orgId)}/channels/${enc(channelId)}/sessions`),
+      start: (orgId, channelId) =>
+        request<{ session: ConversationSession | null }>(`${org(orgId)}/channels/${enc(channelId)}/sessions`, {
+          json: {},
+        }),
+      messages: (orgId, channelId, sessionId) =>
+        request<SessionMessages>(`${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/messages`),
+      reopen: (orgId, channelId, sessionId) =>
+        request<{ session: ConversationSession | null }>(
+          `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/reopen`,
+          { json: {} },
+        ),
+    },
+    phoneCalls: {
+      ready: (orgId) => request<PhoneCallReadiness>(`${org(orgId)}/phone-calls/ready`),
+      request: (orgId, input) =>
+        request<{ call: PhoneCall; channelId: string; messageId: string }>(`${org(orgId)}/phone-calls`, {
+          json: input,
+        }),
+      get: (orgId, callId) => request<PhoneCall>(`${org(orgId)}/phone-calls/${enc(callId)}`),
+      myNumber: () => request<{ number: string | null }>("/api/app/account/phone"),
+      saveMyNumber: (number) =>
+        request<{ number: string | null }>("/api/app/account/phone", { method: "PUT", json: { number } }),
     },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),

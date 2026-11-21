@@ -5,6 +5,7 @@ import {
   keys,
   type Message,
   type MessageReceipt,
+  phoneCallOf,
   type ReplyRef,
   type RunConsultation,
   reviewWords,
@@ -557,7 +558,7 @@ function RowBody({
   );
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
   // A phone call Doug placed (the redesign's "Me ligue" and "Ligar para alguém"): its progress and transcript, a card.
-  const phoneCall = phoneCallIdOf(meta);
+  const phoneCall = phoneCallOf(meta as Record<string, unknown> | null | undefined);
   // Under everything: the thread it started, its reactions and whether it went out.
   const foot = (
     <>
@@ -720,7 +721,7 @@ function RowBody({
               </View>
             ) : null}
             {cards}
-            {phoneCall ? <PhoneCallCard callId={phoneCall} /> : null}
+            {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
             {missionDecision}
             {foot}
           </View>
@@ -1062,7 +1063,7 @@ function RowBody({
             {isAgent && !workFolded ? <ProofLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
-            {phoneCall ? <PhoneCallCard callId={phoneCall} /> : null}
+            {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
             {/* Its tools after its words, what it changed and its cards: the same place live, kept and saved. Left
                 open, they come back open (`keptOpen`). */}
             {kept ? (
@@ -1654,12 +1655,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
 });
-
-/** The phone call a message carries (`meta.phoneCall.id`), if one. */
-function phoneCallIdOf(meta: unknown): string | null {
-  const call = (meta as { phoneCall?: { id?: unknown } } | null | undefined)?.phoneCall;
-  return call && typeof call.id === "string" ? call.id : null;
-}
 
 /** Taps on the name line's small words and chips (16 to 20 points tall) reach 44 points without spreading them. */
 const NAME_LINE_SLOP = { top: 14, bottom: 14, left: 6, right: 6 };

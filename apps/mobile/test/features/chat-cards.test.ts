@@ -21,7 +21,7 @@ describe("a reply's tools sit last", () => {
         at(row, [
           "{openerPart}\n                    {words}\n                  </>\n                )}",
           "<Receipts message={m} onTap={onTap} onLongPress={press} />",
-          "{cards}\n            {phoneCall ? <PhoneCallCard callId={phoneCall} /> : null}\n            {/* Its tools after",
+          "{cards}\n            {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}\n            {/* Its tools after",
           "<TurnTools",
           "<SavedTools",
           "<NoAiCard message={m} />",

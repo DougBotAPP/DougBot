@@ -53,7 +53,7 @@ export function personNamed(text: string, people: SuggestInput["people"], meId: 
  * After a file: summarize it, the next step.
  */
 export function composerSuggestions(input: SuggestInput): Suggestion[] {
-  // The owner's rule (docs/adr/doug-0056-redesign-vidro-celular.md, hard rule 1): no ready-made requests over the
+  // The owner's rule (docs/adr/doug-0057-redesign-vidro-celular.md, hard rule 1): no ready-made requests over the
   // composer. The reading below stays for the conversation's own logic and its tests; the screen shows none.
   void input;
   return [];

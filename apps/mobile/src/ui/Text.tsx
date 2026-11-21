@@ -119,7 +119,7 @@ const VARIANT_STYLE: Record<TextVariant, [TypeStyle, Weight?]> = {
 };
 
 /**
- * Variants, the redesign's sizes (docs/adr/doug-0056-redesign-vidro-celular.md): display 22 (a page's title), display2
+ * Variants, the redesign's sizes (docs/adr/doug-0057-redesign-vidro-celular.md): display 22 (a page's title), display2
  * 18 (a sheet's title, a heading inside a screen) and title2 16 (a conversation's name) in Manrope 800 drawn tight; title
  * 15 semibold (a row's name), body 14.5/21, callout 15.5/24 (a conversation's words), subhead/small 13.5/19, footnote
  * 12.5/17, label 12.5 semibold, caption 12/16 in Inter; eyebrow the mockups' section label: 10.5, spaced capitals.

@@ -284,7 +284,7 @@ describe("the native look", () => {
     const c = appColors("dark");
     expect(c.bg).toBe("#070807");
     expect(c.grouped).toBe(c.bg);
-    // The mockups' `.mine.g`: my bubble is the glass card's own step (docs/adr/doug-0056-redesign-vidro-celular.md).
+    // The mockups' `.mine.g`: my bubble is the glass card's own step (docs/adr/doug-0057-redesign-vidro-celular.md).
     expect(c.bubble).toBe("#1B1C1B");
     // Theirs a step lighter than the glass, so it stands off the backdrop.
     expect(c.bubbleTheirs).toBe("#1C1D1C");

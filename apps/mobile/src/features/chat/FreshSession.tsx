@@ -5,7 +5,7 @@ import { DougLogo } from "@/ui/DougLogo";
 import { glassInk } from "@/ui/glass-look";
 
 /**
- * A new session's empty screen (the pencil, docs/adr/doug-0056-redesign-vidro-celular.md): nothing but the composer
+ * A new session's empty screen (the pencil, docs/adr/doug-0057-redesign-vidro-celular.md): nothing but the composer
  * under it. In the Doug's own conversation, his logo, faint, in the middle; nowhere a greeting, a checklist or a
  * ready-made ask. At the top, one quiet line with who started it (`startedLine`, docs/adr/doug-0056-conversation-sessions.md):
  * in a channel the pencil empties everyone's screen.

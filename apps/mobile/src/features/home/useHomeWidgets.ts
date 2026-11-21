@@ -7,7 +7,7 @@ import { type HomeWidget, homeWidgetsOf, localWidgetsOf, withLocalWidgets } from
 
 /**
  * The person's widgets and how to change them. The server keeps them with the person's other choices
- * (`chatPrefs.homeWidgets`, the web's, docs/adr/doug-0056-redesign-vidro-celular.md), so every device shows the same; a server
+ * (`chatPrefs.homeWidgets`, the web's, docs/adr/doug-0057-redesign-vidro-celular.md), so every device shows the same; a server
  * from before that key ignores it, so the phone also keeps the list on itself and reads it while the server sends none.
  */
 export function useHomeWidgets(): { widgets: HomeWidget[]; setWidgets: (next: HomeWidget[]) => void } {

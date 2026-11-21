@@ -181,7 +181,7 @@ const GAP = 8;
  * pill, its width taken from the padding so the buttons keep their place.
  */
 /**
- * The redesign's rim (docs/adr/doug-0056-redesign-vidro-celular.md): a per-side border on every platform, bright on top, never a
+ * The redesign's rim (docs/adr/doug-0057-redesign-vidro-celular.md): a per-side border on every platform, bright on top, never a
  * box shadow; its width comes out of the padding so the buttons keep their place.
  */
 const EDGE_BORDER = 1;

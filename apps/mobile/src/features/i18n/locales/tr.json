@@ -3820,7 +3820,9 @@
       "planStep": "{{done}}/{{total}}",
       "talkTo": "{{name}} ile konuş",
       "talkToAgent": "{{name}} ile konuş",
-      "talkToAgent_female": "{{name}} ile konuş"
+      "talkToAgent_female": "{{name}} ile konuş",
+      "sessionsUnreadable": "Oturumlar şu an okunamadı.",
+      "minimize": "Küçült"
     },
     "board": {
       "subtitle": {
@@ -3949,7 +3951,12 @@
       "showTranscript": "Konuşulanları gör",
       "hideTranscript": "Gizle",
       "agent": "Doug",
-      "person": "Karşı taraf"
+      "person": "Karşı taraf",
+      "numberNeeded": "Numaranı ülke koduyla yaz, örneğin +55 11 99999-8888.",
+      "noCredits": "Şu an arama için kredi yok. Çalışma alanının bir sahibine sor.",
+      "tooMany": "Arka arkaya çok fazla istek. Bir dakika bekleyip tekrar dene.",
+      "checking": "Doug'ın arayıp arayamayacağına bakılıyor…",
+      "unreachable": "Telefon hattı şu an kontrol edilemedi."
     },
     "workspaces": {
       "title": "Çalışma alanların",

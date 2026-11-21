@@ -5,7 +5,7 @@ import { type StageBlob, stageBlobs, stageLook } from "./glass-look";
 import { useTheme } from "./theme";
 
 /**
- * The stage behind every screen of the redesign (rule 9, docs/adr/doug-0056-redesign-vidro-celular.md): near black in
+ * The stage behind every screen of the redesign (rule 9, docs/adr/doug-0057-redesign-vidro-celular.md): near black in
  * dark, ice in light, with the mockups' four soft lights (a faint touch of lime at the top left, silver on the right and
  * at the bottom, a silver sheen across the top). One static drawing, sized once with the screen, under everything:
  * scrolling never draws it again and nothing in it moves. No dots, no texture.

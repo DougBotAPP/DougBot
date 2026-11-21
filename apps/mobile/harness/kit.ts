@@ -19,11 +19,11 @@ export const at = (h: number, m: number, daysBack = 0) => {
   return d.toISOString();
 };
 
-/** One answer: a method, a path pattern and the body (or a function of the match and the URL). */
+/** One answer: a method, a path pattern and the body (or a function of the match, the URL and the request's JSON). */
 export interface Fixture {
   method: string;
   pattern: RegExp;
-  body: unknown | ((m: RegExpMatchArray, url: URL) => unknown);
+  body: unknown | ((m: RegExpMatchArray, url: URL, json: unknown) => unknown);
 }
 
 /** A route under the workspace (`/api/app/organizations/{orgId}` + path, a regexp source). */

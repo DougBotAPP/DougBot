@@ -226,7 +226,7 @@ export function PushedHeader({
   /** Over a sky cover: a clear bar, the back button over the art. */
   plate?: boolean;
   /**
-   * The redesign's top bar (docs/adr/doug-0056-redesign-vidro-celular.md): content scrolls under real glass (a blur on
+   * The redesign's top bar (docs/adr/doug-0057-redesign-vidro-celular.md): content scrolls under real glass (a blur on
    * iOS and the web, the stage's own tint on Android), one of the few blurred layers the redesign allows.
    */
   glass?: boolean;
@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
 
 /**
  * A card's surface (the cards inside messages and on every feature screen): the redesign's glass without a blur
- * (docs/adr/doug-0056-redesign-vidro-celular.md), its fill as one translucent step and its rim as a per-side border,
+ * (docs/adr/doug-0057-redesign-vidro-celular.md), its fill as one translucent step and its rim as a per-side border,
  * bright on top. No box shadow: on iOS every one is an offscreen layer redrawn each frame (`surfaces.ts`). `e2` (what
  * asks for you: an approval) is the same glass; the card's own words say it waits.
  */

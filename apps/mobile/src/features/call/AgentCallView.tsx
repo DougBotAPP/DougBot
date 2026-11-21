@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Rect, Path as SvgPath } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon, type IconName, Text, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
@@ -86,31 +85,14 @@ export function CallAction({
   );
 }
 
-/** The share-screen glyph (a screen with an arrow up). */
-function ShareGlyph({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24">
-      <Rect x={3} y={5} width={18} height={14} rx={3} stroke={color} strokeWidth={1.7} fill="none" />
-      <SvgPath
-        d="M12 15V9M9 11.5l3-3 3 3"
-        stroke={color}
-        strokeWidth={1.7}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-    </Svg>
-  );
-}
-
 /**
  * Live voice with an agent (docs/adr/doug-0006-live-voice.md), drawn as the redesign's `voz` screen: the stage, the
  * agent at the top as in its conversation (the back chevron, its face, its name, what it is doing in green after the
  * working dots), its face large in a glass orb with a soft lime glow (static gradients and rims, never a blur or a
  * shadow per frame), the waveform following the voice, the latest words as a caption, "Voz ao vivo · 0:48", and three
- * round buttons: the microphone, showing the screen and ending the call. The sound's route stays one tap away at the top
- * right, in the conversation's glass pill (a phone starts on its earpiece). While it rings, the earpiece is said aloud
- * and only Cancel shows.
+ * round buttons: the microphone, "Minimizar" (back to the conversation, the call still on; screen sharing was dropped)
+ * and ending it. The sound's route stays one tap away at the top right, in the conversation's glass pill (a phone starts
+ * on its earpiece). While it rings, the earpiece is said aloud and only Cancel shows.
  */
 export function AgentCallView({
   name,
@@ -125,7 +107,6 @@ export function AgentCallView({
   onMinimize,
   onMic,
   onSpeaker,
-  onShare,
   onHangUp,
   hangUpWord,
   micWords,
@@ -146,8 +127,6 @@ export function AgentCallView({
   onMinimize: () => void;
   onMic: () => void;
   onSpeaker: () => void;
-  /** "Mostrar a tela": back to the conversation with the call on, where a picture of the screen goes in. */
-  onShare: () => void;
   onHangUp: () => void;
   hangUpWord: string;
   micWords: { on: string; off: string; turnOff: string; turnOn: string };
@@ -263,8 +242,9 @@ export function AgentCallView({
           </GlassDisc>
         )}
         {connecting ? null : (
-          <GlassDisc size={BUTTON} label={t("mobile.vidro.chat.shareScreen")} onPress={onShare}>
-            <ShareGlyph color={ink.ink} />
+          // Back to the conversation with the call still on (its bar on top): the call goes on, minimized.
+          <GlassDisc size={BUTTON} label={t("mobile.vidro.chat.minimize")} onPress={onMinimize}>
+            <Icon name="shrink" size={22} color={ink.ink} />
           </GlassDisc>
         )}
         <GlassDisc size={BUTTON} chrome label={connecting ? w.cancel : hangUpWord} onPress={onHangUp}>

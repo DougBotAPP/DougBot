@@ -1,4 +1,4 @@
-/** The redesign's words for a person asking Doug for a phone call (docs/adr/doug-0056-redesign-vidro-celular.md), English and pt-BR. */
+/** The redesign's words for a person asking Doug for a phone call (docs/adr/doug-0057-redesign-vidro-celular.md), English and pt-BR. */
 export const phoneEn = {
   phone: {
     title: "Phone call",
@@ -16,6 +16,11 @@ export const phoneEn = {
     sentToDoug: "Asked Doug. He calls once you approve.",
     badNumber: "Write the number with its country code, like +55 11 99999-8888.",
     needPurpose: "Say what the call is for.",
+    numberNeeded: "Write your number with its country code, like +55 11 99999-8888.",
+    noCredits: "There are no credits for calls right now. Ask an owner of the workspace.",
+    tooMany: "Too many calls asked in a row. Wait a minute and try again.",
+    checking: "Checking whether Doug can call…",
+    unreachable: "Couldn't check the phone line now.",
     failed: "The call couldn't be asked now. Try again.",
     notAllowed: "Only the workspace's owners and administrators ask for calls here.",
     noLine: "There's no phone line here yet.",
@@ -59,6 +64,11 @@ export const phonePtBR = {
     sentToDoug: "Pedido feito ao Doug. Ele liga quando você aprovar.",
     badNumber: "Escreva o número com o código do país, como +55 11 99999-8888.",
     needPurpose: "Diga para que é a ligação.",
+    numberNeeded: "Escreva seu número com o código do país, como +55 11 99999-8888.",
+    noCredits: "Não há créditos para ligar agora. Peça a um dono do workspace.",
+    tooMany: "Muitos pedidos seguidos. Espere um minuto e tente de novo.",
+    checking: "Vendo se o Doug pode ligar…",
+    unreachable: "Não deu para ver a linha de telefone agora.",
     failed: "Não deu para pedir a ligação agora. Tente de novo.",
     notAllowed: "Só donos e administradores do workspace pedem ligações aqui.",
     noLine: "Ainda não há linha de telefone aqui.",

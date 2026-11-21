@@ -63,7 +63,7 @@ describe("Atividade", () => {
     expect(screen).toContain("label: t(`ask.kind.");
     expect(screen).toContain("icon: ASK_ICON[ask]");
     // One request this person may decide is decided on its row (Aprovar in green); the rest open where they are
-    // decided (docs/adr/doug-0056-redesign-vidro-celular.md), and money going out is seen there first ("Ver").
+    // decided (docs/adr/doug-0057-redesign-vidro-celular.md), and money going out is seen there first ("Ver").
     expect(screen).toContain("request?.canDecide && onCard <= 1 && !spends(request) ? request : null");
     expect(screen).toContain("<ApproveHere approval={decidable} />");
     // How many wait is said once, on the Tudo chip ("Tudo · 4"), never again on a section over the rows.

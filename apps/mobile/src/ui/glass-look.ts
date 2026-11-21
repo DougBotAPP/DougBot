@@ -2,7 +2,7 @@ import type { ViewStyle } from "react-native";
 import type { Scheme } from "./palette";
 
 /**
- * The glass of the redesign (docs/adr/doug-0056-redesign-vidro-celular.md), pure so it is unit-tested. Everything here is
+ * The glass of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md), pure so it is unit-tested. Everything here is
  * static: a translucent gradient fill and a rim drawn as a plain border with one color per side (bright on the top and
  * the left, silver on the right and the bottom), never a blur and never a box shadow. React Native draws a per-side
  * border with the corners blended for nothing, where a gradient border or an inset shadow costs an offscreen layer per

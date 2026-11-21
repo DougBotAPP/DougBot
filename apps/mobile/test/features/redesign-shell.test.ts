@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ApiError } from "@dougbot/client";
 import { TOOLS } from "../../src/features/chats/all-tools";
 import { teamLast } from "../../src/features/chats/logic";
 import {
@@ -16,7 +17,14 @@ import {
   widgetsShown,
   withLocalWidgets,
 } from "../../src/features/home/widgets";
-import { askAsMessage, callOver, phoneNumberOf } from "../../src/features/phone-call/logic";
+import {
+  askAsMessage,
+  callOver,
+  callProblemOf,
+  callRequestOf,
+  callRouteMissing,
+  phoneNumberOf,
+} from "../../src/features/phone-call/logic";
 import { PLACES, placeItems } from "../../src/features/shell/places";
 import { devSectionShown, sheetSections } from "../../src/features/shell/settings-sheet";
 import { TOOLS_FIRST, toolLiveLine, toolTiles } from "../../src/features/shell/tools";
@@ -156,15 +164,40 @@ describe("asking Doug for a phone call", () => {
     expect(phoneNumberOf("abc")).toBeNull();
   });
 
-  test("the same request as words for Doug, while the server has no route for it", () => {
-    expect(askAsMessage({ to: { kind: "me" }, purpose: "o orçamento" }, "+5511999998888", "pt")).toBe(
+  test("the form as the server's request (`POST …/phone-calls`): me with my number once, other with what it's for", () => {
+    const form = { mode: "me" as const, mine: "", number: "", name: "", about: "", channelId: "c1" };
+    expect(callRequestOf(form)).toEqual({ request: { target: "me", to: null, about: null, channelId: "c1" } });
+    expect(callRequestOf({ ...form, mine: "+55 11 99999-0101", about: " o orçamento " })).toEqual({
+      request: { target: "me", to: "+5511999990101", about: "o orçamento", channelId: "c1" },
+    });
+    expect(callRequestOf({ ...form, mine: "9901" })).toEqual({ problem: "badNumber" });
+    const other = { ...form, mode: "someone" as const, number: "+55 11 88888-7777", name: " Ana ", about: "" };
+    expect(callRequestOf(other)).toEqual({ problem: "needPurpose" });
+    expect(callRequestOf({ ...other, about: "a entrega" })).toEqual({
+      request: { target: "other", to: "+5511888887777", name: "Ana", about: "a entrega", channelId: "c1" },
+    });
+  });
+
+  test("the server's refusals in lay words; only a missing route takes the older server's way", () => {
+    expect(callProblemOf(new ApiError(422, "phone.number_needed", "x"))).toBe("numberNeeded");
+    expect(callProblemOf(new ApiError(403, "phone.not_allowed", "x"))).toBe("notAllowed");
+    expect(callProblemOf(new ApiError(400, "phone.no_line", "x"))).toBe("noLine");
+    expect(callProblemOf(new ApiError(422, "phone.no_credits", "x"))).toBe("noCredits");
+    expect(callProblemOf(new ApiError(429, "rate_limited", "x"))).toBe("tooMany");
+    expect(callProblemOf(new Error("offline"))).toBe("failed");
+    expect(callRouteMissing(new ApiError(404, "not_found", "Route not found"))).toBe(true);
+    expect(callRouteMissing(new ApiError(400, "phone.no_line", "x"))).toBe(false);
+  });
+
+  test("the same request as words for Doug, on a server with no call route", () => {
+    expect(askAsMessage({ target: "me", to: null, about: "o orçamento" }, "+5511999998888", "pt")).toBe(
       "Me liga no +5511999998888. Sobre: o orçamento",
     );
-    expect(
-      askAsMessage({ to: { kind: "number", number: "+5511888887777", name: "Ana" }, purpose: "" }, null, "en"),
-    ).toBe("Call Ana (+5511888887777)");
+    expect(askAsMessage({ target: "other", to: "+5511888887777", name: "Ana", about: null }, null, "en")).toBe(
+      "Call Ana (+5511888887777)",
+    );
     expect(callOver("ended")).toBe(true);
-    expect(callOver("ringing")).toBe(false);
+    expect(callOver("calling")).toBe(false);
   });
 });
 

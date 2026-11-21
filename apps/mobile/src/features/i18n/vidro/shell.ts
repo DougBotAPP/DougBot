@@ -1,5 +1,5 @@
 /**
- * The redesign's words for the shell (docs/adr/doug-0056-redesign-vidro-celular.md): the five places, the top bar, the
+ * The redesign's words for the shell (docs/adr/doug-0057-redesign-vidro-celular.md): the five places, the top bar, the
  * settings sheet and Ferramentas, in English (the source) and Brazilian Portuguese. Every other language has its copy
  * in `../locales/*.json` under `vidro`.
  */

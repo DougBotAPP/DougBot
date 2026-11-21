@@ -70,6 +70,8 @@ export const ICONS = {
     ),
   ],
   expand: [p("M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5")],
+  // The opposite of expand: back to a smaller place (a call minimized to its bar).
+  shrink: [p("M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5")],
   pin: [p("M9 4h6l-1 5 3.5 3.5h-11L10 9Z"), p("M12 12.5V20")],
   eyeoff: [
     p("M4 4l16 16"),

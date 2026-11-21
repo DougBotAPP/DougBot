@@ -736,7 +736,7 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
             multiline
             maxLength={20000}
             // The redesign's field in place (`.ed`): the lime rim while it is written in, Cancelar and Salvar small
-            // at its end (docs/adr/doug-0056-redesign-vidro-celular.md).
+            // at its end (docs/adr/doug-0057-redesign-vidro-celular.md).
             style={[
               styles.field,
               styles.described,

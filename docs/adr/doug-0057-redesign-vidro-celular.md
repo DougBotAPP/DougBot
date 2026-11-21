@@ -1,4 +1,4 @@
-# doug-0056: The glass redesign on the phone
+# doug-0057: The glass redesign on the phone
 
 Status: accepted. This instance's own. 2026-11-21. The phone side of the redesign the owner approved on 2026-11-21
 (the web's is its own record, on its branch). Builds on doug-0045 (simple mode, now Modo Dev), doug-0035 (phone calls),
@@ -32,11 +32,14 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
    web's `HOME_WIDGETS`, kept in `chatPrefs.homeWidgets`; a server that doesn't keep that key yet leaves the phone's own
    copy per workspace (`STORED.homeWidgets`) in charge. Each widget reads only its own data and only while it is on
    the row. Agenda waits for the calendar on the phone.
-6. **Routes the web branch adds**, called through `lib/pending-api.ts` until `@dougbot/client` has them, each with a
-   fallback when the server answers 404/405: a person's call request (`POST …/phone-calls`, `GET …/phone-calls/{id}`,
-   `GET`/`PUT …/me/phone`; fallback: the same request as a message to Doug, who places it with `phone_call` after the
-   person's approval), and conversation sessions (`GET`/`POST …/channels/{id}/sessions`, `PUT …/sessions/current`;
-   fallback: a per-conversation boundary on the phone, which clears the screen but not the agent's context).
+6. **The web's routes, through the web's own client.** Sessions (doug-0056-conversation-sessions) and a person's call
+   request (doug-0055) are called through `@dougbot/client`'s shared `api.sessions` and `api.phoneCalls` and the
+   `conversation/` hooks, the same files as the web's (merged as they are): `GET`/`POST …/channels/{id}/sessions`,
+   `POST …/sessions/{id}/reopen`; `GET …/phone-calls/ready`, `POST …/phone-calls` (`{ target, to, name, about,
+   channelId }` → `{ call, channelId, messageId }`), `GET …/phone-calls/{id}`, `GET`/`PUT /account/phone`. Only a server
+   from before them (404 or 405 on those routes) gets the phone's older way: for sessions a per-conversation boundary on
+   the phone, which says plainly that only the screen starts over; for a call the same request as a message to Doug,
+   who places it with `phone_call` after the person's approval. Any other failure is said as a failure, with a retry.
 7. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
    Ferramentas, Fixado, the widgets and Decisões. Every tool the old sheet and Ajustes tab reached is a tile.
 

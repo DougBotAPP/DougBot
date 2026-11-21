@@ -15,7 +15,7 @@ export interface GlassCardProps {
 }
 
 /**
- * Glass with no blur (docs/adr/doug-0056-redesign-vidro-celular.md): a translucent gradient fill and a rim drawn as a per-side
+ * Glass with no blur (docs/adr/doug-0057-redesign-vidro-celular.md): a translucent gradient fill and a rim drawn as a per-side
  * border, two native views and nothing composited per frame, so a list of them scrolls as plain views do. Real blur is
  * only on the bars and sheets (`Glass`).
  */

@@ -26,7 +26,7 @@ const TILE = 30;
 
 /**
  * The bots' colors a settings tile once took. The redesign draws every tile in clear glass (only the brand's colors,
- * docs/adr/doug-0056-redesign-vidro-celular.md rule 7): the names stay so callers keep compiling, the colors are unused.
+ * docs/adr/doug-0057-redesign-vidro-celular.md rule 7): the names stay so callers keep compiling, the colors are unused.
  */
 export const TILE_TINTS = {
   azul: CORES_BOTS.azul,

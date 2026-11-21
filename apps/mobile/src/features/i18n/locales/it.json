@@ -3962,7 +3962,9 @@
       "planStep": "{{done}} di {{total}}",
       "talkTo": "Parla con {{name}}",
       "talkToAgent": "Parla con {{name}}",
-      "talkToAgent_female": "Parla con {{name}}"
+      "talkToAgent_female": "Parla con {{name}}",
+      "sessionsUnreadable": "Non è stato possibile leggere le sessioni ora.",
+      "minimize": "Riduci"
     },
     "board": {
       "subtitle": {
@@ -4095,7 +4097,12 @@
       "showTranscript": "Vedi cosa è stato detto",
       "hideTranscript": "Nascondi",
       "agent": "Doug",
-      "person": "Quella persona"
+      "person": "Quella persona",
+      "numberNeeded": "Scrivi il tuo numero con il prefisso del paese, come +55 11 99999-8888.",
+      "noCredits": "Ora non ci sono crediti per chiamare. Chiedi a un proprietario del workspace.",
+      "tooMany": "Troppe chiamate di seguito. Aspetta un minuto e riprova.",
+      "checking": "Verifico se Doug può chiamare…",
+      "unreachable": "Non è stato possibile controllare la linea telefonica ora."
     },
     "workspaces": {
       "title": "I tuoi workspace",

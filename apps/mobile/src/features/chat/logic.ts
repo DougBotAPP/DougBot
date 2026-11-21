@@ -99,7 +99,7 @@ export const quietInset = (look: InsetLook) => (look.faces ? MSG_TEXT : rowBodyI
 /**
  * A message's words per Tamanho do texto (`textSize`, packages/client/src/lib/chat-look.ts), in points, both systems
  * alike. The system's own text size (Dynamic Type, Android's font scale) multiplies them, up to `CHAT_TEXT_MAX_SCALE`.
- * `md`, the default, is the redesign's conversation (docs/adr/doug-0056-redesign-vidro-celular.md: 15.5 on 24, the
+ * `md`, the default, is the redesign's conversation (docs/adr/doug-0057-redesign-vidro-celular.md: 15.5 on 24, the
  * mockups' `.say`); the steps around it go two points each way, lines about 1.55 times the size.
  */
 export const CHAT_TEXT: Record<ChatTextSize, { fontSize: number; lineHeight: number }> = {

@@ -85,7 +85,7 @@ describe("a file read into memory to upload (chat, Drive, WhatsApp)", () => {
   });
 });
 
-describe("the Revisão tab's timeline (docs/adr/doug-0056-redesign-vidro-celular.md)", () => {
+describe("the Revisão tab's timeline (docs/adr/doug-0057-redesign-vidro-celular.md)", () => {
   test("a note's tag is minutes and seconds", () => {
     expect(noteTime(11_400)).toBe("0:11");
     expect(noteTime(91_000)).toBe("1:31");

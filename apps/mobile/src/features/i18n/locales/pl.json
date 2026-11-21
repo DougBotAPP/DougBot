@@ -4134,7 +4134,9 @@
       "planStep": "{{done}} z {{total}}",
       "talkTo": "Napisz do {{name}}",
       "talkToAgent": "Napisz do {{name}}",
-      "talkToAgent_female": "Napisz do {{name}}"
+      "talkToAgent_female": "Napisz do {{name}}",
+      "sessionsUnreadable": "Nie udało się teraz odczytać sesji.",
+      "minimize": "Zminimalizuj"
     },
     "board": {
       "subtitle": {
@@ -4271,7 +4273,12 @@
       "showTranscript": "Zobacz, co powiedziano",
       "hideTranscript": "Ukryj",
       "agent": "Doug",
-      "person": "Rozmówca"
+      "person": "Rozmówca",
+      "numberNeeded": "Wpisz swój numer z kodem kraju, np. +55 11 99999-8888.",
+      "noCredits": "Brak teraz kredytów na połączenia. Poproś właściciela przestrzeni.",
+      "tooMany": "Za dużo próśb pod rząd. Poczekaj minutę i spróbuj ponownie.",
+      "checking": "Sprawdzam, czy Doug może zadzwonić…",
+      "unreachable": "Nie udało się teraz sprawdzić linii telefonicznej."
     },
     "workspaces": {
       "title": "Twoje obszary robocze",

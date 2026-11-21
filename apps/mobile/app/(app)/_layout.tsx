@@ -26,7 +26,7 @@ import {
 import { Stage } from "@/ui/Stage";
 
 /**
- * The stage behind every pushed page (rule 9 of the redesign, docs/adr/doug-0056-redesign-vidro-celular.md): the one
+ * The stage behind every pushed page (rule 9 of the redesign, docs/adr/doug-0057-redesign-vidro-celular.md): the one
  * static drawing of the tabs, under the page's own content, which paints no background of its own where it shows the
  * stage. Sheets keep their own surface, and the places that draw the stage themselves (the tabs, a conversation, an
  * agent's profile) are left as they are.

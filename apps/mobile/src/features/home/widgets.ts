@@ -1,5 +1,5 @@
 /**
- * The home's widgets (docs/adr/doug-0056-redesign-vidro-celular.md, rule 11): a row that swipes sideways, two to a page, each
+ * The home's widgets (docs/adr/doug-0057-redesign-vidro-celular.md, rule 11): a row that swipes sideways, two to a page, each
  * person's own choice and order. Pure, so it is unit-tested. The ids are the web's (`HOME_WIDGETS` in
  * `@dougbot/client/lib/chat-look`, kept by the server in `chatPrefs.homeWidgets`); until a server keeps them, the
  * phone keeps the choice on itself per workspace (`STORED.homeWidgets`).

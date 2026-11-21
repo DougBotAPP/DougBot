@@ -38,7 +38,7 @@ import { shortWhen } from "./short-when";
 type View3 = "clients" | "answers" | "scheduled";
 
 /**
- * Portal (ADR 9001) as a tab, in the redesign (docs/adr/doug-0056-redesign-vidro-celular.md, rule 15): chips for the clients,
+ * Portal (ADR 9001) as a tab, in the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 15): chips for the clients,
  * the answers the clients sent and what is scheduled; a glass card per client with its approved share as a ring, its
  * one most pressing line and a green count while something of theirs waits on the team, who waits first; then the
  * last client answer with "Responder". A card opens the client's board; for who may change the portal, a long press

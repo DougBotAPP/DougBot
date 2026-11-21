@@ -1,4 +1,11 @@
-import { useApi, usePhoneLine, useSavePhoneLine } from "@dougbot/client";
+import {
+  type PhoneCallRequest,
+  useApi,
+  usePhoneCallReadiness,
+  usePhoneLine,
+  useRequestPhoneCall,
+  useSavePhoneLine,
+} from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { useLocalSearchParams } from "expo-router";
@@ -7,7 +14,6 @@ import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Platform, Text as RNText, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
-import { routeMissing } from "@/lib/pending-api";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { Button, haptics, useTheme, useToast } from "@/ui";
@@ -18,17 +24,18 @@ import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { chatHref } from "../links/logic";
 import { useDirectory } from "../shared/hooks";
-import { askAsMessage, askPhoneCall, myPhone, type PhoneCallAsk, phoneNumberOf, saveMyPhone } from "./api";
+import { askAsMessage, type CallForm, callProblemOf, callRequestOf, callRouteMissing } from "./logic";
 
-type Mode = "me" | "someone";
+type Mode = CallForm["mode"];
 
 /**
  * Asking Doug for a phone call (the owner's addition to the redesign; docs/adr/doug-0035-phone-calls.md): "Me ligue"
- * (the person's own number, asked once and kept) or "Ligar para alguém" (a number, a name, what it is for). Only the
- * workspace's owners and administrators ask (the engine's rule, said here before they type). With no phone line, a
- * one-tap setup for the owner who can connect theirs, and a lay line for everyone else. The request goes to the
- * server's call route; a server without it gets the same request as a message to Doug, who places the call with his
- * own `phone_call` tool after the person's approval.
+ * (the person's own number, asked once and kept on their account) or "Ligar para alguém" (a number, a name, what it
+ * is for). The server says first whether the Doug here can call (`GET …/phone-calls/ready`): only owners and
+ * administrators ask, and with no line an owner gets the one-tap setup, everyone else a lay line. The request is the
+ * server's (`POST …/phone-calls`, through `@dougbot/client`); its card shows in the conversation it names. A server
+ * with no call route at all gets the same request as a message to Doug, who places the call with his own
+ * `phone_call` tool after the person's approval.
  */
 export function PhoneCallSheet() {
   const { t, i18n } = useTranslation();
@@ -41,36 +48,49 @@ export function PhoneCallSheet() {
   const dir = useDirectory();
   const params = useLocalSearchParams<{ mode?: string; channelId?: string; agentId?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === "someone" ? "someone" : "me");
+  const ready = usePhoneCallReadiness(orgId);
+  // A server with no call route (an older one): the line and the rule as the phone knows them, and the message way.
+  const legacy = ready.isError && callRouteMissing(ready.error);
   const line = usePhoneLine(orgId);
-  const allowed = can(org, "administrator");
+  const request = useRequestPhoneCall(orgId);
   const [mine, setMine] = useState("");
   const [number, setNumber] = useState("");
   const [name, setName] = useState("");
-  const [purpose, setPurpose] = useState("");
+  const [about, setAbout] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // The person's own number: the server's, else the one this phone kept.
+  // The person's own number: the one the server keeps, else (an older server) the one this phone kept.
+  const kept = ready.data?.myNumber ?? null;
   useEffect(() => {
+    if (kept) {
+      setMine((m) => m || kept);
+      return;
+    }
+    if (!legacy) return;
     let alive = true;
-    myPhone(orgId)
-      .then((r) => r.number)
-      .catch(() => null)
-      .then(async (n) => n ?? (await readValue(STORED.myPhone)))
-      .then((n) => {
-        if (alive && n) setMine(n);
-      });
+    void readValue(STORED.myPhone).then((n) => {
+      if (alive && n) setMine((m) => m || n);
+    });
     return () => {
       alive = false;
     };
-  }, [orgId]);
+  }, [kept, legacy]);
 
   const doug = rightHandOf(dir.agents);
-  const lineOff = line.data?.state === "off";
+  // Who may ask and whether there is a line: the server's word, or (an older server) the workspace's rule and line.
+  const state = legacy
+    ? !can(org, "administrator")
+      ? "not_allowed"
+      : line.data?.state === "off"
+        ? "no_line"
+        : "ready"
+    : (ready.data?.state ?? null);
+  const canSetUp = legacy ? Boolean(line.data?.editable) : Boolean(ready.data?.canSetUp);
 
-  /** The fallback: the same request to Doug, in the conversation it was asked from when that is his, else his DM. */
-  const askDoug = async (ask: PhoneCallAsk, me: string | null) => {
-    const body = askAsMessage(ask, me, i18n.language?.startsWith("pt") ? "pt" : "en");
+  /** The older server's way: the same request to Doug, in the conversation it was asked from when that is his. */
+  const askDoug = async (req: PhoneCallRequest) => {
+    const body = askAsMessage(req, null, i18n.language?.startsWith("pt") ? "pt" : "en");
     const here = params.channelId && params.agentId && doug && params.agentId === doug.id ? params.channelId : null;
     const channelId = here ?? (doug ? (await api.dms.open(orgId, { agentId: doug.id })).channelId : null);
     if (!channelId) throw new Error("no doug");
@@ -78,46 +98,32 @@ export function PhoneCallSheet() {
     return channelId;
   };
 
+  /** After the request: a word, the sheet closes, and the conversation with the call's card opens if it is another. */
+  const done = (word: string, channelId: string | null) => {
+    haptics.success();
+    toast({ title: word, icon: "check" });
+    goBack();
+    if (channelId && channelId !== params.channelId) setTimeout(() => router.push(chatHref(channelId)), 0);
+  };
+
   const submit = async () => {
     setProblem(null);
-    let ask: PhoneCallAsk;
-    let me: string | null = null;
-    if (mode === "me") {
-      me = phoneNumberOf(mine);
-      if (!me) return setProblem(t("mobile.vidro.phone.badNumber"));
-      ask = { to: { kind: "me" }, purpose: purpose.trim() };
-    } else {
-      const to = phoneNumberOf(number);
-      if (!to) return setProblem(t("mobile.vidro.phone.badNumber"));
-      if (!purpose.trim()) return setProblem(t("mobile.vidro.phone.needPurpose"));
-      ask = {
-        to: { kind: "number", number: to, ...(name.trim() ? { name: name.trim() } : {}) },
-        purpose: purpose.trim(),
-      };
-    }
-    if (params.channelId) ask.channelId = params.channelId;
-    if (params.agentId) ask.agentId = params.agentId;
+    const formed = callRequestOf({ mode, mine, number, name, about, channelId: params.channelId ?? null });
+    if ("problem" in formed) return setProblem(t(`mobile.vidro.phone.${formed.problem}`));
+    // An older server keeps no number: "Me ligue" needs one typed, kept on this phone.
+    if (legacy && formed.request.target === "me" && !formed.request.to)
+      return setProblem(t("mobile.vidro.phone.numberNeeded"));
     setBusy(true);
     try {
-      if (me) {
-        void writeValue(STORED.myPhone, me);
-        await saveMyPhone(orgId, me).catch(() => null);
+      if (legacy) {
+        if (formed.request.target === "me" && formed.request.to) void writeValue(STORED.myPhone, formed.request.to);
+        done(t("mobile.vidro.phone.sentToDoug"), await askDoug(formed.request));
+        return;
       }
-      try {
-        await askPhoneCall(orgId, ask);
-        haptics.success();
-        toast({ title: t("mobile.vidro.phone.asked"), icon: "check" });
-        goBack();
-      } catch (e) {
-        if (!routeMissing(e)) throw e;
-        const channelId = await askDoug(ask, me);
-        haptics.success();
-        toast({ title: t("mobile.vidro.phone.sentToDoug"), icon: "check" });
-        goBack();
-        if (channelId !== params.channelId) setTimeout(() => router.push(chatHref(channelId)), 0);
-      }
-    } catch {
-      setProblem(t("mobile.vidro.phone.failed"));
+      const placed = await request.mutateAsync(formed.request);
+      done(t("mobile.vidro.phone.asked"), placed.channelId);
+    } catch (e) {
+      setProblem(t(`mobile.vidro.phone.${callProblemOf(e)}`));
     } finally {
       setBusy(false);
     }
@@ -136,10 +142,24 @@ export function PhoneCallSheet() {
             <RNText style={[styles.lead, { color: ink.ink3 }]}>{t("mobile.vidro.phone.lead")}</RNText>
           </View>
         </View>
-        {!allowed ? (
+        {state === null ? (
+          ready.isError ? (
+            <GlassCard radius={18} style={styles.notice}>
+              <RNText style={[styles.noticeText, { color: ink.ink2 }]}>{t("mobile.vidro.phone.unreachable")}</RNText>
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("mobile.common.retry")}
+                onPress={() => void ready.refetch()}
+              />
+            </GlassCard>
+          ) : (
+            <Notice text={t("mobile.vidro.phone.checking")} />
+          )
+        ) : state === "not_allowed" ? (
           <Notice text={t("mobile.vidro.phone.notAllowed")} />
-        ) : lineOff ? (
-          line.data?.editable ? (
+        ) : state === "no_line" ? (
+          canSetUp ? (
             <LineSetup />
           ) : (
             <Notice text={`${t("mobile.vidro.phone.noLine")} ${t("mobile.vidro.phone.noLineAsk")}`} />
@@ -163,8 +183,8 @@ export function PhoneCallSheet() {
             )}
             <Field
               label={mode === "me" ? t("mobile.vidro.phone.purposeMe") : t("mobile.vidro.phone.purpose")}
-              value={purpose}
-              onChange={setPurpose}
+              value={about}
+              onChange={setAbout}
               multiline
             />
             {problem ? (

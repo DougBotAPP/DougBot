@@ -2,7 +2,7 @@
 
 The real phone app (`app/`, every screen and its navigation) on the web, against a fixture server, so a screen can be
 looked at and photographed without a phone or a simulator. It is how the redesign is checked against its mockups
-(docs/adr/doug-0056-redesign-vidro-celular.md): same width, same frame, same sample workspace.
+(docs/adr/doug-0057-redesign-vidro-celular.md): same width, same frame, same sample workspace.
 
 ```sh
 bun run mobile:harness                # = apps/mobile/harness/up.sh: fixtures on :8098, the app on http://localhost:8099

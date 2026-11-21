@@ -199,7 +199,7 @@ function Profile({ id }: { id: string }) {
       .catch(failed);
   };
 
-  // Ligar (docs/adr/doug-0056-redesign-vidro-celular.md): live voice with this agent, or a phone call, which always goes through
+  // Ligar (docs/adr/doug-0057-redesign-vidro-celular.md): live voice with this agent, or a phone call, which always goes through
   // Doug (the right hand's `phone_call`, docs/adr/doug-0035-phone-calls.md), whatever profile it is asked from.
   const dougId = rightHandOf(dir.agents)?.id ?? null;
   const chooseCall = () => {

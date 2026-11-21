@@ -83,7 +83,7 @@ export function callPress({
   return "start";
 }
 
-// ── The minimized call's bar (docs/adr/doug-0056-redesign-vidro-celular.md) ──
+// ── The minimized call's bar (docs/adr/doug-0057-redesign-vidro-celular.md) ──
 
 /** The bar's height and the room under it before the app starts. */
 export const CALL_BAR_H = 44;

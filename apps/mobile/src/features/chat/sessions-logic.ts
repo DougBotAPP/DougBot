@@ -1,5 +1,7 @@
+import type { ConversationSession } from "@dougbot/client";
+
 /**
- * Nova sessão (the pencil at the conversation's top right, docs/adr/doug-0056-redesign-vidro-celular.md): a fresh session with
+ * Nova sessão (the pencil at the conversation's top right, docs/adr/doug-0057-redesign-vidro-celular.md): a fresh session with
  * the conversation's agent, the earlier ones kept under "···" › "Sessões anteriores". The server's routes are the
  * web's part of the redesign; until a server has them (`routeMissing`), each conversation keeps its boundaries on the
  * phone, so the pencil still clears the screen and the list still reopens them. The agent's own context is reset only
@@ -33,27 +35,17 @@ export interface SessionSummary {
 /** The server's first session has no id (`null`); its routes take `first` for it. */
 export const FIRST_ID = "first";
 
-/** The server's sessions as the phone keeps them: every one with an id. */
-export const fromServer = (sessions: readonly (Omit<ChatSession, "id"> & { id: string | null })[]): ChatSession[] =>
-  sessions.map((s) => ({ ...s, id: s.id ?? FIRST_ID }));
-
-/**
- * Back to an earlier session on the server: `PUT …/sessions/current`, or `POST …/sessions/{id}/reopen` on a server from
- * before that route (`missing` says the first wasn't there). Never the phone's own boundaries: these are the server's.
- */
-export async function reopenOnServer(
-  request: (path: string, init: { method: string; json: unknown }) => Promise<unknown>,
-  missing: (e: unknown) => boolean,
-  base: string,
-  id: string,
-): Promise<void> {
-  try {
-    await request(`${base}/current`, { method: "PUT", json: { id } });
-  } catch (e) {
-    if (!missing(e)) throw e;
-    await request(`${base}/${encodeURIComponent(id)}/reopen`, { method: "POST", json: {} });
-  }
-}
+/** The server's sessions (`@dougbot/client`'s `ConversationSession`) as the phone keeps them: every one with an id. */
+export const fromServer = (sessions: readonly ConversationSession[]): ChatSession[] =>
+  sessions.map((s) => ({
+    id: s.id ?? FIRST_ID,
+    title: s.title,
+    startedAt: s.startedAt,
+    lastAt: s.endedAt,
+    current: s.current,
+    startedBy: s.startedBy ?? null,
+    summary: s.summary ?? null,
+  }));
 
 /** A session's name in the list: its summary's title once written, else the first thing a person said in it. */
 export const sessionTitle = (s: Pick<ChatSession, "title" | "summary">) =>

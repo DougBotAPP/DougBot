@@ -3820,7 +3820,9 @@
       "planStep": "{{done}} von {{total}}",
       "talkTo": "Schreib {{name}}",
       "talkToAgent": "Schreib {{name}}",
-      "talkToAgent_female": "Schreib {{name}}"
+      "talkToAgent_female": "Schreib {{name}}",
+      "sessionsUnreadable": "Die Sitzungen konnten gerade nicht gelesen werden.",
+      "minimize": "Minimieren"
     },
     "board": {
       "subtitle": {
@@ -3949,7 +3951,12 @@
       "showTranscript": "Ansehen, was gesagt wurde",
       "hideTranscript": "Ausblenden",
       "agent": "Doug",
-      "person": "Die Person"
+      "person": "Die Person",
+      "numberNeeded": "Schreib deine Nummer mit Ländervorwahl, z. B. +55 11 99999-8888.",
+      "noCredits": "Gerade gibt es kein Guthaben für Anrufe. Frag einen Inhaber des Workspaces.",
+      "tooMany": "Zu viele Anrufe hintereinander. Warte eine Minute und versuch es erneut.",
+      "checking": "Prüfe, ob Doug anrufen kann…",
+      "unreachable": "Die Telefonleitung konnte gerade nicht geprüft werden."
     },
     "workspaces": {
       "title": "Deine Workspaces",

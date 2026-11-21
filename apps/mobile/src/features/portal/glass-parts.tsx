@@ -9,7 +9,7 @@ import { SCREEN_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 
 /**
- * Small pieces the redesign's portal, board and Revisão share (docs/adr/doug-0056-redesign-vidro-celular.md): the filter chips
+ * Small pieces the redesign's portal, board and Revisão share (docs/adr/doug-0057-redesign-vidro-celular.md): the filter chips
  * (`.chip`, the chosen one in green), the segmented switch (`.vt`), and the progress ring of a client. Static views,
  * no blur: they sit in scrolling lists.
  */

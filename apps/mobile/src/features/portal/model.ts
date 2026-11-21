@@ -332,7 +332,7 @@ export function boardPaint(dark: boolean): {
 }
 
 /**
- * The portal's boards in the redesign (docs/adr/doug-0056-redesign-vidro-celular.md, rule 14): no board color of their own,
+ * The portal's boards in the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 14): no board color of their own,
  * the stage shows through; each list is glass (`GlassCard`), each card a solid step over it (`.tc2`: a dark gradient in
  * dark, white in light) with a hairline rim, so a board of many cards stays plain views. `card`/`cardTop` the card's
  * fill bottom and top, `edge`/`edgeTop` its rim, `due`/`dueSoon` the date badge and its "soon" lime, `hole` and

@@ -189,7 +189,7 @@ export function upcomingDay(iso: string, now = new Date()): "today" | "tomorrow"
   return days === 1 ? "tomorrow" : "later";
 }
 
-// ── Decisões' chips (docs/adr/doug-0056-redesign-vidro-celular.md) ─────────────────────────────────────────
+// ── Decisões' chips (docs/adr/doug-0057-redesign-vidro-celular.md) ─────────────────────────────────────────
 
 /** What a decision is about, for Decisões' chips: approve something, connect something, money, or anything else. */
 export type DecisionKind = "approve" | "connect" | "spend" | "other";

@@ -3663,7 +3663,9 @@
       "planStep": "{{done}}/{{total}}",
       "talkTo": "和 {{name}} 说话",
       "talkToAgent": "和 {{name}} 说话",
-      "talkToAgent_female": "和 {{name}} 说话"
+      "talkToAgent_female": "和 {{name}} 说话",
+      "sessionsUnreadable": "现在无法读取会话。",
+      "minimize": "最小化"
     },
     "board": {
       "subtitle": {
@@ -3788,7 +3790,12 @@
       "showTranscript": "查看通话内容",
       "hideTranscript": "隐藏",
       "agent": "Doug",
-      "person": "对方"
+      "person": "对方",
+      "numberNeeded": "请填写带国家代码的号码,例如 +55 11 99999-8888。",
+      "noCredits": "现在没有通话额度。请联系工作区的所有者。",
+      "tooMany": "请求太频繁。请等一分钟再试。",
+      "checking": "正在确认 Doug 能否拨打电话…",
+      "unreachable": "现在无法检查电话线路。"
     },
     "workspaces": {
       "title": "你的工作区",

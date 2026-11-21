@@ -11,7 +11,7 @@ import { useOpenWorkspaceRow, useWorkspacesAcross, WorkspaceMark } from "./Works
 import { switcherRows } from "./workspaces-logic";
 
 /**
- * "Seus workspaces" (the redesign's switcher, docs/adr/doug-0056-redesign-vidro-celular.md): every workspace of every
+ * "Seus workspaces" (the redesign's switcher, docs/adr/doug-0057-redesign-vidro-celular.md): every workspace of every
  * server and account this phone is signed in to (ADR 0154, ADR 0183) in one glass list, the open one first with its
  * check, the others with what waits there, each saying where it lives; then "Adicionar workspace ou entrar em outra
  * conta". From the workspace's name at the top of every place, and "Trocar" in the person's sheet. Tapping one closes

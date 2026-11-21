@@ -155,7 +155,7 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
       )}
     </View>
   );
-  // The Revisão tab in the redesign (docs/adr/doug-0056-redesign-vidro-celular.md, rule 15): chips over the list, the first
+  // The Revisão tab in the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 15): chips over the list, the first
   // piece to see opened in place (its timeline, its notes, Aprovar and Comentar no vídeo), the rest under it.
   if (tab) {
     const chosen = filterReviews(

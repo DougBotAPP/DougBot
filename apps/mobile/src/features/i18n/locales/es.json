@@ -3962,7 +3962,9 @@
       "planStep": "{{done}} de {{total}}",
       "talkTo": "Habla con {{name}}",
       "talkToAgent": "Habla con {{name}}",
-      "talkToAgent_female": "Habla con {{name}}"
+      "talkToAgent_female": "Habla con {{name}}",
+      "sessionsUnreadable": "No se pudieron leer las sesiones ahora.",
+      "minimize": "Minimizar"
     },
     "board": {
       "subtitle": {
@@ -4095,7 +4097,12 @@
       "showTranscript": "Ver lo que se dijo",
       "hideTranscript": "Ocultar",
       "agent": "Doug",
-      "person": "Esa persona"
+      "person": "Esa persona",
+      "numberNeeded": "Escribe tu número con el código del país, como +55 11 99999-8888.",
+      "noCredits": "Ahora no hay créditos para llamar. Pide a un dueño del espacio de trabajo.",
+      "tooMany": "Demasiadas llamadas seguidas. Espera un minuto y vuelve a intentarlo.",
+      "checking": "Viendo si Doug puede llamar…",
+      "unreachable": "No se pudo revisar la línea de teléfono ahora."
     },
     "workspaces": {
       "title": "Tus workspaces",

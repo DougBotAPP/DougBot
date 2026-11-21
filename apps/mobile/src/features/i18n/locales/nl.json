@@ -3820,7 +3820,9 @@
       "planStep": "{{done}} van {{total}}",
       "talkTo": "Praat met {{name}}",
       "talkToAgent": "Praat met {{name}}",
-      "talkToAgent_female": "Praat met {{name}}"
+      "talkToAgent_female": "Praat met {{name}}",
+      "sessionsUnreadable": "De sessies konden nu niet worden gelezen.",
+      "minimize": "Minimaliseren"
     },
     "board": {
       "subtitle": {
@@ -3949,7 +3951,12 @@
       "showTranscript": "Bekijk wat er gezegd is",
       "hideTranscript": "Verbergen",
       "agent": "Doug",
-      "person": "Zij"
+      "person": "Zij",
+      "numberNeeded": "Schrijf je nummer met landcode, zoals +55 11 99999-8888.",
+      "noCredits": "Er zijn nu geen credits om te bellen. Vraag een eigenaar van de workspace.",
+      "tooMany": "Te veel oproepen achter elkaar. Wacht een minuut en probeer het opnieuw.",
+      "checking": "Even kijken of Doug kan bellen…",
+      "unreachable": "De telefoonlijn kon nu niet worden gecontroleerd."
     },
     "workspaces": {
       "title": "Je werkruimtes",

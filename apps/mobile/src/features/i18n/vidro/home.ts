@@ -1,4 +1,4 @@
-/** The redesign's words for the home (docs/adr/doug-0056-redesign-vidro-celular.md), English (the source) and Brazilian Portuguese. */
+/** The redesign's words for the home (docs/adr/doug-0057-redesign-vidro-celular.md), English (the source) and Brazilian Portuguese. */
 export const homeEn = {
   home: {
     w: {

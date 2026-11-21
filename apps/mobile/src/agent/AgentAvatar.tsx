@@ -141,7 +141,7 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
     [agent.name, name, agent.handle, agent.role, agent.id, agent.color, agent.shape, agent.eyes, agent.accessory],
   );
   const estado = bodyless ? "dormindo" : estadoDoModo(mode, expression);
-  // The redesign's face (docs/adr/doug-0056-redesign-vidro-celular.md, rule 6): the brand's head in the agent's color on
+  // The redesign's face (docs/adr/doug-0057-redesign-vidro-celular.md, rule 6): the brand's head in the agent's color on
   // the night's glass, the mockups' own drawing (`iconSvg`, its favicon crop); asleep when the agent rests.
   const xml = useMemo(
     () => scopeSvgIds(faceIconXml(iconColorOf(corDoBot(bot)), estado === "dormindo"), id),

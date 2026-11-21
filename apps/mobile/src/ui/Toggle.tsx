@@ -51,7 +51,7 @@ export function ToggleSwitch({ value }: { value: boolean }) {
   useEffect(() => {
     k.value = reducedMotion ? withTiming(value ? 1 : 0, { duration: 0 }) : withSpring(value ? 1 : 0, motion.pop);
   }, [value, reducedMotion, motion.pop, k]);
-  // The redesign's switch (docs/adr/doug-0056-redesign-vidro-celular.md): round, lime when on, a silver knob; its edges are
+  // The redesign's switch (docs/adr/doug-0057-redesign-vidro-celular.md): round, lime when on, a silver knob; its edges are
   // borders, never shadows, as it sits in lists.
   const off = scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)";
   const on = "#A6F516";

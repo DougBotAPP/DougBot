@@ -3663,7 +3663,9 @@
       "planStep": "{{total}} 件中 {{done}} 件",
       "talkTo": "{{name}} に話しかける",
       "talkToAgent": "{{name}} に話しかける",
-      "talkToAgent_female": "{{name}} に話しかける"
+      "talkToAgent_female": "{{name}} に話しかける",
+      "sessionsUnreadable": "今はセッションを読み込めませんでした。",
+      "minimize": "最小化"
     },
     "board": {
       "subtitle": {
@@ -3788,7 +3790,12 @@
       "showTranscript": "通話内容を見る",
       "hideTranscript": "隠す",
       "agent": "Doug",
-      "person": "相手"
+      "person": "相手",
+      "numberNeeded": "国番号付きで番号を入力してください(例: +55 11 99999-8888)。",
+      "noCredits": "今は通話のクレジットがありません。ワークスペースのオーナーに頼んでください。",
+      "tooMany": "続けて依頼しすぎです。1分待ってからもう一度お試しください。",
+      "checking": "Doug が電話できるか確認しています…",
+      "unreachable": "今は電話回線を確認できませんでした。"
     },
     "workspaces": {
       "title": "あなたのワークスペース",

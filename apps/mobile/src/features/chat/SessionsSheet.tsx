@@ -1,10 +1,9 @@
-import { keys } from "@dougbot/client";
+import { keys, useApi } from "@dougbot/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
-import { refused } from "@/lib/pending-api";
-import { haptics, useTheme, useToast } from "@/ui";
+import { Button, haptics, useTheme, useToast } from "@/ui";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
 import { openItemsOf, summaryLine } from "../sessions/session-summary";
@@ -17,6 +16,7 @@ import {
   fetchSessions,
   reopenSession,
   type SessionSummary,
+  sessionRefused,
   sessionStart,
   sessionTitle,
   startSession,
@@ -26,9 +26,10 @@ const sessionsKey = (orgId: string, channelId: string) => ["vidro", "sessions", 
 
 /** A conversation's sessions (Nova sessão), and where its screen starts now: null shows the whole conversation. */
 export function useChatSessions(orgId: string, channelId: string, enabled: boolean) {
+  const api = useApi();
   const query = useQuery({
     queryKey: sessionsKey(orgId, channelId),
-    queryFn: () => fetchSessions(orgId, channelId),
+    queryFn: () => fetchSessions(api, orgId, channelId),
     enabled,
     staleTime: 60_000,
   });
@@ -38,10 +39,11 @@ export function useChatSessions(orgId: string, channelId: string, enabled: boole
 /** The pencil: a fresh session, the screen empty, the conversation read again from the server. */
 export function useNewSession(orgId: string, channelId: string) {
   const { t } = useTranslation();
+  const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: () => startSession(orgId, channelId),
+    mutationFn: () => startSession(api, orgId, channelId),
     onSuccess: () => {
       haptics.success();
       void qc.invalidateQueries({ queryKey: sessionsKey(orgId, channelId) });
@@ -49,7 +51,7 @@ export function useNewSession(orgId: string, channelId: string) {
     },
     onError: (e) =>
       toast({
-        title: refused(e) ? t("mobile.vidro.chat.sessionNotAllowed") : t("mobile.vidro.chat.sessionFailed"),
+        title: sessionRefused(e) ? t("mobile.vidro.chat.sessionNotAllowed") : t("mobile.vidro.chat.sessionFailed"),
         icon: "x",
       }),
   });
@@ -57,7 +59,9 @@ export function useNewSession(orgId: string, channelId: string) {
 
 /**
  * "Sessões anteriores" (the conversation's "···"): every earlier session, newest first, its title (or the day it
- * began) and its date; a tap reopens it to continue there.
+ * began) and its date; a tap reopens it to continue there. While they load, a quiet line; when they can't be read,
+ * that, with "Tentar de novo" (never "no earlier sessions", never the older server's note). The note that only the
+ * screen starts over shows only on a server from before sessions (`local`), where it is true.
  */
 export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: string }) {
   const { t } = useTranslation();
@@ -67,9 +71,17 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
   const qc = useQueryClient();
   const sheet = useSheet();
   const toast = useToast();
-  const view = useQuery({ queryKey: sessionsKey(orgId, channelId), queryFn: () => fetchSessions(orgId, channelId) });
+  const api = useApi();
+  const view = useQuery({
+    queryKey: sessionsKey(orgId, channelId),
+    queryFn: () => fetchSessions(api, orgId, channelId),
+  });
   const reopen = useMutation({
-    mutationFn: (s: ChatSession) => reopenSession(orgId, channelId, s.id, view.data?.local ?? true),
+    mutationFn: (s: ChatSession) => {
+      // Never the phone's own boundaries unless the server said it has no sessions.
+      if (!view.data) throw new Error("sessions not read");
+      return reopenSession(api, orgId, channelId, s.id, view.data.local);
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: sessionsKey(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
@@ -100,7 +112,18 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
       <RNText accessibilityRole="header" style={[styles.title, { color: ink.ink }]}>
         {t("mobile.vidro.chat.earlierSessions")}
       </RNText>
-      {earlier.length === 0 ? (
+      {view.isError && !view.data ? (
+        <View style={styles.failed}>
+          <RNText style={[styles.empty, { color: ink.ink2 }]}>{t("mobile.vidro.chat.sessionsUnreadable")}</RNText>
+          <Button
+            variant="secondary"
+            size="sm"
+            label={t("mobile.common.retry")}
+            onPress={() => void view.refetch()}
+            loading={view.isFetching}
+          />
+        </View>
+      ) : earlier.length === 0 ? (
         <RNText style={[styles.empty, { color: ink.ink3 }]}>
           {view.isLoading ? t("mobile.vidro.chat.sessionsLoading") : t("mobile.vidro.chat.noEarlierSessions")}
         </RNText>
@@ -126,7 +149,7 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
           )}
         </View>
       ) : null}
-      {view.data?.local ? (
+      {view.data?.local === true ? (
         <RNText style={[styles.note, { color: ink.ink3 }]}>{t("mobile.vidro.chat.sessionsLocal")}</RNText>
       ) : null}
     </View>
@@ -171,5 +194,6 @@ const styles = StyleSheet.create({
   sheet: { gap: 12, paddingBottom: 8 },
   title: { fontFamily: DB_FONTES.titulo800, fontSize: 18, lineHeight: 24, letterSpacing: -0.4 },
   empty: { fontFamily: DB_FONTES.texto400, fontSize: 14, lineHeight: 20 },
+  failed: { gap: 10, alignItems: "flex-start" },
   note: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17 },
 });

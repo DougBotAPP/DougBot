@@ -9760,5 +9760,26 @@
   },
   "vidro.workspaces.switch": {
     "value": "{{name}}, switch workspace"
+  },
+  "vidro.phone.numberNeeded": {
+    "value": "Write your number with its country code, like +55 11 99999-8888."
+  },
+  "vidro.phone.noCredits": {
+    "value": "There are no credits for calls right now. Ask an owner of the workspace."
+  },
+  "vidro.phone.tooMany": {
+    "value": "Too many calls asked in a row. Wait a minute and try again."
+  },
+  "vidro.phone.checking": {
+    "value": "Checking whether Doug can call…"
+  },
+  "vidro.phone.unreachable": {
+    "value": "Couldn't check the phone line now."
+  },
+  "vidro.chat.sessionsUnreadable": {
+    "value": "Couldn't read the sessions now."
+  },
+  "vidro.chat.minimize": {
+    "value": "Minimize"
   }
 }

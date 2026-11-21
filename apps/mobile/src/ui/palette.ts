@@ -125,7 +125,7 @@ function fromDoug(scheme: Scheme): AppColors {
 }
 
 /**
- * The redesign's stage, inks and lines (docs/adr/doug-0056-redesign-vidro-celular.md), the mockups' own: the near-black
+ * The redesign's stage, inks and lines (docs/adr/doug-0057-redesign-vidro-celular.md), the mockups' own: the near-black
  * (dark) and ice (light) stage, `--t` for words, `--t2` for quiet words, `--t3` for the quietest (taken to about 4.5:1,
  * so a time or a fact still reads), and the hairlines at 6–8%. Every screen that reads the theme takes them.
  */

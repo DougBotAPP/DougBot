@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { DECISION_CHIPS, decisionCounts, decisionKindOf, decisionsFor } from "../../src/features/activity/logic";
 
-// Decisões' chips (docs/adr/doug-0056-redesign-vidro-celular.md) read what the server already sends as waiting: approvals,
+// Decisões' chips (docs/adr/doug-0057-redesign-vidro-celular.md) read what the server already sends as waiting: approvals,
 // connection requests, money and anything else, never a store of their own.
 test("each waiting kind lands under one chip, anything unknown only under Tudo", () => {
   expect(DECISION_CHIPS).toEqual(["all", "approve", "connect", "spend"]);

@@ -1,4 +1,4 @@
-/** The redesign's words for chat (docs/adr/doug-0056-redesign-vidro-celular.md), English (the source) and Brazilian Portuguese. */
+/** The redesign's words for chat (docs/adr/doug-0057-redesign-vidro-celular.md), English (the source) and Brazilian Portuguese. */
 export const chatEn = {
   chat: {
     /** The header's line while an agent works and its words don't fit. */
@@ -29,6 +29,7 @@ export const chatEn = {
     earlierSessions: "Earlier sessions",
     noEarlierSessions: "No earlier sessions here yet.",
     sessionsLoading: "Loading the sessions…",
+    sessionsUnreadable: "Couldn't read the sessions now.",
     wholeConversation: "The whole conversation",
     sessionFrom: "Session of {{day}}",
     sessionFailed: "The session didn't change. Try again.",
@@ -63,6 +64,7 @@ export const chatEn = {
     liveVoiceWith: "Live voice with {{name}}",
     liveSince: "Live voice · {{time}}",
     shareScreen: "Show your screen",
+    minimize: "Minimize",
     voiceOffTitle: "Live voice isn't on yet",
     voiceOffOwner:
       "Turn it on in Settings › Voice, on DougBot on your computer. Then talk to your agents out loud here.",
@@ -102,6 +104,7 @@ export const chatPtBR = {
     earlierSessions: "Sessões anteriores",
     noEarlierSessions: "Ainda não há sessões anteriores aqui.",
     sessionsLoading: "Carregando as sessões…",
+    sessionsUnreadable: "Não deu para ler as sessões agora.",
     wholeConversation: "A conversa inteira",
     sessionFrom: "Sessão de {{day}}",
     sessionFailed: "A sessão não mudou. Tente de novo.",
@@ -133,6 +136,7 @@ export const chatPtBR = {
     liveVoiceWith: "Voz ao vivo com {{name}}",
     liveSince: "Voz ao vivo · {{time}}",
     shareScreen: "Mostrar a tela",
+    minimize: "Minimizar",
     voiceOffTitle: "A voz ao vivo ainda não está ligada",
     voiceOffOwner: "Ligue em Ajustes › Voz, no DougBot do computador. Depois é só falar com seus agentes aqui.",
     voiceOffAsk: "Peça para quem cuida deste workspace ligar a voz ao vivo.",

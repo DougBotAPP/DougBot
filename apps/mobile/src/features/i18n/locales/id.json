@@ -3663,7 +3663,9 @@
       "planStep": "{{done}} dari {{total}}",
       "talkTo": "Bicara dengan {{name}}",
       "talkToAgent": "Bicara dengan {{name}}",
-      "talkToAgent_female": "Bicara dengan {{name}}"
+      "talkToAgent_female": "Bicara dengan {{name}}",
+      "sessionsUnreadable": "Tidak bisa membaca sesi sekarang.",
+      "minimize": "Perkecil"
     },
     "board": {
       "subtitle": {
@@ -3788,7 +3790,12 @@
       "showTranscript": "Lihat yang dibicarakan",
       "hideTranscript": "Sembunyikan",
       "agent": "Doug",
-      "person": "Mereka"
+      "person": "Mereka",
+      "numberNeeded": "Tulis nomormu dengan kode negara, seperti +55 11 99999-8888.",
+      "noCredits": "Saat ini tidak ada kredit untuk menelepon. Minta pemilik workspace.",
+      "tooMany": "Terlalu banyak permintaan berturut-turut. Tunggu semenit lalu coba lagi.",
+      "checking": "Memeriksa apakah Doug bisa menelepon…",
+      "unreachable": "Tidak bisa memeriksa saluran telepon sekarang."
     },
     "workspaces": {
       "title": "Workspace kamu",

@@ -122,7 +122,7 @@ const TAGS_SHOWN = 3;
 const FACE = 84;
 
 /**
- * The redesign's profile (docs/adr/doug-0056-redesign-vidro-celular.md, mockup `agente`): on the stage, the big face (84, the
+ * The redesign's profile (docs/adr/doug-0057-redesign-vidro-celular.md, mockup `agente`): on the stage, the big face (84, the
  * right hand's DougBot logo), its name and one line of what it does, Conversar in green and Ligar in clear glass, then
  * "Pode usar" (its apps with their logos and switches) and "Como trabalha" (asks for your ok, its AI, what it knows),
  * as glass menus. Everything else (Tarefas, Ajustes, its month, who it answers to, its day) stays under it, behind

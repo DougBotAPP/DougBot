@@ -46,7 +46,7 @@ const m = (fontSize: number, lineHeight: number, fontWeight: Weight = weights.re
 });
 
 /**
- * The redesign's type (docs/adr/doug-0056-redesign-vidro-celular.md): the mockups' sizes, one scale on both platforms
+ * The redesign's type (docs/adr/doug-0057-redesign-vidro-celular.md): the mockups' sizes, one scale on both platforms
  * (the owner's "igual ao mockup"), Inter for text and Manrope 800 for titles. A page's title 22, a sheet's 18, a
  * conversation's name 16, a row's name 15, text 14.5, a conversation's words 15.5, previews 13.5, small facts 12.5
  * and 12, section labels 10.5. It grows with the person's text size as the system's styles did.

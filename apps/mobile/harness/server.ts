@@ -5,6 +5,7 @@
  */
 import { join } from "node:path";
 import { BOARD_FIXTURES } from "./areas/board";
+import { CONVERSATION_FIXTURES } from "./areas/conversation";
 import { PEOPLE_FIXTURES } from "./areas/people";
 import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
@@ -14,6 +15,7 @@ import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtur
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
+  ...CONVERSATION_FIXTURES,
   ...TABS_FIXTURES,
   ...BOARD_FIXTURES,
   ...PEOPLE_FIXTURES,
@@ -48,7 +50,7 @@ const log = (line: string) => {
 
 Bun.serve({
   port,
-  fetch(req, server) {
+  async fetch(req, server) {
     const url = new URL(req.url);
     const path = url.pathname;
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
@@ -78,11 +80,13 @@ Bun.serve({
     if (path.startsWith("/api/auth/")) return json(req, {});
     if (path === "/api/app/me") return json(req, ME);
     if (path === "/api/health") return json(req, { ok: true });
+    // A write's JSON body, for the fixtures that answer from it (a new session, a call's number).
+    const sent = req.method === "GET" ? null : await req.json().catch(() => null);
     for (const f of FIXTURES) {
       if (f.method !== req.method) continue;
       const m = path.match(f.pattern);
       if (!m) continue;
-      const given = typeof f.body === "function" ? f.body(m, url) : f.body;
+      const given = typeof f.body === "function" ? f.body(m, url, sent) : f.body;
       // An answer of `undefined` passes the request on to the next fixture that matches.
       if (given === undefined) continue;
       // Completed from the client's own type for this route, so a fixture names only what matters.
