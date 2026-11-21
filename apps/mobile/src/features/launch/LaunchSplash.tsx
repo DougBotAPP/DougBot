@@ -19,15 +19,15 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
+import { TOP_ROW } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
-import { SCREEN_X } from "@/ui/rhythm";
+import { PAGE_X } from "@/ui/rhythm";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { LAUNCH, LOGO, waitLine } from "./logic";
 
-/** The header's small logo the tile lands on (`TabTop`: 28 at the screen's side, centered in its 48 row). */
+/** The header's small logo the tile lands on (`TabTop`: 28 at the page's side, centered in its `TOP_ROW`). */
 const HEADER_LOGO = 28;
-const HEADER_ROW = 48;
 
 export interface LaunchSplashProps {
   /** The session and the organization are known: it may leave (at once: nothing waits for the intro). */
@@ -100,7 +100,7 @@ export function LaunchSplash({
 
   const from: TileBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
   const to: TileBox | null = toHeader
-    ? { x: SCREEN_X, y: insets.top + (HEADER_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
+    ? { x: PAGE_X, y: insets.top + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
     : null;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
 
