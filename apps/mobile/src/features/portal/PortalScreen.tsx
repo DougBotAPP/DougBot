@@ -21,7 +21,6 @@ import {
   GroupedHeader,
   Icon,
   IconButton,
-  LargeTitleScreen,
   PULL_TINT,
   PullOrbit,
   SkeletonList,
@@ -38,6 +37,7 @@ import { ClientEditSheet } from "./ClientEditSheet";
 import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
 import { clientCounts, STAGE_COLOR, statusLine, summaryStatus } from "./model";
 import { ClientMark, CountChips, HeaderCount, openClient, PortalNotice } from "./parts";
+import { TabScreen } from "../shell/TabScreen";
 
 /**
  * Portal (ADR 9001) as a tab: every client at a glance, as the web's overview. On top what waits on the team now (four
@@ -86,7 +86,7 @@ function Clients() {
     : sortPortalClients(clients).map((c) => ({ client: c.client, status: summaryStatus(c), own: null }));
   const shown = onlyAsking ? rows.filter((r) => asking(r.client)) : rows;
   return (
-    <LargeTitleScreen
+    <TabScreen
       title={w.title}
       {...useTabHeader()}
       grouped
@@ -151,7 +151,7 @@ function Clients() {
           </>
         )}
       </View>
-    </LargeTitleScreen>
+    </TabScreen>
   );
 }
 

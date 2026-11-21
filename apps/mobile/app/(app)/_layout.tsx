@@ -85,6 +85,8 @@ function AppStack() {
   const pushSheet = useFormSheetOptions("fitToContents");
   // The workspaces as a sheet (ADR 0154): tall enough for a few servers, the top detent for many.
   const workspacesSheet = useFormSheetOptions([0.76, 1]);
+  // Settings from the person's face (the redesign's rule 4): tall enough for its five sections and Modo Dev.
+  const settingsSheet = useFormSheetOptions([0.86, 1]);
   const wikiSheet = useFormSheetOptions([0.55, 1]);
   // "New" over the tabs as the system's new message: two thirds at rest, the whole screen once the keyboard is up.
   const newSheet = useFormSheetOptions([0.66, 1]);
@@ -226,6 +228,7 @@ function AppStack() {
       <Stack.Screen name="me/workspaces" options={{ ...pushed, ...scrollUnder }} />
       {/* The same list as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}
       <Stack.Screen name="workspaces-sheet" options={workspacesSheet} />
+      <Stack.Screen name="settings-sheet" options={settingsSheet} />
       {/* Another workspace (ADR 0154): on a server of one's own a new one there first, then DougBot or the team's
           own server; a short sheet fitted to its rows. */}
       <Stack.Screen name="me/add-workspace" options={pushSheet} />

@@ -150,17 +150,23 @@ export function useLargeTitleOptions(): NativeStackNavigationOptions {
 }
 
 /**
- * The stack inside a tab (Conversas, Agentes, Atividade): its root screen gets the native large title.
- * The title is set here too so the first frame already has it.
+ * The stack inside a tab (Conversas, Portal, Decisões, Revisão, Ferramentas). The title is set here too so the first
+ * frame already has it.
  */
 export function TabStack({ title }: { title: string }) {
-  const options = useLargeTitleOptions();
+  // The redesign's tab roots draw their own top (`TabScreen`: the logo, "+", the face, the small title and search),
+  // so the stack shows no native bar; the title still names the screen for VoiceOver and the back buttons.
   return (
-    <Stack screenOptions={options}>
+    <Stack screenOptions={TAB_ROOT_OPTIONS}>
       <Stack.Screen name="index" options={{ title }} />
     </Stack>
   );
 }
+
+const TAB_ROOT_OPTIONS: NativeStackNavigationOptions = {
+  headerShown: false,
+  contentStyle: { backgroundColor: "transparent" },
+};
 
 /**
  * The stack of Início: its root has no large title (the greeting over the sky is the large title). The

@@ -1,4 +1,5 @@
 import type { LocaleStrings } from "@dougbot/i18n/plurals";
+import { shellPtBR } from "./vidro/shell";
 
 /**
  * The screens' strings (pt-BR; English, `keys.en.ts`, is the source), under `mobile.*`, next
@@ -3730,5 +3731,9 @@ export const featureKeysPtBR = {
       editHint: "Edita esta parte",
       notHere: "Esta parte se edita no computador",
     },
+  },
+  /** The redesign (docs/adr/doug-0054-redesign-vidro.md): its own files under `vidro/`. */
+  vidro: {
+    ...shellPtBR,
   },
 } satisfies LocaleStrings;

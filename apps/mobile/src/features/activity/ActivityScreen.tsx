@@ -38,7 +38,6 @@ import {
   type HeaderAction,
   HoldButton,
   type IconName,
-  LargeTitleScreen,
   LIST_AVATAR,
   LIST_INSET,
   ListRow,
@@ -94,6 +93,7 @@ import {
   waitingCardOf,
 } from "./logic";
 import { useNoticeTitle } from "./noticeTitle";
+import { TabScreen } from "../shell/TabScreen";
 
 /**
  * Atividade: what waits on you on top as the chat's request cards (who asks, the kind, the deadline, the exact
@@ -143,7 +143,7 @@ function ActivityPage() {
   // A card decided while the page shows fades out and the rest close up; a new one fades in.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: CARD_OUT, layout: LinearTransition };
   return (
-    <LargeTitleScreen
+    <TabScreen
       title={t("shell.waiting")}
       {...header}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
@@ -220,7 +220,7 @@ function ActivityPage() {
           </Text>
         </Pressable>
       ) : null}
-    </LargeTitleScreen>
+    </TabScreen>
   );
 }
 

@@ -1,0 +1,81 @@
+import { memo, useCallback } from "react";
+import { useTranslation } from "react-i18next";
+import { StyleSheet, Text as RNText, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
+import { Icon, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass";
+import { GlassCard } from "@/ui/GlassCard";
+import { PressScale } from "@/ui/PressScale";
+import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { openTool, type ToolShown, useAllTools } from "../chats/AllSheet";
+import { WhatsAppMark } from "../whatsapp/look";
+import { toolTiles } from "./tools";
+import { TabScreen } from "./TabScreen";
+
+/**
+ * Ferramentas (rule 15): every tool that isn't one of the five places, as glass tiles two to a row: Tarefas, Rotinas,
+ * Arquivos, Agenda, WhatsApp, Painéis, Mídia and Time first, then everything that used to be in Início's "Mais" and
+ * the old Ajustes tab (rule 2: nothing deleted, it moves). A count where something waits. Plain views, no blur.
+ */
+export function ToolsScreen() {
+  const { t } = useTranslation();
+  const { tools } = useAllTools({ whatsappCount: true });
+  const tiles = toolTiles(tools);
+  return (
+    <TabScreen title={t("mobile.vidro.place.tools")}>
+      <View style={styles.grid}>
+        {tiles.map((tool) => (
+          <ToolTile key={tool.key} tool={tool} line={t(`mobile.vidro.toolLine.${tool.key}`)} />
+        ))}
+      </View>
+    </TabScreen>
+  );
+}
+
+const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line: string }) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const open = useCallback(() => openTool(tool), [tool]);
+  return (
+    <PressScale
+      onPress={open}
+      accessibilityRole="button"
+      accessibilityLabel={tool.count > 0 ? `${tool.label}, ${tool.count}` : tool.label}
+      style={styles.cell}
+    >
+      <GlassCard radius={22} style={styles.tile}>
+        <View style={styles.head}>
+          <GlassCard kind="clear" radius={12} style={styles.glyph}>
+            {tool.icon === "whatsapp" ? <WhatsAppMark size={18} /> : <Icon name={tool.icon} size={18} color={ink.ink} />}
+          </GlassCard>
+          {tool.count > 0 ? (
+            <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.count, { color: ink.ink }]}>
+              {tool.count > 99 ? "99+" : String(tool.count)}
+            </RNText>
+          ) : null}
+        </View>
+        <View style={styles.words}>
+          <RNText numberOfLines={1} style={[styles.name, { color: ink.ink }]}>
+            {tool.label}
+          </RNText>
+          <RNText numberOfLines={1} style={[styles.line, { color: ink.ink3 }]}>
+            {line}
+          </RNText>
+        </View>
+      </GlassCard>
+    </PressScale>
+  );
+});
+
+const styles = StyleSheet.create({
+  grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 16, gap: 10 },
+  // Two to a row: half the row less half the gap.
+  cell: { width: "48.5%", flexGrow: 1 },
+  tile: { minHeight: 118, padding: 14 },
+  head: { flexDirection: "row", alignItems: "flex-start" },
+  glyph: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  count: { marginLeft: "auto", fontFamily: DB_FONTES.titulo800, fontSize: 20, lineHeight: 24, letterSpacing: -0.6 },
+  words: { marginTop: "auto", paddingTop: 14 },
+  name: { fontFamily: DB_FONTES.texto600, fontSize: 15, lineHeight: 20 },
+  line: { fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },
+});

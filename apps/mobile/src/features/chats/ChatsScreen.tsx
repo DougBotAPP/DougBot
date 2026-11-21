@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GroupedRow, LargeTitleScreen, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, useTheme } from "@/ui";
+import { GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { panelSurface } from "@/ui/surfaces";
 import { useCategoryMenus } from "../categories/menus";
@@ -47,6 +47,7 @@ import {
 import { usePins } from "./pins";
 import { useAgentRowStates } from "./useHomeNow";
 import { useWaitingItems } from "./useWaitingItems";
+import { TabScreen } from "../shell/TabScreen";
 
 /** Rows of the home whose agent moves (a long list stays light). */
 const LIVE_ROWS = 6;
@@ -170,7 +171,7 @@ function Home() {
 
   let live = 0;
   return (
-    <LargeTitleScreen
+    <TabScreen
       title={t("shell.home")}
       // No large title and no greeting: the signature in the island says where you are, the tools lead.
       bare
@@ -312,6 +313,6 @@ function Home() {
           onPress={() => router.push("/archived-channels")}
         />
       ) : null}
-    </LargeTitleScreen>
+    </TabScreen>
   );
 }

@@ -278,7 +278,7 @@ export function DeleteWorkspaceRow() {
 }
 
 /** Each area's value, as the web's tiles count (`areaValues`): asked only for the areas shown. */
-function useAreaValues(areas: readonly SettingsEntry[]) {
+export function useAreaValues(areas: readonly SettingsEntry[]) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const shown = (id: string) => areas.some((s) => s.id === id);

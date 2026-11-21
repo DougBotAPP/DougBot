@@ -21,7 +21,6 @@ import {
   GroupedList,
   GroupedRow,
   IconButton,
-  LargeTitleScreen,
   PersonAvatar,
   PULL_TINT,
   PullOrbit,
@@ -38,6 +37,7 @@ import { statusIcon, statusTone } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { openSendWork } from "./SendWorkScreen";
 import { filterRow, pickInRow, type RowState } from "./team-logic";
+import { TabScreen } from "../shell/TabScreen";
 
 /** Opens one video's Revisor. */
 export const openReview = (id: string) => router.push(`/review/${id}`);
@@ -149,7 +149,7 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
   // The Revisão tab (the web sidebar's row): the tabs' bar with "Mandar para revisão"; pushed from a link, a back.
   if (tab)
     return (
-      <LargeTitleScreen
+      <TabScreen
         title={w.title}
         {...header}
         grouped
@@ -159,7 +159,7 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
         pullMark={<PullOrbit refreshing={pull.refreshing} />}
       >
         {body}
-      </LargeTitleScreen>
+      </TabScreen>
     );
   return (
     <PushedLargeTitle
