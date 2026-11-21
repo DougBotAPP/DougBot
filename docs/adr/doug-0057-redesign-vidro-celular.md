@@ -54,10 +54,22 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
    Threads, Pinterest) goes to the system, whose universal link or app link hands it to the installed app, else to
    Safari or Chrome. Google Maps on an iPhone opens in the Google Maps app when it is installed (`comgooglemaps://`,
    declared in `LSApplicationQueriesSchemes`), else as the same place in Apple Maps (`?q=`, `?ll=`, `?daddr=`; a short
-   link is followed first); on Android the system's Maps app takes it. Any other page stays in the in-app browser;
-   our own website's pages and sign-ins keep their own ways.
-9. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
-   Ferramentas, Fixado, the widgets and Decisões. Every tool the old sheet and Ajustes tab reached is a tile.
+   link is followed first); on Android the system's Maps app takes it. A WhatsApp group's invitation
+   (`chat.whatsapp.com`) opens in WhatsApp, and Maps is Google's in any country (`maps.google.com.br`,
+   `google.de/maps`). Any other page stays in the in-app browser; our own website's pages and sign-ins keep their own
+   ways. The pages the app shows inside itself hand their links over too: a link tapped in a PDF opens outside it, and
+   one tapped in a live block only when it is a real tap on a link (a block's script can't send anything out by
+   itself). A test reads the source for any other opener.
+9. **A card carried to another week.** The schedule's lists are weeks (a week per list, as the owner drew it), so a
+   card carried to a list whose posts fall within one week goes out on the same weekday of that week, at the same time
+   (`weekMoveOf` in `features/portal/model.ts`): the lifted card says so while it is over that list
+   ("5 dez → 12 dez"), the move picker says it under the list's name, and the drop saves the date with the move
+   (`PortalMove.date`). A list with no dated post or longer than a week, a date in words, and a card sent to the
+   portal, finished or a material keep their date. A held list leaves a whole slot of the row behind it (`.lghost`),
+   and the trash shows only once the list comes down into the board's lower half: a list carried along the row has
+   nothing under it.
+10. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
+    Ferramentas, Fixado, the widgets and Decisões. Every tool the old sheet and Ajustes tab reached is a tile.
 
 ## Consequences
 

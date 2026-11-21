@@ -7,7 +7,7 @@ import { type ComponentRef, memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-native-gesture-handler";
-import Animated, { FadeIn, FadeOut, useAnimatedRef, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
+import Animated, { useAnimatedRef, useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import {
@@ -37,6 +37,7 @@ import {
   useBoardDrag,
   useDragged,
   useDragListBox,
+  useHeldCardOver,
   useListSlide,
   useOverTrash,
 } from "./BoardDrag";
@@ -67,6 +68,7 @@ import {
   todayYmd,
   toggledLabels,
   typeTag,
+  weekMoveOf,
 } from "./model";
 import { openCard } from "./parts";
 import type { PortalWords } from "./words";
@@ -87,6 +89,11 @@ const NO_LIST = "";
 /** The trash at the board's foot while a list is held: the finger this far above its own bottom is over it. */
 const TRASH_H = 48;
 const TRASH_REACH = 40;
+/**
+ * The place a held list leaves in the row (the redesign's `.lghost`): a whole slot of the row, as tall as the lists'
+ * room allows up to this, whatever the list's own height.
+ */
+const LIST_SLOT_H = 430;
 /**
  * The lists' first line on the board (`styles.lists`' top padding): a list's cards box starts this far down plus its
  * head. With the switches' own 10 above, the redesign's 14 from the switches to the lists.
@@ -191,11 +198,17 @@ export function PlanBoard({
     trashZone: insets.bottom + 8 + TRASH_H + TRASH_REACH,
     reduced,
     version: livePlan,
-    onCardDrop: ({ id, toL, toI }) => {
+    onCardDrop: ({ id, fromL, toL, toI }) => {
       const col = columns[toL];
       if (col?.kind !== "list") return false;
       const others = col.group.cards.filter((x) => x.id !== id);
-      moveCard.mutate({ cardId: id, list: col.group.id, ...portalPlaceAt(others, toI) }, { onError: failed });
+      // Carried to another week, it goes out on that week's same weekday: the day the lifted card said (`HeldCard`).
+      const card = toL !== fromL ? all.flatMap((g) => g.cards).find((x) => x.id === id) : undefined;
+      const date = card ? weekMoveOf(card, col.group.cards) : null;
+      moveCard.mutate(
+        { cardId: id, list: col.group.id, ...portalPlaceAt(others, toI), ...(date ? { date } : {}) },
+        { onError: failed },
+      );
       return true;
     },
     onCardHold: (id) => {
@@ -483,14 +496,15 @@ export function PlanBoard({
               held
               onMenu={menu}
             />
-          ) : heldCard ? (
-            <BoardCard
+          ) : heldCard && held ? (
+            <HeldCard
               w={w}
               card={heldCard}
+              from={held.from}
+              columns={columns}
               paint={paint}
               task={numbers.get(heldCard.id)}
               material={section === "materials"}
-              onMove={null}
               labels={plan.labels}
             />
           ) : null}
@@ -513,21 +527,67 @@ function Gap() {
   return <View style={styles.gap} />;
 }
 
-/** While a list is held: the trash at the board's foot, red when the list is over it. */
+/**
+ * The lifted card, saying the day it would take in the week it is over ("5 dez → 12 dez", `weekMoveOf`): what the
+ * drop then saves.
+ */
+function HeldCard({
+  w,
+  card,
+  from,
+  columns,
+  paint,
+  task,
+  material,
+  labels,
+}: {
+  w: PortalWords;
+  card: PlanCard;
+  /** The column it was lifted from. */
+  from: number;
+  columns: readonly Column[];
+  paint: Paint;
+  task: number | undefined;
+  material: boolean;
+  labels: readonly PortalLabel[];
+}) {
+  const over = useHeldCardOver();
+  const col = over >= 0 && over !== from ? columns[over] : undefined;
+  const dayTo = col?.kind === "list" ? weekMoveOf(card, col.group.cards) : null;
+  return (
+    <BoardCard
+      w={w}
+      card={card}
+      paint={paint}
+      task={task}
+      material={material}
+      onMove={null}
+      labels={labels}
+      dayTo={dayTo}
+    />
+  );
+}
+
+/**
+ * While a list is held: the trash at the board's foot, shown once the list comes down into the board's lower half
+ * (a list carried along the row has nothing under it), red when the list is over it.
+ */
 function Trash({ w, reduced, bottom }: { w: PortalWords; reduced: boolean; bottom: number }) {
   const over = useOverTrash();
+  const shown = useAnimatedStyle(() => {
+    const on = over.value >= 1 ? 1 : 0;
+    return {
+      opacity: reduced ? on : withTiming(on, { duration: 140 }),
+      transform: [{ translateY: reduced ? 0 : withTiming(on ? 0 : 12, { duration: 140 }) }],
+    };
+  });
   const look = useAnimatedStyle(() => ({
-    backgroundColor: over.value === 1 ? "#DC2626" : "#141414",
-    transform: [{ scale: over.value === 1 ? 1.08 : 1 }],
+    backgroundColor: over.value === 2 ? "#DC2626" : "#141414",
+    transform: [{ scale: over.value === 2 ? 1.08 : 1 }],
   }));
   return (
-    <Animated.View
-      entering={reduced ? undefined : FadeIn.duration(140)}
-      exiting={reduced ? undefined : FadeOut.duration(140)}
-      pointerEvents="none"
-      style={[styles.trashRow, { bottom }]}
-      accessibilityLiveRegion="polite"
-    >
+    // Hidden until the list comes down: no fade in or out of its own, which would flash a hidden trash as it goes.
+    <Animated.View pointerEvents="none" style={[styles.trashRow, { bottom }, shown]} accessibilityLiveRegion="polite">
       <Animated.View style={[styles.trash, look]}>
         <Icon name="trash" size={18} color="#FFFFFF" />
         <Text variant="subhead" style={styles.trashWord}>
@@ -710,12 +770,14 @@ function ListColumn({
         </View>
       )}
       {onMenu && id && !renaming ? (
-        <IconButton
-          icon="more"
-          small
-          label={w.listActions(group.name ?? "")}
-          onPress={() => !dragged.current && onMenu(group, () => setRenaming(true))}
-        />
+        <View style={styles.headMore}>
+          <IconButton
+            icon="more"
+            small
+            label={w.listActions(group.name ?? "")}
+            onPress={() => !dragged.current && onMenu(group, () => setRenaming(true))}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -727,7 +789,12 @@ function ListColumn({
         styles.list,
         { width, maxHeight },
         hole
-          ? { backgroundColor: hole, borderWidth: 1.5, borderColor: paint.holeEdge }
+          ? {
+              backgroundColor: hole,
+              borderWidth: 1.5,
+              borderColor: paint.holeEdge,
+              minHeight: Math.min(maxHeight, LIST_SLOT_H),
+            }
           : {
               ...glass.rim,
               borderWidth: glass.rimWidth,
@@ -919,6 +986,7 @@ export const BoardCard = memo(function BoardCard({
   dragged,
   onAction,
   labels = [],
+  dayTo = null,
 }: {
   w: PortalWords;
   card: PlanCard;
@@ -926,6 +994,8 @@ export const BoardCard = memo(function BoardCard({
   task: number | undefined;
   material: boolean;
   onMove: ((card: PlanCard) => void) | null;
+  /** Lifted over another week: the date it would take there, said after its own ("5 dez → 12 dez"). */
+  dayTo?: string | null;
   /** In a column that already names the stage (the Quadro): the type takes the stage's place beside the dot. */
   typeFirst?: boolean;
   /** Set while the card is being dragged by a gesture around it: the press that ends the drag opens nothing. */
@@ -949,18 +1019,23 @@ export const BoardCard = memo(function BoardCard({
   const ready = changes && readyToSend(card);
   const send = useSendCard(card, () => toast({ title: w.sending(portalClientName(card.client)), icon: "check" }));
   const day = material ? null : portalWhen(i18n.language, card.postOn);
-  const dayShort = material || !card.postOn ? null : shortDay(i18n.language, card.postOn);
+  const dayShort =
+    material || !card.postOn
+      ? null
+      : dayTo
+        ? `${shortDay(i18n.language, card.postOn)} → ${shortDay(i18n.language, dayTo)}`
+        : shortDay(i18n.language, card.postOn);
   const soon = !material && !card.done && dueSoon(card.postOn, todayYmd(), card.stage);
   const stage = card.stage === "posted" ? w.status.published : w.columns[card.stage];
   const facts: { icon: IconName; text?: string; label: string }[] = [
     ...(badges.described ? [{ icon: "text" as const, label: w.description }] : []),
     ...(badges.comments > 0
-      ? [{ icon: "message" as const, text: String(badges.comments), label: `${w.comments}: ${badges.comments}` }]
+      ? [{ icon: "chat" as const, text: String(badges.comments), label: `${w.comments}: ${badges.comments}` }]
       : []),
     ...(badges.checks
       ? [
           {
-            icon: "checkc" as const,
+            icon: "checkbox" as const,
             text: `${badges.checks.done}/${badges.checks.total}`,
             label: w.checks(badges.checks.done, badges.checks.total),
           },
@@ -1123,20 +1198,32 @@ function useMoveCard(client: string, plan: PortalPlan) {
   const save = useSavePortalCard(orgId);
   const toList = async (card: PlanCard) => {
     const lists = listsFor(plan, card);
+    // As a drag does: carried to another week, it goes out on that week's same weekday, said under the list's name.
+    const dateIn = (list: PortalList & { cards: PlanCard[] }) =>
+      list.id === card.list ? null : weekMoveOf(card, list.cards);
     const options = [
-      ...lists.map((l) => ({ key: l.id, label: l.name })),
+      ...lists.map((l) => {
+        const to = dateIn(l);
+        return to && card.postOn
+          ? {
+              key: l.id,
+              label: l.name,
+              sub: `${shortDay(i18n.language, card.postOn)} → ${shortDay(i18n.language, to)}`,
+            }
+          : { key: l.id, label: l.name };
+      }),
       ...(card.material ? [] : [{ key: NO_LIST, label: w.noList }]),
     ];
     const key = await pickOne({ title: w.moveCardTitle(card.title), options, value: card.list ?? NO_LIST });
     if (key === null) return;
     const list = key === NO_LIST ? null : key;
     if (list === card.list) return;
-    const others = (list === null ? plan.unlisted : (plan.lists.find((l) => l.id === list)?.cards ?? [])).filter(
-      (x) => x.id !== card.id,
-    );
+    const target = list === null ? undefined : lists.find((l) => l.id === list);
+    const others = (list === null ? plan.unlisted : (target?.cards ?? [])).filter((x) => x.id !== card.id);
+    const date = target ? dateIn(target) : null;
     const name = options.find((o) => o.key === key)?.label ?? "";
     move.mutate(
-      { cardId: card.id, list, order: portalOrderAt(others, others.length) },
+      { cardId: card.id, list, order: portalOrderAt(others, others.length), ...(date ? { date } : {}) },
       { onSuccess: () => toast({ title: w.moved(name), icon: "check" }), onError: failed },
     );
   };
@@ -1393,7 +1480,9 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     paddingBottom: 6,
   },
-  listNameHit: { flex: 1, minWidth: 0, paddingVertical: 6 },
+  // The name and its days, then the count right after them and the "…" at the end (`.lh`, `.more`'s auto margin).
+  listNameHit: { flexShrink: 1, minWidth: 0, paddingVertical: 6 },
+  headMore: { marginLeft: "auto" },
   // The week's name in Manrope 800 and its days small beside it (`.lh`).
   listName: { fontFamily: DB_FONTES.titulo800, fontSize: 14.5, lineHeight: 20, letterSpacing: -0.15 },
   listDates: { fontFamily: DB_FONTES.texto400, fontSize: 11.5, letterSpacing: 0 },

@@ -35,6 +35,11 @@ export interface SheetProps {
    * and a tap still reaches what is in it.
    */
   header?: ReactNode;
+  /**
+   * The most the sheet is tall, its foot included (the redesign's "+ Widget", `.addsheet`: 420): what doesn't fit
+   * scrolls under its foot. Never past 86% of the screen, as every sheet.
+   */
+  maxHeight?: number;
 }
 
 /** After the sheet unmounts, the time iOS takes to dismiss its modal before something else may be presented. */
@@ -53,7 +58,7 @@ const WIDE_WIDTH = 560;
  * dark veil that blurs what is behind it a little (one blurred layer, the sheet's own: never one per row), tapped to
  * close. Keyboard-aware for forms: with the keyboard up it fits the room above it and scrolls.
  */
-export function Sheet({ open, onClose, children, solid = false, onGone, header }: SheetProps) {
+export function Sheet({ open, onClose, children, solid = false, onGone, header, maxHeight }: SheetProps) {
   const { colors, shadows, reducedMotion, motion, scheme } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -166,7 +171,12 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header }
       >
         <Animated.View
           accessibilityViewIsModal
-          style={[styles.sheet, wide, { maxHeight: height * 0.86, boxShadow: shadows.e3 }, sheetStyle]}
+          style={[
+            styles.sheet,
+            wide,
+            { maxHeight: Math.min(maxHeight ?? height, height * 0.86), boxShadow: shadows.e3 },
+            sheetStyle,
+          ]}
         >
           <Glass
             solid={solid}

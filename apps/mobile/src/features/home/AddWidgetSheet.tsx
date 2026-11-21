@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -7,24 +7,30 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { HOME_WIDGETS, type HomeWidget, toggleWidget } from "./widgets";
 
-/** Each widget's mark in the sheet (the kit's line icons). */
+/** Each widget's mark in the sheet: the redesign's own (`.opt .oi`), Tarefas and Rotinas as Ferramentas draws them. */
 const ICON: Record<HomeWidget, IconName> = {
   decisions: "checkc",
-  changes: "comment",
-  working: "members",
+  changes: "chat",
+  working: "grid",
   agenda: "calendar",
   portal: "home",
-  review: "play",
-  deliveries: "sparkle",
-  aiUsage: "wallet",
-  whatsapp: "message",
+  review: "review",
+  deliveries: "spark",
+  aiUsage: "coin",
+  whatsapp: "bubble",
   tasks: "issue",
-  routines: "replay",
+  routines: "repeat",
 };
+
+/** The sheet's height as the redesign draws it (`.addsheet`): the rows past it are a scroll away. */
+const SHEET_H = 420;
+/** Between two options, across and down (`.gr`'s gap). */
+const GAP = 10;
 
 /**
  * "+ Widget" (rule 11): every widget this workspace can show, three to a row, the ones on the row marked with the lime
- * ring and a check; a tap puts one in (at the end) or takes it out. On the kit's sheet, one of the blurred layers.
+ * ring and a check; a tap puts one in (at the end) or takes it out. On the kit's sheet, one of the blurred layers, as
+ * tall as the redesign's: with more widgets than it shows, the last row is cut by its foot and the rest scroll up.
  */
 export function AddWidgetSheet({
   open,
@@ -43,19 +49,23 @@ export function AddWidgetSheet({
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const all = HOME_WIDGETS.filter((w) => available.has(w));
+  // Three to a row, a last row of one or two included (the grid's own columns, `.gr`).
+  const [gridW, setGridW] = useState(0);
+  const width = gridW > 0 ? Math.floor((gridW - 2 * GAP) / 3) : undefined;
   return (
-    <Sheet open={open} onClose={onClose}>
+    <Sheet open={open} onClose={onClose} maxHeight={SHEET_H}>
       <View style={styles.head}>
         <RNText style={[styles.title, { color: ink.ink }]}>{t("mobile.vidro.home.addTitle")}</RNText>
         <RNText numberOfLines={1} style={[styles.hint, { color: ink.ink3 }]}>
           {t("mobile.vidro.home.addHint").toUpperCase()}
         </RNText>
       </View>
-      <View style={styles.grid}>
+      <View style={styles.grid} onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
         {all.map((id) => (
           <Option
             key={id}
             id={id}
+            width={width}
             on={chosen.includes(id)}
             name={t(`mobile.vidro.home.w.${id}`)}
             line={t(`mobile.vidro.home.sub.${id}`)}
@@ -72,12 +82,15 @@ export function AddWidgetSheet({
 
 const Option = memo(function Option({
   id,
+  width,
   on,
   name,
   line,
   onPress,
 }: {
   id: HomeWidget;
+  /** A third of the grid less its gaps, once the grid is measured. */
+  width: number | undefined;
   on: boolean;
   name: string;
   line: string;
@@ -91,7 +104,7 @@ const Option = memo(function Option({
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       accessibilityLabel={`${name}, ${line}`}
-      style={styles.cell}
+      style={width ? { width } : styles.cell}
     >
       <GlassCard
         radius={18}
@@ -134,9 +147,9 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 12 },
   title: { fontFamily: DB_FONTES.titulo800, fontSize: 18, letterSpacing: -0.4 },
   hint: { marginLeft: "auto", flexShrink: 1, fontFamily: DB_FONTES.texto500, fontSize: 10, letterSpacing: 1.2 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  // Three to a row: a third less the gaps.
-  cell: { width: "31%", flexGrow: 1 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
+  // Before the grid is measured: about a third.
+  cell: { width: "31%" },
   option: { minHeight: 104, paddingVertical: 12, paddingHorizontal: 10, gap: 8 },
   tile: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   name: { fontFamily: DB_FONTES.texto600, fontSize: 12, lineHeight: 16 },

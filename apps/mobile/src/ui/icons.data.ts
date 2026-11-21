@@ -292,6 +292,11 @@ export const ICONS = {
   curve: [p("M5 18.5C6.5 10 11 6 19 5.5")],
   elbow: [p("M5 18.5h7v-13h7")],
   heading: [p("M6 5.4v13.2M15.6 5.4v13.2M6 12h9.6")],
+  // A video frame with its play, and one four-pointed star: the redesign's Revisão and "Entregas da semana" marks.
+  review: [r(3, 5, 18, 14, 3), p("M10 9l5 3-5 3Z")],
+  spark: [p("M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z")],
+  // A ticked box: a card's checklist, as Trello's badge and the redesign's board draw it.
+  checkbox: [r(4, 4, 16, 16, 3), p("M8 12l3 3 5-6")],
 } satisfies Record<string, IconShape[]>;
 
 export type IconName = keyof typeof ICONS;

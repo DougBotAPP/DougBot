@@ -33,11 +33,11 @@ export const STEPS = {
 
 /**
  * Where a drag holds and how far it moves (shoot.mjs `--drag`): the middle of the words `words` on screen (a text of
- * its own, even inside a text with more in it, as a list's name beside its dates), moved by (dx, dy). The finger stays
- * down for the photo.
+ * its own, even inside a text with more in it, as a list's name beside its dates), `ox` to its right, moved by
+ * (dx, dy). The finger stays down for the photo.
  */
-export const dragAt = (words, dx, dy) =>
-  `(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode()){if(n.textContent.trim()!==${JSON.stringify(words)})continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(r.width>0&&r.x<innerWidth)return {x:Math.min(r.x+r.width/2,innerWidth-48),y:r.y+r.height/2,dx:${dx},dy:${dy}}}return null})()`;
+export const dragAt = (words, dx, dy, ox = 0) =>
+  `(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode()){if(n.textContent.trim()!==${JSON.stringify(words)})continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(r.width>0&&r.x<innerWidth)return {x:Math.min(r.x+r.width/2+${ox},innerWidth-48),y:r.y+r.height/2,dx:${dx},dy:${dy}}}return null})()`;
 
 export const SCREENS = [
   // The mocked screens (the mockups' phone.html, both themes).
@@ -60,13 +60,14 @@ export const SCREENS = [
   { name: "wssheet", path: "/workspaces-sheet", mock: "wssheet" },
   { name: "voz", path: `/chat/${id(101)}`, mock: "voz", step: "voice" },
   { name: "crono", path: "/portal/client/cafe-aurora", mock: "crono", step: "rename" },
-  // The board's drags, held for the photo as the mockups hold them: a card lifted within its week, the second week
-  // carried over the first.
+  // The board's drags, held for the photo as the mockups hold them: a card held by its right end where the mockup
+  // draws it, the finger over the second week, so the card says the day it would take there ("5 dez → 12 dez"); the
+  // second week carried over the first.
   {
     name: "cronodrag",
     path: "/portal/client/cafe-aurora",
     mock: "cronodrag",
-    drag: dragAt("5 jeitos de pedir seu café", 90, 50),
+    drag: dragAt("5 jeitos de pedir seu café", 74, 50, 150),
   },
   { name: "listdrag", path: "/portal/client/cafe-aurora", mock: "listdrag", drag: dragAt("Semana 2", -270, 135) },
   { name: "cardedit", path: "/portal/card/pc-1?client=cafe-aurora", mock: "cardedit", step: "describe" },

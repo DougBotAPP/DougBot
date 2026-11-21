@@ -4,7 +4,7 @@ import { keepWhole } from "@dougbot/client/lib/format";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { Button, Icon, Text, useTheme } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
@@ -56,6 +56,11 @@ const MAX_WIDTH = 300;
 const ROW_MAX_WIDTH = 420;
 /** Between two tiles in a row. */
 const GAP = 8;
+/**
+ * A picture's fade in as it comes: on the phones only. On the web (the screen harness) expo-image's fade matches its
+ * pictures by identity, which a second run of its effect breaks, and a loaded picture stayed at no opacity, black.
+ */
+const FADE_MS = Platform.OS === "web" ? 0 : 160;
 
 export function MessageFiles({
   files,
@@ -262,11 +267,11 @@ function InlineImage({
       <PictureUnder shown={picture.shown} size={22} />
       <Image
         source={picture.source}
-        placeholder={picture.thumb}
+        placeholder={picture.placeholder}
         placeholderContentFit="contain"
         recyclingKey={picture.key}
         contentFit="contain"
-        transition={160}
+        transition={FADE_MS}
         style={StyleSheet.absoluteFill}
         onDisplay={picture.onDisplay}
         onError={picture.onError}
@@ -290,7 +295,9 @@ function usePictureSource(orgId: string, id: string, version: number | undefined
   const source = full && !fullFailed ? full : thumb;
   return {
     source,
-    thumb,
+    // The small copy stands in while the full picture comes, never while it is the picture itself: the same address
+    // as both left the web's image (one animation key for the two) at no opacity, a black tile.
+    placeholder: source === full ? thumb : undefined,
     key,
     shown,
     onDisplay: () => setShown(true),
@@ -385,11 +392,11 @@ function RowPicture({
       <PictureUnder shown={picture.shown} size={20} />
       <Image
         source={picture.source}
-        placeholder={picture.thumb}
+        placeholder={picture.placeholder}
         placeholderContentFit="cover"
         recyclingKey={picture.key}
         contentFit="cover"
-        transition={160}
+        transition={FADE_MS}
         style={StyleSheet.absoluteFill}
         onDisplay={picture.onDisplay}
         onError={picture.onError}

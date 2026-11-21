@@ -641,10 +641,12 @@ const photo = (
 ) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750" viewBox="0 0 600 750"><defs><linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.6" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient><radialGradient id="r" cx="0.7" cy="0.3" r="0.45"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient></defs><rect width="600" height="750" fill="url(#g)"/><rect width="600" height="750" fill="url(#r)"/>${
     words
-      ? `<text x="44" y="${650 - words.lines.length * 62}" font-family="Inter, sans-serif" font-size="26" letter-spacing="5" fill="${words.ink}" opacity="0.8">${words.brand}</text>${words.lines
+      ? // As the mockups set a post's words: 12 in from the side of a standing tile (which crops a 4:5 post's sides),
+        // the brand small and spaced, the lines in a serif at 17 on a tile 105 wide.
+        `<text x="96" y="${690 - (words.lines.length - 1) * 82 - 76}" font-family="Inter, sans-serif" font-size="40" letter-spacing="6" fill="${words.ink}" opacity="0.8">${words.brand}</text>${words.lines
           .map(
             (line, i) =>
-              `<text x="44" y="${700 - (words.lines.length - 1 - i) * 62}" font-family="Georgia, serif" font-size="58" fill="${words.ink}">${line}</text>`,
+              `<text x="96" y="${690 - (words.lines.length - 1 - i) * 82}" font-family="Georgia, serif" font-size="82" fill="${words.ink}">${line}</text>`,
           )
           .join("")}`
       : ""

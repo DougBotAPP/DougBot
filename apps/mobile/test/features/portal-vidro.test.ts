@@ -13,6 +13,7 @@ import {
   spanWords,
   stageDot,
   todayYmd,
+  weekMoveOf,
 } from "../../src/features/portal/model";
 import { appColors } from "../../src/ui/palette";
 
@@ -80,6 +81,56 @@ describe("the redesign's portal board (docs/adr/doug-0057-redesign-vidro-celular
     expect(spanWords("pt-BR", "2026-12-01", "2026-12-07")).toBe("1–7 dez");
     expect(spanWords("pt-BR", "2026-11-28", "2026-12-04")).toBe("28 nov – 4 dez");
     expect(spanWords("pt-BR", "2026-12-03", "2026-12-03")).toBe("3 dez");
+  });
+
+  test("a card carried to another week's list goes out on the same weekday of that week, at the same time", () => {
+    const card = { id: "c", date: "2026-12-05", item: null, done: false, material: false };
+    const week2 = [
+      { id: "a", postOn: "2026-12-10" },
+      { id: "b", postOn: "2026-12-12T09:00" },
+    ];
+    // The mockups' "5 dez → 12 dez": a Saturday carried to the week of 10 to 12 Dec is that week's Saturday.
+    expect(weekMoveOf(card, week2)).toBe("2026-12-12");
+    // The time, and whatever the portal wrote after the day, stay.
+    expect(weekMoveOf({ ...card, date: "2026-12-05T10:00" }, week2)).toBe("2026-12-12T10:00");
+    // Back a week, and two weeks ahead.
+    expect(weekMoveOf({ ...card, date: "2026-12-12" }, [{ id: "a", postOn: "2026-12-03" }])).toBe("2026-12-05");
+    expect(
+      weekMoveOf(card, [
+        { id: "a", postOn: "2026-12-17" },
+        { id: "b", postOn: "2026-12-21" },
+      ]),
+    ).toBe("2026-12-19");
+    // Across a month and a year.
+    expect(weekMoveOf({ ...card, date: "2026-12-29" }, [{ id: "a", postOn: "2027-01-05" }])).toBe("2027-01-05");
+  });
+
+  test("a card keeps its date where the list isn't one other week, or the card isn't the team's to move", () => {
+    const card = { id: "c", date: "2026-12-05", item: null, done: false, material: false };
+    const week2 = [{ id: "a", postOn: "2026-12-10" }];
+    // Already that week; a list with no dated post; a list of more than a week.
+    expect(
+      weekMoveOf(card, [
+        { id: "a", postOn: "2026-12-03" },
+        { id: "b", postOn: "2026-12-07" },
+      ]),
+    ).toBeNull();
+    expect(weekMoveOf(card, [{ id: "a", postOn: null }])).toBeNull();
+    expect(weekMoveOf(card, [])).toBeNull();
+    expect(
+      weekMoveOf(card, [
+        { id: "a", postOn: "2026-12-08" },
+        { id: "b", postOn: "2026-12-20" },
+      ]),
+    ).toBeNull();
+    // Its own date in the list doesn't count.
+    expect(weekMoveOf(card, [{ id: "c", postOn: "2026-12-05" }, ...week2])).toBe("2026-12-12");
+    // No day, words, sent to the portal, finished, a material.
+    expect(weekMoveOf({ ...card, date: null }, week2)).toBeNull();
+    expect(weekMoveOf({ ...card, date: "semana que vem" }, week2)).toBeNull();
+    expect(weekMoveOf({ ...card, item: "post-1" }, week2)).toBeNull();
+    expect(weekMoveOf({ ...card, done: true }, week2)).toBeNull();
+    expect(weekMoveOf({ ...card, material: true }, week2)).toBeNull();
   });
 
   test("a card's editor says its days with the weekday and the hour as people say it", () => {
