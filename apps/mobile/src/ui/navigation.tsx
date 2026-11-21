@@ -313,8 +313,9 @@ function webSheetOptions(
     presentation: "transparentModal",
     contentStyle: {
       // A top in percent is of the screen's height (a margin's would be of its width).
+      // A sheet that fits its content: pinned to the foot at its own height (a column's `marginTop: auto` collapsed it).
       ...(first === null
-        ? { flex: 0, marginTop: "auto" }
+        ? { position: "absolute", left: 0, right: 0, bottom: 0 }
         : { position: "absolute", left: 0, right: 0, bottom: 0, top: `${Math.round((1 - first) * 100)}%` }),
       backgroundColor: fill,
       borderTopLeftRadius: 32,

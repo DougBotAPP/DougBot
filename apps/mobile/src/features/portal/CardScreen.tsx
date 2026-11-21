@@ -900,14 +900,14 @@ function CheckRow({
             colors={["#E2FF8F", "#9CFA05"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={styles.box}
+            style={styles.checkBox}
           >
             <Icon name="check" size={12} color="#0A0A0A" />
           </LinearGradient>
         ) : (
           <View
             style={[
-              styles.box,
+              styles.checkBox,
               {
                 borderWidth: 1.5,
                 borderColor: scheme === "dark" ? "rgba(255, 255, 255, 0.2)" : "rgba(13, 14, 12, 0.25)",
@@ -1214,6 +1214,7 @@ const styles = StyleSheet.create({
   stageWord: { fontFamily: DB_FONTES.texto600, fontSize: 11.5, lineHeight: 15 },
   boxes: { flexDirection: "row", gap: 10 },
   boxPress: { flex: 1 },
+  box: { paddingHorizontal: 13, paddingVertical: 10, gap: 3 },
   boxLabel: { fontFamily: DB_FONTES.texto500, fontSize: 10, lineHeight: 13, letterSpacing: 1.2 },
   boxValue: { fontFamily: DB_FONTES.texto600, fontSize: 14, lineHeight: 19 },
   // The lime rim is the field's only ring: no focus outline of its own (the web's would draw over it).
@@ -1224,8 +1225,8 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null),
   },
   editActs: { flexDirection: "row", justifyContent: "flex-end", gap: 6, marginTop: 6 },
-  // The mock's `.ed` words: 14.5 on 21 while written in.
-  editText: { fontSize: 14.5, lineHeight: 21 },
+  // The mock's `.ed` words: 14 on 21 while written in.
+  editText: { fontSize: 14, lineHeight: 21 },
   pill: { height: 26, borderRadius: 13, paddingHorizontal: 11, alignItems: "center", justifyContent: "center" },
   pillLightRim: { borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.9)" },
   pillWord: { fontFamily: DB_FONTES.texto700, fontSize: 12, lineHeight: 16 },
@@ -1238,7 +1239,7 @@ const styles = StyleSheet.create({
   checkBarOn: { height: 4, borderRadius: 2 },
   checkRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   checkTap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7 },
-  box: { width: 18, height: 18, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  checkBox: { width: 18, height: 18, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   checkText: { flex: 1, fontFamily: DB_FONTES.texto400, fontSize: 13.5, lineHeight: 18 },
   checkRemove: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
   fill: { flex: 1 },
