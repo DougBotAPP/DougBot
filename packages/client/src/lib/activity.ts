@@ -269,6 +269,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   web_search: "searchingWeb",
   web_fetch: "readingWeb",
   image_search: "searchingWeb",
+  place_search: "searchingWeb",
   read_conversation: "readingConversation",
   // A card of ours in the conversation: the card itself says what it holds.
   show_block: "preparingCard",

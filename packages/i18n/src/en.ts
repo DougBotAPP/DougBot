@@ -3197,6 +3197,15 @@ export const en = {
     long: {
       more: "See more",
     },
+    answers: {
+      openNow: "Open now",
+      closedNow: "Closed now",
+      expandMap: "Expand the map",
+      mapTitle: "Map",
+      zoomIn: "Zoom in",
+      zoomOut: "Zoom out",
+      sources: "Sources",
+    },
     retrySend: "Try again",
     thinking: "{{name}} is thinking…",
     typing_one: "{{names}} is typing…",
@@ -15525,6 +15534,7 @@ export const en = {
       web_search: "Search the web",
       web_fetch: "Read web page",
       image_search: "Search for pictures",
+      place_search: "Search for places",
       create_routine: "Create recurring task",
       update_routine: "Change recurring task",
       delete_routine: "Delete recurring task",

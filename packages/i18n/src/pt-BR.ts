@@ -3093,6 +3093,15 @@ export const ptBR = {
     long: {
       more: "Ver mais",
     },
+    answers: {
+      openNow: "Aberto agora",
+      closedNow: "Fechado agora",
+      expandMap: "Ampliar o mapa",
+      mapTitle: "Mapa",
+      zoomIn: "Aproximar",
+      zoomOut: "Afastar",
+      sources: "Fontes",
+    },
     retrySend: "Tentar de novo",
     thinking: "{{name}} está pensando…",
     typing_one: "{{names}} está digitando…",
@@ -15489,6 +15498,7 @@ export const ptBR = {
       web_search: "Buscar na web",
       web_fetch: "Ler página da web",
       image_search: "Buscar imagens",
+      place_search: "Buscar lugares",
       create_routine: "Criar tarefa que se repete",
       update_routine: "Alterar tarefa que se repete",
       delete_routine: "Apagar tarefa que se repete",

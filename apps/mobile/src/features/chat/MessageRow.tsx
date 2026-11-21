@@ -20,6 +20,7 @@ import {
 } from "@dougbot/client";
 import { actionCardOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
 import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@dougbot/client/lib/agent-talk";
+import { answerCardsOf, answerSourcesOf } from "@dougbot/client/lib/answers";
 import { APP_BRANDS } from "@dougbot/client/lib/apps";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
@@ -61,6 +62,7 @@ import { appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
+import { answerRefs } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -117,6 +119,7 @@ import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
 import { VoiceMessage } from "../voice/VoiceMessage";
 import { FilesTextOnlyFix, ReceiptMark } from "./AgentReceipts";
+import { AnswerSources, type ReplyAnswers } from "./Answers";
 import { secretRequestOf } from "./ask-store";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
@@ -216,6 +219,11 @@ interface RowProps {
   readOnly?: boolean;
   /** On its thread's own screen: a long message between agents is read whole there. */
   inThread?: boolean;
+  /**
+   * A reply still being written (its live run's draft): the cards its lines draw, in place of the message's own
+   * (`meta.cards`), docs/adr/doug-0054-rich-answers.md.
+   */
+  answers?: ReplyAnswers;
 }
 
 function RowBody({
@@ -231,6 +239,7 @@ function RowBody({
   seenBy,
   readOnly = false,
   inThread = false,
+  answers: liveAnswers,
   run: runAt = "solo",
   above,
   aboveThread = false,
@@ -290,6 +299,14 @@ function RowBody({
         ? workAnchorBody(t, said, meta, m.longWork)
         : said;
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
+  // What a search found, drawn where the reply's lines name it (docs/adr/doug-0054-rich-answers.md); such a reply is
+  // never folded under "Ver mais": its cards are what it says.
+  const hasAnswers = isAgent && answerRefs(body).length > 0;
+  const answers = useMemo(
+    () => liveAnswers ?? (isAgent && m.agentRunId ? { runId: m.agentRunId, cards: answerCardsOf(meta) } : undefined),
+    [liveAnswers, isAgent, m.agentRunId, meta],
+  );
+  const sources = useMemo(() => (isAgent ? answerSourcesOf(meta) : []), [isAgent, meta]);
   // The person's pick on a choice card (ADR 0124): one compact line, not a bubble.
   const choiceReply = meta?.choiceReply && body ? <ChoiceReply text={choiceReplyLine(body)} /> : null;
   const consulted = isAgent && m.author.id ? consultationsOf(meta) : [];
@@ -803,6 +820,7 @@ function RowBody({
       accent={accent}
       channelRefs={channelRefsOf(m.meta)}
       everyone={m.meta?.mentionsEveryone === true}
+      answers={answers}
     />
   ) : null;
   const saying = (text: string) => (
@@ -813,6 +831,7 @@ function RowBody({
       accent={accent}
       channelRefs={channelRefsOf(m.meta)}
       everyone={m.meta?.mentionsEveryone === true}
+      answers={answers}
     />
   );
   const words = deviceWait ? (
@@ -821,6 +840,8 @@ function RowBody({
     <BrainWait message={m} fallback={messageWords} />
   ) : choiceReply ? (
     choiceReply
+  ) : hasAnswers ? (
+    saying(body)
   ) : body ? (
     <ClippedMessage id={m.id} behind={behindWords} lead={talk ? saying(talk.lead) : undefined}>
       {saying(body)}
@@ -950,6 +971,7 @@ function RowBody({
                 )}
               </View>
             ) : null}
+            {sources.length > 0 ? <AnswerSources sources={sources} /> : null}
             {media ? <ChatMedia media={media} liveId={m.id} /> : null}
             {voiceOf(meta) ? <VoiceMessage message={m} /> : null}
             {/* The agents it talked to for this reply: their pill right under what it said. */}

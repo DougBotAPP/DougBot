@@ -33,7 +33,7 @@ const turns = (req: ModelRequest) => req.messages.filter((m) => m.role === "assi
 /** An answer past `WORKING_TEXT_MAX`: read as the answer before its turn ends. */
 const LONG = "Não dá para compilar aqui: faltam Go e gcc no computador. ".repeat(6);
 
-test("a 3-call tool loop: working text goes to the steps, never live; the answer shows only in its message, whole", async () => {
+test("a 3-call tool loop: working text goes to the steps, never live; the answer is written live, then posted whole", async () => {
   const env = envTool();
   f = await setup({
     toolSources: [env.source],
@@ -69,10 +69,18 @@ test("a 3-call tool loop: working text goes to the steps, never live; the answer
   expect(live).not.toContain("Começo verificando");
   expect(live).not.toContain("Go não está instalado");
 
-  // The answer too: only its message carries it; the last call said it writes.
-  const before = JSON.stringify(events.filter((e) => e.type !== "message.created"));
+  // The answer, once it reads as one, is written live (`agent.draft`, docs/adr/doug-0054-rich-answers.md): the same
+  // words its message then posts, in its place. Nothing else carries it before the message.
+  const before = JSON.stringify(events.filter((e) => e.type !== "message.created" && e.type !== "agent.draft"));
   expect(before).not.toContain("Instale os dois");
   expect(events.some((e) => e.type === "agent.typing")).toBe(true);
+  let drafted = "";
+  for (const event of events) {
+    if (event.type !== "agent.draft") continue;
+    const e = event as unknown as { at: number; text: string };
+    if (e.at >= 0) drafted = drafted.slice(0, e.at) + e.text;
+  }
+  expect(drafted.trim()).toBe(`${LONG}Instale os dois.`.trim());
 
   // Steps: the model calls keep the narration, for the run's activity.
   const [run] = await f.db.select().from(schema.agentRuns);

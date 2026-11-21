@@ -1,6 +1,7 @@
 /** Types of the private web-app API (`/api/app/*`, apps/server/src/routes/app). */
 
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@dougbot/live";
+import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -2198,6 +2199,21 @@ export type ChannelEvent =
     }
   /** The agent's first words arrived. */
   | { type: "agent.typing"; channelId: string; threadId: string; agentId: string; runId: string }
+  /**
+   * The reply as it is written (docs/adr/doug-0054-rich-answers.md): what the app holds of stretch `key` is cut at
+   * `at`, then `text` follows (`at` -1: only `cards`, the search cards its lines name). A new `key` starts empty.
+   */
+  | {
+      type: "agent.draft";
+      channelId: string;
+      threadId: string;
+      agentId: string;
+      runId: string;
+      key: string;
+      at: number;
+      text: string;
+      cards?: AnswerCard[];
+    }
   /** The agent stopped (done, failed or waiting for approval). */
   | { type: "agent.idle"; channelId: string; threadId: string; agentId: string; runId: string }
   | {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import {
   askVerdict,
   createWebToolSource,
@@ -7,6 +7,7 @@ import {
   type JudgeRequest,
   parseDuckDuckGoHtml,
   presentTools,
+  resetAnswerIds,
   type ToolContext,
   type ToolDefinition,
   toolPolicy,
@@ -47,6 +48,8 @@ function web(routes: Record<string, () => Response>, extra: Parameters<typeof cr
 }
 
 describe("web_search", () => {
+  beforeEach(() => resetAnswerIds());
+
   test("DuckDuckGo's HTML page with no key: titles, real links and snippets", async () => {
     expect(parseDuckDuckGoHtml(DDG)).toEqual([
       { title: "Notícia A", url: "https://news.example.com/a", snippet: "Texto & mais" },
@@ -68,8 +71,23 @@ describe("web_search", () => {
         costNanoUsd: 0,
       }),
     ]);
-    expect(out.content).toContain("1. Notícia A\n   https://news.example.com/a\n   Texto & mais");
-    expect(out.data).toMatchObject({ provider: "duckduckgo" });
+    // Each result is numbered for the reply's cards (docs/adr/doug-0054-rich-answers.md).
+    expect(out.content).toContain("[w1] Notícia A\n   https://news.example.com/a\n   Texto & mais");
+    expect(out.content).toContain("::card[id]");
+    expect(out.data).toMatchObject({
+      provider: "duckduckgo",
+      cards: [
+        {
+          id: "w1",
+          kind: "page",
+          title: "Notícia A",
+          url: "https://news.example.com/a",
+          site: "news.example.com",
+          text: "Texto & mais",
+          image: null,
+        },
+      ],
+    });
   });
 
   test("DuckDuckGo's page is read in linear time, however its tags are left open", () => {

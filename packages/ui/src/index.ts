@@ -51,6 +51,7 @@ export {
   stickerSeed,
   WAVE_SECONDS,
 } from "./agent/stickers";
+export { fitView, mercator, placedPins } from "./answer/map";
 export {
   BRAIN_GRID,
   BRAIN_KINDS,
@@ -106,6 +107,13 @@ export {
   randomAppearance,
 } from "./components/AgentLook";
 export { AgentSticker, type AgentStickerProps } from "./components/AgentSticker";
+export {
+  AnswerBlock,
+  AnswerCardView,
+  AnswerSources,
+  type AnswerViews,
+  type AnswerWords,
+} from "./components/AnswerCards";
 export { ApprovalCard, type ApprovalCardProps, type ApprovalStatus } from "./components/ApprovalCard";
 export { type AutonomyKind, AutonomyPixels, drawAutonomy } from "./components/AutonomyPixels";
 export {

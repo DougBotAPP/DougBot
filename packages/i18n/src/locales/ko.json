@@ -2948,6 +2948,15 @@
     "long": {
       "more": "더 보기"
     },
+    "answers": {
+      "openNow": "영업 중",
+      "closedNow": "영업 종료",
+      "expandMap": "지도 크게 보기",
+      "mapTitle": "지도",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "sources": "출처"
+    },
     "retrySend": "다시 시도",
     "thinking": "{{name}}이(가) 생각 중…",
     "typing_other": "{{names}}이(가) 입력 중…",
@@ -14698,7 +14707,8 @@
       "edit_canvas": "캔버스 편집",
       "read_document": "문서 읽기",
       "edit_document": "문서 편집",
-      "image_search": "이미지 검색"
+      "image_search": "이미지 검색",
+      "place_search": "장소 검색"
     }
   },
   "toolReview": {

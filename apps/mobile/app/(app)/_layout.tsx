@@ -328,6 +328,12 @@ function AppStack() {
         name="file/[id]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
       />
+      {/* A reply's map, expanded (docs/adr/doug-0054-rich-answers.md): full screen, so a finger moves the map and
+          never the sheet. */}
+      <Stack.Screen
+        name="answer-map"
+        options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
+      />
       {/* Live files (ADR 0196, a document: ADR 0200): pushed with the opaque bar, the grid, slides, plane or page and
           their tools laid out below it. */}
       <Stack.Screen name="spreadsheet/[id]" options={pushed} />

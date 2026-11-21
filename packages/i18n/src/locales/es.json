@@ -3115,6 +3115,15 @@
     "long": {
       "more": "Ver más"
     },
+    "answers": {
+      "openNow": "Abierto ahora",
+      "closedNow": "Cerrado ahora",
+      "expandMap": "Ampliar el mapa",
+      "mapTitle": "Mapa",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "sources": "Fuentes"
+    },
     "retrySend": "Intentar de nuevo",
     "thinking": "{{name}} está pensando…",
     "typing_one": "{{names}} está escribiendo…",
@@ -15671,7 +15680,8 @@
       "edit_canvas": "Editar pizarra",
       "read_document": "Leer documento",
       "edit_document": "Editar documento",
-      "image_search": "Buscar imágenes"
+      "image_search": "Buscar imágenes",
+      "place_search": "Buscar lugares"
     }
   },
   "toolReview": {

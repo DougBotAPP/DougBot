@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { OutboundAddressError } from "@dougbot/adapters";
 import { fakeImagePng } from "@dougbot/providers/testing";
 import {
@@ -11,6 +11,7 @@ import {
   type ToolContext,
   WEB_PICTURE_LIMITS,
 } from "../src";
+import { resetAnswerIds } from "../src/answer-cards";
 
 /**
  * Pictures from the web (ADR 0196 §8): the download guard (public addresses only, every redirect checked, a size cap,
@@ -234,6 +235,9 @@ function imageTool(routes: Record<string, Route>, extra: Parameters<typeof creat
 }
 
 describe("image_search", () => {
+  // Each search numbers its pictures for the reply (docs/adr/doug-0054-rich-answers.md): from i1 in every test.
+  beforeEach(() => resetAnswerIds());
+
   test("parsers: Brave, SearXNG and Commons give the picture, its size, its page and a credit", () => {
     expect(parseBraveImages(BRAVE)[0]).toEqual({
       title: "Sunset sky photo",
@@ -331,9 +335,9 @@ describe("image_search", () => {
     const t = imageTool({ "https://commons.wikimedia.org/w/api.php": () => Response.json(COMMONS) });
     const out = await t.run({ query: "sky" });
     expect(out.content).toContain(
-      "1. A blue sky (800×600)\n   picture: https://upload.wikimedia.org/wikipedia/commons/b/bc/Blue_sky.png\n   page: https://commons.wikimedia.org/wiki/File:Blue_sky.png\n   credit: Public domain, Wikimedia Commons",
+      "[i1] A blue sky (800×600)\n   picture: https://upload.wikimedia.org/wikipedia/commons/b/bc/Blue_sky.png\n   page: https://commons.wikimedia.org/wiki/File:Blue_sky.png\n   credit: Public domain, Wikimedia Commons",
     );
-    expect(out.content).toContain("2. Clouds over a field (1920×1280)");
+    expect(out.content).toContain("[i2] Clouds over a field (1920×1280)");
     expect(out.content).not.toContain("webm");
     expect(out.data).toMatchObject({ provider: "commons", results: 2 });
     expect(t.usage).toEqual([

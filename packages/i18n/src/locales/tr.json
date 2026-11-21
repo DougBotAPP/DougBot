@@ -3031,6 +3031,15 @@
     "long": {
       "more": "Devamını gör"
     },
+    "answers": {
+      "openNow": "Şu an açık",
+      "closedNow": "Şu an kapalı",
+      "expandMap": "Haritayı büyüt",
+      "mapTitle": "Harita",
+      "zoomIn": "Yakınlaştır",
+      "zoomOut": "Uzaklaştır",
+      "sources": "Kaynaklar"
+    },
     "retrySend": "Tekrar dene",
     "thinking": "{{name}} düşünüyor…",
     "typing_one": "{{names}} yazıyor…",
@@ -15176,7 +15185,8 @@
       "edit_canvas": "Tuvali düzenle",
       "read_document": "Belgeyi oku",
       "edit_document": "Belgeyi düzenle",
-      "image_search": "Görsel ara"
+      "image_search": "Görsel ara",
+      "place_search": "Yer ara"
     }
   },
   "toolReview": {

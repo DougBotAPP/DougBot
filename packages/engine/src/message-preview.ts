@@ -1,3 +1,4 @@
+import { withoutAnswerDirectives } from "@dougbot/ui/answer/cards";
 import { clipWhole } from "@dougbot/ui/clip";
 import { type MessageMedia, mediaOf } from "./media";
 
@@ -54,7 +55,8 @@ export const readableBody = (body: string, meta: Record<string, unknown> | null 
     return typeof review.said === "string" && review.said ? `${head}\n\n${review.said}` : head;
   }
   const notice = meta?.notice as { kind?: unknown; refs?: { answer?: unknown } } | undefined;
-  if (!notice || typeof notice !== "object") return body;
+  // A reply's card lines (docs/adr/doug-0054-rich-answers.md) are drawn only in the conversation.
+  if (!notice || typeof notice !== "object") return withoutAnswerDirectives(body);
   if (notice.kind === "routine_handoff" || notice.kind === "talker_reply" || notice.kind === "github_event")
     return body;
   return notice.kind === "consult_reply" && typeof notice.refs?.answer === "string" ? notice.refs.answer : "";

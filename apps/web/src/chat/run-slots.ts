@@ -120,8 +120,12 @@ export function waitingLast<S extends Pick<RunSlot, "runId">>(
 
 /**
  * Its block is in the conversation: it ended badly, or it has something to show while it works (its browser card, the
- * picture it is making, "sem notícias · Atualizar" on a run gone quiet). Otherwise the bar above the composer speaks for it: its face, what it
+ * picture it is making, "sem notícias · Atualizar" on a run gone quiet, its reply as it is written: `agent.draft`). Otherwise the bar above the composer speaks for it: its face, what it
  * does now, for how long, and its stop. Its words show whole, once its message is posted.
  */
 export const rowShows = (r: LiveRun, now: number) =>
-  !waitsForWords(r) || browserSteps(r.work).length > 0 || makingImage(r) || isQuiet(r, now);
+  !waitsForWords(r) ||
+  Boolean(r.draft?.text.trim()) ||
+  browserSteps(r.work).length > 0 ||
+  makingImage(r) ||
+  isQuiet(r, now);

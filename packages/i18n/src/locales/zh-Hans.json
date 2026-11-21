@@ -2951,6 +2951,15 @@
     "long": {
       "more": "查看更多"
     },
+    "answers": {
+      "openNow": "营业中",
+      "closedNow": "已打烊",
+      "expandMap": "放大地图",
+      "mapTitle": "地图",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "sources": "来源"
+    },
     "retrySend": "重试",
     "thinking": "{{name}} 正在思考…",
     "typing_other": "{{names}} 正在输入…",
@@ -14774,7 +14783,8 @@
       "edit_canvas": "编辑白板",
       "read_document": "读取文档",
       "edit_document": "编辑文档",
-      "image_search": "搜索图片"
+      "image_search": "搜索图片",
+      "place_search": "搜索地点"
     }
   },
   "toolReview": {

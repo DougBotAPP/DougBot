@@ -342,7 +342,7 @@ test("a message sent before the turn is steerable is handed to it as soon as it 
 /** Past `WORKING_TEXT_MAX`: a stretch this long is read as the answer (a stopped reply keeps it). */
 const LONG = "Vou olhar cada arquivo do projeto antes de mexer em qualquer coisa. ".repeat(5);
 
-test("a computer brain's stretches, a call and a message read mid-answer: none of its words go out before its reply", async () => {
+test("a computer brain's stretches, a call and a message read mid-answer: a stretch a call ended goes, the reply is what came after", async () => {
   f = await setup({
     toolSources: [
       {
@@ -409,14 +409,28 @@ test("a computer brain's stretches, a call and a message read mid-answer: none o
   await drained;
 
   expect(handed).toHaveLength(1);
-  // It said it writes; its step lines aside, none of its words went out but in its reply.
+  // It said it writes; its step lines aside, its words went out only as the reply being written (`agent.draft`,
+  // docs/adr/doug-0054-rich-answers.md) and in its reply.
   expect(events.some((e) => e.type === "agent.typing")).toBe(true);
-  const before = JSON.stringify(
-    events.filter((e) => e.type !== "message.created"),
+  const besideDraft = JSON.stringify(
+    events.filter((e) => e.type !== "message.created" && e.type !== "agent.draft"),
     (k, v) => (k === "said" ? undefined : v),
   );
   for (const words of ["build.gra", "dle primeiro", "A resposta", "E sobre o recado"])
-    expect([words, before.includes(words)]).toEqual([words, false]);
+    expect([words, besideDraft.includes(words)]).toEqual([words, false]);
+  // The long stretch before the call showed as it was written, and the call's end cleared it: what the app holds at
+  // the end is the reply its message posts, and the stretch's words never reach it.
+  const held = new Map<string, string>();
+  let key = "";
+  for (const event of events) {
+    if (event.type !== "agent.draft") continue;
+    const e = event as unknown as { key: string; at: number; text: string };
+    if (e.at < 0) continue;
+    key = e.key;
+    held.set(key, (held.get(key) ?? "").slice(0, e.at) + e.text);
+  }
+  expect([...held.values()].some((t) => t.includes("Vou olhar o build"))).toBe(true);
+  expect(held.get(key)?.trim()).toBe(`${LONG}A resposta.\n\nE sobre o recado.`.trim());
   const main = await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id);
   expect(main.at(-1)?.body).toBe(`${LONG}A resposta.\n\nE sobre o recado.`.trim());
 });

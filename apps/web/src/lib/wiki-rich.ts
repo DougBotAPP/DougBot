@@ -116,6 +116,9 @@ function blockHtml(b: MdRangedBlock, at: number): string {
       return rawHtml(`![[${b.target}]]`, b.target, "p").replace("<p ", `<p data-b="${at}" `);
     case "rule":
       return `<hr data-b="${at}">`;
+    // Never parsed here (the editor parses without `answers`): an agent's reply's card line.
+    case "answer":
+      return tag("p", esc(`::${b.kind}[${b.refs.join(",")}]`));
     // The editor parses without `details`: a `<details>` block stays its lines, as written.
     case "details":
       return tag("p", esc(`${b.summary}\n${b.body}`));
