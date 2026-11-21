@@ -25,8 +25,8 @@ const TASKS = [
   updatedAt: ago(60 * (i + 1)),
 }));
 
-/** The harness's own zone (the browser that shoots runs on this machine): a routine there reads with no zone note. */
-const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+/** The sample person's own zone (Ana's, `fixtures.ts`): a routine there reads with no zone note. */
+const ZONE = "America/Sao_Paulo";
 
 /** Each routine's schedule as the server sends it: its rule (the picker's), cron and words. */
 const schedule = (rule: Record<string, unknown>, cron: string, description: string) => ({
