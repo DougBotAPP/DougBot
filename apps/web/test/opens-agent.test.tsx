@@ -105,10 +105,11 @@ describe("the picture on an agent's card", () => {
     expect(screen().queryByRole("alertdialog")).toBeNull();
   });
 
-  test("its bot carries its state, no status dot beside it (IDENTIDADE.md §7)", async () => {
+  test("its bot carries its state, and its status dot on the corner as people's", async () => {
     await go(seedState());
     const c = await openCard();
-    expect(c.querySelector(".ac-avatar__badge")).toBeNull();
+    // DougBot's bots wear the status dot too (online, busy, away, offline at a glance), on the face's corner.
+    expect(c.querySelector(".ac-avatar--bot > .ac-avatar__badge .ac-presence")).toBeTruthy();
     expect(c.querySelector(".ac-avatar--bot[data-estado]")).toBeTruthy();
   });
 

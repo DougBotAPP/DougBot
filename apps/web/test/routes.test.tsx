@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { afterEach } from "bun:test";
-import { cleanup } from "@testing-library/react";
+import { act, cleanup, fireEvent } from "@testing-library/react";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -63,8 +63,9 @@ describe("route guards", () => {
       const { router } = await renderApp(path, { api: as("owner") });
       await settle(10);
       expect(router.state.location.pathname).toBe("/onboarding");
-      // At what it does, its next step (ADR 0162): never the questions that would make another workspace.
-      expect(screen().getByRole("heading", { name: "O que a Acme faz?" })).toBeTruthy();
+      // At its company's step, its next (docs/adr/doug-0042-onboarding-curto.md): never the questions that would make
+      // another workspace.
+      expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
       expect(screen().queryByRole("heading", { name: "Como se chama o seu workspace?" })).toBeNull();
       expect(screen().queryByRole("heading", { name: "Para que você vai usar o DougBot?" })).toBeNull();
       cleanup();
@@ -112,11 +113,14 @@ describe("route guards", () => {
     expect(screen().getByRole("heading", { name: "Você não faz parte deste workspace" })).toBeTruthy();
   });
 
-  test("Threads: the page, and a thread that doesn't exist (designed states)", async () => {
-    await renderApp(`/org/${ORG_ID}/threads`, { api: createFakeApi() });
+  test("Threads: a channel's page, and a thread that doesn't exist (designed states)", async () => {
+    // A channel's threads (its header's "Threads (N)"): with no channel the address goes to Tarefas (ADR doug-0018).
+    await renderApp(`/org/${ORG_ID}/threads?channel=${ENG_ID}`, { api: createFakeApi() });
     await settle();
     expect(screen().getByRole("heading", { level: 1, name: "Threads" })).toBeTruthy();
-    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe("Assuntos que saíram dos grupos e das DMs.");
+    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
+      "Conversas em thread. O que precisa ser feito fica em Tarefas.",
+    );
     expect(screen().getByText("Cada assunto na sua própria conversa")).toBeTruthy();
     // All teaches how a thread starts; the other tabs only say they're empty and lead back to All.
     expect(document.querySelector(".ac-empty__text")?.textContent).toBe(
@@ -128,7 +132,7 @@ describe("route guards", () => {
       ["closed", "Nada fechado por aqui"],
       ["archived", "Nenhuma thread arquivada"],
     ]) {
-      await renderApp(`/org/${ORG_ID}/threads?tab=${tab}`, { api: createFakeApi() });
+      await renderApp(`/org/${ORG_ID}/threads?channel=${ENG_ID}&tab=${tab}`, { api: createFakeApi() });
       await settle();
       const empty = document.querySelector(".ac-empty") as HTMLElement;
       expect(empty.querySelector(".ac-empty__title")?.textContent).toBe(title);
@@ -152,8 +156,10 @@ describe("route guards", () => {
     state.instance = { cloud: false };
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle();
-    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    expect(nav.querySelector(".sidebar__org-where")?.textContent).toBe("Seu servidor");
+    // DougBot's head is the person, whose button opens the workspace's menu: where it lives is said there.
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Conta: / })));
+    await settle(3);
+    expect(document.querySelector(".sidebar__org-where")?.textContent).toBe("Seu servidor");
   });
 
   test("the sidebar lists channels, DMs (people and agents) and the pending approvals count, proposals in it", async () => {
@@ -163,10 +169,9 @@ describe("route guards", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle();
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    // The head: me, the workspace and its agents under my name.
     expect(nav.textContent).toContain("Acme");
-    expect(nav.textContent).toContain("2 membros · 2 agentes");
-    // Where the workspace lives, before its counts.
-    expect(nav.querySelector(".sidebar__org-where")?.textContent).toBe("Cloud");
+    expect(nav.textContent).toContain("2 agentes");
     // Two approvals and the two proposals waiting, on the one entry for what waits on me (proposals count there
     // unless they have a row of their own).
     expect(screen().getByLabelText("4 coisas esperando você").textContent).toBe("4");
@@ -175,7 +180,13 @@ describe("route guards", () => {
     }
     // Money never shows in the sidebar (US$ 15,40 of US$ 60); the budget's use is the account menu's.
     expect(nav.textContent).not.toContain("US$");
-    expect(screen().getByRole("button", { name: /^Conta: / })).toBeTruthy();
+    // The workspace's menu, from my button: where it lives, before its counts.
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Conta: / })));
+    await settle(3);
+    expect(document.querySelector(".sidebar__org-where")?.textContent).toBe("Cloud");
+    expect(document.querySelector(".sidebar__org-where")?.parentElement?.textContent).toContain(
+      "2 membros · 2 agentes",
+    );
   });
 
   test("under the person's name only their status line: no budget bar (ADR 0084)", async () => {

@@ -921,7 +921,7 @@ export const en = {
         whatsapp: {
           contact: "Client",
           online: "online",
-          ask: "Hi! Do you deliver tomorrow?",
+          ask: "Hi, do you deliver tomorrow?",
           answer: "We do, until 6 pm. Want me to book yours now?",
           via: "answered by the agent",
           agent: "Mark answers your number",

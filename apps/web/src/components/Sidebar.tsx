@@ -588,6 +588,7 @@ export function Sidebar() {
       // Focus on a row the rail hides would be lost: back to the toggle (the title bar's, in the Mac app).
       if (sideRef.current?.contains(document.activeElement)) {
         document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
+        toggleFocus.current = true;
       }
       closeTabletSidebar();
     };
@@ -606,6 +607,20 @@ export function Sidebar() {
       document.removeEventListener("focusin", onOutside, true);
     };
   }, [float]);
+  // The full sidebar has its toggle on top and the rail at its foot, so a press (or Esc) swaps the button for another
+  // one: focus that was on it follows it, or it would fall to the page and the next press would need the mouse.
+  const toggleFocus = useRef(false);
+  const onToggle = () => {
+    toggleFocus.current = document.activeElement?.matches("[data-sidebar-toggle]") ?? false;
+    toggleCollapsed();
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the rail flips
+  useLayoutEffect(() => {
+    if (!toggleFocus.current) return;
+    toggleFocus.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    sideRef.current?.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
+  }, [rail]);
 
   // The open conversation stays in sight: once per navigation (as soon as its row exists), a row
   // hidden past the list's edge is brought to the middle. Later scrolling is the person's. A pinned agent's face
@@ -1042,7 +1057,7 @@ export function Sidebar() {
     "aria-label": collapseLabel,
     title: collapseLabel,
     "aria-expanded": compact || !collapsed,
-    onClick: compact ? () => drawer?.close({ restoreFocus: true }) : toggleCollapsed,
+    onClick: compact ? () => drawer?.close({ restoreFocus: true }) : onToggle,
   } as const;
   // DougBot's head opens the workspace's own menu from the person's.
   const headRef = useRef<HTMLDivElement>(null);
@@ -2702,6 +2717,9 @@ function AccountMenu({
         <ChangeAvatarDialog open={photo} onClose={() => setPhoto(false)} />
         <SetStatusDialog open={statusOpen} onClose={() => setStatusOpen(false)} />
         <OpenOnPhoneDialog open={phone} onClose={() => setPhone(false)} />
+        {/* Sua conta's E-mail opens it by the address (`?account=email`): the head is the only account menu a team's
+            full sidebar draws, so it holds it too. */}
+        <EmailDialog open={account === "email"} onClose={() => setAccount(null)} />
         <AddPasswordDialog open={account === "password"} onClose={() => setAccount(null)} />
         <DeleteAccountDialog open={account === "delete"} onClose={() => setAccount(null)} />
       </>
@@ -3105,6 +3123,13 @@ function WorkspaceMenu({
         title={org.name}
         meta={
           <>
+            {/* With no button of its own (DougBot's head), where it lives is said here, before its counts. */}
+            {control && place && (
+              <span className="sidebar__org-where">
+                <Icon name={SERVER_PLACE_ICON[place]} size={14} />
+                {t(`hosting.badge.${place}`)}
+              </span>
+            )}
             {summary}
             {/* The agents the summary counts: the right hand isn't one of them, so no face beside "0 agents". */}
             {dir.agents.some((a) => !isRightHand(a)) && (

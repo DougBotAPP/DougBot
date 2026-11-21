@@ -123,11 +123,12 @@ describe("a personal workspace's sidebar", () => {
       "Drive",
       "Calendário",
       "Tarefas",
-      "Threads",
+      // Threads is no tool (a channel's header opens its threads, ADR doug-0018); Quadros, this instance's boards.
+      "Quadros",
       "Equipe",
       "Wiki",
       "Painéis",
-      "Gerenciador de tarefas",
+      "Atividade dos agentes",
     ]);
     expect(within(menu).getByRole("button", { name: /Ir para…/ })).toBeTruthy();
     const tasks = within(menu).getByRole("link", { name: /Tarefas/ });

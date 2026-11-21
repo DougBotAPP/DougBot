@@ -6,7 +6,7 @@ setupDom();
 import type { Message } from "@dougbot/client";
 import { applyChannelEvent, emptyStreams, runsInChannel, type StreamsState } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -70,7 +70,8 @@ describe("a reply with tools in between: its words wait for its message", () => 
 
 describe("live row and Parar", () => {
   const open = async () => {
-    const state = seedState();
+    // Rows with a header line: a bubble (DougBot's default look) carries its name and time inside the text's box.
+    const state = withChatPrefs(seedState(), { channelStyle: "comfortable" });
     const api = createFakeApi(state);
     const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(5);
@@ -131,7 +132,7 @@ describe("live row and Parar", () => {
     await act(async () => fireEvent.click(head));
     const lines = [...reply.querySelectorAll<HTMLElement>("button.ac-tools__row")];
     expect(lines).toHaveLength(2);
-    expect(lines.at(-1)?.textContent).toContain("Rodou 1 linha de python · saída 2 B");
+    expect(lines.at(-1)?.textContent).toContain("Rodou 1 linha de python · saída 2 bytes");
   });
 
   test("Parar: one click on the composer's stop, its row goes, then its stopped message: 'You stopped Ada | Continue'", async () => {

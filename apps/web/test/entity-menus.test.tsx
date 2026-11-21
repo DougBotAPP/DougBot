@@ -142,6 +142,7 @@ describe("an agent", () => {
       "Ver perfil",
       "Fixar no topo",
       "Copiar @ada",
+      "Ocultar da barra",
       "Novo setor com Ada",
       "Editar agente",
       "Copiar link",
@@ -230,11 +231,12 @@ describe("typing keeps the browser's menu", () => {
 });
 
 describe("the sidebar's sections, in my order", () => {
+  // DougBot's team sidebar keeps the tools on top, under Ir para…: the sections that move are the lists under them.
   const blocks = () => [...nav().querySelectorAll<HTMLElement>(".sidebar__block")].map((b) => b.dataset.section);
 
   test("the default order; Mover para baixo on Grupos saves the new one; Restaurar ordem padrão goes back", async () => {
     const { state } = await go();
-    expect(blocks()).toEqual(["tools", "channels", "agents", "people"]);
+    expect(blocks()).toEqual(["channels", "agents", "people"]);
     await act(async () =>
       fireEvent.click(
         within(nav()).getByRole("button", { name: "Arraste para mover a seção Grupos ou clique para ver as opções" }),
@@ -243,20 +245,20 @@ describe("the sidebar's sections, in my order", () => {
     await settle(2);
     expect(within(menu()).getByRole("menuitem", { name: "Mover para cima" }).getAttribute("aria-disabled")).toBe(null);
     await pick("Mover para baixo");
-    expect(blocks()).toEqual(["tools", "agents", "channels", "people"]);
+    expect(blocks()).toEqual(["agents", "channels", "people"]);
     expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").map((c) => c.args[1])).toEqual([
       ["tools", "agents", "channels", "people"],
     ]);
 
     await rightClick(within(nav()).getByRole("button", { name: "Mensagens diretas" }));
     await pick("Restaurar ordem padrão");
-    expect(blocks()).toEqual(["tools", "channels", "agents", "people"]);
+    expect(blocks()).toEqual(["channels", "agents", "people"]);
     expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").at(-1)?.args[1]).toBeNull();
   });
 
   test("a saved order comes back: agents first; the top one can't go up", async () => {
     await go(`c/${ENG_ID}`, seedState({ sidebarOrder: ["agents", "people", "tools", "channels"] }));
-    expect(blocks()).toEqual(["agents", "people", "tools", "channels"]);
+    expect(blocks()).toEqual(["agents", "people", "channels"]);
     await rightClick(within(nav()).getByRole("button", { name: "Agentes" }));
     expect(within(menu()).getByRole("menuitem", { name: "Mover para cima" }).hasAttribute("data-disabled")).toBe(true);
   });
@@ -275,16 +277,12 @@ describe("dragging in the sidebar", () => {
     expect(images[0]?.classList.contains("sidebar__section-head")).toBe(true);
     expect(images[0]?.textContent).toContain("Grupos");
     await act(async () => fireEvent.dragEnd(grip, { dataTransfer }));
-    await act(async () =>
-      fireEvent.dragStart(
-        within(nav()).getByRole("button", {
-          name: "Arraste para mover a seção Ferramentas ou clique para ver as opções",
-        }),
-        { dataTransfer },
-      ),
-    );
-    // The tools have no header: the ghost is all of them, which is what moves.
-    expect(images[1]?.classList.contains("sidebar__tools")).toBe(true);
+    // The tools sit on top, under Ir para…, in DougBot's team sidebar: no grip moves them.
+    expect(
+      within(nav()).queryByRole("button", {
+        name: "Arraste para mover a seção Ferramentas ou clique para ver as opções",
+      }),
+    ).toBeNull();
   });
 
   test("one mark where a drag lands, the same for sections, channels, categories and agents", () => {

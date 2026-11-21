@@ -209,7 +209,7 @@ test("out of view, the conversation's bar says who asks: the right hand, with wh
     await go(withDigest(state, ["ap-a", "ap-b"]));
     const bar = document.querySelector(".ac-typing") as HTMLElement;
     expect(bar.hasAttribute("data-ask")).toBe(true);
-    expect(bar.textContent).toContain("Lodi espera sua autorização");
+    expect(bar.textContent).toContain("Doug espera sua autorização");
     expect(bar.textContent).toContain("2 pedidos de rotina");
     expect(bar.textContent).not.toContain("Agente");
   } finally {

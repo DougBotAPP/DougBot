@@ -913,7 +913,7 @@ export const ptBR = {
         whatsapp: {
           contact: "Cliente",
           online: "online",
-          ask: "Oi! Vocês entregam amanhã?",
+          ask: "Oi, vocês entregam amanhã?",
           answer: "Entregamos sim, até as 18h. Quer que eu já reserve o seu?",
           via: "respondido pelo agente",
           agent: "Mark atende o seu número",

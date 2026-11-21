@@ -362,7 +362,7 @@ describe("Como pensa", () => {
   };
 
   test("says Rápida next to the model when that is its speed, and nothing at the standard one", async () => {
-    expect(await thinks("fast")).toMatch(/GPT-6\.1 Sol pelo plano do ChatGPT.* · Rápida/);
+    expect(await thinks("fast")).toMatch(/ChatGPT · GPT-6\.1 Sol · Rápida/);
     cleanup();
     expect(await thinks()).not.toContain("Rápida");
   });
