@@ -30,6 +30,7 @@ import {
   useScrollUnderPushedOptions,
   useTheme,
 } from "@/ui";
+import { glassLook } from "@/ui/glass-look";
 import { withAlpha } from "@/ui/palette";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
@@ -416,15 +417,24 @@ const styles = StyleSheet.create({
 });
 
 /**
- * A raised, neutral surface (the cards inside messages): raised background, the e1 shadow (e2 for what
- * asks for you: an approval) and lit top edge.
+ * A card's surface (the cards inside messages and on every feature screen): the redesign's glass without a blur
+ * (docs/adr/doug-0056-redesign-vidro-celular.md), its fill as one translucent step and its rim as a per-side border,
+ * bright on top. No box shadow: on iOS every one is an offscreen layer redrawn each frame (`surfaces.ts`). `e2` (what
+ * asks for you: an approval) is the same glass; the card's own words say it waits.
  */
-export function useSurface(elevation: "e1" | "e2" = "e1") {
-  const { colors, shadows } = useTheme();
-  return useMemo(
-    () => ({ backgroundColor: colors.raised, boxShadow: `${shadows[elevation]}, ${shadows.top}` }),
-    [colors.raised, shadows, elevation],
-  );
+export function useSurface(_elevation: "e1" | "e2" = "e1") {
+  const { scheme } = useTheme();
+  return useMemo(() => glassSurface(scheme), [scheme]);
+}
+
+/** The glass card as one style: a flat translucent fill and the rim (`useSurface`, `GlassCard` without its gradient). */
+export function glassSurface(scheme: "light" | "dark") {
+  const look = glassLook(scheme, "card");
+  return {
+    backgroundColor: scheme === "dark" ? "rgba(236, 240, 244, 0.055)" : "rgba(255, 255, 255, 0.78)",
+    ...look.rim,
+    borderWidth: look.rimWidth,
+  };
 }
 
 /** Agents inside stop moving while the screen is not showing (another screen is on top). */

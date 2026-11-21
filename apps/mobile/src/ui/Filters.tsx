@@ -6,10 +6,13 @@ import { fadesOf } from "./filters-edges";
 import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import type { IconName } from "./icons.data";
-import { SCREEN_X, TOOL_H, TOUCH } from "./rhythm";
+import { PAGE_X, TOOL_H, TOUCH } from "./rhythm";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
+
+/** A chip's height (the mockups' `.chip`: 12-point words, 6 above and below). */
+const CHIP_H = 30;
 
 /** How much of the pill before stays in sight when the row follows the selected one. */
 const PEEK = 40;
@@ -35,14 +38,15 @@ export interface FiltersProps {
 }
 
 /**
- * Horizontal glass chips over a list (the redesign's `.chip`): the chosen one green (solid lime in dark, green glass in
- * light), the others clear glass, each rim a per-side border, no shadow. The row follows the chosen one when it changes
- * from outside.
+ * Horizontal glass chips over a list (the redesign's `.chip`): the chosen one solid lime in dark and clear glass in
+ * light, the others a faint plate, each rim a per-side border, no shadow. The row follows the chosen one when it
+ * changes from outside.
  */
 export function Filters({ items, value, onChange }: FiltersProps) {
   const { colors, scheme } = useTheme();
-  const green = glassLook(scheme, "green");
-  const clear = glassLook(scheme, "clear");
+  // The chosen chip: solid lime in dark, clear glass in light (the mockups' `.chip.s`); the others a faint plate.
+  const chosenLook = glassLook(scheme, scheme === "dark" ? "green" : "clear");
+  const plain = glassLook(scheme, "plate");
   const row = useRef<ScrollViewInstance>(null);
   const lefts = useRef(new Map<string, number>());
   const chosen = typeof value === "string" ? [value] : value;
@@ -66,7 +70,7 @@ export function Filters({ items, value, onChange }: FiltersProps) {
         // A ScrollView grows and shrinks by default: in a screen's column beside another one, the chips took half the
         // height, and under a list that fills the rest (the tasks board) they were squeezed and cut at the bottom.
         style={{ flexGrow: 0, flexShrink: 0 }}
-        contentContainerStyle={{ gap: 8, paddingHorizontal: SCREEN_X, paddingBottom: 4 }}
+        contentContainerStyle={{ gap: 6, paddingHorizontal: PAGE_X, paddingBottom: 4 }}
         onLayout={(e) => {
           const width = e.nativeEvent.layout.width;
           setEdges((v) => (v.width === width ? v : { ...v, width }));
@@ -80,8 +84,8 @@ export function Filters({ items, value, onChange }: FiltersProps) {
       >
         {items.map((item) => {
           const on = chosen.includes(item.key);
-          const look = on ? green : clear;
-          const color = on ? green.ink : colors.muted;
+          const look = on ? chosenLook : plain;
+          const color = on ? chosenLook.ink : colors.muted;
           const pill = (
             <Pressable
               key={item.key}
@@ -93,15 +97,15 @@ export function Filters({ items, value, onChange }: FiltersProps) {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               // The slop makes the pill's target the 44 a finger needs without spacing the row out.
-              hitSlop={{ top: (TOUCH - TOOL_H) / 2, bottom: (TOUCH - TOOL_H) / 2 }}
+              hitSlop={{ top: (TOUCH - CHIP_H) / 2, bottom: (TOUCH - CHIP_H) / 2 }}
               style={({ pressed }) => (pressed && !on ? { opacity: 0.6 } : null)}
             >
               <View
                 style={{
-                  minHeight: TOOL_H,
+                  minHeight: CHIP_H,
                   paddingHorizontal: 12,
                   // Round, as the mockups' chips: a pill you press to filter.
-                  borderRadius: TOOL_H / 2,
+                  borderRadius: CHIP_H / 2,
                   overflow: "hidden",
                   ...look.rim,
                   borderWidth: look.rimWidth,
@@ -119,7 +123,7 @@ export function Filters({ items, value, onChange }: FiltersProps) {
                 />
                 <RNText
                   maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                  style={[systemText("footnote", on ? weights.semibold : weights.medium), { color }]}
+                  style={[systemText("caption", on ? weights.semibold : weights.regular), { color }]}
                 >
                   {item.label}
                 </RNText>

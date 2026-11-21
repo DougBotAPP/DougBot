@@ -45,6 +45,7 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
   const radius = page ? PAGE_RADIUS : RADIUS;
   const { colors, motion, reducedMotion, scheme } = useTheme();
   const track = glassLook(scheme, "card");
+  // The chosen cell: the mockups' `.seg span.s` (a lit white step in dark, clear glass in light).
   const cell = glassLook(scheme, "clear");
   const [boxes, setBoxes] = useState<Record<string, { x: number; width: number }>>({});
   const at = boxes[value];
@@ -155,7 +156,7 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
                 adjustsFontSizeToFit
                 minimumFontScale={0.75}
                 style={[
-                  systemText(page ? "callout" : "footnote", weights.semibold),
+                  systemText(page ? "callout" : "footnote", weights.medium),
                   { color: on ? colors.ink : colors.muted },
                 ]}
               >

@@ -258,26 +258,27 @@ describe("Atividade: cards and what comes next", () => {
 });
 
 describe("the native look", () => {
-  test("light: DougBot's light stage, white cards, AA secondary text, amber for waiting, green only as its own tokens", () => {
+  test("light: the redesign's ice stage, white cards, AA secondary text, the lime for waiting, green only as its own tokens", () => {
     const c = appColors("light");
-    expect(c.bg).toBe("#F4F6F2");
+    expect(c.bg).toBe("#EEF0EC");
     expect(c.raised).toBe("#FFFFFF");
     expect(c.grouped).toBe(c.bg);
-    expect(c.amber).toBe("#9A5B00");
+    // Only the brand's colors: what waits on you reads in the lime's dark tone, never amber.
+    expect(c.amber).toBe("#3F8500");
     // The green is never a theme color: only its own tokens, and words in it take the dark variant (AA).
     expect(c.agent).not.toBe("#9CFA05");
     expect(c.green).toBe("#9CFA05");
     expect(c.greenText).toBe("#3E6B00");
   });
 
-  test("dark: DougBot's stage (grouped is the background, my bubble in the lime's wash)", () => {
+  test("dark: the redesign's near-black stage (grouped is the background, my bubble the glass itself)", () => {
     const c = appColors("dark");
-    expect(c.bg).toBe("#0A0A0A");
+    expect(c.bg).toBe("#070807");
     expect(c.grouped).toBe(c.bg);
-    // The site's own bubble: 14% of the lime over the glass's step (docs/adr/doug-0016-doug-pinned.md).
-    expect(c.bubble).toBe("#2C3917");
-    // Theirs a step lighter than the glass, so it stands off the textured backdrop.
-    expect(c.bubbleTheirs).toBe("#2A2A2A");
+    // The mockups' `.mine.g`: my bubble is the glass card's own step (docs/adr/doug-0056-redesign-vidro-celular.md).
+    expect(c.bubble).toBe("#1B1C1B");
+    // Theirs a step lighter than the glass, so it stands off the backdrop.
+    expect(c.bubbleTheirs).toBe("#1C1D1C");
     expect(c.greenText).toBe("#9CFA05");
     expect(appShadows("dark").e1.length).toBeGreaterThan(0);
   });

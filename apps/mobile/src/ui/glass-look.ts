@@ -13,9 +13,11 @@ import type { Scheme } from "./palette";
  * - `clear`: a selected or secondary control (a chip, a secondary button, the selected tab): clear glass in light,
  *   a faint white step in dark.
  * - `green`: the screen's main action: solid lime in dark, green glass (translucent lime, dark green words) in light.
- * - `own`: my message bubble: pale green glass.
+ * - `own`: my message bubble: the glass itself in dark (the mockups' `.mine.g`), pale green glass in light.
+ * - `plate`: a secondary button, a chip, a small control (`.b`, `.sbn`, `.chip`): a faint white step with its rim in
+ *   dark, clear glass in light.
  */
-export type GlassKind = "card" | "clear" | "green" | "own";
+export type GlassKind = "card" | "clear" | "green" | "own" | "plate";
 
 export interface GlassRim {
   borderTopColor: string;
@@ -89,20 +91,46 @@ const DARK: Record<GlassKind, GlassLook> = {
     ink: "#0A0A0A",
   },
   own: {
-    fill: ["rgba(156, 250, 5, 0.2)", "rgba(156, 250, 5, 0.1)"],
+    fill: [
+      "rgba(232, 236, 240, 0.11)",
+      "rgba(255, 255, 255, 0.025)",
+      "rgba(255, 255, 255, 0.015)",
+      "rgba(210, 216, 222, 0.07)",
+    ],
+    locations: [0, 0.4, 0.6, 1],
+    rim: rim(
+      "rgba(255, 255, 255, 0.36)",
+      "rgba(255, 255, 255, 0.2)",
+      "rgba(190, 196, 204, 0.12)",
+      "rgba(200, 206, 212, 0.18)",
+    ),
+    rimWidth: 1,
+    ink: "#F2F3EF",
+  },
+  plate: {
+    fill: ["rgba(255, 255, 255, 0.07)", "rgba(255, 255, 255, 0.05)"],
     locations: [0, 1],
     rim: rim(
-      "rgba(214, 255, 120, 0.42)",
-      "rgba(156, 250, 5, 0.24)",
-      "rgba(156, 250, 5, 0.16)",
-      "rgba(156, 250, 5, 0.18)",
+      "rgba(255, 255, 255, 0.16)",
+      "rgba(255, 255, 255, 0.08)",
+      "rgba(255, 255, 255, 0.07)",
+      "rgba(255, 255, 255, 0.06)",
     ),
     rimWidth: 1,
     ink: "#F2F3EF",
   },
 };
 
+const LIGHT_CLEAR: GlassLook = {
+  fill: ["rgba(255, 255, 255, 0.85)", "rgba(255, 255, 255, 0.45)", "rgba(255, 255, 255, 0.65)"],
+  locations: [0, 0.55, 1],
+  rim: rim("#FFFFFF", "rgba(255, 255, 255, 0.95)", "rgba(13, 14, 12, 0.1)", "rgba(13, 14, 12, 0.14)"),
+  rimWidth: 1.5,
+  ink: "#0D0E0C",
+};
+
 const LIGHT: Record<GlassKind, GlassLook> = {
+  plate: LIGHT_CLEAR,
   card: {
     fill: ["rgba(255, 255, 255, 0.92)", "rgba(255, 255, 255, 0.62)", "rgba(246, 248, 250, 0.72)"],
     locations: [0, 0.45, 1],

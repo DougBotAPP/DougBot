@@ -34,12 +34,12 @@ export interface ButtonProps {
   hint?: string;
 }
 
-/** In a card or a row: 32 tall and round (the site's pill), its target grown to 44 past it (`slopOf`). */
+/** In a card or a row: 32 tall and round (the mockups' `.sbn`), its target grown to 44 past it (`slopOf`). */
 const SMALL = { height: TOOL_H, radius: TOOL_H / 2, padding: 14, text: "subhead", icon: 16 } as const;
 
-/** DougBot's button: 44 tall and round as on dougbot.app (the site's pill buttons), Inter 600 15/22. */
+/** The redesign's button (the mockups' `.b`): 40 tall and round, 16 at its sides, Inter 600 13.5. */
 export const BUTTON_SIZES = {
-  md: { height: 44, radius: 22, padding: 20, text: "subhead", icon: 18 },
+  md: { height: 40, radius: 20, padding: 16, text: "subhead", icon: 18 },
   // A request's footer in the conversation: the in-card small button, so the card stays a message.
   card: SMALL,
   sm: SMALL,
@@ -91,7 +91,7 @@ export function Button({
   const s = BUTTON_SIZES[size];
   const primary = variant === "primary";
   const glass =
-    variant === "primary" ? glassLook(scheme, "green") : variant === "secondary" ? glassLook(scheme, "clear") : null;
+    variant === "primary" ? glassLook(scheme, "green") : variant === "secondary" ? glassLook(scheme, "plate") : null;
   const textColor = glass ? glass.ink : colors.muted;
   return (
     <PressScale

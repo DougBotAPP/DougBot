@@ -18,9 +18,9 @@ describe("my own bubble is the brand's green", () => {
       expect(contrastOf(c.greenInk, ownBubble("strong", c).fill)).toBeGreaterThanOrEqual(4.5);
     });
   }
-  test("the lime of the identity, never a blue", () => {
-    expect(appColors("dark").bubble).toBe("#2C3917");
-    expect(appColors("light").bubble).toBe("#E4F3C8");
+  test("the redesign's own bubble: the glass itself in dark, pale green glass in light, never a blue", () => {
+    expect(appColors("dark").bubble).toBe("#1B1C1B");
+    expect(appColors("light").bubble).toBe("#E6F6CC");
   });
   test("the conversation takes no agent color for my bubble any more", async () => {
     const look = await read("features/chat/look.ts");

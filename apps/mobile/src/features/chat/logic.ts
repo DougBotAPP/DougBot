@@ -90,15 +90,15 @@ export const quietInset = (look: InsetLook) => (look.faces ? MSG_TEXT : rowBodyI
 /**
  * A message's words per Tamanho do texto (`textSize`, packages/client/src/lib/chat-look.ts), in points, both systems
  * alike. The system's own text size (Dynamic Type, Android's font scale) multiplies them, up to `CHAT_TEXT_MAX_SCALE`.
- * `md`, the default, is iOS's body (17 on 24), the size people read comfortably in a chat on the phone; the steps
- * around it go two points each way. Lines about 1.4 times the size.
+ * `md`, the default, is the redesign's conversation (docs/adr/doug-0056-redesign-vidro-celular.md: 15.5 on 24, the
+ * mockups' `.say`); the steps around it go two points each way, lines about 1.55 times the size.
  */
 export const CHAT_TEXT: Record<ChatTextSize, { fontSize: number; lineHeight: number }> = {
-  xs: { fontSize: 13, lineHeight: 18 },
-  sm: { fontSize: 15, lineHeight: 21 },
-  md: { fontSize: 17, lineHeight: 24 },
-  lg: { fontSize: 19, lineHeight: 27 },
-  xl: { fontSize: 21, lineHeight: 29 },
+  xs: { fontSize: 11.5, lineHeight: 18 },
+  sm: { fontSize: 13.5, lineHeight: 21 },
+  md: { fontSize: 15.5, lineHeight: 24 },
+  lg: { fontSize: 17.5, lineHeight: 27 },
+  xl: { fontSize: 19.5, lineHeight: 30 },
 };
 /**
  * How far the system's text size may grow a message's words and the name over them: every Android scale (up to 2) and
@@ -111,9 +111,9 @@ export const chatNameOf = (text: ChatText) => ({
   fontSize: text.fontSize - 1,
   lineHeight: text.lineHeight - 2,
 });
-/** The time beside the name, on its line: two points under the words (15 at the default), never under 11. */
+/** The time beside the name, on its line: small and quiet (the mockups' 11.5 at the default), never under 10. */
 export const chatTimeOf = (text: ChatText) => ({
-  fontSize: Math.max(11, text.fontSize - 2),
+  fontSize: Math.max(10, text.fontSize - 4),
   lineHeight: text.lineHeight - 2,
 });
 /** Code, inline or in its card: the mono face runs wide, so two points under the words (15 on 23 at the default). */
