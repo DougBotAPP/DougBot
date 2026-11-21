@@ -4109,6 +4109,10 @@
       "callSomeone": "Zadzwoń do kogoś",
       "youLower": "ty",
       "seeFirst": "Zobacz najpierw",
+      "approveAs": {
+        "publish": "Można opublikować",
+        "send": "Można wysłać"
+      },
       "planStep": "{{done}} z {{total}}",
       "talkTo": "Napisz do {{name}}"
     },

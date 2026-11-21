@@ -3937,6 +3937,10 @@
       "callSomeone": "Llamar a alguien",
       "youLower": "tú",
       "seeFirst": "Ver antes",
+      "approveAs": {
+        "publish": "Puedes publicar",
+        "send": "Puedes enviar"
+      },
       "planStep": "{{done}} de {{total}}",
       "talkTo": "Habla con {{name}}"
     },

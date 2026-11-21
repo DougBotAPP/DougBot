@@ -143,7 +143,8 @@ export function HeaderPill({
   // A channel's faces show while the name keeps its least room beside them in the pill's room.
   const showTrailing = Boolean(trailing) && room - bare - faces >= MIN_WORDS;
   const chrome = bare + (showTrailing ? faces : 0);
-  const words = Math.max(nameWidth ?? 0, subtitle ? lineWidth : 0);
+  // The line's width counts its work dots, or a line that fits slid under them.
+  const words = Math.max(nameWidth ?? 0, subtitle ? lineWidth + (working ? DOTS_W : 0) : 0);
   // Closed, the pill is a circle around its lead (no lead to close around: it stays open): reading far up, or when the
   // bar's buttons leave it less than its least width.
   const closed = (collapsed || room < MIN_WIDTH) && Boolean(lead);
@@ -309,13 +310,16 @@ function StatusLine({
           style={[styles.line, styles.lineRow]}
         >
           {working ? <WorkDots color={color} /> : null}
-          <SlidingText
-            text={text}
-            natural={natural}
-            box={box - (working ? DOTS_W : 0)}
-            reduced={reduced}
-            color={color}
-          />
+          {/* Its own clipped room: a long line slides within it, never under the dots. */}
+          <View style={styles.slideRoom}>
+            <SlidingText
+              text={text}
+              natural={natural}
+              box={box - (working ? DOTS_W : 0)}
+              reduced={reduced}
+              color={color}
+            />
+          </View>
         </Animated.View>
       </LayoutAnimationConfig>
     </View>
@@ -412,6 +416,7 @@ const styles = StyleSheet.create({
   line: { position: "absolute", top: 0, left: 0, right: 0 },
   lineRow: { flexDirection: "row", alignItems: "center" },
   dots: { flexDirection: "row", gap: 3, width: DOTS_W, alignItems: "center" },
+  slideRoom: { flex: 1, minWidth: 0, overflow: "hidden" },
   dot: { width: 4, height: 4, borderRadius: 2 },
   trailing: { flexDirection: "row", alignItems: "center", marginLeft: TRAILING_GAP },
 });

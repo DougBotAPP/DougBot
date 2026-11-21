@@ -150,9 +150,23 @@ function fieldsOfBody(body: string): Map<string, { type: string; optional: boole
   return out;
 }
 
+/** A field that holds a moment ("createdAt", "since") or a day ("day", "lastDay"): an empty string isn't a date. */
+const STAMP = /(At|Since|Until)$|^(since|until)$/;
+const DAY = /^(day|date|lastDay|firstDay)$/;
+
 function objectValue(shapes: Map<string, Shape>, body: string, depth: number): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [name, f] of fieldsOfBody(body)) if (!f.optional) out[name] = emptyValue(shapes, f.type, depth + 1);
+  for (const [name, f] of fieldsOfBody(body)) {
+    if (f.optional) continue;
+    const value = emptyValue(shapes, f.type, depth + 1);
+    // A date read from a string field is today, so a screen that formats it draws a date, never "Invalid Date".
+    out[name] =
+      value === "" && STAMP.test(name)
+        ? new Date().toISOString()
+        : value === "" && DAY.test(name)
+          ? new Date().toISOString().slice(0, 10)
+          : value;
+  }
   return out;
 }
 

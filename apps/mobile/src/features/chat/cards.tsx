@@ -68,6 +68,7 @@ import {
   ApproveAlwaysInfo,
   approvalHeadline,
   approvalTitleText,
+  approveLabel,
   hasApprovalPreview,
   useApprovalSource,
   useApproveNow,
@@ -698,7 +699,7 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
                   <Button
                     variant="primary"
                     wide
-                    label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
+                    label={approvalAction(a) === "draft" ? t("approval.approve.draft") : approveLabel(t, a)}
                     disabled={pending || refusing}
                     onPress={() => approve()}
                   />

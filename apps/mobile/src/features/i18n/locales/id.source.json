@@ -9698,6 +9698,12 @@
   "vidro.chat.seeFirst": {
     "value": "See first"
   },
+  "vidro.chat.approveAs.publish": {
+    "value": "Post it"
+  },
+  "vidro.chat.approveAs.send": {
+    "value": "Send it"
+  },
   "vidro.chat.planStep": {
     "value": "{{done}} of {{total}}"
   },

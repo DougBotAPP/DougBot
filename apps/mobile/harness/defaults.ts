@@ -4,7 +4,7 @@
  * zero for a count, an object with its lists empty. The fixtures (`fixtures.ts`) fill the routes the screens being
  * looked at read; everything else draws as an empty workspace would, never as an error.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { emptyValue, fillValue, readShapes } from "./shapes";
 
@@ -65,8 +65,20 @@ export function readDefaults(repoRoot: string): {
   const clientSrc = join(repoRoot, "packages/client/src");
   const shapes = readShapes([join(clientSrc, "api/types.ts"), ...sources(clientSrc)]);
   const emptyOf = (type: string) => emptyValue(shapes, type);
-  const src = readFileSync(join(clientSrc, "api/http-client.ts"), "utf8");
+  // The client's routes: its main file and each area's own (`dashboards/api.ts`, `kanban/api.ts`, `live/api.ts`).
+  const files = [
+    join(clientSrc, "api/http-client.ts"),
+    ...readdirSync(clientSrc)
+      .map((dir) => join(clientSrc, dir, "api.ts"))
+      .filter((file) => existsSync(file)),
+  ];
   const routes: DefaultRoute[] = [];
+  for (const file of files) readRoutes(readFileSync(file, "utf8"), routes, emptyOf);
+  return { routes, fill: (t, value) => fillValue(shapes, t, value) };
+}
+
+/** The `request<T>(path)` calls of one client file, as routes with an empty answer of their type. */
+function readRoutes(src: string, routes: DefaultRoute[], emptyOf: (type: string) => unknown) {
   const re = /request<((?:(?!>\()[\s\S])*?)>\(\s*([`"])([\s\S]*?)\2/g;
   for (let m = re.exec(src); m; m = re.exec(src)) {
     const [, rawType = "", , template = ""] = m;
@@ -87,5 +99,4 @@ export function readDefaults(repoRoot: string): {
     }
     routes.push({ method, pattern: patternOf(template), template, type, body });
   }
-  return { routes, fill: (t, value) => fillValue(shapes, t, value) };
 }

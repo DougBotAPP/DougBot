@@ -3795,6 +3795,10 @@
       "callSomeone": "Jemanden anrufen",
       "youLower": "du",
       "seeFirst": "Vorher ansehen",
+      "approveAs": {
+        "publish": "Posten",
+        "send": "Senden"
+      },
       "planStep": "{{done}} von {{total}}",
       "talkTo": "Schreib {{name}}"
     },

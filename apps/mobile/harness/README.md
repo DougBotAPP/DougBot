@@ -5,10 +5,28 @@ looked at and photographed without a phone or a simulator. It is how the redesig
 (docs/adr/doug-0056-redesign-vidro-celular.md): same width, same frame, same sample workspace.
 
 ```sh
-apps/mobile/harness/up.sh             # fixture server on :8098, the app on http://localhost:8099
+bun run mobile:harness                # = apps/mobile/harness/up.sh: fixtures on :8098, the app on http://localhost:8099
 apps/mobile/harness/up.sh server      # restart only the fixture server (after editing fixtures)
 node apps/mobile/harness/shoot.mjs --out shots --theme dark home=http://localhost:8099/ dm=http://localhost:8099/chat/<id>
 ```
+
+**Every screen, scored against the mockups.** `screens.mjs` lists each screen by name: its path, the mockup it is
+measured against (`mock`, the mockups' `phone.html?s=<key>`) or, with no mockup of its own, the mocked screen of its
+kind (`like`), and the step before the photo (the working line's "ver", words typed in Procurar).
+
+```sh
+cd apps/mobile
+# The mockups at the same frame (the switcher's two screens live in their own approved file):
+node harness/shoot-all.mjs --render-mocks /path/to/dougbot-redesign-mocks/phone.html --out mocks
+node harness/shoot-all.mjs --render-mocks /path/to/phone-ws.html --keys wslista,wssheet --out mocks
+# Every screen in dark and light, and the SSIM of each against its mockup (shots/ssim.json):
+node harness/shoot-all.mjs --out shots --mocks mocks
+node harness/shoot-all.mjs --out shots --mocks mocks --only chat,grupo --themes dark
+```
+
+SSIM (`ssim.py`, numpy and Pillow) is a guide, not the score: the sample's words and pictures differ from the
+mockups' in places, so the rubric (layout 30, components 20, color and glass 20, type 15, spacing 15) is read from the
+side-by-side photos. Drag states (`cronodrag`, `listdrag`) take a held finger and are not photographed.
 
 - **Not in the app.** Only `DOUGBOT_HARNESS=1` on the web turns it on (`metro.config.js`): expo-router's
   `renderRootComponent` becomes `entry.tsx`, which loads Skia's CanvasKit before any screen module runs and draws the

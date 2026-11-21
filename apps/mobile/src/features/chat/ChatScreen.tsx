@@ -2169,9 +2169,14 @@ function Chat({
   );
 
   const renderItem = useCallback(
-    ({ item }: { item: Row }) => {
+    ({ item, index }: { item: Row; index: number }) => {
       switch (item.kind) {
         case "day":
+          // A conversation that starts today says no "Hoje" over its first message (the mockups' conversation): the
+          // day line marks where days change.
+          if (index === 0 && new Date(item.iso).toDateString() === new Date().toDateString()) {
+            return <View style={styles.dayNone} />;
+          }
           return (
             <Text variant="footnote" tone="faint" style={[styles.day, { marginTop: rhythm.turn }]}>
               {when.day(item.iso)}
@@ -2674,12 +2679,13 @@ function Chat({
               a new agent's setup list stays at the top of its DM until it is done. */}
           {dmAgent && start === "setup" ? <AgentSetupIntro agent={dmAgent} channelId={channelId} /> : null}
         </>
-      ) : (
+      ) : olderDone ? (
         // The older pages' row keeps its room once the start is reached: taking it out moved every message up as the
-        // last page came in.
+        // last page came in. A conversation that came whole in its first page never had it: it starts under the header.
         <View style={styles.older} />
-      ),
+      ) : null,
     [
+      olderDone,
       atStart,
       loadingOlder,
       olderFailed,
@@ -2756,9 +2762,9 @@ function Chat({
                                     extraData={renderItem}
                                     estimatedItemSize={72}
                                     drawDistance={Math.round(windowHeight)}
-                                    // Opens at the latest message, short conversations sit at the bottom like any chat.
+                                    // Opens at the latest message; a short conversation starts under the header and
+                                    // grows down to the composer (the redesign's conversation, as the mockups draw it).
                                     initialScrollAtEnd
-                                    alignItemsAtEnd
                                     // New messages, a reply growing word by word and the working line keep the end in view,
                                     // but only while the person is near it.
                                     maintainScrollAtEnd={!readHold}
@@ -3170,6 +3176,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   pin: { paddingHorizontal: 12, paddingBottom: 10 },
   day: { alignSelf: "center", textAlign: "center", fontWeight: "600" },
+  dayNone: { height: 4 },
   listPad: { paddingTop: 8, paddingBottom: 8 },
   composer: { paddingHorizontal: 12, paddingTop: 6 },
   readOnly: { textAlign: "center", paddingHorizontal: 16, paddingVertical: 12 },

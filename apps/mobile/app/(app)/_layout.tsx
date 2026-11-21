@@ -1,8 +1,9 @@
 import { usePrefetchRecent, useSendWaiting } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ErrorBoundaryProps, Stack } from "expo-router";
+import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { CallProvider } from "@/features/call/CallProvider";
 import { NoticeIsland } from "@/features/island/NoticeIsland";
 import { ShareInbox } from "@/features/share/ShareInbox";
@@ -22,6 +23,32 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { Stage } from "@/ui/Stage";
+
+/**
+ * The stage behind every pushed page (rule 9 of the redesign, docs/adr/doug-0056-redesign-vidro-celular.md): the one
+ * static drawing of the tabs, under the page's own content, which paints no background of its own where it shows the
+ * stage. Sheets keep their own surface, and the places that draw the stage themselves (the tabs, a conversation, an
+ * agent's profile) are left as they are.
+ */
+const OWN_STAGE = new Set(["(tabs)", "chat/[channelId]", "agent/[id]"]);
+function stagedLayout({
+  children,
+  route,
+  options,
+}: {
+  children: ReactElement;
+  route: { name: string };
+  options: { presentation?: string };
+}) {
+  if (OWN_STAGE.has(route.name) || (options.presentation && options.presentation !== "card")) return children;
+  return (
+    <View style={styles.staged}>
+      <Stage />
+      {children}
+    </View>
+  );
+}
 
 /** A link straight to a pushed screen or a sheet still has the tabs under it (the back button works). */
 export const unstable_settings = { anchor: "(tabs)" };
@@ -97,7 +124,10 @@ function AppStack() {
   const shareSheet = useFormSheetOptions([0.72, 1]);
   const callSheet = useFormSheetOptions([0.8, 1]);
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}>
+    <Stack
+      screenLayout={stagedLayout}
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}
+    >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="chat/[channelId]" options={pushed} />
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
@@ -378,3 +408,7 @@ function AppStack() {
     </Stack>
   );
 }
+
+const styles = StyleSheet.create({
+  staged: { flex: 1 },
+});

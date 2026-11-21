@@ -8,6 +8,8 @@ export const chatEn = {
     youLower: "you",
     /** An approval card's second button: opens what it will do, where Refuse is. */
     seeFirst: "See first",
+    /** An approval's one button, by what it does (the mockups' "Pode postar"); anything else says Aprovar. */
+    approveAs: { publish: "Post it", send: "Send it" },
     /** Where a run's plan is, after its step on the working line. */
     planStep: "{{done}} of {{total}}",
     /** The composer's empty field in a conversation: who it goes to. */
@@ -68,6 +70,8 @@ export const chatPtBR = {
     youLower: "você",
     /** O segundo botão de um pedido de aprovação: abre o que ele vai fazer, onde fica Recusar. */
     seeFirst: "Ver antes",
+    /** O botão de uma aprovação, pelo que ela faz (o "Pode postar" dos mockups); o resto diz Aprovar. */
+    approveAs: { publish: "Pode postar", send: "Pode enviar" },
     /** Onde está o plano de um trabalho, depois do passo na linha de trabalho. */
     planStep: "{{done}} de {{total}}",
     /** O campo vazio do composer numa conversa: para quem vai. */

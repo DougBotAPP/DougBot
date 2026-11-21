@@ -3638,6 +3638,10 @@
       "callSomeone": "誰かに電話",
       "youLower": "あなた",
       "seeFirst": "先に見る",
+      "approveAs": {
+        "publish": "投稿してOK",
+        "send": "送信してOK"
+      },
       "planStep": "{{total}} 件中 {{done}} 件",
       "talkTo": "{{name}} に話しかける"
     },

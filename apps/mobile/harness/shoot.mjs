@@ -25,6 +25,8 @@ const evalJs = opt("eval", "");
 // Polled until true before the settle wait: the app drew something past its splash.
 const ready = opt("ready", "document.body.innerText.replace(/\\s+/g,' ').length > 40");
 const settle = Number(opt("settle", "1800"));
+// `--mobile 0` for a page with no viewport tag (the mockups): a phone's emulation would lay it out 980 wide.
+const mobile = opt("mobile", "1") !== "0";
 const jobs = args.map((a) => {
   const i = a.indexOf("=");
   return { name: a.slice(0, i), url: a.slice(i + 1) };
@@ -110,7 +112,7 @@ try {
     });
     await s("Runtime.enable");
     await s("Page.enable");
-    await s("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: true });
+    await s("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile });
     await s("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
     await s("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     await s("Page.navigate", { url: job.url });

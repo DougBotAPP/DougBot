@@ -3638,6 +3638,10 @@
       "callSomeone": "给别人打电话",
       "youLower": "你",
       "seeFirst": "先看看",
+      "approveAs": {
+        "publish": "可以发布",
+        "send": "可以发送"
+      },
       "planStep": "{{done}}/{{total}}",
       "talkTo": "和 {{name}} 说话"
     },

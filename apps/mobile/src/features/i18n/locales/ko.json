@@ -3638,6 +3638,10 @@
       "callSomeone": "다른 사람에게 전화",
       "youLower": "나",
       "seeFirst": "먼저 보기",
+      "approveAs": {
+        "publish": "게시해도 돼요",
+        "send": "보내도 돼요"
+      },
       "planStep": "{{total}}개 중 {{done}}개",
       "talkTo": "{{name}}에게 말하기"
     },

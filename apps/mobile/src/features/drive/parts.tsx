@@ -13,50 +13,56 @@ import type { FileMark } from "./logic";
  * changed what and when, the suggested cards with their picture, the chips that open a filter.
  */
 
-/** The screen's own colors: the file apps' near-black (or white), their gray search pill and outlined chips. */
+/**
+ * The screen's colors, the redesign's (rule 7, only the brand's): the stage's near black (or ice), a sunk well for
+ * the search, quiet outlined chips with the chosen one on the lime, and the glass inks.
+ */
 export function useDriveLook() {
   const { scheme } = useTheme();
   return scheme === "dark" ? DARK : LIGHT;
 }
 
 const DARK = {
-  bg: "#131314",
-  search: "#282A2C",
-  searchInk: "#C4C7C5",
-  chipLine: "#444746",
-  chipOn: "#004A77",
-  chipOnInk: "#C2E7FF",
-  ink: "#E3E3E3",
-  sub: "#C4C7C5",
-  card: "#1E1F20",
-  fab: "#2B2F33",
+  /** The stage's base, for what must cover it (the page itself lies on the stage). */
+  bg: "#070807",
+  search: "#141514",
+  searchInk: "#949592",
+  chipLine: "rgba(255,255,255,0.12)",
+  chipOn: "#9CFA05",
+  chipOnInk: "#0A0A0A",
+  ink: "#F2F3EF",
+  sub: "#949592",
+  card: "#121312",
+  fab: "#1B1C1B",
   press: "rgba(255,255,255,0.06)",
 };
 const LIGHT: typeof DARK = {
-  bg: "#FFFFFF",
-  search: "#E9EEF6",
-  searchInk: "#444746",
-  chipLine: "#747775",
-  chipOn: "#C2E7FF",
-  chipOnInk: "#001D35",
-  ink: "#1F1F1F",
-  sub: "#444746",
-  card: "#F0F4F9",
-  fab: "#E9EEF6",
+  bg: "#EEF0EC",
+  search: "#FFFFFF",
+  searchInk: "#5E605C",
+  chipLine: "rgba(13,14,12,0.14)",
+  chipOn: "#D6FF78",
+  chipOnInk: "#1F4A00",
+  ink: "#0D0E0C",
+  sub: "#5E605C",
+  card: "#FFFFFF",
+  fab: "#FFFFFF",
   press: "rgba(0,0,0,0.05)",
 };
 
+/** One silver for every kind (no multicolor tiles, rule 7): the sign inside says what it is. */
+const TILE = "#7B8086";
 const MARK_COLOR: Record<FileMark | "folder", string> = {
-  doc: "#4285F4",
-  sheet: "#0F9D58",
-  slide: "#F4B400",
-  pdf: "#EA4335",
-  image: "#EA4335",
-  video: "#EA4335",
-  code: "#A142F4",
-  zip: "#9AA0A6",
-  file: "#9AA0A6",
-  folder: "#9AA0A6",
+  doc: TILE,
+  sheet: TILE,
+  slide: TILE,
+  pdf: TILE,
+  image: TILE,
+  video: TILE,
+  code: TILE,
+  zip: TILE,
+  file: TILE,
+  folder: TILE,
 };
 
 /** A file's tile (24 by default): a page in its type's color with its sign in white, or the gray folder. */
@@ -137,12 +143,12 @@ export function ViewGlyph({ grid, color }: { grid: boolean; color: string }) {
 
 /** The plus of "Novo" in four colors. */
 export function NewGlyph() {
+  const { scheme } = useTheme();
+  // The brand's lime, one stroke (the four colors were another app's).
+  const lime = scheme === "dark" ? "#9CFA05" : "#3F8500";
   return (
     <Svg width={26} height={26} viewBox="0 0 24 24" accessible={false}>
-      <Path d="M12 4v8" stroke="#EA4335" strokeWidth={3} strokeLinecap="round" />
-      <Path d="M12 12v8" stroke="#34A853" strokeWidth={3} strokeLinecap="round" />
-      <Path d="M4 12h8" stroke="#FBBC04" strokeWidth={3} strokeLinecap="round" />
-      <Path d="M12 12h8" stroke="#4285F4" strokeWidth={3} strokeLinecap="round" />
+      <Path d="M12 4v16M4 12h16" stroke={lime} strokeWidth={3} strokeLinecap="round" />
     </Svg>
   );
 }

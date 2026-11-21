@@ -3795,6 +3795,10 @@
       "callSomeone": "Bel iemand",
       "youLower": "jij",
       "seeFirst": "Eerst bekijken",
+      "approveAs": {
+        "publish": "Mag geplaatst worden",
+        "send": "Mag verstuurd worden"
+      },
       "planStep": "{{done}} van {{total}}",
       "talkTo": "Praat met {{name}}"
     },

@@ -3638,6 +3638,10 @@
       "callSomeone": "Telepon orang",
       "youLower": "kamu",
       "seeFirst": "Lihat dulu",
+      "approveAs": {
+        "publish": "Boleh diposting",
+        "send": "Boleh dikirim"
+      },
       "planStep": "{{done}} dari {{total}}",
       "talkTo": "Bicara dengan {{name}}"
     },

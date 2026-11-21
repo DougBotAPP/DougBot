@@ -3795,6 +3795,10 @@
       "callSomeone": "Birini ara",
       "youLower": "sen",
       "seeFirst": "Önce gör",
+      "approveAs": {
+        "publish": "Paylaşabilirsin",
+        "send": "Gönderebilirsin"
+      },
       "planStep": "{{done}}/{{total}}",
       "talkTo": "{{name}} ile konuş"
     },
