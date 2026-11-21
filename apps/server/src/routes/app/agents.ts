@@ -1637,7 +1637,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: 'Save the brand: the workspace skill "Marca <empresa>"',
       description:
-        "Who manages agents. Creates or rewrites the workspace skill `marca` (a new version each time), in the sections the Doug team's ROSA, SONY, SOCIAL MEDIA and CHESS read, and gives it to them. `company` and a tone (`tones` and/or `tone`) are required (400 `brand.company_required`, `brand.tone_required`); `files` are Drive files (`POST …/artifacts/files` first) you can read (400 `brand.file_missing`).",
+        "Who manages agents. Creates or rewrites the workspace skill `marca` (a new version each time), in the sections the Doug team's ROSA, SONY, MAX and CHESS read, and gives it to them. `company` and a tone (`tones` and/or `tone`) are required (400 `brand.company_required`, `brand.tone_required`); `files` are Drive files (`POST …/artifacts/files` first) you can read (400 `brand.file_missing`).",
       request: {
         params: OrgParams,
         body: body(

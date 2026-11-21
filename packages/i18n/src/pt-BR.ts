@@ -23019,6 +23019,16 @@ export const ptBR = {
         line: "Lê a marca e o momento, pesquisa o que funciona no nicho e entrega a estratégia e a copy de cada peça, com tese, hooks e o porquê.",
         hello: "Oi. Estratégia e copy de cada peça ficam comigo, sempre com o porquê.",
       },
+      joao: {
+        role: "Analista de SEO",
+        line: "Audita o site, acha o que impede a empresa de aparecer no Google e nas respostas das IAs, e entrega o plano e as pautas em ordem de impacto.",
+        hello: "Oi. Eu cuido para a empresa ser encontrada no Google e nas IAs.",
+      },
+      nina: {
+        role: "Pesquisadora de tendências",
+        line: "Descobre o que as pessoas estão falando de um assunto nos últimos 30 dias, nas redes, nos fóruns e nas notícias, e entrega o resumo com as fontes.",
+        hello: "Oi. O que estão falando agora, eu trago, sempre com a fonte.",
+      },
       socialMedia: {
         role: "Social media",
         line: "Cuida do calendário e das redes das marcas, traz ideias de conteúdo, leva cada post à aprovação e agenda o que foi aprovado.",

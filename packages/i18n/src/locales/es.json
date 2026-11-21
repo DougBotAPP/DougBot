@@ -23004,6 +23004,16 @@
         "line": "Lee la marca y el momento, investiga lo que funciona en el nicho y entrega la estrategia y el texto de cada pieza, con tesis, ganchos y el porqué.",
         "hello": "Hola. La estrategia y el texto de cada pieza quedan conmigo, siempre con el porqué."
       },
+      "joao": {
+        "role": "Analista de SEO",
+        "line": "Audita el sitio, encuentra lo que impide que la empresa aparezca en Google y en las respuestas de las IA, y entrega el plan y los temas por orden de impacto.",
+        "hello": "Hola. Yo me encargo de que encuentren a la empresa en Google y en las IA."
+      },
+      "nina": {
+        "role": "Investigadora de tendencias",
+        "line": "Descubre lo que la gente está diciendo sobre un tema en los últimos 30 días, en las redes, los foros y las noticias, y entrega el resumen con sus fuentes.",
+        "hello": "Hola. Lo que se está diciendo ahora, lo traigo yo, siempre con la fuente."
+      },
       "socialMedia": {
         "role": "Community manager",
         "line": "Lleva el calendario y las redes de las marcas, trae ideas de contenido, lleva cada post a aprobación y programa lo aprobado.",

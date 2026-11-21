@@ -22398,6 +22398,16 @@
         "line": "Liest die Marke und den Moment, recherchiert, was in der Nische funktioniert, und liefert Strategie und Text jedes Stücks, mit These, Hooks und dem Warum.",
         "hello": "Hallo. Strategie und Text jedes Stücks übernehme ich, immer mit dem Warum."
       },
+      "joao": {
+        "role": "SEO-Analyst",
+        "line": "Prüft die Website, findet heraus, was verhindert, dass das Unternehmen bei Google und in KI-Antworten auftaucht, und liefert den Plan und die Themen nach Wirkung sortiert.",
+        "hello": "Hallo. Ich sorge dafür, dass man das Unternehmen bei Google und in den KIs findet."
+      },
+      "nina": {
+        "role": "Trendforscherin",
+        "line": "Findet heraus, was die Leute in den letzten 30 Tagen über ein Thema sagen, in sozialen Netzwerken, Foren und Nachrichten, und liefert die Zusammenfassung mit Quellen.",
+        "hello": "Hallo. Was gerade gesagt wird, bringe ich, immer mit Quelle."
+      },
       "socialMedia": {
         "role": "Social-Media-Manager",
         "line": "Betreut den Kalender und die Kanäle der Marken, bringt Ideen für Inhalte, holt für jeden Post die Freigabe und plant, was freigegeben ist.",

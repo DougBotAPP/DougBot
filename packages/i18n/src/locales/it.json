@@ -23161,6 +23161,16 @@
         "line": "Legge il marchio e il momento, cerca ciò che funziona nella nicchia e consegna la strategia e il testo di ogni pezzo, con tesi, ganci e il perché.",
         "hello": "Ciao. Strategia e testo di ogni pezzo li curo io, sempre con il perché."
       },
+      "joao": {
+        "role": "Analista SEO",
+        "line": "Analizza il sito, trova cosa impedisce all'azienda di comparire su Google e nelle risposte delle IA, e consegna il piano e gli argomenti in ordine di impatto.",
+        "hello": "Ciao. Faccio in modo che l'azienda si trovi su Google e nelle IA."
+      },
+      "nina": {
+        "role": "Ricercatrice di tendenze",
+        "line": "Scopre cosa dice la gente su un argomento negli ultimi 30 giorni, sui social, nei forum e nelle notizie, e consegna il riassunto con le fonti.",
+        "hello": "Ciao. Quello di cui si parla adesso lo porto io, sempre con la fonte."
+      },
       "socialMedia": {
         "role": "Social media manager dei marchi",
         "line": "Cura il calendario e i social dei marchi, porta idee di contenuto, fa approvare ogni post e programma ciò che è approvato.",

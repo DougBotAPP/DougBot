@@ -22327,6 +22327,16 @@
         "line": "Markayı ve anı okur, nişte işe yarayanı araştırır ve her parçanın stratejisini ve metnini tez, kanca ve gerekçesiyle teslim eder.",
         "hello": "Merhaba. Her parçanın stratejisi ve metni bende, her zaman gerekçesiyle."
       },
+      "joao": {
+        "role": "SEO analisti",
+        "line": "Siteyi denetler, şirketin Google'da ve yapay zekâ yanıtlarında görünmesini engelleyen şeyi bulur, planı ve konuları etki sırasına göre sunar.",
+        "hello": "Merhaba. Şirketin Google'da ve yapay zekâlarda bulunmasını ben sağlarım."
+      },
+      "nina": {
+        "role": "Trend araştırmacısı",
+        "line": "İnsanların son 30 günde bir konu hakkında sosyal ağlarda, forumlarda ve haberlerde ne dediğini bulur, özeti kaynaklarıyla birlikte sunar.",
+        "hello": "Merhaba. Şu an ne konuşuluyorsa getiririm, her zaman kaynağıyla."
+      },
       "socialMedia": {
         "role": "Sosyal medya yöneticisi",
         "line": "Markaların takvimini ve hesaplarını yönetir, içerik fikirleri getirir, her gönderi için onay alır ve onaylananı planlar.",

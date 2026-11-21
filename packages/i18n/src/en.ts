@@ -23141,6 +23141,16 @@ export const en = {
         line: "Reads the brand and the moment, researches what works in the niche and delivers the strategy and copy of each piece, with a thesis, hooks and the why.",
         hello: "Hi. Strategy and copy for each piece are on me, always with the why.",
       },
+      joao: {
+        role: "SEO analyst",
+        line: "Audits the site, finds what keeps the company from showing up on Google and in AI answers, and delivers the plan and the topics in order of impact.",
+        hello: "Hi. I make sure the company gets found on Google and by the AIs.",
+      },
+      nina: {
+        role: "Trend researcher",
+        line: "Finds out what people have been saying about a topic in the last 30 days, on social networks, forums and the news, and delivers the summary with its sources.",
+        hello: "Hi. What people are saying right now, I bring, always with the source.",
+      },
       socialMedia: {
         role: "Social media manager",
         line: "Owns the calendar and the brands' networks, brings content ideas, takes each post to approval and schedules what was approved.",

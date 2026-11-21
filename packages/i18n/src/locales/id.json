@@ -21830,6 +21830,16 @@
         "line": "Membaca merek dan momennya, meneliti yang berhasil di ceruknya, dan memberikan strategi dan teks tiap materi, lengkap dengan tesis, hook, dan alasannya.",
         "hello": "Hai. Strategi dan teks tiap materi biar aku yang urus, selalu dengan alasannya."
       },
+      "joao": {
+        "role": "Analis SEO",
+        "line": "Mengaudit situs, menemukan apa yang membuat perusahaan tidak muncul di Google dan di jawaban AI, lalu memberikan rencana dan topik menurut dampaknya.",
+        "hello": "Hai. Saya memastikan perusahaan ditemukan di Google dan oleh AI."
+      },
+      "nina": {
+        "role": "Peneliti tren",
+        "line": "Mencari tahu apa yang orang bicarakan tentang suatu topik dalam 30 hari terakhir, di media sosial, forum, dan berita, lalu memberikan ringkasan beserta sumbernya.",
+        "hello": "Hai. Apa yang sedang dibicarakan sekarang, saya bawakan, selalu dengan sumbernya."
+      },
       "socialMedia": {
         "role": "Pengelola media sosial",
         "line": "Mengurus kalender dan akun media sosial merek, membawa ide konten, meminta persetujuan tiap postingan, dan menjadwalkan yang disetujui.",
