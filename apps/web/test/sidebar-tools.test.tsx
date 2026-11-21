@@ -115,7 +115,9 @@ describe("the tools on top", () => {
     await settle(8);
     // The full sidebar's top is the five places: no tool row there.
     expect(nav().querySelector(".sidebar__top .places")).not.toBeNull();
-    expect(within(nav().querySelector(".sidebar__top") as HTMLElement).queryByRole("link", { name: "Tarefas" })).toBeNull();
+    expect(
+      within(nav().querySelector(".sidebar__top") as HTMLElement).queryByRole("link", { name: "Tarefas" }),
+    ).toBeNull();
     await toRail();
     const before = router.state.location.pathname;
     const tasks = within(nav()).getByRole("link", { name: "Tarefas" });

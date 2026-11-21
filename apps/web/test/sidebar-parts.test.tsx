@@ -166,7 +166,9 @@ describe("the parts' headers", () => {
 describe("one + per part", () => {
   test("Clientes: Novo grupo and Nova categoria, each opening its dialog", async () => {
     await go();
-    expect(head("Clientes").contains(within(nav()).getByRole("button", { name: "Novo grupo ou categoria" }))).toBe(true);
+    expect(head("Clientes").contains(within(nav()).getByRole("button", { name: "Novo grupo ou categoria" }))).toBe(
+      true,
+    );
     let menu = await openPlus("Novo grupo ou categoria");
     expect(labels(menu)).toEqual(["Novo grupo", "Nova categoria"]);
     await click(within(menu).getByRole("menuitem", { name: "Novo grupo" }));
