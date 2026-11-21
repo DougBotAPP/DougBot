@@ -95,7 +95,7 @@ const Option = memo(function Option({
     >
       <GlassCard
         radius={18}
-        style={[styles.option, on ? { borderColor: scheme === "dark" ? "rgba(156, 250, 5, 0.7)" : "#84E407" } : null]}
+        style={[styles.option, on ? chosenRim(scheme === "dark" ? CHOSEN_DARK : CHOSEN_LIGHT) : null]}
       >
         <GlassCard kind="clear" radius={10} style={styles.tile}>
           <Icon name={ICON[id]} size={16} color={ink.ink} />
@@ -114,6 +114,20 @@ const Option = memo(function Option({
       </GlassCard>
     </Pressable>
   );
+});
+
+/**
+ * A chosen widget's lime rim (`.opt.chosen`), on every side: the glass's own rim is per side, so one border color
+ * alone never showed over it.
+ */
+const CHOSEN_DARK = "rgba(156, 250, 5, 0.7)";
+const CHOSEN_LIGHT = "#84E407";
+const chosenRim = (color: string) => ({
+  borderWidth: 1.5,
+  borderTopColor: color,
+  borderRightColor: color,
+  borderBottomColor: color,
+  borderLeftColor: color,
 });
 
 const styles = StyleSheet.create({

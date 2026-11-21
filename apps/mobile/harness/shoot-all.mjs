@@ -52,14 +52,19 @@ const shoot = (theme, jobs, extra = []) =>
   });
 
 if (renderMocks) {
-  // The mockups in their own frame: `light=1` is their light theme.
-  const all = [...new Set(SCREENS.map((s) => s.mock).filter(Boolean))];
+  // The mockups in their own frame: `light=1` is their light theme; a screen's `mockQuery` is its mockup's own address
+  // after `?s=` (a widget page, the edit state), saved under its `mock` name.
+  const queryOf = new Map(SCREENS.filter((s) => s.mock).map((s) => [s.mock, s.mockQuery ?? s.mock]));
+  const all = [...queryOf.keys()];
   const keys = keysWanted.length ? keysWanted : all;
   await Promise.all(
     themes.map((theme) =>
       shoot(
         theme,
-        keys.map((k) => `${k}-${theme}=file://${resolve(renderMocks)}?s=${k}${theme === "light" ? "&light=1" : ""}`),
+        keys.map(
+          (k) =>
+            `${k}-${theme}=file://${resolve(renderMocks)}?s=${queryOf.get(k) ?? k}${theme === "light" ? "&light=1" : ""}`,
+        ),
         ["--settle", "800"],
       ),
     ),

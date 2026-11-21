@@ -5,6 +5,12 @@
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 /** Steps run in the page before the photo; each resolves to a word the shot prints. */
+/**
+ * The press the steps share: a text node's middle (`find`, its own words exactly), then a pointer and a mouse down,
+ * `ms` held, and up (with `click` for a tap; a long press ends without one).
+ */
+const PRESS = `const find=(words)=>{const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n=tw.nextNode();n;n=tw.nextNode())if(n.textContent.trim()===words&&n.parentElement)return n.parentElement;return null};const press=async(el,ms,tap)=>{const r=el.getBoundingClientRect();const o={bubbles:true,cancelable:true,composed:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,pointerId:1,pointerType:"mouse",isPrimary:true,button:0,buttons:1};for(const [T,n] of [[PointerEvent,"pointerdown"],[MouseEvent,"mousedown"]])el.dispatchEvent(new T(n,o));await new Promise(r=>setTimeout(r,ms));const up=[[PointerEvent,"pointerup"],[MouseEvent,"mouseup"]];if(tap)up.push([MouseEvent,"click"]);for(const [T,n] of up)el.dispatchEvent(new T(n,{...o,buttons:0}))};`;
+
 export const STEPS = {
   // The working line's "ver" opens the steps sheet (the `passos` mockup): a finger's down and up on it, as a press.
   ver: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const v=[...document.querySelectorAll("div,span")].find(e=>e.children.length===0&&e.textContent.trim()==="ver");if(v){const r=v.getBoundingClientRect();const o={bubbles:true,cancelable:true,composed:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,pointerId:1,pointerType:"mouse",isPrimary:true,button:0,buttons:1};for(const [T,n] of [[PointerEvent,"pointerdown"],[MouseEvent,"mousedown"]])v.dispatchEvent(new T(n,o));await w(80);for(const [T,n] of [[PointerEvent,"pointerup"],[MouseEvent,"mouseup"],[MouseEvent,"click"]])v.dispatchEvent(new T(n,{...o,buttons:0}));await w(1600);return document.body.innerText.includes("Agora")?"steps open":"pressed"}await w(300)}return "no ver"})()`,
@@ -15,6 +21,12 @@ export const STEPS = {
   // The composer's waveform: a call with the DM's agent, live already in the harness (the `voz` mockup).
   voice: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const v=[...document.querySelectorAll("[aria-label]")].find(e=>/ao vivo com|live voice with/i.test(e.getAttribute("aria-label")||""));if(v){const r=v.getBoundingClientRect();const o={bubbles:true,cancelable:true,composed:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,pointerId:1,pointerType:"mouse",isPrimary:true,button:0,buttons:1};for(const [T,n] of [[PointerEvent,"pointerdown"],[MouseEvent,"mousedown"]])v.dispatchEvent(new T(n,o));await w(80);for(const [T,n] of [[PointerEvent,"pointerup"],[MouseEvent,"mouseup"],[MouseEvent,"click"]])v.dispatchEvent(new T(n,{...o,buttons:0}));await w(2200);return location.pathname}await w(300)}return "no voice button"})()`,
   // Procurar in place, with words typed (the owner's search in place).
+  // The widget row swiped to its second page (the `listapg` mockup): its scroller moved one page.
+  widgetPage2: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const row=[...document.querySelectorAll("div")].find(e=>e.scrollWidth>e.clientWidth+80&&e.clientWidth>250&&/(auto|scroll)/.test(getComputedStyle(e).overflowX)&&e.getBoundingClientRect().top<420);if(row){await w(1200);const pages=Math.max(2,Math.round(row.scrollWidth/row.clientWidth));const page=(row.scrollWidth-row.clientWidth)/(pages-1);for(let i=0;i<3;i++){row.scrollLeft=page;row.dispatchEvent(new Event("scroll"));await w(400)}return "page "+Math.round(row.scrollLeft/page+1)}await w(300)}return "no widget row"})()`,
+  // A widget held until the row is edited (the `listaedit` mockup): a finger down 0.7 s, then up.
+  holdWidget: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));${PRESS}for(let k=0;k<20;k++){const t=find("esperando");if(t){await press(t,700);await w(900);return document.querySelector('[aria-label="Adicionar widget"]')?"editing":"held"}await w(300)}return "no widget"})()`,
+  // Then "+ Widget" (the `addedit` mockup): the sheet of every widget there is.
+  addWidget: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));${PRESS}for(let k=0;k<20;k++){const t=find("esperando");if(t){await press(t,700);await w(900);const add=document.querySelector('[aria-label="Adicionar widget"]');if(!add)return "not editing";await press(add,80,true);await w(1200);return "adding"}await w(300)}return "no widget"})()`,
   search: (words) =>
     `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const i=[...document.querySelectorAll("input")].find(x=>x.placeholder==="Procurar");if(!i)return "no field";i.focus();await w(700);if(${JSON.stringify(words)}){const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(i,${JSON.stringify(words)});i.dispatchEvent(new Event("input",{bubbles:true}))}await w(1800);return "search"})()`,
 };
@@ -31,6 +43,11 @@ export const SCREENS = [
   // The mocked screens (the mockups' phone.html, both themes).
   { name: "lista", path: "/", mock: "lista" },
   { name: "wslista", path: "/", mock: "wslista" },
+  // The widget row's three mocked states: its second page, held to edit, and "+ Widget"'s sheet (`mockQuery`: the
+  // mockup's own address after `?s=`).
+  { name: "listapg", path: "/", mock: "listapg", mockQuery: "lista&pg=1", step: "widgetPage2" },
+  { name: "listaedit", path: "/", mock: "listaedit", mockQuery: "lista&edit=1", step: "holdWidget" },
+  { name: "addedit", path: "/", mock: "addedit", mockQuery: "add&edit=1", step: "addWidget" },
   { name: "chat", path: `/chat/${id(101)}`, mock: "chat" },
   { name: "grupo", path: `/chat/${id(201)}`, mock: "grupo" },
   { name: "passos", path: `/chat/${id(101)}`, mock: "passos", step: "ver" },

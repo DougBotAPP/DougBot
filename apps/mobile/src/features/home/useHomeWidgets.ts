@@ -3,14 +3,19 @@ import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
 import { useCallback, useEffect, useState } from "react";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
-import { type HomeWidget, homeWidgetsOf, localWidgetsOf, withLocalWidgets } from "./widgets";
+import { type HomeWidget, homeWidgetsOf, localWidgetsOf, widgetsChosen, withLocalWidgets } from "./widgets";
 
 /**
  * The person's widgets and how to change them. The server keeps them with the person's other choices
  * (`chatPrefs.homeWidgets`, the web's, docs/adr/doug-0057-redesign-vidro-celular.md), so every device shows the same; a server
  * from before that key ignores it, so the phone also keeps the list on itself and reads it while the server sends none.
  */
-export function useHomeWidgets(): { widgets: HomeWidget[]; setWidgets: (next: HomeWidget[]) => void } {
+export function useHomeWidgets(): {
+  widgets: HomeWidget[];
+  /** The person never chose: the defaults, whose pages are kept full. */
+  defaults: boolean;
+  setWidgets: (next: HomeWidget[]) => void;
+} {
   const { org, orgId } = useOrg();
   const prefs = useSetChatPrefs(orgId);
   const server = (org?.chatPrefs as { homeWidgets?: unknown } | undefined)?.homeWidgets;
@@ -25,6 +30,7 @@ export function useHomeWidgets(): { widgets: HomeWidget[]; setWidgets: (next: Ho
     };
   }, [orgId]);
   const widgets = homeWidgetsOf(server, local);
+  const defaults = !widgetsChosen(server, local);
   const { mutate } = prefs;
   const setWidgets = useCallback(
     (next: HomeWidget[]) => {
@@ -37,5 +43,5 @@ export function useHomeWidgets(): { widgets: HomeWidget[]; setWidgets: (next: Ho
     },
     [orgId, mutate],
   );
-  return { widgets, setWidgets };
+  return { widgets, defaults, setWidgets };
 }

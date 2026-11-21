@@ -235,12 +235,14 @@ function Home() {
           ) : empty ? (
             <FirstAgentEmpty />
           ) : list.loading ? (
+            // While the list loads: the redesign's labels over quiet rows, never a count (a "0" read as nothing there).
             <>
               <CollapsibleSection
                 title={t("mobile.chats.section.agents")}
                 count={0}
                 collapsed={false}
                 onToggle={() => {}}
+                panel
               >
                 <SkeletonList rows={4} />
               </CollapsibleSection>
@@ -251,6 +253,7 @@ function Home() {
                   count={0}
                   collapsed={false}
                   onToggle={() => {}}
+                  panel
                 >
                   <SkeletonList rows={2} />
                 </CollapsibleSection>

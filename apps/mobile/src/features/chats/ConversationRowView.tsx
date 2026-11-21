@@ -1,19 +1,23 @@
 import { usePrefetchMessages, useRoster } from "@dougbot/client";
 import { threadWorkState, threadWorkTone, threadWorkWord, workTime } from "@dougbot/client/lib/agent-work";
+import { formatInt } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
+import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
 import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, Text as RNText, StyleSheet, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
 import { GroupPhoto } from "@/features/shared/GroupPhoto";
 import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
-import { COMPACT_AVATAR, Count, LIST_AVATAR, LIST_PREVIEW, LineIcon, ListRow, PixelOrbit, Text } from "@/ui";
+import { COMPACT_AVATAR, LIST_AVATAR, LIST_PREVIEW, LineIcon, ListRow, PixelOrbit, Text } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
+import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { workTitle } from "../agents/work";
 import type { RowAction } from "../categories/menus";
 import { agentIntro } from "../chat/intent";
@@ -389,6 +393,7 @@ export const ConversationRowView = memo(function ConversationRowView({
       accessibilityLabel={a11y}
       divider={divider}
       compact={compact}
+      smallTime
       unread={r.unread > 0}
       leading={leading}
       title={name}
@@ -404,19 +409,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         ) : null
       }
       sub={line}
-      trailing={
-        badge > 0 ? (
-          <Count
-            value={badge}
-            max={99}
-            inverted
-            // A mention keeps the red; any other count is the redesign's lime pill (`.n`).
-            {...(mention
-              ? { fill: TAB_BADGE.background, color: TAB_BADGE.text }
-              : { fill: "#9CFA05", color: "#0A0A0A" })}
-          />
-        ) : null
-      }
+      trailing={badge > 0 ? <UnreadPill value={badge} mention={mention} /> : null}
     />
   );
   if (!peeks || !peekHref) return row(open);
@@ -501,3 +494,60 @@ export function ChannelFace({
   );
   return <GroupPhoto icon={icon} size={size} faces={faces} />;
 }
+
+/**
+ * How many are unread, the redesign's pill (`.n`): Inter 11 bold in a 19-point pill, the lime with near-black figures on
+ * the dark stage, green glass with deep green figures on the light one; a mention keeps the red. Up to 99, then "99+".
+ */
+function UnreadPill({ value, mention }: { value: number; mention: boolean }) {
+  const { scheme } = useTheme();
+  const { i18n } = useTranslation();
+  const label = value > 99 ? `${formatInt(i18n.language, 99)}+` : formatInt(i18n.language, value);
+  const light = scheme === "light" && !mention;
+  return (
+    <View
+      style={[
+        pillStyles.pill,
+        mention
+          ? { backgroundColor: TAB_BADGE.background }
+          : light
+            ? pillStyles.lightRim
+            : { backgroundColor: "#9CFA05" },
+      ]}
+    >
+      {light ? (
+        <LinearGradient
+          pointerEvents="none"
+          colors={LIGHT_PILL}
+          locations={[0, 0.55, 1]}
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.9, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+      <RNText
+        maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        style={[pillStyles.figure, { color: mention ? TAB_BADGE.text : light ? "#1F4A00" : "#0A0A0A" }]}
+      >
+        {label}
+      </RNText>
+    </View>
+  );
+}
+
+/** The light pill's green glass (`body.light .n`). */
+const LIGHT_PILL = ["rgba(214, 255, 120, 0.62)", "rgba(156, 250, 5, 0.32)", "rgba(190, 255, 80, 0.5)"] as const;
+
+const pillStyles = StyleSheet.create({
+  pill: {
+    minWidth: 19,
+    height: 19,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  lightRim: { borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.7)" },
+  figure: { fontFamily: DB_FONTES.texto700, fontSize: 11, lineHeight: 13, fontVariant: ["tabular-nums"] },
+});

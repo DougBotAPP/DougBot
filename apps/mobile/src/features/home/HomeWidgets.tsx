@@ -51,9 +51,9 @@ export function HomeWidgets() {
   const { width } = useWindowDimensions();
   const { reducedMotion, scheme } = useTheme();
   const ink = glassInk(scheme);
-  const { widgets, setWidgets } = useHomeWidgets();
+  const { widgets, defaults, setWidgets } = useHomeWidgets();
   const available = useAvailableWidgets(useWhatsAppShown());
-  const shown = useMemo(() => widgetsShown(widgets, available), [widgets, available]);
+  const shown = useMemo(() => widgetsShown(widgets, available, defaults), [widgets, available, defaults]);
   const pages = widgetPages(shown);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);

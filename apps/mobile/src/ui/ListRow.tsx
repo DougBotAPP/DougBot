@@ -60,15 +60,18 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   /** Pinned on top: a small pin before the time, so what the person pinned reads as pinned. */
   pinned?: boolean;
   /**
-   * Inside a panel (Início's, the site's card): a 44 face, the 15 name and 14 from the panel's edges, so the rows sit
-   * as dense as the site's lists.
+   * Conversas' row (the mockups' `.it`): a 48 face, 13 to the words, 20 from the screen's sides, the name at 15
+   * semibold and the time at 12, so every row's words start on one column (81).
    */
   compact?: boolean;
+  /** The time at the compact row's 12 on a full row too (Conversas' pinned row). */
+  smallTime?: boolean;
 }
 
-/** A compact row's face box and its sides (inside a panel). */
-export const COMPACT_AVATAR = 44;
-const COMPACT_SIDE = 14;
+/** A compact row's face box, its sides and its gap to the words (`.it`). */
+export const COMPACT_AVATAR = 48;
+const COMPACT_SIDE = 20;
+const COMPACT_GAP = 13;
 
 /**
  * One full-width row of a list: no card, the
@@ -92,6 +95,7 @@ export function ListRow({
   chevron = false,
   pinned = false,
   compact = false,
+  smallTime = false,
   ...press
 }: ListRowProps) {
   const { colors: c } = useTheme();
@@ -131,7 +135,7 @@ export function ListRow({
             <View style={[styles.time, styles.timeRow, { minHeight: titleLine }]}>
               {pinned ? <Icon name="pin" size={12} color={c.faint} /> : null}
               <Text
-                variant={compact ? "caption" : TIME_VARIANT}
+                variant={compact || smallTime ? "caption" : TIME_VARIANT}
                 tone={unread ? "ink2" : "faint"}
                 style={[LIST_TIME, unread && styles.unreadTime]}
               >
@@ -172,10 +176,10 @@ const styles = StyleSheet.create({
     minHeight: 76,
   },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
-  compactRow: { paddingVertical: 10, paddingHorizontal: COMPACT_SIDE, minHeight: 64 },
-  compactDivider: { left: COMPACT_SIDE + COMPACT_AVATAR + GAP, right: COMPACT_SIDE },
+  compactRow: { paddingVertical: 8, paddingHorizontal: COMPACT_SIDE, gap: COMPACT_GAP, minHeight: 64 },
+  compactDivider: { left: COMPACT_SIDE + COMPACT_AVATAR + COMPACT_GAP, right: COMPACT_SIDE },
   compactAvatar: { width: COMPACT_AVATAR, height: COMPACT_AVATAR },
-  compactName: { fontWeight: weights.semibold },
+  compactName: { fontWeight: weights.semibold, fontSize: 15, lineHeight: 20 },
   dot: { width: 10, height: 10, borderRadius: 5, marginLeft: DOT_GAP - GAP },
   avatar: { width: LIST_AVATAR, height: LIST_AVATAR, alignItems: "center", justifyContent: "center" },
   tx: { flex: 1, minWidth: 0, gap: 2 },

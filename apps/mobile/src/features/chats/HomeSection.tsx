@@ -105,7 +105,7 @@ export function CollapsibleSection({
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityState={{ expanded: !collapsed }}
-        style={({ pressed }) => [styles.head, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.head, panel ? styles.panelHead : null, pressed && styles.pressed]}
       >
         <Text
           variant="small"
@@ -169,6 +169,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_X,
     paddingBottom: 8,
   },
+  // The redesign's label (`.sec`): 22 from the side like every label, 14 above and 4 below.
+  panelHead: { paddingTop: 14, paddingHorizontal: 22, paddingBottom: 4 },
   pressed: { opacity: 0.6 },
   panel: { overflow: "hidden" },
   panelTitle: { fontFamily: DB_FONTES.texto500, fontWeight: "500", fontSize: 10.5, letterSpacing: 1.5 },

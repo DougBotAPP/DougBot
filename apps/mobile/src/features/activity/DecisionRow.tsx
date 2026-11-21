@@ -93,7 +93,7 @@ export const DecisionRow = memo(function DecisionRow({
  * A thumbnail over the icon tile: the server's small copy (never the full file), with the session's headers, cached in
  * memory and on disk, decoded at the tile's size; gone again (the icon shows) when there is none or it fails.
  */
-const Thumb = memo(function Thumb({ path }: { path: string }) {
+export const Thumb = memo(function Thumb({ path }: { path: string }) {
   const [failed, setFailed] = useState(false);
   const source = useMemo(() => photoSource(path, serverUrl(), appHeaders(lastCookie())), [path]);
   if (!source || failed) return null;

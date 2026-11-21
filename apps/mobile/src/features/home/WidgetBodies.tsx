@@ -16,6 +16,8 @@ import { useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { Thumb } from "../activity/DecisionRow";
+import { noticeThumbPath } from "../activity/decisions";
 import { useNoticeTitle } from "../activity/noticeTitle";
 import { useClientChanges, useDecisions } from "../activity/useDecisions";
 import { type ToolShown, useAllTools } from "../chats/AllSheet";
@@ -163,17 +165,32 @@ function Decisions({ lit }: { lit: boolean }) {
   );
 }
 
-/** The first decision, named as the Decisões tab names it, with who asks. */
+/**
+ * The first decision as the mockups' widget says it (`.mrow`): what it is ('Post “Cacau e canela”'), who asks and
+ * when or where ("Rosa · amanhã 10h"), with the thing's own picture when it has one (the post's cover), else who asks.
+ */
 function FirstDecision({ n }: { n: AppNotification }) {
   const { title } = useNoticeTitle(n);
   const dir = useDirectory();
+  const orgId = useOrgId();
   const actor = n.actors[0];
   const who = actor ? dir.nameOf({ type: actor.type === "agent" ? "agent" : "person", id: actor.id }) : undefined;
+  const what = n.kind === "approval" && n.latest.title ? n.latest.title : title;
+  const line = [who, n.kind === "approval" ? n.latest.detail : null].filter(Boolean).join(" · ");
+  const thumb = noticeThumbPath(orgId, n);
   return (
     <FootRow
-      mark={actor?.type === "agent" ? <AgentFace agentId={actor.id} size={30} live={false} /> : undefined}
-      title={title}
-      {...(who ? { line: who } : {})}
+      mark={
+        thumb ? (
+          <View style={styles.thumb}>
+            <Thumb path={thumb} />
+          </View>
+        ) : actor?.type === "agent" ? (
+          <AgentFace agentId={actor.id} size={30} live={false} />
+        ) : undefined
+      }
+      title={what}
+      {...(line ? { line } : {})}
     />
   );
 }
@@ -479,6 +496,8 @@ export function useAvailableWidgets(whatsapp: boolean): Set<HomeWidget> {
 }
 
 const styles = StyleSheet.create({
+  // The decision's own picture in the widget's row (`.mth`): 30, its corner 8.
+  thumb: { width: 30, height: 30, borderRadius: 8, overflow: "hidden" },
   card: { height: WIDGET_H, paddingTop: 11, paddingHorizontal: 13, paddingBottom: 12 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   hot: { width: 5, height: 5, borderRadius: 3 },

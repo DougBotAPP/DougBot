@@ -7,6 +7,7 @@ import { teamLast } from "../../src/features/chats/logic";
 import {
   DEFAULT_HOME_WIDGETS,
   dropIndex,
+  type HomeWidget,
   homeWidgetsOf,
   localWidgetsOf,
   moveWidget,
@@ -97,6 +98,15 @@ describe("the home's widgets (rule 11)", () => {
     expect(homeWidgetsOf(undefined, ["review"])).toEqual(["review"]);
     expect(homeWidgetsOf(undefined, null)).toEqual([...DEFAULT_HOME_WIDGETS]);
     expect(homeWidgetsOf([], ["review"])).toEqual([]);
+  });
+
+  test("by default no page is half empty: a widget that can't show gives its place to the next that can", () => {
+    const here = new Set<HomeWidget>(["decisions", "changes", "working", "deliveries", "aiUsage", "tasks"]);
+    const shown = widgetsShown(DEFAULT_HOME_WIDGETS, here, true);
+    expect(shown).toEqual(["decisions", "changes", "working", "tasks", "deliveries", "aiUsage"]);
+    expect(widgetPages(shown).every((p) => p.length === 2)).toBe(true);
+    // A person's own choice shows as it is.
+    expect(widgetsShown(["decisions", "agenda", "working"], here)).toEqual(["decisions", "working"]);
   });
 
   test("two to a page, toggled at the end, moved among the others", () => {

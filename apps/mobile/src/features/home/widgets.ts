@@ -21,8 +21,29 @@ export type HomeWidget = (typeof HOME_WIDGETS)[number];
 
 export const WIDGETS_PER_PAGE = 2;
 
-/** A person who never chose: the decisions that wait on them and the clients' change requests first. */
-export const DEFAULT_HOME_WIDGETS: readonly HomeWidget[] = ["decisions", "changes", "working", "agenda"];
+/**
+ * A person who never chose: the decisions that wait on them and the clients' change requests first, then the team at
+ * work and the day's agenda, then the week's deliveries and the AI's use (the mockups' three pages).
+ */
+export const DEFAULT_HOME_WIDGETS: readonly HomeWidget[] = [
+  "decisions",
+  "changes",
+  "working",
+  "agenda",
+  "deliveries",
+  "aiUsage",
+];
+
+/** What takes a default's place when it can't show here (Agenda on the phone), so no page of the row is half empty. */
+const DEFAULT_FILL: readonly HomeWidget[] = [
+  "deliveries",
+  "aiUsage",
+  "tasks",
+  "review",
+  "portal",
+  "routines",
+  "whatsapp",
+];
 
 const known = (w: unknown): w is HomeWidget => typeof w === "string" && (HOME_WIDGETS as readonly string[]).includes(w);
 
@@ -37,9 +58,28 @@ export function homeWidgetsOf(server: unknown, local: unknown): HomeWidget[] {
   return readWidgets(server) ?? readWidgets(local) ?? [...DEFAULT_HOME_WIDGETS];
 }
 
-/** What can show here: a widget whose source this workspace has (no portal, no Agenda on the phone yet: none). */
-export function widgetsShown(list: readonly HomeWidget[], available: ReadonlySet<HomeWidget>): HomeWidget[] {
-  return list.filter((w) => available.has(w));
+/** Whether the person chose their widgets (here or on another device); never chose: the defaults show. */
+export const widgetsChosen = (server: unknown, local: unknown) =>
+  readWidgets(server) !== null || readWidgets(local) !== null;
+
+/**
+ * What can show here: a widget whose source this workspace has (no portal, no Agenda on the phone yet: none). The
+ * defaults (`defaults`: the person never chose) keep their pages full: one that can't show gives its place to the
+ * next that can and isn't on the row, so the row never ends on half a page by default. A person's own choice shows as
+ * it is.
+ */
+export function widgetsShown(
+  list: readonly HomeWidget[],
+  available: ReadonlySet<HomeWidget>,
+  defaults = false,
+): HomeWidget[] {
+  if (!defaults) return list.filter((w) => available.has(w));
+  const fill = DEFAULT_FILL.filter((w) => available.has(w) && !list.includes(w));
+  return list.flatMap((w) => {
+    if (available.has(w)) return [w];
+    const next = fill.shift();
+    return next ? [next] : [];
+  });
 }
 
 /** The row cut into pages of two. */
