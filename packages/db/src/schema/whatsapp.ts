@@ -193,6 +193,11 @@ export const whatsappMessages = pgTable(
     seen: text(),
     /** The Drive file a received file became, for a member's conversation with the agent; null: none yet. */
     artifactId: uuid(),
+    /**
+     * Reactions on it, by who reacted (their WhatsApp address, `me` for the number itself): the emoji, as WhatsApp keeps
+     * one per person. Null: none.
+     */
+    reactions: jsonb().$type<Record<string, string>>(),
     at: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

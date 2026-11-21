@@ -207,6 +207,15 @@ function AppStack() {
           contentStyle: { backgroundColor: "transparent" },
         }}
       />
+      {/* A conversation's photos and videos full screen, swiped through (docs/adr/doug-0034-whatsapp-files.md). */}
+      <Stack.Screen
+        name="whatsapp/media"
+        options={{
+          presentation: "transparentModal",
+          animation: "fade",
+          contentStyle: { backgroundColor: "transparent" },
+        }}
+      />
       {/* A number's settings and its AI (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17). */}
       <Stack.Screen name="whatsapp/settings" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="whatsapp/ai" options={{ ...pushed, ...scrollUnder }} />

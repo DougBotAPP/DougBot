@@ -296,7 +296,7 @@ const ChatRow = memo(function ChatRow({
             {title}
           </RNText>
           {chat.lastAt ? (
-            <RNText style={[styles.time, { color: unread ? wa.green : wa.sub }]}>{when.short(chat.lastAt)}</RNText>
+            <RNText style={[styles.time, { color: unread ? wa.read : wa.sub }]}>{when.short(chat.lastAt)}</RNText>
           ) : null}
         </View>
         <View style={styles.line2}>
@@ -304,7 +304,7 @@ const ChatRow = memo(function ChatRow({
             <WaTicks status={chat.lastStatus} color={wa.sub} read={wa.read} />
           ) : null}
           {!answering && glyph ? <WaGlyph name={glyph} size={15} color={wa.sub} /> : null}
-          <RNText numberOfLines={1} style={[styles.last, { color: answering ? wa.green : wa.sub }]}>
+          <RNText numberOfLines={1} style={[styles.last, { color: answering ? wa.read : wa.sub }]}>
             {words}
           </RNText>
           {unread ? (

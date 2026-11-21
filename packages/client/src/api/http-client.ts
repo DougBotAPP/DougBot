@@ -29,6 +29,7 @@ import type {
   WhatsAppAccount,
   WhatsAppBrain,
   WhatsAppChatPage,
+  WhatsAppFileSent,
   WhatsAppInstructionsDraft,
   WhatsAppMessagePage,
   WhatsAppOverview,
@@ -727,21 +728,40 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ read: number }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/read`, {
           json: {},
         }),
-      typing: (orgId, accountId, chatId, typing) =>
+      typing: (orgId, accountId, chatId, typing, recording) =>
         request<{ told: boolean }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/typing`, {
-          json: { typing },
+          json: recording ? { typing, recording } : { typing },
         }),
-      sendFile: (orgId, accountId, input) => {
+      sendFile: (orgId, accountId, input, upload) => {
+        // The fields first: the server reads them before the file, which goes to its disk as it arrives.
         const form = new FormData();
-        form.set("file", input.file, input.fileName);
-        form.set("chatId", input.chatId);
-        if (input.caption) form.set("caption", input.caption);
-        if (input.voice) form.set("voice", "true");
-        return files.upload<{ chatId: string; kind: string }>(
+        form.append("chatId", input.chatId);
+        if (input.caption) form.append("caption", input.caption);
+        if (input.voice) form.append("voice", "true");
+        if (input.asDocument) form.append("as", "document");
+        if (input.replyToId) form.append("replyToId", input.replyToId);
+        form.append("file", input.file, input.fileName);
+        return files.upload<WhatsAppFileSent>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/files`,
           form,
+          "POST",
+          upload ?? {},
         );
       },
+      react: (orgId, accountId, messageId, emoji) =>
+        request<{ emoji: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/reaction`,
+          { json: { emoji } },
+        ),
+      deleteMessage: (orgId, accountId, messageId) =>
+        request<{ deleted: boolean }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}`, {
+          method: "DELETE",
+        }),
+      forward: (orgId, accountId, messageId, chatIds) =>
+        request<{ chatIds: string[] }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/forward`,
+          { json: { chatIds } },
+        ),
       stickers: (orgId, accountId) =>
         request<{ stickers: { messageId: string; at: string }[] }>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/stickers`,

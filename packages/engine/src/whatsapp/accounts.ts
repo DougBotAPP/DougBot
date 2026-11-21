@@ -1,11 +1,20 @@
 import { createHash, randomBytes } from "node:crypto";
-import { isVoiceOutId, type KeyWrapper, type PubSub, type VoiceOut, type WhatsAppGateway } from "@dougbot/adapters";
+import {
+  createFfmpegWhatsAppMedia,
+  isVoiceOutId,
+  type KeyWrapper,
+  type PubSub,
+  type VoiceOut,
+  type WhatsAppGateway,
+  type WhatsAppMediaTools,
+} from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, schema } from "@dougbot/db";
 import { openSecret, sealSecret } from "../crypto";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishUserEvent } from "../events";
 import { can, requireActiveMembership, requirePermission } from "../organizations";
 import { rightHandId } from "../right-hand";
+import { createWhatsAppFileCache, type WhatsAppFileCache } from "./file-cache";
 
 /**
  * WhatsApp numbers of a workspace. Who may do what:
@@ -25,6 +34,28 @@ export interface WhatsAppDeps {
   hookBase: string;
   /** Text to speech, for the agent's voice notes (`whatsapp/voice-notes.ts`); absent: it writes. */
   voiceOut?: VoiceOut | null;
+  /**
+   * ffmpeg for files a person sends and voice messages an iPhone plays (`whatsapp/media.ts`). Absent: the one on this
+   * server's path; null: none (files go as they came).
+   */
+  media?: WhatsAppMediaTools | null;
+  /** Where fetched and sent files are kept to be played in pieces (`whatsapp/file-cache.ts`). Absent: this server's. */
+  files?: WhatsAppFileCache;
+}
+
+let ownMedia: WhatsAppMediaTools | null | undefined;
+let ownFiles: WhatsAppFileCache | undefined;
+/** The ffmpeg tools these deps use (`media`), the server's own when absent. */
+export function whatsappMedia(deps: Pick<WhatsAppDeps, "media">): WhatsAppMediaTools | null {
+  if (deps.media !== undefined) return deps.media;
+  if (ownMedia === undefined) ownMedia = createFfmpegWhatsAppMedia();
+  return ownMedia;
+}
+/** The file copies these deps use (`files`), the server's own when absent. */
+export function whatsappFiles(deps: Pick<WhatsAppDeps, "files">): WhatsAppFileCache {
+  if (deps.files) return deps.files;
+  ownFiles ??= createWhatsAppFileCache();
+  return ownFiles;
 }
 
 export type WhatsAppAccountRow = typeof schema.whatsappAccounts.$inferSelect;

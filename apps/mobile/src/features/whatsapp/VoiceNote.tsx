@@ -39,11 +39,14 @@ export const VoiceNote = memo(function VoiceNote({
   accountId,
   face,
   stamp,
+  who,
 }: {
   message: WhatsAppMessage;
   accountId: string;
   face: ReactNode;
   stamp: ReactNode;
+  /** Who sent it: the lock screen's title while it plays. */
+  who?: string;
 }) {
   const w = useWhatsAppWords();
   const wa = useWa();
@@ -81,7 +84,10 @@ export const VoiceNote = memo(function VoiceNote({
     setBroken(false);
     void startPlayback({
       id: m.id,
-      source: ownFile((base) => whatsappFileUrl(orgId, accountId, m.id, base)),
+      // As an M4A: WhatsApp's voice messages are Ogg Opus, which an iPhone's player can't open (the server makes the
+      // copy once and serves it in pieces; docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21).
+      source: ownFile((base) => whatsappFileUrl(orgId, accountId, m.id, base, { as: "m4a" })),
+      title: who ? `${w.kind.audio} · ${who}` : w.kind.audio,
       durationMs: seconds * 1000,
       from,
       speed: voiceSpeed(),
@@ -133,8 +139,8 @@ export const VoiceNote = memo(function VoiceNote({
   const shown = playing || at > 0 ? seconds * at : seconds;
   const meta = m.fromMe ? wa.metaOut : wa.sub;
   const idle = m.fromMe ? wa.metaOut : wa.sub;
-  // The dot: green on a message nobody here has played yet, blue once it was (WhatsApp's own cue).
-  const dot = m.fromMe || done || at > 0 ? wa.played : wa.green;
+  // The dot: the brand's lime on a message nobody here has played yet, silver once it was (WhatsApp's own cue).
+  const dot = m.fromMe || done || at > 0 ? wa.soft : wa.green;
   const label = `${playing ? w.pause : w.play}, ${clockOf(seconds)}`;
   return (
     <View>
@@ -200,7 +206,7 @@ export const VoiceNote = memo(function VoiceNote({
           <View style={styles.face}>
             {face}
             <View style={[styles.badge, { backgroundColor: m.fromMe ? wa.bubbleOut : wa.bubbleIn }]}>
-              <WaGlyph name="mic" size={15} color={done ? wa.played : wa.green} weight={2.2} />
+              <WaGlyph name="mic" size={15} color={done ? wa.soft : wa.read} weight={2.2} />
             </View>
           </View>
         ) : null}

@@ -320,6 +320,34 @@ export async function storeWhatsAppHistory(
   return added;
 }
 
+/**
+ * One person's reaction on a message of this number (`waId`: WhatsApp's id), kept as WhatsApp keeps it: one emoji per
+ * person, an empty one taking theirs back. Answers the conversation it changed; null when the message isn't here.
+ */
+export async function setWhatsAppReaction(
+  db: InboundDeps["db"],
+  accountId: string,
+  waId: string,
+  who: string,
+  emoji: string,
+): Promise<string | null> {
+  const messages = schema.whatsappMessages;
+  const [row] = await db
+    .select({ id: messages.id, chatId: messages.chatId, reactions: messages.reactions })
+    .from(messages)
+    .where(and(eq(messages.accountId, accountId), eq(messages.waId, waId)));
+  if (!row) return null;
+  const next = { ...(row.reactions ?? {}) };
+  const said = emoji.trim().slice(0, 16);
+  if (said) next[who] = said;
+  else delete next[who];
+  await db
+    .update(messages)
+    .set({ reactions: Object.keys(next).length > 0 ? next : null })
+    .where(eq(messages.id, row.id));
+  return row.chatId;
+}
+
 async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: WhatsAppEvent) {
   const { db } = deps;
   const accounts = schema.whatsappAccounts;
@@ -357,8 +385,15 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       return {};
     }
     case "message": {
-      // A reaction changes another message; until reactions are drawn, nothing of it is kept.
-      if (event.message.kind === "reaction") return null;
+      // A reaction changes another message: kept on it, by who reacted (an empty one takes theirs back).
+      if (event.message.kind === "reaction") {
+        const target = event.message.replyTo;
+        if (!target) return null;
+        const who = event.message.fromMe ? "me" : bareJid(event.message.sender) || bareJid(event.message.chat);
+        const changed = await setWhatsAppReaction(db, account.id, target, who, event.message.text);
+        if (!changed) return null;
+        return { chatId: changed };
+      }
       // Status updates ("stories") and channels aren't conversations.
       if (event.message.chat.endsWith("@broadcast") || event.message.chat.endsWith("@newsletter")) return null;
       // What this number sends in a group tells its hidden id there (also the agent's own messages, stored before

@@ -116,15 +116,67 @@ export interface WhatsAppMessage {
   /** The agent that wrote it. */
   sentByAgentId: string | null;
   at: string;
+  /** The message it answers, as the bubble quotes it. Absent on older servers. */
+  quote?: WhatsAppQuote | null;
+  /** Reactions on it, each emoji once, the most given first; `mine`: the number gave it. Absent on older servers. */
+  reactions?: { emoji: string; count: number; mine: boolean }[];
+  /** A photo's or a video's size, to draw its box before it loads. Absent on older servers. */
+  size?: { width: number; height: number } | null;
+  /** A picture for it loads from `whatsappThumbUrl` (a video's first frame). Absent on older servers. */
+  thumb?: boolean;
+}
+
+export interface WhatsAppQuote {
+  id: string;
+  fromMe: boolean;
+  senderName: string;
+  senderPhone: string | null;
+  kind: string;
+  /** Outside text. */
+  body: string;
+}
+
+/** A file to send from a number (`sendFile`). */
+export interface WhatsAppFileInput {
+  chatId: string;
+  file: Blob;
+  fileName: string;
+  caption?: string;
+  /** A recording made in the app: goes as a voice message. */
+  voice?: boolean;
+  /** Send it as a document whatever it is (a video at its full quality). */
+  asDocument?: boolean;
+  /** The message it answers. */
+  replyToId?: string | null;
+}
+
+/** What a file went as; `why`: a photo or a video went as a document because it was too large, or couldn't be made. */
+export interface WhatsAppFileSent {
+  chatId: string;
+  kind: "image" | "video" | "audio" | "document";
+  why?: "too_large" | "format" | null;
+  messageId?: string | null;
+}
+
+/** Where a video's picture (its first frame) loads from. */
+export function whatsappThumbUrl(orgId: string, accountId: string, messageId: string, base = "") {
+  const path = `/api/app/organizations/${encodeURIComponent(orgId)}/whatsapp/accounts/${encodeURIComponent(accountId)}/messages/${encodeURIComponent(messageId)}/thumb`;
+  return `${base.replace(/\/+$/, "")}${path}`;
 }
 
 /**
  * Where a message's file loads from: our server, which fetches it from WhatsApp. `base` is the server for the
  * phone app (`""` on the web: the same origin).
  */
-export function whatsappFileUrl(orgId: string, accountId: string, messageId: string, base = "") {
+export function whatsappFileUrl(
+  orgId: string,
+  accountId: string,
+  messageId: string,
+  base = "",
+  options: { as?: "m4a" } = {},
+) {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/whatsapp/accounts/${encodeURIComponent(accountId)}/messages/${encodeURIComponent(messageId)}/file`;
-  return `${base.replace(/\/+$/, "")}${path}`;
+  return `${base.replace(/\/+$/, "")}${path}${options.as ? `?as=${options.as}` : ""}`;
 }
 
 /** Where a conversation's profile photo loads from (our server fetches it from WhatsApp); null when it has none. */

@@ -54,6 +54,8 @@ import type {
   WhatsAppBrain,
   WhatsAppBrainInput,
   WhatsAppChatPage,
+  WhatsAppFileInput,
+  WhatsAppFileSent,
   WhatsAppInstructionsDraft,
   WhatsAppMessagePage,
   WhatsAppOverview,
@@ -2660,14 +2662,33 @@ export interface ApiClient {
     messages(orgId: string, accountId: string, chatId: string, before?: string): Promise<WhatsAppMessagePage>;
     send(orgId: string, accountId: string, input: WhatsAppSendInput): Promise<{ chatId: string }>;
     read(orgId: string, accountId: string, chatId: string): Promise<{ read: number }>;
-    /** The person is writing there (or stopped): the other side sees "typing…". */
-    typing(orgId: string, accountId: string, chatId: string, typing: boolean): Promise<{ told: boolean }>;
-    /** Sends a file, or a recording as a voice message (`voice`), into a conversation. */
+    /**
+     * The person is writing there (or stopped): the other side sees "typing…" (`recording`: "recording audio…").
+     */
+    typing(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      typing: boolean,
+      recording?: boolean,
+    ): Promise<{ told: boolean }>;
+    /**
+     * Sends a file, or a recording as a voice message (`voice`), into a conversation, as WhatsApp's app sends it (a
+     * photo as a photo, a video as a video); `asDocument` sends it as a document. With `upload.onProgress` it goes by
+     * `XMLHttpRequest` (a phone streams it from its file), and `upload.signal` cancels it.
+     */
     sendFile(
       orgId: string,
       accountId: string,
-      input: { chatId: string; file: Blob; fileName: string; caption?: string; voice?: boolean },
-    ): Promise<{ chatId: string; kind: string }>;
+      input: WhatsAppFileInput,
+      upload?: UploadOptions,
+    ): Promise<WhatsAppFileSent>;
+    /** Reacts to a message as the number (an empty emoji takes it back). */
+    react(orgId: string, accountId: string, messageId: string, emoji: string): Promise<{ emoji: string }>;
+    /** Deletes one of the number's own messages for everyone. */
+    deleteMessage(orgId: string, accountId: string, messageId: string): Promise<{ deleted: boolean }>;
+    /** Forwards a message to up to five of the number's conversations. */
+    forward(orgId: string, accountId: string, messageId: string, chatIds: string[]): Promise<{ chatIds: string[] }>;
     /** The stickers the number sent or received lately, each a message's id (its picture: `whatsappFileUrl`). */
     stickers(orgId: string, accountId: string): Promise<{ stickers: { messageId: string; at: string }[] }>;
     /** Sends a sticker the number already has into a conversation. */

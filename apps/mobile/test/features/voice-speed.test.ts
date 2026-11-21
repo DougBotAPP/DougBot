@@ -24,6 +24,8 @@ mock.module("expo-audio", () => ({
     play: () => undefined,
     pause: () => undefined,
     currentStatus: { didJustFinish: false },
+    // Loaded at once: a play waits for the load before it seeks and starts.
+    isLoaded: true,
     currentTime: 0,
     duration: 9,
   }),

@@ -65,3 +65,68 @@ Before, no AI here watched videos.
 - The number's own agent still sends no file of the business on its own (no tools, doug-0002): when someone needs one,
   it hands over. Voice notes and GIFs stay as they were.
 - The columns are added at boot (`EXTRA_COLUMNS`), as the rest of WhatsApp's.
+
+## Addendum 2026-11-21: what a person sends and plays on the phone, as WhatsApp's own app
+
+The owner reported four failures in the phone app's WhatsApp, and that it felt nothing like WhatsApp. What caused them:
+
+1. **Videos over about 180 MB couldn't be sent.** The phone refused anything over 32 MB, and read the whole file into
+   memory before sending it (`filePart`, capped at 200 MB); the server refused over 32 MB too and parsed the form in
+   memory; the gateway call stopped at two minutes whatever the size; and Evolution Go takes a video only when its bytes
+   are an MP4.
+2. **Videos couldn't be played.** The phone drew a video as a file row with nothing to tap, and the file route answered
+   only whole files: an iPhone's player plays nothing from an address that doesn't serve pieces (`Range`). Every piece a
+   player asks for would also have fetched the whole file from WhatsApp through the gateway again.
+3. **Photos and videos arrived as documents.** The server sent as a photo only `image/jpeg|png|webp` and as a video only
+   `video/mp4`. An iPhone's photo is a HEIC and its video a QuickTime `.mov` (often HEVC): both went as documents.
+   Evolution Go reads the bytes, not the name (`mimetype.DetectReader`), so relabeling them would have been refused.
+4. **Voice messages sometimes didn't play.** WhatsApp's voice messages are Ogg Opus, which an iPhone's player can't open
+   (the ones recorded in the app played until the gateway made them Ogg Opus too). The player also seeked before the
+   file loaded (a scrub was dropped), had no wait limit (a stalled load left the row on pause), stopped with the screen
+   locked, and every play fetched the file from WhatsApp anew, inside the 120 files a minute a person may load.
+
+**Decision.**
+
+- **Sending goes as the phone's WhatsApp sends** (`whatsapp/media.ts`, `planWhatsAppSend`, `prepareWhatsAppFile`): by
+  what the file is, a photo as a photo (a HEIC, AVIF, BMP or TIFF made a JPEG by ffmpeg, `whatsapp-media.ts` in the
+  adapters), a video as a video, always written again as an MP4 with ffmpeg's own brand: the streams copied when they
+  are H.264 and AAC (a second's work), made H.264 at most 1280 on the long side when not (as WhatsApp's apps send them),
+  a GIF as a silent looping video, a recording as a voice message, anything else as a document. "Send as a document"
+  (the person's choice) keeps a video's full quality. Without ffmpeg an MP4 still goes as a video and what would need
+  making goes as a document. The phone's picker also asks iOS for the compatible form (JPEG, H.264), so most files
+  need nothing here.
+- **A video past 100 MB goes as a document**, as WhatsApp's own apps do (they send a video as a video up to about
+  100 MB at 720p, a file up to 2 GB); a photo past 16 MB too. The answer says why (`why`: `too_large`, or `format`
+  when it couldn't be made), and the phone says it in lay words, already in the preview before sending.
+- **Up to 2 GB, streamed end to end.** The phone sends the file from its disk by `XMLHttpRequest` (`streamedPart`) with
+  its progress and a cancel (`uploads.ts`: the bubble with the ring and the ×; it keeps going when the person leaves the
+  conversation, and a failed one stays with Retry). The route reads the form as it arrives to a file on disk
+  (`readStreamedUpload`, as the Drive's), the file goes to the gateway as a file-backed `Blob`, and the gateway's wait
+  grows with the size (`fileTimeoutMs`: 2 s a megabyte over the base). Evolution Go itself holds the file in memory to
+  encrypt and upload it: the gateway's container needs room for the largest file sent at once.
+- **Files are kept on the server's disk once fetched, and served in pieces** (`whatsapp/file-cache.ts`,
+  `whatsappMessageFileOnDisk`): the first ask fetches the file from WhatsApp, concurrent asks wait on that one fetch,
+  and every `Range` is answered from the copy (`servedFile`, 206). A file sent from the app is kept as sent, so it plays
+  at once and after WhatsApp no longer has it. The copies live in the system's temporary folder, the least recently
+  used going past 4 GB; a lost one is fetched again. A piece past the first doesn't count toward the person's limit.
+- **A voice message plays as an M4A** (`?as=m4a`): the server makes AAC of the Ogg Opus once and keeps it. The phone's
+  one player waits for the load before it seeks, fails with Retry past 20 s, keeps playing with the screen locked
+  (iOS's `audio` background mode; on Android for the few minutes a voice message lasts, as expo-audio's background
+  service stays off), and shows on the iPhone's lock screen.
+- **A video shows its first frame** (`GET …/messages/{id}/thumb`): made from the kept copy, else the small picture
+  WhatsApp sends inside the message, else made once the video is fetched. The list says `thumb` and the size WhatsApp
+  told (`size`), so a bubble is drawn at its shape before anything loads.
+- **The long press and the swipe, as WhatsApp's**: reactions (`whatsapp_messages.reactions`, one emoji per person as
+  WhatsApp keeps them, theirs from the gateway's events and ours through `POST …/messages/{id}/reaction`), reply
+  (quoted on files too, `replyToId`), copy, forward to up to five conversations (`POST …/messages/{id}/forward`, a file
+  sent again as its own kind), delete for everyone within two days (`DELETE …/messages/{id}`), and "recording audio…"
+  on the other side while the mic is held. The list returns each message's quote and reactions.
+- **The look stays DougBot's**: WhatsApp's layout and behaviors in the brand's colors (near black or ice, silver, the
+  lime for what is ours and what acts; no WhatsApp green, teal or blue), solid fills and hairline rims, no blur or
+  shadow per row (docs/adr/doug-0056-redesign-vidro-celular.md).
+
+**Consequences.** Sending a large HEVC video costs the server minutes of two ffmpeg threads; most iPhones send H.264
+already through the picker's compatible form. Evolution Go sends a video without its length and first frame (its
+multipart route sets neither): the other side's WhatsApp shows them once it downloads it. The copies on disk are per
+server: another replica fetches its own. The other side's "typing…" isn't shown yet: the gateway's presence events
+aren't subscribed.

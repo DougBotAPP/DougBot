@@ -160,6 +160,7 @@ describe("WhatsApp over HTTP", () => {
       );
     await file("F1", { imageMessage: { mimetype: "image/jpeg", caption: "olha", mediaKey: "a2V5" } });
     await file("F2", { documentMessage: { mimetype: "text/html", fileName: 'nota "fiscal".html' } });
+    await file("F3", { videoMessage: { mimetype: "video/mp4", seconds: 9 } });
     await post(secret(), hello);
     const { chats } = (await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] };
     const page = (await (await api(`/accounts/${account.id}/chats/${chats[0]?.id}/messages`)).json()) as {
@@ -185,8 +186,13 @@ describe("WhatsApp over HTTP", () => {
     expect(page2.headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''nota%20_fiscal_.html");
 
     expect((await api(`/accounts/${account.id}/messages/${of("text")?.id}/file`)).status).toBe(404);
+    // Kept here once fetched: asked again, it doesn't go back to WhatsApp, so it still opens when WhatsApp no longer has it.
+    const downloads = gateway?.calls.filter((call) => call.op === "download").length;
     if (gateway) gateway.failNext = "media no longer available";
-    expect((await api(`/accounts/${account.id}/messages/${of("image")?.id}/file`)).status).toBe(502);
+    expect((await api(`/accounts/${account.id}/messages/${of("image")?.id}/file`)).status).toBe(200);
+    expect(gateway?.calls.filter((call) => call.op === "download").length).toBe(downloads);
+    // One never fetched, when WhatsApp no longer has it: the gateway's refusal.
+    expect((await api(`/accounts/${account.id}/messages/${of("video")?.id}/file`)).status).toBe(502);
     const member = await joinByInvitation(t, owner, orgId, "leticia@example.com");
     expect(
       (await member(`/api/app/organizations/${orgId}/whatsapp/accounts/${account.id}/messages/${of("image")?.id}/file`))
@@ -220,7 +226,10 @@ describe("WhatsApp over HTTP", () => {
     form.set("chatId", chats[0]?.id as string);
     form.set("caption", "segue a proposta");
     const sent = await api(`/accounts/${account.id}/files`, { method: "POST", body: form });
-    expect([sent.status, await sent.json()]).toEqual([201, { chatId: chats[0]?.id, kind: "document" }]);
+    expect([sent.status, await sent.json()]).toMatchObject([
+      201,
+      { chatId: chats[0]?.id, kind: "document", why: null },
+    ]);
     expect(gateway?.last("file")).toMatchObject({
       kind: "document",
       fileName: "proposta.pdf",

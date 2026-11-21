@@ -114,7 +114,8 @@ export interface WhatsAppGateway {
     input: {
       to: WhatsAppJid;
       kind: WhatsAppFileKind;
-      bytes: Uint8Array;
+      /** The file: bytes, or a `Blob` (a file on disk, `Bun.file`) that is sent without being read into memory here. */
+      bytes: Uint8Array | Blob;
       mimeType: string;
       fileName: string;
       caption?: string;
@@ -135,8 +136,21 @@ export interface WhatsAppGateway {
     input: { to: WhatsAppJid; url: string },
   ): Promise<WhatsAppSent & { message: Record<string, unknown> | null }>;
   markRead(token: string, input: { chat: WhatsAppJid; ids: string[] }): Promise<void>;
-  /** "Typing…" on the other side's screen, as WhatsApp's own apps show while someone writes; `false` ends it. */
-  setTyping(token: string, input: { chat: WhatsAppJid; typing: boolean }): Promise<void>;
+  /**
+   * "Typing…" on the other side's screen, as WhatsApp's own apps show while someone writes; `false` ends it.
+   * `recording`: "recording audio…" instead, while a voice message is held.
+   */
+  setTyping(token: string, input: { chat: WhatsAppJid; typing: boolean; recording?: boolean }): Promise<void>;
+  /**
+   * A reaction on a message (`emoji` empty takes ours back). `fromMe`: the message is the number's own; in a group,
+   * `participant` is who wrote it.
+   */
+  react(
+    token: string,
+    input: { chat: WhatsAppJid; id: string; fromMe: boolean; emoji: string; participant?: string | null },
+  ): Promise<void>;
+  /** Deletes one of the number's own messages for everyone, as WhatsApp's "Delete for everyone". */
+  revoke(token: string, input: { chat: WhatsAppJid; id: string }): Promise<void>;
   /**
    * A message's file, fetched from WhatsApp and decrypted by the gateway. `message` is the file's message as it
    * arrived (`whatsappFileMessage`). WhatsApp keeps a file for a few weeks: later the gateway refuses.
@@ -201,6 +215,13 @@ const SUBSCRIBE = ["MESSAGE", "SEND_MESSAGE", "READ_RECEIPT", "CONNECTION", "QRC
 const TIMEOUT_MS = 30_000;
 /** A file is uploaded to WhatsApp before its message goes, and a recording is converted first. */
 const FILE_TIMEOUT_MS = 120_000;
+/**
+ * How long a file of `size` bytes may take to reach WhatsApp through the gateway: the base wait and 2 s a megabyte
+ * (500 kB/s at the slowest), so a large video isn't cut off at two minutes while it is still going up.
+ */
+export const fileTimeoutMs = (size: number) => FILE_TIMEOUT_MS + Math.ceil(size / 1_000_000) * 2_000;
+/** A file fetched back from WhatsApp comes as base64 in one answer: the same allowance as sending one. */
+const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 
 /**
  * Evolution Go's REST API (Apache-2.0, a separate service on the network): `apikey` is the global key for
@@ -211,14 +232,20 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
   const http = options.fetch ?? fetch;
   const base = options.url.replace(/\/+$/, "");
 
-  const call = async (method: string, path: string, key: string, body?: unknown): Promise<unknown> => {
+  const call = async (
+    method: string,
+    path: string,
+    key: string,
+    body?: unknown,
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<unknown> => {
     let res: Response;
     try {
       res = await http(`${base}${path}`, {
         method,
         headers: { apikey: key, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw new WhatsAppGatewayError(0, `The WhatsApp gateway didn't answer: ${String(error)}`);
@@ -277,14 +304,16 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
       if (caption) form.set("caption", caption);
       if (replyTo) form.set("quoted.messageId", replyTo);
       if (gif && kind === "video") form.set("gifPlayback", "true");
-      form.set("file", new Blob([bytes], { type: mimeType }), fileName);
+      // A file on disk goes as it is read (Bun streams a file-backed `Blob` into the form), never whole in memory here.
+      const blob = bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>]);
+      form.set("file", new File([blob], fileName, { type: mimeType }), fileName);
       let res: Response;
       try {
         res = await http(`${base}/send/media`, {
           method: "POST",
           headers: { apikey: token },
           body: form,
-          signal: AbortSignal.timeout(FILE_TIMEOUT_MS),
+          signal: AbortSignal.timeout(fileTimeoutMs(blob.size)),
         });
       } catch (error) {
         throw new WhatsAppGatewayError(0, `The WhatsApp gateway didn't answer: ${String(error)}`);
@@ -309,8 +338,25 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
     async markRead(token, { chat, ids }) {
       if (ids.length > 0) await call("POST", "/message/markread", token, { id: ids, number: chat });
     },
-    async setTyping(token, { chat, typing }) {
-      await call("POST", "/message/presence", token, { number: chat, state: typing ? "composing" : "paused" });
+    async setTyping(token, { chat, typing, recording }) {
+      await call("POST", "/message/presence", token, {
+        number: chat,
+        state: typing ? "composing" : "paused",
+        ...(typing && recording ? { isAudio: true } : {}),
+      });
+    },
+    async react(token, { chat, id, fromMe, emoji, participant }) {
+      await call("POST", "/message/react", token, {
+        number: chat,
+        id,
+        fromMe,
+        reaction: emoji,
+        ...(participant ? { participant } : {}),
+      });
+    },
+    async revoke(token, { chat, id }) {
+      // The route checks `number`; the revoke itself reads `chat`.
+      await call("POST", "/message/delete", token, { number: chat, chat, messageId: id });
     },
     async requestHistory(token, { chat, before, count }) {
       await call("POST", "/chat/history-sync", token, {
@@ -337,7 +383,9 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
     },
     async downloadMedia(token, { message }) {
       // The answer is a `data:` address: `data:<type>;base64,<bytes>`.
-      const address = str(rec(await call("POST", "/message/downloadmedia", token, { message })).base64);
+      const address = str(
+        rec(await call("POST", "/message/downloadmedia", token, { message }, DOWNLOAD_TIMEOUT_MS)).base64,
+      );
       const comma = address.indexOf(",");
       if (!address.startsWith("data:") || comma < 0) {
         throw new WhatsAppGatewayError(502, "The WhatsApp gateway answered without a file");
@@ -679,10 +727,17 @@ export type FakeWhatsAppCall =
       caption: string;
       size: number;
       gif?: boolean;
+      /** The type the file went with. */
+      mimeType?: string;
+      /** The file's first bytes, to tell what was really sent (a test reads an MP4's `ftyp`). */
+      head?: Uint8Array;
+      replyTo?: string | null;
     }
   | { op: "sticker"; token: string; to: WhatsAppJid; url: string }
   | { op: "read"; token: string; chat: WhatsAppJid; ids: string[] }
-  | { op: "typing"; token: string; chat: WhatsAppJid; typing: boolean }
+  | { op: "typing"; token: string; chat: WhatsAppJid; typing: boolean; recording?: boolean }
+  | { op: "react"; token: string; chat: WhatsAppJid; id: string; fromMe: boolean; emoji: string }
+  | { op: "revoke"; token: string; chat: WhatsAppJid; id: string }
   | { op: "download"; token: string; message: Record<string, unknown> }
   | { op: "history"; token: string; chat: WhatsAppJid; before: string; count: number }
   | { op: "photo"; token: string; jid: WhatsAppJid };
@@ -693,6 +748,8 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
   failNext: string | null;
   /** What `profilePhoto` answers for each address; one not here has none. */
   photos: Map<WhatsAppJid, string>;
+  /** What `downloadMedia` answers with, when set; otherwise four bytes of the message's own type. */
+  download: { mimeType: string; bytes: Uint8Array } | null;
   /** The latest call of one kind. */
   last<Op extends FakeWhatsAppCall["op"]>(op: Op): Extract<FakeWhatsAppCall, { op: Op }> | undefined;
 } {
@@ -704,6 +761,8 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
     /** The next call throws this, once. */
     failNext: null as string | null,
     photos: new Map<WhatsAppJid, string>(),
+    /** What `downloadMedia` answers with, when set: a test's own file. */
+    download: null as { mimeType: string; bytes: Uint8Array } | null,
   };
   const guard = () => {
     if (!fake.failNext) return;
@@ -747,14 +806,19 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
       input: {
         to: WhatsAppJid;
         kind: WhatsAppFileKind;
-        bytes: Uint8Array;
+        bytes: Uint8Array | Blob;
         mimeType: string;
         fileName: string;
         caption?: string;
+        replyTo?: string | null;
         gif?: boolean;
       },
     ) {
       guard();
+      const blob = input.bytes instanceof Blob ? input.bytes : null;
+      const head = blob
+        ? new Uint8Array(await blob.slice(0, 64).arrayBuffer())
+        : (input.bytes as Uint8Array).subarray(0, 64);
       fake.calls.push({
         op: "file",
         token,
@@ -762,7 +826,10 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         kind: input.kind,
         fileName: input.fileName,
         caption: input.caption ?? "",
-        size: input.bytes.byteLength,
+        size: blob ? blob.size : (input.bytes as Uint8Array).byteLength,
+        mimeType: input.mimeType,
+        head,
+        replyTo: input.replyTo ?? null,
         ...(input.gif ? { gif: true } : {}),
       });
       return {
@@ -791,9 +858,23 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
       guard();
       fake.calls.push({ op: "read", token, chat, ids });
     },
-    async setTyping(token: string, { chat, typing }: { chat: WhatsAppJid; typing: boolean }) {
+    async setTyping(
+      token: string,
+      { chat, typing, recording }: { chat: WhatsAppJid; typing: boolean; recording?: boolean },
+    ) {
       guard();
-      fake.calls.push({ op: "typing", token, chat, typing });
+      fake.calls.push({ op: "typing", token, chat, typing, ...(recording ? { recording: true } : {}) });
+    },
+    async react(
+      token: string,
+      input: { chat: WhatsAppJid; id: string; fromMe: boolean; emoji: string; participant?: string | null },
+    ) {
+      guard();
+      fake.calls.push({ op: "react", token, chat: input.chat, id: input.id, fromMe: input.fromMe, emoji: input.emoji });
+    },
+    async revoke(token: string, { chat, id }: { chat: WhatsAppJid; id: string }) {
+      guard();
+      fake.calls.push({ op: "revoke", token, chat, id });
     },
     async requestHistory(
       token: string,
@@ -805,6 +886,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
     async downloadMedia(token: string, { message }: { message: Record<string, unknown> }) {
       guard();
       fake.calls.push({ op: "download", token, message });
+      if (fake.download) return fake.download;
       const part = Object.values(message)[0] as { mimetype?: string } | undefined;
       return { mimeType: part?.mimetype ?? "application/octet-stream", bytes: new TextEncoder().encode("file") };
     },
