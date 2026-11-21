@@ -194,7 +194,13 @@ export function ProfileView(p: ProfileViewProps) {
           {p.talk || call ? (
             <View style={styles.head}>
               {p.talk ? (
-                <Button variant="primary" label={p.talk.label} disabled={p.talk.disabled} onPress={p.talk.onPress} />
+                <Button
+                  variant="primary"
+                  glow
+                  label={p.talk.label}
+                  disabled={p.talk.disabled}
+                  onPress={p.talk.onPress}
+                />
               ) : null}
               {call ? (
                 <Button variant="secondary" label={call.label} disabled={call.disabled} onPress={call.onPress} />

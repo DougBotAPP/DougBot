@@ -16,7 +16,7 @@ import { type Level, levelOf, resourcesOf } from "@dougbot/client/lib/access-lev
 import { approvalsLevelOf } from "@dougbot/client/lib/approvals-level";
 import { listsAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { brainLine } from "@dougbot/client/lib/brain";
-import { formatPercent, lowerFirst } from "@dougbot/client/lib/format";
+import { formatPercent } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { agentPlan, aiStateOf } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
@@ -51,7 +51,7 @@ import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentSettings, useAskDoug, useOpenAgentSite } from "./elsewhere";
 import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
 import { monthShare, todayRows } from "./lite";
-import { canUse, didLines, plainRole, spendOf, spendWords } from "./logic";
+import { aiValue, canUse, didLines, plainRole, spendOf, spendWords } from "./logic";
 import { type ProfileApp, type ProfileHow, type ProfileSimple, type ProfileToday, ProfileView } from "./ProfileView";
 import { workTitle } from "./work";
 
@@ -125,12 +125,9 @@ function Profile({ id }: { id: string }) {
   const ownerId = agent?.ownerUserId ?? null;
   const roleName = (agent?.role || detail.data?.role || "").trim();
   const plain = plainRole(agent?.instructions || detail.data?.instructions);
-  // The right hand's one role name, as its row in Conversas and its conversation's header say it.
-  const role = rightHand
-    ? t("rightHand.labelCapitalized")
-    : [roleName || null, plain ? (roleName ? lowerFirst(plain, i18n.language) : plain) : null]
-        .filter(Boolean)
-        .join(" · ") || null;
+  // One line under the name (the mockup's "Faz as capas e posts do estúdio"): what it does in plain words, else its
+  // role's name; the right hand's one role name, as its row in Conversas and its conversation's header say it.
+  const role = rightHand ? t("rightHand.labelCapitalized") : plain || roleName || null;
 
   // "Este mês": on a plan its busiest window, else the budget (ADR 0063 §5); the usage page has the rest.
   const shown = usageShown(agent?.brain, detail.data?.budgetUsedPercent ?? 0);
@@ -259,17 +256,19 @@ function Profile({ id }: { id: string }) {
     {
       key: "ai",
       label: t("agentFront.ai"),
-      sub: agent
-        ? exactAiLine(
-            t,
-            exactAi(agent, {
+      ...(agent
+        ? {
+            value: aiValue(
               t,
-              ...(models ? { models } : {}),
-              ...(aiStatus ? { status: aiStatus } : {}),
-              effort: brainSetting?.effort ?? null,
-            }),
-          )
-        : "",
+              exactAi(agent, {
+                t,
+                ...(models ? { models } : {}),
+                ...(aiStatus ? { status: aiStatus } : {}),
+                effort: brainSetting?.effort ?? null,
+              }),
+            ),
+          }
+        : {}),
       ...(picksAi ? { onPress: () => openChangeAi(id) } : {}),
     },
     ...(details
@@ -344,8 +343,8 @@ function Profile({ id }: { id: string }) {
   }
 
   const presence = status?.presence;
-  // The face under the bar, where the cover's art sat: the bar's 44 and 12 more.
-  const top = insets.top + 56;
+  // The face just under the bar's back button, as in the mockup.
+  const top = insets.top + 40;
   const talkable = details || !ownerId;
   return (
     <>
@@ -378,7 +377,8 @@ function Profile({ id }: { id: string }) {
         name={name}
         what={role}
         state={
-          status
+          // "Disponível" says nothing the face doesn't: the line shows only while it works, waits or can't.
+          status && presence !== "online"
             ? {
                 text: status.line,
                 tone: presence === "working" ? "working" : presence === "waiting" ? "waiting" : "idle",

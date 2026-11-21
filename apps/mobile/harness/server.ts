@@ -61,6 +61,12 @@ Bun.serve({
       if (!svg) return new Response("no", { status: 404, headers: cors(req) });
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
     }
+    // The apps' marks the web serves (`/connectors/instagram.svg`, `/brands/canva.svg`), from the web's own files.
+    const mark = path.match(/^\/(connectors|brands)\/([a-z0-9-]+)\.svg$/);
+    if (mark) {
+      const file = Bun.file(new URL(`../../web/public/${mark[1]}/${mark[2]}.svg`, import.meta.url));
+      return new Response(file, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
     // A file's bytes and its picture (`…/artifacts/{id}/file`, `…/picture`): the sample picture behind it.
     const fileOf = path.match(/^\/api\/app\/organizations\/[^/]+\/artifacts\/([^/]+)\/(file|picture)$/);
     if (fileOf) {

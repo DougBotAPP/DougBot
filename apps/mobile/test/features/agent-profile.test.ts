@@ -5,6 +5,7 @@ import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { planLine } from "@dougbot/ui/plan-state";
 import { monthShare, TEAM_ORDER, teamNowOf, todayRows } from "../../src/features/agents/lite";
 import {
+  aiValue,
   byPlaybook,
   canEditMemories,
   type DidLine,
@@ -33,6 +34,17 @@ const work = (agentId: string, since: string): WorkItem => ({
   plan: null,
   since,
   waiting: false,
+});
+
+describe("Perfil: a IA numa linha", () => {
+  test("Automático alone when nothing is chosen; the AI, its model and a chosen effort otherwise", async () => {
+    const t = await translator("pt-BR");
+    expect(aiValue(t, { ai: "Automático", model: null, effort: null })).toBe("Automático");
+    expect(aiValue(t, { ai: "Claude", model: "Opus 5.5", effort: null })).toBe("Claude · Opus 5.5");
+    const withEffort = aiValue(t, { ai: "Claude", model: "Opus 5.5", effort: "high" });
+    expect(withEffort.startsWith("Claude · Opus 5.5 · ")).toBe(true);
+    expect(withEffort).not.toContain("agentPage.");
+  });
 });
 
 describe("Perfil: a função numa frase", () => {

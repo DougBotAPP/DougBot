@@ -112,12 +112,13 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    minHeight: 52,
+    // The mockup's `.mi`: 12 above and below one 14.5-point line (45); a tile's row grows to 54 with its tile.
+    minHeight: 45,
   },
   off: { opacity: 0.5 },
   tile: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },
-  label: { fontFamily: DB_FONTES.texto400, fontSize: 15, lineHeight: 20 },
-  sub: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17 },
-  value: { fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 18 },
+  label: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 21 },
+  sub: { fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 19 },
+  value: { fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 19 },
 });

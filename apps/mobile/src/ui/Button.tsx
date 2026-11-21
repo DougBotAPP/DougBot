@@ -32,7 +32,18 @@ export interface ButtonProps {
   loading?: boolean;
   /** What a screen reader hears after the label: the state the label is too short to say. */
   hint?: string;
+  /**
+   * The mockups' soft lime glow under a hero's one main action (a profile's Conversar, `.b.p`). Only where the button
+   * stands alone on the stage: never in rows or cards, where a shadow is a layer redrawn on every frame.
+   */
+  glow?: boolean;
 }
+
+/** `.b.p`'s glow: lime under it in dark, a deeper green in light (`body.light .b.p`). */
+const GLOW = {
+  dark: "0px 10px 24px -10px rgba(156, 250, 5, 0.7)",
+  light: "0px 10px 22px -12px rgba(110, 200, 0, 0.55)",
+} as const;
 
 /** In a card or a row: 32 tall and round (the mockups' `.sbn`), its target grown to 44 past it (`slopOf`). */
 const SMALL = { height: TOOL_H, radius: TOOL_H / 2, padding: 14, text: "subhead", icon: 16 } as const;
@@ -85,6 +96,7 @@ export function Button({
   disabled = false,
   loading = false,
   hint,
+  glow = false,
 }: ButtonProps) {
   const theme = useTheme();
   const { colors, scheme } = theme;
@@ -110,6 +122,7 @@ export function Button({
           alignSelf: wide ? "stretch" : "flex-start",
           opacity: disabled ? 0.5 : 1,
         },
+        glow && primary && !disabled ? { boxShadow: GLOW[scheme] } : null,
       ]}
     >
       <View
