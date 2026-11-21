@@ -36,7 +36,7 @@ export interface Point {
 /** How many memories a map draws (the most used). */
 export const MAP_MEMORIES = 60;
 const DAY = 86_400_000;
-const LABEL_WIDTH = 112;
+export const LABEL_WIDTH = 120;
 const LABEL_HEIGHT = 38;
 
 const short = (text: string, max = 34) => {
@@ -219,14 +219,24 @@ export function placeStars(map: StarMap): Map<string, Point> {
   );
 }
 
-/** Names that fit without covering each other: the selected, the agents, its neighbors, then the most used. */
+/** The most names a sky shows at once: the rest show when tapped (the redesign keeps a sky readable at 390). */
+export const MAX_NAMES = 6;
+
+/**
+ * Names that fit without covering each other, few of them: the selected first, then the agents, then (pages only) its
+ * neighbors and the most linked. A memory's long words show only when it is the one tapped (its name in the card's
+ * foot too), so labels never pile up over the sky.
+ */
 export function namedStars(map: StarMap, at: Map<string, Point>, selected: string | null): Set<string> {
   const near = new Set(map.links.flatMap((l) => (l.from === selected ? [l.to] : l.to === selected ? [l.from] : [])));
   const rank = (s: Star) => (s.id === selected ? 0 : s.kind === "agent" ? 1 : near.has(s.id) ? 2 : 3);
-  const order = [...map.stars].sort((a, b) => rank(a) - rank(b) || b.weight - a.weight);
+  const order = [...map.stars]
+    .filter((s) => s.id === selected || s.kind !== "memory")
+    .sort((a, b) => rank(a) - rank(b) || b.weight - a.weight);
   const taken: Point[] = [];
   const named = new Set<string>();
   for (const s of order) {
+    if (named.size >= MAX_NAMES) break;
     const p = at.get(s.id);
     if (!p) continue;
     if (taken.some((o) => Math.abs(o.x - p.x) < LABEL_WIDTH && Math.abs(o.y - p.y) < LABEL_HEIGHT)) continue;
@@ -236,26 +246,48 @@ export function namedStars(map: StarMap, at: Map<string, Point>, selected: strin
   return named;
 }
 
-/** The small squares a line between two stars is drawn with, on a 2-point grid. */
-export function pixelsAlong(a: Point, b: Point): Point[] {
-  const steps = Math.floor(Math.hypot(b.x - a.x, b.y - a.y) / 4);
-  const out: Point[] = [];
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    out.push({
-      x: Math.round((a.x + (b.x - a.x) * t) / 2) * 2,
-      y: Math.round((a.y + (b.y - a.y) * t) / 2) * 2,
-    });
-  }
-  return out;
+/** A name's left edge, centred on its star but kept whole inside a window `width` wide (never cut at the sides). */
+export function labelLeft(x: number, width: number, label = LABEL_WIDTH): number {
+  const left = x - label / 2;
+  if (!width || width < label) return left;
+  return Math.max(4, Math.min(width - label - 4, left));
 }
 
-/** The selected star's ring: twelve small squares around it. */
-export function ringAround(at: Point, radius: number): Point[] {
-  return Array.from({ length: 12 }, (_, i) => {
-    const angle = (i / 12) * Math.PI * 2;
-    return { x: Math.round(at.x + Math.cos(angle) * radius) - 1, y: Math.round(at.y + Math.sin(angle) * radius) - 1 };
-  });
+/** A star's dot: a memory or a page as big as it is used or linked, within a few points. */
+export function nodeRadius(star: Pick<Star, "kind" | "weight">): number {
+  if (star.kind === "agent") return 0;
+  const w = Math.max(0, star.weight);
+  return star.kind === "page" ? 3.5 + Math.min(3.5, w * 0.7) : 3 + Math.min(3, Math.log2(1 + w));
+}
+
+/**
+ * The sky's colors in the redesign (brand only, no blue): the lime on near black in dark, a deep green on ice in
+ * light. Lines faint, the tapped star's lines and ring bright, dots silver or ink.
+ */
+export function skyInk(scheme: "dark" | "light") {
+  return scheme === "dark"
+    ? {
+        line: "#9CFA05",
+        lineDim: 0.18,
+        hot: "#C5FF52",
+        dot: "#E6EAEE",
+        dotDim: 0.7,
+        ring: "#C5FF52",
+        glow: "rgba(156, 250, 5, 0.18)",
+        label: "rgba(7, 8, 7, 0.78)",
+        labelInk: "#F2F3EF",
+      }
+    : {
+        line: "#3F8500",
+        lineDim: 0.22,
+        hot: "#3F8500",
+        dot: "#0D0E0C",
+        dotDim: 0.5,
+        ring: "#3F8500",
+        glow: "rgba(127, 216, 0, 0.22)",
+        label: "rgba(255, 255, 255, 0.9)",
+        labelInk: "#0D0E0C",
+      };
 }
 
 /** The zoom and the world's point at the middle that frame every star in a window (never closer than 1:1). */
@@ -268,33 +300,3 @@ export function frameStars(at: Map<string, Point>, width: number, height: number
   const zoom = Math.min(1, (width - room) / Math.max(x1 - x0, 1), (height - room) / Math.max(y1 - y0, 1));
   return { zoom, center: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } };
 }
-
-const STAR_SPRITE: readonly (readonly [number, number])[] = [
-  [0, -3],
-  [0, -2],
-  [0, -1],
-  [-3, 0],
-  [-2, 0],
-  [-1, 0],
-  [0, 0],
-  [1, 0],
-  [2, 0],
-  [3, 0],
-  [0, 1],
-  [0, 2],
-  [0, 3],
-  [-1, -1],
-  [1, -1],
-  [-1, 1],
-  [1, 1],
-];
-const MEMORY_SPRITE: readonly (readonly [number, number])[] = [
-  [0, -1],
-  [-1, 0],
-  [0, 0],
-  [1, 0],
-  [0, 1],
-];
-
-/** A star's pixels: a page is a four-pointed star, a memory a small diamond. */
-export const spriteOf = (kind: StarKind) => (kind === "page" ? STAR_SPRITE : MEMORY_SPRITE);

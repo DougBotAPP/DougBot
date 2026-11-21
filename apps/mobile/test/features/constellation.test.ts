@@ -1,23 +1,28 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Memory, WikiGraph } from "@dougbot/client";
 import {
   aroundStar,
   fitStars,
   frameStars,
+  labelLeft,
   linkCount,
   linksOutOf,
   MAP_MEMORIES,
+  MAX_NAMES,
   memoryMap,
   mostLinked,
   namedStars,
+  nodeRadius,
   pagesMap,
-  pixelsAlong,
   placeStars,
-  ringAround,
+  skyInk,
   strongest,
   wikiMap,
 } from "../../src/features/constellation/logic";
-import { agentFilters, justLearned, mostUsed, searchMemories } from "../../src/features/memory/logic";
+import { agentFilters, displayCase, justLearned, mostUsed, searchMemories } from "../../src/features/memory/logic";
+import { fadesOf } from "../../src/ui/filters-edges";
 
 const NOW = Date.UTC(2026, 10, 1, 12);
 const agents = [
@@ -111,7 +116,7 @@ describe("drawing it", () => {
     expect(at.size).toBe(map.stars.length);
   });
 
-  test("names never cover each other and the selected always shows", () => {
+  test("names never cover each other, the selected always shows, and a memory is named only when tapped", () => {
     const at = new Map([
       ["ada", { x: 100, y: 100 }],
       ["atlas", { x: 400, y: 400 }],
@@ -125,7 +130,50 @@ describe("drawing it", () => {
     const named = namedStars(small, at, "m0");
     expect(named.has("m0")).toBe(true);
     expect(named.has("ada")).toBe(false);
-    expect(named.has("m1")).toBe(true);
+    expect(named.has("atlas")).toBe(true);
+    // Another memory's long words wait for its tap: no pile of labels over the sky.
+    expect(named.has("m1")).toBe(false);
+  });
+
+  test("a few names at most, however many stars", () => {
+    const many = {
+      stars: Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, kind: "page" as const, title: `P${i}`, weight: i })),
+      links: [],
+    };
+    const at = new Map(many.stars.map((s, i) => [s.id, { x: (i % 6) * 200, y: Math.floor(i / 6) * 100 }]));
+    expect(namedStars(many, at, null).size).toBe(MAX_NAMES);
+  });
+
+  test("a name stays whole inside a still window, centred where there is room", () => {
+    expect(labelLeft(10, 358)).toBe(4);
+    expect(labelLeft(350, 358)).toBe(358 - 120 - 4);
+    expect(labelLeft(180, 358)).toBe(120);
+    // Exploring, the world is bigger than the window: centred, as it moves with the stars.
+    expect(labelLeft(10, 0)).toBe(-50);
+  });
+
+  test("dots as big as they are used, within a few points; agents are faces, not dots", () => {
+    expect(nodeRadius({ kind: "agent", weight: 9 })).toBe(0);
+    expect(nodeRadius({ kind: "memory", weight: 0 })).toBe(3);
+    expect(nodeRadius({ kind: "memory", weight: 1000 })).toBe(6);
+    expect(nodeRadius({ kind: "page", weight: 50 })).toBe(7);
+  });
+
+  test("the sky's colors are the brand's: no blue, in both themes", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const ink = skyInk(scheme);
+      for (const hex of [ink.line, ink.hot, ink.dot, ink.ring]) {
+        const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+        expect(b > r + 24 && b > g).toBe(false);
+      }
+    }
+  });
+
+  test("the sky draws smooth lines and round dots on glass: no dither, no pixel squares", () => {
+    const src = readFileSync(join(import.meta.dir, "../../src/features/constellation/Constellation.tsx"), "utf8");
+    expect(src).not.toMatch(/Dither|addRect|pixelsAlong|spriteOf|#070b14|#88a9e6/);
+    expect(src).toContain('style="stroke"');
+    expect(src).toContain("<GlassCard");
   });
 
   test("a sky only to look at frames every star", () => {
@@ -136,18 +184,6 @@ describe("drawing it", () => {
     const { zoom, center } = frameStars(at, 343, 170);
     expect(center).toEqual({ x: 170, y: 170 });
     expect(228 * zoom).toBeLessThanOrEqual(170 - 96);
-  });
-
-  test("the ring has twelve squares around the star", () => {
-    const ring = ringAround({ x: 100, y: 100 }, 14);
-    expect(ring).toHaveLength(12);
-    expect(ring[0]).toEqual({ x: 113, y: 99 });
-  });
-
-  test("a line is small squares on a 2-point grid", () => {
-    const line = pixelsAlong({ x: 0, y: 0 }, { x: 40, y: 0 });
-    expect(line.length).toBeGreaterThan(5);
-    expect(line.every((p) => p.x % 2 === 0)).toBe(true);
   });
 });
 
@@ -164,6 +200,30 @@ describe("the lists under the sky", () => {
       { key: "ada", label: "Ada", count: 2 },
       { key: "atlas", label: "Atlas", count: 1 },
     ]);
+  });
+
+  test("chips read names as people write them: a name in capitals in display case, acronyms and parentheses kept", () => {
+    expect(
+      agentFilters(
+        list,
+        [
+          { id: "ada", name: "ROSA" },
+          { id: "atlas", name: "JOÃO (SEO)" },
+        ],
+        "Tudo",
+      ).map((f) => f.label),
+    ).toEqual(["Tudo", "Rosa", "João (SEO)"]);
+    expect(displayCase("JUNIN")).toBe("Junin");
+    expect(displayCase("ANA PAULA")).toBe("Ana Paula");
+    expect(displayCase("QA")).toBe("QA");
+    expect(displayCase("Doug")).toBe("Doug");
+  });
+
+  test("the chip row fades only on the side that has more chips", () => {
+    expect(fadesOf(358, 300, 0)).toEqual({ left: false, right: false });
+    expect(fadesOf(358, 600, 0)).toEqual({ left: false, right: true });
+    expect(fadesOf(358, 600, 120)).toEqual({ left: true, right: true });
+    expect(fadesOf(358, 600, 242)).toEqual({ left: true, right: false });
   });
 
   test("newest, most used (what was never used stays out), and search", () => {

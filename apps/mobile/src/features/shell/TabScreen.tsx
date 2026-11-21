@@ -2,7 +2,7 @@ import { BlurView } from "expo-blur";
 import { useIsFocused, useScrollToTop } from "expo-router";
 import { type ReactElement, type ReactNode, useContext, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, type RefreshControlProps, Text as RNText, StyleSheet, View } from "react-native";
+import { Pressable, type RefreshControlProps, Text as RNText, StyleSheet, TextInput, View } from "react-native";
 import Animated, {
   interpolate,
   type SharedValue,
@@ -149,6 +149,49 @@ export function TitleRow({
   );
 }
 
+/**
+ * The small search field of the redesign (rule 5) as a real input, for a screen that searches in place (Memória):
+ * the same 148 × 32 well as the tabs' field beside the small title.
+ */
+export function SmallSearchField({
+  value,
+  onChangeText,
+  placeholder,
+}: {
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder: string;
+}) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const clear = glassLook(scheme, "clear");
+  return (
+    <View
+      style={[
+        styles.search,
+        scheme === "dark"
+          ? styles.sunk
+          : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" },
+      ]}
+    >
+      <Icon name="search" size={14} color={ink.ink3} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={ink.ink3}
+        accessibilityLabel={placeholder}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        autoCorrect={false}
+        maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+        style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
+      />
+    </View>
+  );
+}
+
 /** The scroll position of a tab root, for its top bar's glass. */
 export function useTabScroll() {
   const y = useSharedValue(0);
@@ -260,4 +303,5 @@ const styles = StyleSheet.create({
   },
   sunk: { backgroundColor: "rgba(0, 0, 0, 0.28)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.05)" },
   searchText: { flex: 1, fontFamily: DB_FONTES.texto400, fontSize: 12.5 },
+  searchInput: { paddingVertical: 0, height: 30 },
 });

@@ -1,7 +1,8 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pressable, Text as RNText, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import { Count } from "./Count";
+import { fadesOf } from "./filters-edges";
 import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import type { IconName } from "./icons.data";
@@ -51,78 +52,117 @@ export function Filters({ items, value, onChange }: FiltersProps) {
     const left = follow === null ? undefined : lefts.current.get(follow);
     if (left !== undefined) row.current?.scrollTo({ x: Math.max(0, left - PEEK), animated: true });
   }, [follow]);
+  // A soft fade on the side that has more chips (the redesign): the row says it scrolls, no chip ends cut hard.
+  const [edges, setEdges] = useState({ width: 0, content: 0, x: 0 });
+  const fades = fadesOf(edges.width, edges.content, edges.x);
+  const bg = colors.bg.slice(0, 7);
   return (
-    <ScrollView
-      ref={row}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      // A ScrollView grows and shrinks by default: in a screen's column beside another one, the chips took half the
-      // height, and under a list that fills the rest (the tasks board) they were squeezed and cut at the bottom.
-      style={{ flexGrow: 0, flexShrink: 0 }}
-      contentContainerStyle={{ gap: 8, paddingHorizontal: SCREEN_X, paddingBottom: 4 }}
-    >
-      {items.map((item) => {
-        const on = chosen.includes(item.key);
-        const look = on ? green : clear;
-        const color = on ? green.ink : colors.muted;
-        const pill = (
-          <Pressable
-            key={item.key}
-            onLayout={(e) => lefts.current.set(item.key, e.nativeEvent.layout.x)}
-            onPress={() => {
-              if (!on) haptics.selection();
-              onChange(item.key);
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            // The slop makes the pill's target the 44 a finger needs without spacing the row out.
-            hitSlop={{ top: (TOUCH - TOOL_H) / 2, bottom: (TOUCH - TOOL_H) / 2 }}
-            style={({ pressed }) => (pressed && !on ? { opacity: 0.6 } : null)}
-          >
-            <View
-              style={{
-                minHeight: TOOL_H,
-                paddingHorizontal: 12,
-                // Round, as the mockups' chips: a pill you press to filter.
-                borderRadius: TOOL_H / 2,
-                overflow: "hidden",
-                ...look.rim,
-                borderWidth: look.rimWidth,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
+    <View style={{ flexGrow: 0, flexShrink: 0 }}>
+      <ScrollView
+        ref={row}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        // A ScrollView grows and shrinks by default: in a screen's column beside another one, the chips took half the
+        // height, and under a list that fills the rest (the tasks board) they were squeezed and cut at the bottom.
+        style={{ flexGrow: 0, flexShrink: 0 }}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: SCREEN_X, paddingBottom: 4 }}
+        onLayout={(e) => {
+          const width = e.nativeEvent.layout.width;
+          setEdges((v) => (v.width === width ? v : { ...v, width }));
+        }}
+        onContentSizeChange={(content) => setEdges((v) => (v.content === content ? v : { ...v, content }))}
+        onScroll={(e) => {
+          const x = Math.round(e.nativeEvent.contentOffset.x);
+          setEdges((v) => (v.x === x ? v : { ...v, x }));
+        }}
+        scrollEventThrottle={32}
+      >
+        {items.map((item) => {
+          const on = chosen.includes(item.key);
+          const look = on ? green : clear;
+          const color = on ? green.ink : colors.muted;
+          const pill = (
+            <Pressable
+              key={item.key}
+              onLayout={(e) => lefts.current.set(item.key, e.nativeEvent.layout.x)}
+              onPress={() => {
+                if (!on) haptics.selection();
+                onChange(item.key);
               }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              // The slop makes the pill's target the 44 a finger needs without spacing the row out.
+              hitSlop={{ top: (TOUCH - TOOL_H) / 2, bottom: (TOUCH - TOOL_H) / 2 }}
+              style={({ pressed }) => (pressed && !on ? { opacity: 0.6 } : null)}
             >
-              <LinearGradient
-                colors={look.fill}
-                locations={look.locations}
-                start={GLASS_START}
-                end={GLASS_END}
-                style={StyleSheet.absoluteFill}
-              />
-              <RNText
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[systemText("footnote", on ? weights.semibold : weights.medium), { color }]}
+              <View
+                style={{
+                  minHeight: TOOL_H,
+                  paddingHorizontal: 12,
+                  // Round, as the mockups' chips: a pill you press to filter.
+                  borderRadius: TOOL_H / 2,
+                  overflow: "hidden",
+                  ...look.rim,
+                  borderWidth: look.rimWidth,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                }}
               >
-                {item.label}
-              </RNText>
-              {item.count !== undefined ? <Count value={item.count} size={13} color={color} /> : null}
+                <LinearGradient
+                  colors={look.fill}
+                  locations={look.locations}
+                  start={GLASS_START}
+                  end={GLASS_END}
+                  style={StyleSheet.absoluteFill}
+                />
+                <RNText
+                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                  style={[systemText("footnote", on ? weights.semibold : weights.medium), { color }]}
+                >
+                  {item.label}
+                </RNText>
+                {item.count !== undefined ? <Count value={item.count} size={13} color={color} /> : null}
+              </View>
+            </Pressable>
+          );
+          if (!item.divider) return pill;
+          return (
+            <View key={item.key} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View
+                style={{ width: 1, height: TOOL_H / 2, backgroundColor: colors.line }}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+              {pill}
             </View>
-          </Pressable>
-        );
-        if (!item.divider) return pill;
-        return (
-          <View key={item.key} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View
-              style={{ width: 1, height: TOOL_H / 2, backgroundColor: colors.line }}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
-            {pill}
-          </View>
-        );
-      })}
-    </ScrollView>
+          );
+        })}
+      </ScrollView>
+      {fades.left ? (
+        <LinearGradient
+          pointerEvents="none"
+          colors={[bg, `${bg}00`]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.fade, { left: 0 }]}
+        />
+      ) : null}
+      {fades.right ? (
+        <LinearGradient
+          pointerEvents="none"
+          colors={[`${bg}00`, bg]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.fade, { right: 0 }]}
+        />
+      ) : null}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // Wide enough to read as a fade, narrow enough that a chip under it is still read.
+  fade: { position: "absolute", top: 0, bottom: 4, width: 28 },
+});
