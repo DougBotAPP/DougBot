@@ -2412,7 +2412,13 @@ function PersonRow({
 }
 
 /** A client's row (docs/adr/doug-0055-redesign-vidro.md): who spoke last, with the Doug's face over its corner. */
-function ClientFaces({ last, rightHandId }: { last: NonNullable<Channel["lastMessage"]>; rightHandId: string | null }) {
+export function ClientFaces({
+  last,
+  rightHandId,
+}: {
+  last: NonNullable<Channel["lastMessage"]>;
+  rightHandId: string | null;
+}) {
   const name = shownName(last.authorName ?? "");
   const second = rightHandId && !(last.authorType === "agent" && last.authorId === rightHandId) ? rightHandId : null;
   return (

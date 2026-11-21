@@ -1,5 +1,5 @@
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, OPEN_LAYER } from "@dougbot/ui";
+import { Button, brandName, DougLogoImage, OPEN_LAYER, subscribeBrand } from "@dougbot/ui";
 import { useRouterState } from "@tanstack/react-router";
 import {
   createContext,
@@ -226,7 +226,27 @@ export function ShellBar() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const drawer = useNavDrawer();
+  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   if (!drawer?.compact) return null;
+  // A team's narrow bar is the phone's (docs/adr/doug-0055-redesign-vidro.md): the logo and the name, which open the
+  // sidebar (its roster and the rest), and the search; the five places are the tab bar at the foot (`PlacesTabBar`).
+  if (!isPersonal(org))
+    return (
+      <header className="shell__bar shell__bar--brand">
+        <button
+          type="button"
+          className="shell__bar-brand"
+          aria-label={t("shell.openNav")}
+          aria-controls={NAV_ID}
+          aria-expanded={drawer.open}
+          onClick={drawer.toggle}
+        >
+          <DougLogoImage size={26} label="" />
+          <b>{brand}</b>
+        </button>
+        <Button variant="ghost" iconOnly icon="search" aria-label={t("palette.jump")} onClick={openPalette} />
+      </header>
+    );
   return (
     <header className="shell__bar">
       <NavToggle />

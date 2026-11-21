@@ -1,11 +1,12 @@
-import { usePortalOverview, useTasksUnread, useVideoReviews } from "@dougbot/client";
+import { useNotificationCount, usePortalOverview, useTasksUnread, useVideoReviews } from "@dougbot/client";
 import { type PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import { portalTotals } from "@dougbot/client/lib/portal";
 import { badgeCount } from "@dougbot/client/lib/unread";
-
+import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Icon, type IconName } from "@dougbot/ui";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { useNavDrawer } from "./NavDrawer";
 import { useOrg } from "./org-context";
 import { useHiddenTools, usePortalOn } from "./SidebarSetup";
 
@@ -92,5 +93,21 @@ export function PlacesNav({ waiting }: { waiting: number }) {
         </Link>
       ))}
     </nav>
+  );
+}
+
+/**
+ * The five places as the phone's floating glass tab bar (docs/adr/doug-0055-redesign-vidro.md), at a narrow width
+ * only, where the sidebar is a drawer: one tap to each place, the same marks as the sidebar's.
+ */
+export function PlacesTabBar() {
+  const { org } = useOrg();
+  const drawer = useNavDrawer();
+  const waiting = useNotificationCount(org.id).data?.waiting ?? 0;
+  if (!drawer?.compact || isPersonal(org)) return null;
+  return (
+    <div className="vd-tabbar">
+      <PlacesNav waiting={waiting} />
+    </div>
   );
 }

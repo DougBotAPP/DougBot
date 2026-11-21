@@ -98,10 +98,11 @@ describe("the sidebar on a phone (drawer)", () => {
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/tools`);
     expect(nav().getAttribute("data-open")).toBe("false");
-    // Not a chat page: the shell's bar carries the menu, the workspace and search.
+    // Not a chat page: the shell's bar is the phone's (docs/adr/doug-0055-redesign-vidro.md), the logo and the name
+    // opening the menu, and search.
     const bar = document.querySelector(".shell__bar") as HTMLElement;
     expect(within(bar).getByRole("button", { name: "Abrir menu" })).toBeTruthy();
-    expect(bar.textContent).toContain("Acme");
+    expect(bar.textContent).toContain("DougBot");
   });
 
   test("a link to the page already open closes it too", async () => {

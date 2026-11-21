@@ -1,8 +1,10 @@
-import { PageHeader } from "@dougbot/ui";
+import { Icon, PageHeader } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { openPalette } from "@/components/shell-events";
+import { HomeRoster } from "@/components/widgets/HomeRoster";
 import { HomeWidgets } from "@/components/widgets/HomeWidgets";
 import { useOpenParam } from "@/lib/open-param";
 import "./home.css";
@@ -30,8 +32,18 @@ export function HomePage() {
   }, [widget, navigate, org.id]);
   return (
     <div className="page page--list home home--places">
-      <PageHeader title={t("places.conversations")} />
+      <PageHeader
+        title={t("places.conversations")}
+        actions={
+          // The phone's small search beside the title (phone.html's list); on a wide window the sidebar has its own.
+          <button type="button" className="vd-home-search vd-pill" onClick={openPalette}>
+            <Icon name="search" size={14} />
+            <span>{t("places.search")}</span>
+          </button>
+        }
+      />
       <HomeWidgets />
+      <HomeRoster />
     </div>
   );
 }

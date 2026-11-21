@@ -1563,6 +1563,7 @@ html[data-theme] .ac-composer .ac-btn {
   }
   [data-theme] .page.nt:has(> .tabs-bar) > .ac-pagehead {
     grid-column: 1;
+    grid-row: 1;
     margin-bottom: 0;
   }
   [data-theme] .page.nt:has(> .tabs-bar) > .ac-pagehead .ac-pagehead__meta {
@@ -1570,6 +1571,7 @@ html[data-theme] .ac-composer .ac-btn {
   }
   [data-theme] .page.nt > .tabs-bar {
     grid-column: 2;
+    grid-row: 1;
     align-self: center;
     margin: 0;
   }
@@ -1636,4 +1638,245 @@ html[data-theme] .ac-composer .ac-btn {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+/* ════ Narrow: the phone's shape (docs/adr/doug-0055-redesign-vidro.md) ════ */
+/* The bar: the logo and the name (they open the sidebar), the search; no line under it. */
+[data-theme] .shell__bar--brand {
+  border-bottom: 0;
+  background: transparent;
+  padding-inline: 16px 10px;
+}
+.shell__bar-brand {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.shell__bar-brand b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  color: var(--vd-ink);
+}
+.shell__bar-brand:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 3px;
+}
+/* The five places, floating glass at the foot. */
+.vd-tabbar {
+  position: fixed;
+  z-index: 40;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  border: 1.5px solid transparent;
+  border-radius: 30px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(
+      color-mix(in srgb, var(--vd-base) 86%, transparent),
+      color-mix(in srgb, var(--vd-base) 86%, transparent)
+    )
+    padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.vd-tabbar .places {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 5px;
+}
+.vd-tabbar .places__item {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 2px 6px;
+  border-radius: 24px;
+  color: var(--vd-ink-3);
+  font-size: 10.5px;
+  text-decoration: none;
+}
+.vd-tabbar .places__item[aria-current="page"] {
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+.vd-tabbar .places__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vd-tabbar :is(.places__count, .places__dot) {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+  margin: 0;
+}
+/* The pages leave the tab bar's room at their end. */
+@media (max-width: 760px) {
+  [data-theme] .shell__work:has(~ .vd-tabbar),
+  [data-theme] .shell:has(.vd-tabbar) .shell__pages {
+    padding-bottom: 84px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vd-tabbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Conversas at a narrow width: the small search beside the title, then Fixado and Clientes under the widgets. */
+.vd-home-search {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  max-width: 150px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-3);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.vd-home-search > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 761px) {
+  .vd-home-search {
+    display: none;
+  }
+}
+.vd-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+.vd-roster__title {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vd-ink-3);
+}
+.vd-roster__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 2px;
+  color: inherit;
+  text-decoration: none;
+}
+.vd-roster__row + .vd-roster__row {
+  border-top: 1px solid var(--vd-hair);
+}
+.vd-roster__row--doug .ac-avatar {
+  width: 44px;
+  height: 44px;
+}
+.vd-roster__row .sidebar__pair {
+  width: 44px;
+  height: 44px;
+}
+.vd-roster__row .sidebar__pair > .ac-avatar {
+  width: 36px;
+  height: 36px;
+}
+.vd-roster__row .sidebar__pair-second .ac-avatar {
+  width: 20px;
+  height: 20px;
+}
+.vd-roster__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vd-roster__text b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--vd-ink);
+}
+.vd-roster__text small {
+  font-size: 13px;
+  color: var(--vd-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vd-roster__row--doug small {
+  color: var(--vd-accent);
+}
+.vd-roster__end {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  color: var(--vd-ink-3);
+  font-size: 12px;
+}
+.vd-roster__count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+[data-theme] .vd-tabbar .places {
+  flex-direction: row;
+  margin: 0;
+}
+[data-theme] .vd-tabbar .places__item {
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+[data-theme] .vd-tabbar .places__label {
+  display: block;
+  font-size: 10.5px;
+  line-height: 13px;
+}
+[data-theme] .shell__bar--brand {
+  justify-content: space-between;
+}
+@media (max-width: 760px) {
+  [data-theme] .home--places .ac-pagehead__row {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  [data-theme] .home--places .ac-pagehead__actions {
+    margin: 0;
+  }
+  [data-theme] .tools-page .ac-pagehead__meta {
+    display: none;
+  }
 }

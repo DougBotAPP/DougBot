@@ -25,6 +25,7 @@ import { PushOpens } from "@/components/NotificationOpen";
 import { NotMember } from "@/components/NotMember";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
+import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
@@ -149,6 +150,7 @@ function OrgLayout() {
                             <NavScrim />
                             <Sidebar />
                             <ShellBar />
+                            <PlacesTabBar />
                           </>
                         )}
                         {/* The work area: notices on top (agents paused, the workspace's computer on its way, a computer
