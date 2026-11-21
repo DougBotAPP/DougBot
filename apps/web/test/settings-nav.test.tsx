@@ -89,26 +89,31 @@ describe("finding the settings", () => {
     ]);
   });
 
-  test("the account card is one button, no gear beside it (settings open from its menu and the workspace's)", async () => {
+  test("the account card is one button; Ajustes is the one gear beside it at the foot (the mock)", async () => {
     await go("issues");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    expect(within(nav).queryByRole("link", { name: "Configurações" })).toBeNull();
+    // docs/adr/doug-0055-redesign-vidro.md: the person at the foot with the gear, as the mock; one way, not two.
+    const gears = within(nav).queryAllByRole("link", { name: "Configurações" });
+    expect(gears.map((g) => g.className)).toEqual(["sidebar__gear"]);
+    expect(gears[0]?.closest("button")).toBeNull();
   });
 
   test("every section has its own URL, with the sub-nav marking it", async () => {
-    // Each with the entry of the list that holds it.
+    // Each with the entry of the list that holds it: the redesign's five and, with Modo Dev, Desenvolvedor
+    // (docs/adr/doug-0055-redesign-vidro.md).
     const sections: [string, string, string][] = [
       ["account", "Sua conta", "account"],
-      ["general", "Geral", "general"],
+      // Geral is the redesign's list ("start", docs/adr/doug-0055-redesign-vidro.md): the workspace's own page is under it.
+      ["general", "Geral", "start"],
       ["members", "Membros", "members"],
       ["invites", "Convites", "members"],
-      ["access", "Agentes e acesso", "connectors"],
+      ["access", "Agentes e acesso", "developer"],
       ["connectors", "Apps conectados", "connectors"],
-      ["skills", "Habilidades", "connectors"],
-      ["storage", "Armazenamento", "storage"],
-      ["devices", "Dispositivos", "devices"],
+      ["skills", "Habilidades", "developer"],
+      ["storage", "Armazenamento", "developer"],
+      ["devices", "Dispositivos", "developer"],
       ["usage", "IA e uso", "usage"],
-      ["import", "Importar e exportar", "import"],
+      ["import", "Importar e exportar", "developer"],
     ];
     for (const [id, heading, entry] of sections) {
       await go(`settings/${id}`);
@@ -161,14 +166,25 @@ describe("finding the settings", () => {
       await type(screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" }), "sobre");
       return screen().queryByRole("option", { name: /Sobre o DougBot/ }) !== null;
     };
+    // Sobre is a part of Sua conta in the redesign's five entries (docs/adr/doug-0055-redesign-vidro.md): the nav marks
+    // Sua conta, and Sobre o DougBot is its open part.
+    const aboutPart = () =>
+      [...screen().queryAllByRole("tab"), ...screen().queryAllByRole("link")].find(
+        (e) => e.textContent?.trim() === "Sobre o DougBot",
+      );
+    const current = () =>
+      nav()
+        .getAllByRole("link")
+        .find((l) => l.getAttribute("aria-current") === "page");
     await go("settings/about", seedState({ authConfig: { cloud: false } }));
-    expect(nav().getByRole("link", { name: "Sobre o DougBot" }).getAttribute("aria-current")).toBe("page");
+    expect(current()?.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/account`);
+    expect(aboutPart()).toBeTruthy();
     expect(license()).not.toBeNull();
     expect(await inPalette()).toBe(true);
     cleanup();
 
     await go("settings/about", seedState({ authConfig: { cloud: true } }));
-    expect(nav().queryByRole("link", { name: "Sobre o DougBot" })).toBeNull();
+    expect(aboutPart()).toBeUndefined();
     expect(screen().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
     // The Cloud has no Sobre for anyone: nothing to say about the person's role.
     expect(screen().queryByText(/não abre com o seu cargo/)).toBeNull();
@@ -369,17 +385,18 @@ describe("the sections' strip on a phone", () => {
   test("another section glides its key to the middle; with reduced motion it moves at once", async () => {
     phone();
     domWindow().happyDOM.settings.device.prefersReducedMotion = "no-preference";
+    // Sections of other entries in the redesign's five (docs/adr/doug-0055-redesign-vidro.md): each moves the strip.
     const { router } = await go("settings/connectors");
     expect(middle()).toBe(195);
     await act(() =>
-      router.navigate({ to: "/org/$orgId/settings/$section", params: { orgId: ORG_ID, section: "storage" } }),
+      router.navigate({ to: "/org/$orgId/settings/$section", params: { orgId: ORG_ID, section: "usage" } }),
     );
     await settle(2);
     expect(asked).toEqual(["instant", "smooth"]);
     expect(middle()).toBe(195);
     domWindow().happyDOM.settings.device.prefersReducedMotion = "reduce";
     await act(() =>
-      router.navigate({ to: "/org/$orgId/settings/$section", params: { orgId: ORG_ID, section: "import" } }),
+      router.navigate({ to: "/org/$orgId/settings/$section", params: { orgId: ORG_ID, section: "account" } }),
     );
     expect(asked.at(-1)).toBe("instant");
     expect(middle()).toBe(195);

@@ -213,7 +213,12 @@ function Settings({
   // agentes.chat Cloud, isn't about their role. With no section named: Geral for who opens it, in simple mode the first
   // entry, so the settings don't open inside Advanced.
   const wanted = section ?? (personal ? "general" : "start");
-  const current = visible.some((s) => s.id === wanted) ? wanted : (visible[0]?.id ?? "account");
+  // Their account, not the first entry: Geral leads the redesign's list (docs/adr/doug-0055-redesign-vidro.md).
+  const current = visible.some((s) => s.id === wanted)
+    ? wanted
+    : visible.some((s) => s.id === "account")
+      ? "account"
+      : (visible[0]?.id ?? "account");
   // Desenvolvedor with Modo Dev off isn't about the role either: it opens Geral, where the switch is.
   const serverLacks =
     (section === "billing" && !server?.billingUrl) ||

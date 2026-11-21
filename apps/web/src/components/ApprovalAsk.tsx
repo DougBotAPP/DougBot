@@ -114,17 +114,7 @@ export function ApprovalAsk({
       agent={agent}
       runId={approval.runId}
       who={who}
-      label={t(
-        pending
-          ? "approval.group"
-          : approval.status === "approved"
-            ? "approval.groupDone"
-            : approval.status === "expired"
-              ? "approval.groupExpired"
-              : approval.status === "canceled"
-                ? "approval.groupCanceled"
-                : "approval.groupRefused",
-      )}
+      label={t(approvalGroupKey(approval, pending))}
       mine={approval.canDecide}
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
       answer={pending ? undefined : approvalAnswer(t, i18n.language, approval, me.user.id, members)}
@@ -594,6 +584,19 @@ function goLabel(t: TFunction, approval: Approval) {
   return t(`approval.approve.${action}`);
 }
 
+/** What a request's card is called for a screen reader, by where it stands ("Pedido de autorização", "Pedido aprovado"…). */
+function approvalGroupKey(approval: Approval, pending: boolean) {
+  return pending
+    ? "approval.group"
+    : approval.status === "approved"
+      ? "approval.groupDone"
+      : approval.status === "expired"
+        ? "approval.groupExpired"
+        : approval.status === "canceled"
+          ? "approval.groupCanceled"
+          : "approval.groupRefused";
+}
+
 /**
  * An approval in the conversation, as the mock draws it (docs/adr/doug-0055-redesign-vidro.md): the piece's picture
  * (or a glass tile with the app's mark), its title, one line under it, then the yes in the request's own words ("Pode
@@ -643,8 +646,11 @@ export function ApprovalCompact({
         .filter(Boolean)
         .join(" · ");
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled group, as the full card's (`RequestCard`)
     <div
       ref={root}
+      role="group"
+      aria-label={t(approvalGroupKey(approval, pending))}
       className="vd-apc"
       data-ask-id={pending ? approval.id : undefined}
       data-status={approval.status}

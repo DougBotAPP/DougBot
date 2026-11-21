@@ -140,7 +140,7 @@ body {
   padding: 14px 10px 12px;
   gap: 2px;
   border: 1.5px solid transparent;
-  border-radius: 22px;
+  border-radius: var(--radius-section);
   background:
     var(--vd-glass) padding-box,
     linear-gradient(var(--vd-base), var(--vd-base)) padding-box,

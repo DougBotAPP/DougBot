@@ -379,6 +379,7 @@ import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
+import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { ChannelIconDialog, ChannelPhoto } from "@/components/ProfilePhoto";
 import { ProofLine } from "@/components/ProofLine";
@@ -5013,7 +5014,11 @@ export const TimelineMessage = memo(function TimelineMessage({
               >
                 {name}
               </ProfileTrigger>
-              {/* No status emoji on a sender line (docs/adr/doug-0055-redesign-vidro.md): the role and the time. */}
+              {/* A person's written status: its emoji, its words on hover (ADR 0084). An agent's row has none
+                  (docs/adr/doug-0055-redesign-vidro.md): its role and the time. */}
+              {m.author.type === "person" && m.author.id && (
+                <AuthorStatus actor={{ type: "person", id: m.author.id }} />
+              )}
               {agent && namesShown && !live && (
                 <span className="vd-who">
                   {[roleLine, formatTime(i18n.language, m.createdAt)].filter(Boolean).join(" · ")}

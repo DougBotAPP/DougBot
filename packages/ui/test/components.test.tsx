@@ -16,6 +16,7 @@ import {
   Chip,
   ColorDot,
   Composer,
+  DOUG_LOGO_URL,
   EventPill,
   FilterChip,
   Icon,
@@ -186,8 +187,12 @@ describe("Avatar", () => {
     expect(xs?.className).not.toContain("ac-avatar--framed");
     expect(xl?.className).not.toContain("ac-avatar--framed");
     expect(doug?.className).not.toContain("ac-avatar--framed");
-    // Only the Doug is green: his head sits in the piece of green glass; a free bot never is.
-    expect(doug?.innerHTML).toContain("#9CFA05");
+    // Only the Doug is green: he is the official logo, the green piece with his head peeking from its corner
+    // (docs/adr/doug-0055-redesign-vidro.md), an image of it; a free bot never is.
+    const logo = doug?.querySelector("img.db-logo");
+    expect(logo?.getAttribute("src")).toBe(DOUG_LOGO_URL);
+    expect(decodeURIComponent(logo?.getAttribute("src") ?? "")).toContain("#9CFA05");
+    expect(xs?.querySelector("img.db-logo")).toBeNull();
     expect(xs?.innerHTML).not.toContain("#9CFA05");
     expect(person?.className).not.toContain("ac-avatar--framed");
   });
@@ -885,13 +890,15 @@ describe("Logo, Icon, Meter", () => {
     );
     const logos = body().getAllByRole("img", { name: "DougBot" });
     expect(logos.length).toBe(2);
-    // The signature (IDENTIDADE.md §3): the Doug close up drawn by code beside the name in live text, no image.
+    // The signature: the official logo (the green piece with the Doug peeking, docs/adr/doug-0055-redesign-vidro.md)
+    // beside the name in live text; the logo is decoration, the name is the text.
     expect(logos[0]?.textContent).toBe("DougBot");
     expect(logos[0]?.querySelector("b")?.textContent).toBe("Doug");
     // A server with no client (ADR doug-0032): the identity's markup, word for word, and not a name split at a space.
     expect(logos[0]?.querySelector(".ac-logo__word")?.innerHTML).toBe("<b>Doug</b>Bot");
-    expect(container.querySelector(".ac-logo__mark .ac-bot > svg")).not.toBeNull();
-    expect(container.querySelector("img")).toBeNull();
+    const mark = container.querySelector(".ac-logo__mark img.db-logo");
+    expect(mark?.getAttribute("src")).toBe(DOUG_LOGO_URL);
+    expect(mark?.getAttribute("alt")).toBe("");
   });
 
   test("every icon renders a stroke-only 20px glyph, decorative unless labelled", () => {

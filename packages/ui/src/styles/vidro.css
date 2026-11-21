@@ -2675,11 +2675,12 @@ html[data-theme] .ac-composer .ac-btn {
   opacity: 0;
   pointer-events: none;
 }
+/* The open row keeps no room for its hidden buttons: the room the list reserves (`--acts-room`) is the row's own
+   padding until the pointer or the focus brings them. */
 [data-theme]
   .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:has(> [data-status="active"]):not(:hover, :focus-within, :has([data-state="open"]))
-  > .sidebar__item {
-  padding-right: 10px;
+  .sidebar__row:has(> [data-status="active"]):not(:hover, :focus-within, :has([data-state="open"])) {
+  --acts-room: 10px;
 }
 [data-theme] .sidebar__section-working {
   display: none;
