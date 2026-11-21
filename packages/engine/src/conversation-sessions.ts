@@ -157,23 +157,31 @@ export async function sessionWindowAt(
  * stayed in the session before; a message of `runId` (the run reading it) always is.
  */
 export function inSessionSql(window: SessionWindow, runId?: string): SQL {
-  const own = window.until
+  const ownStretch = window.until
     ? and(gte(messages.createdAt, window.from), lt(messages.createdAt, window.until))
     : gte(messages.createdAt, window.from);
+  // A run held from the session before keeps reporting there: its replies stay out of this session's own stretch. What
+  // a reopened session carries comes back whole, its agents' replies and cards included (they are what was reopened).
+  const own =
+    window.held.length > 0
+      ? (and(
+          ownStretch,
+          sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${sql.join(
+            window.held.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )}))`,
+        ) as SQL)
+      : ownStretch;
   const carried = window.spans.map((s) =>
     and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))),
   );
-  const inside = or(own, ...carried) as SQL;
-  const notHeld =
-    window.held.length > 0
-      ? sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${sql.join(
-          window.held.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}))`
-      : undefined;
-  const scoped = notHeld ? (and(inside, notHeld) as SQL) : inside;
+  const scoped = or(own, ...carried) as SQL;
   return runId ? (or(scoped, eq(messages.agentRunId, runId)) as SQL) : scoped;
 }
+
+/** Whether a moment falls inside one of these stretches. */
+const inSpans = (at: Date, spans: readonly SessionSpan[]) =>
+  spans.some((s) => at >= new Date(s.from) && at < new Date(s.until));
 
 /**
  * Who may put a boundary here: whoever reads the conversation and may write in it, or an administrator. A DM is its
@@ -222,7 +230,7 @@ async function openSession(
     // One boundary at a time per conversation: two pencils at once make two sessions in order, each closing one.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`session:${input.channelId}`}))`);
     const atWork = await tx
-      .select({ id: agentRuns.id })
+      .select({ id: agentRuns.id, createdAt: agentRuns.createdAt })
       .from(agentRuns)
       .where(
         and(
@@ -248,7 +256,9 @@ async function openSession(
         startedAt: sql`clock_timestamp()`,
         continuesId: input.continues?.id ?? null,
         spans: (input.continues?.spans ?? []).slice(-SPANS_MAX),
-        heldRunIds: atWork.map((r) => r.id),
+        // The runs at work stay in the session they started in: a reopened session's own runs (made inside what it
+        // carries) are this new one's, so they are not held away from it.
+        heldRunIds: atWork.filter((r) => !inSpans(r.createdAt, input.continues?.spans ?? [])).map((r) => r.id),
       })
       .returning();
     if (!inserted) throw new Error("session not created");

@@ -94,16 +94,17 @@ export const phoneCallOf = (meta: Record<string, unknown> | null | undefined): P
 };
 
 /**
- * Whether a message belongs on screen in the current session: inside its own stretch or one it carries, and not a
- * reply of a run that stayed in the session before. With no session (never a boundary) everything does.
+ * Whether a message belongs on screen in the current session: inside a stretch it carries (a reopened session comes
+ * back whole, its agents' replies and cards included), or inside its own stretch and not a reply of a run that stayed
+ * in the session before. With no session (never a boundary) everything does.
  */
 export function inCurrentSession(
   message: Pick<Message, "createdAt"> & { agentRunId?: string | null },
   current: ConversationSession | null | undefined,
 ): boolean {
   if (!current) return true;
-  if (message.agentRunId && current.heldRunIds.includes(message.agentRunId)) return false;
   const at = message.createdAt;
-  if (at >= current.startedAt) return true;
-  return current.spans.some((s) => at >= s.from && at < s.until);
+  if (current.spans.some((s) => at >= s.from && at < s.until)) return true;
+  if (at < current.startedAt) return false;
+  return !(message.agentRunId && current.heldRunIds.includes(message.agentRunId));
 }

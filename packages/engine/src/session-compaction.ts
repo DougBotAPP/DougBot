@@ -50,8 +50,11 @@ import { isPersonalWorkspace } from "./workspace-mode";
 
 const { sessionSummaries, conversationSessions, messages, agentRuns, users, agents } = schema;
 
-/** Runs still at work. */
-const AT_WORK = ["queued", "running", "waiting_input", "waiting_approval"] as const;
+/**
+ * Runs still working, whose report the summary waits for. A run waiting on a person (an answer, an approval, a
+ * connection) may wait for days: the summary doesn't wait for it.
+ */
+const WORKING = ["queued", "running"] as const;
 /** While a run held in the closed session works, the job comes back this many times (the outbox's backoff, ~45 min). */
 export const HELD_WAIT_ATTEMPTS = 5;
 /** The newest messages of a session it reads. */
@@ -282,7 +285,7 @@ async function compact(
       .select({ id: agentRuns.id })
       .from(agentRuns)
       .where(
-        and(eq(agentRuns.orgId, row.orgId), inArray(agentRuns.id, heldHere), inArray(agentRuns.status, [...AT_WORK])),
+        and(eq(agentRuns.orgId, row.orgId), inArray(agentRuns.id, heldHere), inArray(agentRuns.status, [...WORKING])),
       )
       .limit(1);
     if (working) return { status: "waiting" };

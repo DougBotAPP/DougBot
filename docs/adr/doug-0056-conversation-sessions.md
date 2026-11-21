@@ -64,8 +64,9 @@ sessão atual, a anterior é compactada e serve como knowledge, memória".
 4. **Compaction.** The boundary's transaction writes a `session_summaries` row for the session it closes (unique per
    boundary, `closed_by`; created by `EXTRA_COLUMNS`, with `org_id`) and queues `session.compact` (Postgres outbox, ADR
    0005; a long job, keyed by the boundary). The job (`session-compaction.ts`):
-   - waits while a run held in the closed session still works (its report belongs there): it comes back on the
-     outbox's backoff, at most `HELD_WAIT_ATTEMPTS` times, then compacts what is there;
+   - waits while a run held in the closed session still works (queued or running: its report belongs there), coming
+     back on the outbox's backoff at most `HELD_WAIT_ATTEMPTS` times, then compacts what is there; a run waiting on a
+     person (an answer, an approval, a connection) may wait for days, so the summary never waits for it;
    - reads the session's messages (its stretch, minus replies of runs held from the session before, plus its own held
      runs' replies) once, through the Model Gateway (kind `summary`, the workspace's summary model, billed to it with
      its usage recorded), outside text marked untrusted as reflection does;
@@ -95,3 +96,8 @@ sessão atual, a anterior é compactada e serve como knowledge, memória".
    …/sessions/current` to go back to an earlier session, served as a reopen; its realtime handler reads the sessions
    again on `conversation.session` (`apps/mobile/src/features/sessions/session-summary.ts`, with the summary's line
    for its "Sessões anteriores").
+8. **Reopening brings the session back whole.** A held run is held away from the new session's own stretch only:
+   inside what a session carries (`spans`), every message shows and is read, the agents' replies, their approval cards
+   and what their runs delivered included (`inSessionSql`, `inCurrentSession`). A reopen holds only the runs at work
+   that belong to the session it closes, never the reopened session's own (runs made inside what it carries), so a
+   run still waiting there goes on reporting in it.
