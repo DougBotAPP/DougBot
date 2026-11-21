@@ -214,7 +214,11 @@ function Settings({
   // entry, so the settings don't open inside Advanced.
   const wanted = section ?? (personal ? "general" : "start");
   const current = visible.some((s) => s.id === wanted) ? wanted : (visible[0]?.id ?? "account");
-  const serverLacks = (section === "billing" && !server?.billingUrl) || (section === "about" && !showsAbout(server));
+  // Desenvolvedor with Modo Dev off isn't about the role either: it opens Geral, where the switch is.
+  const serverLacks =
+    (section === "billing" && !server?.billingUrl) ||
+    (section === "about" && !showsAbout(server)) ||
+    (section === "developer" && !advancedOn);
   const refused = section && current !== section && !serverLacks ? section : null;
   const setup = useComputerSetup(org.id);
   const edition = computerEdition(setup.data);

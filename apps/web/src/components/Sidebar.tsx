@@ -60,6 +60,7 @@ import { workspaceNotes } from "@dougbot/client/lib/deletion";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, upperFirst } from "@dougbot/client/lib/format";
+import { previewBody } from "@dougbot/client/lib/message-body";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
 import {
@@ -800,6 +801,7 @@ export function Sidebar() {
         headProps={sectionMenu("channels")}
         addEntries={[...newChannelItem, ...newCategoryItem, ...archivedItem]}
         pinned={pins.channels}
+        faces={!rail && !personal ? { rightHandId: rightHand?.id ?? null } : undefined}
       />
     ),
     agents: (dir.loading ||
@@ -1437,6 +1439,7 @@ function SidebarChannels({
   headProps,
   addEntries,
   pinned,
+  faces,
 }: {
   channels: Channel[];
   loading: boolean;
@@ -1452,6 +1455,11 @@ function SidebarChannels({
   addEntries: MenuEntry[];
   /** The channels pinned on top of "Canais" ("Fixar no topo"), in order. */
   pinned: readonly string[];
+  /**
+   * A team's full sidebar (docs/adr/doug-0055-redesign-vidro.md): each client's row as the mock draws it, two faces (who
+   * spoke last, with the Doug beside) and the last line under the name.
+   */
+  faces?: { rightHandId: string | null };
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -1475,6 +1483,11 @@ function SidebarChannels({
   const drag = useRef<Dragging | null>(null);
   const [mark, setMark] = useState<DropMark>(null);
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
+  // "Rosa: Prontas. Qual delas…": who spoke last, by their shown name, and what they said.
+  const lastLine = (m: NonNullable<Channel["lastMessage"]>) => {
+    const body = previewBody(t, m.preview, m.meta ?? null, m.mediaKind);
+    return m.authorName ? `${shownName(m.authorName)}: ${body}` : body;
+  };
 
   const list = categories.data ?? [];
   const known = new Set(list.map((c) => c.id));
@@ -1703,7 +1716,9 @@ function SidebarChannels({
         onClick={() => markOpen(c.id)}
         {...channelMenu(c)}
       >
-        {c.icon ? (
+        {faces && c.lastMessage ? (
+          <ClientFaces last={c.lastMessage} rightHandId={faces.rightHandId} />
+        ) : c.icon ? (
           // Its photo, like a group's picture, where the "#" goes (and on the rail, where its initials go).
           <ChannelPhoto icon={c.icon} className="sidebar__channel-photo" />
         ) : (
@@ -1714,7 +1729,14 @@ function SidebarChannels({
             </span>
           </>
         )}
-        <span className="sidebar__item-label">{channelTitle(c)}</span>
+        {faces && c.lastMessage ? (
+          <span className="sidebar__item-text">
+            <span className="sidebar__item-label ac-captop">{channelTitle(c)}</span>
+            <span className="sidebar__item-role">{lastLine(c.lastMessage)}</span>
+          </span>
+        ) : (
+          <span className="sidebar__item-label">{channelTitle(c)}</span>
+        )}
         {mentions > 0 ? (
           <UnreadCount count={mentions} mentions />
         ) : unread ? (
@@ -2386,6 +2408,26 @@ function PersonRow({
       <span className="sidebar__item-label">{m.name}</span>
       {unread > 0 ? <UnreadCount count={unread} /> : pinned && <PinnedMark />}
     </Link>
+  );
+}
+
+/** A client's row (docs/adr/doug-0055-redesign-vidro.md): who spoke last, with the Doug's face over its corner. */
+function ClientFaces({ last, rightHandId }: { last: NonNullable<Channel["lastMessage"]>; rightHandId: string | null }) {
+  const name = shownName(last.authorName ?? "");
+  const second = rightHandId && !(last.authorType === "agent" && last.authorId === rightHandId) ? rightHandId : null;
+  return (
+    <span className="sidebar__pair" aria-hidden="true">
+      {last.authorType === "agent" && last.authorId ? (
+        <AgentAvatar agentId={last.authorId} name={name} size="sm" />
+      ) : (
+        <Avatar name={name || "?"} size="sm" />
+      )}
+      {second && (
+        <span className="sidebar__pair-second">
+          <AgentAvatar agentId={second} name="" size="xs" />
+        </span>
+      )}
+    </span>
   );
 }
 

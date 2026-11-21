@@ -22,7 +22,9 @@ shows every tool, looks premium (frosted glass with a lit rim, only the brand's 
    personal workspace keep their own sidebar.
 2. **Nothing is gone.** Every tool that had a row is a tile of Ferramentas (`/org/{orgId}/tools`, `ToolsPage.tsx`):
    Tarefas, Rotinas, Arquivos, Agenda, WhatsApp, Painéis, Mídia, Time, Quadros, Wiki, Gerenciador, Propostas and
-   Notificações, each hidden where an admin took it out of the workspace. Every address still opens what it names.
+   Notificações, each hidden where an admin took it out of the workspace, plus **Memória** (below). Every address still
+   opens what it names. A tile carries the count of what waits in it (Tarefas its missions waiting on the person,
+   Propostas, Notificações).
 3. **The person at the foot.** Their face and name open their menu (and from it the workspaces'); the gear opens
    Ajustes; Agora and the bell (while something is unread) stand beside them.
 4. **Ajustes in five sections**: Geral (a list of the workspace's own pages, the theme, notifications, Modo Dev),
@@ -34,7 +36,10 @@ shows every tool, looks premium (frosted glass with a lit rim, only the brand's 
    "Segure para editar" (or Editar): they jiggle, "−" removes, dragging reorders, "+ Widget" lists every widget, Pronto
    ends. Kept per person and workspace in `chatPrefs.homeWidgets` (no new column; `chatPrefsOf` keeps only known ids).
    Each widget reads what the app already reads (the waiting count, the portal's overview, the working runs, the
-   calendar, reviews, routines, missions): no store of its own. The rest of Início stays below.
+   calendar, reviews, routines, missions): no store of its own. Nothing else is on the page (the owner, 21 November
+   2026): what Início held keeps its own page, **Meu Início** (`MyHomePage.tsx`, the person's home board at
+   `/org/{orgId}/dashboards/home`, where a home widget's link also goes), and "Ao abrir o app" is a row of Ajustes ›
+   Geral (`StartChoice`).
 6. **The conversation**: the header ends in a glass pill with the pencil (a new session,
    docs/adr/doug-0056-conversation-sessions.md) and "···" (earlier sessions, "Me ligue", "Ligar para alguém"). Agents'
    words stand on the page beside a small face, the sender's name in Manrope 800; mine in a bubble (graphite in dark,
@@ -78,6 +83,19 @@ shows every tool, looks premium (frosted glass with a lit rim, only the brand's 
     dots animate only transform and opacity. `prefers-reduced-transparency` turns the glass into solid fills,
     `prefers-reduced-motion` stops what moves.
 
+13. **Names in display case.** An agent named in capitals (ROSA, SONY) shows as Rosa and Sony wherever the app lists
+    it (`shownName` in `packages/client/src/lib/shown-name.ts`, applied by the directory); the stored name is kept.
+14. **No pixel look anywhere.** Doug already draws no pixel skies, dithered horizons or dithered charts
+    (`PIXEL_ART` off in `packages/ui/src/brand/doug.ts`: charts are a line and a wash of glass); the last pixel
+    pattern, the dashboard's empty cell, is quiet glass now. **Memória** (`/org/{orgId}/memory`, `MemoriesPage.tsx`) is
+    the team's memories as a constellation in that language: a small title with a small search, a chip per agent, each
+    agent's face with its memories as dots in rings around it, drawn smooth in SVG on a glass panel, silver with the
+    lime for what was used today, then what was learned lately and what is used most. Every dot's and every name's
+    place is `memorySky` (`packages/client/src/lib/memory-sky.ts`, shared with the phone): names are placed only where
+    they touch no other name, face or dot and stay inside the panel, else left out (the memory still shows on hover,
+    focus and in the lists); the first ring leaves the room under a face for its name; at the phone's width the
+    clusters go in two columns and the panel grows to fit.
+
 ## Consequences
 
 - Tests that looked for the old tool rows in the sidebar, the head with the person on top, or "Mostrar opções
@@ -87,4 +105,6 @@ shows every tool, looks premium (frosted glass with a lit rim, only the brand's 
   conversation is used daily), the conversation's own threads, pins, settings and members buttons in a channel's
   header (features with no other way in), the labels' and clients' colors the team picked in the portal (their data,
   not decoration), and the Portal overview's layout (restyled, not yet the mock's one card per client with a ring).
-- The phone app adopts the same places, settings, widgets and routes in its own change.
+- The phone app adopts the same places, settings, widgets, routes and `memorySky` in its own change.
+- How close each screen comes to the approved mockups, and what still differs and why, is recorded with the change
+  (the owner's bar is 90 of 100 per screen).
