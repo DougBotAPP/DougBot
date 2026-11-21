@@ -2078,7 +2078,9 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   padding: 9px 11px;
   border-radius: 14px;
   background: var(--vd-card);
-  box-shadow: 0 0 0 1px var(--vd-hair), 0 8px 16px -10px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 0 0 1px var(--vd-hair),
+    0 8px 16px -10px rgba(0, 0, 0, 0.5);
 }
 .portal-plan .plan-card > .portal-card__chips {
   order: -1;

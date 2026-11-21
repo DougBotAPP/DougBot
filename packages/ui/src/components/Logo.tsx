@@ -53,11 +53,7 @@ export function DougMark({
     style: size ? { width: size, height: size, ...style } : style,
   };
   // At rest the mark is the official logo; a state (the boot's Doug at work) keeps the drawn, living head.
-  const face = estado ? (
-    <BotFace bot={DOUG} estado={estado} guess={size ?? 32} semBrilho />
-  ) : (
-    <DougLogoImage />
-  );
+  const face = estado ? <BotFace bot={DOUG} estado={estado} guess={size ?? 32} semBrilho /> : <DougLogoImage />;
   return label ? (
     <span {...shared} role="img" aria-label={label}>
       {face}

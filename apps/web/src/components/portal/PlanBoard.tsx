@@ -11,17 +11,7 @@ import {
   portalReadyToSend,
   portalWhen,
 } from "@dougbot/client/lib/portal";
-import {
-  Button,
-  Chip,
-  Dialog,
-  DialogFooter,
-  Input,
-  type LineFact,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-} from "@dougbot/ui";
+import { Button, Chip, Dialog, DialogFooter, Input, type LineFact, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";

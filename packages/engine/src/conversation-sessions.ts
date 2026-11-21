@@ -1,5 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, lt, or, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { requireChannelAccess } from "./channels";
 import { NotFoundError } from "./errors";
 import { readableBody } from "./message-preview";
@@ -143,7 +158,12 @@ export async function startSession(db: Database, userId: string, orgId: string, 
 
 async function openSession(
   db: Database,
-  input: { orgId: string; channelId: string; userId: string; continues: { id: string | null; spans: SessionSpan[] } | null },
+  input: {
+    orgId: string;
+    channelId: string;
+    userId: string;
+    continues: { id: string | null; spans: SessionSpan[] } | null;
+  },
 ) {
   const atWork = await db
     .select({ id: agentRuns.id })
@@ -228,7 +248,10 @@ export async function listSessions(
     const next = rows[i + 1];
     const facts = await stretchFacts(db, orgId, channelId, row.startedAt, next?.startedAt ?? null);
     // A reopened session with nothing new yet is named after the one it carries.
-    const carried = !facts.title && row.spans[0] ? await stretchFacts(db, orgId, channelId, new Date(row.spans[0].from), new Date(row.spans[0].until)) : null;
+    const carried =
+      !facts.title && row.spans[0]
+        ? await stretchFacts(db, orgId, channelId, new Date(row.spans[0].from), new Date(row.spans[0].until))
+        : null;
     out.push({
       id: row.id,
       startedAt: row.startedAt.toISOString(),
@@ -260,7 +283,8 @@ export async function sessionMessages(
   const sessions = await listSessions(db, userId, orgId, channelId);
   const session = sessions.find((s) => s.id === sessionId);
   if (!session) throw new NotFoundError("Session not found");
-  const stretches = session.id === null ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? "" }] : stretchesOf(session);
+  const stretches =
+    session.id === null ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? "" }] : stretchesOf(session);
   const rows = await db
     .select()
     .from(messages)
@@ -270,7 +294,11 @@ export async function sessionMessages(
         eq(messages.channelId, channelId),
         isNull(messages.threadId),
         isNull(messages.deletedAt),
-        or(...stretches.map((s) => and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))))),
+        or(
+          ...stretches.map((s) =>
+            and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))),
+          ),
+        ),
       ),
     )
     .orderBy(asc(messages.createdAt))

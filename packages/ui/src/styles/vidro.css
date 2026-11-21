@@ -67,7 +67,12 @@
   --vd-ink-3: rgba(13, 14, 12, 0.48);
   --vd-hair: rgba(13, 14, 12, 0.08);
   --vd-accent: #3f8500;
-  --vd-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.6) 45%, rgba(246, 248, 250, 0.72));
+  --vd-glass: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.92),
+    rgba(255, 255, 255, 0.6) 45%,
+    rgba(246, 248, 250, 0.72)
+  );
   --vd-rim: linear-gradient(
     140deg,
     #fff 0%,
@@ -265,7 +270,9 @@
   font-weight: 500;
   font-size: 14px;
   text-decoration: none;
-  transition: background-color var(--dur-fast) var(--out), color var(--dur-fast) var(--out);
+  transition:
+    background-color var(--dur-fast) var(--out),
+    color var(--dur-fast) var(--out);
 }
 .places__item:hover {
   color: var(--vd-ink);
@@ -568,7 +575,9 @@
   box-shadow: var(--vd-shadow);
 }
 [data-theme] .ac-composer:focus-within {
-  box-shadow: var(--vd-shadow), 0 0 0 1px color-mix(in srgb, var(--vd-accent) 30%, transparent);
+  box-shadow:
+    var(--vd-shadow),
+    0 0 0 1px color-mix(in srgb, var(--vd-accent) 30%, transparent);
 }
 .ac-composer[data-trailing] .ac-composer__send:not([data-ready]) {
   display: none;
@@ -1015,7 +1024,9 @@ a.vd-menu__row:focus-visible {
   border-radius: 50%;
   background: var(--vd-base);
   color: var(--vd-ink);
-  box-shadow: var(--vd-pill-shadow), 0 2px 6px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    var(--vd-pill-shadow),
+    0 2px 6px rgba(0, 0, 0, 0.4);
   cursor: pointer;
 }
 .vd-widgets[data-editing] .vd-widget {
@@ -1053,7 +1064,9 @@ a.vd-menu__row:focus-visible {
   border-radius: 3px;
   background: color-mix(in srgb, var(--vd-ink) 25%, transparent);
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--out), background-color var(--dur-fast) var(--out);
+  transition:
+    transform var(--dur-fast) var(--out),
+    background-color var(--dur-fast) var(--out);
 }
 .vd-widgets__dot[aria-selected="true"] {
   background: var(--vd-ink);
@@ -1092,7 +1105,9 @@ a.vd-menu__row:focus-visible {
   cursor: pointer;
 }
 .vd-pick[aria-pressed="true"] {
-  box-shadow: var(--vd-shadow), 0 0 0 1.5px color-mix(in srgb, #9cfa05 70%, transparent);
+  box-shadow:
+    var(--vd-shadow),
+    0 0 0 1.5px color-mix(in srgb, #9cfa05 70%, transparent);
 }
 .vd-pick__icon {
   display: grid;
@@ -1217,7 +1232,9 @@ a.vd-menu__row:focus-visible {
   box-shadow: 0 0 0 1px rgba(156, 250, 5, 0.4);
 }
 .vd-timeline__step[data-state="run"] .vd-timeline__dot {
-  box-shadow: 0 0 0 1.5px #9cfa05, 0 0 14px rgba(156, 250, 5, 0.5);
+  box-shadow:
+    0 0 0 1.5px #9cfa05,
+    0 0 14px rgba(156, 250, 5, 0.5);
 }
 .vd-timeline__step[data-state="run"] .vd-timeline__dot::after {
   content: "";
@@ -1366,5 +1383,7 @@ a.vd-menu__row:focus-visible {
 /* Cards in the conversation and on pages: fake glass in both themes (no gray fill in light). */
 [data-theme] .ac-card {
   background: var(--vd-glass), linear-gradient(var(--vd-base), var(--vd-base));
-  box-shadow: var(--vd-shadow), inset 0 0 0 1px var(--vd-hair);
+  box-shadow:
+    var(--vd-shadow),
+    inset 0 0 0 1px var(--vd-hair);
 }

@@ -129,8 +129,7 @@ function SessionsDialog({ channelId, onClose }: { channelId: string; onClose: ()
                   <button type="button" className="vd-sessions__row" onClick={() => setPicked(s)}>
                     <span className="vd-sessions__title">{s.title ?? t("places.session.untitled")}</span>
                     <span className="vd-sessions__meta">
-                      {when(s.startedAt, i18n.language)} ·{" "}
-                      {t("places.session.messages", { count: s.messages })}
+                      {when(s.startedAt, i18n.language)} · {t("places.session.messages", { count: s.messages })}
                     </span>
                   </button>
                 </li>
@@ -234,7 +233,8 @@ export function PhoneCallDialog({
       {
         onSuccess: (r) => {
           onClose();
-          if (r.channelId !== channelId) void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: r.channelId } });
+          if (r.channelId !== channelId)
+            void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: r.channelId } });
         },
       },
     );

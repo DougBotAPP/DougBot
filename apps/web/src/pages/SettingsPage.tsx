@@ -114,6 +114,7 @@ import { SeparateOperationCard } from "@/components/SeparateOperationCard";
 import { SkillsSection } from "@/components/Skills";
 import { StorageSection } from "@/components/StorageSettings";
 import { SupportSection } from "@/components/SupportSettings";
+import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
 import { VoiceSettingsSection } from "@/components/VoiceSettings";
@@ -128,7 +129,6 @@ import { useTextLimit } from "@/hooks/useTextLimit";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { LiveVoiceCard } from "@/live-voice/LiveVoiceSettings";
-import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { InvitesPage } from "./InvitesPage";
 import { MembersPage } from "./MembersPage";
 import {
@@ -293,11 +293,7 @@ function Settings({
           />
         )}
       {listEntry && current !== marked && (
-        <Link
-          to="/org/$orgId/settings/$section"
-          params={{ orgId: org.id, section: marked }}
-          className="vd-back"
-        >
+        <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: marked }} className="vd-back">
           <Icon name="chevronLeft" size={16} />
           {entryName(marked)}
         </Link>

@@ -14,7 +14,9 @@ import { useHiddenTools, usePortalOn } from "../SidebarSetup";
 export function ClientChanges() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const on = usePortalOn() && !useHiddenTools().includes("portal");
+  const portal = usePortalOn();
+  const hidden = useHiddenTools();
+  const on = portal && !hidden.includes("portal");
   const clients = (usePortalOverview(org.id, on).data?.clients ?? []).filter((c) => c.counts.adjusting > 0);
   if (!on || clients.length === 0) return null;
   return (
@@ -32,12 +34,7 @@ export function ClientChanges() {
                 <b>{name}</b>
                 <small>{t("places.decisionsPage.adjusting", { count: c.counts.adjusting })}</small>
               </span>
-              <Link
-                to="/org/$orgId/portal"
-                params={{ orgId: org.id }}
-                search={{ client: c.client }}
-                className="vd-btn"
-              >
+              <Link to="/org/$orgId/portal" params={{ orgId: org.id }} search={{ client: c.client }} className="vd-btn">
                 {t("places.decisionsPage.open")}
                 <Icon name="chevronRight" size={14} />
               </Link>

@@ -80,10 +80,7 @@ export type ToolTile = (typeof TOOL_TILES)[number];
  * The tiles this workspace shows: Mídia only where the server makes media, WhatsApp only where it has numbers, none an
  * admin took out of the workspace (`hidden`, Settings › General).
  */
-export function toolTilesHere(
-  hidden: readonly string[],
-  have: { media: boolean; whatsapp: boolean },
-): ToolTile[] {
+export function toolTilesHere(hidden: readonly string[], have: { media: boolean; whatsapp: boolean }): ToolTile[] {
   return TOOL_TILES.filter(
     (id) => !hidden.includes(id) && (id !== "media" || have.media) && (id !== "whatsapp" || have.whatsapp),
   );

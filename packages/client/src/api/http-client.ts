@@ -1,9 +1,4 @@
-import type {
-  ConversationSession,
-  PhoneCall,
-  PhoneCallReadiness,
-  SessionMessages,
-} from "../conversation/types";
+import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -628,9 +623,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           json: {},
         }),
       messages: (orgId, channelId, sessionId) =>
-        request<SessionMessages>(
-          `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/messages`,
-        ),
+        request<SessionMessages>(`${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/messages`),
       reopen: (orgId, channelId, sessionId) =>
         request<{ session: ConversationSession | null }>(
           `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/reopen`,

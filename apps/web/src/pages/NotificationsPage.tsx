@@ -95,6 +95,7 @@ import { useNotificationHref, useNotificationOpener } from "@/components/Notific
 import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { UsageLimitActions } from "@/components/PeopleUsage";
+import { ClientChanges } from "@/components/portal/ClientChanges";
 import { AllowTalkButton } from "@/components/ReachLines";
 import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
@@ -105,7 +106,6 @@ import { matchesNow } from "@/hooks/useMatchMedia";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
-import { ClientChanges } from "@/components/portal/ClientChanges";
 import "./notifications.css";
 
 const TTL_MS = 24 * 3_600_000;

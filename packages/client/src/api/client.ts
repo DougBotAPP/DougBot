@@ -1,3 +1,5 @@
+import type { AppLocale } from "@dougbot/i18n/locale";
+import type { PlanModel } from "@dougbot/providers/plans";
 import type {
   ConversationSession,
   PhoneCall,
@@ -5,8 +7,6 @@ import type {
   PhoneCallRequest,
   SessionMessages,
 } from "../conversation/types";
-import type { AppLocale } from "@dougbot/i18n/locale";
-import type { PlanModel } from "@dougbot/providers/plans";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -2597,10 +2597,7 @@ export interface ApiClient {
    */
   phoneCalls?: {
     ready(orgId: string): Promise<PhoneCallReadiness>;
-    request(
-      orgId: string,
-      input: PhoneCallRequest,
-    ): Promise<{ call: PhoneCall; channelId: string; messageId: string }>;
+    request(orgId: string, input: PhoneCallRequest): Promise<{ call: PhoneCall; channelId: string; messageId: string }>;
     get(orgId: string, callId: string): Promise<PhoneCall>;
     myNumber(): Promise<{ number: string | null }>;
     saveMyNumber(number: string | null): Promise<{ number: string | null }>;

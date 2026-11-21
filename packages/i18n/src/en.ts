@@ -18369,7 +18369,8 @@ export const en = {
     tab: { account: "Profile" },
     sectionText: {
       start: "The basics of the company. Ask the Doug for the rest.",
-      developer: "The technical settings: MCP connectors, keys, webhooks, computers, tools per agent and the technical history.",
+      developer:
+        "The technical settings: MCP connectors, keys, webhooks, computers, tools per agent and the technical history.",
       account: "Your profile and how the app looks for you.",
       notifications: "What reaches you as an alert here. The inbox keeps everything.",
       download: "The same workspace on your computer and your phone, with your account.",

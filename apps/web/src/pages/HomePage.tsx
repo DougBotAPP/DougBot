@@ -134,7 +134,10 @@ export function HomePage() {
           under it, then the widgets' row; the rest of Início follows, as before. */}
       <PageHeader
         title={t("places.conversations")}
-        meta={[t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) }), loaded && summary]
+        meta={[
+          t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) }),
+          loaded && summary,
+        ]
           .filter(Boolean)
           .join(" · ")}
         actions={

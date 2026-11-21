@@ -4,8 +4,11 @@ import type { Agent, Model } from "../src/api/types";
 import { SETTINGS_PARTS, settingsEntry, settingsNav, settingsTabs, teamSettings } from "../src/lib/settings-nav";
 import {
   AGENT_SIMPLE_BLOCKS,
+  DEV_SETTINGS,
+  devModeOn,
   exactAi,
   exactAiLine,
+  LIST_ENTRIES,
   SIMPLE_SETTINGS,
   SIMPLE_SETTINGS_PARTS,
   showsAdvanced,
@@ -59,40 +62,41 @@ describe("the person's choice", () => {
   });
 });
 
-describe("the settings in simple mode", () => {
-  test("Account, Team, Connected apps and Usage and plan; everything else under Advanced", () => {
-    const { main, advanced } = settingsNav(sections(ALL), SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS);
-    expect(ids(main)).toEqual(["account", "members", "connectors", "usage"]);
-    expect(ids(advanced)).toEqual([
-      "general",
-      "skills",
-      "vault",
-      "access",
-      "portal",
-      "devices",
-      "storage",
-      "import",
-      "audit",
-      "about",
-    ]);
+describe("the settings: five sections, and Desenvolvedor with Modo Dev (doug-0045 addendum 2026-11-21)", () => {
+  const withLists = (dev: boolean) => [...(dev ? ["start", "developer"] : ["start"]), ...ALL];
+  const short = (dev: boolean) => (dev ? [...SIMPLE_SETTINGS, DEV_SETTINGS] : SIMPLE_SETTINGS);
+
+  test("Geral, Pessoas e agentes, Apps conectados, IA e plano, Sua conta; everything held by one of them", () => {
+    const { main, advanced } = settingsNav(sections(withLists(true)), short(true), SIMPLE_SETTINGS_PARTS);
+    expect(ids(main)).toEqual(["start", "members", "connectors", "usage", "account", "developer"]);
+    expect(ids(advanced)).toEqual([]);
   });
 
-  test("Team holds members, invitations and roles; Account the person's own; billing stays a part of usage", () => {
-    const tabs = (entry: string) => settingsTabs(entry, ALL, SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS);
+  test("without Modo Dev the technical sections leave the list (they still open by their address)", () => {
+    const { main, advanced } = settingsNav(sections(withLists(false)), short(false), SIMPLE_SETTINGS_PARTS);
+    expect(ids(main)).toEqual(["start", "members", "connectors", "usage", "account"]);
+    expect(ids(advanced)).toEqual(["skills", "vault", "access", "devices", "storage", "import", "audit"]);
+    expect(devModeOn({ chatPrefs: { advanced: true } })).toBe(true);
+    expect(devModeOn({ chatPrefs: {} })).toBe(false);
+  });
+
+  test("People holds invitations and roles; Apps the AI apps; Account the person's own; billing stays usage's", () => {
+    const open = withLists(true);
+    const tabs = (entry: string) => settingsTabs(entry, open, short(true), SIMPLE_SETTINGS_PARTS);
     expect(tabs("members")).toEqual(["members", "invites", "roles"]);
-    expect(tabs("account")).toEqual(["account", "notifications", "download", "approvals", "apps", "support"]);
-    expect(tabs("connectors")).toEqual([]);
+    expect(tabs("connectors")).toEqual(["connectors", "apps"]);
+    expect(tabs("account")).toEqual(["account", "notifications", "download", "support", "about"]);
     expect(tabs("usage")).toEqual([]);
-    expect(tabs("general")).toEqual(["general", "media", "voice"]);
-    expect(settingsEntry("roles", new Set(ALL), SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS)).toBe("members");
-    expect(settingsEntry("billing", new Set(ALL), SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS)).toBe("usage");
+    expect(LIST_ENTRIES).toEqual(["start", "developer"]);
+    expect(settingsEntry("general", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("start");
+    expect(settingsEntry("audit", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("developer");
+    expect(settingsEntry("billing", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("usage");
   });
 
-  test("only what the person may open: a member sees no roles tab and no Workspace", () => {
-    const open = ["account", "notifications", "members", "usage", "connectors", "skills", "vault", "devices"];
-    const { main, advanced } = settingsNav(sections(open), SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS);
-    expect(ids(main)).toEqual(["account", "members", "connectors", "usage"]);
-    expect(ids(advanced)).toEqual(["skills", "vault", "devices"]);
+  test("only what the person may open: a member sees no roles tab", () => {
+    const open = ["start", "account", "notifications", "members", "usage", "connectors", "skills", "vault", "devices"];
+    const { main } = settingsNav(sections(open), SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS);
+    expect(ids(main)).toEqual(["start", "members", "connectors", "usage", "account"]);
     expect(settingsTabs("members", open, SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS)).toEqual([]);
   });
 
@@ -107,7 +111,9 @@ describe("an agent's page in simple mode", () => {
     expect(AGENT_SIMPLE_BLOCKS).toEqual(["does", "uses", "ai", "spend"]);
   });
 
-  const models = [{ id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", available: true }] as Model[];
+  const models = [
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", available: true },
+  ] as Model[];
   const agent = (over: Partial<Agent>) => ({ id: "a1", model: "auto", brain: null, ...over }) as Agent;
 
   test("on a plan: the plan's AI, the chosen model and its effort", () => {

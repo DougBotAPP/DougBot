@@ -92,7 +92,7 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       security,
       summary: "A conversation's sessions: the current one first, then the earlier ones",
       description:
-        'Empty while nobody ever started a new session there: the whole conversation is one. Each has its title (the first thing a person said in it) and when it started and ended; `heldRunIds` are runs that were at work when it started and stay in the session before (docs/adr/doug-0056-conversation-sessions.md).',
+        "Empty while nobody ever started a new session there: the whole conversation is one. Each has its title (the first thing a person said in it) and when it started and ended; `heldRunIds` are runs that were at work when it started and stay in the session before (docs/adr/doug-0056-conversation-sessions.md).",
       request: { params: ChannelParams },
       responses: { 200: json(z.object({ sessions: z.array(ConversationSession) })), ...errors },
     }),

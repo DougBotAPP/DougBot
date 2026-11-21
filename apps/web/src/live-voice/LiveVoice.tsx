@@ -3,6 +3,7 @@ import { useApi, useChannelLiveRoom, useLiveVoice } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { can } from "@dougbot/client/lib/permissions";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { Avatar, Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -687,9 +688,7 @@ export function CallButton({
     <>
       <button
         type="button"
-        className={
-          variant === "composer" ? "vd-voice" : "ac-btn ac-btn--ghost ac-btn--icon channel__icon"
-        }
+        className={variant === "composer" ? "vd-voice" : "ac-btn ac-btn--ghost ac-btn--icon channel__icon"}
         aria-label={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         title={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         disabled={inThisCall || Boolean(dmAgent && live.agentCall && live.agentCall.getState().phase !== "ended")}
@@ -894,7 +893,16 @@ function StartCallDialog({
   const [people, setPeople] = useState<string[]>([]);
   const [topic, setTopic] = useState("");
   const canPick = available;
-  const [picked, setPicked] = useState<string[]>(() => (available ? agents.slice(0, 3).map((a) => a.id) : []));
+  // The Doug first when it is here (docs/adr/doug-0055-redesign-vidro.md: live voice talks with the Doug by default),
+  // then the room's first agents.
+  const [picked, setPicked] = useState<string[]>(() =>
+    available
+      ? [...agents]
+          .sort((a, b) => Number(isRightHand(b)) - Number(isRightHand(a)))
+          .slice(0, 3)
+          .map((a) => a.id)
+      : [],
+  );
   const max = 5;
   return (
     <Dialog

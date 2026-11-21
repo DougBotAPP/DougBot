@@ -1,7 +1,7 @@
 import { usePortalOverview, useVideoReviews } from "@dougbot/client";
-import { badgeCount } from "@dougbot/client/lib/unread";
-import { PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
+import { type PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import { portalTotals } from "@dougbot/client/lib/portal";
+import { badgeCount } from "@dougbot/client/lib/unread";
 
 import { Icon, type IconName } from "@dougbot/ui";
 import { Link, useRouterState } from "@tanstack/react-router";

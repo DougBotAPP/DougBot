@@ -18248,7 +18248,8 @@ export const ptBR = {
     tab: { account: "Perfil" },
     sectionText: {
       start: "O básico da empresa. O resto o Doug resolve se você pedir.",
-      developer: "Os ajustes técnicos: conectores MCP, chaves, webhooks, computadores, ferramentas por agente e o histórico técnico.",
+      developer:
+        "Os ajustes técnicos: conectores MCP, chaves, webhooks, computadores, ferramentas por agente e o histórico técnico.",
       account: "Seu perfil e como o app fica para você.",
       notifications: "O que chega como aviso neste workspace. A caixa guarda tudo.",
       download: "O mesmo workspace no computador e no celular, com a sua conta.",

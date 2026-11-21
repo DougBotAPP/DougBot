@@ -4,18 +4,18 @@ import { and, type Database, eq, schema } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
 import { runPerson } from "./authority";
+import { requireChannelAccess } from "./channels";
 import { openSecret, sealSecret } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
-import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
-import { can, getMembership } from "./organizations";
-import { rightHandId } from "./right-hand";
-import type { ToolDefinition, ToolSource } from "./tools/types";
-import { untrustedBlock } from "./untrusted";
-import { requireChannelAccess } from "./channels";
 import { openPersonAgentDm } from "./dms";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
+import { can, getMembership } from "./organizations";
+import { rightHandId } from "./right-hand";
 import { bodyCode } from "./run-tools";
+import type { ToolDefinition, ToolSource } from "./tools/types";
+import { untrustedBlock } from "./untrusted";
 
 /**
  * Phone calls (docs/adr/doug-0035-phone-calls.md): an agent calls a person's phone, with a person's approval, and talks
@@ -288,7 +288,11 @@ export async function placePhoneCall(
   if (engine === "qwen") {
     const credits = await houseCredits(deps, input.orgId);
     if (!credits)
-      return { ok: false, reason: "no_wallet", message: "The credits wallet didn't answer: the call can't go out now." };
+      return {
+        ok: false,
+        reason: "no_wallet",
+        message: "The credits wallet didn't answer: the call can't go out now.",
+      };
     maxSeconds = Math.floor((credits.balance / credits.perMinute) * 60);
     if (maxSeconds < PHONE_MIN_SECONDS)
       return {
@@ -530,7 +534,13 @@ export async function requestPhoneCall(
   deps: PhoneDeps,
   userId: string,
   orgId: string,
-  input: { target: CallTarget; to?: string | null; name?: string | null; about?: string | null; channelId?: string | null },
+  input: {
+    target: CallTarget;
+    to?: string | null;
+    name?: string | null;
+    about?: string | null;
+    channelId?: string | null;
+  },
 ) {
   const membership = await getMembership(deps.db, userId, orgId);
   if (!membership) throw new ForbiddenError();
@@ -554,7 +564,10 @@ export async function requestPhoneCall(
   const channelId = input.channelId
     ? (await requireChannelAccess(deps.db, userId, orgId, input.channelId)).channel.id
     : (await openPersonAgentDm(deps.db, orgId, userId, agentId)).id;
-  const [person] = await deps.db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, userId));
+  const [person] = await deps.db
+    .select({ name: schema.users.name })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId));
   const who = person?.name ?? "A person of the team";
   const name = input.target === "me" ? who : (input.name ?? "").trim().slice(0, 120);
   const brief =

@@ -15,7 +15,16 @@ import { useOrg } from "../org-context";
  * ("Mostrar opções avançadas", `chatPrefs.advanced`), renamed and moved here: each person's own, per workspace.
  */
 
-type Row = { id: string; title: string; sub?: ReactNode; value?: ReactNode; icon?: IconName; section?: string; to?: string; control?: ReactNode };
+type Row = {
+  id: string;
+  title: string;
+  sub?: ReactNode;
+  value?: ReactNode;
+  icon?: IconName;
+  section?: string;
+  to?: string;
+  control?: ReactNode;
+};
 
 function MenuCard({ rows }: { rows: Row[] }) {
   const { org } = useOrg();
@@ -110,19 +119,36 @@ export function StartSection() {
       {configures && (
         <MenuCard
           rows={[
-            { id: "company", section: "general", title: t("places.settings.company"), sub: t("places.settings.companySub", { name: org.name }) },
+            {
+              id: "company",
+              section: "general",
+              title: t("places.settings.company"),
+              sub: t("places.settings.companySub", { name: org.name }),
+            },
             { id: "about", section: "general", title: t("places.settings.about"), sub: t("places.settings.aboutSub") },
             { id: "media", section: "media", title: t("places.settings.media"), sub: t("places.settings.mediaSub") },
             { id: "voice", section: "voice", title: t("places.settings.voice"), sub: t("places.settings.voiceSub") },
             ...(server?.approvalPortalEmbedded === true && can(org, "assign_work")
-              ? [{ id: "portal", section: "portal", title: t("places.settings.portal"), sub: t("places.settings.portalSub") }]
+              ? [
+                  {
+                    id: "portal",
+                    section: "portal",
+                    title: t("places.settings.portal"),
+                    sub: t("places.settings.portalSub"),
+                  },
+                ]
               : []),
           ]}
         />
       )}
       <MenuCard
         rows={[
-          { id: "approvals", section: "approvals", title: t("places.settings.approvals"), sub: t("places.settings.approvalsSub") },
+          {
+            id: "approvals",
+            section: "approvals",
+            title: t("places.settings.approvals"),
+            sub: t("places.settings.approvalsSub"),
+          },
           {
             id: "theme",
             title: t("shell.theme"),
@@ -140,7 +166,12 @@ export function StartSection() {
               />
             ),
           },
-          { id: "notifications", section: "notifications", title: t("places.settings.notifications"), sub: t("places.settings.notificationsSub") },
+          {
+            id: "notifications",
+            section: "notifications",
+            title: t("places.settings.notifications"),
+            sub: t("places.settings.notificationsSub"),
+          },
         ]}
       />
       {org.chatPrefs !== undefined && (
@@ -180,7 +211,12 @@ export function DeveloperSection() {
       />
       <MenuCard
         rows={[
-          { id: "dev", title: t("places.settings.devMode"), sub: t("places.settings.devModeOn"), control: <DevModeSwitch /> },
+          {
+            id: "dev",
+            title: t("places.settings.devMode"),
+            sub: t("places.settings.devModeOn"),
+            control: <DevModeSwitch />,
+          },
         ]}
       />
     </div>

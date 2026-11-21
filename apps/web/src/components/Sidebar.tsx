@@ -169,7 +169,6 @@ import {
 } from "./AgentGroups";
 import { AgentWorkLine } from "./AgentWorkLine";
 import { AgoraButton } from "./Agora";
-import { PlacesNav } from "./Places";
 import { ArchivedChannelsDialog } from "./ArchivedChannelsDialog";
 import { ChangeAvatarDialog } from "./AvatarBuilder";
 import { MoveChannelDialog, NewCategoryDialog, RenameCategoryDialog } from "./ChannelCategoryDialogs";
@@ -184,6 +183,7 @@ import { NewChannelDialog } from "./NewChannelDialog";
 import { useNewAgent } from "./new-agent/NewAgentDialog";
 import { OpenOnPhoneDialog } from "./OpenOnPhone";
 import { useOrg } from "./org-context";
+import { PlacesNav } from "./Places";
 import { StatusLine } from "./Presence";
 import { ChannelPhoto, MyFace, OrgMark } from "./ProfilePhoto";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
@@ -755,10 +755,9 @@ export function Sidebar() {
   ));
   // Fixado (docs/adr/doug-0055-redesign-vidro.md): the Doug, then the agents the person pinned, on top of the list.
   const fixedBlock = !rail && !personal && (rightHand || fixed.length > 0) && (
-    <div
+    <section
       className="sidebar__group sidebar__section sidebar__section--part sidebar__fixed"
       data-open="true"
-      role="group"
       aria-labelledby="sidebar-fixed-label"
     >
       <div className="sidebar__section-head">
@@ -775,7 +774,7 @@ export function Sidebar() {
         />
       )}
       {fixed.map(agentRow)}
-    </div>
+    </section>
   );
   const blocks: Record<SectionKey, ReactNode> = {
     // A personal workspace's list is its conversations (ADR 0159): a tool comes into sight only while something

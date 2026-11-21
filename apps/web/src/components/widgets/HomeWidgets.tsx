@@ -1,4 +1,5 @@
 import {
+  MISSIONS_WAITING_COUNT,
   useCalendar,
   useMissionList,
   useNotificationCount,
@@ -18,7 +19,6 @@ import {
   WIDGET_ICONS,
   widgetPages,
 } from "@dougbot/client/lib/home-widgets";
-import { MISSIONS_WAITING_COUNT } from "@dougbot/client";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
 import { Button, Dialog, DialogBody, Icon, type IconName } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -104,7 +104,11 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
       word: t("places.widgets.today"),
       line: firstEvent ? `${firstEvent.allDay ? "" : `${time(firstEvent.start)} · `}${firstEvent.title}` : null,
     },
-    portal: { number: totals.open, word: t("places.widgets.open"), line: clients[0] ? (clients[0].name ?? portalClientName(clients[0].client)) : null },
+    portal: {
+      number: totals.open,
+      word: t("places.widgets.open"),
+      line: clients[0] ? (clients[0].name ?? portalClientName(clients[0].client)) : null,
+    },
     review: { number: inReview.length, word: t("places.widgets.toReview"), line: inReview[0]?.title ?? null },
     deliveries: {
       number: totals.counts.posted + totals.counts.scheduled,
@@ -114,7 +118,11 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
     aiUsage: { number: working?.length ?? 0, word: t("places.widgets.working"), line: null },
     whatsapp: { number: 0, word: t("places.widgets.new"), line: null },
     tasks: { number: missions?.counts.waitingYou ?? 0, word: t("places.widgets.waiting"), line: null },
-    routines: { number: activeRoutines.length, word: t("places.widgets.automatic"), line: activeRoutines[0]?.name ?? null },
+    routines: {
+      number: activeRoutines.length,
+      word: t("places.widgets.automatic"),
+      line: activeRoutines[0]?.name ?? null,
+    },
   };
 }
 
@@ -193,6 +201,7 @@ export function HomeWidgets() {
                 </>
               );
               return (
+                // biome-ignore lint/a11y/noStaticElementInteractions: holding a widget is a shortcut to Editar (a button below), and dragging reorders only while editing
                 <div
                   key={id}
                   className="vd-widget vd-card"
