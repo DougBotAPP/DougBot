@@ -58,10 +58,6 @@ export function DashboardPage({ dashboardId }: { dashboardId: string }) {
   const query = useDashboard(org.id, dashboardId);
   const [widgetId, setWidgetId] = useOpenParam("widget");
   const board = query.data;
-  const list = useDashboards(org.id);
-  // A person's home board is Meu Início (its widgets open there), unless Início shows another board (ADR 0135 §18);
-  // then "My Home" is a page like any board's.
-  const homeElsewhere = Boolean(list.data?.homeDashboardId);
   if (query.isLoading)
     return (
       <div className="page page--list dashboards">
@@ -83,6 +79,7 @@ export function DashboardPage({ dashboardId }: { dashboardId: string }) {
   }
   // The person's own home board is Meu Início, the page Início was before the redesign
   // (docs/adr/doug-0055-redesign-vidro.md): its mural, what waits and who works.
+  // Meu Início shows the board the person chose for Início, if any (ADR 0135 §18).
   if (board.kind === "home") return <MyHomePage />;
   return <Board board={frozenBoard(board, org)} widgetId={widgetId} onWidget={setWidgetId} />;
 }

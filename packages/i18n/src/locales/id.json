@@ -23284,11 +23284,12 @@
     "toolsLead": "Semua yang dipakai tim, di satu tempat.",
     "toolHint": {
       "whatsapp": "Percakapan di nomor-nomor kamu",
-      "notifications": "Semua yang terjadi, berurutan"
+      "notifications": "Semua yang terjadi, berurutan",
+      "memory": "Apa yang dipelajari agen dari tim"
     },
     "session": {
       "new": "Sesi baru",
-      "started": "Sesi baru. Agen mulai dari awal; ingatannya tetap ada.",
+      "started": "Sesi baru. Agen mulai dari awal, dan ingatannya tetap ada.",
       "more": "Lainnya",
       "earlier": "Sesi sebelumnya",
       "none": "Belum ada sesi sebelumnya. Pensil memulai sesi baru.",
@@ -23356,7 +23357,7 @@
       "keysSub": "Disimpan terenkripsi, tidak pernah ditampilkan",
       "webhooks": "Webhook dan rutinitas per peristiwa",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Komputer terhubung",
+      "computers": "Komputer",
       "computersSub": "Desktop dan terminal para agen",
       "tools": "Alat per agen",
       "toolsSub": "Cakupan setiap agen di setiap konektor",
@@ -23437,6 +23438,20 @@
       "since_other": "mulai {{count}} mnt lalu"
     },
     "reviewWaiting_other": "{{count}} video untuk ditinjau",
-    "portalRing": "{{pct}}% disetujui"
+    "portalRing": "{{pct}}% disetujui",
+    "memory": {
+      "title": "Memori",
+      "search": "Cari di ingatan",
+      "all": "Semua",
+      "sky": "Rasi bintang",
+      "skyLabel": "Setiap agen dengan apa yang dipelajarinya. Hijau: dipakai hari ini.",
+      "recent": "Baru saja dipelajari",
+      "mostUsed": "Paling sering dipakai",
+      "noMatch": "Tidak ada ingatan dengan itu.",
+      "empty": "Belum ada yang dipelajari. Apa yang kamu ajarkan ke agen dalam percakapan muncul di sini.",
+      "open": "Buka",
+      "line_other": "{{name}} · dipakai {{count}} kali",
+      "agentLine_other": "{{count}} ingatan"
+    }
   }
 }

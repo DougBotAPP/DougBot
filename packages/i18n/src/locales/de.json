@@ -23877,11 +23877,12 @@
     "toolsLead": "Alles, was das Team nutzt, an einem Ort.",
     "toolHint": {
       "whatsapp": "Die Unterhaltungen deiner Nummern",
-      "notifications": "Alles, was passiert ist, der Reihe nach"
+      "notifications": "Alles, was passiert ist, der Reihe nach",
+      "memory": "Was die Agenten vom Team gelernt haben"
     },
     "session": {
       "new": "Neue Sitzung",
-      "started": "Neue Sitzung. Der Agent fängt neu an; sein Gedächtnis bleibt.",
+      "started": "Neue Sitzung. Der Agent fängt neu an, sein Gedächtnis bleibt.",
       "more": "Mehr",
       "earlier": "Frühere Sitzungen",
       "none": "Noch keine früheren Sitzungen. Der Stift startet eine neue.",
@@ -23951,7 +23952,7 @@
       "keysSub": "Verschlüsselt verwahrt, nie angezeigt",
       "webhooks": "Webhooks und Routinen nach Ereignis",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Verbundene Computer",
+      "computers": "Computer",
       "computersSub": "Desktops und Terminals der Agenten",
       "tools": "Werkzeuge pro Agent",
       "toolsSub": "Die Berechtigungen jedes Agenten in jedem Konnektor",
@@ -24035,6 +24036,22 @@
     },
     "reviewWaiting_one": "{{count}} Video zu prüfen",
     "reviewWaiting_other": "{{count}} Videos zu prüfen",
-    "portalRing": "{{pct}} % freigegeben"
+    "portalRing": "{{pct}} % freigegeben",
+    "memory": {
+      "title": "Gedächtnis",
+      "search": "In den Erinnerungen suchen",
+      "all": "Alle",
+      "sky": "Konstellation",
+      "skyLabel": "Jeder Agent mit dem, was er gelernt hat. Grün: heute genutzt.",
+      "recent": "Gerade gelernt",
+      "mostUsed": "Am meisten genutzt",
+      "noMatch": "Keine Erinnerung dazu.",
+      "empty": "Noch nichts gelernt. Was du den Agenten in einem Gespräch beibringst, erscheint hier.",
+      "open": "Öffnen",
+      "line_one": "{{name}} · {{count}}-mal genutzt",
+      "line_other": "{{name}} · {{count}}-mal genutzt",
+      "agentLine_one": "{{count}} Erinnerung",
+      "agentLine_other": "{{count}} Erinnerungen"
+    }
   }
 }

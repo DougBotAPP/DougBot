@@ -24665,11 +24665,12 @@
     "toolsLead": "Tutto ciò che la squadra usa, in un unico posto.",
     "toolHint": {
       "whatsapp": "Le conversazioni dei tuoi numeri",
-      "notifications": "Tutto ciò che è successo, in ordine"
+      "notifications": "Tutto ciò che è successo, in ordine",
+      "memory": "Ciò che gli agenti hanno imparato dal team"
     },
     "session": {
       "new": "Nuova sessione",
-      "started": "Nuova sessione. L'agente riparte da zero; la sua memoria resta.",
+      "started": "Nuova sessione. L'agente riparte da zero, e la sua memoria resta.",
       "more": "Altro",
       "earlier": "Sessioni precedenti",
       "none": "Ancora nessuna sessione precedente. La matita ne avvia una nuova.",
@@ -24741,7 +24742,7 @@
       "keysSub": "Conservate cifrate, mai mostrate",
       "webhooks": "Webhook e routine per evento",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Computer collegati",
+      "computers": "Computer",
       "computersSub": "I desktop e i terminali degli agenti",
       "tools": "Strumenti per agente",
       "toolsSub": "Gli ambiti di ogni agente in ogni connettore",
@@ -24828,6 +24829,24 @@
     "reviewWaiting_one": "{{count}} video da rivedere",
     "reviewWaiting_many": "{{count}} video da rivedere",
     "reviewWaiting_other": "{{count}} video da rivedere",
-    "portalRing": "{{pct}}% approvato"
+    "portalRing": "{{pct}}% approvato",
+    "memory": {
+      "title": "Memoria",
+      "search": "Cerca nei ricordi",
+      "all": "Tutto",
+      "sky": "Costellazione",
+      "skyLabel": "Ogni agente con ciò che ha imparato. Verde: usato oggi.",
+      "recent": "Imparato poco fa",
+      "mostUsed": "Più usati",
+      "noMatch": "Nessun ricordo con questo.",
+      "empty": "Ancora niente di imparato. Ciò che insegni agli agenti in una conversazione appare qui.",
+      "open": "Apri",
+      "line_one": "{{name}} · usato {{count}} volta",
+      "line_many": "{{name}} · usato {{count}} volte",
+      "line_other": "{{name}} · usato {{count}} volte",
+      "agentLine_one": "{{count}} ricordo",
+      "agentLine_many": "{{count}} ricordi",
+      "agentLine_other": "{{count}} ricordi"
+    }
   }
 }

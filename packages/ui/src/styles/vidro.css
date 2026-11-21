@@ -451,6 +451,13 @@
   letter-spacing: -0.03em;
 }
 
+/* No pixel look anywhere in the redesign: the dashboard's empty cell was a 4 px checkerboard, now quiet glass. */
+[data-theme] .wb-spot {
+  background: color-mix(in srgb, var(--vd-ink) 3%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--vd-hair);
+  image-rendering: auto;
+}
+
 /* ── Fallbacks ── */
 @media (prefers-reduced-transparency: reduce) {
   :root,

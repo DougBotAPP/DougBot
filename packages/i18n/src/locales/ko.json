@@ -23173,11 +23173,12 @@
     "toolsLead": "팀이 쓰는 모든 것을 한곳에.",
     "toolHint": {
       "whatsapp": "내 번호의 대화",
-      "notifications": "일어난 모든 일을 순서대로"
+      "notifications": "일어난 모든 일을 순서대로",
+      "memory": "에이전트가 팀에게서 배운 것"
     },
     "session": {
       "new": "새 세션",
-      "started": "새 세션입니다. 에이전트는 처음부터 시작하고 기억은 그대로 남아요.",
+      "started": "새 세션. 에이전트는 처음부터 시작하고 기억은 그대로 남습니다.",
       "more": "더보기",
       "earlier": "이전 세션",
       "none": "아직 이전 세션이 없어요. 연필을 누르면 새 세션이 시작돼요.",
@@ -23245,7 +23246,7 @@
       "keysSub": "암호화해 보관하고 절대 보여주지 않아요",
       "webhooks": "웹훅과 이벤트별 루틴",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "연결된 컴퓨터",
+      "computers": "컴퓨터",
       "computersSub": "에이전트의 데스크톱과 터미널",
       "tools": "에이전트별 도구",
       "toolsSub": "커넥터마다 각 에이전트의 권한",
@@ -23326,6 +23327,20 @@
       "since_other": "{{count}}분 전에 시작"
     },
     "reviewWaiting_other": "검토할 동영상 {{count}}개",
-    "portalRing": "{{pct}}% 승인됨"
+    "portalRing": "{{pct}}% 승인됨",
+    "memory": {
+      "title": "메모리",
+      "search": "기억 검색",
+      "all": "전체",
+      "sky": "별자리",
+      "skyLabel": "각 에이전트와 배운 것. 초록색: 오늘 사용됨.",
+      "recent": "방금 배운 것",
+      "mostUsed": "가장 많이 사용됨",
+      "noMatch": "해당하는 기억이 없습니다.",
+      "empty": "아직 배운 것이 없습니다. 대화에서 에이전트에게 가르친 것이 여기에 나타납니다.",
+      "open": "열기",
+      "line_other": "{{name}} · {{count}}회 사용",
+      "agentLine_other": "기억 {{count}}개"
+    }
   }
 }

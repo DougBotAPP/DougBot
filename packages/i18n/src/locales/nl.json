@@ -24061,11 +24061,12 @@
     "toolsLead": "Alles wat het team gebruikt, op één plek.",
     "toolHint": {
       "whatsapp": "De gesprekken van je nummers",
-      "notifications": "Alles wat er gebeurde, op volgorde"
+      "notifications": "Alles wat er gebeurde, op volgorde",
+      "memory": "Wat de agents van het team hebben geleerd"
     },
     "session": {
       "new": "Nieuwe sessie",
-      "started": "Nieuwe sessie. De agent begint opnieuw; zijn geheugen blijft.",
+      "started": "Nieuwe sessie. De agent begint opnieuw, zijn geheugen blijft.",
       "more": "Meer",
       "earlier": "Eerdere sessies",
       "none": "Nog geen eerdere sessies. Het potlood start een nieuwe.",
@@ -24135,7 +24136,7 @@
       "keysSub": "Versleuteld bewaard, nooit getoond",
       "webhooks": "Webhooks en routines per gebeurtenis",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Gekoppelde computers",
+      "computers": "Computers",
       "computersSub": "De desktops en terminals van de agents",
       "tools": "Hulpmiddelen per agent",
       "toolsSub": "De rechten van elke agent in elke connector",
@@ -24219,6 +24220,22 @@
     },
     "reviewWaiting_one": "{{count}} video om te beoordelen",
     "reviewWaiting_other": "{{count}} video's om te beoordelen",
-    "portalRing": "{{pct}}% goedgekeurd"
+    "portalRing": "{{pct}}% goedgekeurd",
+    "memory": {
+      "title": "Geheugen",
+      "search": "Zoeken in de herinneringen",
+      "all": "Alles",
+      "sky": "Sterrenbeeld",
+      "skyLabel": "Elke agent met wat hij heeft geleerd. Groen: vandaag gebruikt.",
+      "recent": "Net geleerd",
+      "mostUsed": "Meest gebruikt",
+      "noMatch": "Geen herinnering met dat.",
+      "empty": "Nog niets geleerd. Wat je de agents in een gesprek leert, verschijnt hier.",
+      "open": "Openen",
+      "line_one": "{{name}} · {{count}} keer gebruikt",
+      "line_other": "{{name}} · {{count}} keer gebruikt",
+      "agentLine_one": "{{count}} herinnering",
+      "agentLine_other": "{{count}} herinneringen"
+    }
   }
 }

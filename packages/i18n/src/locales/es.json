@@ -24507,11 +24507,12 @@
     "toolsLead": "Todo lo que usa el equipo, en un solo lugar.",
     "toolHint": {
       "whatsapp": "Las conversaciones de tus números",
-      "notifications": "Todo lo que pasó, en orden"
+      "notifications": "Todo lo que pasó, en orden",
+      "memory": "Lo que los agentes aprendieron del equipo"
     },
     "session": {
       "new": "Nueva sesión",
-      "started": "Nueva sesión. El agente empieza de cero; su memoria se queda.",
+      "started": "Nueva sesión. El agente empieza de cero, y su memoria se queda.",
       "more": "Más",
       "earlier": "Sesiones anteriores",
       "none": "Aún no hay sesiones anteriores. El lápiz empieza una nueva.",
@@ -24583,7 +24584,7 @@
       "keysSub": "Guardadas cifradas, nunca se muestran",
       "webhooks": "Webhooks y rutinas por evento",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Computadoras conectadas",
+      "computers": "Computadoras",
       "computersSub": "Los escritorios y terminales de los agentes",
       "tools": "Herramientas por agente",
       "toolsSub": "Los permisos de cada agente en cada conector",
@@ -24670,6 +24671,24 @@
     "reviewWaiting_one": "{{count}} video para revisar",
     "reviewWaiting_many": "{{count}} videos para revisar",
     "reviewWaiting_other": "{{count}} videos para revisar",
-    "portalRing": "{{pct}}% aprobado"
+    "portalRing": "{{pct}}% aprobado",
+    "memory": {
+      "title": "Memoria",
+      "search": "Buscar en los recuerdos",
+      "all": "Todo",
+      "sky": "Constelación",
+      "skyLabel": "Cada agente con lo que aprendió. Verde: usado hoy.",
+      "recent": "Aprendido hace poco",
+      "mostUsed": "Más usados",
+      "noMatch": "Ningún recuerdo con eso.",
+      "empty": "Nada aprendido todavía. Lo que enseñas a los agentes en una conversación aparece aquí.",
+      "open": "Abrir",
+      "line_one": "{{name}} · usado {{count}} vez",
+      "line_many": "{{name}} · usado {{count}} veces",
+      "line_other": "{{name}} · usado {{count}} veces",
+      "agentLine_one": "{{count}} recuerdo",
+      "agentLine_many": "{{count}} recuerdos",
+      "agentLine_other": "{{count}} recuerdos"
+    }
   }
 }

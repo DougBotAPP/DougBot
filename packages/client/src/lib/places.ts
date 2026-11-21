@@ -43,6 +43,7 @@ const HELD: Readonly<Record<string, Place>> = {
   notifications: "tools",
   search: "tools",
   agents: "tools",
+  memory: "tools",
 };
 
 /** The place a page of the workspace belongs to (`/org/{orgId}/…`), or null (the settings, a page of its own). */
@@ -57,7 +58,7 @@ export function placeOfPath(pathname: string): Place | null {
 /**
  * The tiles of Ferramentas, in order: the four the team opens most (Tarefas, Rotinas, Arquivos, Agenda), the ones the
  * phone mock shows next (WhatsApp, Painéis, Mídia, Time), then everything else that had a row in the old sidebar. Ids
- * are the sidebar's tools (`SidebarItem`) plus `whatsapp` and `notifications`.
+ * are the sidebar's tools (`SidebarItem`) plus `whatsapp`, `notifications` and `memory` (Memória, what the agents learned).
  */
 export const TOOL_TILES = [
   "issues",
@@ -73,6 +74,7 @@ export const TOOL_TILES = [
   "taskManager",
   "proposals",
   "notifications",
+  "memory",
 ] as const;
 export type ToolTile = (typeof TOOL_TILES)[number];
 

@@ -58258,7 +58258,7 @@
     "value": "New session"
   },
   "places.session.started": {
-    "value": "New session. The agent starts fresh; its memory stays."
+    "value": "New session. The agent starts fresh, and its memory stays."
   },
   "places.session.more": {
     "value": "More"
@@ -58444,7 +58444,7 @@
     "value": "POST /api/hooks/…"
   },
   "places.dev.computers": {
-    "value": "Connected computers"
+    "value": "Computers"
   },
   "places.dev.computersSub": {
     "value": "The agents' desktops and terminals"
@@ -58676,5 +58676,50 @@
   },
   "chat.body.phone_call_someone": {
     "value": "Calling {{name}}"
+  },
+  "places.toolHint.memory": {
+    "value": "What the agents learned from the team"
+  },
+  "places.memory.title": {
+    "value": "Memory"
+  },
+  "places.memory.search": {
+    "value": "Search the memories"
+  },
+  "places.memory.all": {
+    "value": "All"
+  },
+  "places.memory.sky": {
+    "value": "Constellation"
+  },
+  "places.memory.skyLabel": {
+    "value": "Each agent with what it learned. Green: used today."
+  },
+  "places.memory.recent": {
+    "value": "Learned just now"
+  },
+  "places.memory.mostUsed": {
+    "value": "Most used"
+  },
+  "places.memory.noMatch": {
+    "value": "No memory with that."
+  },
+  "places.memory.empty": {
+    "value": "Nothing learned yet. What you teach the agents in a conversation shows here."
+  },
+  "places.memory.open": {
+    "value": "Open"
+  },
+  "places.memory.line": {
+    "value": {
+      "one": "{{name}} · used {{count}} time",
+      "other": "{{name}} · used {{count}} times"
+    }
+  },
+  "places.memory.agentLine": {
+    "value": {
+      "one": "{{count}} memory",
+      "other": "{{count}} memories"
+    }
   }
 }

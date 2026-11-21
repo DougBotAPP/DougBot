@@ -23805,11 +23805,12 @@
     "toolsLead": "Ekibin kullandığı her şey tek yerde.",
     "toolHint": {
       "whatsapp": "Numaralarınızdaki sohbetler",
-      "notifications": "Olan her şey, sırayla"
+      "notifications": "Olan her şey, sırayla",
+      "memory": "Ajanların ekipten öğrendikleri"
     },
     "session": {
       "new": "Yeni oturum",
-      "started": "Yeni oturum. Ajan sıfırdan başlar; hafızası kalır.",
+      "started": "Yeni oturum. Ajan sıfırdan başlar, hafızası kalır.",
       "more": "Daha fazla",
       "earlier": "Önceki oturumlar",
       "none": "Henüz önceki oturum yok. Kalem yeni bir oturum başlatır.",
@@ -23879,7 +23880,7 @@
       "keysSub": "Şifreli saklanır, asla gösterilmez",
       "webhooks": "Webhook'lar ve olaya göre rutinler",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Bağlı bilgisayarlar",
+      "computers": "Bilgisayarlar",
       "computersSub": "Ajanların masaüstleri ve terminalleri",
       "tools": "Ajan başına araçlar",
       "toolsSub": "Her ajanın her bağlayıcıdaki yetkileri",
@@ -23963,6 +23964,22 @@
     },
     "reviewWaiting_other": "İncelenecek {{count}} video",
     "portalRing": "%{{pct}} onaylandı",
-    "reviewWaiting_one": "İncelenecek {{count}} video"
+    "reviewWaiting_one": "İncelenecek {{count}} video",
+    "memory": {
+      "title": "Hafıza",
+      "search": "Anılarda ara",
+      "all": "Tümü",
+      "sky": "Takımyıldız",
+      "skyLabel": "Her ajan ve öğrendikleri. Yeşil: bugün kullanıldı.",
+      "recent": "Az önce öğrenildi",
+      "mostUsed": "En çok kullanılanlar",
+      "noMatch": "Bununla ilgili anı yok.",
+      "empty": "Henüz bir şey öğrenilmedi. Bir konuşmada ajanlara öğrettiklerin burada görünür.",
+      "open": "Aç",
+      "line_one": "{{name}} · {{count}} kez kullanıldı",
+      "line_other": "{{name}} · {{count}} kez kullanıldı",
+      "agentLine_one": "{{count}} anı",
+      "agentLine_other": "{{count}} anı"
+    }
   }
 }

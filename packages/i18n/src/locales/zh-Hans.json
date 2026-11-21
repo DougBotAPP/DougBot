@@ -23367,11 +23367,12 @@
     "toolsLead": "团队用的一切，都在一处。",
     "toolHint": {
       "whatsapp": "你的号码上的对话",
-      "notifications": "发生的一切，按顺序排列"
+      "notifications": "发生的一切，按顺序排列",
+      "memory": "智能体从团队学到的东西"
     },
     "session": {
       "new": "新会话",
-      "started": "新会话。智能体从头开始，记忆仍会保留。",
+      "started": "新会话。智能体从头开始，记忆保留。",
       "more": "更多",
       "earlier": "之前的会话",
       "none": "还没有之前的会话。点铅笔开始新会话。",
@@ -23439,7 +23440,7 @@
       "keysSub": "加密保存，从不显示",
       "webhooks": "Webhook 和按事件触发的例行任务",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "已连接的计算机",
+      "computers": "电脑",
       "computersSub": "智能体的桌面和终端",
       "tools": "每个智能体的工具",
       "toolsSub": "每个智能体在各连接器中的权限范围",
@@ -23520,6 +23521,20 @@
       "since_other": "{{count}} 分钟前开始"
     },
     "reviewWaiting_other": "{{count}} 个视频待审核",
-    "portalRing": "已批准 {{pct}}%"
+    "portalRing": "已批准 {{pct}}%",
+    "memory": {
+      "title": "记忆",
+      "search": "搜索记忆",
+      "all": "全部",
+      "sky": "星座",
+      "skyLabel": "每个智能体及其所学。绿色：今天用过。",
+      "recent": "刚刚学到",
+      "mostUsed": "最常用",
+      "noMatch": "没有相关记忆。",
+      "empty": "还没有学到任何东西。你在对话中教给智能体的内容会显示在这里。",
+      "open": "打开",
+      "line_other": "{{name}} · 使用 {{count}} 次",
+      "agentLine_other": "{{count}} 条记忆"
+    }
   }
 }

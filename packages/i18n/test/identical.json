@@ -743,6 +743,7 @@
       "settings.section.start"
     ],
     "fr": [
+      "places.memory.sky",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -2349,6 +2350,7 @@
       "places.widgets.kind.whatsapp"
     ],
     "nl": [
+      "places.dev.computers",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",

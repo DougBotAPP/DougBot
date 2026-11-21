@@ -20,6 +20,7 @@ const TILE_TO = {
   ...Object.fromEntries(Object.entries(SIDEBAR_TOOLS).map(([id, tool]) => [id, tool.to])),
   whatsapp: "/org/$orgId/whatsapp",
   notifications: "/org/$orgId/notifications",
+  memory: "/org/$orgId/memory",
 } as Record<ToolTile, string>;
 
 /**
@@ -40,13 +41,19 @@ export function ToolsPage() {
   const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT).data?.counts.waitingYou ?? 0;
   const counts: Partial<Record<ToolTile, number>> = { notifications: unread, proposals, issues: missions };
   const label = (id: ToolTile) =>
-    id === "whatsapp" ? "WhatsApp" : id === "notifications" ? t("shell.notifications") : t(`shell.${id}`);
-  const hint = (id: ToolTile) =>
     id === "whatsapp"
-      ? t("places.toolHint.whatsapp")
+      ? "WhatsApp"
       : id === "notifications"
-        ? t("places.toolHint.notifications")
-        : t(`shell.moreWhat.${id}`);
+        ? t("shell.notifications")
+        : id === "memory"
+          ? t("places.memory.title")
+          : t(`shell.${id}`);
+  const hint = (id: ToolTile) =>
+    id === "whatsapp" || id === "notifications" || id === "memory"
+      ? t(`places.toolHint.${id}`)
+      : t(`shell.moreWhat.${id}`);
+  const icon = (id: Exclude<ToolTile, "whatsapp">) =>
+    id === "notifications" ? "bell" : id === "memory" ? "star" : SIDEBAR_TOOLS[id].icon;
   return (
     <div className="page tools-page">
       <PageHeader title={t("places.tools")} meta={t("places.toolsLead")} />
@@ -57,11 +64,7 @@ export function ToolsPage() {
             <li key={id}>
               <Link to={TILE_TO[id]} params={{ orgId: org.id }} className="tools-tile vd-card" data-tool={id}>
                 <span className="tools-tile__icon">
-                  {id === "whatsapp" ? (
-                    <WhatsAppMark size={18} />
-                  ) : (
-                    <Icon name={id === "notifications" ? "bell" : SIDEBAR_TOOLS[id].icon} size={18} />
-                  )}
+                  {id === "whatsapp" ? <WhatsAppMark size={18} /> : <Icon name={icon(id)} size={18} />}
                 </span>
                 {count > 0 && <span className="tools-tile__count">{badgeCount(count)}</span>}
                 <span className="tools-tile__name">{label(id)}</span>

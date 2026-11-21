@@ -23181,11 +23181,12 @@
     "toolsLead": "チームが使うものをすべて一か所に。",
     "toolHint": {
       "whatsapp": "あなたの番号の会話",
-      "notifications": "起きたことすべてを順番に"
+      "notifications": "起きたことすべてを順番に",
+      "memory": "エージェントがチームから学んだこと"
     },
     "session": {
       "new": "新しいセッション",
-      "started": "新しいセッションです。エージェントは最初から始めますが、記憶は残ります。",
+      "started": "新しいセッション。エージェントは一から始め、記憶はそのまま残ります。",
       "more": "その他",
       "earlier": "以前のセッション",
       "none": "以前のセッションはまだありません。鉛筆で新しいセッションを始められます。",
@@ -23253,7 +23254,7 @@
       "keysSub": "暗号化して保管し、表示しません",
       "webhooks": "Webhook とイベント別ルーティン",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "接続済みのコンピューター",
+      "computers": "コンピューター",
       "computersSub": "エージェントのデスクトップとターミナル",
       "tools": "エージェントごとのツール",
       "toolsSub": "各コネクタでの各エージェントの権限",
@@ -23334,6 +23335,20 @@
       "since_other": "{{count}} 分前に開始"
     },
     "reviewWaiting_other": "レビュー待ちの動画 {{count}} 本",
-    "portalRing": "{{pct}}% 承認済み"
+    "portalRing": "{{pct}}% 承認済み",
+    "memory": {
+      "title": "メモリー",
+      "search": "記憶を検索",
+      "all": "すべて",
+      "sky": "星座",
+      "skyLabel": "各エージェントと学んだこと。緑：今日使用。",
+      "recent": "さっき学んだこと",
+      "mostUsed": "よく使われるもの",
+      "noMatch": "該当する記憶はありません。",
+      "empty": "まだ何も学んでいません。会話でエージェントに教えたことがここに表示されます。",
+      "open": "開く",
+      "line_other": "{{name}} · {{count}} 回使用",
+      "agentLine_other": "{{count}} 件の記憶"
+    }
   }
 }

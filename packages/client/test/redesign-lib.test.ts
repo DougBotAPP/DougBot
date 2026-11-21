@@ -67,8 +67,9 @@ describe("a conversation's current session on screen", () => {
 describe("a call's card", () => {
   test("read from the message's meta", () => {
     const meta = { phoneCall: { id: "c1", target: "me", to: "+5511999990101", name: "Ana" } };
-    expect(phoneCallOf(meta)).toEqual({ id: "c1", target: "me", to: "+5511999990101", name: "Ana" });
-    expect(actionCardOf(meta)).toEqual({ kind: "phone_call", call: phoneCallOf(meta) });
+    const call = { id: "c1", target: "me", to: "+5511999990101", name: "Ana" } as const;
+    expect(phoneCallOf(meta)).toEqual(call);
+    expect(actionCardOf(meta)).toEqual({ kind: "phone_call", call });
     expect(phoneCallOf({})).toBeNull();
   });
 });

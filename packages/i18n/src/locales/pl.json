@@ -25281,11 +25281,12 @@
     "toolsLead": "Wszystko, czego używa zespół, w jednym miejscu.",
     "toolHint": {
       "whatsapp": "Rozmowy z twoich numerów",
-      "notifications": "Wszystko, co się wydarzyło, po kolei"
+      "notifications": "Wszystko, co się wydarzyło, po kolei",
+      "memory": "Czego agenci nauczyli się od zespołu"
     },
     "session": {
       "new": "Nowa sesja",
-      "started": "Nowa sesja. Agent zaczyna od zera; jego pamięć zostaje.",
+      "started": "Nowa sesja. Agent zaczyna od zera, a jego pamięć zostaje.",
       "more": "Więcej",
       "earlier": "Wcześniejsze sesje",
       "none": "Nie ma jeszcze wcześniejszych sesji. Ołówek zaczyna nową.",
@@ -25359,7 +25360,7 @@
       "keysSub": "Przechowywane zaszyfrowane, nigdy nie pokazywane",
       "webhooks": "Webhooki i rutyny według zdarzeń",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Połączone komputery",
+      "computers": "Komputery",
       "computersSub": "Pulpity i terminale agentów",
       "tools": "Narzędzia według agenta",
       "toolsSub": "Uprawnienia każdego agenta w każdym konektorze",
@@ -25449,6 +25450,26 @@
     "reviewWaiting_few": "{{count}} filmy do sprawdzenia",
     "reviewWaiting_many": "{{count}} filmów do sprawdzenia",
     "reviewWaiting_other": "{{count}} filmu do sprawdzenia",
-    "portalRing": "{{pct}}% zatwierdzone"
+    "portalRing": "{{pct}}% zatwierdzone",
+    "memory": {
+      "title": "Pamięć",
+      "search": "Szukaj we wspomnieniach",
+      "all": "Wszystko",
+      "sky": "Konstelacja",
+      "skyLabel": "Każdy agent z tym, czego się nauczył. Zielone: użyte dziś.",
+      "recent": "Nauczone przed chwilą",
+      "mostUsed": "Najczęściej używane",
+      "noMatch": "Brak wspomnień z tym.",
+      "empty": "Jeszcze nic się nie nauczyli. To, czego uczysz agentów w rozmowie, pojawi się tutaj.",
+      "open": "Otwórz",
+      "line_one": "{{name}} · użyte {{count}} raz",
+      "line_few": "{{name}} · użyte {{count}} razy",
+      "line_many": "{{name}} · użyte {{count}} razy",
+      "line_other": "{{name}} · użyte {{count}} razy",
+      "agentLine_one": "{{count}} wspomnienie",
+      "agentLine_few": "{{count}} wspomnienia",
+      "agentLine_many": "{{count}} wspomnień",
+      "agentLine_other": "{{count}} wspomnienia"
+    }
   }
 }

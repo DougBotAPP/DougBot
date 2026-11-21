@@ -24656,11 +24656,12 @@
     "toolsLead": "Tout ce que l'équipe utilise, au même endroit.",
     "toolHint": {
       "whatsapp": "Les conversations de vos numéros",
-      "notifications": "Tout ce qui s'est passé, dans l'ordre"
+      "notifications": "Tout ce qui s'est passé, dans l'ordre",
+      "memory": "Ce que les agents ont appris de l'équipe"
     },
     "session": {
       "new": "Nouvelle session",
-      "started": "Nouvelle session. L'agent repart de zéro ; sa mémoire reste.",
+      "started": "Nouvelle session. L'agent repart de zéro, et sa mémoire reste.",
       "more": "Plus",
       "earlier": "Sessions précédentes",
       "none": "Pas encore de session précédente. Le crayon en démarre une nouvelle.",
@@ -24732,7 +24733,7 @@
       "keysSub": "Gardés chiffrés, jamais affichés",
       "webhooks": "Webhooks et routines par événement",
       "webhooksSub": "POST /api/hooks/…",
-      "computers": "Ordinateurs connectés",
+      "computers": "Ordinateurs",
       "computersSub": "Les bureaux et terminaux des agents",
       "tools": "Outils par agent",
       "toolsSub": "Les portées de chaque agent dans chaque connecteur",
@@ -24819,6 +24820,24 @@
     "reviewWaiting_one": "{{count}} vidéo à revoir",
     "reviewWaiting_many": "{{count}} vidéos à revoir",
     "reviewWaiting_other": "{{count}} vidéos à revoir",
-    "portalRing": "{{pct}} % approuvé"
+    "portalRing": "{{pct}} % approuvé",
+    "memory": {
+      "title": "Mémoire",
+      "search": "Chercher dans les souvenirs",
+      "all": "Tout",
+      "sky": "Constellation",
+      "skyLabel": "Chaque agent avec ce qu'il a appris. Vert : utilisé aujourd'hui.",
+      "recent": "Appris à l'instant",
+      "mostUsed": "Les plus utilisés",
+      "noMatch": "Aucun souvenir avec ça.",
+      "empty": "Rien d'appris pour l'instant. Ce que vous apprenez aux agents dans une conversation apparaît ici.",
+      "open": "Ouvrir",
+      "line_one": "{{name}} · utilisé {{count}} fois",
+      "line_many": "{{name}} · utilisé {{count}} fois",
+      "line_other": "{{name}} · utilisé {{count}} fois",
+      "agentLine_one": "{{count}} souvenir",
+      "agentLine_many": "{{count}} souvenirs",
+      "agentLine_other": "{{count}} souvenirs"
+    }
   }
 }
