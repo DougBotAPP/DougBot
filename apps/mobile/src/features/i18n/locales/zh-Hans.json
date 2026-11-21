@@ -3515,7 +3515,8 @@
       "developer": "开发者"
     },
     "toolName": {
-      "team": "团队"
+      "team": "团队",
+      "proposals": "提议"
     },
     "toolLive": {
       "issues": "{{count}} 个进行中",
@@ -3523,7 +3524,8 @@
       "routinesOne": "1 个自动",
       "whatsapp": "{{count}} 个新对话",
       "whatsappOne": "1 个新对话",
-      "team": "{{agents}} 个代理 · {{people}} 人"
+      "team": "{{agents}} 个代理 · {{people}} 人",
+      "calendar": "今天 {{count}} 项"
     },
     "toolLine": {
       "issues": "团队正在做的事",
@@ -3534,13 +3536,13 @@
       "dashboards": "本周数据",
       "media": "图片和视频",
       "team": "智能体和成员",
-      "proposals": "智能体的建议",
+      "proposals": "智能体的想法",
       "kanban": "看板和卡片",
       "wiki": "团队的知识",
       "vault": "登录信息和密钥",
       "computer": "智能体工作的地方",
       "people": "工作区里的成员",
-      "settings": "所有可更改的内容",
+      "settings": "你可以更改的内容",
       "review": "待审阅的视频",
       "portal": "你的客户",
       "search": "查找任何内容"
@@ -3808,6 +3810,18 @@
       "title": "你的工作区",
       "add": "添加工作区或登录其他账号",
       "switch": "{{name}}，切换工作区"
+    },
+    "agenda": {
+      "today": "今天",
+      "tomorrow": "明天",
+      "kind": {
+        "event": "日程",
+        "routine": "例行任务",
+        "reminder": "提醒",
+        "deadline": "截止"
+      },
+      "nothingToday": "今天没有安排",
+      "events_other": "项日程"
     }
   }
 }

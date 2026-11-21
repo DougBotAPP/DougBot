@@ -3669,7 +3669,8 @@
       "developer": "Entwickler"
     },
     "toolName": {
-      "team": "Team"
+      "team": "Team",
+      "proposals": "Vorschläge"
     },
     "toolLive": {
       "issues": "{{count}} in Arbeit",
@@ -3677,7 +3678,8 @@
       "routinesOne": "1 automatisch",
       "whatsapp": "{{count}} neue Gespräche",
       "whatsappOne": "1 neues Gespräch",
-      "team": "{{agents}} Agenten · {{people}} Personen"
+      "team": "{{agents}} Agenten · {{people}} Personen",
+      "calendar": "{{count}} heute"
     },
     "toolLine": {
       "issues": "was das Team gerade macht",
@@ -3688,13 +3690,13 @@
       "dashboards": "die Zahlen der Woche",
       "media": "Bilder und Videos",
       "team": "Agenten und Personen",
-      "proposals": "was die Agenten vorschlagen",
+      "proposals": "Ideen der Agenten",
       "kanban": "Boards und Karten",
       "wiki": "was das Team weiß",
       "vault": "Logins und Schlüssel",
       "computer": "wo die Agenten arbeiten",
       "people": "wer im Arbeitsbereich ist",
-      "settings": "alles, was du ändern kannst",
+      "settings": "was du ändern kannst",
       "review": "Videos zur Prüfung",
       "portal": "deine Kunden",
       "search": "finde alles"
@@ -3969,6 +3971,19 @@
       "title": "Deine Workspaces",
       "add": "Workspace hinzufügen oder mit einem anderen Konto anmelden",
       "switch": "{{name}}, Workspace wechseln"
+    },
+    "agenda": {
+      "today": "Heute",
+      "tomorrow": "Morgen",
+      "kind": {
+        "event": "Termin",
+        "routine": "Routine",
+        "reminder": "Erinnerung",
+        "deadline": "Fällig"
+      },
+      "nothingToday": "Heute steht nichts an",
+      "events_one": "Termin",
+      "events_other": "Termine"
     }
   }
 }

@@ -3977,7 +3977,8 @@
       "developer": "Deweloper"
     },
     "toolName": {
-      "team": "Zespół"
+      "team": "Zespół",
+      "proposals": "Propozycje"
     },
     "toolLive": {
       "issues": "{{count}} w toku",
@@ -3985,7 +3986,8 @@
       "routinesOne": "1 automatyczna",
       "whatsapp": "nowe rozmowy: {{count}}",
       "whatsappOne": "1 nowa rozmowa",
-      "team": "agenci: {{agents}} · osoby: {{people}}"
+      "team": "agenci: {{agents}} · osoby: {{people}}",
+      "calendar": "{{count}} dziś"
     },
     "toolLine": {
       "issues": "co robi zespół",
@@ -3996,13 +3998,13 @@
       "dashboards": "liczby z tygodnia",
       "media": "zdjęcia i filmy",
       "team": "agenci i ludzie",
-      "proposals": "co proponują agenci",
+      "proposals": "pomysły agentów",
       "kanban": "tablice i karty",
       "wiki": "co wie zespół",
       "vault": "loginy i klucze",
       "computer": "gdzie pracują agenci",
       "people": "kto jest w przestrzeni",
-      "settings": "wszystko, co możesz zmienić",
+      "settings": "co możesz zmienić",
       "review": "filmy do obejrzenia",
       "portal": "twoi klienci",
       "search": "znajdź wszystko"
@@ -4291,6 +4293,21 @@
       "title": "Twoje obszary robocze",
       "add": "Dodaj obszar roboczy lub zaloguj się na inne konto",
       "switch": "{{name}}, zmień obszar roboczy"
+    },
+    "agenda": {
+      "today": "Dziś",
+      "tomorrow": "Jutro",
+      "kind": {
+        "event": "Wydarzenie",
+        "routine": "Rutyna",
+        "reminder": "Przypomnienie",
+        "deadline": "Termin"
+      },
+      "nothingToday": "Nic w planie na dziś",
+      "events_one": "wydarzenie",
+      "events_few": "wydarzenia",
+      "events_many": "wydarzeń",
+      "events_other": "wydarzenia"
     }
   }
 }

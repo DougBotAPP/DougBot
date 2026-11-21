@@ -5208,7 +5208,8 @@
       "vidro.board.portal.clients",
       "vidro.phone.minutes",
       "vidro.phone.agent",
-      "vidro.home.clientsCount"
+      "vidro.home.clientsCount",
+      "vidro.agenda.kind.routine"
     ],
     "de": [
       "vidro.toolName.team",
@@ -5313,7 +5314,8 @@
       "vidro.home.team",
       "vidro.board.view.board",
       "vidro.phone.name",
-      "vidro.phone.agent"
+      "vidro.phone.agent",
+      "vidro.agenda.kind.routine"
     ],
     "it": [
       "vidro.toolName.team",
@@ -5385,7 +5387,8 @@
       "vidro.board.calendar.day_one",
       "vidro.phone.minutes",
       "vidro.phone.agent",
-      "vidro.board.calendar.day"
+      "vidro.board.calendar.day",
+      "vidro.agenda.kind.routine"
     ],
     "nl": [
       "vidro.toolName.team",
@@ -5514,7 +5517,8 @@
       "vidro.place.portal",
       "vidro.place.review",
       "vidro.place.tools",
-      "vidro.sheet.devMode"
+      "vidro.sheet.devMode",
+      "vidro.agenda.kind.routine"
     ],
     "ja": [
       "onboarding.flow.brand.instagram",

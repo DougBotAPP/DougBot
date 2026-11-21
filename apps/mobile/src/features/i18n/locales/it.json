@@ -3808,7 +3808,8 @@
       "developer": "Sviluppatore"
     },
     "toolName": {
-      "team": "Team"
+      "team": "Team",
+      "proposals": "Proposte"
     },
     "toolLive": {
       "issues": "{{count}} in corso",
@@ -3816,7 +3817,8 @@
       "routinesOne": "1 automatica",
       "whatsapp": "{{count}} nuove conversazioni",
       "whatsappOne": "1 nuova conversazione",
-      "team": "{{agents}} agenti · {{people}} persone"
+      "team": "{{agents}} agenti · {{people}} persone",
+      "calendar": "{{count}} oggi"
     },
     "toolLine": {
       "issues": "cosa fa il team",
@@ -3827,13 +3829,13 @@
       "dashboards": "i numeri della settimana",
       "media": "immagini e video",
       "team": "agenti e persone",
-      "proposals": "cosa suggeriscono gli agenti",
+      "proposals": "idee degli agenti",
       "kanban": "bacheche e schede",
       "wiki": "cosa sa il team",
       "vault": "accessi e chiavi",
       "computer": "dove lavorano gli agenti",
       "people": "chi c'è nello spazio di lavoro",
-      "settings": "tutto ciò che puoi cambiare",
+      "settings": "ciò che puoi cambiare",
       "review": "video da rivedere",
       "portal": "i tuoi clienti",
       "search": "trova qualsiasi cosa"
@@ -4115,6 +4117,20 @@
       "title": "I tuoi workspace",
       "add": "Aggiungi un workspace o accedi a un altro account",
       "switch": "{{name}}, cambia workspace"
+    },
+    "agenda": {
+      "today": "Oggi",
+      "tomorrow": "Domani",
+      "kind": {
+        "event": "Impegno",
+        "routine": "Routine",
+        "reminder": "Promemoria",
+        "deadline": "Scadenza"
+      },
+      "nothingToday": "Niente in agenda oggi",
+      "events_one": "impegno",
+      "events_many": "impegni",
+      "events_other": "impegni"
     }
   }
 }

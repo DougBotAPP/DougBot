@@ -9069,7 +9069,7 @@
     "value": "agents and people"
   },
   "vidro.toolLine.proposals": {
-    "value": "what agents suggest"
+    "value": "agents' ideas"
   },
   "vidro.toolLine.kanban": {
     "value": "boards and cards"
@@ -9087,7 +9087,7 @@
     "value": "who is in the workspace"
   },
   "vidro.toolLine.settings": {
-    "value": "everything you can change"
+    "value": "what you can change"
   },
   "vidro.toolLine.review": {
     "value": "videos to review"
@@ -9802,5 +9802,38 @@
   },
   "vidro.places.seeHistory": {
     "value": "See the history"
+  },
+  "vidro.toolName.proposals": {
+    "value": "Proposals"
+  },
+  "vidro.toolLive.calendar": {
+    "value": "{{count}} today"
+  },
+  "vidro.agenda.today": {
+    "value": "Today"
+  },
+  "vidro.agenda.tomorrow": {
+    "value": "Tomorrow"
+  },
+  "vidro.agenda.kind.event": {
+    "value": "Event"
+  },
+  "vidro.agenda.kind.routine": {
+    "value": "Routine"
+  },
+  "vidro.agenda.kind.reminder": {
+    "value": "Reminder"
+  },
+  "vidro.agenda.kind.deadline": {
+    "value": "Due"
+  },
+  "vidro.agenda.nothingToday": {
+    "value": "Nothing on the agenda today"
+  },
+  "vidro.agenda.events": {
+    "value": {
+      "one": "event",
+      "other": "events"
+    }
   }
 }

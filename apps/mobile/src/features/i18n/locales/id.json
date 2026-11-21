@@ -3515,7 +3515,8 @@
       "developer": "Pengembang"
     },
     "toolName": {
-      "team": "Tim"
+      "team": "Tim",
+      "proposals": "Usulan"
     },
     "toolLive": {
       "issues": "{{count}} sedang dikerjakan",
@@ -3523,7 +3524,8 @@
       "routinesOne": "1 otomatis",
       "whatsapp": "{{count}} percakapan baru",
       "whatsappOne": "1 percakapan baru",
-      "team": "{{agents}} agen · {{people}} orang"
+      "team": "{{agents}} agen · {{people}} orang",
+      "calendar": "{{count}} hari ini"
     },
     "toolLine": {
       "issues": "apa yang dikerjakan tim",
@@ -3534,13 +3536,13 @@
       "dashboards": "angka minggu ini",
       "media": "gambar dan video",
       "team": "agen dan orang",
-      "proposals": "saran dari agen",
+      "proposals": "ide para agen",
       "kanban": "papan dan kartu",
       "wiki": "apa yang tim tahu",
       "vault": "login dan kunci",
       "computer": "tempat agen bekerja",
       "people": "siapa saja di ruang kerja",
-      "settings": "semua yang bisa diubah",
+      "settings": "yang bisa kamu ubah",
       "review": "video untuk ditinjau",
       "portal": "klienmu",
       "search": "temukan apa saja"
@@ -3808,6 +3810,18 @@
       "title": "Workspace kamu",
       "add": "Tambah workspace atau masuk ke akun lain",
       "switch": "{{name}}, ganti workspace"
+    },
+    "agenda": {
+      "today": "Hari ini",
+      "tomorrow": "Besok",
+      "kind": {
+        "event": "Acara",
+        "routine": "Rutinitas",
+        "reminder": "Pengingat",
+        "deadline": "Tenggat"
+      },
+      "nothingToday": "Tidak ada agenda hari ini",
+      "events_other": "acara"
     }
   }
 }

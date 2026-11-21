@@ -3808,7 +3808,8 @@
       "developer": "Développeur"
     },
     "toolName": {
-      "team": "Équipe"
+      "team": "Équipe",
+      "proposals": "Propositions"
     },
     "toolLive": {
       "issues": "{{count}} en cours",
@@ -3816,7 +3817,8 @@
       "routinesOne": "1 automatique",
       "whatsapp": "{{count}} nouvelles conversations",
       "whatsappOne": "1 nouvelle conversation",
-      "team": "{{agents}} agents · {{people}} personnes"
+      "team": "{{agents}} agents · {{people}} personnes",
+      "calendar": "{{count}} aujourd'hui"
     },
     "toolLine": {
       "issues": "ce que fait l'équipe",
@@ -3827,13 +3829,13 @@
       "dashboards": "les chiffres de la semaine",
       "media": "images et vidéos",
       "team": "agents et personnes",
-      "proposals": "ce que suggèrent les agents",
+      "proposals": "idées des agents",
       "kanban": "tableaux et cartes",
       "wiki": "ce que sait l'équipe",
       "vault": "identifiants et clés",
       "computer": "là où les agents travaillent",
       "people": "qui est dans l'espace de travail",
-      "settings": "tout ce que tu peux changer",
+      "settings": "ce que tu peux changer",
       "review": "vidéos à revoir",
       "portal": "tes clients",
       "search": "trouve n'importe quoi"
@@ -4115,6 +4117,20 @@
       "title": "Vos espaces de travail",
       "add": "Ajouter un espace de travail ou se connecter à un autre compte",
       "switch": "{{name}}, changer d’espace de travail"
+    },
+    "agenda": {
+      "today": "Aujourd'hui",
+      "tomorrow": "Demain",
+      "kind": {
+        "event": "Rendez-vous",
+        "routine": "Routine",
+        "reminder": "Rappel",
+        "deadline": "Échéance"
+      },
+      "nothingToday": "Rien à l'agenda aujourd'hui",
+      "events_one": "rendez-vous",
+      "events_many": "rendez-vous",
+      "events_other": "rendez-vous"
     }
   }
 }

@@ -32,7 +32,7 @@ export const shellEn = {
     developer: "Developer",
   },
   /** Ferramentas' tile names that differ from the screens' own ("Time" opens the team's page). */
-  toolName: { team: "Team" },
+  toolName: { team: "Team", proposals: "Proposals" },
   /** What a tile says when it knows a number (the mockups' "4 fazendo agora"); else its fixed line. */
   toolLive: {
     issues: "{{count}} in progress",
@@ -41,6 +41,8 @@ export const shellEn = {
     whatsapp: "{{count}} new conversations",
     whatsappOne: "1 new conversation",
     team: "{{agents}} agents · {{people}} people",
+    /** Agenda's tile: what today holds ("2 today"). */
+    calendar: "{{count}} today",
   },
   toolLine: {
     issues: "what the team is doing",
@@ -51,16 +53,25 @@ export const shellEn = {
     dashboards: "the week's numbers",
     media: "pictures and videos",
     team: "agents and people",
-    proposals: "what agents suggest",
+    proposals: "agents' ideas",
     kanban: "boards and cards",
     wiki: "what the team knows",
     vault: "logins and keys",
     computer: "where agents work",
     people: "who is in the workspace",
-    settings: "everything you can change",
+    settings: "what you can change",
     review: "videos to review",
     portal: "your clients",
     search: "find anything",
+  },
+  /** Agenda (Ferramentas' tile, its screen and the home's widget): the workspace's calendar, today first. */
+  agenda: {
+    today: "Today",
+    tomorrow: "Tomorrow",
+    kind: { event: "Event", routine: "Routine", reminder: "Reminder", deadline: "Due" },
+    events_one: "event",
+    events_other: "events",
+    nothingToday: "Nothing on the agenda today",
   },
 };
 
@@ -93,7 +104,7 @@ export const shellPtBR = {
     developer: "Desenvolvedor",
   },
   /** Os nomes de blocos de Ferramentas que diferem do da tela ("Time" abre a página do time). */
-  toolName: { team: "Time" },
+  toolName: { team: "Time", proposals: "Propostas" },
   /** O que um bloco diz quando sabe um número (o "4 fazendo agora" dos mockups); senão a linha fixa. */
   toolLive: {
     issues: "{{count}} fazendo agora",
@@ -102,6 +113,7 @@ export const shellPtBR = {
     whatsapp: "{{count}} conversas novas",
     whatsappOne: "1 conversa nova",
     team: "{{agents}} agentes · {{people}} pessoas",
+    calendar: "{{count}} hoje",
   },
   toolLine: {
     issues: "o que o time está fazendo",
@@ -112,15 +124,23 @@ export const shellPtBR = {
     dashboards: "números da semana",
     media: "imagens e vídeos",
     team: "agentes e pessoas",
-    proposals: "o que os agentes sugerem",
+    proposals: "ideias dos agentes",
     kanban: "quadros e cartões",
     wiki: "o que o time sabe",
     vault: "logins e chaves",
-    computer: "onde os agentes trabalham",
+    computer: "onde eles trabalham",
     people: "quem está no workspace",
-    settings: "tudo que você pode mudar",
+    settings: "o que você pode mudar",
     review: "vídeos para revisar",
     portal: "seus clientes",
     search: "ache qualquer coisa",
+  },
+  agenda: {
+    today: "Hoje",
+    tomorrow: "Amanhã",
+    kind: { event: "Compromisso", routine: "Rotina", reminder: "Lembrete", deadline: "Prazo" },
+    events_one: "compromisso",
+    events_other: "compromissos",
+    nothingToday: "Nada na agenda hoje",
   },
 };

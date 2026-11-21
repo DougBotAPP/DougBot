@@ -3515,7 +3515,8 @@
       "developer": "개발자"
     },
     "toolName": {
-      "team": "팀"
+      "team": "팀",
+      "proposals": "제안"
     },
     "toolLive": {
       "issues": "{{count}}개 진행 중",
@@ -3523,7 +3524,8 @@
       "routinesOne": "1개 자동",
       "whatsapp": "새 대화 {{count}}개",
       "whatsappOne": "새 대화 1개",
-      "team": "에이전트 {{agents}} · 사람 {{people}}"
+      "team": "에이전트 {{agents}} · 사람 {{people}}",
+      "calendar": "오늘 {{count}}개"
     },
     "toolLine": {
       "issues": "팀이 하고 있는 일",
@@ -3534,13 +3536,13 @@
       "dashboards": "이번 주 숫자",
       "media": "이미지와 동영상",
       "team": "에이전트와 사람",
-      "proposals": "에이전트의 제안",
+      "proposals": "에이전트의 아이디어",
       "kanban": "보드와 카드",
       "wiki": "팀이 아는 것",
       "vault": "로그인과 키",
       "computer": "에이전트가 일하는 곳",
       "people": "워크스페이스 멤버",
-      "settings": "바꿀 수 있는 모든 것",
+      "settings": "바꿀 수 있는 것",
       "review": "검토할 동영상",
       "portal": "내 클라이언트",
       "search": "뭐든 찾아보세요"
@@ -3808,6 +3810,18 @@
       "title": "내 워크스페이스",
       "add": "워크스페이스 추가 또는 다른 계정으로 로그인",
       "switch": "{{name}}, 워크스페이스 전환"
+    },
+    "agenda": {
+      "today": "오늘",
+      "tomorrow": "내일",
+      "kind": {
+        "event": "일정",
+        "routine": "루틴",
+        "reminder": "알림",
+        "deadline": "마감"
+      },
+      "nothingToday": "오늘은 일정이 없어요",
+      "events_other": "개 일정"
     }
   }
 }

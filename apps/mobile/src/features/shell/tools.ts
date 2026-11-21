@@ -40,6 +40,8 @@ export interface ToolFacts {
   automatic: number | null;
   agents: number | null;
   people: number | null;
+  /** What today's agenda holds (events, routine runs, reminders, deadlines). */
+  today?: number | null;
 }
 
 /**
@@ -66,6 +68,8 @@ export function toolLiveLine(t: TFunction, tool: Pick<ToolDef, "key"> & { count?
       return f.agents && f.people && f.agents > 1 && f.people > 1
         ? t("mobile.vidro.toolLive.team", { agents: f.agents, people: f.people })
         : null;
+    case "calendar":
+      return f.today ? t("mobile.vidro.toolLive.calendar", { count: f.today }) : null;
     default:
       return null;
   }

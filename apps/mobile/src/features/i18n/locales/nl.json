@@ -3669,7 +3669,8 @@
       "developer": "Ontwikkelaar"
     },
     "toolName": {
-      "team": "Team"
+      "team": "Team",
+      "proposals": "Voorstellen"
     },
     "toolLive": {
       "issues": "{{count}} bezig",
@@ -3677,7 +3678,8 @@
       "routinesOne": "1 automatisch",
       "whatsapp": "{{count}} nieuwe gesprekken",
       "whatsappOne": "1 nieuw gesprek",
-      "team": "{{agents}} agents · {{people}} mensen"
+      "team": "{{agents}} agents · {{people}} mensen",
+      "calendar": "{{count}} vandaag"
     },
     "toolLine": {
       "issues": "wat het team doet",
@@ -3688,13 +3690,13 @@
       "dashboards": "de cijfers van de week",
       "media": "foto's en video's",
       "team": "agents en mensen",
-      "proposals": "wat agents voorstellen",
+      "proposals": "ideeën van de agents",
       "kanban": "borden en kaarten",
       "wiki": "wat het team weet",
       "vault": "logins en sleutels",
       "computer": "waar agents werken",
       "people": "wie er in de werkruimte zit",
-      "settings": "alles wat je kunt aanpassen",
+      "settings": "wat je kunt wijzigen",
       "review": "video's om te bekijken",
       "portal": "jouw klanten",
       "search": "vind alles"
@@ -3969,6 +3971,19 @@
       "title": "Je werkruimtes",
       "add": "Werkruimte toevoegen of inloggen met een ander account",
       "switch": "{{name}}, werkruimte wisselen"
+    },
+    "agenda": {
+      "today": "Vandaag",
+      "tomorrow": "Morgen",
+      "kind": {
+        "event": "Afspraak",
+        "routine": "Routine",
+        "reminder": "Herinnering",
+        "deadline": "Deadline"
+      },
+      "nothingToday": "Niets op de agenda vandaag",
+      "events_one": "afspraak",
+      "events_other": "afspraken"
     }
   }
 }

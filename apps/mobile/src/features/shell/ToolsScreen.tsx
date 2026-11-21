@@ -8,6 +8,8 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { todayGlance } from "../calendar/agenda";
+import { useAgenda } from "../calendar/hooks";
 import { openTool, type ToolShown, useAllTools } from "../chats/AllSheet";
 import { matches } from "../search/logic";
 import { useOrgId } from "../shared/hooks";
@@ -27,7 +29,9 @@ export function ToolsScreen() {
   const issues = useIssues(orgId).data;
   const routines = useRoutines(orgId).data;
   const overview = useOverview(orgId).data;
+  const agenda = useAgenda();
   const facts = {
+    today: agenda.query.data ? todayGlance(agenda.items, agenda.today, new Date()).count : null,
     doing: issues ? issues.filter((i) => i.status === "in_progress").length : null,
     automatic: routines ? routines.filter((r) => r.state === "active" || r.state === "running").length : null,
     agents: overview?.agents ?? null,

@@ -3808,7 +3808,8 @@
       "developer": "Desarrollador"
     },
     "toolName": {
-      "team": "Equipo"
+      "team": "Equipo",
+      "proposals": "Propuestas"
     },
     "toolLive": {
       "issues": "{{count}} en curso",
@@ -3816,7 +3817,8 @@
       "routinesOne": "1 automática",
       "whatsapp": "{{count}} conversaciones nuevas",
       "whatsappOne": "1 conversación nueva",
-      "team": "{{agents}} agentes · {{people}} personas"
+      "team": "{{agents}} agentes · {{people}} personas",
+      "calendar": "{{count}} hoy"
     },
     "toolLine": {
       "issues": "lo que hace el equipo",
@@ -3827,13 +3829,13 @@
       "dashboards": "los números de la semana",
       "media": "imágenes y videos",
       "team": "agentes y personas",
-      "proposals": "lo que sugieren los agentes",
+      "proposals": "ideas de los agentes",
       "kanban": "tableros y tarjetas",
       "wiki": "lo que sabe el equipo",
       "vault": "accesos y claves",
       "computer": "donde trabajan los agentes",
       "people": "quién está en el espacio",
-      "settings": "todo lo que puedes cambiar",
+      "settings": "lo que puedes cambiar",
       "review": "videos por revisar",
       "portal": "tus clientes",
       "search": "encuentra lo que sea"
@@ -4115,6 +4117,20 @@
       "title": "Tus workspaces",
       "add": "Agregar un workspace o entrar con otra cuenta",
       "switch": "{{name}}, cambiar de workspace"
+    },
+    "agenda": {
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "kind": {
+        "event": "Cita",
+        "routine": "Rutina",
+        "reminder": "Recordatorio",
+        "deadline": "Vence"
+      },
+      "nothingToday": "Nada en la agenda hoy",
+      "events_one": "cita",
+      "events_many": "citas",
+      "events_other": "citas"
     }
   }
 }

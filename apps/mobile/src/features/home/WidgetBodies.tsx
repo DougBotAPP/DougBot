@@ -5,7 +5,9 @@ import {
   usePortalOverview,
   useRoutines,
   useVideoReviews,
+  useWorkingRuns,
 } from "@dougbot/client";
+import { formatTime } from "@dougbot/client/lib/format";
 import { portalClientName } from "@dougbot/client/lib/portal";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo, type ReactNode, useMemo } from "react";
@@ -20,6 +22,8 @@ import { Thumb } from "../activity/DecisionRow";
 import { noticeThumbPath } from "../activity/decisions";
 import { useNoticeTitle } from "../activity/noticeTitle";
 import { useClientChanges, useDecisions } from "../activity/useDecisions";
+import { todayGlance } from "../calendar/agenda";
+import { useAgenda } from "../calendar/hooks";
 import { type ToolShown, useAllTools } from "../chats/AllSheet";
 import { adjustmentsHref } from "../chats/glance";
 import { usePortalOn } from "../portal/hooks";
@@ -228,17 +232,19 @@ function Working({ lit }: { lit: boolean }) {
   const { scheme } = useTheme();
   const dir = useDirectory();
   const work = useWorkingNow();
+  // Until the runs came, no number (never a "0" that turns into 3).
+  const ready = useWorkingRuns(useOrgId()).data !== undefined;
   const first = work[0];
   const name = first ? (dir.anyAgent(first.agentId)?.name ?? "") : "";
   const share = first?.plan && first.plan.total > 0 ? first.plan.done / first.plan.total : 0.5;
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.working")}
-      big={String(work.length)}
+      big={ready ? String(work.length) : "—"}
       small={t("mobile.vidro.home.working")}
       lit={lit}
     >
-      {first ? (
+      {!ready ? null : first ? (
         <View style={[styles.row, styles.rowWork]}>
           <AgentFace agentId={first.agentId} size={22} live={false} />
           <View style={styles.rowWords}>
@@ -258,18 +264,19 @@ function Working({ lit }: { lit: boolean }) {
 function Portal({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
-  const clients = usePortalOverview(orgId, true).data?.clients ?? [];
+  const overview = usePortalOverview(orgId, true).data;
+  const clients = overview?.clients ?? [];
   const waiting = clients.reduce((n, c) => n + (c.counts.approval ?? 0), 0);
   const first = clients.find((c) => (c.counts.approval ?? 0) > 0);
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.portal")}
       hot={waiting > 0}
-      big={String(waiting)}
+      big={overview ? String(waiting) : "—"}
       small={t("mobile.vidro.home.toApprove")}
       lit={lit}
     >
-      {first ? (
+      {!overview ? null : first ? (
         <FootRow
           mark={<Initial name={portalClientName(first.client)} />}
           title={portalClientName(first.client)}
@@ -284,17 +291,18 @@ function Portal({ lit }: { lit: boolean }) {
 
 function Review({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
-  const reviews = (useVideoReviews(useOrgId()).data ?? []).filter((r) => r.status === "in_review");
+  const all = useVideoReviews(useOrgId()).data;
+  const reviews = (all ?? []).filter((r) => r.status === "in_review");
   const first = reviews[0];
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.review")}
       hot={reviews.length > 0}
-      big={String(reviews.length)}
+      big={all ? String(reviews.length) : "—"}
       small={t("mobile.vidro.home.toSee")}
       lit={lit}
     >
-      <FootRow title={first ? first.title : t("mobile.vidro.home.noVideos")} />
+      {all ? <FootRow title={first ? first.title : t("mobile.vidro.home.noVideos")} /> : null}
     </WidgetFrame>
   );
 }
@@ -316,7 +324,7 @@ function Deliveries({ lit }: { lit: boolean }) {
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.deliveries")}
-      big={String(total)}
+      big={files ? String(total) : "—"}
       small={t("mobile.vidro.home.thisWeek")}
       lit={lit}
     >
@@ -415,16 +423,46 @@ function Tasks({ lit }: { lit: boolean }) {
 
 function Routines({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
-  const list = useRoutines(useOrgId()).data ?? [];
-  const on = list.filter((r) => !r.pausedReason);
+  const data = useRoutines(useOrgId()).data;
+  const on = (data ?? []).filter((r) => !r.pausedReason);
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.routines")}
-      big={String(on.length)}
+      big={data ? String(on.length) : "—"}
       small={t("mobile.vidro.home.automatic")}
       lit={lit}
     >
-      <FootRow title={on[0]?.name ?? t("mobile.vidro.home.noRoutines")} />
+      {data ? <FootRow title={on[0]?.name ?? t("mobile.vidro.home.noRoutines")} /> : null}
+    </WidgetFrame>
+  );
+}
+
+/**
+ * Agenda de hoje (the mockup's second page): how many things today holds, and the next one still to come, its time
+ * and name over who it belongs to or what it is about ("10:00 Aurora" / "Doug faz a ata").
+ */
+function Agenda({ lit }: { lit: boolean }) {
+  const { t, i18n } = useTranslation();
+  const dir = useDirectory();
+  const { query, items, today } = useAgenda();
+  const glance = query.data ? todayGlance(items, today, new Date()) : null;
+  const next = glance?.next?.item;
+  const at = glance?.next?.at;
+  const owner = next ? (next.owners?.[0] ?? next.owner) : undefined;
+  const about = next?.description?.split("\n")[0]?.trim() || (owner ? dir.nameOf(owner) : "");
+  const when = next && at ? (next.allDay ? t("calendar.allDay") : formatTime(i18n.language, at.toISOString())) : "";
+  return (
+    <WidgetFrame
+      label={t("mobile.vidro.home.w.agenda")}
+      big={glance ? String(glance.count) : "—"}
+      {...(glance ? { small: t("mobile.vidro.agenda.events", { count: glance.count }) } : {})}
+      lit={lit}
+    >
+      {next ? (
+        <FootRow title={`${when} ${next.title}`} {...(about ? { line: about } : {})} />
+      ) : glance ? (
+        <FootRow title={t("mobile.vidro.agenda.nothingToday")} />
+      ) : null}
     </WidgetFrame>
   );
 }
@@ -433,8 +471,7 @@ const BODIES: Record<HomeWidget, ((p: { lit: boolean }) => ReactNode) | null> = 
   decisions: Decisions,
   changes: Changes,
   working: Working,
-  // Agenda needs the calendar on the phone, which isn't there yet: `availableWidgets` leaves it out.
-  agenda: null,
+  agenda: Agenda,
   portal: Portal,
   review: Review,
   deliveries: Deliveries,
@@ -471,7 +508,7 @@ export function widgetHref(
     case "routines":
       return "/routines";
     case "agenda":
-      return "/tools";
+      return "/calendar";
   }
 }
 

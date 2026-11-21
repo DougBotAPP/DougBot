@@ -64,10 +64,10 @@ export function usePins(orgId: string) {
 }
 
 /**
- * Agenda's switch. Google Calendar comes in a change of its own: that change answers here whether this workspace has
- * it, and the tile shows (`calendar` in `TOOLS`).
+ * Agenda's switch: the workspace's own calendar (`GET …/calendar`, the web's Calendário), so its tile shows
+ * (`calendar` in `TOOLS`); an admin's `hiddenTools` still takes it out.
  */
-export const useCalendarOn = (): boolean => false;
+export const useCalendarOn = (): boolean => true;
 
 // ── Every tool, with its words and what waits in it ─────────────────────────
 
@@ -114,7 +114,8 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     calendar: t("mobile.homeTools.calendar"),
     media: t("shell.media"),
     search: t("mobile.homeTools.searchTile"),
-    proposals: t("shell.proposals"),
+    // The tile's own short name ("Propostas"): the shared one didn't fit half a row.
+    proposals: t("mobile.vidro.toolName.proposals"),
     issues: t("mobile.me.issues"),
     kanban: t("mobile.kanban.title"),
     review: review.title,

@@ -42,8 +42,7 @@ export interface ToolDef {
 }
 
 /**
- * Every tool in the sheet's order. Agenda (Google Calendar) waits behind its switch, `calendar` in `ToolsOn`: the day
- * it exists, the screen turns that on and its tile shows second, as in the design.
+ * Every tool in the sheet's order. Agenda is the workspace's own calendar, behind its switch (`calendar` in `ToolsOn`).
  */
 export const TOOLS: readonly ToolDef[] = [
   { key: "whatsapp", href: "/whatsapp", icon: "whatsapp", needs: "whatsapp" },
@@ -90,7 +89,7 @@ export interface ToolsOn {
   whatsapp: boolean;
   media: boolean;
   portal: boolean;
-  /** Agenda (Google Calendar): off until it exists. */
+  /** Agenda: the workspace's own calendar. */
   calendar: boolean;
   /** The person may read the workspace's own pages (Cofre, Computador, Pessoas). */
   member: boolean;
