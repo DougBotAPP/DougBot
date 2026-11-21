@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -257,11 +257,9 @@ export function ProfileView(p: ProfileViewProps) {
               </GlassMenu>
             </>
           ) : null}
-          {p.simple ? (
-            <SimpleBlocks blocks={p.simple}>
-              <Rest p={p} simple />
-            </SimpleBlocks>
-          ) : (
+          {p.simple ? null : (
+            // The mock's profile is all there is by default; with Modo Dev on, the rest of the page follows (its
+            // tasks, settings, month, who it answers to, its day).
             <Rest p={p} simple={false} />
           )}
         </View>
@@ -396,88 +394,8 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
   );
 }
 
-/**
- * Simple mode's page (docs/adr/doug-0045-simple-mode.md): O que faz, Pode usar, IA, Gasto, then "Avançado", which shows
- * the rest of the page under it. Nothing is gone: it is one tap away, and the choice in Conta shows it all.
- */
-function SimpleBlocks({ blocks, children }: { blocks: ProfileSimple; children: ReactNode }) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const [open, setOpen] = useState(false);
-  const [whole, setWhole] = useState(false);
-  return (
-    <>
-      <Pressable
-        onPress={() => setOpen((o) => !o)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={8}
-        style={({ pressed }) => [styles.more, pressed ? styles.pressed : null]}
-      >
-        <RNText style={[styles.moreText, { color: c.ink2 }]}>{t("settings.advanced")}</RNText>
-        <Icon name={open ? "up" : "down"} size={16} color={c.muted} />
-      </Pressable>
-      {open ? (
-        // Its instructions as written, then the rest of the page.
-        <Block
-          title={t("simpleMode.agent.does")}
-          action={blocks.does.onEdit ? { label: t("agent.edit"), onPress: blocks.does.onEdit } : undefined}
-        >
-          {blocks.does.text.trim() ? (
-            <Pressable
-              onPress={() => setWhole((w) => !w)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: whole }}
-            >
-              <RNText numberOfLines={whole ? undefined : DOES_LINES} style={[styles.blockText, { color: c.ink }]}>
-                {blocks.does.text.trim()}
-              </RNText>
-            </Pressable>
-          ) : (
-            <RNText style={[styles.blockText, { color: c.muted }]}>{blocks.does.empty}</RNText>
-          )}
-        </Block>
-      ) : null}
-      {open ? children : null}
-    </>
-  );
-}
-
-/** One block of simple mode: its title with its one action beside it, then what it says. */
-function Block({
-  title,
-  action,
-  onPress,
-  children,
-}: {
-  title: string;
-  action?: { label: string; onPress: () => void } | undefined;
-  onPress?: (() => void) | undefined;
-  children: ReactNode;
-}) {
-  const c = useColors();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? "button" : undefined}
-      style={({ pressed }) => [styles.blockPress, pressed ? styles.pressed : null]}
-    >
-      <GlassCard radius={22} style={styles.block}>
-        <View style={styles.blockHead}>
-          <RNText accessibilityRole="header" style={[styles.blockTitle, { color: c.ink }]}>
-            {title}
-          </RNText>
-          {action ? <Button variant="secondary" size="sm" label={action.label} onPress={action.onPress} /> : null}
-        </View>
-        {children}
-      </GlassCard>
-    </Pressable>
-  );
-}
-
 /** Lines of the instructions shown before a tap shows them whole. */
-const DOES_LINES = 6;
+const _DOES_LINES = 6;
 
 function Line({
   label,
@@ -608,22 +526,7 @@ const styles = StyleSheet.create({
   tagText: { fontFamily: DB_FONTES.texto500, fontSize: 12.5, lineHeight: 16 },
   monthRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   // Simple mode's blocks: 16 inside, 12 apart, the title and its action on one line (`ACT_LINE`'s 32 small button).
-  blockPress: { alignSelf: "stretch" },
-  block: { padding: 16, gap: 8 },
-  blockHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 32 },
-  blockTitle: { fontFamily: DB_FONTES.titulo700, fontSize: 16, lineHeight: 22, flexShrink: 1 },
-  blockText: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 20 },
   aiLine: { flexDirection: "row", alignItems: "center", gap: 8 },
-  more: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    minHeight: 44,
-    marginTop: 12,
-    alignSelf: "center",
-  },
-  moreText: { fontFamily: DB_FONTES.texto500, fontSize: 14, lineHeight: 20 },
   track: { flex: 1, height: 8, borderRadius: 999, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 999 },
   percent: { fontFamily: DB_FONTES.texto600, fontSize: 13, lineHeight: 18 },

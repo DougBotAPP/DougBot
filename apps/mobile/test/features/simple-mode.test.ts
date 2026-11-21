@@ -87,16 +87,23 @@ describe("Modo Dev (doug-0045's choice, renamed and moved to Geral)", () => {
 });
 
 describe("an agent's page in simple mode", () => {
-  test("four blocks, the rest under Advanced, each action only for who may take it", () => {
+  test("the mock's parts by default, the rest only with Modo Dev, each action only for who may take it", () => {
     const screen = flat("src/features/agents/AgentProfileScreen.tsx");
     expect(screen).toContain("const simpleMode = !showsAdvanced(org);");
     expect(screen).toContain("onEdit: () => openAgentInstructions(id)");
     expect(screen).toContain("onConnect: () => openAgentAccess(id)");
     expect(screen).toContain("onChange: () => openChangeAi(id)");
     expect(screen).toContain("exactAiLine(");
+    // The mock's profile (face, name, what it does, Conversar and Ligar, Pode usar, Como trabalha) is all there is in
+    // simple mode: no "Avançado" under it and no "···" over it; Modo Dev shows the rest of the page.
     const view = flat("src/features/agents/ProfileView.tsx");
-    expect(view).toContain("<SimpleBlocks blocks={p.simple}> <Rest p={p} simple /> </SimpleBlocks>");
-    expect(view).toContain("{open ? children : null}");
+    expect(view).toContain("{p.simple ? null : (");
+    expect(view).not.toContain("SimpleBlocks");
+    expect(screen).toContain("{...(details && !rightHand && !simpleMode ? {");
+    // Each app's second line says what it reaches there: its account, and "só lê" when it only reads.
+    expect(screen).toContain(
+      "const account = connections?.find((x) => x.id === r.connectionId)?.accountLabel?.trim() || null;",
+    );
   });
 
   test("addresses still open what they name: the instructions' screen and one agent's access", () => {

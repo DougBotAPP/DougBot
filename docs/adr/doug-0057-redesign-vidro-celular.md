@@ -20,18 +20,22 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
 2. **The top of every place** (`features/shell/TabScreen.tsx`): the official logo (`DougLogo`, the peek icon drawn by
    `iconSvg`), "DougBot", "+" (new) and the person's face, which opens Settings as a sheet (`/settings-sheet`); under it
    the small title and the small search field. Doug's face everywhere is that logo (`AgentAvatar`).
-3. **Real blur on four fixed layers only:** the tab bar, the top bar (fading in as the list passes under it), the
-   composer and sheets. iOS only; Android and Reduce Transparency get an opaque tint. Every card, row, chip and button
+3. **Real blur on four fixed layers only:** the tab bar, the top bar (fading in as the list passes under it; in a
+   conversation the header's whole height is that glass, so a message under the back button reads frosted, never as
+   words), the composer and sheets. iOS only; Android and Reduce Transparency get an opaque tint. Every card, row, chip and button
    is static glass (`ui/glass-look.ts`, `GlassCard`): a gradient fill and a rim drawn as one border color per side,
    two native views, never a box shadow. The only shadow is the one lifted card or list while dragging.
-4. **Settings in five sections and Modo Dev.** The sheet holds Sua conta, Geral, Pessoas e agentes, Apps conectados and
-   IA e plano. Modo Dev is doug-0045's `advanced` choice (`chatPrefs.advanced`, `showsAdvanced`): no new storage. On,
-   "Desenvolvedor" appears and opens the technical sections (Avançado).
+4. **Settings in five sections and Modo Dev.** The sheet and Configurações hold the same Sua conta, Geral (Empresa),
+   Pessoas e agentes, Apps conectados and IA e plano, in both modes. Modo Dev is doug-0045's `advanced` choice
+   (`chatPrefs.advanced`, `showsAdvanced`): no new storage, its switch at the foot of Geral (in Sua conta only for who
+   can't open Geral). On, "Desenvolvedor" appears and opens the technical sections, and an agent's page shows the rest
+   of itself (its tasks, settings, month, who it answers to); off, the page is the mock's alone.
 5. **Home widgets** (`features/home/*`): a row that pages two at a time (native snapping, page dots driven on the UI
    thread), hold to edit (jiggle, "−", drag to reorder with Gesture Handler, "+ Widget", "Pronto"). The ids are the
    web's `HOME_WIDGETS`, kept in `chatPrefs.homeWidgets`; a server that doesn't keep that key yet leaves the phone's own
    copy per workspace (`STORED.homeWidgets`) in charge. Each widget reads only its own data and only while it is on
-   the row. Agenda waits for the calendar on the phone.
+   the row; until it has, its figure is "—", never a 0. Agenda is the workspace's own calendar (`GET …/calendar`, the
+   web's), read once for its widget, its Ferramentas tile ("2 hoje") and its screen (today and the next days).
 6. **The web's routes, through the web's own client.** Sessions (doug-0056-conversation-sessions) and a person's call
    request (doug-0055) are called through `@dougbot/client`'s shared `api.sessions` and `api.phoneCalls` and the
    `conversation/` hooks, the same files as the web's (merged as they are): `GET`/`POST …/channels/{id}/sessions`,
@@ -40,7 +44,11 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
    from before them (404 or 405 on those routes) gets the phone's older way: for sessions a per-conversation boundary on
    the phone, which says plainly that only the screen starts over; for a call the same request as a message to Doug,
    who places it with `phone_call` after the person's approval. Any other failure is said as a failure, with a retry.
-7. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
+7. **Presence outside the face.** A person's or an agent's dot sits outside the tile's corner (its center on the
+   corner, ringed in the surface's color), small, never over the eyes; on the Doug's logo, whose head fills its
+   bottom right, the corner above. A conversation's header draws no dot (its line under the name says it), only the
+   lime ring of an agent at work.
+8. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
    Ferramentas, Fixado, the widgets and Decisões. Every tool the old sheet and Ajustes tab reached is a tile.
 
 ## Consequences

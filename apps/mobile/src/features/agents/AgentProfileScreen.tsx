@@ -6,6 +6,7 @@ import {
   useAiStatus,
   useApi,
   useCatalog,
+  useConnections,
   useLiveVoice,
   useMemory,
   useModels,
@@ -101,6 +102,8 @@ function Profile({ id }: { id: string }) {
   const dougName = rightHandOf(dir.agents)?.name ?? "Doug";
   const detail = useAgentDetail(orgId, id);
   const access = useAgentAccess(orgId, id, details);
+  // Each app's account, for "Pode usar"'s second line (the mock's "Instagram · Café Aurora, Vento Sul").
+  const connections = useConnections(orgId, details).data;
   const usage = useUsage(orgId);
   const forYou = useAgentForYou(orgId, id);
   const team = useTeam(orgId).data?.agents ?? [];
@@ -227,10 +230,13 @@ function Profile({ id }: { id: string }) {
         const level = asked ?? levelOf(r);
         const def = catalog.data?.connectors.find((d) => d.id === r.connector) ?? null;
         const on = level !== "none";
+        // What it reaches there: the connection's account, and "só lê" when it only reads.
+        const account = connections?.find((x) => x.id === r.connectionId)?.accountLabel?.trim() || null;
+        const sub = [level === "read" ? t("mobile.vidro.places.readOnly") : null, account].filter(Boolean).join(" · ");
         return {
           key: r.id,
           label: r.label,
-          ...(level === "read" ? { sub: t("mobile.vidro.places.readOnly") } : {}),
+          ...(sub ? { sub } : {}),
           logo: <ConnectorIcon def={def} label={r.label} size={30} />,
           on,
           ...(manages
@@ -352,7 +358,7 @@ function Profile({ id }: { id: string }) {
       <PushedHeader
         plate
         solid={false}
-        {...(details && !rightHand
+        {...(details && !rightHand && !simpleMode
           ? {
               right: (
                 <IconButton
