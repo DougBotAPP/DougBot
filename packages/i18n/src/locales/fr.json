@@ -2461,7 +2461,11 @@
     "otherChannelsPersonal": "Autres conversations de groupe",
     "titleBar": {
       "back": "Retour",
-      "forward": "Suivant"
+      "forward": "Suivant",
+      "minimize": "Réduire",
+      "maximize": "Agrandir",
+      "restore": "Restaurer",
+      "close": "Fermer"
     },
     "unshown": "Affichage impossible",
     "more": "Plus",
@@ -24785,6 +24789,35 @@
       "whatsapp": "Les conversations de vos numéros",
       "notifications": "Tout ce qui s'est passé, dans l'ordre",
       "memory": "Ce que les agents ont appris de l'équipe"
+    },
+    "tiles": {
+      "routines": "Routines",
+      "drive": "Fichiers",
+      "calendar": "Agenda",
+      "team": "Équipe",
+      "driveHint": "tout ce que l'équipe a fait",
+      "dashboardsHint": "les chiffres de la semaine",
+      "mediaHint": "images et vidéos",
+      "issuesIdle": "rien en cours",
+      "routinesIdle": "aucune activée",
+      "calendarIdle": "rien aujourd'hui",
+      "whatsappHint": "les discussions de vos numéros",
+      "kanbanHint": "plannings et tableaux",
+      "wikiHint": "ce que l'équipe sait",
+      "taskManagerHint": "ce que fait chaque agent",
+      "proposalsHint": "idées à approuver",
+      "notificationsHint": "tout ce qui s'est passé",
+      "memoryHint": "ce que les agents ont appris",
+      "doing_one": "{{count}} en cours",
+      "doing_other": "{{count}} en cours",
+      "auto_one": "{{count}} automatique",
+      "auto_other": "{{count}} automatiques",
+      "today_one": "{{count}} aujourd'hui",
+      "today_other": "{{count}} aujourd'hui",
+      "agents_one": "{{count}} agent",
+      "agents_other": "{{count}} agents",
+      "people_one": "{{count}} personne",
+      "people_other": "{{count}} personnes"
     },
     "session": {
       "new": "Nouvelle session",

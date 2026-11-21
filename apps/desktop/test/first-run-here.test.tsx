@@ -381,11 +381,11 @@ describe("Where will your workspace live?", () => {
         expect(place()).toBe("cloud");
         await press("On this Mac");
         expect(place()).toBe("here");
-        expect(el.querySelector(".ac-place canvas.ac-computer")?.getAttribute("data-kind")).toBe("mac");
+        expect(el.querySelector(".ac-place .dk-mac")?.getAttribute("data-kind")).toBe("mac");
         expect(button("Get this Mac ready")).toBeDefined();
         await press("On a computer that's always on");
         expect(place()).toBe("box");
-        expect(el.querySelector(".ac-place canvas.ac-computer")?.getAttribute("data-kind")).toBe("linux");
+        expect(el.querySelector(".ac-place .dk-mac")?.getAttribute("data-kind")).toBe("linux");
         expect(button("See how to install")).toBeDefined();
         await press("In the DougBot cloud");
         await press("Continue in the cloud");
@@ -405,7 +405,7 @@ describe("Where will your workspace live?", () => {
   test("on Windows, this PC by its own words and drawing", () =>
     firstRun("windows", async ({ el, press, button }) => {
       await press("On this PC");
-      expect(el.querySelector(".ac-place canvas.ac-computer")?.getAttribute("data-kind")).toBe("windows");
+      expect(el.querySelector(".ac-place .dk-mac")?.getAttribute("data-kind")).toBe("windows");
       expect(button("Get this PC ready")).toBeDefined();
     }));
 
@@ -505,7 +505,7 @@ describe("Setting it up here", () => {
         ]);
         // This computer on the sky, the team beside it.
         expect(setup.querySelector(".ac-place")?.getAttribute("data-place")).toBe("here");
-        expect(setup.querySelector<HTMLCanvasElement>("canvas.ac-computer")?.dataset).toMatchObject({
+        expect(setup.querySelector<HTMLElement>(".dk-mac")?.dataset).toMatchObject({
           kind: "mac",
           state: "online",
         });
@@ -775,7 +775,7 @@ describe("Setting it up here", () => {
         expect(runButtons(el)).toEqual(["Cancel", "Try again"]);
         expect(document.activeElement).toBe(button("Try again") ?? null);
         // The computer dims.
-        expect(el.querySelector(".dk-fr__setup canvas")?.getAttribute("data-state")).toBe("paused");
+        expect(el.querySelector(".dk-fr__setup .dk-mac")?.getAttribute("data-state")).toBe("paused");
         // Try again runs it again (it fails the same way here).
         await press("Try again");
         expect(runs).toBe(2);
@@ -844,7 +844,7 @@ describe("Setting it up here", () => {
         const { el, until } = screen;
         await startSetup(screen, { place: "On this PC", go: "Get this PC ready", start: "Start" });
         await until(() => stepOf(el, "Creating your account")?.dataset.state === "active");
-        expect(el.querySelector(".dk-fr__setup canvas.ac-computer")?.getAttribute("data-kind")).toBe("windows");
+        expect(el.querySelector(".dk-fr__setup .dk-mac")?.getAttribute("data-kind")).toBe("windows");
         expect(el.querySelector(".dk-fr__setup h1")?.textContent).toBe("Getting everything ready");
         expect(stepOf(el, "Calling your agents")?.dataset.state).toBe("todo");
       },

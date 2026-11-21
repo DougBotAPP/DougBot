@@ -7,7 +7,7 @@
  */
 import type { DeviceAudience } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Checkbox, Icon, type IconName, PixelSpinner, ProviderLogo, Select, Switch } from "@dougbot/ui";
+import { Button, Checkbox, Icon, type IconName, ProviderLogo, Select, Switch } from "@dougbot/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
@@ -17,7 +17,7 @@ import { allDone } from "../control/permissions";
 import { serverKind, serverName } from "../control/server";
 import { type PairTools, pairTools, toolsFound } from "../control/this-mac";
 import { useLocalServer, useOpenPrefs } from "../hooks";
-import { MacPortrait, OrgTile } from "../ui/bits";
+import { MacPortrait, OrgTile, Spinner } from "../ui/bits";
 import { MacPermissionCard, needsPrepare, useMacGrants } from "../ui/permissions";
 import { CardTitle, hintFor, PrefCard, PrefRow } from "../ui/settings";
 import { PeoplePicker } from "./prefs/ThisMac";
@@ -66,7 +66,7 @@ const Problem = ({ text }: { text: string }) => (
 
 const Waiting = ({ text }: { text: string }) => (
   <p className="dk-fr__question dk-fr__checking" aria-live="polite">
-    <PixelSpinner size={14} color="sky" />
+    <Spinner size={14} color="sky" />
     <span className="dk-shimmer">{text}</span>
   </p>
 );

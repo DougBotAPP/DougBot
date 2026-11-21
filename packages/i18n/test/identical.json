@@ -1327,7 +1327,9 @@
       "places.widgets.title",
       "reviewHome.version",
       "portalHome.chips.clients",
-      "portalHome.clients"
+      "portalHome.clients",
+      "places.tiles.routines",
+      "places.tiles.agents"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",
@@ -1890,7 +1892,8 @@
       "places.widgets.kind.portal",
       "places.widgets.kind.whatsapp",
       "places.widgets.title",
-      "places.widgets.what.review"
+      "places.widgets.what.review",
+      "places.tiles.team"
     ],
     "it": [
       "liveVoice.phoneLine.gptLive",
@@ -2352,7 +2355,8 @@
       "live.canvas.count.file",
       "places.dev.webhooksSub",
       "places.widgets.add",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.tiles.team"
     ],
     "nl": [
       "liveVoice.phoneLine.gptLive",
@@ -3088,7 +3092,10 @@
       "places.widgets.add",
       "places.widgets.kind.routines",
       "places.widgets.kind.whatsapp",
-      "places.widgets.title"
+      "places.widgets.title",
+      "places.tiles.routines",
+      "places.tiles.team",
+      "places.tiles.agents"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -4814,7 +4821,8 @@
       "places.dev.webhooksSub",
       "places.portal",
       "places.widgets.kind.portal",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.tiles.agents"
     ],
     "ru": [
       "liveVoice.phoneLine.gptLive",
@@ -5047,18 +5055,55 @@
     ]
   },
   "mobile-base": {
-    "pt-BR": ["push.ask.minutes"],
-    "es": ["push.ask.minutes"],
-    "fr": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes"],
-    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line"],
-    "it": ["auth.connect.on", "auth.server.line", "push.ask.minutes"],
-    "nl": ["a11y.agent", "a11y.agentPlain", "auth.connect.on", "auth.server.line", "push.ask.minutes"],
-    "ja": ["auth.server.placeholder"],
-    "ko": ["auth.server.placeholder"],
-    "zh-Hans": ["auth.server.placeholder"],
-    "id": ["auth.connect.on", "auth.server.line"],
-    "pl": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes"],
-    "ru": ["auth.server.placeholder"]
+    "pt-BR": [
+      "push.ask.minutes"
+    ],
+    "es": [
+      "push.ask.minutes"
+    ],
+    "fr": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "push.ask.minutes"
+    ],
+    "de": [
+      "a11y.agentPlain",
+      "auth.connect.on",
+      "auth.server.line"
+    ],
+    "it": [
+      "auth.connect.on",
+      "auth.server.line",
+      "push.ask.minutes"
+    ],
+    "nl": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "auth.connect.on",
+      "auth.server.line",
+      "push.ask.minutes"
+    ],
+    "ja": [
+      "auth.server.placeholder"
+    ],
+    "ko": [
+      "auth.server.placeholder"
+    ],
+    "zh-Hans": [
+      "auth.server.placeholder"
+    ],
+    "id": [
+      "auth.connect.on",
+      "auth.server.line"
+    ],
+    "pl": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "push.ask.minutes"
+    ],
+    "ru": [
+      "auth.server.placeholder"
+    ]
   },
   "mobile-features": {
     "pt-BR": [

@@ -11,21 +11,7 @@ import {
   type ServerCheck,
 } from "@dougbot/client/lib/server";
 import { isEmail } from "@dougbot/client/lib/text";
-import {
-  Avatar,
-  Button,
-  Chip,
-  ComputerPortrait,
-  Field,
-  Icon,
-  Input,
-  OptionList,
-  PixelSpinner,
-  type Place,
-  PlaceScene,
-  Switch,
-  useNow,
-} from "@dougbot/ui";
+import { Avatar, Button, Chip, Field, Icon, Input, OptionList, type Place, Switch, useNow } from "@dougbot/ui";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
@@ -63,7 +49,7 @@ import {
 import { parsePairLink } from "../control/pair";
 import { serverKind, serverName } from "../control/server";
 import { useOnShown, useTailnet, writePref } from "../hooks";
-import { BrandFace, CommandCopy } from "../ui/bits";
+import { BrandFace, CommandCopy, PlaceArt, Spinner, SystemPortrait } from "../ui/bits";
 import { CopyDetails, ReachProblem, ReachProgress, ReachRow, ServerTile } from "../ui/here";
 import { hintFor, PrefRow } from "../ui/settings";
 import { elapsedClock, shortPath } from "../ui/time";
@@ -352,7 +338,7 @@ function Choose({
   return (
     <div className="dk-choose">
       <div className="dk-choose__sky">
-        <PlaceScene place={pick} computer={host.platform} shape="tall" />
+        <PlaceArt place={pick} computer={host.platform} shape="tall" />
         <span className="dk-choose__brand" aria-hidden="true">
           <BrandFace size="sm" />
           DougBot
@@ -633,7 +619,7 @@ function Connect({
         <Button type="submit" variant="primary" disabled={!address.trim() || checking !== null}>
           {checking ? (
             <>
-              <PixelSpinner size={14} color="sky" />
+              <Spinner size={14} color="sky" />
               {t("desktop.connect.checking")}
             </>
           ) : (
@@ -690,7 +676,7 @@ function Connect({
       )}
       {looking ? (
         <p className="dk-fr__looking" aria-live="polite">
-          <PixelSpinner size={14} color="sky" />
+          <Spinner size={14} color="sky" />
           <span className="dk-shimmer">{t("desktop.connect.looking")}</span>
         </p>
       ) : (
@@ -811,7 +797,7 @@ function RunHere({
         <BackLink label={t("desktop.place.title")} onClick={onBack} />
         <h1>{t("desktop.here.title")}</h1>
         <p className="dk-fr__looking" aria-live="polite">
-          <PixelSpinner size={14} color="sky" />
+          <Spinner size={14} color="sky" />
         </p>
       </>
     );
@@ -1067,9 +1053,9 @@ function HereSetup({
     <div className="dk-fr__setup" ref={column}>
       <div className="dk-fr__setupart">
         {failed ? (
-          <ComputerPortrait kind={host.platform} state="paused" size={96} />
+          <SystemPortrait kind={host.platform} state="paused" />
         ) : (
-          <PlaceScene place="here" computer={host.platform} shape="band" />
+          <PlaceArt place="here" computer={host.platform} shape="band" />
         )}
       </div>
       <h1 ref={title} className="dk-fr__h1sm" tabIndex={-1}>
@@ -1083,7 +1069,7 @@ function HereSetup({
               <li key={step} className="ac-iconline" data-state={state}>
                 <span className="dk-fr__stepmark" aria-hidden="true">
                   {state === "active" ? (
-                    <PixelSpinner size={16} color="sky" />
+                    <Spinner size={16} color="sky" />
                   ) : state === "done" ? (
                     <Icon name="check" size={16} />
                   ) : state === "failed" ? (
@@ -1195,7 +1181,7 @@ function LinkSheet({
   } else if (view.kind === "checking" || view.kind === "front") {
     body = (
       <p className="dk-fr__question dk-fr__checking" aria-live="polite">
-        <PixelSpinner size={14} color="sky" />
+        <Spinner size={14} color="sky" />
         <span className="dk-shimmer">{t("desktop.link.checking")}</span>
       </p>
     );
@@ -1249,7 +1235,7 @@ function LinkSheet({
   return (
     <div className="dk-fr__sheet">
       {view.kind === "ask" && view.question === "questionClaim" && (
-        <ComputerPortrait kind="linux" state="online" size={96} className="dk-fr__sheetart" />
+        <SystemPortrait kind="linux" state="online" className="dk-fr__sheetart" />
       )}
       {server && (
         <div className="dk-fr__server">

@@ -2536,7 +2536,14 @@ export const en = {
     /** A personal workspace's channels (ADR 0159). */
     otherChannelsPersonal: "Other group conversations",
     // The Mac app's own title bar (ADR 0036).
-    titleBar: { back: "Back", forward: "Forward" },
+    titleBar: {
+      back: "Back",
+      forward: "Forward",
+      minimize: "Minimize",
+      maximize: "Maximize",
+      restore: "Restore",
+      close: "Close",
+    },
     unshown: "Couldn't be shown",
     more: "More",
     moreWhat: {
@@ -24862,6 +24869,36 @@ export const en = {
       whatsapp: "Your numbers' conversations",
       notifications: "Everything that happened, in order",
       memory: "What the agents learned from the team",
+    },
+    /** Ferramentas' tiles as the mock names them, and their live lines (docs/adr/doug-0055-redesign-vidro.md). */
+    tiles: {
+      routines: "Routines",
+      drive: "Files",
+      calendar: "Calendar",
+      team: "Team",
+      driveHint: "everything the team made",
+      dashboardsHint: "the week's numbers",
+      mediaHint: "images and videos",
+      issuesIdle: "nothing in progress",
+      routinesIdle: "none switched on",
+      calendarIdle: "nothing today",
+      whatsappHint: "your numbers' chats",
+      kanbanHint: "schedules and boards",
+      wikiHint: "what the team knows",
+      taskManagerHint: "what each agent is doing",
+      proposalsHint: "ideas to approve",
+      notificationsHint: "everything that happened",
+      memoryHint: "what the agents learned",
+      doing_one: "{{count}} working now",
+      doing_other: "{{count}} working now",
+      auto_one: "{{count}} automatic",
+      auto_other: "{{count}} automatic",
+      today_one: "{{count}} today",
+      today_other: "{{count}} today",
+      agents_one: "{{count}} agent",
+      agents_other: "{{count}} agents",
+      people_one: "{{count}} person",
+      people_other: "{{count}} people",
     },
     /** Memória (Ferramentas): what every agent learned, as a constellation on glass, then the lists. */
     memory: {

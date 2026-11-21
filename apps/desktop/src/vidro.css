@@ -1,0 +1,381 @@
+/*
+ * The desktop app's own windows in the redesign's glass (docs/adr/doug-0055-redesign-vidro.md, ADR 0036): the menu bar
+ * popover ("This Mac"), Preferences, the first run and the iPhone setup. The tokens are the web's (`--vd-*`, from
+ * @dougbot/ui/vidro.css, imported by styles.css); this sheet only dresses the windows' own pieces with them. Glass is
+ * faked as on the web: a translucent gradient over an opaque base, the rim as a gradient border, one inner highlight;
+ * no backdrop-filter. Brand colors only: black, silver and the lime.
+ */
+
+/* ── Type: Manrope 800 for titles and names, Inter for words (the web's pair) ── */
+html:root {
+  --font-sans: var(--db-f-texto);
+  --font-display: var(--db-f-titulo);
+}
+body {
+  font-family: var(--db-f-texto);
+  color: var(--vd-ink);
+}
+:focus-visible {
+  outline-color: var(--vd-accent);
+}
+
+/* The windows' ground: the web's near black (ice in light) with its faint silver light and touch of lime. */
+[data-theme] body:not([data-window="popover"], [data-window="notch"]) {
+  background: var(--vd-ground-art), var(--vd-ground);
+}
+
+/* ── The popover: one glass panel, rows and cards as pills inside it ── */
+.dk-pop {
+  border-radius: 22px;
+  padding: 8px;
+  border: 1.5px solid transparent;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  /* Shorter than the web's panel shadow: it has to fit the window's transparent margin (POP_PAD in Popover.tsx). */
+  box-shadow:
+    0 12px 28px -14px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+[data-theme="light"] .dk-pop {
+  box-shadow:
+    inset 0 2px 0 #fff,
+    inset 0 0 14px rgba(255, 255, 255, 0.6),
+    0 12px 26px -14px rgba(20, 24, 16, 0.3);
+}
+.dk-ph {
+  gap: 12px;
+  padding: 6px 8px 10px 6px;
+}
+.dk-ph__text b,
+.dk-pnav__whotext b,
+.dk-ohead,
+.dk-job__text b,
+.dk-banner__head b,
+.dk-crow__title,
+.dk-req__who b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.dk-ph__text b {
+  font-size: 15px;
+}
+.dk-ph__text small,
+.dk-pnav__whotext small {
+  color: var(--vd-ink-3);
+}
+
+/* Small capitals of a section, as the sidebar's "FIXADO". */
+.dk-pcap,
+.dk-ctitle {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--vd-ink-3);
+}
+
+/* A card in a glass panel (an update, a request, a question): a pill-glass box. */
+.dk-banner,
+.dk-req,
+.dk-empty,
+.dk-job--needs {
+  border-radius: 18px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  border: 0;
+}
+.dk-req__quote {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--vd-ink) 5%, transparent);
+  color: var(--vd-ink-2);
+}
+
+/* The menu's rows: the web's sidebar places (hover and focus a pill, icons silver). */
+.dk-mi,
+.dk-job {
+  border-radius: 12px;
+}
+.dk-mi {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-weight: 500;
+  color: var(--vd-ink);
+}
+.dk-mi:not(:disabled):hover,
+.dk-mi:focus-visible,
+.dk-job:hover,
+.dk-iconbtn:hover,
+.dk-iconbtn:focus-visible {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.dk-mi > .ac-icon,
+.dk-iconbtn {
+  color: var(--vd-ink-2);
+}
+.dk-mi__end,
+.dk-job__end {
+  color: var(--vd-ink-3);
+}
+.dk-mi__end .ac-kbd {
+  border-radius: 6px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-3);
+}
+.dk-psec + .dk-psec,
+.dk-pop__foot--ruled > .dk-psec:first-child {
+  border-top-color: var(--vd-hair);
+}
+
+/* ── Preferences: the nav as the web's Ajustes list in its own glass panel, the page beside it ── */
+.dk-prefs {
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 0;
+}
+.dk-pnav {
+  margin: 10px 0 10px 10px;
+  padding: 14px 10px 12px;
+  gap: 2px;
+  border: 1.5px solid transparent;
+  border-radius: 22px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+.dk-pnav__who {
+  gap: 10px;
+  padding: 0 6px 12px 2px;
+}
+.dk-pnav button {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: var(--vd-ink-2);
+  font-weight: 500;
+}
+.dk-pnav button:hover,
+.dk-pnav button:focus-visible {
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+}
+.dk-pnav button[aria-current="page"] {
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+  font-weight: 600;
+}
+.dk-pnav button > .ac-icon {
+  color: var(--vd-ink-3);
+}
+.dk-pnav button[aria-current="page"] > .ac-icon {
+  color: var(--vd-ink);
+}
+.dk-pnav .dk-ctitle,
+.dk-pnav__group {
+  color: var(--vd-ink-3);
+}
+.dk-pbody {
+  padding: 22px 28px 28px;
+}
+/* A page's title: Manrope 800 at the web's settings size. */
+.dk-phead h2 {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 28px;
+}
+.dk-phead .dk-lead {
+  color: var(--vd-ink-2);
+}
+
+/* A group of rows: the web's settings group, a glass panel with hairlines between its rows. */
+.dk-card {
+  border: 1.5px solid transparent;
+  border-radius: 20px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+.dk-crow {
+  border-top-color: var(--vd-hair);
+}
+.dk-crow__text small {
+  color: var(--vd-ink-3);
+}
+.dk-crow:has(> .dk-crow__end > .ac-switch) .dk-crow__title {
+  font-family: var(--db-f-texto);
+  font-weight: 500;
+}
+
+/* The dev frame's ground (a browser while designing): the windows' own ground, as on a desktop. */
+.dk-dev,
+body[data-window="popover"] .dk-dev {
+  background: var(--vd-ground-art), var(--vd-ground);
+}
+.dk-dev__window {
+  border-radius: 16px;
+  background: var(--vd-ground-art), var(--vd-ground);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dk-pop,
+  .dk-pnav,
+  .dk-card {
+    background:
+      linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+      var(--vd-rim) border-box;
+  }
+}
+
+/* ── This Mac's portrait and the spinner (bits.tsx): smooth, in glass ── */
+.dk-mac {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--dk-mac);
+  height: var(--dk-mac);
+  border-radius: calc(var(--dk-mac) * 0.3);
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+.dk-mac > .ac-icon {
+  width: calc(var(--dk-mac) * 0.46);
+  height: calc(var(--dk-mac) * 0.46);
+}
+.dk-mac__dot {
+  position: absolute;
+  right: calc(var(--dk-mac) * 0.1);
+  bottom: calc(var(--dk-mac) * 0.1);
+  width: calc(var(--dk-mac) * 0.2);
+  height: calc(var(--dk-mac) * 0.2);
+  border-radius: 50%;
+  background: var(--vd-green);
+  box-shadow: 0 0 0 2px var(--vd-base);
+}
+.dk-mac[data-state="paused"] .dk-mac__dot {
+  background: var(--vd-ink-3);
+}
+.dk-mac[data-state="offline"] .dk-mac__dot {
+  background: var(--vd-base);
+  box-shadow:
+    0 0 0 2px var(--vd-base),
+    inset 0 0 0 1.5px var(--vd-ink-3);
+}
+.dk-spin {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--vd-ink) 14%, transparent);
+  border-top-color: var(--vd-accent);
+  animation: dk-spin 0.9s linear infinite;
+}
+@keyframes dk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-spin {
+    animation-duration: 2.4s;
+  }
+}
+
+/* An icon's tile beside a card's title (an update, the server here): clear glass, the icon silver. */
+.dk-logo,
+.dk-logo--soft {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+  border-radius: 10px;
+}
+/* What waits on the person counts in the lime, as the web's sidebar; other counts stay quiet glass. */
+.ac-countchip--strong,
+.dk-pcap .ac-countchip {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+  font-weight: 700;
+}
+.dk-pnav .ac-countchip {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+/* A row's own action in a group of rows (Allow, Add…): clear glass. The lime stays on a window's one main action. */
+.dk-card .dk-crow__end .ac-btn--primary {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+.dk-card .dk-crow__end .ac-btn--primary:hover:not(:disabled) {
+  background: var(--vd-chosen);
+  filter: none;
+}
+
+/* The app's own mark (bits.tsx `BrandFace`): the official logo's tile, rounded as the web's sidebar logo. */
+.dk-brandface {
+  flex: none;
+  display: block;
+  border-radius: 28%;
+}
+/* A workspace with no logo of its own shows the official logo, as a tile. */
+.dk-orgmark {
+  border-radius: 28%;
+  overflow: hidden;
+}
+.dk-choose__sky > .dk-place {
+  position: absolute;
+  inset: 0;
+}
+.dk-fr__setupart > .dk-place {
+  height: 100%;
+  min-height: 0;
+}
+
+/* The first run's art (FirstRun.tsx `PlaceArt`, docs/adr/doug-0055-redesign-vidro.md): no pixel scene, the ground with
+   a soft lime light and the place's glass tile in the middle. */
+.dk-place {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 140px;
+  border-radius: inherit;
+  background:
+    radial-gradient(60% 55% at 50% 55%, color-mix(in srgb, #9cfa05 14%, transparent), transparent 70%),
+    var(--vd-ground-art), var(--vd-ground);
+}
+.dk-place .dk-mac {
+  border: 1.5px solid transparent;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+  color: var(--vd-ink);
+}
+/* The name over the art in the ink, as the web's wordmark. */
+.dk-choose__brand {
+  z-index: 1;
+  color: var(--vd-ink);
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+/* The first run's titles in the redesign's title face (Manrope 800), as the web's. */
+:is(.dk-choose__main, .dk-fr__setup, .dk-fr__sheet, .dk-fr) h1 {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}

@@ -1545,17 +1545,17 @@ describe("Onboarding: the workspace's name", () => {
     expect(row).toContain('content: ""');
     expect(px(row, "height")).toBe(px(back, "height"));
     expect(back).toContain(`margin: ${row.match(/\n\s*margin: ([^;]+);/)?.[1]}`);
-    // Under the Mac's buttons the column moves down with the rail; a window narrow enough for the step bar doesn't.
-    const mac = 'html[data-desktop="mac"]:not([data-fullscreen])';
+    // Under the drag strip with the Mac's or Windows' buttons the column moves down with the rail; a window narrow
+    // enough for the step bar doesn't.
+    const mac = 'html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen])';
     expect(rule(desktop, `\n${mac} .onb__rail`)).toContain("padding-top: calc(var(--titlebar-h) + 8px)");
     expect(rule(desktop, `@media (min-width: 761px) {\n  ${mac} .onb__body`)).toContain(
       `padding-top: calc(var(--titlebar-h) + 8px + ${top - railTop}px)`,
     );
-    // Where the window isn't dragged from the page (full screen, Windows' and Linux's own title bars), no drag strip
-    // lies over Back.
-    expect(
-      rule(desktop, '\nhtml:is([data-fullscreen], [data-desktop="windows"], [data-desktop="linux"]) .titlebar-strip'),
-    ).toContain("display: none");
+    // Where the window isn't dragged from the page (full screen, Linux's own title bar), no drag strip lies over Back.
+    expect(rule(desktop, '\nhtml:is([data-fullscreen], [data-desktop="linux"]) .titlebar-strip')).toContain(
+      "display: none",
+    );
   });
 
   test("owning a workspace that waits for its plan: another is refused, with the way to that one's plan", async () => {

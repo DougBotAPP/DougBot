@@ -215,7 +215,7 @@ describe("the iPhone setup window", () => {
       await at("iPhone connected");
       expect(step()?.getAttribute("data-state")).toBe("warn");
       expect(step()?.textContent).toContain("Sam's iPhone 16 runs iOS 16.7.10, and agents need iOS 17 or newer.");
-      expect(el.querySelector(".dk-fr__stepmark .ac-pixspin")).toBeNull();
+      expect(el.querySelector(".dk-fr__stepmark .dk-spin")).toBeNull();
 
       // Xcode lists an account that shows no team: its own words, not "sign in".
       for (const runner of host.runners.values()) runner.iphone = { ...runner.iphone, account: null, noTeam: true };

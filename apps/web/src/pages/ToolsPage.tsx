@@ -1,14 +1,18 @@
 import {
   MISSIONS_WAITING_COUNT,
+  useCalendar,
   useMissionList,
   useNotificationCount,
   useOverview,
+  useRoutines,
+  useTaskManager,
   useWhatsApp,
 } from "@dougbot/client";
 import { type ToolTile, toolTilesHere } from "@dougbot/client/lib/places";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import { Icon, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { SIDEBAR_TOOLS, useHiddenTools, useMediaOn } from "@/components/SidebarSetup";
@@ -24,10 +28,25 @@ const TILE_TO = {
   memory: "/org/$orgId/memory",
 } as Record<ToolTile, string>;
 
+/** The mock's names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
+const MOCK_NAMES = new Set<ToolTile>(["routines", "drive", "calendar", "team"]);
+/** How often the tiles' live lines ask again while the page is open (the task manager's own pace is 3 s). */
+const LIVE_MS = 30_000;
+
+/** Today, from its first to its last moment, in this computer's day. */
+function today() {
+  const from = new Date();
+  from.setHours(0, 0, 0, 0);
+  const to = new Date(from);
+  to.setDate(to.getDate() + 1);
+  return { from: from.toISOString(), to: to.toISOString() };
+}
+
 /**
  * Ferramentas (docs/adr/doug-0055-redesign-vidro.md): every tool that had a row in the old sidebar, as a glass tile with
- * its name, what it is for, and a count where something waits in it. Nothing left the app: the five places are on
- * top, the rest is here, and the technical settings are in Ajustes › Desenvolvedor.
+ * its name as the mock gives it, a line that says what is live in it ("4 fazendo agora", "6 automáticas", "2 hoje",
+ * "6 agentes · 5 pessoas", or what it is for while nothing is), and a count where something waits in it. Nothing left
+ * the app: the five places are on top, the rest is here, and the technical settings are in Ajustes › Desenvolvedor.
  */
 export function ToolsPage() {
   const { t } = useTranslation();
@@ -38,9 +57,15 @@ export function ToolsPage() {
   const whatsappOn = !!whatsapp?.on && (whatsapp.manage || whatsapp.accounts.length > 0);
   const tiles = toolTilesHere(hidden, { media, whatsapp: whatsappOn });
   const unread = useNotificationCount(org.id).data?.unread ?? 0;
-  const proposals = useOverview(org.id).data?.proposalsWaitingForMe ?? 0;
+  const overview = useOverview(org.id).data;
+  const proposals = overview?.proposalsWaitingForMe ?? 0;
   const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT).data?.counts.waitingYou ?? 0;
   const counts: Partial<Record<ToolTile, number>> = { notifications: unread, proposals, issues: missions };
+  const working = useTaskManager(org.id, { pollMs: LIVE_MS }).data?.tasks.length ?? 0;
+  const automatic = (useRoutines(org.id).data ?? []).filter((r) => r.active).length;
+  const day = useMemo(today, []);
+  const agenda = useCalendar(org.id, day.from, day.to).data;
+  const todayCount = (agenda?.events.length ?? 0) + (agenda?.reminders?.length ?? 0);
   const label = (id: ToolTile) =>
     id === "whatsapp"
       ? "WhatsApp"
@@ -48,11 +73,23 @@ export function ToolsPage() {
         ? t("shell.notifications")
         : id === "memory"
           ? t("places.memory.title")
-          : t(`shell.${id}`);
-  const hint = (id: ToolTile) =>
-    id === "whatsapp" || id === "notifications" || id === "memory"
-      ? t(`places.toolHint.${id}`)
-      : t(`shell.moreWhat.${id}`);
+          : MOCK_NAMES.has(id)
+            ? t(`places.tiles.${id as "routines" | "drive" | "calendar" | "team"}`)
+            : t(`shell.${id}`);
+  // What is live in it, else what it is for, in a few words as the mock's tiles (one line, never cut).
+  const hint = (id: ToolTile): string => {
+    if (id === "issues")
+      return working > 0 ? t("places.tiles.doing", { count: working }) : t("places.tiles.issuesIdle");
+    if (id === "routines")
+      return automatic > 0 ? t("places.tiles.auto", { count: automatic }) : t("places.tiles.routinesIdle");
+    if (id === "calendar")
+      return todayCount > 0 ? t("places.tiles.today", { count: todayCount }) : t("places.tiles.calendarIdle");
+    if (id === "team")
+      return overview
+        ? `${t("places.tiles.agents", { count: overview.agents })} · ${t("places.tiles.people", { count: overview.people })}`
+        : "";
+    return t(`places.tiles.${id}Hint`);
+  };
   const icon = (id: Exclude<ToolTile, "whatsapp">) =>
     id === "notifications" ? "bell" : id === "memory" ? "star" : SIDEBAR_TOOLS[id].icon;
   return (

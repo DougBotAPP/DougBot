@@ -2347,7 +2347,11 @@
     "otherChannelsPersonal": "Percakapan grup lain",
     "titleBar": {
       "back": "Kembali",
-      "forward": "Maju"
+      "forward": "Maju",
+      "minimize": "Minimalkan",
+      "maximize": "Maksimalkan",
+      "restore": "Pulihkan",
+      "close": "Tutup"
     },
     "unshown": "Tidak bisa ditampilkan",
     "more": "Lainnya",
@@ -23409,6 +23413,30 @@
       "whatsapp": "Percakapan di nomor-nomor kamu",
       "notifications": "Semua yang terjadi, berurutan",
       "memory": "Apa yang dipelajari agen dari tim"
+    },
+    "tiles": {
+      "routines": "Rutinitas",
+      "drive": "File",
+      "calendar": "Agenda",
+      "team": "Tim",
+      "driveHint": "semua yang dibuat tim",
+      "dashboardsHint": "angka minggu ini",
+      "mediaHint": "gambar dan video",
+      "issuesIdle": "tidak ada yang berjalan",
+      "routinesIdle": "belum ada yang aktif",
+      "calendarIdle": "tidak ada hari ini",
+      "whatsappHint": "obrolan nomormu",
+      "kanbanHint": "jadwal dan papan",
+      "wikiHint": "yang diketahui tim",
+      "taskManagerHint": "yang dikerjakan tiap agen",
+      "proposalsHint": "ide untuk disetujui",
+      "notificationsHint": "semua yang terjadi",
+      "memoryHint": "yang dipelajari agen",
+      "doing_other": "{{count}} sedang dikerjakan",
+      "auto_other": "{{count}} otomatis",
+      "today_other": "{{count}} hari ini",
+      "agents_other": "{{count}} agen",
+      "people_other": "{{count}} orang"
     },
     "session": {
       "new": "Sesi baru",

@@ -3,14 +3,14 @@
  * Tailscale by what Tailscale is doing on this computer, why reach didn't turn on, and "Copy details";
  * and a server's tile by where it runs.
  */
-import { Button, Icon, type IconName, PixelSpinner, Switch } from "@dougbot/ui";
+import { Button, Icon, type IconName, Switch } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import { REASON_TEXT, type ReachStage, type ServeProblem, type Tailnet, tailscaleFrom } from "../control/local-server";
 import type { ServerKind } from "../control/server";
 import { useOpenPrefs } from "../hooks";
-import { CommandCopy } from "./bits";
+import { CommandCopy, Spinner } from "./bits";
 import { hintFor, PrefRow } from "./settings";
 import { useToast } from "./Toast";
 
@@ -73,7 +73,7 @@ export function ReachRow({
   if (!tailnet && !on)
     line = (
       <span className="dk-reach-stage__line" aria-live="polite">
-        <PixelSpinner size={14} color="sky" />
+        <Spinner size={14} color="sky" />
         <span className="dk-shimmer">{t("desktop.here.reachChecking")}</span>
       </span>
     );
@@ -129,7 +129,7 @@ export function ReachProgress({ stage }: { stage: ReachStage }) {
   return (
     <span className="dk-reach-stage" aria-live="polite">
       <span className="dk-reach-stage__line">
-        <PixelSpinner size={14} color="sky" />
+        <Spinner size={14} color="sky" />
         <span className={stage.stage === "approve" ? undefined : "dk-shimmer"}>
           {t(`desktop.here.reachStage.${stage.stage}`)}
         </span>

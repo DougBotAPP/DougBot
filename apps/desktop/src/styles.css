@@ -2,8 +2,14 @@
    come from @dougbot/ui. */
 @import "@fontsource-variable/onest/index.css";
 @import "@fontsource-variable/martian-mono/index.css";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/manrope/index.css";
 @import "./fonts.css";
 @import "@dougbot/ui/styles.css";
+/* The web's look over the kit (docs/adr/doug-0055-redesign-vidro.md): Doug's identity, then the glass; the windows'
+   own glass is vidro.css, loaded after this file (main.tsx). */
+@import "@dougbot/ui/doug.css";
+@import "@dougbot/ui/vidro.css";
 
 :root {
   --font-sans: "Onest Variable", Onest, system-ui, sans-serif;

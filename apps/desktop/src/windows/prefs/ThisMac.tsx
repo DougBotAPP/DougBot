@@ -16,7 +16,6 @@ import {
   Button,
   Checkbox,
   Chip,
-  ComputerPortrait,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -25,7 +24,6 @@ import {
   Input,
   Menu,
   MenuItem,
-  PixelSpinner,
   Select,
   Switch,
 } from "@dougbot/ui";
@@ -46,7 +44,7 @@ import { homeServer, serverName } from "../../control/server";
 import { type Home, orgName } from "../../control/store";
 import { agentOf, useLocalServer, usePending, useWifiIphones, writePref } from "../../hooks";
 import type { Host } from "../../host/types";
-import { AgentFace, ConnectionChip, OrgTile } from "../../ui/bits";
+import { AgentFace, ConnectionChip, DevicePortrait, OrgTile, Spinner } from "../../ui/bits";
 import { MacPermissionCard, useMacGrants } from "../../ui/permissions";
 import { CardTitle, hintFor, PrefCard, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
@@ -482,7 +480,7 @@ function WhoRow({
     );
   }
   if (!computer) {
-    return <PrefRow lead={lead} title={title} end={<PixelSpinner size={16} />} />;
+    return <PrefRow lead={lead} title={title} end={<Spinner size={16} />} />;
   }
 
   const audience = computer.audience;
@@ -635,7 +633,7 @@ export function PeoplePicker({
         {failed ? (
           <p className="dk-honest">{failed}</p>
         ) : !people ? (
-          <PixelSpinner size={16} />
+          <Spinner size={16} />
         ) : (
           <>
             <Input
@@ -726,7 +724,7 @@ function WifiIphones({
   return near.available.map((p) => (
     <PrefRow
       key={p.serial}
-      lead={<ComputerPortrait kind="iphone" state="paused" size={48} />}
+      lead={<DevicePortrait icon="phone" state="paused" />}
       title={t("devices.iphone.wifi.also", { name: p.name ?? p.model })}
       desc={org}
       hint={hintFor(t, t("devices.iphone.wifi.use"), t("devices.iphone.wifi.hint"))}
@@ -767,7 +765,7 @@ function PhoneRow({
   const host = useHost();
   const toast = useToast();
   const [stopping, setStopping] = useState(false);
-  const { kind, state } = portraitOf(phone);
+  const { state } = portraitOf(phone);
   const s = phone.status;
   const look = statusLook(s);
   const holder = s.kind === "in_use" && s.agentId ? agentOf(home, { id: s.agentId, name: s.agentName ?? "" }) : null;
@@ -799,7 +797,7 @@ function PhoneRow({
   const lead = holder ? (
     <AgentFace agent={holder} size="xs" />
   ) : look === "preparing" || look === "busy" ? (
-    <PixelSpinner size={14} />
+    <Spinner size={14} />
   ) : undefined;
   const howTo = phone.platform === "ios" ? look === "needs" || look === "preparing" : look === "needs";
 
@@ -832,7 +830,7 @@ function PhoneRow({
 
   return (
     <PrefRow
-      lead={<ComputerPortrait kind={kind} state={state} size={48} />}
+      lead={<DevicePortrait icon="phone" state={state} />}
       title={phone.name}
       chip={
         <Chip tone={look === "needs" ? "waiting" : "neutral"} icon={lead ? undefined : icon} lead={lead}>

@@ -59057,5 +59057,98 @@
   },
   "places.composer.channel": {
     "value": "Talk to {{name}}"
+  },
+  "shell.titleBar.minimize": {
+    "value": "Minimize"
+  },
+  "shell.titleBar.maximize": {
+    "value": "Maximize"
+  },
+  "shell.titleBar.restore": {
+    "value": "Restore"
+  },
+  "shell.titleBar.close": {
+    "value": "Close"
+  },
+  "places.tiles.routines": {
+    "value": "Routines"
+  },
+  "places.tiles.drive": {
+    "value": "Files"
+  },
+  "places.tiles.calendar": {
+    "value": "Calendar"
+  },
+  "places.tiles.team": {
+    "value": "Team"
+  },
+  "places.tiles.driveHint": {
+    "value": "everything the team made"
+  },
+  "places.tiles.dashboardsHint": {
+    "value": "the week's numbers"
+  },
+  "places.tiles.mediaHint": {
+    "value": "images and videos"
+  },
+  "places.tiles.doing": {
+    "value": {
+      "one": "{{count}} working now",
+      "other": "{{count}} working now"
+    }
+  },
+  "places.tiles.auto": {
+    "value": {
+      "one": "{{count}} automatic",
+      "other": "{{count}} automatic"
+    }
+  },
+  "places.tiles.today": {
+    "value": {
+      "one": "{{count}} today",
+      "other": "{{count}} today"
+    }
+  },
+  "places.tiles.agents": {
+    "value": {
+      "one": "{{count}} agent",
+      "other": "{{count}} agents"
+    }
+  },
+  "places.tiles.people": {
+    "value": {
+      "one": "{{count}} person",
+      "other": "{{count}} people"
+    }
+  },
+  "places.tiles.issuesIdle": {
+    "value": "nothing in progress"
+  },
+  "places.tiles.routinesIdle": {
+    "value": "none switched on"
+  },
+  "places.tiles.calendarIdle": {
+    "value": "nothing today"
+  },
+  "places.tiles.whatsappHint": {
+    "value": "your numbers' chats"
+  },
+  "places.tiles.kanbanHint": {
+    "value": "schedules and boards"
+  },
+  "places.tiles.wikiHint": {
+    "value": "what the team knows"
+  },
+  "places.tiles.taskManagerHint": {
+    "value": "what each agent is doing"
+  },
+  "places.tiles.proposalsHint": {
+    "value": "ideas to approve"
+  },
+  "places.tiles.notificationsHint": {
+    "value": "everything that happened"
+  },
+  "places.tiles.memoryHint": {
+    "value": "what the agents learned"
   }
 }

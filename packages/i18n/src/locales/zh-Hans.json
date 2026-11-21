@@ -2347,7 +2347,11 @@
     "otherChannelsPersonal": "其他群组对话",
     "titleBar": {
       "back": "后退",
-      "forward": "前进"
+      "forward": "前进",
+      "minimize": "最小化",
+      "maximize": "最大化",
+      "restore": "还原",
+      "close": "关闭"
     },
     "unshown": "无法显示",
     "more": "更多",
@@ -23492,6 +23496,30 @@
       "whatsapp": "你的号码上的对话",
       "notifications": "发生的一切，按顺序排列",
       "memory": "智能体从团队学到的东西"
+    },
+    "tiles": {
+      "routines": "例行任务",
+      "drive": "文件",
+      "calendar": "日程",
+      "team": "团队",
+      "driveHint": "团队做过的一切",
+      "dashboardsHint": "本周数字",
+      "mediaHint": "图片和视频",
+      "issuesIdle": "没有进行中的",
+      "routinesIdle": "尚未开启",
+      "calendarIdle": "今天没有",
+      "whatsappHint": "你号码的对话",
+      "kanbanHint": "日程和看板",
+      "wikiHint": "团队知道的事",
+      "taskManagerHint": "每个智能体在做什么",
+      "proposalsHint": "待批准的想法",
+      "notificationsHint": "发生过的一切",
+      "memoryHint": "智能体学到的东西",
+      "doing_other": "{{count}} 项进行中",
+      "auto_other": "{{count}} 项自动",
+      "today_other": "今天 {{count}} 项",
+      "agents_other": "{{count}} 个智能体",
+      "people_other": "{{count}} 人"
     },
     "session": {
       "new": "新会话",

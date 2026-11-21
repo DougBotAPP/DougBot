@@ -8,7 +8,7 @@
  */
 import type { ControlAccessRequest, ControlBrowser, ControlJob } from "@dougbot/adapters/runner-control";
 import { joinNames } from "@dougbot/client/lib/format";
-import { Button, Icon, Kbd, normalizeAppearance, PixelSpinner, Segmented } from "@dougbot/ui";
+import { Button, Icon, Kbd, normalizeAppearance, Segmented } from "@dougbot/ui";
 import {
   type CSSProperties,
   Fragment,
@@ -45,7 +45,7 @@ import { isOnline, macStateOf, trayStateOf } from "../control/tray";
 import { AUTO_UPDATE_PREF, autoUpdateOn, installNight } from "../control/version";
 import { agentOf, readPref, useLocalServer, useOnShown, usePending, useUpdateCheck, writePref } from "../hooks";
 import type { BadgeCounts } from "../host/types";
-import { AgentFace, Banner, BrandFace, Count, HelpLink, MacPortrait, MenuRow, OrgTile } from "../ui/bits";
+import { AgentFace, Banner, BrandFace, Count, HelpLink, MacPortrait, MenuRow, OrgTile, Spinner } from "../ui/bits";
 import { CopyDetails } from "../ui/here";
 import { needsPrepare } from "../ui/permissions";
 import { useToast } from "../ui/Toast";
@@ -648,7 +648,7 @@ export function Popover() {
           )}
           {allOffline && !refused && !outdated && (
             <Banner
-              lead={<PixelSpinner size={16} />}
+              lead={<Spinner size={16} />}
               title={
                 navigator.onLine
                   ? t("desktop.tray.unreachable", { host: serverName(homeServer(homes[0] as Home) ?? current ?? "") })
@@ -1119,7 +1119,7 @@ function BrowserRow({ home, browser }: { home: Home; browser: ControlBrowser }) 
           </span>
         </b>
         <small>
-          {state.kind === "needs" ? <Icon name="globe" size={14} /> : <PixelSpinner size={14} color={color} />}
+          {state.kind === "needs" ? <Icon name="globe" size={14} /> : <Spinner size={14} color={color} />}
           <span className="dk-job__detail">{detail}</span>
         </small>
       </span>
@@ -1168,7 +1168,7 @@ function JobRow({ home, job, now }: { home: Home; job: ControlJob; now: number }
           <span>{agent ? `${agent.name} · ${what}` : what}</span>
         </b>
         <small>
-          <PixelSpinner size={14} color={color} />
+          <Spinner size={14} color={color} />
           {job.background && <span>{t("desktop.tray.background")} ·</span>}
           {job.where && <span>{job.where}</span>}
           {job.command && <code className="dk-code-inline">{job.command}</code>}

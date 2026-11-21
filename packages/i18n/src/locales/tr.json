@@ -2403,7 +2403,11 @@
     "otherChannelsPersonal": "Diğer grup sohbetleri",
     "titleBar": {
       "back": "Geri",
-      "forward": "İleri"
+      "forward": "İleri",
+      "minimize": "Simge durumuna küçült",
+      "maximize": "Ekranı kapla",
+      "restore": "Önceki boyut",
+      "close": "Kapat"
     },
     "unshown": "Gösterilemedi",
     "more": "Daha fazla",
@@ -23932,6 +23936,35 @@
       "whatsapp": "Numaralarınızdaki sohbetler",
       "notifications": "Olan her şey, sırayla",
       "memory": "Ajanların ekipten öğrendikleri"
+    },
+    "tiles": {
+      "routines": "Rutinler",
+      "drive": "Dosyalar",
+      "calendar": "Ajanda",
+      "team": "Ekip",
+      "driveHint": "ekibin yaptığı her şey",
+      "dashboardsHint": "haftanın rakamları",
+      "mediaHint": "görseller ve videolar",
+      "issuesIdle": "devam eden yok",
+      "routinesIdle": "açık olan yok",
+      "calendarIdle": "bugün bir şey yok",
+      "whatsappHint": "numaralarının sohbetleri",
+      "kanbanHint": "takvimler ve panolar",
+      "wikiHint": "ekibin bildikleri",
+      "taskManagerHint": "her ajanın yaptığı",
+      "proposalsHint": "onaylanacak fikirler",
+      "notificationsHint": "olan her şey",
+      "memoryHint": "ajanların öğrendikleri",
+      "doing_one": "{{count}} şu an yapılıyor",
+      "doing_other": "{{count}} şu an yapılıyor",
+      "auto_one": "{{count}} otomatik",
+      "auto_other": "{{count}} otomatik",
+      "today_one": "bugün {{count}}",
+      "today_other": "bugün {{count}}",
+      "agents_one": "{{count}} ajan",
+      "agents_other": "{{count}} ajan",
+      "people_one": "{{count}} kişi",
+      "people_other": "{{count}} kişi"
     },
     "session": {
       "new": "Yeni oturum",

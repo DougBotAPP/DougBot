@@ -308,6 +308,10 @@ pub fn open(app: &AppHandle, url: Option<Url>) -> Result<(), String> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         // The buttons are placed by `place_lights` (on every fit), not with `traffic_light_position`.
         .hidden_title(true);
+    // Windows: no frame, the page's glass title bar draws the minimize, maximize and close buttons
+    // (docs/adr/doug-0055-redesign-vidro.md; apps/web DesktopWindow.tsx); the system's shadow and resizing edges stay.
+    #[cfg(target_os = "windows")]
+    let builder = builder.decorations(false).shadow(true);
     let built = builder.build().map_err(|e| e.to_string())?;
     // Linux's side of lib.rs `on_web_content_process_terminate` (macOS only in Tauri): a web process that died
     // leaves the window blank, so the page loads again.

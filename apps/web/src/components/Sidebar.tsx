@@ -2,7 +2,6 @@ import type {
   Agent,
   AgentGroup,
   AgentSort,
-  ApiClient,
   Availability,
   Channel,
   ChannelCategory,
@@ -88,7 +87,6 @@ import {
   CountBadge,
   CountChip,
   cx,
-  DougLogoImage,
   Icon,
   type IconName,
   Kbd,
@@ -211,6 +209,7 @@ import {
   useSidebarCollapsed,
 } from "./shell-events";
 import { useReviewWords } from "./video-review/words";
+import { openElsewhere, useWorkspaceLook, WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { WhatsAppMark } from "./whatsapp/WhatsAppMark";
 
 /** An agent's sky for its busy chip (`.sidebar__busy`): both themes, the CSS picks one. */
@@ -2779,30 +2778,6 @@ function AccountMenu({
 }
 
 /**
- * A workspace in your lists of them (ADR 0159): a personal one of yours is you, by your photo and your name, as its
- * sidebar shows you; with more than one, your photo and each one's own name (the same name on each would tell them
- * apart by nothing). Any other (a team's, or a personal one shared with you, whose face would be someone else's) by its
- * mark and its name.
- */
-function useWorkspaceLook() {
-  const { me } = useOrg();
-  const mine = (id: string) => {
-    const o = me.organizations.find((m) => m.id === id);
-    return o !== undefined && isPersonal(o) && o.role === "owner";
-  };
-  const several = me.organizations.filter((o) => mine(o.id)).length > 1;
-  return (o: { id: string; name: string; logo?: string | null }, face: "sm" | "md", mark: number) =>
-    mine(o.id)
-      ? {
-          leading: <Avatar kind="person" name={me.user.name} imageUrl={me.user.image} size={face} />,
-          name: several ? o.name : me.user.name,
-          sub: null,
-          personal: true,
-        }
-      : { leading: <OrgMark logo={o.logo} name={o.name} size={mark} />, name: o.name, sub: null, personal: false };
-}
-
-/**
  * Your workspaces in the account menu of a personal workspace (ADR 0159): the workspace menu's list, then New
  * workspace when the person may make one. In the desktop app (ADR 0154) by server, then Add workspace; New workspace
  * (it makes one here) sits under this server's workspaces only on a server of one's own, since on DougBot Add
@@ -2921,15 +2896,6 @@ function groupTitle(t: TFunction, g: WorkspaceGroup): string {
 /** Another account of this browser with no workspace yet: its own row is the way to it. */
 const accountAlone = (g: WorkspaceGroup): g is WorkspaceGroup & { account: NonNullable<WorkspaceGroup["account"]> } =>
   g.sameServer && !g.here && g.account !== null && g.rows.length === 0;
-
-/**
- * Opens a workspace that isn't the open account's: another account of this browser on this server (the browser moves
- * to it, ADR 0183), or another server of the desktop app (the window goes there, as the account it belongs to).
- */
-function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) {
-  if (g.sameServer && g.account) void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
-  else void thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {});
-}
 
 /**
  * In the account menu, the one of your plans near or at its limit (from `PLAN_ALMOST`, 80%: "Quase no limite"), at
@@ -3091,127 +3057,6 @@ function YouOptions({ actions, onDone }: { actions: { current: AccountActions | 
         {t("auth.signOut")}
       </MenuOverlayItem>
     </MenuOverlayGroup>
-  );
-}
-
-/**
- * The workspace switcher on top of a team's sidebar (docs/adr/doug-0055-redesign-vidro.md, the approved placement): a
- * clear glass pill with the logo, the workspace's name and "DougBot · N workspaces"; a click lists every workspace of
- * every account signed in here (their unread counts, the current one checked) and "Adicionar workspace ou entrar em
- * outra conta". The workspace's own menu (invite, members, settings) stays on the person's menu at the foot.
- */
-function WorkspaceSwitcher({ brand }: { brand: string }) {
-  const { t, i18n } = useTranslation();
-  const { org, me } = useOrg();
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      side="bottom"
-      align="start"
-      className="vd-wsmenu"
-      label={t("places.workspaces.title")}
-      trigger={
-        <button
-          type="button"
-          className="vd-wspill"
-          aria-label={t("shell.workspaceMenuOf", { name: org.name })}
-          aria-haspopup="dialog"
-        >
-          <DougLogoImage size={30} className="sidebar__brand-logo" label="" />
-          <span className="vd-wspill__text">
-            <b>{org.name}</b>
-            <small>
-              {t("places.workspaces.line", {
-                brand,
-                count: me.organizations.length,
-                n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
-              })}
-            </small>
-          </span>
-          <Icon name="chevronDown" size={14} className="vd-wspill__chev" />
-        </button>
-      }
-    >
-      {open && <WorkspaceSwitcherList onDone={() => setOpen(false)} />}
-    </Popover>
-  );
-}
-
-/** The switcher's list (mounted only while open: the other accounts' counts load then). */
-function WorkspaceSwitcherList({ onDone }: { onDone: () => void }) {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const look = useWorkspaceLook();
-  const groups = useWorkspaceGroups({ orgs: me.organizations, currentOrgId: org.id });
-  const api = useApi();
-  const navigate = useNavigate();
-  const rows = groups
-    ? groups.flatMap((g) =>
-        g.rows.map((o) => ({ group: g, id: o.id, name: o.name, logo: o.logo, current: o.current, unread: o.unread })),
-      )
-    : me.organizations.map((o) => ({
-        group: null,
-        id: o.id,
-        name: o.name,
-        logo: o.logo,
-        current: o.id === org.id,
-        unread: 0,
-      }));
-  return (
-    <div className="vd-wsmenu__in">
-      <div className="vd-wsmenu__head">
-        <b>{t("places.workspaces.title")}</b>
-        <span>{rows.length}</span>
-      </div>
-      <ul className="vd-wsmenu__list">
-        {rows.map((r) => {
-          const shown = look({ id: r.id, name: r.name, logo: r.logo }, "md", 32);
-          const who = r.group && !r.group.here ? (r.group.account?.email ?? r.group.name) : null;
-          return (
-            <li key={`${r.group?.server ?? ""}:${r.group?.account?.userId ?? ""}:${r.id}`}>
-              <button
-                type="button"
-                className="vd-wsmenu__row"
-                aria-current={r.current || undefined}
-                onClick={() => {
-                  onDone();
-                  if (r.group && !r.group.here) openElsewhere(api, r.group, r.id);
-                  else if (!r.current) void navigate({ to: "/org/$orgId", params: { orgId: r.id } });
-                }}
-              >
-                {shown.leading}
-                <span className="vd-wsmenu__text">
-                  <b>{shown.name}</b>
-                  {who && <small>{who}</small>}
-                </span>
-                {r.current ? (
-                  <Icon name="check" size={16} className="vd-wsmenu__check" />
-                ) : (
-                  r.unread > 0 && <span className="vd-wsmenu__count">{badgeCount(r.unread)}</span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <button
-        type="button"
-        className="vd-wsmenu__row vd-wsmenu__add"
-        onClick={() => {
-          onDone();
-          void navigate({ to: "/login", search: { add: true } });
-        }}
-      >
-        <span className="vd-wsmenu__plus">
-          <Icon name="plus" size={16} />
-        </span>
-        <span className="vd-wsmenu__text">
-          <b>{t("places.workspaces.add")}</b>
-        </span>
-      </button>
-    </div>
   );
 }
 

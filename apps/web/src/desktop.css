@@ -28,93 +28,118 @@ html[data-desktop-renderer="cpu"] *::after {
   /* biome-ignore lint/complexity/noImportantStyles: painting on the CPU must beat every component's own loop */
   animation-iteration-count: 1 !important;
 }
-/* Full screen: the buttons hide, so does their room. Windows and Linux keep the system's own title bar. */
+/* Full screen: the Mac's buttons hide, so does their room. Windows has no frame (the bar draws its buttons at the
+   right end, DesktopWindow.tsx) and Linux keeps the system's own title bar: nothing floats over the left end. */
 html[data-fullscreen],
 html[data-desktop="windows"],
 html[data-desktop="linux"] {
   --titlebar-lights: 12px;
 }
 
+/*
+ * The bar (docs/adr/doug-0055-redesign-vidro.md): the page's own ground, no hairline, glass pills on it. Three columns:
+ * the sidebar toggle, back and forward in one pill and the workspace pill on the left; "Search or ask" centred on the
+ * window (the sides take the same room, so the middle is the window's middle while they fit); Agora at the end, and
+ * on Windows the window's buttons after it, full height at the edge.
+ */
 .titlebar {
   position: relative;
   isolation: isolate;
-  /* Its width, for the search field's centring (below). */
-  container-type: inline-size;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 420px) minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
   height: var(--titlebar-h);
-  padding: 0 12px 0 var(--titlebar-lights);
-  background: var(--side);
-  border-bottom: 1px solid var(--line);
+  --titlebar-end-pad: 12px;
+  padding: 0 var(--titlebar-end-pad) 0 var(--titlebar-lights);
+  background: transparent;
   user-select: none;
   -webkit-user-select: none;
 }
-/* With the work as a sheet on the sidebar's paper (layout.css `.shell__work`), the bar and that paper are one
-   surface: no hairline under the bar. A narrow window keeps it, its work being flat under the bar. The bar is the
-   sheet's room on top, so the sheet's own 8px there goes: the ⌘K field stands 8px under the window's edge and 8px
-   over the sheet, as far from both. */
-@media (min-width: 761px) {
-  html[data-desktop] .titlebar {
-    border-bottom: 0;
-  }
-  html[data-desktop] .shell__work {
-    padding-top: 0;
-  }
+html[data-desktop="windows"] .titlebar {
+  --titlebar-end-pad: 0px;
+  padding-right: 0;
 }
-/* The workspace's sky over the sidebar's width, its hairline included: one sky with the header below. */
-.workspace-sky--bar {
-  top: 0;
-  left: 0;
-  bottom: -1px;
-  width: 272px;
-}
-/* Agora at the bar's end, a bare icon as the nav's. */
-.titlebar__agora.ac-btn {
-  flex: none;
-}
-/* Over the icon rail (68px, its hairline left free). */
-.workspace-sky--bar.workspace-sky--rail {
-  width: 67px;
-}
-.titlebar__nav {
-  display: flex;
-  gap: var(--space-2);
-}
-/*
- * The sidebar's ⌘K field (.sidebar__jump): a small field of the ruler (32, r10), centred in the bar. Centred on the
- * window, not on what's left after the buttons: it moves back by half the room the window's buttons and the nav take
- * (`--titlebar-nav`: three 32px buttons and their two 8px gaps) less what
- * Agora takes at the bar's end (`--titlebar-end`: its 32 and the gap before it), but never past the free room on its
- * left, so in a narrow window it stops beside the nav instead of sliding over it.
- */
-.titlebar__search {
-  --titlebar-nav: calc(3 * var(--control-h-sm) + 2 * var(--space-2));
-  --titlebar-end: calc(var(--control-h-sm) + 12px);
+.titlebar__start,
+.titlebar__end {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 460px;
   min-width: 0;
-  height: var(--control-h-sm);
-  margin: 0 auto;
-  --titlebar-half: calc((var(--titlebar-lights) + var(--titlebar-nav) - var(--titlebar-end)) / 2);
-  --titlebar-room: max(0px, (100cqw - var(--titlebar-nav) - 12px - var(--titlebar-end) - 460px) / 2);
-  transform: translateX(calc(-1 * min(var(--titlebar-half), var(--titlebar-room))));
-  padding: 0 8px 0 10px;
+  height: 100%;
+}
+.titlebar__end {
+  justify-content: flex-end;
+}
+/* The sidebar toggle, back and forward: one glass pill, three round buttons in it. */
+.titlebar__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.titlebar__nav > .ac-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 999px;
+  color: var(--vd-ink-2);
+}
+.titlebar__nav > .ac-btn:hover {
+  background: var(--vd-chosen);
+  color: var(--vd-ink);
+}
+.titlebar__nav > .ac-btn[aria-expanded="true"] {
+  color: var(--vd-ink);
+}
+.titlebar__workspace {
+  display: flex;
+  min-width: 0;
+  max-width: 240px;
+}
+/* The workspace switcher in the bar (WorkspaceSwitcher.tsx `bar`): one line, 32 high, the logo at 22. */
+.vd-wspill.vd-wspill--bar {
+  flex: 0 1 auto;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 5px;
+  border-radius: 999px;
+}
+.vd-wspill--bar .sidebar__brand-logo {
+  flex: none;
+  border-radius: 7px;
+}
+.vd-wspill--bar .vd-wspill__text b {
+  font-size: 13.5px;
+}
+/* "Search or ask": a glass pill as the sidebar's own, with ⌘K at its end. */
+.titlebar__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  /* Centred on the window, not on the room between the paddings (the Mac's buttons take more on the left). */
+  transform: translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2));
   border: 0;
-  border-radius: var(--control-r-sm);
-  background: var(--field-bg);
-  box-shadow: inset 0 0 0 1px var(--field-line);
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
   font: inherit;
-  font-size: var(--control-fs-sm);
+  font-size: 13px;
   line-height: normal;
-  color: var(--faint);
+  color: var(--vd-ink-3);
   cursor: pointer;
 }
 .titlebar__search > .ac-icon {
-  width: var(--control-icon-sm);
-  height: var(--control-icon-sm);
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 .titlebar__search-label {
   flex: 1;
@@ -124,30 +149,87 @@ html[data-desktop="linux"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.titlebar__search .ac-kbd {
-  min-width: 20px;
-  height: 20px;
-  border-radius: 6px;
+.titlebar__search-keys {
+  flex: none;
+  font-size: 11px;
+  color: var(--vd-ink-3);
 }
 .titlebar__search:hover {
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--muted);
+  background: var(--vd-chosen);
+  color: var(--vd-ink-2);
 }
 html:not([data-pointer]) .titlebar__search:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 2px;
+}
+/* Agora at the bar's end, a round glass button as the conversation's pill buttons. */
+.titlebar__agora.ac-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+.titlebar__agora.ac-btn:hover {
+  background: var(--vd-chosen);
+  color: var(--vd-ink);
+}
+
+/* Windows' caption buttons (DesktopWindow.tsx): Windows' own widths (46) and thin glyphs, full height at the edge, in
+   the ink's colors; close turns red under the pointer, as the system's does. */
+.winbtns {
+  display: flex;
+  align-self: stretch;
+  height: var(--titlebar-h);
+  margin-left: 4px;
+}
+.winbtns__btn {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  color: var(--vd-ink-2);
+  cursor: default;
+}
+.winbtns__btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: geometricPrecision;
+}
+.winbtns__btn:hover {
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+}
+.winbtns__btn:active {
+  background: var(--vd-chosen);
+}
+.winbtns__btn--close:hover,
+.winbtns__btn--close:active {
+  background: #c42b1c;
+  color: #fff;
+}
+.winbtns__btn:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: -2px;
 }
 
 .titlebar-strip {
   position: fixed;
   inset: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
   height: var(--titlebar-h);
   z-index: 50;
 }
-/* No strip where the page doesn't drag the window: a full-screen window doesn't move, and Windows and Linux move it by
-   the system's own title bar. There it would only take the clicks meant for what is under it (the onboarding's Back,
-   its step bar). */
-html:is([data-fullscreen], [data-desktop="windows"], [data-desktop="linux"]) .titlebar-strip {
+/* No strip where the page doesn't drag the window: a full-screen window doesn't move, and Linux moves it by the
+   system's own title bar. There it would only take the clicks meant for what is under it (the onboarding's Back, its
+   step bar). On Windows the strip carries the window's buttons. */
+html:is([data-fullscreen], [data-desktop="linux"]) .titlebar-strip {
   display: none;
 }
 
@@ -158,22 +240,36 @@ html[data-desktop] .shell {
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
   height: calc(100dvh - var(--titlebar-h));
 }
-html[data-desktop] :is(.sidebar__jump-row, .sidebar__head-collapse, .sidebar__org--person .sidebar__agora) {
+html[data-desktop]
+  :is(.sidebar__jump-row, .sidebar__search, .sidebar__head-collapse, .sidebar__org--person .sidebar__agora) {
   display: none;
 }
-/* Sign-in: the logo clears the window's buttons. */
+/* The workspace switcher and the collapse are the bar's: the sidebar starts with its places (a narrow window's
+   drawer keeps them, the bar's pills then too wide for it). */
+@media (min-width: 761px) {
+  html[data-desktop] .sidebar .sidebar__brand {
+    display: none;
+  }
+  html[data-desktop] .shell .sidebar {
+    margin-top: 0;
+  }
+}
+/* Sign-in: the logo and the language clear the strip that drags the window (and the Mac's or Windows' buttons in it). */
 html[data-desktop] .auth__logo {
   top: calc(var(--titlebar-h) + 16px);
 }
-/* Onboarding and a new agent: the rail's logo starts under the Mac's buttons (Windows and Linux keep the
-   system's title bar above the page). */
-html[data-desktop="mac"]:not([data-fullscreen]) .onb__rail {
+html[data-desktop] .auth__lang {
+  top: calc(var(--titlebar-h) + 10px);
+}
+/* Onboarding and a new agent: the rail's logo starts under the drag strip with the Mac's or Windows' buttons
+   (Linux keeps the system's title bar above the page). */
+html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .onb__rail {
   padding-top: calc(var(--titlebar-h) + 8px);
 }
 /* The onboarding's step stays on the wordmark's line, 16px under the rail's padding (onboarding.css). A window
    narrow enough for the step bar keeps the phone's: the bar on top clears the buttons. */
 @media (min-width: 761px) {
-  html[data-desktop="mac"]:not([data-fullscreen]) .onb__body {
+  html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .onb__body {
     padding-top: calc(var(--titlebar-h) + 8px + 16px);
   }
 }
@@ -182,7 +278,7 @@ html[data-desktop="mac"]:not([data-fullscreen]) .onb__rail {
    title bar, and the window's buttons stay drawn on top of it: it starts under them, as the onboarding's rail does,
    instead of the workspace card sitting behind them. */
 @media (max-width: 760px) {
-  html[data-desktop="mac"]:not([data-fullscreen]) .shell .sidebar {
+  html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .shell .sidebar {
     padding-top: calc(var(--titlebar-h) + 8px);
   }
 }
@@ -190,7 +286,8 @@ html[data-desktop="mac"]:not([data-fullscreen]) .onb__rail {
 /* The agent's computer at full size fills the window, title bar included, with the window's buttons drawn over its
    head. Unless the page really went full screen (the engine's, or the system's), it fills the room under the bar,
    as the computer's window already centres in it. */
-html[data-desktop="mac"]:not([data-fullscreen], :fullscreen) .ac-dialog.cmp-dialog.is-full {
+html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen], :fullscreen)
+.ac-dialog.cmp-dialog.is-full {
   top: var(--titlebar-h);
   height: auto;
 }
@@ -216,4 +313,9 @@ html[data-desktop] :is(button, [role="button"], [role="tab"], [role="menuitem"],
 html[data-desktop]
 :is(.sidebar img, .sidebar a:not([draggable="true"]), .titlebar, svg, button:not([draggable="true"])) {
   -webkit-user-drag: none;
+}
+/* Agora in the bar: quiet silver as at the sidebar's foot (vidro.css), not the agents' colors. */
+.titlebar__agora.ac-btn :is(svg, .ac-icon) {
+  color: var(--vd-ink-2);
+  filter: grayscale(1);
 }

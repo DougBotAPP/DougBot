@@ -2347,7 +2347,11 @@
     "otherChannelsPersonal": "다른 그룹 대화",
     "titleBar": {
       "back": "뒤로",
-      "forward": "앞으로"
+      "forward": "앞으로",
+      "minimize": "최소화",
+      "maximize": "최대화",
+      "restore": "이전 크기로 복원",
+      "close": "닫기"
     },
     "unshown": "표시할 수 없어요",
     "more": "더 보기",
@@ -23298,6 +23302,30 @@
       "whatsapp": "내 번호의 대화",
       "notifications": "일어난 모든 일을 순서대로",
       "memory": "에이전트가 팀에게서 배운 것"
+    },
+    "tiles": {
+      "routines": "루틴",
+      "drive": "파일",
+      "calendar": "일정",
+      "team": "팀",
+      "driveHint": "팀이 만든 모든 것",
+      "dashboardsHint": "이번 주 숫자",
+      "mediaHint": "이미지와 동영상",
+      "issuesIdle": "진행 중인 일 없음",
+      "routinesIdle": "켜진 것 없음",
+      "calendarIdle": "오늘 없음",
+      "whatsappHint": "번호별 대화",
+      "kanbanHint": "일정과 보드",
+      "wikiHint": "팀이 아는 것",
+      "taskManagerHint": "에이전트별 하는 일",
+      "proposalsHint": "승인할 아이디어",
+      "notificationsHint": "일어난 모든 일",
+      "memoryHint": "에이전트가 배운 것",
+      "doing_other": "{{count}}개 진행 중",
+      "auto_other": "자동 {{count}}개",
+      "today_other": "오늘 {{count}}개",
+      "agents_other": "에이전트 {{count}}명",
+      "people_other": "사람 {{count}}명"
     },
     "session": {
       "new": "새 세션",

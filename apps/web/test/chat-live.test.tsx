@@ -1041,42 +1041,11 @@ describe("empty conversations", () => {
     expect(dm.querySelector(".ac-empty__text")).toBeNull();
   });
 
-  test("a channel's suggestions go to the first agent with a handle someone chose, by name; with none, to the first agent", async () => {
-    const state = seedState();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (!ada) throw new Error("no Ada");
-    const imported = "00000000-0000-4000-8000-0000000000a9";
-    const alsoImported = "00000000-0000-4000-8000-0000000000aa";
-    state.agents.push(
-      { ...ada, id: imported, name: "New agent", handle: "agent-e9665a97-c8d5-423f-ae59-25", role: "" },
-      { ...ada, id: alsoImported, name: "Rita Revisão", handle: "agent-925ca021-21e4-4053-9e0a-23", role: "" },
-    );
-    state.channelMembers[GENERAL_ID] = [
-      { type: "person", id: "u-walter" },
-      { type: "agent", id: imported },
-      { type: "agent", id: ADA_ID },
-    ];
-    await open(state, `c/${GENERAL_ID}`);
+  test("an empty channel offers no ready-made prompts (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+    await open(seedState(), `c/${GENERAL_ID}`);
     await settle(4);
-    const suggestion = screen().getByRole("button", { name: "@Ada O que quebrou desde o último deploy?" });
-    expect(document.querySelector(".channel__suggestions")?.textContent).not.toContain("agent-");
-    await act(async () => fireEvent.click(suggestion));
-    expect((composer() as HTMLTextAreaElement).value).toBe("@ada O que quebrou desde o último deploy?");
-    cleanup();
-
-    state.channelMembers[GENERAL_ID] = [
-      { type: "person", id: "u-walter" },
-      { type: "agent", id: imported },
-      { type: "agent", id: alsoImported },
-    ];
-    await open(state, `c/${GENERAL_ID}`);
-    await settle(4);
-    await act(async () =>
-      fireEvent.click(screen().getByRole("button", { name: "@New agent Oi, o que você sabe fazer?" })),
-    );
-    expect((composer() as HTMLTextAreaElement).value).toBe(
-      "@agent-e9665a97-c8d5-423f-ae59-25 Oi, o que você sabe fazer?",
-    );
+    expect(document.querySelector(".channel__suggestions")).toBeNull();
+    expect(screen().queryByRole("button", { name: /O que quebrou desde o último deploy\?/ })).toBeNull();
   });
 });
 
@@ -1097,14 +1066,13 @@ test("a DM's head: the name with a line under it rises to the face's top, a pers
 });
 
 describe("direct messages with an agent", () => {
-  test("empty DM: 'Diga oi para a Ada' with first messages from her role; one goes to the composer", async () => {
+  test("empty DM: 'Diga oi para a Ada', and no ready-made first messages", async () => {
     await open(seedState(), `dm/agent/${ADA_ID}`);
     await settle(4);
     expect(document.body.textContent).toContain("Diga oi para a Ada");
-    const suggestion = screen().getByRole("button", { name: "O que quebrou desde o último deploy?" });
-    await act(async () => fireEvent.click(suggestion));
-    expect((composer() as HTMLTextAreaElement).value).toBe("O que quebrou desde o último deploy?");
-    expect(document.activeElement === composer()).toBe(true);
+    // No ready-made prompts under it (docs/adr/doug-0055-redesign-vidro.md): the composer is where to start.
+    expect(screen().queryByRole("button", { name: "O que quebrou desde o último deploy?" })).toBeNull();
+    expect(composer()).toBeTruthy();
   });
 
   test("a plan thinks for the agent: the DM header says its model by that plan, with its mark", async () => {

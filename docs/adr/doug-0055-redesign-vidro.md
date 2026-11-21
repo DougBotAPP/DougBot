@@ -139,3 +139,27 @@ The owner chose the mockups over what an earlier pass kept, for a build that goe
 9. **Demo data for comparisons**: `apps/server/scripts/vidro-demo-seed.ts` adds the mock's states to a screenshot
    database (a run at work with steps, decisions waiting with pictures, clients' change requests, a dated Cronograma,
    a review with two comments). Demo only: it is never run by the server.
+
+## Addendum, 21 November 2026: the desktop apps
+
+The Mac and Windows apps load the site (ADR 0036), so they take the redesign with it; their own pieces follow it too:
+
+1. **The title bar is glass on the page's ground**, no hairline: the sidebar toggle with back and forward in one pill,
+   the workspace switcher (its one-line form, moved here from the sidebar's top, which then starts with the places),
+   "Procurar ou pedir" with ⌘K centred on the window (the sidebar's own search row goes), Agora at the end.
+2. **On a Mac** the system's three buttons float over the bar's left end, as before. **On Windows** the window now has
+   no frame (`decorations(false)` in `main_window.rs`, the system's shadow and edges kept) and the page draws
+   minimize, maximize or restore and close at the bar's right end, in Windows' widths, close turning red under the
+   pointer. The main window's capability gains `core:window:allow-minimize`, `allow-toggle-maximize` and
+   `allow-close` for that, and nothing else. Outside the workspace (sign-in, onboarding) the drag strip carries the same
+   buttons, and the sign-in's language picker sits under it. Linux keeps the system's title bar.
+3. **Menus** (the right-click menu, selects, popovers, toasts) are the redesign's glass, nearly opaque so nothing under
+   them reads through their words.
+4. **The menu bar and tray icons are the official logo**, the peek icon: on a Mac a template of the tile with the
+   Doug's head cut out and his eyes left in the cut, one per state (asleep when paused, looking aside at work, faint
+   offline, a badge in the solid top-right corner for an update, a browser in use or a person needed); on Windows and
+   Linux the peek icon in color (`apps/desktop/scripts/icons.ts`, `icons/tray/color.png`).
+5. **The first load is the app's opening**: index.html's boot screen and the workspace's loading screen
+   (`BootSplash`) show the green tile popping up from small with a soft lime glow, the official logo in it and the
+   product's name under it, then a slow breath; the pixel sky that was there is gone. The app's own windows (the
+   popover, Preferences, the cover that opens the window) follow the same glass in `apps/desktop`.

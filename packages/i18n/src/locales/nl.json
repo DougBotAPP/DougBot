@@ -2403,7 +2403,11 @@
     "otherChannelsPersonal": "Andere groepsgesprekken",
     "titleBar": {
       "back": "Terug",
-      "forward": "Vooruit"
+      "forward": "Vooruit",
+      "minimize": "Minimaliseren",
+      "maximize": "Maximaliseren",
+      "restore": "Vorig formaat",
+      "close": "Sluiten"
     },
     "unshown": "Kon niet worden getoond",
     "more": "Meer",
@@ -24188,6 +24192,35 @@
       "whatsapp": "De gesprekken van je nummers",
       "notifications": "Alles wat er gebeurde, op volgorde",
       "memory": "Wat de agents van het team hebben geleerd"
+    },
+    "tiles": {
+      "routines": "Routines",
+      "drive": "Bestanden",
+      "calendar": "Agenda",
+      "team": "Team",
+      "driveHint": "alles wat het team maakte",
+      "dashboardsHint": "de cijfers van de week",
+      "mediaHint": "afbeeldingen en video's",
+      "issuesIdle": "niets bezig",
+      "routinesIdle": "geen ingeschakeld",
+      "calendarIdle": "niets vandaag",
+      "whatsappHint": "chats van je nummers",
+      "kanbanHint": "planningen en borden",
+      "wikiHint": "wat het team weet",
+      "taskManagerHint": "wat elke agent doet",
+      "proposalsHint": "ideeën om goed te keuren",
+      "notificationsHint": "alles wat er gebeurde",
+      "memoryHint": "wat de agents leerden",
+      "doing_one": "{{count}} nu bezig",
+      "doing_other": "{{count}} nu bezig",
+      "auto_one": "{{count}} automatisch",
+      "auto_other": "{{count}} automatisch",
+      "today_one": "{{count}} vandaag",
+      "today_other": "{{count}} vandaag",
+      "agents_one": "{{count}} agent",
+      "agents_other": "{{count}} agents",
+      "people_one": "{{count}} persoon",
+      "people_other": "{{count}} personen"
     },
     "session": {
       "new": "Nieuwe sessie",

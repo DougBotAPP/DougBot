@@ -500,7 +500,8 @@ describe("the rail and the Mac app", () => {
     expect(css).toContain('.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
     expect(css).toContain('.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
     const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
-    expect(desktop).toContain("--titlebar-end: calc(var(--control-h-sm) + 12px);");
+    // ⌘K centred on the window, not between the bar's paddings (the Mac's buttons take more on the left).
+    expect(desktop).toContain("transform: translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2));");
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");
   });
 
@@ -527,7 +528,10 @@ describe("the rail and the Mac app", () => {
     try {
       await go(seedState());
       const bar = document.querySelector("header.titlebar") as HTMLElement;
-      expect(bar.lastElementChild?.getAttribute("aria-label")).toBe("Agora");
+      // On a Mac nothing follows it (Windows' window buttons would).
+      const end = bar.lastElementChild as HTMLElement;
+      expect(end.className).toBe("titlebar__end");
+      expect(end.lastElementChild?.getAttribute("aria-label")).toBe("Agora");
     } finally {
       delete w.__agentesDesktop;
       delete w.__TAURI_INTERNALS__;

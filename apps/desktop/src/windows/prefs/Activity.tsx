@@ -1,5 +1,5 @@
 import type { ActivityEntry } from "@dougbot/adapters/runner-control";
-import { Avatar, Button, Icon, PixelSpinner, Segmented } from "@dougbot/ui";
+import { Avatar, Button, Icon, Segmented } from "@dougbot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot, useStore } from "../../app";
@@ -16,7 +16,7 @@ import {
 } from "../../control/activity";
 import { orgName, pairedHomes } from "../../control/store";
 import { agentOf } from "../../hooks";
-import { AgentFace, OrgTile } from "../../ui/bits";
+import { AgentFace, OrgTile, Spinner } from "../../ui/bits";
 import { PrefHead } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import { clock, dayLabel } from "../../ui/time";
@@ -159,7 +159,7 @@ export function Activity() {
         {(loading || hasMore(cursor)) && (
           <div className="dk-act__more">
             {loading ? (
-              <PixelSpinner size={16} />
+              <Spinner size={16} />
             ) : (
               <Button size="sm" variant="ghost" onClick={() => void loadPage(cursor, true)}>
                 {t("desktop.prefs.activity.showMore")}
@@ -204,7 +204,7 @@ function EntryRow({ entry, showOrg }: { entry: HomeEntry; showOrg: boolean }) {
 
 function ResultMark({ result }: { result: ActivityEntry["result"] }) {
   const { t } = useTranslation();
-  if (result === "running") return <PixelSpinner size={14} label={t("desktop.prefs.activity.resultRunning")} />;
+  if (result === "running") return <Spinner size={14} label={t("desktop.prefs.activity.resultRunning")} />;
   if (result === "ok") return <Icon name="check" size={14} label={t("desktop.prefs.activity.resultOk")} />;
   if (result === "failed")
     return <Icon name="close" size={14} className="dk-danger-text" label={t("desktop.prefs.activity.resultFailed")} />;

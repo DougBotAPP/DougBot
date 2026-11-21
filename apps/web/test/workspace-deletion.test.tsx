@@ -87,7 +87,7 @@ async function open(
 
 describe("deleting a workspace (Configurações › Geral)", () => {
   test("only its owners get the card", async () => {
-    await open(`/org/${ORG_ID}/settings`);
+    await open(`/org/${ORG_ID}/settings/general`);
     const card = screen().getByRole("region", { name: "Apagar workspace" });
     expect(card.textContent).toContain(
       "Acme fica só para leitura para todos agora. Ele é apagado de vez depois de 7 dias.",
@@ -106,7 +106,7 @@ describe("deleting a workspace (Configurações › Geral)", () => {
 
   test("the name, typed with its invisible characters ignored, then the code from the email, before it deletes", async () => {
     // A co-owner put a zero-width space in the name: typing it plainly still confirms.
-    const { state, router } = await open(`/org/${ORG_ID}/settings`, { name: "Ac\u200bme" });
+    const { state, router } = await open(`/org/${ORG_ID}/settings/general`, { name: "Ac\u200bme" });
     const email = state.me?.user.email ?? "";
     await click(screen().getByRole("button", { name: "Apagar workspace…" }));
     await settle(4);
@@ -249,12 +249,13 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
   test("what would change it is greyed out or gone, and the line stays on top in Criar agente; the person's own stays", async () => {
     const frozen = () => document.querySelector("fieldset.settings__frozen");
     const pill = () => screen().queryByRole("group", { name: "Meu Início" });
-    // As ever first: Novo agente under the agents, Organizar and Widget on Início, Geral's fields.
-    await open(`/org/${ORG_ID}`);
+    // As ever first: Novo agente under the agents, Organizar and Widget on Meu Início (what Início held,
+    // docs/adr/doug-0055-redesign-vidro.md), Geral's fields.
+    await open(`/org/${ORG_ID}/dashboards/home`);
     expect(document.querySelector(".sidebar__new-agent")).toBeTruthy();
     expect(pill()).toBeTruthy();
     cleanup();
-    await open(`/org/${ORG_ID}`, { deletion: deletion(soon(6)) });
+    await open(`/org/${ORG_ID}/dashboards/home`, { deletion: deletion(soon(6)) });
     expect(document.querySelector(".sidebar__new-agent")).toBeNull();
     expect(pill()).toBeNull();
 

@@ -2347,7 +2347,11 @@
     "otherChannelsPersonal": "その他のグループ会話",
     "titleBar": {
       "back": "戻る",
-      "forward": "進む"
+      "forward": "進む",
+      "minimize": "最小化",
+      "maximize": "最大化",
+      "restore": "元のサイズに戻す",
+      "close": "閉じる"
     },
     "unshown": "表示できませんでした",
     "more": "その他",
@@ -23306,6 +23310,30 @@
       "whatsapp": "あなたの番号の会話",
       "notifications": "起きたことすべてを順番に",
       "memory": "エージェントがチームから学んだこと"
+    },
+    "tiles": {
+      "routines": "ルーティン",
+      "drive": "ファイル",
+      "calendar": "予定",
+      "team": "チーム",
+      "driveHint": "チームが作ったものすべて",
+      "dashboardsHint": "今週の数字",
+      "mediaHint": "画像と動画",
+      "issuesIdle": "進行中はなし",
+      "routinesIdle": "オンのものはなし",
+      "calendarIdle": "今日はなし",
+      "whatsappHint": "番号ごとのチャット",
+      "kanbanHint": "スケジュールとボード",
+      "wikiHint": "チームが知っていること",
+      "taskManagerHint": "各エージェントの作業",
+      "proposalsHint": "承認待ちのアイデア",
+      "notificationsHint": "起きたことすべて",
+      "memoryHint": "エージェントが学んだこと",
+      "doing_other": "{{count}}件が進行中",
+      "auto_other": "{{count}}件が自動",
+      "today_other": "今日{{count}}件",
+      "agents_other": "エージェント{{count}}人",
+      "people_other": "メンバー{{count}}人"
     },
     "session": {
       "new": "新しいセッション",

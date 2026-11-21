@@ -80,7 +80,7 @@ describe("what a member's sidebar lists", () => {
     expect(offered.some((n) => n.includes("Ada"))).toBe(false);
   });
 
-  test("an empty channel's suggestions and its / commands go to an agent that answers them", async () => {
+  test("an empty channel has no ready-made prompts, and its / commands go to an agent that answers them", async () => {
     const state = acme("member");
     state.channelMembers[GENERAL_ID] = [
       { type: "person", id: "u-walter" },
@@ -88,9 +88,8 @@ describe("what a member's sidebar lists", () => {
       { type: "agent", id: ATLAS_ID },
     ];
     await go(state, `c/${GENERAL_ID}`);
-    const chips = document.querySelector(".channel__suggestions")?.textContent ?? "";
-    expect(chips).toContain("@Atlas");
-    expect(chips).not.toContain("@Ada");
+    // No suggestion chips (docs/adr/doug-0055-redesign-vidro.md).
+    expect(document.querySelector(".channel__suggestions")).toBeNull();
     const box = screen().getByRole("combobox", { name: /Mensagem para/ }) as HTMLTextAreaElement;
     await typeIn(box, "/");
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
@@ -132,9 +131,10 @@ describe("Equipe, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md)",
 
   test("a tile of Ferramentas, which is marked while the page is open", async () => {
     await go(acme("owner"), "tools");
+    // Its tile by the mock's name, Time.
     expect(
-      screen()
-        .getByRole("link", { name: /^Equipe/ })
+      within(document.querySelector(".tools-grid") as HTMLElement)
+        .getByRole("link", { name: /^Time/ })
         .getAttribute("href"),
     ).toBe(`/org/${ORG_ID}/team`);
     cleanup();
