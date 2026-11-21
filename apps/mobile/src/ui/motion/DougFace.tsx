@@ -1,6 +1,6 @@
 import { type DougArt, type DougFaceName, eyeShape, eyeStroke, faceSwap } from "@dougbot/ui/motion/doug-face";
 import { Canvas, Group, Path, Skia, usePathValue } from "@shopify/react-native-skia";
-import { memo, useEffect, useMemo } from "react";
+import { memo, useEffect, useId, useMemo } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -17,6 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { SvgXml } from "react-native-svg";
 import { useLivePaused } from "@/agent/live";
+import { scopeSvgIds } from "../DougLogo";
 import { useReducedMotion, useTheme } from "../theme";
 import { eyeInk, eyeSteps, headArt, logoFigure, logoGround } from "./doug-art";
 
@@ -253,7 +254,11 @@ export const DougFace = memo(function DougFace({
   const { scheme } = useTheme();
   const dark = scheme === "dark";
   const logo = art === "logo";
-  const figure = logo ? logoFigure() : headArt(dark);
+  // Each drawing's inner ids made its own: on the web every inline SVG shares one id space, and a screen kept under
+  // another (the stack) would lend its gradients and clips to this one, painting nothing (`scopeSvgIds`).
+  const scope = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const figure = useMemo(() => scopeSvgIds(logo ? logoFigure() : headArt(dark), `${scope}f`), [logo, dark, scope]);
+  const ground = useMemo(() => (logo ? scopeSvgIds(logoGround(), `${scope}g`) : null), [logo, scope]);
   const ink = eyeInk(art, dark);
   const eyes = useDougEyes({ art, size, face, alive, seed, ...(drive ? { drive } : {}) });
   const { breath, dHead } = eyes;
@@ -274,7 +279,7 @@ export const DougFace = memo(function DougFace({
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
     >
-      {logo ? <SvgXml xml={logoGround()} width={size} height={size} style={StyleSheet.absoluteFill} /> : null}
+      {ground ? <SvgXml xml={ground} width={size} height={size} style={StyleSheet.absoluteFill} /> : null}
       <Animated.View style={[StyleSheet.absoluteFill, headStyle]}>
         <View style={StyleSheet.absoluteFill} shouldRasterizeIOS renderToHardwareTextureAndroid>
           <SvgXml xml={figure} width={size} height={size} />

@@ -10,6 +10,17 @@
  * shape. Pure functions with no dependency, marked as worklets so Reanimated runs them on the UI thread.
  */
 
+/**
+ * Helpers first: Reanimated's worklets Babel plugin turns every `"worklet"` function into a `const` made where it
+ * stands, capturing what it calls at that moment. A worklet calling one defined below it gets nothing (`undefined` on
+ * the phone, a crash at load on the web), so in these files a helper always comes before its users
+ * (apps/mobile/test/motion-worklets.test.ts loads and calls them through that transform).
+ */
+export function clamp01(v: number): number {
+  "worklet";
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 /** The faces a caller asks for. `blink` is a moment, not a face: `blinkAmount` drives it. */
 export type DougFaceName = "idle" | "lookLeft" | "lookRight" | "happy" | "thinking" | "sleeping" | "surprised" | "wink";
 
@@ -177,11 +188,6 @@ export function thinkingLook(ms: number): { lookX: number; lookY: number } {
 export function sleepBreath(ms: number): number {
   "worklet";
   return 0.5 - 0.5 * Math.cos((ms / 3200) * 2 * Math.PI);
-}
-
-export function clamp01(v: number): number {
-  "worklet";
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 /**
