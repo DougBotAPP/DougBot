@@ -23752,6 +23752,16 @@
         "line": "Czyta markę i moment, bada, co działa w niszy, i dostarcza strategię i tekst każdego materiału z tezą, haczykami i uzasadnieniem.",
         "hello": "Cześć. Strategię i tekst każdego materiału biorę na siebie, zawsze z uzasadnieniem."
       },
+      "joao": {
+        "role": "Analityk SEO",
+        "line": "Sprawdza stronę, znajduje to, co przeszkadza firmie pojawiać się w Google i w odpowiedziach AI, i dostarcza plan oraz tematy według wpływu.",
+        "hello": "Cześć. Dbam o to, żeby firmę było widać w Google i w AI."
+      },
+      "nina": {
+        "role": "Badaczka trendów",
+        "line": "Sprawdza, co ludzie mówią o danym temacie w ostatnich 30 dniach, w mediach społecznościowych, na forach i w wiadomościach, i dostarcza podsumowanie ze źródłami.",
+        "hello": "Cześć. To, o czym się teraz mówi, przynoszę ja, zawsze ze źródłem."
+      },
       "socialMedia": {
         "role": "Specjalista od mediów społecznościowych",
         "line": "Prowadzi kalendarz i profile marek, przynosi pomysły na treści, zdobywa akceptację każdego posta i planuje to, co zatwierdzone.",

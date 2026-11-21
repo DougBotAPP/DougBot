@@ -22582,6 +22582,16 @@
         "line": "Leest het merk en het moment, onderzoekt wat werkt in de niche en levert de strategie en tekst van elk stuk, met een stelling, haakjes en het waarom.",
         "hello": "Hoi. Strategie en tekst van elk stuk zijn voor mij, altijd met het waarom."
       },
+      "joao": {
+        "role": "SEO-analist",
+        "line": "Controleert de site, vindt wat het bedrijf tegenhoudt om in Google en in AI-antwoorden te verschijnen, en levert het plan en de onderwerpen op volgorde van impact.",
+        "hello": "Hoi. Ik zorg dat het bedrijf gevonden wordt in Google en door de AI's."
+      },
+      "nina": {
+        "role": "Trendonderzoeker",
+        "line": "Zoekt uit wat mensen de afgelopen 30 dagen over een onderwerp zeggen, op sociale media, fora en in het nieuws, en levert de samenvatting met bronnen.",
+        "hello": "Hoi. Waar het nu over gaat, breng ik, altijd met de bron."
+      },
       "socialMedia": {
         "role": "Socialemediamanager",
         "line": "Beheert de kalender en de kanalen van de merken, brengt contentideeën, laat elke post goedkeuren en plant wat is goedgekeurd.",

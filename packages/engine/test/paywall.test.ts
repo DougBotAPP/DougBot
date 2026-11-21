@@ -307,7 +307,7 @@ describe("the team before paying", () => {
     expect(f.provider.calls).toHaveLength(0);
     const team = await f.db.select({ name: schema.agents.name }).from(schema.agents);
     // A store's template is the Doug team with a store's agents (docs/adr/doug-0051-team-by-business.md).
-    expect(team.map((a) => a.name)).toEqual(expect.arrayContaining(["MARK", "ROSA", "SOCIAL MEDIA", "KIARA"]));
+    expect(team.map((a) => a.name)).toEqual(expect.arrayContaining(["MARK", "ROSA", "MAX", "KIARA"]));
   });
 
   test("with a plan in force the same template is made at once", async () => {

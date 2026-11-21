@@ -509,7 +509,8 @@ describe("team templates", () => {
     expect(software?.name).toBe("Software e apps");
     expect(software?.team.agents.map((a) => [a.name, a.channel])).toEqual([
       ["CHESS", "qg-estrategia"],
-      ["SOCIAL MEDIA", "qg-social"],
+      ["JOÃO", "qg-estrategia"],
+      ["MAX", "qg-social"],
       ["JUNIN", "qg-codigo"],
     ]);
     expect(software?.team.template).toBe("doug");
@@ -518,7 +519,8 @@ describe("team templates", () => {
     expect(agency?.team.agents).toHaveLength(dougPicksFor("agency").length - 1);
     expect(list.find((t) => t.id === "clinic")?.team.agents.map((a) => a.name)).toEqual([
       "ROSA",
-      "SOCIAL MEDIA",
+      "JOÃO",
+      "MAX",
       "KIARA",
     ]);
     const en = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "en");
@@ -546,8 +548,8 @@ describe("team templates", () => {
     const card = await cardOf(f, used.messageId);
     expect(card.params.template).toBe("doug");
     expect(card.state).toBe("created");
-    expect(card.params.agents.map((a) => a.name)).toEqual(["ROSA", "SOCIAL MEDIA", "KIARA"]);
-    expect(card.created?.agentIds).toHaveLength(3);
+    expect(card.params.agents.map((a) => a.name)).toEqual(["ROSA", "JOÃO", "MAX", "KIARA"]);
+    expect(card.created?.agentIds).toHaveLength(4);
     const rows = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, used.channelId));
     expect(rows.some((m) => m.meta.replyChips)).toBe(false);
     expect(rows.filter((m) => m.authorType === "agent")).toHaveLength(1);

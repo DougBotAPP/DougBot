@@ -23153,6 +23153,16 @@
         "line": "Lit la marque et le moment, cherche ce qui marche dans la niche et livre la stratégie et le texte de chaque pièce, avec une thèse, des accroches et le pourquoi.",
         "hello": "Bonjour. Stratégie et texte de chaque pièce sont pour moi, toujours avec le pourquoi."
       },
+      "joao": {
+        "role": "Analyste SEO",
+        "line": "Audite le site, trouve ce qui empêche l'entreprise d'apparaître sur Google et dans les réponses des IA, et livre le plan et les sujets par ordre d'impact.",
+        "hello": "Bonjour. Je fais en sorte qu'on trouve l'entreprise sur Google et dans les IA."
+      },
+      "nina": {
+        "role": "Chercheuse de tendances",
+        "line": "Découvre ce que les gens disent d'un sujet depuis 30 jours, sur les réseaux, les forums et dans l'actualité, et livre le résumé avec ses sources.",
+        "hello": "Bonjour. Ce qui se dit en ce moment, je l'apporte, toujours avec la source."
+      },
       "socialMedia": {
         "role": "Community manager",
         "line": "Tient le calendrier et les réseaux des marques, apporte des idées de contenu, fait approuver chaque post et programme ce qui est approuvé.",

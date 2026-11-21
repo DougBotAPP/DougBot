@@ -54309,6 +54309,24 @@
   "dougTeam.agents.chess.hello": {
     "value": "Hi. Strategy and copy for each piece are on me, always with the why."
   },
+  "dougTeam.agents.joao.role": {
+    "value": "SEO analyst"
+  },
+  "dougTeam.agents.joao.line": {
+    "value": "Audits the site, finds what keeps the company from showing up on Google and in AI answers, and delivers the plan and the topics in order of impact."
+  },
+  "dougTeam.agents.joao.hello": {
+    "value": "Hi. I make sure the company gets found on Google and by the AIs."
+  },
+  "dougTeam.agents.nina.role": {
+    "value": "Trend researcher"
+  },
+  "dougTeam.agents.nina.line": {
+    "value": "Finds out what people have been saying about a topic in the last 30 days, on social networks, forums and the news, and delivers the summary with its sources."
+  },
+  "dougTeam.agents.nina.hello": {
+    "value": "Hi. What people are saying right now, I bring, always with the source."
+  },
   "dougTeam.agents.socialMedia.role": {
     "value": "Social media manager"
   },

@@ -78,6 +78,12 @@ third_party_skills:
   - slug: tailwind-design-system
     source: https://github.com/wshobson/agents/tree/9c61ab243def98f72da12abd41cfcf5bcd91af9d/plugins/frontend-mobile-development/skills/tailwind-design-system
     license: MIT
+  - slug: hallmark
+    source: https://github.com/Nutlope/hallmark/tree/04977e15f3dfd6ee4b74c887dac3eb52665d6c92/skills/hallmark
+    license: MIT
+  - slug: security-audit
+    source: https://github.com/cloudflare/security-audit-skill/tree/c1c8a8c1471069fb0e188eeaff69b8e8db6564a8/skills/security-audit
+    license: MIT
 unresolved:
   - slug: code-review
     reason: skill embutida do Grok Build (usa spawn_subagent e o worktree do grok); o repositório público xai-org/grok-build (Apache-2.0) não traz o corpo das skills embutidas, então origem e licença não foram verificadas

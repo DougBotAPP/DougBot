@@ -15,7 +15,7 @@ const { agentSkills, agents, organizationSettings, organizations, skills } = sch
 /**
  * "Sua marca" (docs/adr/doug-0030-time-doug.md): the onboarding step that follows the Doug team, required there. What
  * the person says of the company becomes the workspace skill "Marca <empresa>" (`marca`), written in the sections the
- * agents that read a brand look for (ROSA, SONY, SOCIAL MEDIA, CHESS), and given to them.
+ * agents that read a brand look for (ROSA, SONY, MAX, CHESS), and given to them.
  */
 export const BRAND_SKILL = "marca";
 
@@ -206,7 +206,7 @@ async function brandSkillRow(db: Database, orgId: string) {
 /**
  * Gives the brand that already exists to the readers a workspace just gained (docs/adr/doug-0030-time-doug.md): a
  * team made again after Desfazer kept the brand skill (Desfazer removes only what the card made), so the new ROSA,
- * SONY, SOCIAL MEDIA and CHESS read it from the first piece. A no-op where there is no brand.
+ * SONY, MAX and CHESS read it from the first piece. A no-op where there is no brand.
  */
 export async function giveBrandToReaders(db: Database, orgId: string, byTemplate: Record<string, string>) {
   const { live } = await brandSkillRow(db, orgId);

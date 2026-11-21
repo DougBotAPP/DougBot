@@ -24,14 +24,14 @@ const TRAFFIC = () => dougAgents().flatMap((a) => (a.handle === "mark" || a.team
 /** Each business's agents by handle, besides the DOUG, who is always there; `all` is every one. */
 const PICKS: Record<Business, "all" | readonly (string | typeof TRAFFIC)[]> = {
   agency: "all",
-  store: [TRAFFIC, "rosa", "social-media", "chess", "kiara"],
-  clinic: ["social-media", "rosa", "kiara"],
-  software: ["junin", "chess", "social-media"],
+  store: [TRAFFIC, "rosa", "social-media", "chess", "joao", "kiara"],
+  clinic: ["social-media", "rosa", "joao", "kiara"],
+  software: ["junin", "chess", "joao", "social-media"],
   support: ["kiara", "social-media"],
-  services: ["social-media", "rosa", "chess", "kiara"],
-  realestate: ["sony", "rosa", "social-media"],
-  infoproduct: ["sony", "chess", TRAFFIC, "social-media"],
-  creator: ["sony", "social-media", "chess"],
+  services: ["social-media", "rosa", "chess", "joao", "kiara"],
+  realestate: ["sony", "rosa", "social-media", "joao"],
+  infoproduct: ["sony", "chess", "nina", TRAFFIC, "social-media"],
+  creator: ["sony", "social-media", "chess", "nina"],
 };
 
 /** The handles a business's Doug team is made with, the DOUG first, in the material's order. */

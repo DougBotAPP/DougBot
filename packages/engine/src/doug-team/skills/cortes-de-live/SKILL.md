@@ -1,6 +1,6 @@
 ---
 name: cortes-de-live
-description: Transforma live, podcast, aula ou entrevista longa em cortes verticais 9:16 premium para Shorts, Reels e TikTok. Escolhe os cortes campeões pela fala (gancho, pausa, conteúdo que conclui), crava cada emenda na forma de onda, reenquadra o falante e finaliza com lettering, mundos de cor, objetos 3D, trilha e QA. Use em "tira os cortes dessa live", "3 shorts desse podcast", link de live pedindo shorts, ou notas do cliente sobre cortes já entregues.
+description: Transforma live, podcast, aula ou entrevista longa em cortes verticais 9:16 premium para Shorts, Reels e TikTok. Escolhe os cortes campeões pela fala (gancho, pausa, conteúdo que conclui), crava cada emenda na forma de onda, reenquadra o falante e finaliza com lettering, mundos de cor, objetos 3D, trilha e QA. Use em "tira os cortes dessa live", "só quero os cortes, rápido" (modo rápido), "3 shorts desse podcast", link de live pedindo shorts, ou notas do cliente sobre cortes já entregues.
 ---
 # Cortes de live e podcast em shorts premium
 
@@ -12,6 +12,23 @@ Quem pediu valida por etapa. Só emende tudo numa rodada quando ela pedir ("vai 
 2. **Bases**: os trechos cortados, 16:9, sem edição, para assistir.
 3. **Primeiro corte editado completo**. Só depois de "aprovado, faz os outros nesse padrão" seguem os demais.
 4. **Entrega**: todos com QA completo.
+
+## Modo rápido ("cola o link, recebe os cortes")
+
+Só quando a pessoa pede velocidade ("só quero os cortes", "rápido", "manda tudo de uma vez") ou quando o vídeo é dela
+mesma e ela já aprovou cortes seus antes. Os quatro portões viram um só, a entrega, e a qualidade mínima não muda.
+
+1. **Texto com tempo sem transcrever**, quando der: vídeo do YouTube com legenda feita pelo próprio canal (não a
+   automática) já é a transcrição. Sem ela, transcreva só o áudio, como na ordem normal.
+2. **Nota de 0 a 10 para cada momento candidato**, pela fala: gancho nos primeiros 3 s, raciocínio que fecha, entende
+   sozinho sem o resto do vídeo, e emoção (surpresa, opinião forte, número que choca). Corte com nota abaixo de 6 não
+   entra, mesmo que falte para o número pedido.
+3. **Vertical e legenda no padrão da casa** em todos de uma vez: reenquadre no rosto de quem fala, legenda queimada no
+   estilo da marca, som nivelado.
+4. **Entrega em lote**: a tabela (nome, gancho, nota, duração) e os arquivos. Antes de entregar, confira em cada um:
+   nenhum termina no meio de frase, a legenda bate com a fala, o som não estoura, o rosto não sai do quadro.
+
+Se a pessoa não gostar de um corte, refaça aquele com os portões normais.
 
 ## A ordem é fixa
 

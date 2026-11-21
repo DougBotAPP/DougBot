@@ -70,9 +70,9 @@ describe("the material", () => {
     expect(await Bun.file(GENERATED).text()).toBe(renderDougTeamFiles(DOUG_TEAM_DIR));
   });
 
-  test("17 templates, each skill they list is a house skill, every third-party one a GitHub link", () => {
+  test("19 templates, each skill they list is a house skill, every third-party one a GitHub link", () => {
     const all = dougAgents();
-    expect(all).toHaveLength(17);
+    expect(all).toHaveLength(19);
     expect(all[0]?.handle).toBe("doug");
     const house = dougSkills();
     expect(house.size).toBe(Object.keys(SKILL_FILES).length);
@@ -109,7 +109,7 @@ describe("the gallery", () => {
     const doug = await dougTemplateView({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     expect(doug.id).toBe(DOUG_TEMPLATE);
     expect(doug.name).toBe("Time Doug");
-    expect(doug.members).toHaveLength(17);
+    expect(doug.members).toHaveLength(19);
     expect(doug.members.filter((m) => m.rightHand).map((m) => m.handle)).toEqual(["doug"]);
     expect(doug.members.find((m) => m.handle === "rosa")).toMatchObject({ qg: "design", channel: "qg-design" });
     expect(doug.needsComputer).toEqual(expect.arrayContaining(["rosa", "sony", "junin", "kiara"]));
@@ -121,13 +121,13 @@ describe("the gallery", () => {
       expect(picked.every((h) => handles.includes(h))).toBe(true);
     }
     expect(doug.picks.agency).toEqual(handles);
-    expect(doug.picks.clinic).toEqual(["doug", "rosa", "social-media", "kiara"]);
+    expect(doug.picks.clinic).toEqual(["doug", "rosa", "joao", "social-media", "kiara"]);
     // A store brings the MARK with his whole traffic team.
     const traffic = doug.members.filter((m) => m.handle === "mark" || m.reportsTo === "mark").map((m) => m.handle);
     expect(doug.picks.store).toEqual(expect.arrayContaining(traffic));
     expect(doug.picks.software).not.toContain("mark");
     // The card's team: every agent but the right hand, past the team card's limit of six.
-    expect(doug.team.agents).toHaveLength(16);
+    expect(doug.team.agents).toHaveLength(18);
     expect(doug.team.newChannels.sort()).toEqual(
       ["qg-codigo", "qg-design", "qg-estrategia", "qg-financeiro", "qg-social", "qg-trafego", "qg-video"].sort(),
     );
@@ -142,13 +142,13 @@ describe("the gallery", () => {
 });
 
 describe("making it", () => {
-  test("everyone: 16 agents, the right hand as the DOUG, a channel per HQ, reports to the MARK, routines paused", async () => {
+  test("everyone: 18 agents, the right hand as the DOUG, a channel per HQ, reports to the MARK, routines paused", async () => {
     f = await setup({ rightHand: true });
     const made = await useDougTeam(deps(), f.owner.id, f.org.id, { locale: "pt-BR" });
     expect(made).toMatchObject({ state: "created", error: null });
     const card = await cardOf(made.messageId);
     expect(card.params.template).toBe(DOUG_TEMPLATE);
-    expect(card.created?.agentIds).toHaveLength(16);
+    expect(card.created?.agentIds).toHaveLength(18);
     expect(card.created?.rightHandRole).toBe(true);
 
     const agents = await agentsByHandle();
@@ -176,6 +176,8 @@ describe("making it", () => {
     expect(channelOf("rosa")).toBe("qg-design");
     expect(channelOf("operador")).toBe("qg-trafego");
     expect(channelOf("kiara")).toBe("qg-financeiro");
+    expect(channelOf("joao")).toBe("qg-estrategia");
+    expect(channelOf("nina")).toBe("qg-estrategia");
 
     // The QG de Tráfego's nine report to the MARK.
     const mark = agents.get("mark");
@@ -480,7 +482,7 @@ describe("the brand", () => {
       .from(schema.skills)
       .where(and(eq(schema.skills.orgId, f.org.id), eq(schema.skills.slug, BRAND_SKILL)));
     expect(skill?.metadata.title).toBe("Marca Acme");
-    // Every section the agents that read a brand look for (ROSA, SONY, SOCIAL MEDIA, CHESS).
+    // Every section the agents that read a brand look for (ROSA, SONY, MAX, CHESS).
     for (const section of [
       "# Marca Acme",
       "## Público",

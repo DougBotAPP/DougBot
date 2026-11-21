@@ -56,7 +56,7 @@ const hellos = async () => {
     .map((m) => ({ name: names.get(m.agentId ?? ""), body: m.body }));
 };
 // A business's template is the Doug team with that business's agents (docs/adr/doug-0051-team-by-business.md):
-// customer care starts with SOCIAL MEDIA and KIARA.
+// customer care starts with MAX and KIARA.
 const makeTeam = () => useTeamTemplate({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, "support", "pt-BR");
 const SOCIAL = "Oi. Calendário e redes ficam comigo, e nada sai sem autorização.";
 const KIARA = "Oi. Invoices e cobranças ficam comigo, sempre com o seu ok antes de enviar.";
@@ -72,7 +72,7 @@ describe("after the first plan", () => {
     await drainInTime();
     expect(await hellos()).toEqual([
       { name: "Doug", body: "Plano ativo. Vamos começar o trabalho." },
-      { name: "SOCIAL MEDIA", body: SOCIAL },
+      { name: "MAX", body: SOCIAL },
       { name: "KIARA", body: KIARA },
     ]);
     // The team is in #general, answering there only when called; the right hand stays in no channel.
@@ -85,7 +85,7 @@ describe("after the first plan", () => {
       .from(schema.agents)
       .where(eq(schema.agents.orgId, f.org.id));
     const seat = (name: string) => seats.find((s) => s.agentId === team.find((a) => a.name === name)?.id);
-    expect(seat("SOCIAL MEDIA")?.autoReply).toBe(false);
+    expect(seat("MAX")?.autoReply).toBe(false);
     expect(seat("KIARA")?.autoReply).toBe(false);
     expect(seat("Doug")).toBeUndefined();
     expect(await f.db.select().from(schema.agentRuns)).toHaveLength(0);
@@ -118,7 +118,7 @@ describe("after the first plan", () => {
     f = await setup({ rightHand: true });
     await makeTeam();
     const names = (await listAgents(f.db, f.owner.id, f.org.id)).map((a) => a.name);
-    expect(names.filter((n) => ["SOCIAL MEDIA", "KIARA"].includes(n))).toEqual(["SOCIAL MEDIA", "KIARA"]);
+    expect(names.filter((n) => ["MAX", "KIARA"].includes(n))).toEqual(["MAX", "KIARA"]);
     expect(names[0]).toBe("Doug");
   });
 
@@ -150,7 +150,7 @@ describe("after the first plan", () => {
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: kiara.id, autoReply: true });
     await hold(null);
     await drainInTime();
-    expect((await hellos()).map((h) => h.name)).toEqual(["Doug", "SOCIAL MEDIA", "KIARA"]);
+    expect((await hellos()).map((h) => h.name)).toEqual(["Doug", "MAX", "KIARA"]);
     const [seat] = await f.db
       .select({ autoReply: schema.channelMembers.autoReply })
       .from(schema.channelMembers)
@@ -175,7 +175,7 @@ describe("with no plan to wait for", () => {
     expect(await hellos()).toEqual([
       { name: "Doug", body: "The team is here. Let's get to work." },
       {
-        name: "SOCIAL MEDIA",
+        name: "MAX",
         body: "Hi. The calendar and the networks are on me, and nothing goes out without approval.",
       },
       { name: "KIARA", body: "Hi. Invoices and collections are on me, always with your ok before sending." },
