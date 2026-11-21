@@ -3846,6 +3846,7 @@
       }
     },
     "places": {
+      "approvedShort": "onaylandı",
       "chipAll": "Tümü · {{count}}",
       "chip": {
         "approve": "Onayla",

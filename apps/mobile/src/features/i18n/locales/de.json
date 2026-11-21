@@ -3846,6 +3846,7 @@
       }
     },
     "places": {
+      "approvedShort": "freigegeben",
       "chipAll": "Alle · {{count}}",
       "chip": {
         "approve": "Genehmigen",

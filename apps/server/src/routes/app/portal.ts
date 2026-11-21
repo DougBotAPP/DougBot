@@ -28,6 +28,7 @@ import {
   portalClientNaming,
   portalClientSettingsOf,
   portalHere,
+  portalItemThumbnail,
   portalLogoPath,
   portalNoticeActorOf,
   portalNoticeSettingsOf,
@@ -628,6 +629,34 @@ export function portalRoutes(deps: AppDeps) {
       }
     },
   );
+
+  // A post's thumbnail for the apps' lists (Decisões' rows): its cover, first picture or video's first frame as a small
+  // WebP (`portalItemThumbnail`), for the workspace's members as every portal read; its Review files read as their
+  // full copies are. `v` (the post's version) names it, so a phone keeps it for good; 404 when there is nothing to show
+  // and the app keeps its icon. Shown in an <img>: its own type, never sniffed, never a page.
+  app.get("/organizations/:orgId/portal/clients/:client/items/:itemId/thumbnail", async (c) => {
+    const orgId = c.req.param("orgId");
+    const userId = c.get("user").id;
+    await requirePermission(db, userId, orgId, "read");
+    const files = deps.extras?.artifacts;
+    if (!adapters.approvalPortal || !files) return portalOff(c);
+    const thumb = await portalItemThumbnail(
+      { db, artifacts: files, blobs: adapters.platformBlobs },
+      userId,
+      orgId,
+      c.req.param("client"),
+      c.req.param("itemId"),
+    );
+    if (!thumb) return apiError(c, 404, "portal.no_thumbnail", "This post has no picture to show");
+    return new Response(thumb.body, {
+      headers: {
+        "content-type": thumb.contentType,
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox",
+        "cache-control": c.req.query("v") ? "private, max-age=31536000, immutable" : "private, max-age=300",
+      },
+    });
+  });
 
   app.openapi(
     createRoute({

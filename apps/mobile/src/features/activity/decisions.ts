@@ -57,3 +57,21 @@ export function changesOf(clients: readonly Pick<PortalClientSummary, "client" |
     .sort((a, b) => b.count - a.count || a.client.localeCompare(b.client));
   return { total: asking.reduce((n, c) => n + c.count, 0), clients: asking };
 }
+
+/**
+ * Where a decision row's thumbnail is read (the server's small copy, 52 points at 3x, never the full file):
+ * a portal post's (`…/portal/clients/{client}/items/{id}/thumbnail`, named by the post's version so the phone keeps it
+ * for good), or a file's (`…/artifacts/{id}/picture?size=thumb`: a picture's copy or a video's first frame). Null:
+ * nothing to show, the row keeps its glass icon.
+ */
+export function portalThumbPath(orgId: string, item: { client: string; id: string; version?: number }): string {
+  const v = item.version ? `?v=${item.version}` : "";
+  return `/api/app/organizations/${encodeURIComponent(orgId)}/portal/clients/${encodeURIComponent(item.client)}/items/${encodeURIComponent(item.id)}/thumbnail${v}`;
+}
+
+export function noticeThumbPath(orgId: string, n: Pick<AppNotification, "source">): string | null {
+  const id = n.source.artifactId;
+  return id
+    ? `/api/app/organizations/${encodeURIComponent(orgId)}/artifacts/${encodeURIComponent(id)}/picture?size=thumb`
+    : null;
+}

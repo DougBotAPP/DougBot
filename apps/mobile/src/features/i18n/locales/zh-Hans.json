@@ -3687,6 +3687,7 @@
       }
     },
     "places": {
+      "approvedShort": "已通过",
       "chipAll": "全部 · {{count}}",
       "chip": {
         "approve": "批准",

@@ -3687,6 +3687,7 @@
       }
     },
     "places": {
+      "approvedShort": "disetujui",
       "chipAll": "Semua · {{count}}",
       "chip": {
         "approve": "Setujui",

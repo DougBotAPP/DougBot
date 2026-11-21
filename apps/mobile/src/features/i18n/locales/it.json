@@ -3990,6 +3990,7 @@
       }
     },
     "places": {
+      "approvedShort": "approvato",
       "chipAll": "Tutto · {{count}}",
       "chip": {
         "approve": "Approva",

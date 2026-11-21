@@ -3687,6 +3687,7 @@
       }
     },
     "places": {
+      "approvedShort": "승인됨",
       "chipAll": "전체 · {{count}}",
       "chip": {
         "approve": "승인",

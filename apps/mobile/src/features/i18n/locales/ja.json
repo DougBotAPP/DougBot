@@ -3687,6 +3687,7 @@
       }
     },
     "places": {
+      "approvedShort": "承認済み",
       "chipAll": "すべて · {{count}}",
       "chip": {
         "approve": "承認",

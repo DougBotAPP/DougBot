@@ -123,3 +123,31 @@ describe("Alterações: the clients' change requests from the portal's overview"
     });
   });
 });
+
+describe("decision rows show the thing's own picture", () => {
+  test("a portal post's small copy, named by its version; a file's thumbnail; none without a file", async () => {
+    const { noticeThumbPath, portalThumbPath } = await import("../../src/features/activity/decisions");
+    expect(portalThumbPath("o 1", { client: "fontes", id: "ab/c", version: 3 })).toBe(
+      "/api/app/organizations/o%201/portal/clients/fontes/items/ab%2Fc/thumbnail?v=3",
+    );
+    expect(portalThumbPath("o", { client: "c", id: "i" })).toBe(
+      "/api/app/organizations/o/portal/clients/c/items/i/thumbnail",
+    );
+    expect(noticeThumbPath("o", { source: { artifactId: "f1" } })).toBe(
+      "/api/app/organizations/o/artifacts/f1/picture?size=thumb",
+    );
+    expect(noticeThumbPath("o", { source: {} })).toBeNull();
+  });
+
+  test("the row loads the small copy lazily and cached, the icon until then and without one; one short line under", () => {
+    const row = src("features/activity/DecisionRow.tsx");
+    expect(row).toContain('cachePolicy="memory-disk"');
+    expect(row).toContain("onError={() => setFailed(true)}");
+    expect(row).toContain("<RNText numberOfLines={1} style={[styles.sub");
+    expect(row).toContain("<RNText numberOfLines={2} style={[styles.title");
+    const screen = src("features/activity/ActivityScreen.tsx");
+    expect(screen).toContain("thumb={portalThumbPath(orgId, item)}");
+    expect(screen).toContain('t("mobile.vidro.places.approvedShort")');
+    expect(screen).toContain("thumb={leading ? null : noticeThumbPath(orgId, n)}");
+  });
+});

@@ -9482,6 +9482,9 @@
   "vidro.board.review.noNotes": {
     "value": "No comments yet"
   },
+  "vidro.places.approvedShort": {
+    "value": "approved"
+  },
   "vidro.places.chipAll": {
     "value": "All · {{count}}"
   },
