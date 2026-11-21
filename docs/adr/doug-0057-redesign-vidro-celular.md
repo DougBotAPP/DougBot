@@ -48,7 +48,15 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
    corner, ringed in the surface's color), small, never over the eyes; on the Doug's logo, whose head fills its
    bottom right, the corner above. A conversation's header draws no dot (its line under the name says it), only the
    lime ring of an agent at work.
-8. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
+8. **Links that open apps.** Every link tap goes through one helper (`src/lib/open-link.ts`; its rules, pure and
+   tested, in `src/lib/link-routes.ts`). A site with its own app (`APP_LINK_SITES`: Instagram, TikTok, YouTube,
+   LinkedIn, WhatsApp, Spotify, X, Waze, Apple Maps, Google Docs, Sheets, Slides and Drive, Notion, Figma, Facebook,
+   Threads, Pinterest) goes to the system, whose universal link or app link hands it to the installed app, else to
+   Safari or Chrome. Google Maps on an iPhone opens in the Google Maps app when it is installed (`comgooglemaps://`,
+   declared in `LSApplicationQueriesSchemes`), else as the same place in Apple Maps (`?q=`, `?ll=`, `?daddr=`; a short
+   link is followed first); on Android the system's Maps app takes it. Any other page stays in the in-app browser;
+   our own website's pages and sign-ins keep their own ways.
+9. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
    Ferramentas, Fixado, the widgets and Decisões. Every tool the old sheet and Ajustes tab reached is a tile.
 
 ## Consequences

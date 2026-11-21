@@ -44,6 +44,7 @@ import {
   View,
 } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import {
   Button,
@@ -86,7 +87,7 @@ import {
   stageDot,
   typeTag,
 } from "./model";
-import { openLink, PostPanel } from "./PostPanel";
+import { PostPanel } from "./PostPanel";
 import { FileStrip } from "./parts";
 import type { PortalWords } from "./words";
 

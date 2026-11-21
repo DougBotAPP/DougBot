@@ -19,10 +19,10 @@ import type { TFunction } from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
+import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { openPage } from "../ai/parts";
 import { computerIcon } from "../outages/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useMeId } from "../shared/hooks";
@@ -104,7 +104,7 @@ export function HostComputerOff() {
                   variant="footnote"
                   accessibilityRole="link"
                   style={styles.link}
-                  onPress={() => openPage(helpUrl("install-on-a-server", i18n.language, "computers"))}
+                  onPress={() => openLink(helpUrl("install-on-a-server", i18n.language, "computers"))}
                 />
               ),
             }}

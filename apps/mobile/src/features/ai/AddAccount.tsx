@@ -20,10 +20,11 @@ import * as Clipboard from "expo-clipboard";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { sealSecret } from "@/lib/secret-box";
 import { Button, fonts, InkOrbit, Text, useTheme } from "@/ui";
 import { useAiOrg } from "./org";
-import { Note, OpenPage, openPage, PasteField, Step, StepsCard, StepText, Waiting } from "./parts";
+import { Note, OpenPage, PasteField, Step, StepsCard, StepText, Waiting } from "./parts";
 
 /*
  * "Adicionar conta" as on the web (ADR 0041 §2, ADR 0059): the computer starts the provider's own sign-in and its
@@ -390,7 +391,7 @@ function AddAccountFlow({
   const start = async () => {
     setOpened(true);
     const l = await begin();
-    if (l) openPage(l.url);
+    if (l) openLink(l.url);
   };
   const openAgain = (url: string) => (
     <OpenPage href={url} label={t("agentPage.work.brain.add.openAgain")} onOpened={() => setOpened(true)} />

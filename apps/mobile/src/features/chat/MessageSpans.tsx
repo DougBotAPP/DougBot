@@ -6,12 +6,12 @@ import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import { Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { variantStyle } from "@/ui/Text";
-import { openPage } from "../ai/parts";
 import { ownLinkHref } from "../links/app-links";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMyHandle } from "../shared/hooks";
@@ -99,7 +99,7 @@ export function Spans({
               <RNText
                 key={key}
                 accessibilityRole="link"
-                onPress={() => (own ? router.push(own as never) : openPage(s.href))}
+                onPress={() => (own ? router.push(own as never) : openLink(s.href))}
                 style={styles.link}
               >
                 {s.text}

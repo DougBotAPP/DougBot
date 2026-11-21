@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import {
   Button,
@@ -31,7 +32,7 @@ import {
   Text,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note, openPage } from "../ai/parts";
+import { Note } from "../ai/parts";
 import { FirstUse } from "../shared/FirstUse";
 import { useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
@@ -104,7 +105,7 @@ export function VaultScreen({ start = "home" }: { start?: VaultView } = {}) {
     showActionSheet(t("mobile.vault.newItem"), [
       ...(mayAdd ? [{ label: t("mobile.vault.newItem"), onPress: newItem }] : []),
       ...(mayAdd ? [{ label: t("vault.env.open"), onPress: () => router.push(vaultHref.env(current) as never) }] : []),
-      { label: t("mobile.vault.import.title"), onPress: () => openPage(webSettingsUrl(serverUrl(), orgId, "vault")) },
+      { label: t("mobile.vault.import.title"), onPress: () => openLink(webSettingsUrl(serverUrl(), orgId, "vault")) },
     ]);
   const back = () => {
     if (searching || q) {
@@ -291,7 +292,7 @@ function Home({
             subLines={4}
             media
             chevron
-            onPress={() => openPage(webSettingsUrl(serverUrl(), orgId, "vault"))}
+            onPress={() => openLink(webSettingsUrl(serverUrl(), orgId, "vault"))}
           />
         </GroupedList>
       </View>

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
+import { openLink } from "@/lib/open-link";
 import { setServer } from "@/lib/server";
 import { Dither } from "@/sky/Dither";
 import { useOnCloud } from "@/ui/auth/ServerLine";
@@ -15,7 +16,6 @@ import { router } from "@/ui/navigation";
 import { SheetScreen } from "@/ui/SheetScreen";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
-import { openPage } from "../ai/parts";
 import { whereAction } from "./where";
 
 /** The web's line icons, as the phone draws them. */
@@ -144,7 +144,7 @@ export function WhereSheet() {
               variant="secondary"
               size="sm"
               label={t("hosting.get.serverAction")}
-              onPress={() => openPage(helpUrl("install-on-a-server", i18n.language))}
+              onPress={() => openLink(helpUrl("install-on-a-server", i18n.language))}
             />
             <Text variant="label" style={styles.getNext}>
               {t("hosting.get.here")}
@@ -157,13 +157,13 @@ export function WhereSheet() {
                 variant="secondary"
                 size="sm"
                 label={t("hosting.get.download")}
-                onPress={() => openPage(DOWNLOAD_URL)}
+                onPress={() => openLink(DOWNLOAD_URL)}
               />
               <Button
                 variant="secondary"
                 size="sm"
                 label={t("hosting.get.how")}
-                onPress={() => openPage(helpUrl("run-on-your-computer", i18n.language))}
+                onPress={() => openLink(helpUrl("run-on-your-computer", i18n.language))}
               />
             </View>
             <Pressable

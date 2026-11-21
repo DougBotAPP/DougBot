@@ -19,10 +19,10 @@ import {
 import { can } from "@dougbot/client/lib/permissions";
 import * as WebBrowser from "expo-web-browser";
 import { useTranslation } from "react-i18next";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
-import { openPage } from "../ai/parts";
 import { chooseAction, confirmAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
@@ -114,7 +114,7 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
               action: t("githubApp.manage"),
               cancel: t("common.close"),
               destructive: false,
-              onConfirm: () => openPage(page),
+              onConfirm: () => openLink(page),
             });
           },
           onError: (error) => {
@@ -128,7 +128,7 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
     chooseAction(
       i.accountLogin,
       [
-        ...(i.manageUrl ? [{ label: t("githubApp.manage"), onPress: () => openPage(i.manageUrl ?? "") }] : []),
+        ...(i.manageUrl ? [{ label: t("githubApp.manage"), onPress: () => openLink(i.manageUrl ?? "") }] : []),
         { label: t("githubApp.remove"), destructive: true, onPress: () => drop(i) },
       ],
       t("common.cancel"),
@@ -196,17 +196,17 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
               label={setup.slug ?? t("githubApp.server.title")}
               value={t(`githubApp.server.state.${state}`)}
               chevron={Boolean(setup.htmlUrl)}
-              onPress={setup.htmlUrl ? () => openPage(setup.htmlUrl ?? "") : undefined}
+              onPress={setup.htmlUrl ? () => openLink(setup.htmlUrl ?? "") : undefined}
             />
             {setup.canCreate ? (
               <GroupedRow
                 icon="globe"
                 label={t("mobile.connectors.githubApp.createInBrowser")}
-                onPress={() => openPage(`${serverUrl()}/org/${orgId}/settings/connectors`)}
+                onPress={() => openLink(`${serverUrl()}/org/${orgId}/settings/connectors`)}
               />
             ) : null}
             {eventsUrl ? (
-              <GroupedRow icon="globe" label={t("githubApp.server.events")} onPress={() => openPage(eventsUrl)} />
+              <GroupedRow icon="globe" label={t("githubApp.server.events")} onPress={() => openLink(eventsUrl)} />
             ) : null}
           </GroupedList>
           {serverNote ? <GroupedFooter>{serverNote}</GroupedFooter> : null}

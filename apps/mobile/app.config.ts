@@ -28,6 +28,29 @@ const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://dougbot.app";
 // files (apps/server/src/app-links.ts).
 const linkHost = new URL(apiUrl).host;
 
+/** The link schemes iOS may be asked about (`LSApplicationQueriesSchemes`, see `infoPlist`). */
+export const IOS_APP_SCHEMES = [
+  "comgooglemaps",
+  "comgooglemapsurl",
+  "instagram",
+  "tiktok",
+  "youtube",
+  "linkedin",
+  "whatsapp",
+  "spotify",
+  "twitter",
+  "waze",
+  "googledrive",
+  "googledocs",
+  "googlesheets",
+  "googleslides",
+  "notion",
+  "figma",
+  "fb",
+  "barcelona",
+  "pinterest",
+];
+
 /**
  * The website's pages that open the app on Android (its intent filters; `*` is any text), the same list the server
  * gives iOS (`APP_LINK_PATHS` in apps/server/src/app-links.ts, a test keeps them equal): what the app has a screen for
@@ -161,6 +184,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       UIBackgroundModes: ["audio"],
       NSSupportsLiveActivities: true,
       NSSupportsLiveActivitiesFrequentUpdates: true,
+      // The apps a link may be handed to (`src/lib/open-link.ts`): iOS answers `canOpenURL` only for the schemes
+      // listed here. Today only Google Maps is asked (its app, else Apple Maps); the rest are the apps of
+      // `APP_LINK_SITES`, so asking about one later needs no new build setting. Android asks nothing: the system
+      // hands a link to the app that claims it (app links), so no `<queries>` are needed.
+      LSApplicationQueriesSchemes: IOS_APP_SCHEMES,
     },
   },
   android: {

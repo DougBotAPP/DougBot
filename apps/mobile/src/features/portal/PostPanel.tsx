@@ -1,19 +1,16 @@
 import type { PortalColumn, PortalItem } from "@dougbot/client";
 import { useApproveForClient, useSchedulePortalItem } from "@dougbot/client";
 import { portalLink, portalScheduling, portalWhen } from "@dougbot/client/lib/portal";
-import { openBrowserAsync } from "expo-web-browser";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, StyleSheet, TextInput, View } from "react-native";
+import { Alert, StyleSheet, TextInput, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { Button, Chip, GroupedHeader, GroupedList, GroupedRow, Text, useFieldText, useToast } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { usePortalFailed, usePortalRights, usePortalWords } from "./hooks";
 import { releaseDateOf } from "./model";
 import { StatusChip } from "./parts";
-
-/** A web address the portal sent, in the in-app browser (the system's browser when that can't open). */
-export const openLink = (href: string) => void openBrowserAsync(href).catch(() => Linking.openURL(href));
 
 /**
  * A post at the portal (ADR 9001), as a card's screen or its own shows it: where it stands, what it still lacks, the
