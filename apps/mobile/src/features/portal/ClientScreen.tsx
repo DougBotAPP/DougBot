@@ -49,6 +49,7 @@ import { PlanCalendar } from "./PlanCalendar";
 import { ClientMark, PortalNotice } from "./parts";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { PostCard, StageBoard } from "./StageBoard";
+import { useClientLogo } from "./useClientLogo";
 import type { PortalWords } from "./words";
 
 /** The four views the links still open (`?tab=`): the Quadro by stage, the schedule, what was posted, the materials. */
@@ -247,6 +248,15 @@ function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: st
   const logo = portalClientLogos(clients).get(client);
   const color = portalClientColors(clients).get(client);
   const name = summary?.name || portalClientName(client);
+  const { changes } = usePortalRights();
+  const e = usePortalWords().clientEdit;
+  const logoTo = useClientLogo(client);
+  const changeLogo = () =>
+    showActionSheet(e.changeLogo, [
+      { label: e.choosePicture, icon: "image", onPress: () => void logoTo.fromLibrary() },
+      { label: e.chooseFile, icon: "file", onPress: () => void logoTo.fromFiles() },
+      ...(logo ? [{ label: e.removePicture, icon: "trash" as const, destructive: true, onPress: logoTo.remove }] : []),
+    ]);
   return (
     <View style={styles.head}>
       <Pressable
@@ -258,9 +268,17 @@ function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: st
       >
         <Icon name="back" size={22} color={ink.ink} />
       </Pressable>
-      <View style={styles.mark}>
+      {/* Who may change the portal's clients taps the logo to change it (the same as the client's sheet). */}
+      <Pressable
+        onPress={changes ? changeLogo : undefined}
+        disabled={!changes || logoTo.busy}
+        accessibilityRole={changes ? "button" : undefined}
+        accessibilityLabel={changes ? e.changeLogo : name}
+        hitSlop={6}
+        style={({ pressed }) => [styles.mark, pressed ? styles.markPressed : null]}
+      >
         <ClientMark client={client} logo={logo} color={color} size={32} />
-      </View>
+      </Pressable>
       <View style={styles.headWords}>
         <RNText accessibilityRole="header" numberOfLines={1} style={[styles.headName, { color: ink.ink }]}>
           {name}
@@ -363,6 +381,7 @@ const styles = StyleSheet.create({
   },
   back: { width: 32, height: 44, alignItems: "center", justifyContent: "center" },
   mark: { borderRadius: 10, overflow: "hidden" },
+  markPressed: { opacity: 0.7 },
   headWords: { flex: 1, minWidth: 0 },
   headName: { fontFamily: DB_FONTES.titulo800, fontSize: 17, lineHeight: 22, letterSpacing: -0.3 },
   headSub: { fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },

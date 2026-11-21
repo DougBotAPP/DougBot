@@ -4,11 +4,13 @@ import {
   type PortalClientStatus,
   pipelineClients,
   pipelineNextPost,
+  portalClientInitials,
   portalClientName,
   portalStatusWaits,
   portalWhen,
   sortPortalClients,
 } from "@dougbot/client/lib/portal";
+import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,6 +22,7 @@ import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { usePersonPhoto } from "../shared/photo";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
@@ -29,6 +32,7 @@ import { GlassChips, GlassLabel, ProgressRing } from "./glass-parts";
 import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
 import { approvedShare, latestAnswers, statusLine, summaryStatus } from "./model";
 import { openCard, openClient, openPost, PortalNotice } from "./parts";
+import { shortWhen } from "./short-when";
 
 type View3 = "clients" | "answers" | "scheduled";
 
@@ -152,7 +156,7 @@ function Clients() {
                   client={client}
                   status={status}
                   summary={summary}
-                  next={portalWhen(i18n.language, next)}
+                  next={next ? shortWhen(i18n.language, next) : null}
                   onEdit={edit}
                 />
               );
@@ -205,7 +209,8 @@ const ClientCard = memo(function ClientCard({
   const ink = glassInk(scheme);
   const name = summary?.name || portalClientName(client);
   const waits = portalStatusWaits(status);
-  const line = [statusLine(w, status), next ? w.next(next) : null].filter(Boolean).join(" · ");
+  // One short line (the owner's call): "3 com o cliente · próximo 21/11 10h".
+  const line = [statusLine(w, status), next ? w.nextShort(next) : null].filter(Boolean).join(" · ");
   const share = approvedShare(summary);
   const asked = summary?.counts.adjusting ?? 0;
   return (
@@ -229,18 +234,47 @@ const ClientCard = memo(function ClientCard({
       style={({ pressed }) => [status.kind === "idle" ? styles.idle : null, pressed ? styles.pressed : null]}
     >
       <GlassCard radius={22} style={styles.card}>
-        <ProgressRing share={share} />
+        {/* The client's logo in a glass tile (its initial without one), the approved share as a small ring at the end. */}
+        <ClientTile client={client} logo={summary?.logo ?? null} />
         <View style={styles.cardWords}>
           <RNText numberOfLines={1} style={[styles.cardName, { color: ink.ink }]}>
             {name}
           </RNText>
-          <RNText numberOfLines={2} style={[styles.cardLine, { color: waits ? ink.ink : ink.ink2 }]}>
+          <RNText numberOfLines={1} style={[styles.cardLine, { color: waits ? ink.ink : ink.ink2 }]}>
             {line}
           </RNText>
         </View>
         {asked > 0 ? <GreenCount count={asked} /> : null}
+        <ProgressRing share={share} size={34} />
       </GlassCard>
     </Pressable>
+  );
+});
+
+/** A client's logo in a 46 glass tile, or its initial in clear glass when it has none or it fails to load. */
+const ClientTile = memo(function ClientTile({ client, logo }: { client: string; logo: string | null }) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const source = usePersonPhoto(logo);
+  const [failed, setFailed] = useState(false);
+  return (
+    <GlassCard kind="clear" radius={14} style={styles.logoTile}>
+      {source && !failed ? (
+        <Image
+          source={source}
+          recyclingKey={logo ?? client}
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={() => setFailed(true)}
+          accessibilityIgnoresInvertColors
+          style={styles.logoImage}
+        />
+      ) : (
+        <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.logoInitial, { color: ink.ink }]}>
+          {portalClientInitials(client).slice(0, 1)}
+        </RNText>
+      )}
+    </GlassCard>
   );
 });
 
@@ -319,6 +353,9 @@ const styles = StyleSheet.create({
   // A client as the mockup's `.cl`: 14 inside, the ring, the words, the count.
   card: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
   cardWords: { flex: 1, minWidth: 0, gap: 2 },
+  logoTile: { width: 46, height: 46, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  logoImage: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
+  logoInitial: { fontFamily: DB_FONTES.texto600, fontSize: 18 },
   cardName: { fontFamily: DB_FONTES.texto500, fontSize: 15, lineHeight: 20 },
   cardLine: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17 },
   n: {
