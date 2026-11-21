@@ -305,3 +305,16 @@
     height: 44px;
   }
 }
+/* A change request's two actions: "Passar p/ <agent>" in lime, "Abrir" in glass beside it. */
+.dc-row__acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  /* A phone's width: the row itself opens the card, so "Abrir" steps aside for the hand-off. */
+  .dc-row__acts > .dc-row__act:not(.ac-btn--primary):not(:only-child) {
+    display: none;
+  }
+}

@@ -158,6 +158,7 @@ import { useStreams } from "@/realtime/context";
 import { EmailDialog, ProfileDialog } from "./AccountSettings";
 import { AddPasswordDialog } from "./AddPassword";
 import { AgentAvatar } from "./AgentAvatar";
+import { AgentDoingLine } from "./AgentDoingLine";
 import {
   DeleteGroupDialog,
   type GroupDialogFor,
@@ -1478,10 +1479,12 @@ function SidebarChannels({
   const drag = useRef<Dragging | null>(null);
   const [mark, setMark] = useState<DropMark>(null);
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
-  // "Rosa: Prontas. Qual delas…": who spoke last, by their shown name, and what they said.
+  // "Rosa: Prontas. Qual delas…": who spoke last, by their shown name ("Você" for me, as the mock), and what they said.
   const lastLine = (m: NonNullable<Channel["lastMessage"]>) => {
     const body = previewBody(t, m.preview, m.meta ?? null, m.mediaKind);
-    return m.authorName ? `${shownName(m.authorName)}: ${body}` : body;
+    const mine = m.authorType === "person" && m.authorId === me.user.id;
+    const who = mine ? t("shell.you") : m.authorName ? shownName(m.authorName) : null;
+    return who ? `${who}: ${body}` : body;
   };
 
   const list = categories.data ?? [];
@@ -2220,6 +2223,16 @@ function AgentRow({
     ? `${[a.name, a.role].filter(Boolean).join(" · ")}\n${doingTitle}`
     : [a.name, a.role, now ?? word, line?.text].filter(Boolean).join(" · ");
   const roleTag = !locked && !out;
+  // The row's line as the mock (docs/adr/doug-0055-redesign-vidro.md): what it does, in lime, only while it works, and
+  // without the time (the row's title keeps it); a return it set, in the quiet tone; waiting on someone or idle, its
+  // muted role (the count says it waits).
+  const rowDoing =
+    doing &&
+    (work?.state === "working" || work?.state === "later") &&
+    // A line that only repeats its role is the role, muted.
+    doing.text.trim().toLowerCase() !== (a.role ?? "").trim().toLowerCase()
+      ? { ...doing, time: work.state === "working" ? null : doing.time }
+      : null;
   return (
     <div className="sidebar__row" data-agent-row={a.id} data-live={live || undefined} data-acts={edits ? 1 : undefined}>
       <Link
@@ -2249,7 +2262,7 @@ function AgentRow({
           {...(waitingFor ? { state: "idle" as const, expression: "closed" as const } : {})}
         />
         <span className="sidebar__item-text">
-          <span className={doing || under ? "sidebar__item-label ac-captop" : "sidebar__item-label"}>
+          <span className={rowDoing || under ? "sidebar__item-label ac-captop" : "sidebar__item-label"}>
             {shownName(a.name)}
             {working && (
               <PixelSpinner
@@ -2260,15 +2273,15 @@ function AgentRow({
               />
             )}
           </span>
-          {doing ? (
-            <AgentWorkLine line={doing} className="sidebar__item-role" />
+          {rowDoing ? (
+            <AgentWorkLine line={rowDoing} className="sidebar__item-role" />
           ) : (
             under && <span className={cx("sidebar__item-role", roleTag && "ac-tag")}>{under}</span>
           )}
         </span>
         {unread > 0 ? (
           <UnreadCount count={unread} />
-        ) : waitingFor && !doing ? (
+        ) : waitingFor && !rowDoing ? (
           <span className="sidebar__item-meta sidebar__waiting" title={t("outage.sidebar.tip", { name: waitingFor })}>
             <Icon name="waiting" size={14} />
             {t("outage.sidebar.waiting")}
@@ -2324,11 +2337,22 @@ function RightHandRow({
   onPrefetch: () => void;
   onOpen: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const fresh = rightHandSeen.useFresh(rightHandSeenKey(me.user.id, org.id));
   const shown = useAgentPresence(a.id);
   const label = t("rightHand.label");
+  const dir = useDirectory(org.id);
+  const channelList = useChannels(org.id).data;
+  // At work, its line says what it does, in lime and without the time (the mock's "··· relatório da semana").
+  const work = shown?.work ?? null;
+  const doing =
+    work?.state === "working"
+      ? workLine(t, i18n.language, work, {
+          agentName: (id) => dir.agentById.get(id)?.name,
+          channelName: (id) => channelList?.find((c) => c.id === id)?.name,
+        })
+      : null;
   return (
     <Link
       to="/org/$orgId/dm/agent/$agentId"
@@ -2343,13 +2367,18 @@ function RightHandRow({
     >
       <AgentAvatar agentId={a.id} name={a.name} size="sm" presence={shown?.presence ?? null} />
       <span className="sidebar__item-text">
-        <span className="sidebar__item-label ac-captop">{a.name}</span>
-        <span className="sidebar__item-role ac-tag">{label}</span>
+        <span className="sidebar__item-label ac-captop">{shownName(a.name)}</span>
+        {doing ? (
+          <AgentDoingLine agentId={a.id} className="sidebar__item-role" />
+        ) : (
+          <span className="sidebar__item-role ac-tag">{label}</span>
+        )}
       </span>
       {unread > 0 ? (
         <UnreadCount count={unread} />
       ) : (
-        fresh && (
+        fresh &&
+        !doing && (
           <span className="sidebar__item-meta sidebar__new">
             <span className="sidebar__new-dot" aria-hidden="true" />
             {t("rightHand.newDot")}

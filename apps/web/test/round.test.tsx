@@ -802,13 +802,14 @@ describe("agent questions (ask_user)", () => {
 });
 
 describe("flat DM replies", () => {
-  test("an agent reply without a thread lands in the timeline and clears the typing bar", async () => {
+  test("an agent reply without a thread lands in the timeline and clears its working line", async () => {
     const { socket, state } = await go(`dm/agent/${ADA_ID}`);
     await settle(4);
     const composer = screen().getByRole("combobox", { name: /Mensagem para/ });
     await act(async () => fireEvent.change(composer, { target: { value: "oi" } }));
     await act(async () => fireEvent.keyDown(composer, { key: "Enter" }));
-    expect(document.querySelector(".ac-typing__text")?.textContent).toBe("Ada pensando…");
+    // Her DM: the line under the messages, no name (docs/adr/doug-0055-redesign-vidro.md).
+    expect(document.querySelector(".vd-inl__text")?.textContent).toBe("Pensando");
     await settle(4);
     const dm = state.dms[0];
     await act(async () =>
@@ -834,6 +835,7 @@ describe("flat DM replies", () => {
     );
     await settle();
     expect(document.querySelector(".ac-typing__text")).toBeNull();
+    expect(document.querySelector(".vd-inl")).toBeNull();
     const rows = screen().getAllByRole("article");
     expect(rows[rows.length - 1]?.textContent).toContain("Oi! Em que posso ajudar?");
   });

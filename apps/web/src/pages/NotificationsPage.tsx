@@ -232,7 +232,8 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
         ? t("notifications.source.thread", { channel: name })
         : t("notifications.source.threadOnly"),
     ];
-  } else if (channel && !headlineNames(n, channelName(channel)))
+  } else if (channel && channelName(channel) && !headlineNames(n, channelName(channel)))
+    // A conversation whose name this person can't read (a DM, one they aren't in) says nothing, never a bare "#".
     [icon, label] = ["channel", t("notifications.source.channel", { name: channelName(channel) })];
   return label ? [icon, label] : null;
 }

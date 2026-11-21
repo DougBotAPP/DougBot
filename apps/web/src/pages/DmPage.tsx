@@ -1,6 +1,5 @@
 import type { DmTarget } from "@dougbot/client";
-import { addDm, useChannels } from "@dougbot/client";
-import { WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
+import { addDm } from "@dougbot/client";
 import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audience";
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -12,14 +11,13 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AudienceChip } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
-import { AgentWorkLine } from "@/components/AgentWorkLine";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
-import { useNow } from "@/components/missions/MissionBits";
 import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
@@ -28,7 +26,6 @@ import { RightHandIntro } from "@/components/RightHandIntro";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useAgentPresence } from "@/hooks/usePresence";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
@@ -125,7 +122,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 <span className="channel__name">{name}</span>
                 {agent && <AudienceChip agent={agent} />}
               </h1>
-              {agent && <DmWorkLine agentId={agent.id} />}
+              {agent && <AgentDoingLine agentId={agent.id} />}
               {agent && (
                 <span className="channel__topic channel__topic--role" data-right-hand={rightHand || undefined}>
                   {rightHand
@@ -264,25 +261,4 @@ function DmWho({
       ) : null}
     </div>
   );
-}
-
-/**
- * Under an agent's name while it works, as the mock and the sidebar's row (docs/adr/doug-0055-redesign-vidro.md): the
- * green "···" line of what it does ("montando o relatório"); the role line steps aside meanwhile (style sheet).
- */
-function DmWorkLine({ agentId }: { agentId: string }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const channels = useChannels(org.id).data;
-  const work = useAgentPresence(agentId)?.work ?? null;
-  const clock = useNow(work !== null, WORK_TICK_MS);
-  const line = workLine(
-    t,
-    i18n.language,
-    work,
-    { agentName: (id) => dir.agentById.get(id)?.name, channelName: (id) => channels?.find((c) => c.id === id)?.name },
-    clock,
-  );
-  return line ? <AgentWorkLine line={line} className="channel__topic channel__topic--work" /> : null;
 }

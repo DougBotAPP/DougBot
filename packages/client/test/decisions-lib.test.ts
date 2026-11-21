@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { AppNotification, PortalPipelineEntry } from "../src/api/types";
 import {
+  changeHandOff,
   changeRequestQuote,
   clientChangeRequests,
+  clientRoomOf,
   decisionKindOf,
   inDecisionFilter,
   matchesQuery,
@@ -68,5 +70,28 @@ describe("the clients' change requests", () => {
 
   test("the client's words quoted line by line", () => {
     expect(changeRequestQuote(" Mais claro\nE maior \n")).toBe("> Mais claro\n> E maior");
+  });
+});
+
+describe("a client's change request, handed on", () => {
+  const kinds: Record<string, "agent" | "person"> = { rosa: "agent", sony: "agent", ana: "person", bruno: "person" };
+  const kindOf = (id: string) => kinds[id] ?? null;
+  test("to the agent that made the piece, else the first other person on it, else nobody", () => {
+    expect(changeHandOff(["ana", "rosa", "sony"], kindOf, "ana")).toBe("rosa");
+    expect(changeHandOff(["ana", "bruno"], kindOf, "ana")).toBe("bruno");
+    expect(changeHandOff(["ana"], kindOf, "ana")).toBeNull();
+    expect(changeHandOff(["gone", "ana"], kindOf, "ana")).toBeNull();
+    expect(changeHandOff([], kindOf, "ana")).toBeNull();
+  });
+  test("a client's group by its name, accents and case aside", () => {
+    const channels = [
+      { id: "g", name: "general" },
+      { id: "a", name: "cafe-aurora", displayName: "Café Aurora" },
+      { id: "v", name: "vento", displayName: "Vento Sul Imóveis" },
+    ];
+    expect(clientRoomOf(channels, { client: "aurora", name: "Café Aurora" })?.id).toBe("a");
+    expect(clientRoomOf(channels, { client: "ventosul", name: "Vento Sul Imóveis" })?.id).toBe("v");
+    expect(clientRoomOf(channels, { client: "ipe", name: "Ipê" })).toBeNull();
+    expect(clientRoomOf(undefined, { client: "aurora" })).toBeNull();
   });
 });

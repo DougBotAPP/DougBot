@@ -6,7 +6,9 @@
 //   2. what waits on Ana in Decisões: three approvals and a request to connect Gmail;
 //   3. two client change requests at the approval portal (Ipê and Vento Sul);
 //   4. Café Aurora's schedule: three weeks of cards;
-//   5. a video review, "Vista Mar", version 3, with a resolved comment and a client's one.
+//   5. a video review, "Vista Mar", version 3, with a resolved comment and a client's one;
+//   6. the rest of the mock's sample: the team (6 agents, 5 people), Café Aurora's exchange with Rosa's covers, the
+//      clients' last lines, 6 routines and 2 events today, the Doug's idea, Ana's sidebar as the mock's.
 //
 // Run with the server stopped, or on a copy of its database (PGlite is one process):
 //   bun --env-file=<env with DATABASE_URL, PUBLIC_URL, AGENTES_SECRET> scripts/vidro-demo-seed.ts
@@ -29,6 +31,7 @@ import {
   clientDecision,
   createEmbeddedApprovalPortal,
   createFileArtifact,
+  createLiveFile,
   highRisk,
   insertMessage,
   memberIdsByName,
@@ -37,9 +40,12 @@ import {
   notifyApproval,
   openPersonAgentDm,
   postPauseCards,
+  proposeChange,
   sendForReview,
+  setMySidebarView,
   syncPortalTasks,
 } from "@dougbot/engine";
+import { type SheetCellData, SYSTEM, spreadsheetFromData } from "@dougbot/live";
 
 const ORG_ID = "2c1f5343-c08a-45d8-a187-2d03207624db";
 const PERSON_NAME = "Ana Ribeiro";
@@ -329,11 +335,41 @@ async function seedDougDm() {
     .select({ id: schema.messages.id })
     .from(schema.messages)
     .where(and(eq(schema.messages.orgId, ORG_ID), eq(schema.messages.channelId, dm.id), eq(schema.messages.body, ask)));
+  if (!cacauApproval) throw new Error("the post's approval comes first");
+  const [kept] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, ORG_ID),
+        eq(schema.messages.channelId, dm.id),
+        eq(schema.messages.body, "Approvals waiting: 1"),
+      ),
+    );
+  const dougCard = (createdAt: Date) =>
+    say({
+      channelId: dm.id,
+      author: { type: "agent", agentId: doug, runId: null, hop: 0, stretchId: null },
+      body: "Approvals waiting: 1",
+      meta: {
+        ...bodyCode(APPROVALS_CARD),
+        actionCard: {
+          kind: "approvals",
+          forUserId: anaId,
+          params: {
+            approvalIds: [cacauApproval?.id ?? ""],
+            why: "Bom dia, Ana. Enquanto você dormia a Rosa fez as capas do Café Aurora e a Kiara montou 6 cobranças. Só preciso de um ok seu:",
+          },
+        },
+      },
+      createdAt,
+    });
   if (said) {
+    // Its first message, the mock's one request, comes back if a run of the seed took it away.
+    if (!kept) await dougCard(ago(40 * MIN));
     created.dougDm = { channelId: dm.id, skipped: true };
     return;
   }
-  if (!cacauApproval) throw new Error("the post's approval comes first");
   const card = await say({
     channelId: dm.id,
     author: { type: "agent", agentId: doug, runId: null, hop: 0, stretchId: null },
@@ -664,7 +700,29 @@ async function seedClientChanges() {
         eq(schema.portalCards.title, "Carrossel: o que é CDB"),
       ),
     );
-  if (cdbCard) await portal.updateCard(cdbCard.id, { type: "carousel" });
+  // Who made each piece is on its card (Rosa the carousel, Sony the reel): Decisões hands the request back to them.
+  const [rosaMember, sonyMember] = await memberIdsByName(db, ORG_ID, ["rosa", "sony"]);
+  if (cdbCard)
+    await portal.updateCard(cdbCard.id, { type: "carousel", ...(rosaMember ? { members: [rosaMember] } : {}) });
+  const [vistaCard] = await db
+    .select({ id: schema.portalCards.id })
+    .from(schema.portalCards)
+    .where(
+      and(
+        eq(schema.portalCards.orgId, ORG_ID),
+        eq(schema.portalCards.client, "ventosul"),
+        eq(schema.portalCards.title, "Vista Mar"),
+      ),
+    );
+  const vista =
+    vistaCard ??
+    (await portal.createCard("ventosul", {
+      title: "Vista Mar",
+      type: "reel",
+      state: "doing",
+      members: sonyMember ? [sonyMember] : [],
+    }));
+  if (vistaCard && sonyMember) await portal.updateCard(vistaCard.id, { members: [sonyMember] });
   const ipePost = await sentBack({
     client: "ipe",
     title: "O que é CDB",
@@ -684,6 +742,7 @@ async function seedClientChanges() {
     title: "Vista Mar",
     type: "reel",
     files: [{ name: "vista-mar.mp4", bytes: vistaMarMp4 }],
+    card: vista.id,
     note: "Trocar a música do vídeo",
     atSeconds: 31,
     by: "Vento Sul Imóveis",
@@ -1036,17 +1095,642 @@ async function freshDougSession() {
   created.dougSession = startedAt.toISOString();
 }
 
+// ── 6. The mock's sample, wherever a screen still differs only by its data ──────────────────────────────────────────
+
+/** Demo only: the step titles and sublines the mock's agent pane shows, in plain words, per call of Doug's run. */
+const DOUG_STEPS = [
+  { name: "instagram_list_posts", detail: "Li os posts da semana", service: "Instagram" },
+  { name: "portal_board", detail: "Vi o que os clientes aprovaram", service: "Portal" },
+  { name: "googlesheets_create_spreadsheet", detail: "Montando a planilha", service: "Planilhas Google" },
+];
+
+/**
+ * Demo only: Doug's run (seeded once) reads as just started each time the seed runs: the exchange and the steps dated
+ * as the mock has them before now, the steps' titles and sublines in plain words.
+ */
+async function refreshDougRun() {
+  const dm = await openPersonAgentDm(db, ORG_ID, anaId, doug);
+  const [ask] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, ORG_ID),
+        eq(schema.messages.channelId, dm.id),
+        eq(schema.messages.body, "Pode. E monta o relatório da semana pros 3 clientes?"),
+      ),
+    );
+  if (!ask) return;
+  const [run] = await db
+    .select({ id: schema.agentRuns.id })
+    .from(schema.agentRuns)
+    .where(and(eq(schema.agentRuns.orgId, ORG_ID), eq(schema.agentRuns.triggerMessageId, ask.id)));
+  if (!run) return;
+  const at = (min: number) => ago(min * MIN).toISOString();
+  const dated = async (body: string, min: number) =>
+    db.execute(sql`update ${schema.messages} set created_at = ${at(min)}::timestamptz
+      where org_id = ${ORG_ID}::uuid and channel_id = ${dm.id}::uuid and body = ${body}`);
+  await dated("Approvals waiting: 1", 40);
+  await dated("Pode. E monta o relatório da semana pros 3 clientes?", 6.5);
+  await dated("Deixa comigo. Te mostro antes de mandar.", 5.5);
+  await db
+    .update(schema.agentRuns)
+    .set({ startedAt: ago(6 * MIN), workingSince: ago(2 * MIN), heartbeatAt: new Date(Date.now() + KEEP_MS) })
+    .where(eq(schema.agentRuns.id, run.id));
+  // Each call's step and its result: plain words for the title, the service as the grey line under it.
+  const times = { call: [5, 4, 2], result: [4.5, 3] };
+  for (const [i, step] of DOUG_STEPS.entries()) {
+    const toolUseId = `toolu_demo_report_${i + 1}`;
+    await db.execute(sql`update ${schema.agentRunSteps}
+      set data = data || ${JSON.stringify({ detail: step.detail, service: step.service })}::jsonb,
+        created_at = ${at(times.call[i] ?? 2)}::timestamptz
+      where run_id = ${run.id}::uuid and kind = 'tool_call' and data->>'toolUseId' = ${toolUseId}`);
+    const result = times.result[i];
+    if (result !== undefined)
+      await db.execute(sql`update ${schema.agentRunSteps} set created_at = ${at(result)}::timestamptz
+        where run_id = ${run.id}::uuid and kind = 'tool_result' and data->>'toolUseId' = ${toolUseId}`);
+  }
+  await db
+    .update(schema.agents)
+    .set({ statusText: "montando o relatório da semana", statusAt: ago(5 * MIN) })
+    .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, doug)));
+  created.dougRunRefreshed = run.id;
+}
+
+/** The mock's table in the Doug's report (desk.html, the agent pane): client, posts, reach and first-time approvals. */
+const REPORT_ROWS: [string, number, number, number][] = [
+  ["Café Aurora", 8, 42310, 1],
+  ["Vento Sul", 5, 18904, 0.8],
+  ["Ipê", 5, 9122, 0.8],
+];
+
+/**
+ * The file the Doug's run is making: a live spreadsheet "Relatório da semana" in Ana's DM with him, made through the
+ * engine (`createLiveFile`, the sheet written by `spreadsheetFromData`), so its preview is the server's own. Touched a
+ * minute before now on each run of the seed: the agent pane shows the newest file changed since the run started.
+ */
+async function seedReport() {
+  const dm = await openPersonAgentDm(db, ORG_ID, anaId, doug);
+  const title = "Relatório da semana";
+  // Made again on each run (the one before goes to the trash), so it always reads as the mock's.
+  await db
+    .update(schema.artifacts)
+    .set({ deletedAt: new Date() })
+    .where(
+      and(
+        eq(schema.artifacts.orgId, ORG_ID),
+        eq(schema.artifacts.channelId, dm.id),
+        eq(schema.artifacts.title, title),
+        eq(schema.artifacts.kind, "spreadsheet"),
+        sql`${schema.artifacts.deletedAt} is null`,
+      ),
+    );
+  const [run] = await db
+    .select({ id: schema.agentRuns.id })
+    .from(schema.agentRuns)
+    .where(
+      and(
+        eq(schema.agentRuns.orgId, ORG_ID),
+        eq(schema.agentRuns.channelId, dm.id),
+        eq(schema.agentRuns.status, "running"),
+      ),
+    );
+  const bold = { b: 1 as const };
+  const right = { ha: "r" as const };
+  const cells: SheetCellData[] = ["Cliente", "Posts", "Alcance", "Aprov."].map((v, c) => ({
+    r: 0,
+    c,
+    v,
+    s: c === 0 ? bold : { ...bold, ...right },
+  }));
+  for (const [i, [client, posts, reach, approved]] of REPORT_ROWS.entries()) {
+    cells.push(
+      { r: i + 1, c: 0, v: client },
+      { r: i + 1, c: 1, v: posts },
+      // The reach as the mock writes it, in Brazilian digits ("42.310"): the preview the server keeps is in English.
+      { r: i + 1, c: 2, v: reach.toLocaleString("pt-BR"), s: right },
+      { r: i + 1, c: 3, v: approved, s: { nf: "0%" } },
+    );
+  }
+  const made = await createLiveFile(
+    artifacts,
+    { type: "agent", agentId: doug, channelId: dm.id, threadId: null, runId: run?.id ?? null },
+    ORG_ID,
+    {
+      kind: "spreadsheet",
+      title,
+      channelId: dm.id,
+      locale: "pt-BR",
+      init: (doc) => spreadsheetFromData(doc, { sheets: [{ name: "Relatório", rows: 4, cols: 4, cells }] }, SYSTEM),
+    },
+  );
+  await db
+    .update(schema.artifacts)
+    .set({ updatedAt: ago(MIN) })
+    .where(eq(schema.artifacts.id, made.id));
+  created.report = made.id;
+}
+
+/** The team beside Ana: the mock's "6 agentes · 5 pessoas" and Bruno, in Café Aurora's group. */
+const PEOPLE = [
+  { name: "Bruno", email: "bruno@estudiofarol.example" },
+  { name: "Marina Alves", email: "marina@estudiofarol.example" },
+  { name: "Lucas Prado", email: "lucas@estudiofarol.example" },
+  { name: "Júlia Reis", email: "julia@estudiofarol.example" },
+];
+/** The demo's agents past the mock's six: archived, so the team counts and lists as the mock's. */
+const PAST_THE_MOCK = ["chess", "copywriter", "cortes", "pesquisador-growth", "suporte", "humanizador"];
+
+async function seedTeam() {
+  const ids: Record<string, string> = {};
+  for (const p of PEOPLE) {
+    const [had] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, p.email));
+    const id = had?.id ?? `demo-${slug(p.name)}`;
+    if (!had) await db.insert(schema.users).values({ id, name: p.name, email: p.email, emailVerified: true });
+    else await db.update(schema.users).set({ name: p.name }).where(eq(schema.users.id, id));
+    await db
+      .insert(schema.organizationMembers)
+      .values({ orgId: ORG_ID, userId: id, role: "member", handle: slug(p.name.split(" ")[0] ?? p.name) })
+      .onConflictDoNothing();
+    ids[p.name] = id;
+  }
+  const past = agentRows.filter((a) => PAST_THE_MOCK.includes(a.handle)).map((a) => a.id);
+  if (past.length > 0)
+    await db
+      .update(schema.agents)
+      .set({ archivedAt: new Date() })
+      .where(and(eq(schema.agents.orgId, ORG_ID), inArray(schema.agents.id, past), sql`archived_at is null`));
+  // Ana's sidebar as the mock's: nothing pinned under the Doug, Time with Rosa and Kiara.
+  await setMySidebarView(db, ORG_ID, anaId, {
+    agentSort: "recent",
+    showAllAgents: false,
+    pins: { agents: [], channels: [], people: [] },
+    hiddenAgents: [sony, junin, agentId("mark")],
+  });
+  created.team = { people: Object.keys(ids).length + 1, archived: past.length };
+  return ids;
+}
+
+/** Ana's channels as the mock's Clientes: the three clients only (she leaves the studio's own channels). */
+async function clientsOnly() {
+  const others = channelRows.filter((c) => c.name === "estudio" || c.name === "general").map((c) => c.id);
+  if (others.length === 0) return;
+  await db
+    .update(schema.channels)
+    .set({ archivedAt: new Date() })
+    .where(and(eq(schema.channels.orgId, ORG_ID), inArray(schema.channels.id, others), sql`archived_at is null`));
+  await db
+    .delete(schema.channelMembers)
+    .where(
+      and(
+        eq(schema.channelMembers.orgId, ORG_ID),
+        eq(schema.channelMembers.userId, anaId),
+        inArray(schema.channelMembers.channelId, others),
+      ),
+    );
+}
+
+/**
+ * Where a cover's words end: inside the middle band the conversation's picture row shows of a portrait picture (it
+ * crops to about 1.5 wide for 1 high), so the title reads there as on the mock's cards.
+ */
+const COVER_BOTTOM = 990;
+/** The covers' drawing, kept on Rosa's message: an older one is drawn again. */
+const COVER_V = 2;
+/** A cover as Rosa draws them: the gradient, the client's name small, the title in a serif under it. */
+function cover(name: string, colors: string[], title: string[]) {
+  const font = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf";
+  const text = (t: string) => t.replaceAll("\\", "").replaceAll(":", "\\:").replaceAll("'", "’");
+  const lines = title.map(
+    (line, i) =>
+      `drawtext=fontfile=${font}:text='${text(line)}':fontcolor=0xF7EFE6:fontsize=96:x=80:y=${COVER_BOTTOM - 96 - (title.length - 1 - i) * 110}`,
+  );
+  return ffmpeg(name, [
+    "-f",
+    "lavfi",
+    "-i",
+    `gradients=s=1080x1350:${colors.map((c, i) => `c${i}=0x${c}`).join(":")}:nb_colors=${colors.length}:seed=7:type=radial`,
+    "-vf",
+    [
+      `drawtext=fontfile=${font}:text='CAFÉ AURORA':fontcolor=0xF7EFE6@0.7:fontsize=34:x=82:y=${COVER_BOTTOM - 96 - (title.length - 1) * 110 - 56}`,
+      ...lines,
+    ].join(","),
+    "-frames:v",
+    "1",
+  ]);
+}
+
+/**
+ * Café Aurora's group as the mock (s=grupo): a session starts before the exchange (the demo's older talk stays in
+ * "Sessões anteriores"), Ana asks Rosa for 3 covers, Rosa answers with them, Sony offers a reel. Ana read up to her own
+ * message, so the group shows 2 unread. The group's people: Rosa, Sony, the Doug, Ana and Bruno.
+ */
+async function seedCafeGroup(people: Record<string, string>) {
+  const keep = new Set([doug, rosa, sony]);
+  const others = agentRows.filter((a) => !keep.has(a.id)).map((a) => a.id);
+  await db
+    .delete(schema.channelMembers)
+    .where(
+      and(
+        eq(schema.channelMembers.orgId, ORG_ID),
+        eq(schema.channelMembers.channelId, cafe),
+        inArray(schema.channelMembers.agentId, others),
+      ),
+    );
+  const bruno = people.Bruno;
+  if (bruno)
+    await db
+      .insert(schema.channelMembers)
+      .values({ orgId: ORG_ID, channelId: cafe, userId: bruno })
+      .onConflictDoNothing();
+  const ask = "@rosa 3 capas pro post de cacau e canela, estilo de outubro";
+  const [had] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, ORG_ID), eq(schema.messages.channelId, cafe), eq(schema.messages.body, ask)));
+  const times = { ask: 9 * MIN, rosa: 2 * MIN, sony: 1 * MIN };
+  const bodies = [ask, "Prontas. Eu postaria a primeira.", "Quer que eu faça um reels com elas?"];
+  const [covers] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, ORG_ID),
+        eq(schema.messages.channelId, cafe),
+        eq(schema.messages.body, bodies[1] ?? ""),
+      ),
+    );
+  if (had && (covers?.meta as { coverV?: number } | undefined)?.coverV !== COVER_V) {
+    // Covers drawn before their words moved into view: the exchange is written again.
+    await db
+      .delete(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.orgId, ORG_ID),
+          eq(schema.messages.channelId, cafe),
+          inArray(schema.messages.body, bodies),
+        ),
+      );
+    await db
+      .delete(schema.conversationSessions)
+      .where(and(eq(schema.conversationSessions.channelId, cafe), eq(schema.conversationSessions.startedBy, anaId)));
+  }
+  const again = had && (covers?.meta as { coverV?: number } | undefined)?.coverV === COVER_V;
+  if (again) {
+    // Seeded already: dated again before now, as the mock has them.
+    for (const [body, ms] of [
+      [ask, times.ask],
+      ["Prontas. Eu postaria a primeira.", times.rosa],
+      ["Quer que eu faça um reels com elas?", times.sony],
+    ] as const)
+      await db.execute(sql`update ${schema.messages} set created_at = ${ago(ms).toISOString()}::timestamptz
+        where org_id = ${ORG_ID}::uuid and channel_id = ${cafe}::uuid and body = ${body}`);
+    await db.execute(sql`update ${schema.conversationSessions} set started_at = ${ago(times.ask + MIN).toISOString()}::timestamptz
+      where org_id = ${ORG_ID}::uuid and channel_id = ${cafe}::uuid and started_by = ${anaId}
+        and started_at = (select max(started_at) from ${schema.conversationSessions} where channel_id = ${cafe}::uuid)`);
+  } else {
+    await db.insert(schema.conversationSessions).values({
+      id: crypto.randomUUID(),
+      orgId: ORG_ID,
+      channelId: cafe,
+      startedBy: anaId,
+      startedAt: ago(times.ask + MIN),
+    });
+    await say({
+      channelId: cafe,
+      author: { type: "person", userId: anaId },
+      body: ask,
+      createdAt: ago(times.ask),
+    });
+    const covers = [
+      {
+        name: "notas-de-cacau-e-canela.png",
+        colors: ["2b150b", "8a4f2a", "c98a55"],
+        title: ["Notas de cacau", "& canela"],
+      },
+      { name: "cacau-e-canela.png", colors: ["6f4a30", "c9976a", "f0d2b0"], title: ["Cacau & canela"] },
+      { name: "o-inverno-tem-cheiro.png", colors: ["1d130e", "4a3326", "7a5a45"], title: ["O inverno tem", "cheiro"] },
+    ];
+    const files = [];
+    for (const c of covers) {
+      const id = await agentPicture(rosa, cafe, null, c.name, cover(c.name, c.colors, c.title));
+      files.push({ id, version: 1, title: c.name.replace(/\.png$/, ""), width: 1080, height: 1350 });
+    }
+    await say({
+      channelId: cafe,
+      author: { type: "agent", agentId: rosa, runId: null, hop: 0, stretchId: null },
+      body: "Prontas. Eu postaria a primeira.",
+      meta: { artifacts: files, coverV: COVER_V },
+      createdAt: ago(times.rosa),
+    });
+    await say({
+      channelId: cafe,
+      author: { type: "agent", agentId: sony, runId: null, hop: 0, stretchId: null },
+      body: "Quer que eu faça um reels com elas?",
+      createdAt: ago(times.sony),
+    });
+  }
+  await db
+    .insert(schema.channelReads)
+    .values({ orgId: ORG_ID, channelId: cafe, userId: anaId, lastReadAt: ago(times.ask - 1000) })
+    .onConflictDoUpdate({
+      target: [schema.channelReads.channelId, schema.channelReads.userId],
+      set: { lastReadAt: ago(times.ask - 1000) },
+    });
+  // The group's people listed as the mock's: Rosa, Sony, the Doug.
+  for (const [i, id] of [rosa, sony, doug].entries())
+    await db
+      .update(schema.channelMembers)
+      .set({ createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)) })
+      .where(and(eq(schema.channelMembers.channelId, cafe), eq(schema.channelMembers.agentId, id)));
+  created.cafeGroup = { reseeded: !again };
+}
+
+/**
+ * The other two clients' last lines as the mock's sidebar: Sony cutting Vento Sul's video (a run at work, his status
+ * says so), Ana's "Manda a versão azul." in Ipê's group. Both read.
+ */
+async function seedClientLines() {
+  const lines = [
+    {
+      key: "ask",
+      channel: ventoSul,
+      body: "@sony corta o Vista Mar em 30 s pro feed?",
+      author: { type: "person" as const, userId: anaId },
+      min: 30,
+    },
+    {
+      key: "sony",
+      channel: ventoSul,
+      body: "Cortando o vídeo do Vista Mar.",
+      author: { type: "agent" as const, agentId: sony, runId: null, hop: 0, stretchId: null },
+      min: 25,
+    },
+    {
+      key: "ipe",
+      channel: ipe,
+      body: "Manda a versão azul.",
+      author: { type: "person" as const, userId: anaId },
+      min: 50,
+    },
+  ];
+  const ids: Record<string, string> = {};
+  for (const l of lines) {
+    const [had] = await db
+      .select({ id: schema.messages.id })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.orgId, ORG_ID),
+          eq(schema.messages.channelId, l.channel),
+          eq(schema.messages.body, l.body),
+        ),
+      );
+    if (had) {
+      await db
+        .update(schema.messages)
+        .set({ createdAt: ago(l.min * MIN) })
+        .where(eq(schema.messages.id, had.id));
+      ids[l.key] = had.id;
+    } else
+      ids[l.key] = (
+        await say({ channelId: l.channel, author: l.author, body: l.body, createdAt: ago(l.min * MIN) })
+      ).id;
+    await db
+      .insert(schema.channelReads)
+      .values({ orgId: ORG_ID, channelId: l.channel, userId: anaId, lastReadAt: new Date() })
+      .onConflictDoUpdate({
+        target: [schema.channelReads.channelId, schema.channelReads.userId],
+        set: { lastReadAt: new Date() },
+      });
+  }
+  const trigger = ids.ask;
+  if (!trigger) return;
+  // Sony at work in Vento Sul's group, as the dispatcher would have him (heartbeat ahead: no worker serves the demo).
+  const [atWork] = await db
+    .select({ id: schema.agentRuns.id })
+    .from(schema.agentRuns)
+    .where(
+      and(
+        eq(schema.agentRuns.orgId, ORG_ID),
+        eq(schema.agentRuns.agentId, sony),
+        eq(schema.agentRuns.channelId, ventoSul),
+        eq(schema.agentRuns.status, "running"),
+      ),
+    );
+  const run =
+    atWork ??
+    (
+      await db
+        .insert(schema.agentRuns)
+        .values({
+          orgId: ORG_ID,
+          agentId: sony,
+          channelId: ventoSul,
+          threadRootId: trigger,
+          triggerMessageId: trigger,
+          trigger: "mention",
+          hop: 0,
+          status: "running",
+          startedAt: ago(25 * MIN),
+          heartbeatAt: new Date(Date.now() + KEEP_MS),
+          workingSince: ago(20 * MIN),
+        })
+        .returning({ id: schema.agentRuns.id })
+    )[0];
+  if (run)
+    await db
+      .update(schema.agents)
+      .set({
+        statusSource: "self",
+        statusText: "cortando o vídeo",
+        statusEmoji: null,
+        statusBusy: false,
+        statusRunId: run.id,
+        statusUntil: null,
+        statusKind: null,
+        statusSubject: null,
+        statusAt: ago(20 * MIN),
+      })
+      .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, sony)));
+}
+
+/**
+ * Rosa in Ana's Time list, above Kiara as the mock has them: her DM with a line from today (Ana read it). The Doug's DM
+ * is read too, so his row shows his work and not "Novo".
+ */
+async function seedRosaDm() {
+  const dm = await openPersonAgentDm(db, ORG_ID, anaId, rosa);
+  const body = "Subi as 3 capas no grupo do Café Aurora.";
+  const [had] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(eq(schema.messages.orgId, ORG_ID), eq(schema.messages.channelId, dm.id), eq(schema.messages.body, body)),
+    );
+  if (had)
+    await db
+      .update(schema.messages)
+      .set({ createdAt: ago(2 * MIN) })
+      .where(eq(schema.messages.id, had.id));
+  else
+    await say({
+      channelId: dm.id,
+      author: { type: "agent", agentId: rosa, runId: null, hop: 0, stretchId: null },
+      body,
+      createdAt: ago(2 * MIN),
+    });
+  const douglas = await openPersonAgentDm(db, ORG_ID, anaId, doug);
+  for (const channelId of [dm.id, douglas.id])
+    await db
+      .insert(schema.channelReads)
+      .values({ orgId: ORG_ID, channelId, userId: anaId, lastReadAt: new Date() })
+      .onConflictDoUpdate({
+        target: [schema.channelReads.channelId, schema.channelReads.userId],
+        set: { lastReadAt: new Date() },
+      });
+}
+
+/** Ferramentas' lines as the mock's: 6 automatic routines (none due while the demo runs), 2 events today. */
+const ROUTINES = [
+  { agent: "doug", name: "Relatório da semana", phrase: "toda sexta às 17h", cron: "0 17 * * 5" },
+  { agent: "doug", name: "Resumo dos clientes", phrase: "toda segunda às 9h", cron: "0 9 * * 1" },
+  { agent: "rosa", name: "Posts da semana", phrase: "toda segunda às 10h", cron: "0 10 * * 1" },
+  { agent: "kiara", name: "Cobranças do mês", phrase: "todo dia 1 às 9h", cron: "0 9 1 * *" },
+  { agent: "sony", name: "Cortes da semana", phrase: "toda quarta às 14h", cron: "0 14 * * 3" },
+  { agent: "junin", name: "Cópia do site", phrase: "todo dia às 3h", cron: "0 3 * * *" },
+];
+
+async function seedRoutinesAndAgenda() {
+  const have = new Set(
+    (
+      await db
+        .select({ name: schema.routines.name })
+        .from(schema.routines)
+        .where(and(eq(schema.routines.orgId, ORG_ID), sql`deleted_at is null`))
+    ).map((r) => r.name),
+  );
+  for (const r of ROUTINES) {
+    if (have.has(r.name)) continue;
+    await db.insert(schema.routines).values({
+      orgId: ORG_ID,
+      agentId: agentId(r.agent),
+      name: r.name,
+      prompt: r.name,
+      target: { type: "dm" },
+      triggerType: "schedule",
+      phrase: r.phrase,
+      cron: r.cron,
+      timezone: "America/Sao_Paulo",
+      active: true,
+      // Demo only: due a month ahead, so no worker fires one while the demo runs.
+      nextRunAt: new Date(Date.now() + KEEP_MS),
+      createdByUserId: anaId,
+    });
+  }
+  // Today's two events, in São Paulo's day (the demo's), in the clients' groups Ana is in.
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const events = [
+    { title: "Reunião com o Café Aurora", start: "15:00", end: "15:30", channel: cafe },
+    { title: "Gravação do Vista Mar", start: "17:00", end: "18:00", channel: ventoSul },
+  ];
+  for (const e of events) {
+    const startAt = new Date(`${day}T${e.start}:00-03:00`);
+    const [had] = await db
+      .select({ id: schema.calendarEvents.id })
+      .from(schema.calendarEvents)
+      .where(and(eq(schema.calendarEvents.orgId, ORG_ID), eq(schema.calendarEvents.title, e.title)));
+    const values = { startAt, endAt: new Date(`${day}T${e.end}:00-03:00`) };
+    if (had) await db.update(schema.calendarEvents).set(values).where(eq(schema.calendarEvents.id, had.id));
+    else
+      await db.insert(schema.calendarEvents).values({
+        orgId: ORG_ID,
+        title: e.title,
+        ...values,
+        timezone: "America/Sao_Paulo",
+        channelId: e.channel,
+        createdByType: "person",
+        createdById: anaId,
+      });
+  }
+  created.agenda = { routines: ROUTINES.length, eventsToday: events.length, day };
+}
+
+/** The agents' names in display case, as the mock writes them ("Rosa", not "ROSA"). */
+async function displayNames() {
+  for (const a of agentRows) {
+    const [row] = await db.select({ name: schema.agents.name }).from(schema.agents).where(eq(schema.agents.id, a.id));
+    if (!row || row.name !== row.name.toUpperCase() || row.name.length < 2) continue;
+    const name = row.name.charAt(0) + row.name.slice(1).toLowerCase();
+    await db.update(schema.agents).set({ name }).where(eq(schema.agents.id, a.id));
+  }
+}
+
+/** Decisões' "Ideias do time": the Doug proposes doing the week's report on his own every Friday. */
+async function seedIdea() {
+  const rationale = "Relatório toda sexta: já fiz 3 vezes à mão, posso fazer sozinho e te mostrar antes de mandar.";
+  const [had] = await db
+    .select({ id: schema.contextProposals.id })
+    .from(schema.contextProposals)
+    .where(and(eq(schema.contextProposals.orgId, ORG_ID), eq(schema.contextProposals.rationale, rationale)));
+  if (had) return;
+  const made = await proposeChange(
+    { db },
+    {
+      orgId: ORG_ID,
+      agentId: doug,
+      target: "agent_instructions",
+      change: "Toda sexta às 17h, monte o relatório da semana dos clientes e mostre para a Ana antes de mandar.",
+      rationale,
+      requesterId: anaId,
+    },
+  );
+  created.idea = { proposals: made.proposals.length, skipped: made.skipped };
+}
+
+/**
+ * Demo only: Doug's DM holds the mock's one request. The other requests the seed asked for (in Ipê's group) were
+ * relayed to his DM as they were asked; they wait in Decisões and in their group, not here.
+ */
+async function dougDmAsTheMock() {
+  const dm = await openPersonAgentDm(db, ORG_ID, anaId, doug);
+  const others = Object.entries((created.approvals ?? {}) as Record<string, string>)
+    .filter(([title]) => title !== "Post “Cacau e canela”")
+    .map(([, id]) => id);
+  for (const id of others)
+    await db.execute(
+      sql`delete from messages where org_id = ${ORG_ID} and channel_id = ${dm.id} and body <> 'Approvals waiting: 1' and meta::text like ${`%${id}%`}`,
+    );
+  // The first message lists the post's request alone, as the mock.
+  if (cacauApproval)
+    await db.execute(
+      sql`update messages set meta = jsonb_set(meta, '{actionCard,params,approvalIds}', ${JSON.stringify([cacauApproval.id])}::jsonb)
+        where org_id = ${ORG_ID} and channel_id = ${dm.id} and body = 'Approvals waiting: 1'`,
+    );
+}
+
 // ── Run (at the end of the file: the steps above use what the whole module declares) ────────────────────────────────
 
 try {
   await seedDecisions();
   await seedDougDm();
+  await refreshDougRun();
+  await seedReport();
   await freshDougSession();
   await seedGmailRequest();
   await seedClientChanges();
   await seedSchedule();
   await shelveOlderCards();
   await seedReview();
+  const people = await seedTeam();
+  await clientsOnly();
+  await seedCafeGroup(people);
+  await seedClientLines();
+  await seedRosaDm();
+  await seedRoutinesAndAgenda();
+  await seedIdea();
+  await dougDmAsTheMock();
+  await displayNames();
   await unrouted();
   console.log(JSON.stringify(created, null, 2));
 } finally {

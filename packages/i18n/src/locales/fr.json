@@ -5439,6 +5439,11 @@
     "askPlainOther": "J'ai besoin d'un accord pour continuer :",
     "seeEmail": "Voir l'e-mail",
     "seeDetails": "Voir les détails",
+    "go": {
+      "post": "Publier",
+      "send": "Envoyer"
+    },
+    "seeFirst": "Voir avant",
     "notNow": "Pas maintenant",
     "askMany_one": "J'ai besoin de votre accord pour continuer ceci :",
     "askMany_many": "J'ai besoin de votre accord pour continuer ces {{count}} actions :",
@@ -11937,6 +11942,15 @@
     }
   },
   "composer": {
+    "plus": "Joindre et plus",
+    "dictation": {
+      "start": "Dicter",
+      "stop": "Arrêter et écrire",
+      "working": "J'écris ce que vous avez dit…",
+      "blocked": "Le micro est bloqué pour ce site. Autorisez-le dans le navigateur pour dicter.",
+      "nothing": "Rien n'a été entendu. Réessayez plus près du micro.",
+      "failed": "Impossible de transformer ce que vous avez dit en texte. Réessayez."
+    },
     "commands": "Commandes",
     "report": "/rapport",
     "reportText": "{{name}} rédige un document",
@@ -24789,6 +24803,13 @@
       "whatsapp": "Les conversations de vos numéros",
       "notifications": "Tout ce qui s'est passé, dans l'ordre",
       "memory": "Ce que les agents ont appris de l'équipe"
+    },
+    "pick": {
+      "use": "Prendre la n° {{n}}",
+      "change": "Changer quelque chose",
+      "useReply": "Tu peux prendre la n° {{n}}.",
+      "saved": "Les {{count}} sont dans Fichiers",
+      "savedOne": "Enregistré dans Fichiers"
     },
     "tiles": {
       "routines": "Routines",

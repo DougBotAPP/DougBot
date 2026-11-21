@@ -231,6 +231,7 @@ import {
 } from "./events";
 import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
+import { pickOnReply } from "./file-pick";
 import { comesBackHere, FOLLOW_UP_TOOL, wakesLater } from "./follow-through";
 import { cutText, hasQuestionMark } from "./format";
 import type { ModelGateway } from "./gateway";
@@ -666,6 +667,8 @@ export interface Transcript {
   memoryUpdates?: MemoryUpdate[];
   /** Artifacts created or changed by tools, not yet attached to a posted message (`meta.artifacts`, with titles). */
   artifacts?: ArtifactLink[];
+  /** The file it would use among those (`suggest_file`), for the reply that carries it (`meta.pick`). */
+  pick?: string;
   /** A mission proposed with its home elsewhere (a flat DM's new thread): the reply carries its link card (`meta.missionLink`). */
   missionLink?: { missionId: string; threadId: string } | null;
   /** Agents it consulted (`ask_agent`, ADR 0034), not yet shown on a posted message (`meta.consulted`). */
@@ -7410,6 +7413,8 @@ const FEEDBACK_SEND = "feedbackSend";
 function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   const updates = t.memoryUpdates ?? [];
   const files = t.artifacts ?? [];
+  // The option it would use among its files (`suggest_file`): only a file this reply carries.
+  const pick = pickOnReply(t.pick, files);
   const link = t.missionLink ?? null;
   const consulted = t.consulted ?? [];
   const browser = t.browser ?? [];
@@ -7433,6 +7438,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
     return undefined;
   t.memoryUpdates = [];
   t.artifacts = [];
+  t.pick = undefined;
   t.missionLink = null;
   t.consulted = [];
   t.browser = [];
@@ -7447,6 +7453,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   if (toolOff) meta.toolOff = toolOff;
   if (updates.length > 0) meta.memoryUpdates = updates;
   if (files.length > 0) meta.artifacts = files;
+  if (pick) meta.pick = pick;
   if (link) meta.missionLink = link;
   if (consulted.length > 0) meta.consulted = consulted;
   if (browser.length > 0) meta.browser = { steps: browser };

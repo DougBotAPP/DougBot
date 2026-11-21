@@ -5439,6 +5439,11 @@
     "askPlainOther": "Mi serve un OK per andare avanti:",
     "seeEmail": "Vedi l'email",
     "seeDetails": "Vedi i dettagli",
+    "go": {
+      "post": "Pubblica",
+      "send": "Invia"
+    },
+    "seeFirst": "Vedi prima",
     "notNow": "Non ora",
     "askMany_one": "Mi serve il tuo OK per andare avanti con questa:",
     "askMany_many": "Mi serve il tuo OK per andare avanti con queste {{count}}:",
@@ -11956,6 +11961,15 @@
     }
   },
   "composer": {
+    "plus": "Allega e altro",
+    "dictation": {
+      "start": "Detta",
+      "stop": "Ferma e scrivi",
+      "working": "Sto scrivendo quello che hai detto…",
+      "blocked": "Il microfono è bloccato per questo sito. Consentilo nel browser per dettare.",
+      "nothing": "Non si è sentito nulla. Riprova più vicino al microfono.",
+      "failed": "Non è stato possibile trasformare quello che hai detto in testo. Riprova."
+    },
     "commands": "Comandi",
     "report": "/report",
     "reportText": "{{name}} crea un documento",
@@ -24798,6 +24812,13 @@
       "whatsapp": "Le conversazioni dei tuoi numeri",
       "notifications": "Tutto ciò che è successo, in ordine",
       "memory": "Ciò che gli agenti hanno imparato dal team"
+    },
+    "pick": {
+      "use": "Usa la {{n}}ª",
+      "change": "Cambia qualcosa",
+      "useReply": "Puoi usare la {{n}}ª.",
+      "saved": "Salvate tutte e {{count}} in File",
+      "savedOne": "Salvato in File"
     },
     "tiles": {
       "routines": "Routine",

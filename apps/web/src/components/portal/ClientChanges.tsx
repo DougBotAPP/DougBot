@@ -1,11 +1,17 @@
 import type { PortalPipelineEntry } from "@dougbot/client";
-import { useApi, usePortalOverview, usePortalPipeline } from "@dougbot/client";
-import { changeRequestQuote, clientChangeRequests, matchesQuery } from "@dougbot/client/lib/decisions";
+import { useApi, useChannelMembers, useChannels, usePortalOverview, usePortalPipeline } from "@dougbot/client";
+import {
+  changeHandOff,
+  changeRequestQuote,
+  clientChangeRequests,
+  clientRoomOf,
+  matchesQuery,
+} from "@dougbot/client/lib/decisions";
 import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { portalClientColors, portalClientLogos, portalClientName } from "@dougbot/client/lib/portal";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, Icon } from "@dougbot/ui";
+import { Button } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,9 +30,11 @@ const CARD_ID = /^c-[0-9a-f]{6,32}$/;
 /**
  * Decisões' "Pedidos de alteração dos clientes" (docs/adr/doug-0055-redesign-vidro.md §9): one row per piece of work a
  * client sent back with words, read from the portal's pipeline (no store of its own). The row says what they asked,
- * on which client and piece and when; its button hands it to whoever holds the work (the card's first member), as a
- * message in their conversation with the client's words quoted, and a click on the rest opens the card on its board.
- * Nothing here where the workspace has no portal, nobody asked, or `query` finds none.
+ * on which client and piece and when. Its lime "Passar p/ <agent>" (the mock's) hands it to the agent that made the
+ * piece (`changeHandOff`: the first agent on the card, else the first other person on it, else the client's group's
+ * first agent), as a message in their conversation with the client's words quoted; "Abrir", beside it in glass, and a
+ * click on the rest open the card on its board. Nothing here where the workspace has no portal, nobody asked, or
+ * `query` finds none.
  */
 export function ClientChanges({ query = "" }: { query?: string }) {
   const { t, i18n } = useTranslation();
@@ -37,6 +45,8 @@ export function ClientChanges({ query = "" }: { query?: string }) {
   const overview = usePortalOverview(org.id, on).data?.clients;
   const pipeline = usePortalPipeline(org.id, on);
   const people = usePortalPeople();
+  const channels = useChannels(org.id).data;
+  const kindOf = (id: string) => people.who(id)?.type ?? null;
   const logos = portalClientLogos(overview);
   const colors = portalClientColors(overview);
   const typeWord = (e: PortalPipelineEntry) => t(`portal.types.${e.type}`).toLocaleLowerCase(i18n.language);
@@ -51,7 +61,10 @@ export function ClientChanges({ query = "" }: { query?: string }) {
       </h2>
       <ul className="dc-grid">
         {requests.map((e) => {
-          const lead = e.members[0] ? people.who(e.members[0]) : null;
+          const handOff = changeHandOff(e.members, kindOf, me.user.id);
+          const room = handOff
+            ? null
+            : clientRoomOf(channels, { client: e.client, name: overview?.find((c) => c.client === e.client)?.name });
           return (
             <ChangeRow
               key={`${e.client}/${e.id}`}
@@ -65,8 +78,8 @@ export function ClientChanges({ query = "" }: { query?: string }) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              // Handed on to whoever holds it; one's own work, or nobody's, opens on its board instead.
-              to={lead && lead.id !== me.user.id ? lead : null}
+              to={handOff ? people.who(handOff) : null}
+              room={room?.id ?? null}
             />
           );
         })}
@@ -80,16 +93,24 @@ function ChangeRow({
   logo,
   color,
   meta,
-  to,
+  to: on,
+  room,
 }: {
   entry: PortalPipelineEntry;
   logo: string | undefined;
   color: Parameters<typeof ClientMark>[0]["color"];
   meta: string;
+  /** Who made the piece, or the first other person on it. */
   to: PortalWho | null;
+  /** Nobody on it: the client's group, whose first agent takes it. */
+  room: string | null;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const people = usePortalPeople();
+  const roomMembers = useChannelMembers(org.id, room ?? "", !on && room !== null).data;
+  const roomAgent = roomMembers?.find((m) => m.type === "agent");
+  const to = on ?? (roomAgent ? people.who(roomAgent.id) : null);
   const api = useApi();
   const toast = useToast();
   const navigate = useNavigate();
@@ -138,23 +159,31 @@ function ChangeRow({
           <small className="dc-row__meta">{meta}</small>
         </span>
       </Link>
-      {to ? (
-        <Button
-          size="sm"
-          className="dc-row__act"
-          loading={state === "sending"}
-          disabled={state === "sent"}
-          icon={state === "sent" ? "check" : undefined}
-          onClick={() => void pass()}
-        >
-          {state === "sent" ? t("decisionsPage.changes.sent", { name }) : t("decisionsPage.changes.pass", { name })}
+      <span className="dc-row__acts">
+        {to && (
+          <Button
+            size="sm"
+            variant="primary"
+            className="dc-row__act"
+            loading={state === "sending"}
+            disabled={state === "sent"}
+            icon={state === "sent" ? "check" : undefined}
+            onClick={() => void pass()}
+          >
+            {state === "sent" ? t("decisionsPage.changes.sent", { name }) : t("decisionsPage.changes.pass", { name })}
+          </Button>
+        )}
+        <Button asChild size="sm" className="dc-row__act">
+          <Link
+            to="/org/$orgId/portal"
+            params={{ orgId: org.id }}
+            search={search}
+            title={t("decisionsPage.changes.openTip")}
+          >
+            {t("decisionsPage.open")}
+          </Link>
         </Button>
-      ) : (
-        <Link to="/org/$orgId/portal" params={{ orgId: org.id }} search={search} className="vd-btn dc-row__act">
-          {t("decisionsPage.open")}
-          <Icon name="chevronRight" size={14} />
-        </Link>
-      )}
+      </span>
     </li>
   );
 }

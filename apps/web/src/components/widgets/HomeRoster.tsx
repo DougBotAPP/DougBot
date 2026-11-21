@@ -22,7 +22,7 @@ const CLIENTS = 6;
  */
 export function HomeRoster() {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const drawer = useNavDrawer();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id).data ?? [];
@@ -70,7 +70,13 @@ export function HomeRoster() {
                 <ClientFaces last={last} rightHandId={doug?.id ?? null} />
                 <span className="vd-roster__text">
                   <b>{channelTitle(c)}</b>
-                  <small>{last.authorName ? `${shownName(last.authorName)}: ${body}` : body}</small>
+                  <small>
+                    {last.authorType === "person" && last.authorId === me.user.id
+                      ? `${t("shell.you")}: ${body}`
+                      : last.authorName
+                        ? `${shownName(last.authorName)}: ${body}`
+                        : body}
+                  </small>
                 </span>
                 <span className="vd-roster__end">
                   <small>{time(last.createdAt)}</small>

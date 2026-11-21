@@ -5695,6 +5695,9 @@ export const en = {
     askPlainOther: "I need an OK to go on:",
     seeEmail: "See the email",
     seeDetails: "See details",
+    /** The conversation's card (docs/adr/doug-0055-redesign-vidro.md): the yes in the mock's words, and what opens the rest. */
+    go: { post: "Post it", send: "Send it" },
+    seeFirst: "See first",
     notNow: "Not now",
     /** Several requests of one agent in one conversation: one card with all of them (ApprovalGroupAsk). */
     askMany_one: "I need your OK for this to go on:",
@@ -11927,6 +11930,16 @@ export const en = {
     },
   },
   composer: {
+    plus: "Attach and more",
+    /** The composer's microphone dictates into the box (docs/adr/doug-0055-redesign-vidro.md). */
+    dictation: {
+      start: "Dictate",
+      stop: "Stop and write it in",
+      working: "Writing down what you said…",
+      blocked: "The microphone is blocked for this site. Allow it in the browser to dictate.",
+      nothing: "Nothing was heard. Try again a little closer to the microphone.",
+      failed: "Couldn't turn what you said into text. Try again.",
+    },
     commands: "Commands",
     report: "/report",
     reportText: "{{name}} builds a document",
@@ -24869,6 +24882,14 @@ export const en = {
       whatsapp: "Your numbers' conversations",
       notifications: "Everything that happened, in order",
       memory: "What the agents learned from the team",
+    },
+    /** An agent's options (pictures to pick from): the one it would use, checked, and what to do with it. */
+    pick: {
+      use: "Use #{{n}}",
+      change: "Change something",
+      useReply: "Go with #{{n}}.",
+      saved: "Saved all {{count}} to Files",
+      savedOne: "Saved to Files",
     },
     /** Ferramentas' tiles as the mock names them, and their live lines (docs/adr/doug-0055-redesign-vidro.md). */
     tiles: {

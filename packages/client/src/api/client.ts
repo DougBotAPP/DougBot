@@ -535,6 +535,15 @@ export interface ApiClient {
   voice: {
     /** Whether I may record now: fair use, on DougBot's own servers. */
     allowed(orgId: string): Promise<{ allowed: boolean }>;
+    /**
+     * Dictation: the words of a recording, back as text for the field; nothing is stored or posted (`POST
+     * …/voice/dictate`). Absent from an older client's fakes.
+     */
+    dictate?(
+      orgId: string,
+      channelId: string,
+      input: { blob: Blob; durationMs: number; language?: string | null },
+    ): Promise<{ text: string }>;
     /** Stores a recording; its message arrives over the socket with this `clientId`. */
     send(
       orgId: string,

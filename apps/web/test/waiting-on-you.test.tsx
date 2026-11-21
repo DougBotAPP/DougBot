@@ -122,16 +122,16 @@ describe("Esperando você", () => {
     expect(document.querySelector(".nt")?.textContent).not.toContain("viu isso?");
   });
 
-  test("in the conversation: a quiet line above the composer counts what waits on me there out of the loaded messages, and Ver goes to the oldest", async () => {
+  test("in the conversation: a quiet line under the last message counts what waits on me there out of the loaded messages, and 'ver' goes to the oldest", async () => {
     const state = seedState({ notifications: inbox() });
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(8);
-    const bar = document.querySelector(".channel__composer .ac-typing") as HTMLElement;
-    expect(bar.getAttribute("data-ask")).toBe("true");
-    const text = bar.querySelector(".ac-typing__text") as HTMLElement;
-    // The count alone: one line can't hold a question whole, and Ver shows it.
-    expect(text.textContent).toBe("2 esperando você aqui");
-    expect(within(bar).getByRole("button", { name: "Ver" })).toBeTruthy();
+    // Under the last message, not in a bar over the composer (docs/adr/doug-0055-redesign-vidro.md).
+    expect(document.querySelector(".channel__composer .ac-typing")?.getAttribute("data-ask")).toBeNull();
+    const line = document.querySelector(".vd-inl--ask") as HTMLElement;
+    // The count alone: one line can't hold a question whole, and "ver" shows it.
+    expect(line.querySelector(".vd-inl__text")?.textContent).toBe("2 esperando você aqui");
+    expect(within(line).getByRole("button", { name: "Ver" })).toBeTruthy();
     expect(state.calls.some((c) => c.method === "notifications.waiting")).toBe(true);
   });
 
@@ -140,5 +140,6 @@ describe("Esperando você", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState({ notifications: elsewhere })) });
     await settle(8);
     expect(document.querySelector(".channel__composer .ac-typing")?.getAttribute("data-ask")).toBeNull();
+    expect(document.querySelector(".vd-inl--ask")).toBeNull();
   });
 });

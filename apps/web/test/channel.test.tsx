@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { fullRequest } from "./approval-open";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
@@ -97,7 +98,7 @@ describe("Grupo", () => {
     expect((box as HTMLTextAreaElement).value).toBe("");
   });
 
-  test("an agent at work: the bar and the running ring say it, none of its words; then its final message, whole", async () => {
+  test("an agent at work: its quiet line and the running ring say it, none of its words; then its final message, whole", async () => {
     const withDm = seedState();
     seedDm(withDm, { type: "agent", id: ATLAS_ID });
     const { socket } = await open(withDm);
@@ -111,10 +112,10 @@ describe("Grupo", () => {
     await settle();
     expect(document.querySelector(".ac-msg--streaming")).toBeNull();
     expect(document.body.textContent).not.toContain("Os 401 no Sentry caíram de 312 para");
-    const bar = document.querySelector('.ac-typing[data-active="true"]') as HTMLElement;
-    expect(bar.textContent).toContain("Atlas");
-    expect(bar.textContent).toContain("escrevendo…");
-    expect(bar.querySelector(".ac-avatar--running")).not.toBeNull();
+    // Under the last message (docs/adr/doug-0055-redesign-vidro.md): its name and what it does, no clock.
+    const line = document.querySelector(".vd-inl") as HTMLElement;
+    expect(line.textContent).toContain("Atlas · Escrevendo");
+    expect(line.textContent).not.toMatch(/\d+ s/);
     // Its DM in the sidebar shows the ring too.
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
     expect(nav.querySelector(".ac-avatar--running")).not.toBeNull();
@@ -191,7 +192,7 @@ describe("Grupo", () => {
       params: { role: "seller", month: "2026-10", revenue_goal: 97000 },
     });
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    const card = await fullRequest("Pedido de autorização");
     expect(card.textContent).toContain("Role: seller · Month: 2026-10 · Revenue goal: 97.000");
     // The raw call stays under "Ver detalhes" only.
     expect(card.textContent).not.toContain("role=seller");
@@ -201,7 +202,7 @@ describe("Grupo", () => {
     if (!approve) throw new Error("no approve button");
     await act(async () => fireEvent.click(approve));
     await settle(4);
-    const done = screen().getByRole("group", { name: "Pedido aprovado" });
+    const done = await fullRequest("Pedido aprovado");
     expect(done.textContent).toContain("Aprovado por você");
     expect(done.textContent).toContain("Month: 2026-10");
   });
@@ -224,7 +225,7 @@ describe("Grupo", () => {
     const cardMessage = state.messages.find((m) => m.id === "msg-card");
     if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-g1" };
     const { socket } = await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    const card = await fullRequest("Pedido de autorização");
     expect(screen().getAllByRole("group", { name: "Pedido de autorização" })).toHaveLength(1);
     // Folded: the run said as one, its buttons in the footer.
     const head = card.querySelector(".rq__well b")?.textContent ?? "";
@@ -263,7 +264,7 @@ describe("Grupo", () => {
       "approve",
     ]);
     // Decided ones fold into the card with how they ended; the one still waiting keeps it open.
-    const after = screen().getByRole("group", { name: "Pedido de autorização" });
+    const after = await fullRequest("Pedido de autorização");
     expect(after.querySelectorAll(".rq__item--done")).toHaveLength(3);
     expect(after.textContent).toContain("Aprovado por você");
   });
@@ -287,7 +288,7 @@ describe("Grupo", () => {
     const cardMessage = state.messages.find((m) => m.id === "msg-card");
     if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-g1" };
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    const card = await fullRequest("Pedido de autorização");
     const [run, single] = [...card.querySelectorAll(".rq__items > .rq__item")] as HTMLElement[];
     if (!run || !single) throw new Error("no items");
     expect(run.classList.contains("rq__run")).toBe(true);
@@ -339,7 +340,7 @@ describe("Grupo", () => {
     const cardMessage = state.messages.find((m) => m.id === "msg-card");
     if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-g1" };
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    const card = await fullRequest("Pedido de autorização");
     const foot = card.querySelector(".rq__foot") as HTMLElement;
     expect([...foot.querySelectorAll(":scope > button")].map((b) => b.textContent)).toEqual([
       "Aprovar todos",
@@ -405,19 +406,23 @@ describe("Grupo", () => {
   test("a request in the conversation: approve calls the API, the card stays and says who approved; events update it", async () => {
     const r0 = await open();
     const { state, socket } = r0;
-    // It lives on the agent message with meta.approvalId: the agent asking, the action in one line.
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
-    expect(card.closest("article")?.textContent).toContain("Ada");
+    // It lives on the agent message with meta.approvalId, as the mock's card (docs/adr/doug-0055-redesign-vidro.md):
+    // the action, its yes and "Ver antes"; the rest is the full card behind it.
+    const face = document.querySelector('.vd-apc[data-ask-id="ap-merge"]') as HTMLElement;
+    expect(face.closest("article")?.textContent).toContain("Ada");
+    expect(face.textContent).toContain("Fazer um merge");
+    // Its text isn't repeated above it ("Pedido de aprovação: …").
+    expect(face.closest("article")?.querySelector(".ac-msg__text")).toBeNull();
+    expect(within(face).getByRole("button", { name: "Ver antes" })).toBeTruthy();
+    const card = await fullRequest("Pedido de autorização");
     expect(card.textContent).toContain("Preciso do seu ok para seguir:");
     expect(card.textContent).toContain("Fazer um merge");
-    // Its text isn't repeated above it ("Pedido de aprovação: …").
-    expect(card.closest("article")?.querySelector(".ac-msg__text")).toBeNull();
     expect(within(card).getByRole("button", { name: "Agora não" })).toBeTruthy();
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Aprovar merge" })));
     await settle(4);
     expect(state.calls.find((c) => c.method === "approvals.approve")?.args).toEqual([ORG_ID, "ap-merge", undefined]);
     // The same card: what it asked and its action stay, and who approved, and when, stand where the buttons were.
-    const done = screen().getByRole("group", { name: "Pedido aprovado" });
+    const done = await fullRequest("Pedido aprovado");
     expect(done.classList.contains("rq")).toBe(true);
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__lead")?.textContent).toBe("Preciso de um ok para seguir:");
@@ -456,36 +461,38 @@ describe("Grupo", () => {
     expect(list.find((a) => a.id === "ap-deploy")?.status).toBe("refused");
   });
 
-  test("a request waiting for you out of view: the activity bar says so, and Ver brings it back", async () => {
+  test("a request waiting for you out of view: a line under the last message says so, and 'ver' brings it back", async () => {
     const undo = asksOutOfView();
     try {
       const { socket, state } = await open();
       // The card registers with the conversation as it comes (its approval loads after the page).
       await settle(2);
-      const card = screen().getByRole("group", { name: "Pedido de autorização" });
+      // The conversation's card (the mock's), registered as the request it says.
+      const card = document.querySelector(".vd-apc") as HTMLElement;
       expect(card.getAttribute("data-ask-id")).toBe("ap-merge");
+      // Not the bar (the mock has none): a quiet line under the last message (docs/adr/doug-0055-redesign-vidro.md).
       const bar = document.querySelector(".ac-typing") as HTMLElement;
-      expect(bar.hasAttribute("data-ask")).toBe(true);
-      expect(bar.textContent).toContain("Ada espera sua autorização");
-      expect(bar.textContent).toContain("Fazer um merge");
-      await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Ver" })));
+      expect(bar.hasAttribute("data-ask")).toBe(false);
+      const ask = document.querySelector(".vd-inl--ask") as HTMLElement;
+      expect(ask.textContent).toContain("Ada espera sua autorização");
+      expect(ask.textContent).toContain("Fazer um merge");
+      await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Ver" })));
       expect(card.classList.contains("rq--flash")).toBe(true);
-      // Ada at work meanwhile: the line still says the request, and keeps her stop at its end.
+      // Ada at work meanwhile: the bar still says the request, no stop there (her pane stops her); her quiet line
+      // under the messages says what she does.
       const run = { type: "agent.run", channelId: ENG_ID, threadId: null, runId: "r-live", agentId: ADA_ID };
       await act(async () => socket.push({ type: "event", channelId: ENG_ID, event: { ...run, status: "running" } }));
       await settle(2);
-      expect(bar.textContent).toContain("Ada espera sua autorização");
-      const stop = within(bar).getByRole("button", { name: "Parar" });
-      expect(bar.lastElementChild?.contains(stop)).toBe(true);
-      await act(async () => fireEvent.click(stop));
-      await settle(2);
-      expect(state.calls.some((c) => c.method === "agents.cancelRun")).toBe(true);
+      expect(document.querySelector(".vd-inl--ask")?.textContent).toContain("Ada espera sua autorização");
+      expect(within(bar).queryByRole("button", { name: "Parar" })).toBeNull();
+      expect(document.querySelector(".vd-inl:not(.vd-inl--ask) .vd-inl__text")?.textContent).toStartWith("Ada · ");
+      expect(state.calls.some((c) => c.method === "agents.cancelRun")).toBe(false);
     } finally {
       undo();
     }
   });
 
-  test("what a request says reaches the bar as written, never read as markup", async () => {
+  test("what a request says reaches its line as written, never read as markup", async () => {
     const undo = asksOutOfView();
     try {
       const state = seedState();
@@ -494,7 +501,7 @@ describe("Grupo", () => {
         Object.assign(merge, { tool: "request_approval", params: { action: "merge", target: "<b>PR</b> #42" } });
       await open(state);
       await settle(2);
-      const line = document.querySelector(".ac-typing__text") as HTMLElement;
+      const line = document.querySelector(".vd-inl--ask .vd-inl__text") as HTMLElement;
       expect(line.textContent).toBe("Ada espera sua autorização · Fazer merge de <b>PR</b> #42");
       // Only the agent's name is bold.
       expect(Array.from(line.querySelectorAll("b"), (b) => b.textContent)).toEqual(["Ada"]);
@@ -510,12 +517,12 @@ describe("Grupo", () => {
     const expiresAt = Date.now() + 3_000;
     if (merge) merge.expiresAt = new Date(expiresAt).toISOString();
     await open(state);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    const card = await fullRequest("Pedido de autorização");
     expect(card.hasAttribute("data-ask-mine")).toBe(true);
     await until(expiresAt);
     await settle(2);
     expect(document.querySelector('[data-ask-id="ap-merge"]')).toBeNull();
-    const expired = screen().getByRole("group", { name: "Pedido expirado" });
+    const expired = await fullRequest("Pedido expirado");
     expect(expired.textContent).toContain("Expirou");
     expect(expired.querySelector(".rq-done__mark[data-done]")).toBeNull();
   }, 15_000);
@@ -532,7 +539,7 @@ describe("Grupo", () => {
       });
     await open(state);
     await settle(2);
-    const line = screen().getByRole("group", { name: "Pedido recusado" });
+    const line = await fullRequest("Pedido recusado");
     expect(line.querySelector(".rq__wt b")?.textContent).toBe("Fazer um merge");
     expect(line.querySelector(".rq__answer-text")?.textContent).toBe("Recusado por você");
     expect(line.querySelector(".rq-done__mark[data-done]")).toBeNull();
@@ -553,7 +560,7 @@ describe("Grupo", () => {
     if (merge) Object.assign(merge, { status: "canceled", decidedAt: new Date().toISOString() });
     await open(state);
     await settle(2);
-    const line = screen().getByRole("group", { name: "Pedido cancelado" });
+    const line = await fullRequest("Pedido cancelado");
     expect(line.querySelector(".rq__wt b")?.textContent).toBe("Fazer um merge");
     expect(line.querySelector(".rq__answer-text")?.textContent).toBe("Cancelado");
     expect(line.querySelector(".rq-done__mark[data-done]")).toBeNull();

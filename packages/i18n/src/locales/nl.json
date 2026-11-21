@@ -5297,6 +5297,11 @@
     "askPlainOther": "Ik heb een akkoord nodig om door te gaan:",
     "seeEmail": "E-mail bekijken",
     "seeDetails": "Details bekijken",
+    "go": {
+      "post": "Plaatsen",
+      "send": "Versturen"
+    },
+    "seeFirst": "Eerst bekijken",
     "notNow": "Niet nu",
     "askMany_one": "Ik heb je akkoord nodig om hiermee door te gaan:",
     "askMany_other": "Ik heb je akkoord nodig om met deze {{count}} door te gaan:",
@@ -11569,6 +11574,15 @@
     }
   },
   "composer": {
+    "plus": "Bijvoegen en meer",
+    "dictation": {
+      "start": "Dicteren",
+      "stop": "Stoppen en invullen",
+      "working": "Ik schrijf op wat je zei…",
+      "blocked": "De microfoon is geblokkeerd voor deze site. Sta hem toe in de browser om te dicteren.",
+      "nothing": "Er was niets te horen. Probeer het nog eens dichter bij de microfoon.",
+      "failed": "Wat je zei kon niet in tekst worden omgezet. Probeer het opnieuw."
+    },
     "commands": "Opdrachten",
     "report": "/rapport",
     "reportText": "{{name}} maakt een document",
@@ -24192,6 +24206,13 @@
       "whatsapp": "De gesprekken van je nummers",
       "notifications": "Alles wat er gebeurde, op volgorde",
       "memory": "Wat de agents van het team hebben geleerd"
+    },
+    "pick": {
+      "use": "Nr. {{n}} gebruiken",
+      "change": "Iets aanpassen",
+      "useReply": "Gebruik nr. {{n}}.",
+      "saved": "Alle {{count}} opgeslagen in Bestanden",
+      "savedOne": "Opgeslagen in Bestanden"
     },
     "tiles": {
       "routines": "Routines",

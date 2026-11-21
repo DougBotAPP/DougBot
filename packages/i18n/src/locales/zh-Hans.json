@@ -5128,6 +5128,11 @@
     "askPlainOther": "需要有人同意才能继续：",
     "seeEmail": "查看邮件",
     "seeDetails": "查看详情",
+    "go": {
+      "post": "可以发布",
+      "send": "可以发送"
+    },
+    "seeFirst": "先看看",
     "notNow": "暂不",
     "askMany_other": "这 {{count}} 项需要你同意才能继续：",
     "askManyOther_other": "这 {{count}} 项需要有人同意才能继续：",
@@ -11127,6 +11132,15 @@
     }
   },
   "composer": {
+    "plus": "附件及更多",
+    "dictation": {
+      "start": "听写",
+      "stop": "停止并填入",
+      "working": "正在写下你说的话…",
+      "blocked": "此网站的麦克风已被阻止。请在浏览器中允许以进行听写。",
+      "nothing": "没有听到声音。请靠近麦克风再试一次。",
+      "failed": "无法把你说的话转成文字。请再试一次。"
+    },
     "commands": "命令",
     "report": "/报告",
     "reportText": "{{name}} 生成一份文档",
@@ -23496,6 +23510,13 @@
       "whatsapp": "你的号码上的对话",
       "notifications": "发生的一切，按顺序排列",
       "memory": "智能体从团队学到的东西"
+    },
+    "pick": {
+      "use": "用第 {{n}} 个",
+      "change": "改一下",
+      "useReply": "用第 {{n}} 个吧。",
+      "saved": "{{count}} 个都已存到文件",
+      "savedOne": "已存到文件"
     },
     "tiles": {
       "routines": "例行任务",

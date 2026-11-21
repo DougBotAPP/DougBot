@@ -5550,6 +5550,9 @@ export const ptBR = {
     askPlainOther: "Preciso de um ok para seguir:",
     seeEmail: "Ver o e-mail",
     seeDetails: "Ver detalhes",
+    /** O cartão da conversa (docs/adr/doug-0055-redesign-vidro.md): o sim nas palavras do mock, e o que abre o resto. */
+    go: { post: "Pode postar", send: "Pode enviar" },
+    seeFirst: "Ver antes",
     notNow: "Agora não",
     /** Several requests of one agent in one conversation: one card with all of them (ApprovalGroupAsk). */
     askMany_one: "Preciso do seu ok para seguir com isto:",
@@ -11930,6 +11933,16 @@ export const ptBR = {
     },
   },
   composer: {
+    plus: "Anexar e mais",
+    /** O microfone da caixa dita para dentro dela (docs/adr/doug-0055-redesign-vidro.md). */
+    dictation: {
+      start: "Ditar",
+      stop: "Parar e escrever",
+      working: "Escrevendo o que você disse…",
+      blocked: "O microfone está bloqueado para este site. Libere no navegador para ditar.",
+      nothing: "Não deu para ouvir nada. Tente de novo mais perto do microfone.",
+      failed: "Não deu para transformar o que você disse em texto. Tente de novo.",
+    },
     commands: "Comandos",
     report: "/relatório",
     reportText: "O {{name}} monta um documento",
@@ -24664,6 +24677,14 @@ export const ptBR = {
       whatsapp: "As conversas dos seus números",
       notifications: "Tudo o que aconteceu, em ordem",
       memory: "O que os agentes aprenderam com a equipe",
+    },
+    /** As opções de um agente (imagens para escolher): a que ele usaria, marcada, e o que fazer com ela. */
+    pick: {
+      use: "Usar a {{n}}ª",
+      change: "Mudar algo",
+      useReply: "Pode usar a {{n}}ª.",
+      saved: "Salvei as {{count}} em Arquivos",
+      savedOne: "Salvei em Arquivos",
     },
     /** Os quadros de Ferramentas como o mock os nomeia, e as linhas ao vivo deles (docs/adr/doug-0055-redesign-vidro.md). */
     tiles: {

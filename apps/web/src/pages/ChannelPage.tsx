@@ -94,7 +94,6 @@ import {
   consultDetails,
   entriesOffScreen,
   lineStep,
-  runElapsed,
   someoneTypes,
   waitsForWords,
 } from "@dougbot/client/lib/activity";
@@ -139,6 +138,7 @@ import {
   sendNeedsEdit,
 } from "@dougbot/client/lib/errors";
 import { everyoneWord, isEveryoneMention, mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
+import { openPickOf } from "@dougbot/client/lib/file-pick";
 import { droppedLink, fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
 import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -253,6 +253,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { anchorShift, anchorsScroll, type RowResize } from "@/chat/anchor";
@@ -264,6 +265,7 @@ import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
 import { useBrowserOffline } from "@/chat/offline";
+import { OpenPickContext, PickedFiles } from "@/chat/PickedFiles";
 import { readingLanding } from "@/chat/reading";
 // Doug: the text a failed run copies.
 import { failedRunDetails } from "@/chat/run-details";
@@ -276,17 +278,17 @@ import {
   sameSlots,
   waitingLast,
 } from "@/chat/run-slots";
+import { runStepWords } from "@/chat/run-step";
 import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf } from "@/chat/unseen";
 import { ActionCard } from "@/components/ActionCard";
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { AgentPanel } from "@/components/AgentPanel";
-import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
+import { ApprovalCompact, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { AgentPanelContext, AgentPanelShownContext, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { AgentSidebar } from "@/components/agents/AgentSidebar";
 import { ModelStandInLine } from "@/components/ai/ModelPicker";
-import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { ImageSet } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
@@ -377,7 +379,6 @@ import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
-import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { ChannelIconDialog, ChannelPhoto } from "@/components/ProfilePhoto";
 import { ProofLine } from "@/components/ProofLine";
@@ -398,7 +399,7 @@ import {
 import { ReturnLine } from "@/components/ReturnLine";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
-import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
+import { isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
 import { SearchResultsPanel } from "@/components/search/SearchResultsPanel";
 import { TeamChecks } from "@/components/TeamChecks";
 import { ReplyChips } from "@/components/TeamPlan";
@@ -425,6 +426,7 @@ import { WorkDetails } from "@/components/WorkDetails";
 import { BarAlsoTyping, BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
+import { useDictation } from "@/hooks/useDictation";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
@@ -2274,6 +2276,18 @@ function ChannelView({
   // message. A key pasted in the text stays in the box for the person to choose (`KeyGuardDialog`).
   const voiceSettings = useSettings(org.id);
   const voiceOn = Boolean(voiceSettings.data?.voiceAvailable && voiceSettings.data.voiceMessages);
+  // The microphone dictates (docs/adr/doug-0055-redesign-vidro.md): the words go after what is typed, for the person to
+  // read and send; a voice message starts from the "+" menu.
+  const dictation = useDictation({
+    orgId: org.id,
+    channelId: channel.id,
+    server: voiceOn,
+    onText: (text) => {
+      setDraft((now) => joinDrafts(now, text));
+      composer.current?.focus();
+    },
+    onError: (message) => toast.show(message),
+  });
   const voice: ComposerVoice | undefined =
     voiceOn && !chrome?.locked && !missionReply
       ? {
@@ -2357,6 +2371,9 @@ function ChannelView({
         stopLabel: t("run.stopAgent", stopGrammar),
         stopText: `${t("run.stopAgent", stopGrammar)} · Esc`,
         onStop: () => stopRun(stopTarget),
+        // In an agent's DM its pane's "Parar" stops it (docs/adr/doug-0055-redesign-vidro.md): the box keeps its voice
+        // button. A group has no pane: its send still turns into stop.
+        stopInPane: Boolean(chrome?.dmAgentId),
       }
     : null;
   // The round button's count (red for a mention of me), and its label: how many, who spoke, who is writing now.
@@ -2597,6 +2614,8 @@ function ChannelView({
     setTasksOpen(false);
     if (!column.open) column.toggle();
   };
+  // Under the last message: the agents' quiet working line (ActivityBar draws it there).
+  const [inlineSlot, setInlineSlot] = useState<HTMLElement | null>(null);
   const side: DmSideControl | null =
     agentDm && dmAgent
       ? {
@@ -2716,6 +2735,7 @@ function ChannelView({
                           <section
                             ref={scroller}
                             className="channel__messages"
+                            data-dm-agent={chrome?.dmAgentId ? "" : undefined}
                             data-look={look.style}
                             data-faces={look.faces ? undefined : "false"}
                             data-fresh={fresh || undefined}
@@ -2833,6 +2853,8 @@ function ChannelView({
                                   marks={contextMarkIds}
                                   progressive={opensAtEnd}
                                 />
+                                {/* Under the last message: the quiet line of what an agent is doing (ActivityBar). */}
+                                <div className="vd-inl-slot" ref={setInlineSlot} />
                                 {/* A thread's root is on screen from the channel: only its replies are loading. */}
                                 {thread && messages.isPlaceholderData && thread.replyCount > 0 && (
                                   <LoadingConversation count={Math.min(thread.replyCount, 6)} />
@@ -2894,6 +2916,13 @@ function ChannelView({
                             stoppable={stopTarget?.runId}
                             consultBlocks={consultGroups.nearEnd}
                             member={isMember}
+                            inlineSlot={inlineSlot}
+                            named={!side}
+                            onSeePane={(agentId) => {
+                              if (side) {
+                                if (!side.open) side.toggle();
+                              } else openAgentPanel(agentId);
+                            }}
                           />
                           {adjustThreadId ? (
                             <RangeBar adjust={adjust} />
@@ -3016,6 +3045,7 @@ function ChannelView({
                                 working={chrome?.locked ? null : working}
                                 agentBusy={Boolean(busyTarget)}
                                 voice={voice}
+                                dictation={chrome?.locked || missionReply ? undefined : dictation}
                                 disabled={Boolean(chrome?.locked)}
                                 label={
                                   // For a screen reader the field still says whom it writes to; on screen the header says it.
@@ -3039,6 +3069,7 @@ function ChannelView({
                                 sendLabel={t("channel.send")}
                                 sendText={t("channel.send")}
                                 attachLabel={t("channel.attach")}
+                                plusLabel={t("composer.plus")}
                                 pills={composerPills}
                                 links={{
                                   listLabel: t("wiki.editor.suggest"),
@@ -3473,6 +3504,8 @@ const Timeline = memo(function Timeline({
     [heldPlaces, channelId, runVisible, slots, lastByRun],
   );
   const shownMessages = useMemo(() => items.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [items]);
+  // The agent's options nobody answered yet: only they show "Usar a 1ª" and "Mudar algo" (PickedFiles).
+  const openPick = useMemo(() => openPickOf(shownMessages), [shownMessages]);
   // One stop, one pill: a stopped task's notice goes into its reply's pill while that reply (or its block) is here.
   const stops = useMemo(() => stopsOf(shownMessages, slots), [shownMessages, slots]);
   const rows: ReactElement<{ message?: MessageType }>[] = [];
@@ -3559,20 +3592,22 @@ const Timeline = memo(function Timeline({
   // sidebar and the composer keep working. Its message changing draws it again: a live block that broke has none,
   // so streaming never retries it, and its final message landing does.
   return (
-    <ConsultGroupsProvider value={consultGroups}>
-      <StopsProvider value={stops}>
-        {rows.map((row) => (
-          <ErrorBoundary
-            key={row.key}
-            resetKey={row.props.message}
-            onError={() => markUnshown(row.key)}
-            fallback={unshownLine}
-          >
-            {row}
-          </ErrorBoundary>
-        ))}
-      </StopsProvider>
-    </ConsultGroupsProvider>
+    <OpenPickContext.Provider value={openPick}>
+      <ConsultGroupsProvider value={consultGroups}>
+        <StopsProvider value={stops}>
+          {rows.map((row) => (
+            <ErrorBoundary
+              key={row.key}
+              resetKey={row.props.message}
+              onError={() => markUnshown(row.key)}
+              fallback={unshownLine}
+            >
+              {row}
+            </ErrorBoundary>
+          ))}
+        </StopsProvider>
+      </ConsultGroupsProvider>
+    </OpenPickContext.Provider>
   );
 });
 
@@ -3786,26 +3821,6 @@ function RowsProvider({
         </RowDrawnContext.Provider>
       </AskRegistryProvider>
     </ConversationSeat>
-  );
-}
-
-/**
- * The end of an agent's live row: "· 12 s" (the bar's clock) and its stop. The bar says neither while the row is on
- * screen, so they sit where the eye already is. The clock keeps its room from the start, so the stop never shifts
- * when the seconds appear.
- */
-function RunTail({ run }: { run: LiveRun }) {
-  const { t } = useTranslation();
-  const atWork = run.status === "thinking" || run.status === "queued" || run.status === "running";
-  const now = useSecond(atWork);
-  const stoppable = useContext(RowStopContext) === run.runId;
-  const { stop } = useStopRun();
-  if (!atWork && !stoppable) return null;
-  return (
-    <span className="run-tail">
-      {atWork && <span className="run-tail__clock ac-num">{runElapsed(t, run, now)}</span>}
-      {stoppable && <StopButton run={run} onStop={stop} place="row" />}
-    </span>
   );
 }
 
@@ -4121,9 +4136,10 @@ function useAsksOutOfView(scroller: { current: HTMLElement | null }, registry: A
 /**
  * The bar right above the composer, one for everyone at work here and always one width: a glass pill (in
  * the first agent's color while agents work), their small faces (the typing dots first when only people type)
- * and one line that says it all. An agent whose live row is on screen is left out: the row says its step, its
- * time and its stop. Its row out of view, or no words of its own yet (there is no thinking row in the conversation),
- * the bar speaks for it: its face, its step, its time, "Ver" once its row is there, and its stop.
+ * and one line that says it all. Agents simply at work aren't the bar's (docs/adr/doug-0055-redesign-vidro.md): their
+ * step is one quiet line under the last message (`InlineWorkLine`, in `inlineSlot`), with "ver" opening the agent's
+ * pane, where its stop is; no clock. The bar keeps a request waiting for you, what waits here, a question one agent
+ * asked another, an agent in its browser, and people typing.
  */
 function ActivityBar({
   channelId,
@@ -4136,9 +4152,11 @@ function ActivityBar({
   onSeeAsk,
   waiting,
   onSeeWaiting,
-  stoppable,
   consultBlocks,
   member,
+  inlineSlot,
+  named = true,
+  onSeePane,
 }: {
   channelId: string;
   /** A thread view: who types there (null: who types in the conversation itself). */
@@ -4165,6 +4183,12 @@ function ActivityBar({
   consultBlocks: ReadonlySet<string>;
   /** The reader is in this conversation (may answer here). */
   member: boolean;
+  /** Under the last message: where the agents' quiet working line goes (null until the timeline drew). */
+  inlineSlot?: HTMLElement | null;
+  /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
+  named?: boolean;
+  /** The line's "ver": the agent's pane (a DM's side panel, else its panel). */
+  onSeePane?: (agentId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -4217,8 +4241,9 @@ function ActivityBar({
     runs,
     rowInView,
   );
-  const { stop } = useStopRun();
   const active = entries.length > 0;
+  // The agents at work here, each said under the last message (none waiting on an approval: its card says that).
+  const working = runs.filter((r) => r.status === "thinking" || r.status === "queued" || r.status === "running");
   const agents = entries.filter((e) => e.type === "agent");
   // The strip behind the bar (and the orbit) take the color of the first agent at work.
   const firstAgent = agents[0];
@@ -4246,7 +4271,17 @@ function ActivityBar({
   const askName = ask ? (dir.anyAgent(ask.agentId)?.name ?? t("channel.unknownAgent")) : "";
   const away = ask ? undefined : waiting[0];
   const awayAgent = away?.asker?.type === "agent" ? dir.anyAgent(away.asker.id) : undefined;
-  const pill = !ask && !away && active;
+  // Agents simply at work say it under the last message, not here: the bar keeps people typing, a question one agent
+  // asked another and an agent in its browser.
+  // A question one agent asked another keeps the bar for everyone at work (its clock and "Ver" are the bar's).
+  const quietWork = Boolean(inlineSlot) && !agents.some((a) => a.consult) && !browsing;
+  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent") : entries;
+  // A request waiting for you, or what waits here, out of view: said under the last message (the card itself is what
+  // waits, docs/adr/doug-0055-redesign-vidro.md), not in the bar; the bar keeps them only where there is no such line.
+  const askHere = Boolean(inlineSlot) && Boolean(ask || away);
+  const barAsk = !inlineSlot ? ask : undefined;
+  const barAway = !inlineSlot ? away : undefined;
+  const pill = !barAsk && !barAway && pillEntries.length > 0;
   // Nobody at work and nothing waiting on the reader: the soonest return rests in the same box (ADR 0037 addendum).
   const rest = !ask && !away && !active && returns.length > 0;
   // One agent's question or hand-off still out (ADR 0095 addendum): the consulted agent's state, its sky, its time, and
@@ -4286,9 +4321,9 @@ function ActivityBar({
       <div
         className="ac-typing"
         aria-live="polite"
-        data-active={active || Boolean(ask) || Boolean(away)}
+        data-active={pill || Boolean(barAsk) || Boolean(barAway)}
         data-rest={rest || undefined}
-        data-ask={ask || away ? true : undefined}
+        data-ask={barAsk || barAway ? true : undefined}
         data-consult={pill && consult ? (consult.yours ? "you" : consult.wait ? "wait" : "work") : undefined}
         data-browser={pill && openBrowser ? true : undefined}
         onClick={
@@ -4301,7 +4336,7 @@ function ActivityBar({
             : undefined
         }
       >
-        {ask && (
+        {barAsk && ask && (
           <>
             <ActivitySky color={colorOf(dir.anyAgent(ask.agentId))} />
             <span className="ac-typing__avatars" aria-hidden="true">
@@ -4326,11 +4361,9 @@ function ActivityBar({
             <button type="button" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
               {t("ask.bar.see")}
             </button>
-            {/* An agent still at work keeps its stop at the end; the line stays the request. */}
-            {soloAway && stoppable === soloAway.runId && <StopButton run={soloAway} onStop={stop} place="bar" />}
           </>
         )}
-        {away && (
+        {barAway && away && (
           <>
             {awayAgent && (
               <>
@@ -4357,11 +4390,11 @@ function ActivityBar({
             {skyOf && !consult?.yours && <ActivitySky color={colorOf(dir.agentById.get(skyOf))} />}
             {/* Agents at work: their faces open the pill (their rows are out of view); people only typing: the dots
                 first. Who records has a mark of their own by their words, and so has who types beside them. */}
-            {!firstAgent && someoneTypes(entries) && !bothAtIt(entries) && <TypingMark />}
-            <WorkingStack entries={entries} />
+            {(quietWork || !firstAgent) && someoneTypes(pillEntries) && !bothAtIt(pillEntries) && <TypingMark />}
+            <WorkingStack entries={pillEntries} />
             {/* The phrase turns: the old one leaves upward, the new one comes from below. Names in ink. */}
             <span className="ac-typing__text" title={consultTip}>
-              {step !== null && firstAgent ? (
+              {step !== null && firstAgent && !quietWork ? (
                 <BarStep
                   name={firstAgent.name}
                   step={step}
@@ -4382,13 +4415,13 @@ function ActivityBar({
                   }
                 />
               ) : (
-                <BarPhrase entries={entries} />
+                <BarPhrase entries={pillEntries} />
               )}
             </span>
-            <ConsultClock entries={entries} now={now} />
-            {took && <span className="ac-typing__elapsed ac-num">{took}</span>}
+            <ConsultClock entries={pillEntries} now={now} />
+            {took && !quietWork && <span className="ac-typing__elapsed ac-num">{took}</span>}
             {consultTime && <span className="ac-typing__elapsed ac-num">{consultTime}</span>}
-            {step !== null && <BarAlsoTyping entries={entries} />}
+            {step !== null && !quietWork && <BarAlsoTyping entries={entries} />}
             {openBrowser && (
               <Button
                 size="sm"
@@ -4418,12 +4451,101 @@ function ActivityBar({
                 </button>
               </>
             )}
-            {soloAway && stoppable === soloAway.runId && <StopButton run={soloAway} onStop={stop} place="bar" />}
           </>
         )}
         {rest && <ReturnLine returns={returns} channelId={channelId} canAnswer={member} />}
       </div>
+      {inlineSlot &&
+        askHere &&
+        createPortal(
+          <div className="vd-inl-list vd-inl-list--ask">
+            <div className="vd-inl vd-inl--ask" role="status">
+              <span className="vd-inl__dot" aria-hidden="true" />
+              <span className="vd-inl__text">
+                {ask ? (
+                  // What it asks is the agent's or a person's own text: shown as written, never read as markup.
+                  <Trans
+                    i18nKey={`ask.bar.${ask.kind}` as const}
+                    values={{ name: askName, what: ask.what }}
+                    components={{ b: <b /> }}
+                    {...TYPED_VALUES}
+                  />
+                ) : (
+                  t("ask.bar.here", { count: waiting.length })
+                )}
+                {ask && asks.length > 1 && ` · ${t("ask.bar.more", { count: asks.length - 1 })}`}
+              </span>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                className="vd-inl__see"
+                onClick={() => (ask ? onSeeAsk(ask.id) : away && onSeeWaiting(away))}
+              >
+                {t("ask.bar.see")}
+              </button>
+            </div>
+          </div>,
+          inlineSlot,
+        )}
+      {inlineSlot &&
+        quietWork &&
+        working.length > 0 &&
+        createPortal(
+          <div className="vd-inl-list">
+            {working.map((r) => (
+              <InlineWorkLine
+                key={r.runId}
+                run={r}
+                name={named ? (dir.agentById.get(r.agentId)?.name ?? t("channel.unknownAgent")) : null}
+                now={now}
+                onSee={onSeePane}
+              />
+            ))}
+          </div>,
+          inlineSlot,
+        )}
     </>
+  );
+}
+
+/**
+ * What an agent is doing, as the mock says it under the last message (docs/adr/doug-0055-redesign-vidro.md): a small
+ * turning ring, the step in lay words ("Montando a planilha"), the agent's name first in a group, and "ver" opening
+ * its pane (the steps, and the stop). No clock.
+ */
+function InlineWorkLine({
+  run,
+  name,
+  now,
+  onSee,
+}: {
+  run: LiveRun;
+  name: string | null;
+  now: number;
+  onSee?: (agentId: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  // The simple screens' phrase; technical screens (doug-0045) keep the agent's own words for a long step.
+  const said = runStepWords(t, run, i18n.language, now, simpleScreens(org));
+  const step = said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
+  return (
+    <div className="vd-inl" role="status">
+      <span className="vd-inl__ring" aria-hidden="true" />
+      <span className="vd-inl__text">
+        {name && <b>{name}</b>}
+        {name && " · "}
+        {step}
+      </span>
+      {onSee && (
+        <>
+          <span aria-hidden="true">·</span>
+          <button type="button" className="vd-inl__see" onClick={() => onSee(run.agentId)}>
+            {t("run.strip.see")}
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -4504,6 +4626,10 @@ export const TimelineMessage = memo(function TimelineMessage({
   const own = m.author.type === "person" && m.author.id === me.user.id;
   const seenSlot = dmPersonId !== undefined && own;
   const name = dir.authorName(m.author);
+  // A group's agent row says its role and its time after its name, muted, as the mock ("Rosa  Design · 09:19",
+  // docs/adr/doug-0055-redesign-vidro.md); a DM's rows name nobody (the look's `names`).
+  const namesShown = useContext(MessageLookContext)?.names !== false;
+  const roleLine = agent && namesShown && !live ? agent.role?.trim() || null : null;
   // What a routine found, told by its agent (`meta.routine`): a tag that opens the routine, and the report
   // it answers on demand (that report's own line folds into this message).
   const routine = routineReplyOf(m);
@@ -4887,8 +5013,12 @@ export const TimelineMessage = memo(function TimelineMessage({
               >
                 {name}
               </ProfileTrigger>
-              {/* The author's written status: its emoji, its words on hover (ADR 0084). */}
-              <AuthorStatus actor={{ type: m.author.type, id: m.author.id }} />
+              {/* No status emoji on a sender line (docs/adr/doug-0055-redesign-vidro.md): the role and the time. */}
+              {agent && namesShown && !live && (
+                <span className="vd-who">
+                  {[roleLine, formatTime(i18n.language, m.createdAt)].filter(Boolean).join(" · ")}
+                </span>
+              )}
               {reminder && (
                 <span className="msg-reminder">
                   <Icon name="bell" size={14} />
@@ -4924,7 +5054,8 @@ export const TimelineMessage = memo(function TimelineMessage({
         gutterTime={live ? undefined : <time dateTime={m.createdAt}>{formatClock(i18n.language, m.createdAt)}</time>}
         meta={m.local || live ? undefined : details}
         note={joinedTip ? { label: t("chat.joined.label"), tip: joinedTip } : undefined}
-        // Its words arriving: its time and its stop after the time it started (the bar no longer says them).
+        // At work it says no clock and has no stop: the line under the last message says its step, its pane stops it
+        // (docs/adr/doug-0055-redesign-vidro.md).
         status={
           liveWaiting
             ? { icon: "waiting", label: t("channel.waitingApproval") }
@@ -4940,9 +5071,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                 }
               : waitNotice
                 ? { label: <AwayPill notice={waitNotice} agentId={m.author.id ?? null} /> }
-                : live && !waiting
-                  ? { label: <RunTail run={live} /> }
-                  : undefined
+                : undefined
         }
         aside={
           receipted || seenSlot ? (
@@ -5168,11 +5297,7 @@ export const TimelineMessage = memo(function TimelineMessage({
             )}
             {artifacts.length > 0 && (
               <ImageSet refs={artifacts}>
-                <div className="artifact-cards">
-                  {artifacts.map((r) => (
-                    <ArtifactCard key={`${r.id}@${r.version}`} artifact={r} />
-                  ))}
-                </div>
+                <PickedFiles message={m} refs={artifacts} />
               </ImageSet>
             )}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
@@ -5336,7 +5461,8 @@ function MessageApproval({
   // One card, waiting or decided: several requests list on it, each row with how it ended.
   if (items.length > 1)
     return <ApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />;
-  return <ApprovalAsk approval={approval} agent={agent} members={members} />;
+  // One request: the mock's card, the rest behind "Ver antes" (docs/adr/doug-0055-redesign-vidro.md).
+  return <ApprovalCompact approval={approval} agent={agent} members={members} />;
 }
 
 /** Above this many members the channel details list gets a search field. */

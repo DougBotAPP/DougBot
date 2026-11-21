@@ -43,7 +43,8 @@
   --vd-green: linear-gradient(135deg, #e2ff8f, #c5ff52 35%, #9cfa05 70%, #84e407);
   --vd-on-green: #0a0a0a;
   --vd-green-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 24px -10px rgba(156, 250, 5, 0.6);
-  --vd-mine: linear-gradient(180deg, #2a2d27, #1f211d);
+  /* The person's own bubble: a gray a step lighter than the panel so it stands off the ground (the owner's #232524). */
+  --vd-mine: #232524;
   --vd-on-mine: #f2f3ef;
   --vd-card: linear-gradient(180deg, rgba(40, 42, 44, 0.92), rgba(24, 25, 26, 0.94));
   --vd-ground-art:
@@ -355,8 +356,9 @@
   width: 32px;
   height: 32px;
 }
-/* At work: the line under the name in the lime (the mock's "• • • relatório da semana"), no orbit of the agent's color. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item[data-busy="true"] .sidebar__item-role {
+/* At work: the line that says what it does in the lime (the mock's "• • • relatório da semana"), never its role; no
+   orbit of the agent's color. */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item[data-busy="true"] .sidebar__item-role.work-line {
   color: var(--vd-accent);
 }
 [data-theme] .sidebar:not([data-rail="true"]) :is(.sidebar__item-spin, .sidebar__trail, .sidebar__glow) {
@@ -2281,4 +2283,425 @@ html[data-theme] .ac-composer .ac-btn {
 .vd-wsmenu__add .vd-wsmenu__text b {
   white-space: normal;
   text-wrap: balance;
+}
+
+/* The pane's step: its words, and the app under them in grey (the mock's "Planilhas Google"). */
+.vd-timeline__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.vd-timeline__text > small {
+  color: var(--vd-ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+/* What the agent has on its screen as it works (RunPane `RunScreen`): its file's card in a small window frame. */
+.vd-runscreen {
+  margin: 12px 0 4px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-runscreen__bar {
+  display: flex;
+  gap: 5px;
+  padding: 8px 10px;
+}
+.vd-runscreen__bar > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vd-ink-3);
+}
+.vd-runscreen > .artifact-card,
+.vd-runscreen .artifact-card {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The composer's "+" menu opens the emoji picker from here: a point at the "+" (Composer.tsx). */
+.ac-composer__emoji-anchor {
+  display: block;
+  width: 0;
+  height: 32px;
+  margin-left: -4px;
+}
+/* Dictation (Composer.tsx `dictation`): the microphone in the lime while it listens, a slow breath; dimmed while the
+   words come back. */
+[data-theme] .ac-composer__dictate[data-state="listening"] {
+  background: var(--vd-green);
+  box-shadow: var(--vd-green-shadow);
+  color: var(--vd-on-green);
+  animation: vd-dictate 1.6s ease-in-out infinite;
+}
+[data-theme] .ac-composer__dictate[data-state="working"] {
+  opacity: 0.6;
+}
+@keyframes vd-dictate {
+  50% {
+    transform: scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme] .ac-composer__dictate[data-state="listening"] {
+    animation: none;
+  }
+}
+
+/* An approval in the conversation (ApprovalAsk.tsx `ApprovalCompact`, the mock's card): a glass card, the piece's
+   picture or the app's mark in a 52px tile, the title and one line, then the yes and "Ver antes". */
+.vd-apc {
+  max-width: 440px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1.5px solid transparent;
+  border-radius: 20px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+.vd-apc__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.vd-apc__thumb {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.vd-apc__thumb--mark {
+  display: grid;
+  place-items: center;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+.vd-apc__thumb--mark .ap-conn-mark {
+  width: 24px;
+  height: 24px;
+}
+.vd-apc__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vd-apc__text b {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--vd-ink);
+  overflow-wrap: anywhere;
+}
+.vd-apc__text small {
+  font-size: 12.5px;
+  color: var(--vd-ink-2);
+  overflow-wrap: anywhere;
+}
+.vd-apc__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.vd-apc__wait {
+  font-size: 12.5px;
+  color: var(--vd-ink-3);
+}
+.vd-apc[data-status]:not([data-status="pending"]) .vd-apc__text small {
+  color: var(--vd-ink-3);
+}
+
+/* What an agent is doing, under the last message (ChannelPage.tsx `InlineWorkLine`, the mock's "Montando a planilha"):
+   a small turning ring in the lime, the step in the ink's second tone, "ver" opening the agent's pane. In line with the
+   messages' words (past the face's column). */
+.vd-inl-slot:empty {
+  display: none;
+}
+.vd-inl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* The words' left edge: the row's 8px, the face, the 8px gap (the redesign's rows). */
+  padding: 4px 8px 10px calc(var(--name-face) + 16px);
+}
+.vd-inl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--vd-ink-2);
+}
+.vd-inl__ring {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: conic-gradient(#9cfa05 0 50%, color-mix(in srgb, var(--vd-ink) 20%, transparent) 0);
+  -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+  mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+  animation: vd-inl-turn 1.1s linear infinite;
+}
+.vd-inl__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vd-inl__text b {
+  font-weight: 600;
+  color: var(--vd-ink);
+}
+.vd-inl__see {
+  all: unset;
+  flex: none;
+  color: var(--vd-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--vd-hair);
+  text-underline-offset: 3px;
+  text-transform: lowercase;
+  cursor: pointer;
+}
+.vd-inl__see:hover {
+  color: var(--vd-ink);
+}
+.vd-inl__see:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+@keyframes vd-inl-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-inl__ring {
+    animation: none;
+  }
+}
+
+/* An agent's header line while it works (DmPage.tsx `DmWorkLine`): the mock's three lime dots, then what it does in
+   lay words ("montando o relatório"), never for how long. */
+.vd-doing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--vd-accent);
+}
+.vd-doing .work-line__words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vd-dots {
+  flex: none;
+  display: inline-flex;
+  gap: 3px;
+}
+.vd-dots > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.vd-dots > i:nth-child(1) {
+  opacity: 0.4;
+}
+.vd-dots > i:nth-child(2) {
+  opacity: 0.7;
+}
+
+/* A DM with an agent (the mock's s=chat): its rows show its small face (24) beside the first message of a run and no
+   name or time over the words; the head stays for screen readers, and shows when it says something more (a status, a
+   note). Groups keep names. */
+[data-theme] .channel__messages[data-dm-agent] {
+  --name-face: 24px;
+}
+[data-theme] .channel__messages[data-dm-agent] .ac-msg--agent .ac-msg__avatar {
+  padding-top: 2px;
+}
+[data-theme]
+  .channel__messages[data-dm-agent]
+  .ac-msg--agent
+  :is(.ac-msg__head, .ac-msg__bubble-head):not(:has(.ac-msg__status, .ac-msg__note)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* "Ver antes": the full request inside the dialog's own glass, not a second card in it. */
+[data-theme] .vd-apc-dialog .rq {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+/* "Ver" in the bar: the conversation's approval card lights up for a moment where it landed (`showRequest`). */
+@media (prefers-reduced-motion: no-preference) {
+  .vd-apc.rq--flash {
+    animation: vd-apc-flash 1.4s ease-out;
+  }
+}
+@keyframes vd-apc-flash {
+  0%,
+  30% {
+    box-shadow:
+      var(--vd-shadow),
+      0 0 0 2px color-mix(in srgb, var(--vd-accent) 60%, transparent);
+  }
+}
+
+/* A group's agent row, as the mock's s=grupo: "Rosa" then its role and time, muted ("Design · 09:19"); the time no
+   longer ends the words or follows the name a second time (ChannelPage.tsx `vd-who`). */
+.vd-who {
+  margin-left: 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--vd-ink-3);
+  white-space: nowrap;
+}
+[data-theme] .ac-msg--agent:has(.vd-who) :is(.ac-msg__stamp > .ac-msg__time, .ac-msg__head > .ac-msg__time) {
+  display: none;
+}
+
+/* The conversation starts at the top, as the mock: a short one doesn't sink to the composer. */
+[data-theme] .channel__messages > .channel__spacer {
+  flex: 0 0 0;
+}
+
+/* A request or what waits on you out of view, under the last message: a small dot in the warm silver, the request in
+   words, "ver" going to it (ChannelPage.tsx `ActivityBar`). */
+.vd-inl__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--vd-accent);
+}
+.vd-inl--ask .vd-inl__text b {
+  font-weight: 600;
+  color: var(--vd-ink);
+}
+
+/* An agent's options (PickedFiles, the mock's three covers): the one it would use in the lime rim with a check; the
+   others quiet. Under them "Usar a 1ª" and "Mudar algo", and what was saved. */
+.pick-file {
+  position: relative;
+  border-radius: 14px;
+}
+.artifact-cards[data-options] .pick-file[data-picked] {
+  box-shadow:
+    0 0 0 2px #c5ff52,
+    0 0 18px -4px rgba(156, 250, 5, 0.55);
+}
+.pick-file__check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+}
+.pick-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pick-acts .ac-btn {
+  height: 32px;
+  border-radius: 999px;
+}
+.pick-acts__use.ac-btn {
+  background: var(--vd-green);
+  box-shadow: var(--vd-green-shadow);
+  color: var(--vd-on-green);
+}
+.pick-acts__change.ac-btn {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+.pick-saved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--vd-ink-3);
+  font-size: 12.5px;
+}
+
+/* Mentions in the brand's colors only (the mock's "@Rosa"): the lime on a faint lime plate, whatever the agent's own
+   color; a person's on the neutral plate. */
+[data-theme] .ac-mention--toned {
+  background: color-mix(in srgb, #9cfa05 16%, transparent);
+  color: var(--vd-accent);
+}
+[data-theme] .ac-msg--own .ac-msg__text .ac-mention--toned {
+  background: color-mix(in srgb, #9cfa05 18%, transparent);
+  color: var(--vd-accent);
+}
+
+/* The sidebar as the mock: a row's own buttons (add people, settings) only under the pointer or the keyboard's focus,
+   the open one's too; the section head says only its name ("Time", no "1 trabalhando"); the line under a name is the
+   muted role, lime only when it says what the agent is doing now. */
+[data-theme]
+  .sidebar__row:has(> [data-status="active"]):not(:hover, :focus-within, :has([data-state="open"]))
+  > .sidebar__row-acts {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-theme]
+  .sidebar:not([data-rail="true"])
+  .sidebar__row[data-acts]:has(> [data-status="active"]):not(:hover, :focus-within, :has([data-state="open"]))
+  > .sidebar__item {
+  padding-right: 10px;
+}
+[data-theme] .sidebar__section-working {
+  display: none;
+}
+[data-theme] .sidebar__item .sidebar__item-role:not(.work-line),
+[data-theme] .sidebar__item[data-status="active"] .sidebar__item-role:not(.work-line) {
+  color: var(--vd-ink-3);
+}
+[data-theme] .sidebar__item .sidebar__item-role.work-line:not([data-tone="working"]) {
+  color: var(--vd-ink-3);
+}
+/* The options sit three to a row as the mock's covers, each its own tile. */
+.artifact-cards[data-options] > .pick-file {
+  flex: none;
+  max-width: 100%;
+}
+.artifact-cards[data-options] .artifact-tile {
+  --tile-w: 156px;
+  --tile-cover: 190px;
+}
+/* What an agent is doing, under its name in the list: lime, with the three lime dots (the mock's "··· relatório da
+   semana"). */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item .sidebar__item-role.work-line[data-tone="working"] {
+  color: var(--vd-accent);
 }

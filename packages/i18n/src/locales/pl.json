@@ -5611,6 +5611,11 @@
     "askPlainOther": "Potrzebuję zgody, żeby kontynuować:",
     "seeEmail": "Zobacz e-mail",
     "seeDetails": "Zobacz szczegóły",
+    "go": {
+      "post": "Możesz opublikować",
+      "send": "Możesz wysłać"
+    },
+    "seeFirst": "Zobacz najpierw",
     "notNow": "Nie teraz",
     "askMany_one": "Potrzebuję twojej zgody, żeby to kontynuować:",
     "askMany_few": "Potrzebuję twojej zgody na te {{count}}, żeby kontynuować:",
@@ -12332,6 +12337,15 @@
     }
   },
   "composer": {
+    "plus": "Załącz i więcej",
+    "dictation": {
+      "start": "Dyktuj",
+      "stop": "Zatrzymaj i wpisz",
+      "working": "Zapisuję to, co powiedziałeś…",
+      "blocked": "Mikrofon jest zablokowany dla tej strony. Zezwól na niego w przeglądarce, aby dyktować.",
+      "nothing": "Nic nie było słychać. Spróbuj ponownie bliżej mikrofonu.",
+      "failed": "Nie udało się zamienić tego, co powiedziałeś, na tekst. Spróbuj ponownie."
+    },
     "commands": "Polecenia",
     "report": "/raport",
     "reportText": "{{name}} tworzy dokument",
@@ -25416,6 +25430,13 @@
       "whatsapp": "Rozmowy z twoich numerów",
       "notifications": "Wszystko, co się wydarzyło, po kolei",
       "memory": "Czego agenci nauczyli się od zespołu"
+    },
+    "pick": {
+      "use": "Użyj nr {{n}}",
+      "change": "Zmień coś",
+      "useReply": "Użyj nr {{n}}.",
+      "saved": "Zapisano wszystkie ({{count}}) w Plikach",
+      "savedOne": "Zapisano w Plikach"
     },
     "tiles": {
       "routines": "Rutyny",

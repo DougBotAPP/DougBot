@@ -5434,6 +5434,11 @@
     "askPlainOther": "Necesito un OK para seguir:",
     "seeEmail": "Ver el correo",
     "seeDetails": "Ver detalles",
+    "go": {
+      "post": "Puedes publicar",
+      "send": "Puedes enviar"
+    },
+    "seeFirst": "Ver antes",
     "notNow": "Ahora no",
     "askMany_one": "Necesito tu OK para seguir con esto:",
     "askMany_many": "Necesito tu OK para seguir con estas {{count}}:",
@@ -11863,6 +11868,15 @@
     }
   },
   "composer": {
+    "plus": "Adjuntar y más",
+    "dictation": {
+      "start": "Dictar",
+      "stop": "Parar y escribir",
+      "working": "Escribiendo lo que dijiste…",
+      "blocked": "El micrófono está bloqueado para este sitio. Permítelo en el navegador para dictar.",
+      "nothing": "No se oyó nada. Inténtalo de nuevo más cerca del micrófono.",
+      "failed": "No se pudo convertir lo que dijiste en texto. Inténtalo de nuevo."
+    },
     "commands": "Comandos",
     "report": "/informe",
     "reportText": "{{name}} crea un documento",
@@ -24640,6 +24654,13 @@
       "whatsapp": "Las conversaciones de tus números",
       "notifications": "Todo lo que pasó, en orden",
       "memory": "Lo que los agentes aprendieron del equipo"
+    },
+    "pick": {
+      "use": "Usar la {{n}}.ª",
+      "change": "Cambiar algo",
+      "useReply": "Puedes usar la {{n}}.ª.",
+      "saved": "Guardé las {{count}} en Archivos",
+      "savedOne": "Guardado en Archivos"
     },
     "tiles": {
       "routines": "Rutinas",

@@ -5281,6 +5281,11 @@
     "askPlainOther": "Devam etmek için bir onay gerekiyor:",
     "seeEmail": "E-postayı gör",
     "seeDetails": "Ayrıntıları gör",
+    "go": {
+      "post": "Paylaşabilirsin",
+      "send": "Gönderebilirsin"
+    },
+    "seeFirst": "Önce gör",
     "notNow": "Şimdi değil",
     "askMany_one": "Bunun devam etmesi için onayınız gerekiyor:",
     "askMany_other": "Bu {{count}} işlemin devam etmesi için onayınız gerekiyor:",
@@ -11442,6 +11447,15 @@
     }
   },
   "composer": {
+    "plus": "Ekle ve daha fazlası",
+    "dictation": {
+      "start": "Dikte et",
+      "stop": "Durdur ve yaz",
+      "working": "Söylediklerin yazılıyor…",
+      "blocked": "Bu site için mikrofon engelli. Dikte etmek için tarayıcıda izin ver.",
+      "nothing": "Hiçbir şey duyulmadı. Mikrofona biraz daha yakın tekrar dene.",
+      "failed": "Söylediklerin metne dönüştürülemedi. Tekrar dene."
+    },
     "commands": "Komutlar",
     "report": "/rapor",
     "reportText": "{{name}} bir belge hazırlar",
@@ -23936,6 +23950,13 @@
       "whatsapp": "Numaralarınızdaki sohbetler",
       "notifications": "Olan her şey, sırayla",
       "memory": "Ajanların ekipten öğrendikleri"
+    },
+    "pick": {
+      "use": "{{n}}. olanı kullan",
+      "change": "Bir şeyi değiştir",
+      "useReply": "{{n}}. olanı kullan.",
+      "saved": "{{count}} dosyanın hepsi Dosyalar'a kaydedildi",
+      "savedOne": "Dosyalar'a kaydedildi"
     },
     "tiles": {
       "routines": "Rutinler",

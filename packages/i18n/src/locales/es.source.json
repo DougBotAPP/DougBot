@@ -59150,5 +59150,50 @@
   },
   "places.tiles.memoryHint": {
     "value": "what the agents learned"
+  },
+  "approval.go.post": {
+    "value": "Post it"
+  },
+  "approval.go.send": {
+    "value": "Send it"
+  },
+  "approval.seeFirst": {
+    "value": "See first"
+  },
+  "composer.plus": {
+    "value": "Attach and more"
+  },
+  "composer.dictation.start": {
+    "value": "Dictate"
+  },
+  "composer.dictation.stop": {
+    "value": "Stop and write it in"
+  },
+  "composer.dictation.working": {
+    "value": "Writing down what you said…"
+  },
+  "composer.dictation.blocked": {
+    "value": "The microphone is blocked for this site. Allow it in the browser to dictate."
+  },
+  "composer.dictation.nothing": {
+    "value": "Nothing was heard. Try again a little closer to the microphone."
+  },
+  "composer.dictation.failed": {
+    "value": "Couldn't turn what you said into text. Try again."
+  },
+  "places.pick.use": {
+    "value": "Use #{{n}}"
+  },
+  "places.pick.change": {
+    "value": "Change something"
+  },
+  "places.pick.useReply": {
+    "value": "Go with #{{n}}."
+  },
+  "places.pick.saved": {
+    "value": "Saved all {{count}} to Files"
+  },
+  "places.pick.savedOne": {
+    "value": "Saved to Files"
   }
 }

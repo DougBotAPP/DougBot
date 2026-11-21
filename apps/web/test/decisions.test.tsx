@@ -155,8 +155,20 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(row.querySelector(".dc-item__card textarea")).toBeTruthy();
   });
 
-  test("the clients' change requests: one row per request with what they asked, handed on to whoever holds the work", async () => {
-    const { state: s } = await go(state([]), (portal) => {
+  test("the clients' change requests: one row per request, Passar p/ the agent that made the piece first, Abrir beside it", async () => {
+    const seeded = state([]);
+    // Vento Sul's group, with its agent: the request nobody holds on the card goes to that agent.
+    const VENTO_ID = "00000000-0000-4000-8000-00000000ve01";
+    seeded.channels.push({
+      id: VENTO_ID,
+      name: "vento-sul",
+      topic: "",
+      visibility: "public",
+      isMember: true,
+      createdAt: new Date().toISOString(),
+    });
+    seeded.channelMembers[VENTO_ID] = [{ type: "agent", id: ATLAS_ID }];
+    const { state: s } = await go(seeded, (portal) => {
       portal.items = [
         portalItem({
           id: "p2",
@@ -197,11 +209,21 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(items[0]?.querySelector("a.dc-row__main")?.getAttribute("href")).toBe(
       `/org/${ORG_ID}/portal?client=acme-foods&card=c-000001`,
     );
-    // A post nobody holds opens on its client's board.
+    // Abrir, in glass beside the hand-off, opens it there too; a post nobody holds on its client's board.
+    expect(
+      within(items[0] as HTMLElement)
+        .getByRole("link", { name: /Abrir/ })
+        .getAttribute("href"),
+    ).toBe(`/org/${ORG_ID}/portal?client=acme-foods&card=c-000001`);
     const open = within(items[1] as HTMLElement).getByRole("link", { name: /Abrir/ });
     expect(open.getAttribute("href")).toBe(`/org/${ORG_ID}/portal?client=vento-sul`);
+    // Nobody on it: the client's group's agent takes it.
+    expect(within(items[1] as HTMLElement).getByRole("button", { name: "Passar p/ Atlas" })).toBeTruthy();
 
-    await click(within(items[0] as HTMLElement).getByRole("button", { name: "Passar p/ Ada" }));
+    const pass = within(items[0] as HTMLElement).getByRole("button", { name: "Passar p/ Ada" });
+    // The lime one, the row's primary action (the mock's "Passar p/ Rosa").
+    expect(pass.classList.contains("ac-btn--primary")).toBe(true);
+    await click(pass);
     expect(s.calls.find((c) => c.method === "dms.open")?.args[1]).toEqual({ agentId: ADA_ID });
     const post = s.calls.find((c) => c.method === "chat.post");
     expect((post?.args[2] as { body: string } | undefined)?.body).toBe(

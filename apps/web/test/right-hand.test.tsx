@@ -163,14 +163,14 @@ describe("the right hand elsewhere", () => {
     expect(wrapper?.parentElement?.classList.contains("ac-msg__text")).toBe(true);
   });
 
-  test("its greeting's name opens the profile card, as any message's; in its DM no face, the sides say who spoke", async () => {
+  test("its greeting's name opens the profile card, as any message's; in its DM its small face, no name over its words", async () => {
     await go(withRightHand(seedState()), `dm/agent/${LODI_ID}`);
     const greeting = [...document.querySelectorAll(".ac-msg")].find((m) =>
       m.textContent?.includes("Oi, eu sou o Doug"),
     );
-    expect(greeting?.querySelector(".ac-msg__avatar")).toBeNull();
-    expect(greeting?.getAttribute("data-faces")).toBe("false");
-    expect(document.querySelector(".channel__messages")?.getAttribute("data-faces")).toBe("false");
+    // The redesign's mock (docs/adr/doug-0055-redesign-vidro.md): the face says who, the header names it.
+    expect(greeting?.querySelector(".ac-msg__avatar")).not.toBeNull();
+    expect(document.querySelector(".channel__messages")?.hasAttribute("data-dm-agent")).toBe(true);
     const name = greeting?.querySelector(".profile-trigger--name") as HTMLElement;
     expect(name.getAttribute("aria-label")).toBe("Perfil de Doug");
     await click(name);

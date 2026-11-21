@@ -1,11 +1,13 @@
 import type { Agent } from "@dougbot/client";
 import { runsInChannel, useArtifacts } from "@dougbot/client";
+import { layWords } from "@dougbot/client/lib/lay-words";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { toolItemsLive, toolPhrase } from "@dougbot/client/lib/work";
 import { Button, Icon, Segmented } from "@dougbot/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { useOrg } from "@/components/org-context";
 import { useStopRun } from "@/components/StopRun";
 import { useStreams } from "@/realtime/context";
@@ -36,6 +38,7 @@ export function RunPane({
   const { canStop, stop } = useStopRun();
   const simple = simpleScreens(org);
   const items = run ? toolItemsLive(run.work ?? []) : [];
+  const calls = new Map((run?.work ?? []).flatMap((w) => (w.kind === "call" ? [[w.id, w] as const] : [])));
   const since = run?.startedAt ? Math.max(0, Math.round((Date.now() - run.startedAt) / 60_000)) : null;
   return (
     <div className="vd-runpane">
@@ -65,12 +68,20 @@ export function RunPane({
                 const last = i === items.length - 1;
                 if (item.kind !== "call") return null;
                 const state = item.line.state === "run" && !last ? "done" : item.line.state;
+                // The agent's own words for the step when they are a person's ("Li os posts da semana"), the app it
+                // used under them; else the step in doug-0046's lay phrase.
+                const call = calls.get(item.key);
+                const own = layWords(call?.detail);
+                const where = own ? (call?.service ?? null) : null;
                 return (
                   <li key={item.key} className="vd-timeline__step" data-state={state}>
                     <span className="vd-timeline__dot" aria-hidden="true">
                       {state === "done" && <Icon name="check" size={14} />}
                     </span>
-                    <span>{toolPhrase(t, item.line, i18n.language, simple)}</span>
+                    <span className="vd-timeline__text">
+                      <span>{own ?? toolPhrase(t, item.line, i18n.language, simple)}</span>
+                      {where && <small>{where}</small>}
+                    </span>
                   </li>
                 );
               })}
@@ -81,6 +92,7 @@ export function RunPane({
                 </li>
               )}
             </ol>
+            <RunScreen channelId={channelId} since={run.startedAt ?? null} />
             <div className="vd-runpane__acts">
               {canStop(run) && (
                 <Button onClick={() => stop(run)} className="vd-runpane__btn">
@@ -101,6 +113,31 @@ export function RunPane({
       {tab === "screen" && screen}
       {tab === "files" && <RunFiles channelId={channelId} />}
     </div>
+  );
+}
+
+/**
+ * What the agent has on its screen as it works, under its steps (the mock's small window): the file this conversation
+ * is making, newest first, drawn as its card (a spreadsheet's first cells, a document's first page), in a window frame.
+ * Nothing when the run made or touched no file yet.
+ */
+function RunScreen({ channelId, since }: { channelId: string; since: number | null }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const files = useArtifacts(org.id, { channelId }).artifacts ?? [];
+  const latest = [...files]
+    .filter((f) => since === null || Date.parse(f.updatedAt) >= since - 60_000)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  if (!latest) return null;
+  return (
+    <section className="vd-runscreen" aria-label={t("places.run.screen")}>
+      <span className="vd-runscreen__bar" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <ArtifactCard artifact={{ id: latest.id, title: latest.title }} />
+    </section>
   );
 }
 

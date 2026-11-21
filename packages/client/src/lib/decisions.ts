@@ -93,3 +93,45 @@ export function changeRequestQuote(note: string) {
     .map((line) => `> ${line}`)
     .join("\n");
 }
+
+/**
+ * Who a client's change request goes to (docs/adr/doug-0055-redesign-vidro.md §9, the mock's "Passar p/ Rosa"): the
+ * agent that made the piece, the first agent on it; else the first person on it who isn't me; null when nobody else is
+ * on it (the client's group's agent may take it then, `clientRoomOf`). `kindOf` says what each id is, null for one the
+ * workspace no longer knows.
+ */
+export function changeHandOff(
+  members: readonly string[],
+  kindOf: (id: string) => "agent" | "person" | null,
+  me: string,
+): string | null {
+  return (
+    members.find((id) => kindOf(id) === "agent") ?? members.find((id) => kindOf(id) === "person" && id !== me) ?? null
+  );
+}
+
+/** A name to compare by: no accents, no case, letters and digits only. */
+const plainName = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * A portal client's group (no column ties them): the first group whose name or shown name holds the client's key or
+ * name ("Café Aurora" in #cafe-aurora), as the group's header reads it; null when none does.
+ */
+export function clientRoomOf<C extends { id: string; name: string; displayName?: string | null }>(
+  channels: readonly C[] | undefined,
+  client: { client: string; name?: string | null },
+): C | null {
+  const keys = [plainName(client.client), plainName(client.name ?? "")].filter((k) => k.length >= 3);
+  if (keys.length === 0) return null;
+  return (
+    (channels ?? []).find((c) => {
+      const here = [plainName(c.name), plainName(c.displayName ?? "")].filter(Boolean);
+      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
+    }) ?? null
+  );
+}

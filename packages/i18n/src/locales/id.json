@@ -5139,6 +5139,11 @@
     "askPlainOther": "Aku perlu persetujuan untuk lanjut:",
     "seeEmail": "Lihat email",
     "seeDetails": "Lihat detail",
+    "go": {
+      "post": "Boleh posting",
+      "send": "Boleh kirim"
+    },
+    "seeFirst": "Lihat dulu",
     "notNow": "Jangan sekarang",
     "askMany_other": "Aku perlu persetujuanmu agar {{count}} hal ini bisa lanjut:",
     "askManyOther_other": "Aku perlu persetujuan agar {{count}} hal ini bisa lanjut:",
@@ -11106,6 +11111,15 @@
     }
   },
   "composer": {
+    "plus": "Lampirkan dan lainnya",
+    "dictation": {
+      "start": "Dikte",
+      "stop": "Berhenti dan tulis",
+      "working": "Menulis yang kamu ucapkan…",
+      "blocked": "Mikrofon diblokir untuk situs ini. Izinkan di browser untuk mendikte.",
+      "nothing": "Tidak terdengar apa pun. Coba lagi lebih dekat ke mikrofon.",
+      "failed": "Ucapanmu tidak bisa diubah menjadi teks. Coba lagi."
+    },
     "commands": "Perintah",
     "report": "/laporan",
     "reportText": "{{name}} menyusun dokumen",
@@ -23413,6 +23427,13 @@
       "whatsapp": "Percakapan di nomor-nomor kamu",
       "notifications": "Semua yang terjadi, berurutan",
       "memory": "Apa yang dipelajari agen dari tim"
+    },
+    "pick": {
+      "use": "Pakai no. {{n}}",
+      "change": "Ubah sesuatu",
+      "useReply": "Pakai no. {{n}} saja.",
+      "saved": "Semua {{count}} disimpan di File",
+      "savedOne": "Disimpan di File"
     },
     "tiles": {
       "routines": "Rutinitas",
