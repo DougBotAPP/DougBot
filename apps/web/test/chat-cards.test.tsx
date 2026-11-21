@@ -510,7 +510,7 @@ describe("what a reply names opens over the conversation", () => {
     await settle(3);
     expect(screen().queryByRole("dialog")).toBeNull();
 
-    await click(screen().getByRole("link", { name: /^Repetição «Relatório de pagamentos»/ }));
+    await click(screen().getByRole("link", { name: /^Rotina «Relatório de pagamentos»/ }));
     expect(router.state.location.pathname).toBe(channel);
     expect(screen().getByRole("dialog", { name: "Relatório de pagamentos" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));

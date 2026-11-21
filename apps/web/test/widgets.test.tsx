@@ -626,7 +626,7 @@ describe("a widget's side panel", () => {
     );
     const how = within(panel).getByRole("region", { name: "Como atualiza" });
     expect(how.textContent).toContain("A cada hora");
-    expect(how.textContent).toContain("Repetição de Ada · próxima");
+    expect(how.textContent).toContain("Rotina de Ada · próxima");
     expect(how.textContent).toContain("Avisar se cair 20% abaixo de ontem");
     expect(how.textContent).toContain("Loja · Planilha de metas");
     const history = within(within(panel).getByRole("region", { name: "Últimas atualizações" })).getAllByRole(

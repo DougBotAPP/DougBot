@@ -73,8 +73,8 @@ describe("Configurações do workspace", () => {
       hidden: true,
     });
     // The context card: what it is and how to write it, in the title's ⓘ; no line under the title or the field.
-    const context = screen().getByRole("region", { name: "O que os agentes sabem da Acme" });
-    expect(hintOf("O que os agentes sabem da Acme", context).text).toBe(
+    const context = screen().getByRole("region", { name: "O que os agentes sabem sobre Acme" });
+    expect(hintOf("O que os agentes sabem sobre Acme", context).text).toBe(
       "Todo agente lê isto antes de cada conversa. Escreva como se explicasse a Acme para alguém que começou hoje.",
     );
     expect(context.querySelector(".ac-card__sub, .ac-card__foot")).toBeNull();
@@ -681,7 +681,7 @@ describe("Configurações do workspace", () => {
         .map((l) => l.lastChild?.textContent),
     ).toEqual(["Dispositivos", "Sobre o DougBot"]);
     // Settings opens on their account: what the agents know of the workspace is not theirs to read.
-    expect(screen().queryByLabelText("O que os agentes sabem da Acme")).toBeNull();
+    expect(screen().queryByLabelText("O que os agentes sabem sobre Acme")).toBeNull();
     expect(document.body.textContent).not.toContain("Acme builds rockets");
     cleanup();
     await go(state, "settings/connectors");

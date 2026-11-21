@@ -580,12 +580,12 @@ describe("Configurações → Importar e exportar", () => {
     const title = screen().getByRole("heading", { name: "Corner Studio" });
     expect(document.activeElement === title).toBe(true);
     expect(text()).toContain("Veio do Paperclip");
-    for (const group of ["Agentes", "Habilidades", "Repetições", "Memória"]) {
+    for (const group of ["Agentes", "Habilidades", "Rotinas", "Memória"]) {
       expect(screen().getByRole("region", { name: group })).toBeTruthy();
     }
     // A new row says nothing: no chip.
     expect(chipOf("Linus · Chief Technology Officer")).toBeUndefined();
-    const routines = screen().getByRole("region", { name: "Repetições" });
+    const routines = screen().getByRole("region", { name: "Rotinas" });
     // Skills arrive on and routines active: nothing to say, nothing to switch.
     expect(text()).not.toContain("Chegam");
     expect(screen().queryByRole("switch", { name: /^Ligar para/ })).toBeNull();

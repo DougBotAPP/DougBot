@@ -1083,7 +1083,7 @@ describe("an agent's tasks beside its DM", () => {
     // This conversation's says so on its line, with no chip beside the title.
     expect(cards[1]?.querySelector(".tm-here")).toBeNull();
     expect(sub(1)).toMatch(/^Nesta conversa · Claude Code · /);
-    expect(sub(2)).toMatch(/^Repetição «Backups» · /);
+    expect(sub(2)).toMatch(/^Rotina «Backups» · /);
     // Parar is the square alone, named for screen readers.
     expect(within(cards[0] as HTMLElement).getByRole("button", { name: "Parar: Revisar o PR #231" }).textContent).toBe(
       "",

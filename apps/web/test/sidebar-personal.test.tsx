@@ -119,7 +119,7 @@ describe("a personal workspace's sidebar", () => {
       "Início",
       "Esperando você",
       "Propostas de melhoria",
-      "Repetições",
+      "Rotinas",
       "Drive",
       "Calendário",
       "Tarefas",
