@@ -74,7 +74,7 @@ export function WhyStage() {
   useScrollFrame(section, frame, true);
 
   return (
-    <section className="cl-why" id="diferenca" ref={section} aria-labelledby="cl-why-title">
+    <section className="cl-why" id="porque" ref={section} aria-labelledby="cl-why-title">
       <div className="cl-why__pin">
         <div className="cl-why__text">
           <p className="cl-eyebrow">{t("companies.landing.why.eyebrow")}</p>

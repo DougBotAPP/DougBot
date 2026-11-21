@@ -114,10 +114,13 @@ export function CompaniesLanding({ form, done }: { form: ReactNode; done: boolea
           <span>{t("companies.landing.foot.line")}</span>
         </span>
         <span className="cl-foot__links">
+          <span className="cl-foot__lang">
+            <LanguageSelect signedIn={false} align="end" />
+          </span>
           <Link className="ac-link" to="/privacidade">
             {t("companies.page.privacy")}
           </Link>
-          <Link className="ac-link" to="/login">
+          <Link className="ac-link cl-foot__signin" to="/login">
             {t("companies.landing.nav.signIn")}
           </Link>
         </span>
@@ -270,7 +273,7 @@ function Hero() {
           <Button asChild variant="primary" size="lg">
             <a href="#lista">{t("companies.landing.hero.join")}</a>
           </Button>
-          <a className="cl-ghost cl-glass" href="#diferenca">
+          <a className="cl-ghost cl-glass" href="#porque">
             {t("companies.landing.hero.compare")}
             <Icon name="arrowDown" size={16} />
           </a>
@@ -480,7 +483,7 @@ function Compare() {
     </div>
   );
   return (
-    <section className="cl-section" aria-labelledby="cl-diff">
+    <section className="cl-section" id="diferenca" aria-labelledby="cl-diff">
       <SectionHead
         id="cl-diff"
         eyebrow={t("companies.landing.compare.eyebrow")}
