@@ -59,7 +59,7 @@ if (renderMocks) {
       shoot(
         theme,
         keys.map((k) => `${k}-${theme}=file://${resolve(renderMocks)}?s=${k}${theme === "light" ? "&light=1" : ""}`),
-        ["--settle", "800", "--mobile", "0"],
+        ["--settle", "800"],
       ),
     ),
   );

@@ -25,8 +25,10 @@ const evalJs = opt("eval", "");
 // Polled until true before the settle wait: the app drew something past its splash.
 const ready = opt("ready", "document.body.innerText.replace(/\\s+/g,' ').length > 40");
 const settle = Number(opt("settle", "1800"));
-// `--mobile 0` for a page with no viewport tag (the mockups): a phone's emulation would lay it out 980 wide.
-const mobile = opt("mobile", "1") !== "0";
+// Chrome's phone emulation (`--mobile 1`) is off by default: it lays a page with no viewport tag (the mockups) out
+// 980 wide, and sizes a fixed box (a modal's, the app's sheets) to its large viewport, below the screen. The frame,
+// the scale and touch stay the phone's either way.
+const mobile = opt("mobile", "0") === "1";
 const jobs = args.map((a) => {
   const i = a.indexOf("=");
   return { name: a.slice(0, i), url: a.slice(i + 1) };

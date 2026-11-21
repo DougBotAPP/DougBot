@@ -123,7 +123,10 @@ export function WorkingLine({
   /** The steps sheet's "Dar uma ideia": the field takes the focus (what is sent reaches the run). */
   onIdea?: () => void;
   /** A run's plan as the server counts it (`WorkingRun.work.plan`, "2 de 4" after its step) and what it says it does. */
-  plans?: ReadonlyMap<string, { plan: { done: number; total: number } | null; label: string | null } | undefined>;
+  plans?: ReadonlyMap<
+    string,
+    { plan: { done: number; total: number } | null; label: string | null; title?: string | null } | undefined
+  >;
   /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
   inline?: boolean;
 }) {
@@ -393,7 +396,8 @@ export function WorkingLine({
           agentName={lead.name}
           open={stepsRun?.runId === stepsOf}
           onClose={() => setStepsOf(null)}
-          about={(stepsRun ? stop?.about?.(stepsRun) : undefined) ?? undefined}
+          // Long work says its own name ("Relatório da semana"); a run, what it was asked.
+          about={(stepsRun ? (plans?.get(stepsRun.runId)?.title ?? stop?.about?.(stepsRun)) : undefined) ?? undefined}
           onIdea={onIdea}
           {...(stop && stepsRun && stopHere.some((r) => r.runId === stepsRun.runId)
             ? { onStop: () => stop.onStop(stepsRun) }

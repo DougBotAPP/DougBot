@@ -1601,7 +1601,10 @@ function Chat({
   const plans = useMemo(
     () =>
       new Map(
-        (workingRuns.data ?? []).map((w) => [w.runId, { plan: w.work?.plan ?? null, label: w.label ?? null }] as const),
+        (workingRuns.data ?? []).map(
+          (w) =>
+            [w.runId, { plan: w.work?.plan ?? null, label: w.label ?? null, title: w.work?.title ?? null }] as const,
+        ),
       ),
     [workingRuns.data],
   );
