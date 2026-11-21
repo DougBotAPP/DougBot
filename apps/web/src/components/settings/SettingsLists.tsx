@@ -111,12 +111,16 @@ export function StartSection() {
   const theme = useTheme();
   const configures = can(org, "configure");
   const dev = devModeOn(org);
-  return (
-    <div className="vd-settings">
-      <header className="vd-settings__head">
-        <h2>{t("settings.section.start")}</h2>
-        <p>{dev ? t("places.settings.devOnLead") : t("settings.sectionText.start")}</p>
-      </header>
+  // Modo Dev on (the mock's dev view, docs/adr/doug-0055-redesign-vidro.md): its switch first, the technical list
+  // under it, then the basics; off, the basics first and the switch at the end.
+  const devRows = DEV_ROWS.map((r) => ({
+    id: r.id,
+    title: t(`places.dev.${r.id}`),
+    sub: t(`places.dev.${r.id}Sub`),
+    ...("to" in r ? { to: r.to } : { section: r.section }),
+  }));
+  const basics = (
+    <>
       {configures && (
         <MenuCard
           rows={[
@@ -183,6 +187,10 @@ export function StartSection() {
           { id: "start-page", title: t("home.start.label"), control: <StartChoice /> },
         ]}
       />
+    </>
+  );
+  const devCard = (
+    <>
       {org.chatPrefs !== undefined && (
         <MenuCard
           rows={[
@@ -194,6 +202,28 @@ export function StartSection() {
             },
           ]}
         />
+      )}
+    </>
+  );
+  return (
+    <div className="vd-settings">
+      <header className="vd-settings__head">
+        <h2>{t("settings.section.start")}</h2>
+        <p>{dev ? t("places.settings.devOnLead") : t("settings.sectionText.start")}</p>
+      </header>
+      {dev ? (
+        <>
+          {devCard}
+          <h3 className="vd-settings__group">{t("settings.section.developer")}</h3>
+          <MenuCard rows={devRows.slice(0, 4)} />
+          <MenuCard rows={devRows.slice(4)} />
+          {basics}
+        </>
+      ) : (
+        <>
+          {basics}
+          {devCard}
+        </>
       )}
     </div>
   );
