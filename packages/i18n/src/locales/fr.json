@@ -24658,6 +24658,116 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Afficher",
+    "todo": "À voir",
+    "todoCount": "À voir · {{count}}",
+    "changes": "En retouche",
+    "approved": "Approuvés",
+    "all": "Tous",
+    "version": "version {{n}}",
+    "pins": "Commentaires sur la vidéo",
+    "pin": "Commentaire {{n}} à {{time}}",
+    "comments": "Commentaires",
+    "noComments": "Aucun commentaire sur cette version. Mettez en pause là où quelque chose doit changer et choisissez Commenter la vidéo.",
+    "noCommentsClosed": "Aucun commentaire sur cette version.",
+    "you": "Vous",
+    "resolvedBy": "résolu par {{name}} ✓",
+    "resolvedBy_female": "résolu par {{name}} ✓",
+    "sentTo": "envoyé à {{name}}",
+    "sentTo_female": "envoyé à {{name}}",
+    "slide": "Diapo {{n}}",
+    "comment": "Commenter la vidéo",
+    "commentAt": "Commentaire à {{time}}",
+    "commentPlaceholder": "Qu'est-ce qui change ici ?",
+    "askChanges": "Demander des retouches · {{count}}",
+    "openFull": "Ouvrir la révision complète",
+    "openPiece": "Voir la pièce",
+    "others": "Aussi à voir",
+    "more": "Autres",
+    "seeAll": "Tout voir",
+    "backToReview": "Retour à Révision",
+    "emptyTodo": "Rien à voir pour l'instant",
+    "emptyTodoText": "Quand un agent ou quelqu'un de l'équipe envoie une vidéo ou une pièce en révision, elle apparaît ici.",
+    "emptyChanges": "Rien en retouche",
+    "emptyChangesText": "Ce qui a reçu une demande de retouches attend ici sa prochaine version.",
+    "emptyApproved": "Rien d'approuvé pour l'instant",
+    "emptyApprovedText": "Ce que l'équipe approuve apparaît ici."
+  },
+  "portalHome": {
+    "views": "Afficher",
+    "chips": {
+      "clients": "Clients · {{count}}",
+      "replies": "Réponses · {{count}}",
+      "scheduled": "Programmés · {{count}}",
+      "full": "Vue complète"
+    },
+    "search": "Rechercher",
+    "clearSearch": "Effacer la recherche",
+    "clients": "Clients",
+    "replies": "Réponses des clients",
+    "scheduled": "Programmés",
+    "approved_one": "{{count}} approuvé",
+    "approved_many": "{{count}} approuvés",
+    "approved_other": "{{count}} approuvés",
+    "waiting": "{{count}} en attente",
+    "adjusting": "{{count}} en retouche",
+    "making": "{{count}} en production",
+    "visited": "dernière visite {{when}}",
+    "nothingOpen": "Aucun travail en cours",
+    "waits_one": "{{count}} attend l'équipe",
+    "waits_many": "{{count}} attendent l'équipe",
+    "waits_other": "{{count}} attendent l'équipe",
+    "lastReply": "Dernière réponse",
+    "reply": "Répondre",
+    "replyTo": "Répondre : {{title}}",
+    "goesOut": "publié {{when}}",
+    "noReplies": "Aucune réponse des clients",
+    "noRepliesText": "Quand un client demande des retouches via le portail, la demande apparaît ici.",
+    "noScheduled": "Rien de programmé",
+    "noScheduledText": "Les publications programmées apparaissent ici, avec leur jour de sortie.",
+    "noMatch": "Rien trouvé pour « {{query}} »"
+  },
+  "decisionsPage": {
+    "filters": "Afficher",
+    "filter": {
+      "all": "Tout",
+      "allCount": "Tout · {{count}}",
+      "approve": "Approuver",
+      "connect": "Connecter",
+      "spend": "Dépenses"
+    },
+    "requests": "Demandes",
+    "proposals": "Propositions",
+    "search": "Rechercher",
+    "clearSearch": "Effacer la recherche",
+    "showAll": "Tout afficher",
+    "noneHere": "Rien ici.",
+    "seeTip": "Voir les détails",
+    "open": "Ouvrir",
+    "act": {
+      "connect": "Connecter",
+      "see": "Voir",
+      "fold": "Fermer"
+    },
+    "changes": {
+      "title": "Demandes de retouches des clients",
+      "quote": "« {{note}} »",
+      "pass": "Confier à {{name}}",
+      "sent": "Confié à {{name}}",
+      "passed": "Confié à {{name}}",
+      "openConversation": "Ouvrir la conversation",
+      "openTip": "Ouvrir dans le portail",
+      "message": "Le client {{client}} a demandé une modification sur « {{title}} » :\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Idées de l'équipe",
+      "all": "Tout voir",
+      "accept": "Accepter",
+      "accepted": "Acceptée.",
+      "openTip": "Voir toute la proposition"
+    }
+  },
   "places": {
     "nav": "Lieux",
     "conversations": "Conversations",
@@ -24858,6 +24968,26 @@
       "agentLine_many": "{{count}} souvenirs",
       "agentLine_other": "{{count}} souvenirs"
     },
-    "settingsTitle": "Paramètres"
+    "settingsTitle": "Paramètres",
+    "workspaces": {
+      "title": "Vos espaces de travail",
+      "line_one": "{{brand}} · {{n}} espace de travail",
+      "line_many": "{{brand}} · {{n}} espaces de travail",
+      "line_other": "{{brand}} · {{n}} espaces de travail",
+      "add": "Ajouter un espace de travail ou se connecter à un autre compte"
+    },
+    "header": {
+      "portal": "Portail client",
+      "plan": "Planning",
+      "search": "Rechercher dans cette conversation",
+      "materials": "Supports",
+      "stages": "Par étape"
+    },
+    "composer": {
+      "agent": "Parler à {{name}}",
+      "agent_female": "Parler à {{name}}",
+      "person": "Parler à {{name}}",
+      "channel": "Parler à {{name}}"
+    }
   }
 }

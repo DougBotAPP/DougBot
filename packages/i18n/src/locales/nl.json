@@ -24063,6 +24063,114 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Wat tonen",
+    "todo": "Te bekijken",
+    "todoCount": "Te bekijken · {{count}}",
+    "changes": "In aanpassing",
+    "approved": "Goedgekeurd",
+    "all": "Alle",
+    "version": "versie {{n}}",
+    "pins": "Opmerkingen in de video",
+    "pin": "Opmerking {{n}} op {{time}}",
+    "comments": "Opmerkingen",
+    "noComments": "Geen opmerkingen bij deze versie. Pauzeer waar iets moet veranderen en kies Opmerking in de video.",
+    "noCommentsClosed": "Geen opmerkingen bij deze versie.",
+    "you": "Jij",
+    "resolvedBy": "opgelost door {{name}} ✓",
+    "resolvedBy_female": "opgelost door {{name}} ✓",
+    "sentTo": "naar {{name}} gestuurd",
+    "sentTo_female": "naar {{name}} gestuurd",
+    "slide": "Dia {{n}}",
+    "comment": "Opmerking in de video",
+    "commentAt": "Opmerking op {{time}}",
+    "commentPlaceholder": "Wat verandert hier?",
+    "askChanges": "Vraag om wijzigingen · {{count}}",
+    "openFull": "Volledige beoordeling openen",
+    "openPiece": "Het stuk bekijken",
+    "others": "Ook te bekijken",
+    "more": "Meer",
+    "seeAll": "Alles bekijken",
+    "backToReview": "Terug naar Beoordeling",
+    "emptyTodo": "Nu niets te bekijken",
+    "emptyTodoText": "Als een agent of iemand uit het team een video of een stuk ter beoordeling stuurt, verschijnt het hier.",
+    "emptyChanges": "Niets in aanpassing",
+    "emptyChangesText": "Wat om wijzigingen is gevraagd, wacht hier op de volgende versie.",
+    "emptyApproved": "Nog niets goedgekeurd",
+    "emptyApprovedText": "Wat het team goedkeurt, verschijnt hier."
+  },
+  "portalHome": {
+    "views": "Wat tonen",
+    "chips": {
+      "clients": "Klanten · {{count}}",
+      "replies": "Antwoorden · {{count}}",
+      "scheduled": "Gepland · {{count}}",
+      "full": "Volledig overzicht"
+    },
+    "search": "Zoeken",
+    "clearSearch": "Zoekopdracht wissen",
+    "clients": "Klanten",
+    "replies": "Antwoorden van klanten",
+    "scheduled": "Gepland",
+    "approved_one": "{{count}} goedgekeurd",
+    "approved_other": "{{count}} goedgekeurd",
+    "waiting": "{{count}} wachtend",
+    "adjusting": "{{count}} in aanpassing",
+    "making": "{{count}} in productie",
+    "visited": "bezocht {{when}}",
+    "nothingOpen": "Geen open werk",
+    "waits_one": "{{count}} wacht op het team",
+    "waits_other": "{{count}} wachten op het team",
+    "lastReply": "Laatste antwoord",
+    "reply": "Antwoorden",
+    "replyTo": "Antwoorden: {{title}}",
+    "goesOut": "gaat live {{when}}",
+    "noReplies": "Geen antwoorden van klanten",
+    "noRepliesText": "Als een klant via het portaal om wijzigingen vraagt, verschijnt het verzoek hier.",
+    "noScheduled": "Niets gepland",
+    "noScheduledText": "Geplande posts verschijnen hier, met de dag waarop ze live gaan.",
+    "noMatch": "Niets gevonden voor „{{query}}”"
+  },
+  "decisionsPage": {
+    "filters": "Tonen",
+    "filter": {
+      "all": "Alles",
+      "allCount": "Alles · {{count}}",
+      "approve": "Goedkeuren",
+      "connect": "Koppelen",
+      "spend": "Uitgaven"
+    },
+    "requests": "Verzoeken",
+    "proposals": "Voorstellen",
+    "search": "Zoeken",
+    "clearSearch": "Zoekopdracht wissen",
+    "showAll": "Alles tonen",
+    "noneHere": "Hier is niets.",
+    "seeTip": "Details bekijken",
+    "open": "Openen",
+    "act": {
+      "connect": "Koppelen",
+      "see": "Bekijken",
+      "fold": "Sluiten"
+    },
+    "changes": {
+      "title": "Wijzigingsverzoeken van klanten",
+      "quote": "„{{note}}”",
+      "pass": "Doorgeven aan {{name}}",
+      "sent": "Doorgegeven aan {{name}}",
+      "passed": "Doorgegeven aan {{name}}",
+      "openConversation": "Gesprek openen",
+      "openTip": "Openen in het portaal",
+      "message": "De klant {{client}} vroeg om een wijziging aan „{{title}}”:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ideeën van het team",
+      "all": "Alles bekijken",
+      "accept": "Accepteren",
+      "accepted": "Geaccepteerd.",
+      "openTip": "Het hele voorstel bekijken"
+    }
+  },
   "places": {
     "nav": "Plekken",
     "conversations": "Gesprekken",
@@ -24256,6 +24364,25 @@
       "agentLine_one": "{{count}} herinnering",
       "agentLine_other": "{{count}} herinneringen"
     },
-    "settingsTitle": "Instellingen"
+    "settingsTitle": "Instellingen",
+    "workspaces": {
+      "title": "Je werkruimtes",
+      "line_one": "{{brand}} · {{n}} werkruimte",
+      "line_other": "{{brand}} · {{n}} werkruimtes",
+      "add": "Een werkruimte toevoegen of inloggen op een ander account"
+    },
+    "header": {
+      "portal": "Klantportaal",
+      "plan": "Planning",
+      "search": "Zoeken in dit gesprek",
+      "materials": "Materialen",
+      "stages": "Per fase"
+    },
+    "composer": {
+      "agent": "Praat met {{name}}",
+      "agent_female": "Praat met {{name}}",
+      "person": "Praat met {{name}}",
+      "channel": "Praat met {{name}}"
+    }
   }
 }

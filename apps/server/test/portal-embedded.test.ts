@@ -48,6 +48,23 @@ test("the team makes a client with a contact, gets a link, and changes the clien
   expect(list.links["padaria-aurora"] ?? null).toBe(client.link);
 });
 
+test("the client's last visit: none until its page is opened, then when (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+  const { api } = await start();
+  const { client } = (await (
+    await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } })
+  ).json()) as { client: { link: string; visitedAt: string | null } };
+  expect(client.visitedAt).toBeNull();
+  const visited = async () =>
+    ((await (await api("/portal-clients")).json()) as { clients: { visitedAt: string | null }[] }).clients[0]
+      ?.visitedAt ?? null;
+  expect(await visited()).toBeNull();
+  const before = Date.now();
+  expect((await t.app.request(`/p/api/${client.link.split("/").at(-1)}`)).status).toBe(200);
+  const at = await visited();
+  expect(at).not.toBeNull();
+  expect(Date.parse(at as string)).toBeGreaterThanOrEqual(before - 1000);
+});
+
 test("a new link revokes the old address; a revoked link answers 404 on its page", async () => {
   const { api, owner } = await start();
   const { client } = (await (

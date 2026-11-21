@@ -23183,6 +23183,112 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "表示する内容",
+    "todo": "確認待ち",
+    "todoCount": "確認待ち · {{count}}",
+    "changes": "修正中",
+    "approved": "承認済み",
+    "all": "すべて",
+    "version": "バージョン {{n}}",
+    "pins": "動画へのコメント",
+    "pin": "{{time}} のコメント {{n}}",
+    "comments": "コメント",
+    "noComments": "このバージョンにはコメントがありません。変えたい場所で一時停止して「動画にコメント」を選んでください。",
+    "noCommentsClosed": "このバージョンにはコメントがありません。",
+    "you": "あなた",
+    "resolvedBy": "{{name}} が解決 ✓",
+    "resolvedBy_female": "{{name}} が解決 ✓",
+    "sentTo": "{{name}} に送信済み",
+    "sentTo_female": "{{name}} に送信済み",
+    "slide": "スライド {{n}}",
+    "comment": "動画にコメント",
+    "commentAt": "{{time}} のコメント",
+    "commentPlaceholder": "ここで何を変えますか？",
+    "askChanges": "修正を依頼 · {{count}}",
+    "openFull": "レビュー全体を開く",
+    "openPiece": "作品を見る",
+    "others": "ほかの確認待ち",
+    "more": "その他",
+    "seeAll": "すべて見る",
+    "backToReview": "レビューに戻る",
+    "emptyTodo": "いま確認するものはありません",
+    "emptyTodoText": "エージェントやチームの誰かが動画や作品をレビューに出すと、ここに表示されます。",
+    "emptyChanges": "修正中のものはありません",
+    "emptyChangesText": "修正を依頼されたものは、次のバージョンまでここで待ちます。",
+    "emptyApproved": "まだ承認されたものはありません",
+    "emptyApprovedText": "チームが承認したものはここに表示されます。"
+  },
+  "portalHome": {
+    "views": "表示する内容",
+    "chips": {
+      "clients": "クライアント · {{count}}",
+      "replies": "返信 · {{count}}",
+      "scheduled": "予約済み · {{count}}",
+      "full": "全体表示"
+    },
+    "search": "検索",
+    "clearSearch": "検索をクリア",
+    "clients": "クライアント",
+    "replies": "クライアントからの返信",
+    "scheduled": "予約済み",
+    "approved_other": "承認済み {{count}} 件",
+    "waiting": "待ち {{count}} 件",
+    "adjusting": "修正中 {{count}} 件",
+    "making": "制作中 {{count}} 件",
+    "visited": "{{when}}に訪問",
+    "nothingOpen": "進行中の作業はありません",
+    "waits_other": "チーム対応待ち {{count}} 件",
+    "lastReply": "最新の返信",
+    "reply": "返信",
+    "replyTo": "返信: {{title}}",
+    "goesOut": "{{when}}に公開",
+    "noReplies": "クライアントからの返信はありません",
+    "noRepliesText": "クライアントがポータルから修正を依頼すると、その依頼がここに表示されます。",
+    "noScheduled": "予約済みのものはありません",
+    "noScheduledText": "予約済みの投稿は、公開日とともにここに表示されます。",
+    "noMatch": "「{{query}}」に一致するものはありません"
+  },
+  "decisionsPage": {
+    "filters": "表示",
+    "filter": {
+      "all": "すべて",
+      "allCount": "すべて · {{count}}",
+      "approve": "承認",
+      "connect": "接続",
+      "spend": "支出"
+    },
+    "requests": "依頼",
+    "proposals": "提案",
+    "search": "検索",
+    "clearSearch": "検索をクリア",
+    "showAll": "すべて表示",
+    "noneHere": "ここには何もありません。",
+    "seeTip": "詳細を見る",
+    "open": "開く",
+    "act": {
+      "connect": "接続",
+      "see": "見る",
+      "fold": "閉じる"
+    },
+    "changes": {
+      "title": "クライアントからの修正依頼",
+      "quote": "「{{note}}」",
+      "pass": "{{name}} に渡す",
+      "sent": "{{name}} に渡しました",
+      "passed": "{{name}} に渡しました",
+      "openConversation": "会話を開く",
+      "openTip": "ポータルで開く",
+      "message": "クライアント {{client}} が「{{title}}」の修正を依頼しました:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "チームのアイデア",
+      "all": "すべて見る",
+      "accept": "受け入れる",
+      "accepted": "受け入れました。",
+      "openTip": "提案の全文を見る"
+    }
+  },
   "places": {
     "nav": "場所",
     "conversations": "会話",
@@ -23369,6 +23475,24 @@
       "line_other": "{{name}} · {{count}} 回使用",
       "agentLine_other": "{{count}} 件の記憶"
     },
-    "settingsTitle": "設定"
+    "settingsTitle": "設定",
+    "workspaces": {
+      "title": "あなたのワークスペース",
+      "line_other": "{{brand}} · ワークスペース {{n}} 件",
+      "add": "ワークスペースを追加するか、別のアカウントでログイン"
+    },
+    "header": {
+      "portal": "クライアントポータル",
+      "plan": "スケジュール",
+      "search": "この会話を検索",
+      "materials": "素材",
+      "stages": "段階別"
+    },
+    "composer": {
+      "agent": "{{name}} と話す",
+      "agent_female": "{{name}} と話す",
+      "person": "{{name}} と話す",
+      "channel": "{{name}} と話す"
+    }
   }
 }

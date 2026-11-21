@@ -23175,6 +23175,112 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "표시할 항목",
+    "todo": "볼 것",
+    "todoCount": "볼 것 · {{count}}",
+    "changes": "수정 중",
+    "approved": "승인됨",
+    "all": "전체",
+    "version": "버전 {{n}}",
+    "pins": "영상 댓글",
+    "pin": "{{time}}의 댓글 {{n}}",
+    "comments": "댓글",
+    "noComments": "이 버전에는 댓글이 없어요. 바꿀 곳에서 일시 정지하고 영상에 댓글 달기를 선택하세요.",
+    "noCommentsClosed": "이 버전에는 댓글이 없어요.",
+    "you": "나",
+    "resolvedBy": "{{name}} 님이 해결 ✓",
+    "resolvedBy_female": "{{name}} 님이 해결 ✓",
+    "sentTo": "{{name}}에게 보냄",
+    "sentTo_female": "{{name}}에게 보냄",
+    "slide": "슬라이드 {{n}}",
+    "comment": "영상에 댓글 달기",
+    "commentAt": "{{time}}의 댓글",
+    "commentPlaceholder": "여기서 무엇을 바꿀까요?",
+    "askChanges": "수정 요청 · {{count}}",
+    "openFull": "전체 검토 열기",
+    "openPiece": "작업물 보기",
+    "others": "함께 볼 것",
+    "more": "더 보기",
+    "seeAll": "모두 보기",
+    "backToReview": "검토로 돌아가기",
+    "emptyTodo": "지금은 볼 것이 없어요",
+    "emptyTodoText": "에이전트나 팀원이 영상이나 작업물을 검토용으로 보내면 여기에 표시돼요.",
+    "emptyChanges": "수정 중인 것이 없어요",
+    "emptyChangesText": "수정 요청을 받은 작업은 다음 버전이 올 때까지 여기서 기다려요.",
+    "emptyApproved": "아직 승인된 것이 없어요",
+    "emptyApprovedText": "팀이 승인한 것이 여기에 표시돼요."
+  },
+  "portalHome": {
+    "views": "표시할 항목",
+    "chips": {
+      "clients": "클라이언트 · {{count}}",
+      "replies": "답장 · {{count}}",
+      "scheduled": "예약됨 · {{count}}",
+      "full": "전체 보기"
+    },
+    "search": "검색",
+    "clearSearch": "검색 지우기",
+    "clients": "클라이언트",
+    "replies": "클라이언트 답장",
+    "scheduled": "예약됨",
+    "approved_other": "승인 {{count}}개",
+    "waiting": "대기 {{count}}개",
+    "adjusting": "수정 중 {{count}}개",
+    "making": "제작 중 {{count}}개",
+    "visited": "{{when}} 방문",
+    "nothingOpen": "진행 중인 작업 없음",
+    "waits_other": "팀 대기 {{count}}개",
+    "lastReply": "최근 답장",
+    "reply": "답장",
+    "replyTo": "답장: {{title}}",
+    "goesOut": "{{when}} 게시",
+    "noReplies": "클라이언트 답장이 없어요",
+    "noRepliesText": "클라이언트가 포털에서 수정을 요청하면 그 요청이 여기에 표시돼요.",
+    "noScheduled": "예약된 것이 없어요",
+    "noScheduledText": "예약된 게시물이 게시될 날짜와 함께 여기에 표시돼요.",
+    "noMatch": "“{{query}}”에 대한 결과가 없어요"
+  },
+  "decisionsPage": {
+    "filters": "표시",
+    "filter": {
+      "all": "전체",
+      "allCount": "전체 · {{count}}",
+      "approve": "승인",
+      "connect": "연결",
+      "spend": "지출"
+    },
+    "requests": "요청",
+    "proposals": "제안",
+    "search": "검색",
+    "clearSearch": "검색 지우기",
+    "showAll": "모두 표시",
+    "noneHere": "여기에는 아무것도 없어요.",
+    "seeTip": "자세히 보기",
+    "open": "열기",
+    "act": {
+      "connect": "연결",
+      "see": "보기",
+      "fold": "닫기"
+    },
+    "changes": {
+      "title": "클라이언트 수정 요청",
+      "quote": "“{{note}}”",
+      "pass": "{{name}}에게 넘기기",
+      "sent": "{{name}}에게 넘김",
+      "passed": "{{name}}에게 넘김",
+      "openConversation": "대화 열기",
+      "openTip": "포털에서 열기",
+      "message": "클라이언트 {{client}} 님이 “{{title}}”의 수정을 요청했어요:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "팀 아이디어",
+      "all": "모두 보기",
+      "accept": "수락",
+      "accepted": "수락했어요.",
+      "openTip": "제안 전체 보기"
+    }
+  },
   "places": {
     "nav": "장소",
     "conversations": "대화",
@@ -23361,6 +23467,24 @@
       "line_other": "{{name}} · {{count}}회 사용",
       "agentLine_other": "기억 {{count}}개"
     },
-    "settingsTitle": "설정"
+    "settingsTitle": "설정",
+    "workspaces": {
+      "title": "내 워크스페이스",
+      "line_other": "{{brand}} · 워크스페이스 {{n}}개",
+      "add": "워크스페이스 추가 또는 다른 계정으로 로그인"
+    },
+    "header": {
+      "portal": "클라이언트 포털",
+      "plan": "일정",
+      "search": "이 대화에서 검색",
+      "materials": "자료",
+      "stages": "단계별"
+    },
+    "composer": {
+      "agent": "{{name}}에게 말하기",
+      "agent_female": "{{name}}에게 말하기",
+      "person": "{{name}}에게 말하기",
+      "channel": "{{name}}에게 말하기"
+    }
   }
 }

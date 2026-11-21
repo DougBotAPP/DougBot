@@ -91,6 +91,10 @@ const PortalClient = z
     locale: z.string().nullable(),
     link: z.string().nullable().openapi({ description: "The client's page's own address; null while revoked." }),
     revoked: z.boolean(),
+    visitedAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "When the client last opened its newest link (within five minutes); null: never." }),
     createdAt: z.string(),
   })
   .openapi("PortalClient");
@@ -764,7 +768,7 @@ export function portalRoutes(deps: AppDeps) {
       security,
       summary: "Everything not posted yet across every client, one entry each: the overview's pipeline (members)",
       description:
-        "A team's card or a post at the portal no card stands for, with its stage, the members on it, its production and post dates, whether it is late, and the client's note when it waits on an adjustment.",
+        "A team's card or a post at the portal no card stands for, with its stage, the members on it, its production and post dates, whether it is late, and the client's note when it waits on an adjustment (and when it was written), and a card's first file.",
       request: { params: OrgParams },
       responses: {
         200: json(
@@ -784,6 +788,8 @@ export function portalRoutes(deps: AppDeps) {
                 postOn: z.string().nullable(),
                 late: z.boolean(),
                 note: z.string().nullable(),
+                noteAt: z.string().nullable(),
+                file: z.object({ id: z.string(), name: z.string() }).nullable(),
                 link: z.string().nullable(),
                 review: CardReview,
                 updatedAt: z.number(),

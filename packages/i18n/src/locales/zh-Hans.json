@@ -23369,6 +23369,112 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "显示内容",
+    "todo": "待查看",
+    "todoCount": "待查看 · {{count}}",
+    "changes": "修改中",
+    "approved": "已批准",
+    "all": "全部",
+    "version": "第 {{n}} 版",
+    "pins": "视频上的评论",
+    "pin": "{{time}} 处的评论 {{n}}",
+    "comments": "评论",
+    "noComments": "此版本还没有评论。在需要修改的地方暂停，然后选择“在视频上评论”。",
+    "noCommentsClosed": "此版本没有评论。",
+    "you": "你",
+    "resolvedBy": "{{name}} 已解决 ✓",
+    "resolvedBy_female": "{{name}} 已解决 ✓",
+    "sentTo": "已发给 {{name}}",
+    "sentTo_female": "已发给 {{name}}",
+    "slide": "第 {{n}} 张",
+    "comment": "在视频上评论",
+    "commentAt": "{{time}} 处的评论",
+    "commentPlaceholder": "这里要改什么？",
+    "askChanges": "提出修改 · {{count}}",
+    "openFull": "打开完整审核",
+    "openPiece": "查看作品",
+    "others": "其他待查看",
+    "more": "更多",
+    "seeAll": "查看全部",
+    "backToReview": "返回审核",
+    "emptyTodo": "现在没有要查看的内容",
+    "emptyTodoText": "当智能体或团队成员提交视频或作品审核时，会显示在这里。",
+    "emptyChanges": "没有修改中的内容",
+    "emptyChangesText": "被要求修改的内容会在这里等待下一个版本。",
+    "emptyApproved": "还没有已批准的内容",
+    "emptyApprovedText": "团队批准的内容会显示在这里。"
+  },
+  "portalHome": {
+    "views": "显示内容",
+    "chips": {
+      "clients": "客户 · {{count}}",
+      "replies": "回复 · {{count}}",
+      "scheduled": "已排期 · {{count}}",
+      "full": "完整视图"
+    },
+    "search": "搜索",
+    "clearSearch": "清除搜索",
+    "clients": "客户",
+    "replies": "客户回复",
+    "scheduled": "已排期",
+    "approved_other": "{{count}} 个已批准",
+    "waiting": "{{count}} 个等待中",
+    "adjusting": "{{count}} 个修改中",
+    "making": "{{count}} 个制作中",
+    "visited": "{{when}}访问过",
+    "nothingOpen": "没有进行中的工作",
+    "waits_other": "{{count}} 个等待团队处理",
+    "lastReply": "最新回复",
+    "reply": "回复",
+    "replyTo": "回复：{{title}}",
+    "goesOut": "{{when}}发布",
+    "noReplies": "没有客户回复",
+    "noRepliesText": "客户通过门户提出修改时，请求会显示在这里。",
+    "noScheduled": "没有排期内容",
+    "noScheduledText": "已排期的帖子会显示在这里，并注明发布日期。",
+    "noMatch": "没有找到与“{{query}}”相关的内容"
+  },
+  "decisionsPage": {
+    "filters": "显示",
+    "filter": {
+      "all": "全部",
+      "allCount": "全部 · {{count}}",
+      "approve": "批准",
+      "connect": "连接",
+      "spend": "花费"
+    },
+    "requests": "请求",
+    "proposals": "提议",
+    "search": "搜索",
+    "clearSearch": "清除搜索",
+    "showAll": "显示全部",
+    "noneHere": "这里什么都没有。",
+    "seeTip": "查看详情",
+    "open": "打开",
+    "act": {
+      "connect": "连接",
+      "see": "查看",
+      "fold": "关闭"
+    },
+    "changes": {
+      "title": "客户的修改请求",
+      "quote": "“{{note}}”",
+      "pass": "交给 {{name}}",
+      "sent": "已交给 {{name}}",
+      "passed": "已交给 {{name}}",
+      "openConversation": "打开对话",
+      "openTip": "在门户中打开",
+      "message": "客户 {{client}} 要求修改“{{title}}”：\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "团队的想法",
+      "all": "查看全部",
+      "accept": "接受",
+      "accepted": "已接受。",
+      "openTip": "查看完整提议"
+    }
+  },
   "places": {
     "nav": "版块",
     "conversations": "对话",
@@ -23555,6 +23661,24 @@
       "line_other": "{{name}} · 使用 {{count}} 次",
       "agentLine_other": "{{count}} 条记忆"
     },
-    "settingsTitle": "设置"
+    "settingsTitle": "设置",
+    "workspaces": {
+      "title": "你的工作区",
+      "line_other": "{{brand}} · {{n}} 个工作区",
+      "add": "添加工作区或登录其他账号"
+    },
+    "header": {
+      "portal": "客户门户",
+      "plan": "排期",
+      "search": "在此对话中搜索",
+      "materials": "素材",
+      "stages": "按阶段"
+    },
+    "composer": {
+      "agent": "和 {{name}} 聊聊",
+      "agent_female": "和 {{name}} 聊聊",
+      "person": "和 {{name}} 聊聊",
+      "channel": "和 {{name}} 聊聊"
+    }
   }
 }

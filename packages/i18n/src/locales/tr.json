@@ -23807,6 +23807,114 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Gösterilecekler",
+    "todo": "Bakılacak",
+    "todoCount": "Bakılacak · {{count}}",
+    "changes": "Düzeltmede",
+    "approved": "Onaylananlar",
+    "all": "Tümü",
+    "version": "sürüm {{n}}",
+    "pins": "Videodaki yorumlar",
+    "pin": "{{time}} anındaki yorum {{n}}",
+    "comments": "Yorumlar",
+    "noComments": "Bu sürümde yorum yok. Değişmesi gereken yerde durdurun ve Videoya yorum yap'ı seçin.",
+    "noCommentsClosed": "Bu sürümde yorum yok.",
+    "you": "Siz",
+    "resolvedBy": "çözen: {{name}} ✓",
+    "resolvedBy_female": "çözen: {{name}} ✓",
+    "sentTo": "gönderildi: {{name}}",
+    "sentTo_female": "gönderildi: {{name}}",
+    "slide": "Slayt {{n}}",
+    "comment": "Videoya yorum yap",
+    "commentAt": "{{time}} anında yorum",
+    "commentPlaceholder": "Burada ne değişiyor?",
+    "askChanges": "Değişiklik iste · {{count}}",
+    "openFull": "Tüm incelemeyi aç",
+    "openPiece": "İçeriği gör",
+    "others": "Bakılacak diğerleri",
+    "more": "Diğer",
+    "seeAll": "Tümünü gör",
+    "backToReview": "İncelemeye dön",
+    "emptyTodo": "Şu an bakılacak bir şey yok",
+    "emptyTodoText": "Bir ajan ya da ekipten biri incelemeye video veya içerik gönderdiğinde burada görünür.",
+    "emptyChanges": "Düzeltmede bir şey yok",
+    "emptyChangesText": "Değişiklik istenen işler bir sonraki sürümü burada bekler.",
+    "emptyApproved": "Henüz onaylanan bir şey yok",
+    "emptyApprovedText": "Ekibin onayladıkları burada görünür."
+  },
+  "portalHome": {
+    "views": "Gösterilecekler",
+    "chips": {
+      "clients": "Müşteriler · {{count}}",
+      "replies": "Yanıtlar · {{count}}",
+      "scheduled": "Planlananlar · {{count}}",
+      "full": "Tam görünüm"
+    },
+    "search": "Ara",
+    "clearSearch": "Aramayı temizle",
+    "clients": "Müşteriler",
+    "replies": "Müşteri yanıtları",
+    "scheduled": "Planlananlar",
+    "approved_one": "{{count}} onaylandı",
+    "approved_other": "{{count}} onaylandı",
+    "waiting": "{{count}} bekliyor",
+    "adjusting": "{{count}} düzeltmede",
+    "making": "{{count}} üretimde",
+    "visited": "{{when}} ziyaret etti",
+    "nothingOpen": "Açık iş yok",
+    "waits_one": "{{count}} ekibi bekliyor",
+    "waits_other": "{{count}} ekibi bekliyor",
+    "lastReply": "Son yanıt",
+    "reply": "Yanıtla",
+    "replyTo": "Yanıtla: {{title}}",
+    "goesOut": "yayın: {{when}}",
+    "noReplies": "Müşterilerden yanıt yok",
+    "noRepliesText": "Bir müşteri portal üzerinden değişiklik istediğinde istek burada görünür.",
+    "noScheduled": "Planlanan bir şey yok",
+    "noScheduledText": "Planlanan gönderiler yayınlanacakları günle birlikte burada görünür.",
+    "noMatch": "“{{query}}” için bir şey bulunamadı"
+  },
+  "decisionsPage": {
+    "filters": "Göster",
+    "filter": {
+      "all": "Tümü",
+      "allCount": "Tümü · {{count}}",
+      "approve": "Onayla",
+      "connect": "Bağla",
+      "spend": "Harcama"
+    },
+    "requests": "İstekler",
+    "proposals": "Öneriler",
+    "search": "Ara",
+    "clearSearch": "Aramayı temizle",
+    "showAll": "Tümünü göster",
+    "noneHere": "Burada bir şey yok.",
+    "seeTip": "Ayrıntıları gör",
+    "open": "Aç",
+    "act": {
+      "connect": "Bağla",
+      "see": "Gör",
+      "fold": "Kapat"
+    },
+    "changes": {
+      "title": "Müşterilerin değişiklik istekleri",
+      "quote": "“{{note}}”",
+      "pass": "Aktar: {{name}}",
+      "sent": "Aktarıldı: {{name}}",
+      "passed": "Aktarıldı: {{name}}",
+      "openConversation": "Konuşmayı aç",
+      "openTip": "Portalda aç",
+      "message": "{{client}} müşterisi “{{title}}” için değişiklik istedi:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ekibin fikirleri",
+      "all": "Tümünü gör",
+      "accept": "Kabul et",
+      "accepted": "Kabul edildi.",
+      "openTip": "Önerinin tamamını gör"
+    }
+  },
   "places": {
     "nav": "Yerler",
     "conversations": "Sohbetler",
@@ -24000,6 +24108,25 @@
       "agentLine_one": "{{count}} anı",
       "agentLine_other": "{{count}} anı"
     },
-    "settingsTitle": "Ayarlar"
+    "settingsTitle": "Ayarlar",
+    "workspaces": {
+      "title": "Çalışma alanlarınız",
+      "line_one": "{{brand}} · {{n}} çalışma alanı",
+      "line_other": "{{brand}} · {{n}} çalışma alanı",
+      "add": "Çalışma alanı ekleyin veya başka bir hesapla giriş yapın"
+    },
+    "header": {
+      "portal": "Müşteri portalı",
+      "plan": "Takvim",
+      "search": "Bu konuşmada ara",
+      "materials": "Materyaller",
+      "stages": "Aşamaya göre"
+    },
+    "composer": {
+      "agent": "{{name}} ile konuşun",
+      "agent_female": "{{name}} ile konuşun",
+      "person": "{{name}} ile konuşun",
+      "channel": "{{name}} ile konuşun"
+    }
   }
 }

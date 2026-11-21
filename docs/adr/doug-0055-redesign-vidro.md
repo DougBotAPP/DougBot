@@ -108,3 +108,34 @@ shows every tool, looks premium (frosted glass with a lit rim, only the brand's 
 - The phone app adopts the same places, settings, widgets, routes and `memorySky` in its own change.
 - How close each screen comes to the approved mockups, and what still differs and why, is recorded with the change
   (the owner's bar is 90 of 100 per screen).
+
+## Addendum, 21 November 2026: the mock wins
+
+The owner chose the mockups over what an earlier pass kept, for a build that goes to outside testers:
+
+1. **The composer says who the message goes to**: "Fale com o Doug", "Fale com Café Aurora" (`places.composer`,
+   with the agent's grammatical gender). It replaces the older "never the header's name again".
+2. **Headers as the mock.** An agent's conversation: the side panel's toggle and the glass pill. A group: two of its
+   agents' faces and who is in it, then "Portal do cliente" and "Cronograma" when the group is a portal client's room,
+   then the pill. Search, threads, pins, the members column and the group's settings moved into the pill's "···" and
+   open where their icons did (threads and pins under an invisible anchor at the header's end, the search through the
+   header search's own field; the workspace search stays ⌘K in the sidebar). No column ties a channel to a portal
+   client: a client whose name or key the group's name holds is its room (`usePortalClientOf` in `ChannelHeader.tsx`);
+   none matching, no pills.
+3. **Decisões** reads as the mock: chips by kind and the two-column glass rows, the clients' change requests one per
+   request, the team's ideas under them; the old tabs' views stay on the page.
+4. **Cronograma**: "Cronograma | Materiais", then "Quadro | Calendário"; the board by stage, what was posted and
+   "Subir para aprovação" are in the tabs' "···".
+5. **Portal and Revisão** open on the mock's pages (`PortalHome.tsx`: client cards with their mark, ring and last
+   visit, the last client reply; `ReviewHome.tsx`: the first piece waiting, its player, timeline pins and comments,
+   Aprovar and Comentar no vídeo). The old overview is `?view=board`, the review list `?view=list`.
+6. **The steps survive a reload**: `GET …/channels/{id}/active-runs` carries each running run's latest calls (`work`:
+   the fields the task manager's steps show, never a tool's input or output), and the app hydrates its live work from
+   them, so the "Agora" pane shows the steps after a reload instead of "pensando…".
+7. **The workspace switcher** on top of a team's sidebar: a clear glass pill with the logo, the workspace and "DougBot
+   · N workspaces"; its list shows every workspace of every account signed in here, unread counts, the current one
+   checked, and "Adicionar workspace ou entrar em outra conta". The collapse shows beside it on hover.
+8. **No ready-made suggestion chips** under an empty conversation.
+9. **Demo data for comparisons**: `apps/server/scripts/vidro-demo-seed.ts` adds the mock's states to a screenshot
+   database (a run at work with steps, decisions waiting with pictures, clients' change requests, a dated Cronograma,
+   a review with two comments). Demo only: it is never run by the server.

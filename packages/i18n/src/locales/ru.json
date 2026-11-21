@@ -25193,6 +25193,118 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Что показать",
+    "todo": "К просмотру",
+    "todoCount": "К просмотру · {{count}}",
+    "changes": "На правках",
+    "approved": "Одобрено",
+    "all": "Все",
+    "version": "версия {{n}}",
+    "pins": "Комментарии к видео",
+    "pin": "Комментарий {{n}} на {{time}}",
+    "comments": "Комментарии",
+    "noComments": "К этой версии нет комментариев. Поставьте на паузу там, где нужно что-то изменить, и выберите «Комментировать видео».",
+    "noCommentsClosed": "К этой версии нет комментариев.",
+    "you": "Вы",
+    "resolvedBy": "закрыл {{name}} ✓",
+    "resolvedBy_female": "закрыла {{name}} ✓",
+    "sentTo": "отправлено: {{name}}",
+    "sentTo_female": "отправлено: {{name}}",
+    "slide": "Слайд {{n}}",
+    "comment": "Комментировать видео",
+    "commentAt": "Комментарий на {{time}}",
+    "commentPlaceholder": "Что здесь меняется?",
+    "askChanges": "Попросить правки · {{count}}",
+    "openFull": "Открыть всю проверку",
+    "openPiece": "Посмотреть материал",
+    "others": "Ещё к просмотру",
+    "more": "Ещё",
+    "seeAll": "Смотреть все",
+    "backToReview": "Назад к проверке",
+    "emptyTodo": "Сейчас смотреть нечего",
+    "emptyTodoText": "Когда агент или кто-то из команды отправит видео или материал на проверку, он появится здесь.",
+    "emptyChanges": "На правках ничего нет",
+    "emptyChangesText": "То, по чему попросили правки, ждёт здесь следующей версии.",
+    "emptyApproved": "Пока ничего не одобрено",
+    "emptyApprovedText": "Здесь появится то, что одобрит команда."
+  },
+  "portalHome": {
+    "views": "Что показать",
+    "chips": {
+      "clients": "Клиенты · {{count}}",
+      "replies": "Ответы · {{count}}",
+      "scheduled": "Запланировано · {{count}}",
+      "full": "Полный вид"
+    },
+    "search": "Поиск",
+    "clearSearch": "Очистить поиск",
+    "clients": "Клиенты",
+    "replies": "Ответы клиентов",
+    "scheduled": "Запланировано",
+    "approved_one": "одобрено: {{count}}",
+    "approved_few": "одобрено: {{count}}",
+    "approved_many": "одобрено: {{count}}",
+    "approved_other": "одобрено: {{count}}",
+    "waiting": "ждут: {{count}}",
+    "adjusting": "на правках: {{count}}",
+    "making": "в работе: {{count}}",
+    "visited": "последний визит {{when}}",
+    "nothingOpen": "Нет открытой работы",
+    "waits_one": "ждут команду: {{count}}",
+    "waits_few": "ждут команду: {{count}}",
+    "waits_many": "ждут команду: {{count}}",
+    "waits_other": "ждут команду: {{count}}",
+    "lastReply": "Последний ответ",
+    "reply": "Ответить",
+    "replyTo": "Ответить: {{title}}",
+    "goesOut": "выйдет {{when}}",
+    "noReplies": "Ответов от клиентов нет",
+    "noRepliesText": "Когда клиент попросит правки через портал, запрос появится здесь.",
+    "noScheduled": "Ничего не запланировано",
+    "noScheduledText": "Здесь появляются запланированные публикации с днём выхода.",
+    "noMatch": "По запросу «{{query}}» ничего не найдено"
+  },
+  "decisionsPage": {
+    "filters": "Показать",
+    "filter": {
+      "all": "Все",
+      "allCount": "Все · {{count}}",
+      "approve": "Одобрить",
+      "connect": "Подключить",
+      "spend": "Расходы"
+    },
+    "requests": "Запросы",
+    "proposals": "Предложения",
+    "search": "Поиск",
+    "clearSearch": "Очистить поиск",
+    "showAll": "Показать все",
+    "noneHere": "Здесь ничего нет.",
+    "seeTip": "Посмотреть подробности",
+    "open": "Открыть",
+    "act": {
+      "connect": "Подключить",
+      "see": "Посмотреть",
+      "fold": "Закрыть"
+    },
+    "changes": {
+      "title": "Запросы клиентов на правки",
+      "quote": "«{{note}}»",
+      "pass": "Передать: {{name}}",
+      "sent": "Передано: {{name}}",
+      "passed": "Передано: {{name}}",
+      "openConversation": "Открыть разговор",
+      "openTip": "Открыть в портале",
+      "message": "Клиент {{client}} попросил изменить «{{title}}»:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Идеи команды",
+      "all": "Смотреть все",
+      "accept": "Принять",
+      "accepted": "Принято.",
+      "openTip": "Посмотреть всё предложение"
+    }
+  },
   "places": {
     "nav": "Разделы",
     "conversations": "Беседы",
@@ -25400,6 +25512,27 @@
       "agentLine_many": "{{count}} воспоминаний",
       "agentLine_other": "{{count}} воспоминания"
     },
-    "settingsTitle": "Настройки"
+    "settingsTitle": "Настройки",
+    "workspaces": {
+      "title": "Ваши рабочие пространства",
+      "line_one": "{{brand}} · {{n}} рабочее пространство",
+      "line_few": "{{brand}} · {{n}} рабочих пространства",
+      "line_many": "{{brand}} · {{n}} рабочих пространств",
+      "line_other": "{{brand}} · {{n}} рабочего пространства",
+      "add": "Добавить рабочее пространство или войти в другой аккаунт"
+    },
+    "header": {
+      "portal": "Портал клиента",
+      "plan": "График",
+      "search": "Поиск в этом разговоре",
+      "materials": "Материалы",
+      "stages": "По этапам"
+    },
+    "composer": {
+      "agent": "Сообщение для {{name}}",
+      "agent_female": "Сообщение для {{name}}",
+      "person": "Сообщение для {{name}}",
+      "channel": "Сообщение для {{name}}"
+    }
   }
 }

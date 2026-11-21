@@ -390,6 +390,10 @@ export interface PipelineEntry {
   late: boolean;
   /** The client's last words on it, when it waits on an adjustment. */
   note: string | null;
+  /** When the client said them (the portal's own time), when it does say (docs/adr/doug-0055-redesign-vidro.md). */
+  noteAt: string | null;
+  /** A card's first Drive file, the overview's picture of the work (docs/adr/doug-0055-redesign-vidro.md); null: none. */
+  file: { id: string; name: string } | null;
   link: string | null;
   /** The team's review of a card not sent yet: `approved` in the `approved` stage is one ready to go up. */
   review: CardReview | null;
@@ -429,6 +433,8 @@ export async function portalPipeline(
       postOn: plan.postOn,
       late: Boolean(card.produceOn && card.produceOn < day && OPEN_STAGES.includes(plan.stage)),
       note: plan.stage === "adjusting" ? (item?.lastNote?.text ?? null) : null,
+      noteAt: plan.stage === "adjusting" ? (item?.lastNote?.at ?? null) : null,
+      file: card.files[0] ?? null,
       link: plan.link,
       review: plan.review,
       updatedAt: card.updatedAt,
@@ -449,6 +455,8 @@ export async function portalPipeline(
       postOn: item.scheduledFor,
       late: false,
       note: stage === "adjusting" ? (item.lastNote?.text ?? null) : null,
+      noteAt: stage === "adjusting" ? (item.lastNote?.at ?? null) : null,
+      file: null,
       link: item.link,
       review: null,
       updatedAt: item.updatedAt ? Date.parse(item.updatedAt) || 0 : 0,

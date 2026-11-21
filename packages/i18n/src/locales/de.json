@@ -23879,6 +23879,114 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Anzeigen",
+    "todo": "Anzusehen",
+    "todoCount": "Anzusehen · {{count}}",
+    "changes": "In Überarbeitung",
+    "approved": "Freigegeben",
+    "all": "Alle",
+    "version": "Version {{n}}",
+    "pins": "Kommentare im Video",
+    "pin": "Kommentar {{n}} bei {{time}}",
+    "comments": "Kommentare",
+    "noComments": "Keine Kommentare zu dieser Version. Pausiere, wo sich etwas ändern soll, und wähle Im Video kommentieren.",
+    "noCommentsClosed": "Keine Kommentare zu dieser Version.",
+    "you": "Du",
+    "resolvedBy": "erledigt von {{name}} ✓",
+    "resolvedBy_female": "erledigt von {{name}} ✓",
+    "sentTo": "an {{name}} gesendet",
+    "sentTo_female": "an {{name}} gesendet",
+    "slide": "Folie {{n}}",
+    "comment": "Im Video kommentieren",
+    "commentAt": "Kommentar bei {{time}}",
+    "commentPlaceholder": "Was ändert sich hier?",
+    "askChanges": "Änderungen anfragen · {{count}}",
+    "openFull": "Ganze Prüfung öffnen",
+    "openPiece": "Beitrag ansehen",
+    "others": "Auch anzusehen",
+    "more": "Weitere",
+    "seeAll": "Alle ansehen",
+    "backToReview": "Zurück zur Prüfung",
+    "emptyTodo": "Gerade nichts anzusehen",
+    "emptyTodoText": "Wenn ein Agent oder jemand aus dem Team ein Video oder einen Beitrag zur Prüfung schickt, erscheint es hier.",
+    "emptyChanges": "Nichts in Überarbeitung",
+    "emptyChangesText": "Was Änderungswünsche bekommen hat, wartet hier auf die nächste Version.",
+    "emptyApproved": "Noch nichts freigegeben",
+    "emptyApprovedText": "Was das Team freigibt, erscheint hier."
+  },
+  "portalHome": {
+    "views": "Anzeigen",
+    "chips": {
+      "clients": "Kunden · {{count}}",
+      "replies": "Antworten · {{count}}",
+      "scheduled": "Geplant · {{count}}",
+      "full": "Gesamtansicht"
+    },
+    "search": "Suchen",
+    "clearSearch": "Suche leeren",
+    "clients": "Kunden",
+    "replies": "Antworten der Kunden",
+    "scheduled": "Geplant",
+    "approved_one": "{{count}} freigegeben",
+    "approved_other": "{{count}} freigegeben",
+    "waiting": "{{count}} wartend",
+    "adjusting": "{{count}} in Überarbeitung",
+    "making": "{{count}} in Produktion",
+    "visited": "besucht {{when}}",
+    "nothingOpen": "Keine offene Arbeit",
+    "waits_one": "{{count}} wartet auf das Team",
+    "waits_other": "{{count}} warten auf das Team",
+    "lastReply": "Letzte Antwort",
+    "reply": "Antworten",
+    "replyTo": "Antworten: {{title}}",
+    "goesOut": "erscheint {{when}}",
+    "noReplies": "Keine Antworten von Kunden",
+    "noRepliesText": "Wenn ein Kunde über das Portal Änderungen anfragt, erscheint die Anfrage hier.",
+    "noScheduled": "Nichts geplant",
+    "noScheduledText": "Geplante Beiträge erscheinen hier, mit dem Tag, an dem sie erscheinen.",
+    "noMatch": "Nichts gefunden für „{{query}}“"
+  },
+  "decisionsPage": {
+    "filters": "Anzeigen",
+    "filter": {
+      "all": "Alles",
+      "allCount": "Alles · {{count}}",
+      "approve": "Freigeben",
+      "connect": "Verbinden",
+      "spend": "Ausgaben"
+    },
+    "requests": "Anfragen",
+    "proposals": "Vorschläge",
+    "search": "Suchen",
+    "clearSearch": "Suche leeren",
+    "showAll": "Alles anzeigen",
+    "noneHere": "Hier ist nichts.",
+    "seeTip": "Details ansehen",
+    "open": "Öffnen",
+    "act": {
+      "connect": "Verbinden",
+      "see": "Ansehen",
+      "fold": "Schließen"
+    },
+    "changes": {
+      "title": "Änderungswünsche der Kunden",
+      "quote": "„{{note}}“",
+      "pass": "An {{name}} geben",
+      "sent": "An {{name}} übergeben",
+      "passed": "An {{name}} übergeben",
+      "openConversation": "Unterhaltung öffnen",
+      "openTip": "Im Portal öffnen",
+      "message": "Der Kunde {{client}} hat eine Änderung an „{{title}}“ angefragt:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ideen des Teams",
+      "all": "Alle ansehen",
+      "accept": "Annehmen",
+      "accepted": "Angenommen.",
+      "openTip": "Ganzen Vorschlag ansehen"
+    }
+  },
   "places": {
     "nav": "Orte",
     "conversations": "Unterhaltungen",
@@ -24072,6 +24180,25 @@
       "agentLine_one": "{{count}} Erinnerung",
       "agentLine_other": "{{count}} Erinnerungen"
     },
-    "settingsTitle": "Einstellungen"
+    "settingsTitle": "Einstellungen",
+    "workspaces": {
+      "title": "Deine Workspaces",
+      "line_one": "{{brand}} · {{n}} Workspace",
+      "line_other": "{{brand}} · {{n}} Workspaces",
+      "add": "Workspace hinzufügen oder bei einem anderen Konto anmelden"
+    },
+    "header": {
+      "portal": "Kundenportal",
+      "plan": "Zeitplan",
+      "search": "In dieser Unterhaltung suchen",
+      "materials": "Materialien",
+      "stages": "Nach Phase"
+    },
+    "composer": {
+      "agent": "Sprich mit {{name}}",
+      "agent_female": "Sprich mit {{name}}",
+      "person": "Sprich mit {{name}}",
+      "channel": "Sprich mit {{name}}"
+    }
   }
 }

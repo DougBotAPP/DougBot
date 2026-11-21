@@ -422,6 +422,8 @@ export function createFakePortal(
               postOn: card.postOn,
               late: Boolean(card.produceOn && card.produceOn < fake.day && open),
               note: card.stage === "adjusting" ? (item?.lastNote?.text ?? null) : null,
+              noteAt: card.stage === "adjusting" ? (item?.lastNote?.at ?? null) : null,
+              file: card.files[0] ?? null,
               link: card.link,
               review: card.review,
               updatedAt: card.updatedAt,
@@ -442,6 +444,8 @@ export function createFakePortal(
             postOn: i.scheduledFor,
             late: false,
             note: COLUMN_OF[i.status] === "adjusting" ? (i.lastNote?.text ?? null) : null,
+            noteAt: COLUMN_OF[i.status] === "adjusting" ? (i.lastNote?.at ?? null) : null,
+            file: null,
             link: i.link,
             updatedAt: 0,
           }));
@@ -611,6 +615,7 @@ export function createFakePortal(
           link: before?.link ?? `https://test.example/p/${hex().padEnd(24, "0")}`,
           revoked: false,
           linkStale: false,
+          visitedAt: before?.visitedAt ?? null,
           createdAt: before?.createdAt ?? new Date().toISOString(),
         };
         fake.accounts[client] = account;

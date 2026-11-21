@@ -54,6 +54,7 @@ import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
 import { frameCode, type ReviewWords, timecode, useReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
+import { ReviewHome } from "./ReviewHome";
 import "./video-review.css";
 
 /*
@@ -82,7 +83,15 @@ function StatusChip({ status, w }: { status: VideoReviewSummary["status"]; w: Re
   );
 }
 
-export function VideoReviewsPage() {
+/**
+ * Revisão: the first piece waiting, as the mock (`ReviewHome`, docs/adr/doug-0055-redesign-vidro.md), or with
+ * `?view=list` the full list by who made it, kept one chip away.
+ */
+export function VideoReviewsPage({ view }: { view?: "list" }) {
+  return view === "list" ? <ReviewList /> : <ReviewHome />;
+}
+
+function ReviewList() {
   const { org, me } = useOrg();
   const when = useWhen();
   const w = useReviewWords();
@@ -152,6 +161,10 @@ export function VideoReviewsPage() {
 
   return (
     <div className="page page--full vr-page">
+      <Link to="/org/$orgId/review" params={{ orgId: org.id }} className="ac-back">
+        <Icon name="chevronLeft" />
+        {t("reviewHome.backToReview")}
+      </Link>
       <PageHeader
         title={w.title}
         meta={w.meta}

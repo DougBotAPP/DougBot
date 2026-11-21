@@ -394,7 +394,8 @@
       "places.widgets.add",
       "places.widgets.kind.portal",
       "places.widgets.kind.whatsapp",
-      "places.widgets.title"
+      "places.widgets.title",
+      "places.workspaces.line"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -1323,7 +1324,10 @@
       "places.widgets.add",
       "places.widgets.kind.routines",
       "places.widgets.kind.whatsapp",
-      "places.widgets.title"
+      "places.widgets.title",
+      "reviewHome.version",
+      "portalHome.chips.clients",
+      "portalHome.clients"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",

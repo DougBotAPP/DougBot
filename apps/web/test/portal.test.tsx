@@ -98,7 +98,8 @@ const calls = (state: State, method: string) => state.calls.filter((c) => c.meth
 
 describe("the overview", () => {
   test("the header counts clients and open work; a row per client, who asked for adjustments first", async () => {
-    await go();
+    // The full overview (docs/adr/doug-0055-redesign-vidro.md: the clients' cards come first, portal-home.test.tsx).
+    await go("portal?view=board");
     expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Portal");
     expect(main().querySelector(".ac-pagehead")?.textContent).toContain("2 clientes · 6 em aberto");
     const clients = [...main().querySelectorAll(".portal-clientcard")];
@@ -120,7 +121,7 @@ describe("the overview", () => {
     expect(cardsIn("Aprovado")).toEqual(["Antes e depois"]);
     await click(within(main()).getByRole("button", { name: "Todos os clientes" }));
     expect(router.state.location.search).toEqual({});
-    expect(main().querySelectorAll(".portal-clientcard").length).toBe(2);
+    expect(main().querySelectorAll(".ph-client").length).toBe(2);
   });
 
   test("a server with no portal says so, with nothing to press", async () => {
@@ -139,7 +140,7 @@ describe("the overview", () => {
     expect(within(main()).getByText("O portal de aprovação não está respondendo agora.")).toBeTruthy();
     expect(portal.fail).toBeNull();
     await click(within(main()).getByRole("button", { name: "Tentar de novo" }));
-    expect(main().querySelectorAll(".portal-clientcard").length).toBe(2);
+    expect(main().querySelectorAll(".ph-client").length).toBe(2);
   });
 });
 
@@ -171,7 +172,7 @@ describe("how fresh the portal's side is", () => {
     // The warning is announced as one, the count is a plain notice.
     expect(within(main()).getByRole("alert").textContent).toContain("O portal não está respondendo.");
     // What was read last still shows under it, and a client's board says the same.
-    expect(main().querySelectorAll(".portal-clientcard").length).toBe(2);
+    expect(main().querySelectorAll(".ph-client").length).toBe(2);
     await click(within(main()).getByRole("link", { name: /Acme Foods/ }));
     expect(notices()).toEqual([
       "O portal não está respondendo. Mostrando os dados de 09:05.",
@@ -245,7 +246,14 @@ describe("a client's board", () => {
 
   test("Postados: what went out, by month, with the way to the published post", async () => {
     const { router } = await go("portal?client=acme-foods");
-    await click(within(main()).getByRole("radio", { name: /Postados/ }));
+    // In the tabs' "···" (docs/adr/doug-0055-redesign-vidro.md: the mock's Cronograma | Materiais beside it).
+    const more = main().querySelector(".portal-tabs__more") as HTMLElement;
+    await act(async () => {
+      fireEvent.keyDown(more, { key: "Enter" });
+      fireEvent.keyUp(more, { key: "Enter" });
+    });
+    await settle(2);
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: /Postados/ }));
     expect(router.state.location.search).toEqual({ client: "acme-foods", tab: "posted" });
     const month = within(main()).getByRole("region", { name: "outubro de 2026" });
     expect(month.querySelector(".portal-posted__title")?.textContent).toBe("Abertura da loja");
@@ -291,7 +299,7 @@ describe("a client's board", () => {
     expect(within(main()).getByRole("button", { name: /Azul escuro/ })).toBeTruthy();
     cleanup();
 
-    await go("portal", withPortal(), (fake) => {
+    await go("portal?view=board", withPortal(), (fake) => {
       fill(fake);
       fake.colors = { "acme-foods": "navy" };
     });
@@ -301,7 +309,7 @@ describe("a client's board", () => {
     // A logo takes the place of the client's initials.
     expect(mark("blue-studio")?.textContent).toBe("BS");
     cleanup();
-    await go("portal", withPortal(), (fake) => {
+    await go("portal?view=board", withPortal(), (fake) => {
       fill(fake);
       fake.colors = { "acme-foods": "navy" };
       fake.logos = { "blue-studio": "/api/app/portal-logos/o/blue-studio/0123456789abcdef.png" };
@@ -341,12 +349,12 @@ describe("a client's board", () => {
     expect(calls(state, "portal.setClientHidden")).toEqual([[ORG_ID, "acme-foods", true]]);
     expect([...portal.hidden]).toEqual(["acme-foods"]);
     // Back on the overview it is in no card, only among the hidden ones.
-    expect(main().querySelector('.portal-clientcard[href*="client=acme-foods"]')).toBeNull();
+    expect(main().querySelector('.ph-client[href*="client=acme-foods"]')).toBeNull();
     const hidden = within(main()).getByRole("region", { name: "Clientes ocultos" });
     expect(within(hidden).getByText("ACME Restaurantes")).toBeTruthy();
     await click(within(hidden).getByRole("button", { name: "Mostrar de novo" }));
     expect(calls(state, "portal.setClientHidden").at(-1)).toEqual([ORG_ID, "acme-foods", false]);
-    expect(main().querySelector('.portal-clientcard[href*="client=acme-foods"]')).not.toBeNull();
+    expect(main().querySelector('.ph-client[href*="client=acme-foods"]')).not.toBeNull();
   });
 
   test("a card moves between A produzir and Em produção from its menu", async () => {
@@ -741,7 +749,8 @@ describe("Início: aprovados, aguardando agendamento", () => {
   const waitingTile = () => screen().getByRole("region", { name: "Esperando você" });
 
   test("an approved post nobody scheduled waits on the team with Agendar, which asks for the day and time", async () => {
-    await go("home", withPortal(), (portal) => {
+    // What Início held is Meu Início now (docs/adr/doug-0055-redesign-vidro.md).
+    await go("dashboards/home", withPortal(), (portal) => {
       fill(portal);
       portal.items.push(
         portalItem({

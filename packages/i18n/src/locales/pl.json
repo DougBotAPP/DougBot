@@ -25283,6 +25283,118 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Co pokazać",
+    "todo": "Do obejrzenia",
+    "todoCount": "Do obejrzenia · {{count}}",
+    "changes": "W poprawkach",
+    "approved": "Zatwierdzone",
+    "all": "Wszystkie",
+    "version": "wersja {{n}}",
+    "pins": "Komentarze na filmie",
+    "pin": "Komentarz {{n}} w {{time}}",
+    "comments": "Komentarze",
+    "noComments": "Brak komentarzy do tej wersji. Zatrzymaj film tam, gdzie coś ma się zmienić, i wybierz Skomentuj film.",
+    "noCommentsClosed": "Brak komentarzy do tej wersji.",
+    "you": "Ty",
+    "resolvedBy": "rozwiązał {{name}} ✓",
+    "resolvedBy_female": "rozwiązała {{name}} ✓",
+    "sentTo": "wysłano do: {{name}}",
+    "sentTo_female": "wysłano do: {{name}}",
+    "slide": "Slajd {{n}}",
+    "comment": "Skomentuj film",
+    "commentAt": "Komentarz w {{time}}",
+    "commentPlaceholder": "Co tu się zmienia?",
+    "askChanges": "Poproś o zmiany · {{count}}",
+    "openFull": "Otwórz cały przegląd",
+    "openPiece": "Zobacz materiał",
+    "others": "Też do obejrzenia",
+    "more": "Więcej",
+    "seeAll": "Zobacz wszystkie",
+    "backToReview": "Wróć do Przeglądu",
+    "emptyTodo": "Teraz nie ma nic do obejrzenia",
+    "emptyTodoText": "Gdy agent lub ktoś z zespołu wyśle film albo materiał do przeglądu, pojawi się tutaj.",
+    "emptyChanges": "Nic w poprawkach",
+    "emptyChangesText": "To, o czego zmiany poproszono, czeka tu na następną wersję.",
+    "emptyApproved": "Jeszcze nic nie zatwierdzono",
+    "emptyApprovedText": "To, co zespół zatwierdzi, pojawi się tutaj."
+  },
+  "portalHome": {
+    "views": "Co pokazać",
+    "chips": {
+      "clients": "Klienci · {{count}}",
+      "replies": "Odpowiedzi · {{count}}",
+      "scheduled": "Zaplanowane · {{count}}",
+      "full": "Pełny widok"
+    },
+    "search": "Szukaj",
+    "clearSearch": "Wyczyść wyszukiwanie",
+    "clients": "Klienci",
+    "replies": "Odpowiedzi klientów",
+    "scheduled": "Zaplanowane",
+    "approved_one": "zatwierdzone: {{count}}",
+    "approved_few": "zatwierdzone: {{count}}",
+    "approved_many": "zatwierdzone: {{count}}",
+    "approved_other": "zatwierdzone: {{count}}",
+    "waiting": "czeka: {{count}}",
+    "adjusting": "w poprawkach: {{count}}",
+    "making": "w produkcji: {{count}}",
+    "visited": "ostatnia wizyta {{when}}",
+    "nothingOpen": "Brak otwartej pracy",
+    "waits_one": "czeka na zespół: {{count}}",
+    "waits_few": "czeka na zespół: {{count}}",
+    "waits_many": "czeka na zespół: {{count}}",
+    "waits_other": "czeka na zespół: {{count}}",
+    "lastReply": "Ostatnia odpowiedź",
+    "reply": "Odpowiedz",
+    "replyTo": "Odpowiedz: {{title}}",
+    "goesOut": "publikacja {{when}}",
+    "noReplies": "Brak odpowiedzi od klientów",
+    "noRepliesText": "Gdy klient poprosi o zmiany przez portal, prośba pojawi się tutaj.",
+    "noScheduled": "Nic nie zaplanowano",
+    "noScheduledText": "Zaplanowane posty pojawiają się tutaj, z dniem publikacji.",
+    "noMatch": "Nic nie znaleziono dla „{{query}}”"
+  },
+  "decisionsPage": {
+    "filters": "Pokaż",
+    "filter": {
+      "all": "Wszystko",
+      "allCount": "Wszystko · {{count}}",
+      "approve": "Zatwierdź",
+      "connect": "Połącz",
+      "spend": "Wydatki"
+    },
+    "requests": "Prośby",
+    "proposals": "Propozycje",
+    "search": "Szukaj",
+    "clearSearch": "Wyczyść wyszukiwanie",
+    "showAll": "Pokaż wszystko",
+    "noneHere": "Nic tu nie ma.",
+    "seeTip": "Zobacz szczegóły",
+    "open": "Otwórz",
+    "act": {
+      "connect": "Połącz",
+      "see": "Zobacz",
+      "fold": "Zamknij"
+    },
+    "changes": {
+      "title": "Prośby klientów o zmiany",
+      "quote": "„{{note}}”",
+      "pass": "Przekaż do: {{name}}",
+      "sent": "Przekazano do: {{name}}",
+      "passed": "Przekazano do: {{name}}",
+      "openConversation": "Otwórz rozmowę",
+      "openTip": "Otwórz w portalu",
+      "message": "Klient {{client}} poprosił o zmianę w „{{title}}”:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Pomysły zespołu",
+      "all": "Zobacz wszystkie",
+      "accept": "Akceptuj",
+      "accepted": "Zaakceptowano.",
+      "openTip": "Zobacz całą propozycję"
+    }
+  },
   "places": {
     "nav": "Miejsca",
     "conversations": "Rozmowy",
@@ -25490,6 +25602,27 @@
       "agentLine_many": "{{count}} wspomnień",
       "agentLine_other": "{{count}} wspomnienia"
     },
-    "settingsTitle": "Ustawienia"
+    "settingsTitle": "Ustawienia",
+    "workspaces": {
+      "title": "Twoje przestrzenie robocze",
+      "line_one": "{{brand}} · {{n}} przestrzeń robocza",
+      "line_few": "{{brand}} · {{n}} przestrzenie robocze",
+      "line_many": "{{brand}} · {{n}} przestrzeni roboczych",
+      "line_other": "{{brand}} · {{n}} przestrzeni roboczej",
+      "add": "Dodaj przestrzeń roboczą lub zaloguj się na inne konto"
+    },
+    "header": {
+      "portal": "Portal klienta",
+      "plan": "Harmonogram",
+      "search": "Szukaj w tej rozmowie",
+      "materials": "Materiały",
+      "stages": "Według etapu"
+    },
+    "composer": {
+      "agent": "Napisz do: {{name}}",
+      "agent_female": "Napisz do: {{name}}",
+      "person": "Napisz do: {{name}}",
+      "channel": "Napisz do: {{name}}"
+    }
   }
 }

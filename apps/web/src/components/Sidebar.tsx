@@ -1095,11 +1095,7 @@ export function Sidebar() {
             // The redesign (docs/adr/doug-0055-redesign-vidro.md): the official logo, the product's name over the
             // workspace's, and the collapse; Agora and the bell sit at the foot with the person.
             <div className="sidebar__brand">
-              <DougLogoImage size={30} className="sidebar__brand-logo" label={brand} />
-              <span className="sidebar__brand-text">
-                <b className="sidebar__brand-name">{brand}</b>
-                <small className="sidebar__brand-org">{org.name}</small>
-              </span>
+              <WorkspaceSwitcher brand={brand} />
               <Button {...collapseProps} size="sm" className="sidebar__collapse" />
             </div>
           ))}
@@ -3095,6 +3091,127 @@ function YouOptions({ actions, onDone }: { actions: { current: AccountActions | 
         {t("auth.signOut")}
       </MenuOverlayItem>
     </MenuOverlayGroup>
+  );
+}
+
+/**
+ * The workspace switcher on top of a team's sidebar (docs/adr/doug-0055-redesign-vidro.md, the approved placement): a
+ * clear glass pill with the logo, the workspace's name and "DougBot · N workspaces"; a click lists every workspace of
+ * every account signed in here (their unread counts, the current one checked) and "Adicionar workspace ou entrar em
+ * outra conta". The workspace's own menu (invite, members, settings) stays on the person's menu at the foot.
+ */
+function WorkspaceSwitcher({ brand }: { brand: string }) {
+  const { t, i18n } = useTranslation();
+  const { org, me } = useOrg();
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      side="bottom"
+      align="start"
+      className="vd-wsmenu"
+      label={t("places.workspaces.title")}
+      trigger={
+        <button
+          type="button"
+          className="vd-wspill"
+          aria-label={t("shell.workspaceMenuOf", { name: org.name })}
+          aria-haspopup="dialog"
+        >
+          <DougLogoImage size={30} className="sidebar__brand-logo" label="" />
+          <span className="vd-wspill__text">
+            <b>{org.name}</b>
+            <small>
+              {t("places.workspaces.line", {
+                brand,
+                count: me.organizations.length,
+                n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
+              })}
+            </small>
+          </span>
+          <Icon name="chevronDown" size={14} className="vd-wspill__chev" />
+        </button>
+      }
+    >
+      {open && <WorkspaceSwitcherList onDone={() => setOpen(false)} />}
+    </Popover>
+  );
+}
+
+/** The switcher's list (mounted only while open: the other accounts' counts load then). */
+function WorkspaceSwitcherList({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const look = useWorkspaceLook();
+  const groups = useWorkspaceGroups({ orgs: me.organizations, currentOrgId: org.id });
+  const api = useApi();
+  const navigate = useNavigate();
+  const rows = groups
+    ? groups.flatMap((g) =>
+        g.rows.map((o) => ({ group: g, id: o.id, name: o.name, logo: o.logo, current: o.current, unread: o.unread })),
+      )
+    : me.organizations.map((o) => ({
+        group: null,
+        id: o.id,
+        name: o.name,
+        logo: o.logo,
+        current: o.id === org.id,
+        unread: 0,
+      }));
+  return (
+    <div className="vd-wsmenu__in">
+      <div className="vd-wsmenu__head">
+        <b>{t("places.workspaces.title")}</b>
+        <span>{rows.length}</span>
+      </div>
+      <ul className="vd-wsmenu__list">
+        {rows.map((r) => {
+          const shown = look({ id: r.id, name: r.name, logo: r.logo }, "md", 32);
+          const who = r.group && !r.group.here ? (r.group.account?.email ?? r.group.name) : null;
+          return (
+            <li key={`${r.group?.server ?? ""}:${r.group?.account?.userId ?? ""}:${r.id}`}>
+              <button
+                type="button"
+                className="vd-wsmenu__row"
+                aria-current={r.current || undefined}
+                onClick={() => {
+                  onDone();
+                  if (r.group && !r.group.here) openElsewhere(api, r.group, r.id);
+                  else if (!r.current) void navigate({ to: "/org/$orgId", params: { orgId: r.id } });
+                }}
+              >
+                {shown.leading}
+                <span className="vd-wsmenu__text">
+                  <b>{shown.name}</b>
+                  {who && <small>{who}</small>}
+                </span>
+                {r.current ? (
+                  <Icon name="check" size={16} className="vd-wsmenu__check" />
+                ) : (
+                  r.unread > 0 && <span className="vd-wsmenu__count">{badgeCount(r.unread)}</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <button
+        type="button"
+        className="vd-wsmenu__row vd-wsmenu__add"
+        onClick={() => {
+          onDone();
+          void navigate({ to: "/login", search: { add: true } });
+        }}
+      >
+        <span className="vd-wsmenu__plus">
+          <Icon name="plus" size={16} />
+        </span>
+        <span className="vd-wsmenu__text">
+          <b>{t("places.workspaces.add")}</b>
+        </span>
+      </button>
+    </div>
   );
 }
 

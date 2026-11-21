@@ -65,7 +65,7 @@ const noApprovals = (notifications: AppNotification[]) => {
 };
 
 describe("Esperando você", () => {
-  // Decisões, one of the five places (docs/adr/doug-0055-redesign-vidro.md), is "Esperando você" with its tabs.
+  // Decisões, one of the five places (docs/adr/doug-0055-redesign-vidro.md), is "Esperando você" with its chips.
   const decisions = () => within(nav()).getByRole("link", { name: /^Decisões/ });
 
   test("the sidebar's Decisões counts what waits, and opens the list", async () => {
@@ -80,7 +80,7 @@ describe("Esperando você", () => {
     expect(count.classList.contains("places__count--mention")).toBe(false);
   });
 
-  test("one place for all that waits: approvals and proposals count in it, and Aprovações is a tab of its page", async () => {
+  test("one place for all that waits: approvals and proposals count in it, and Pedidos de autorização is a tab of Decisões", async () => {
     // The seed's two approvals and two proposals, and the inbox's question and secret: each counted once.
     await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(seedState({ notifications: inbox() })) });
     await settle(10);
@@ -92,7 +92,7 @@ describe("Esperando você", () => {
       screen()
         .getAllByRole("tab")
         .map((tab) => tab.textContent?.replace(/\s*\d+$/, "")),
-    ).toEqual(["Esperando você", "Pedidos de autorização", "Propostas de melhoria"]);
+    ).toEqual(["Decisões", "Pedidos de autorização", "Propostas de melhoria"]);
   });
 
   test("nothing waiting: Decisões has no count, and the page says so in one sentence", async () => {
@@ -103,18 +103,18 @@ describe("Esperando você", () => {
     expect(document.querySelector(".nt")?.textContent).toContain("Ninguém está esperando você.");
   });
 
-  test("the page: only what waits, each as its own card with the question whole, no filters and nothing to mark read", async () => {
+  test("the page: only what waits, each as its own row with the question whole, the chips in place of the inbox's filters and nothing to mark read", async () => {
     await renderApp(`/org/${ORG_ID}/waiting`, { api: createFakeApi(seedState({ notifications: inbox() })) });
     await settle(8);
     const title = screen().getByRole("heading", { level: 1, name: "Decisões" });
-    // What waits is the line under the title, as on the Approvals page: not beside it.
-    expect(title.nextElementSibling?.className).toBe("ac-pagehead__meta");
-    expect(title.nextElementSibling?.textContent).toContain("2 coisas esperando você");
+    // How many wait is on Tudo, the first chip on the title's row (docs/adr/doug-0055-redesign-vidro.md §9).
+    const chips = within(title.parentElement as HTMLElement).getByRole("group", { name: "Mostrar" });
+    expect(within(chips).getByRole("button", { name: "Tudo · 2" }).getAttribute("aria-pressed")).toBe("true");
     expect(document.title).toBe("Decisões");
     expect(screen().queryByRole("radiogroup", { name: "Filtrar notificações" })).toBeNull();
     expect(screen().queryByRole("button", { name: "Marcar tudo como lido" })).toBeNull();
     const list = screen().getByRole("region", { name: "Esperando você" });
-    // The title already says it: no second heading over the cards.
+    // The title already says it: no second heading over the rows.
     expect(list.querySelector(".ac-grouphead")).toBeNull();
     expect(list.querySelectorAll("[data-n]")).toHaveLength(2);
     expect(list.textContent).toContain(LONG);

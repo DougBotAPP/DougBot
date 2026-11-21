@@ -308,7 +308,7 @@ describe("the strategic schedule", () => {
 
   test("the calendar: each card on the day its post goes out, a post with no card too; then by production date", async () => {
     const { router } = await go(PLAN);
-    await click(within(main()).getByRole("button", { name: "Calendário" }));
+    await click(within(main()).getByRole("radio", { name: "Calendário" }));
     expect(router.state.location.search).toEqual({ client: "acme", tab: "plan", view: "calendar" });
     const day = (n: number) => main().querySelector(`.plan-cal__day[data-day="${thisMonth(n)}"]`) as HTMLElement;
     const chips = (n: number) => [...day(n).querySelectorAll(".plan-cal__chip")].map((c) => c.textContent);
@@ -833,7 +833,8 @@ describe("Suas tarefas on Home", () => {
   };
 
   test("late first and standing out, then today, what comes next and what has no day; a row opens its card", async () => {
-    await go("home", withPortal(), mine);
+    // What Início held is Meu Início now (docs/adr/doug-0055-redesign-vidro.md).
+    await go("dashboards/home", withPortal(), mine);
     const section = tasks() as HTMLElement;
     expect([...section.querySelectorAll(".home-tasks__group")].map((g) => g.getAttribute("aria-label"))).toEqual([
       "Atrasadas",
@@ -860,12 +861,12 @@ describe("Suas tarefas on Home", () => {
   });
 
   test("with nothing to make it doesn't show, and neither on a server without a portal", async () => {
-    await go("home", withPortal(), (p) => {
+    await go("dashboards/home", withPortal(), (p) => {
       p.cards = [portalCard({ id: "c-00000e", client: "acme", title: "De outra pessoa", members: ["u-joao"] })];
     });
     expect(tasks()).toBeNull();
     cleanup();
-    await go("home", seedState(), mine);
+    await go("dashboards/home", seedState(), mine);
     expect(tasks()).toBeNull();
   });
 });
@@ -885,7 +886,7 @@ describe("the client's materials (ADR 9001 §20)", () => {
     await go(MATERIALS, withPortal(), withMaterials);
     expect(
       within(main())
-        .getByRole("radio", { name: /Materiais do cliente/ })
+        .getByRole("radio", { name: /^Materiais$/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
     expect(lists()).toEqual(["Acessos"]);
@@ -945,7 +946,7 @@ describe("the client's materials (ADR 9001 §20)", () => {
 
   test("a card dragged onto the Materiais do cliente tab goes to the end of a list there", async () => {
     const { state } = await go(PLAN, withPortal(), withMaterials);
-    await dragOnto(card("Story de enquete"), tabBox(/Materiais do cliente/));
+    await dragOnto(card("Story de enquete"), tabBox(/^Materiais$/));
     const [moved] = calls(state, "portal.updateCard");
     expect(moved?.[1]).toBe("c-000003");
     const sent = moved?.[2] as { list: string; order: number };
@@ -957,7 +958,7 @@ describe("the client's materials (ADR 9001 §20)", () => {
 
   test("with no list in the materials yet, the drop makes one, Geral, and the card goes into it", async () => {
     const { state, portal } = await go(PLAN);
-    await dragOnto(card("Story de enquete"), tabBox(/Materiais do cliente/));
+    await dragOnto(card("Story de enquete"), tabBox(/^Materiais$/));
     expect(calls(state, "portal.createList")).toEqual([[ORG_ID, "acme", "Geral", "materials"]]);
     const made = portal.lists.find((l) => l.name === "Geral");
     expect(made?.kind).toBe("materials");
@@ -968,21 +969,21 @@ describe("the client's materials (ADR 9001 §20)", () => {
   test("a whole list dragged by its head onto the tab goes to the materials with its cards", async () => {
     const { state } = await go(PLAN, withPortal(), withMaterials);
     const head = list("Semana 09 a 13/11").querySelector(".issues-col__head") as HTMLElement;
-    await dragOnto(head, tabBox(/Materiais do cliente/));
+    await dragOnto(head, tabBox(/^Materiais$/));
     expect(calls(state, "portal.setListKind")).toEqual([[ORG_ID, "l-000002", "materials"]]);
     expect(calls(state, "portal.orderLists")).toEqual([]);
   });
 
   test("from the materials, a card dragged onto the schedule's tab goes back there", async () => {
     const { state } = await go(MATERIALS, withPortal(), withMaterials);
-    await dragOnto(card("Login do Instagram"), tabBox(/Cronograma estratégico/));
+    await dragOnto(card("Login do Instagram"), tabBox(/^Cronograma$/));
     expect((calls(state, "portal.updateCard")[0]?.[2] as { list: string } | undefined)?.list).toBe("l-000001");
   });
 
   test("on the Quadro, a team card dragged onto the tab goes to the materials", async () => {
     const { state } = await go("portal?client=acme", withPortal(), withMaterials);
     const face = within(main()).getByRole("article", { name: "Ideia solta" });
-    await dragOnto(face, tabBox(/Materiais do cliente/));
+    await dragOnto(face, tabBox(/^Materiais$/));
     expect(calls(state, "portal.updateCard")[0]?.slice(1, 2)).toEqual(["c-000004"]);
     expect((calls(state, "portal.updateCard")[0]?.[2] as { list: string } | undefined)?.list).toBe("l-0000aa");
   });

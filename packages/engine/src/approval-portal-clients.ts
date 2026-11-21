@@ -92,6 +92,11 @@ export interface PortalClientView {
    */
   linkStale: boolean;
   /**
+   * When the client last opened its newest link (ISO), to the `PORTAL_LINK_TOUCH_MS` it is written at; null: never.
+   * The portal's overview says it beside the client (docs/adr/doug-0055-redesign-vidro.md).
+   */
+  visitedAt: string | null;
+  /**
    * The language the client's notices are written in, one of `LOCALE_CODES`; null: the workspace owner's own
    * (`portalClientLocale`). The client has no account, so the team picks this in Settings.
    */
@@ -115,16 +120,17 @@ const clientView = async (
     revoked: Boolean(last?.revokedAt),
     // An unrevoked link that answers null: its token no longer matches.
     linkStale: Boolean(last && !last.revokedAt && !link),
+    visitedAt: last?.lastUsedAt?.toISOString() ?? null,
     locale: row.locale ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 };
 
-/** The client's newest link, revoked or not: what `revoked` and `linkStale` are read from. */
+/** The client's newest link, revoked or not: what `revoked`, `linkStale` and `visitedAt` are read from. */
 const lastLink = async (db: Database, clientId: string) =>
   (
     await db
-      .select({ revokedAt: portalClientLinks.revokedAt })
+      .select({ revokedAt: portalClientLinks.revokedAt, lastUsedAt: portalClientLinks.lastUsedAt })
       .from(portalClientLinks)
       .where(eq(portalClientLinks.clientId, clientId))
       .orderBy(desc(portalClientLinks.createdAt))

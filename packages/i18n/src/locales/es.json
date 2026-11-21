@@ -24509,6 +24509,116 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Qué mostrar",
+    "todo": "Por ver",
+    "todoCount": "Por ver · {{count}}",
+    "changes": "En cambios",
+    "approved": "Aprobados",
+    "all": "Todos",
+    "version": "versión {{n}}",
+    "pins": "Comentarios en el video",
+    "pin": "Comentario {{n}} en {{time}}",
+    "comments": "Comentarios",
+    "noComments": "No hay comentarios en esta versión. Pausa donde algo deba cambiar y elige Comentar en el video.",
+    "noCommentsClosed": "No hay comentarios en esta versión.",
+    "you": "Tú",
+    "resolvedBy": "resuelto por {{name}} ✓",
+    "resolvedBy_female": "resuelto por {{name}} ✓",
+    "sentTo": "enviado a {{name}}",
+    "sentTo_female": "enviado a {{name}}",
+    "slide": "Diapositiva {{n}}",
+    "comment": "Comentar en el video",
+    "commentAt": "Comentario en {{time}}",
+    "commentPlaceholder": "¿Qué cambia aquí?",
+    "askChanges": "Pedir cambios · {{count}}",
+    "openFull": "Abrir la revisión completa",
+    "openPiece": "Ver la pieza",
+    "others": "También por ver",
+    "more": "Más",
+    "seeAll": "Ver todos",
+    "backToReview": "Volver a Revisión",
+    "emptyTodo": "Nada por ver ahora",
+    "emptyTodoText": "Cuando un agente o alguien del equipo envíe un video o una pieza para revisión, aparecerá aquí.",
+    "emptyChanges": "Nada en cambios",
+    "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
+    "emptyApproved": "Nada aprobado todavía",
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí."
+  },
+  "portalHome": {
+    "views": "Qué mostrar",
+    "chips": {
+      "clients": "Clientes · {{count}}",
+      "replies": "Respuestas · {{count}}",
+      "scheduled": "Programados · {{count}}",
+      "full": "Vista completa"
+    },
+    "search": "Buscar",
+    "clearSearch": "Borrar búsqueda",
+    "clients": "Clientes",
+    "replies": "Respuestas de los clientes",
+    "scheduled": "Programados",
+    "approved_one": "{{count}} aprobado",
+    "approved_many": "{{count}} aprobados",
+    "approved_other": "{{count}} aprobados",
+    "waiting": "{{count}} esperando",
+    "adjusting": "{{count}} en ajuste",
+    "making": "{{count}} en producción",
+    "visited": "última visita {{when}}",
+    "nothingOpen": "Sin trabajo abierto",
+    "waits_one": "{{count}} esperando al equipo",
+    "waits_many": "{{count}} esperando al equipo",
+    "waits_other": "{{count}} esperando al equipo",
+    "lastReply": "Última respuesta",
+    "reply": "Responder",
+    "replyTo": "Responder: {{title}}",
+    "goesOut": "sale {{when}}",
+    "noReplies": "No hay respuestas de clientes",
+    "noRepliesText": "Cuando un cliente pida cambios por el portal, el pedido aparecerá aquí.",
+    "noScheduled": "Nada programado",
+    "noScheduledText": "Las publicaciones programadas aparecen aquí, con el día en que salen.",
+    "noMatch": "No se encontró nada para “{{query}}”"
+  },
+  "decisionsPage": {
+    "filters": "Mostrar",
+    "filter": {
+      "all": "Todo",
+      "allCount": "Todo · {{count}}",
+      "approve": "Aprobar",
+      "connect": "Conectar",
+      "spend": "Gastos"
+    },
+    "requests": "Pedidos",
+    "proposals": "Propuestas",
+    "search": "Buscar",
+    "clearSearch": "Borrar la búsqueda",
+    "showAll": "Mostrar todo",
+    "noneHere": "Nada aquí.",
+    "seeTip": "Ver los detalles",
+    "open": "Abrir",
+    "act": {
+      "connect": "Conectar",
+      "see": "Ver",
+      "fold": "Cerrar"
+    },
+    "changes": {
+      "title": "Pedidos de cambios de los clientes",
+      "quote": "“{{note}}”",
+      "pass": "Pasar a {{name}}",
+      "sent": "Pasado a {{name}}",
+      "passed": "Pasado a {{name}}",
+      "openConversation": "Abrir la conversación",
+      "openTip": "Abrir en el portal",
+      "message": "El cliente {{client}} pidió un cambio en “{{title}}”:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ideas del equipo",
+      "all": "Ver todas",
+      "accept": "Aceptar",
+      "accepted": "Aceptada.",
+      "openTip": "Ver la propuesta completa"
+    }
+  },
   "places": {
     "nav": "Lugares",
     "conversations": "Conversaciones",
@@ -24709,6 +24819,26 @@
       "agentLine_many": "{{count}} recuerdos",
       "agentLine_other": "{{count}} recuerdos"
     },
-    "settingsTitle": "Configuración"
+    "settingsTitle": "Configuración",
+    "workspaces": {
+      "title": "Tus espacios de trabajo",
+      "line_one": "{{brand}} · {{n}} espacio de trabajo",
+      "line_many": "{{brand}} · {{n}} espacios de trabajo",
+      "line_other": "{{brand}} · {{n}} espacios de trabajo",
+      "add": "Añadir un espacio de trabajo o entrar en otra cuenta"
+    },
+    "header": {
+      "portal": "Portal del cliente",
+      "plan": "Cronograma",
+      "search": "Buscar en esta conversación",
+      "materials": "Materiales",
+      "stages": "Por etapa"
+    },
+    "composer": {
+      "agent": "Habla con {{name}}",
+      "agent_female": "Habla con {{name}}",
+      "person": "Habla con {{name}}",
+      "channel": "Habla con {{name}}"
+    }
   }
 }

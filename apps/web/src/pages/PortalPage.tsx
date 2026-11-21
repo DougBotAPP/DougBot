@@ -2,7 +2,7 @@ import type { PortalCard } from "@dougbot/client";
 import { isPortalOff, usePortalBoard, usePortalOverview } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
-import { Button, EmptyState, PageHeader, Segmented } from "@dougbot/ui";
+import { Button, EmptyState, Menu, MenuItem, PageHeader, Segmented } from "@dougbot/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
@@ -12,8 +12,8 @@ import { ClientColorMenu } from "@/components/portal/client-color";
 import { HiddenClients } from "@/components/portal/client-edit";
 import { NewListDialog } from "@/components/portal/NewListDialog";
 import { PortalBoard } from "@/components/portal/PortalBoard";
+import { PortalHome } from "@/components/portal/PortalHome";
 import { PortalNotices } from "@/components/portal/PortalNotices";
-import { PortalOverview } from "@/components/portal/PortalOverview";
 import { PortalPlanTab } from "@/components/portal/PortalPlanTab";
 import { PortalPosted } from "@/components/portal/PortalPosted";
 import { SendDialog } from "@/components/portal/SendDialog";
@@ -63,9 +63,12 @@ export function PortalPage() {
   const actions = changes && !off && (client ? board.data : clients.length > 0) && (
     <>
       {client && <ClientColorMenu client={client} onHidden={() => go({})} />}
-      <Button icon="send" title={t("portal.send")} onClick={() => setSending({ card: null })}>
-        <span className="portal-act__words">{t("portal.send")}</span>
-      </Button>
+      {/* On a client's page the mock keeps one action, "+ Lista"; sending is in the tabs' "···". */}
+      {!client && (
+        <Button variant="primary" icon="send" title={t("portal.send")} onClick={() => setSending({ card: null })}>
+          <span className="portal-act__words">{t("portal.send")}</span>
+        </Button>
+      )}
       {client && (
         <Button variant="primary" icon="plus" title={t("portal.plan.newList")} onClick={() => setNewList(true)}>
           <span className="portal-act__words">{t("portal.plan.newList")}</span>
@@ -103,59 +106,76 @@ export function PortalPage() {
       >
         {client && board.data && (
           <div className="portal-tabs" ref={tabsRow}>
+            {/* The mock's Cronograma header (docs/adr/doug-0055-redesign-vidro.md): Cronograma | Materiais, then the
+                schedule's Quadro | Calendário; the board by stage and what was posted are in "···" beside them. */}
             <Segmented
               label={portalClientName(client)}
               value={tab}
-              onValueChange={(next) => go(next === "board" ? { client } : { client, tab: next }, true)}
+              onValueChange={(next) => go({ client, tab: next as "plan" | "materials" }, true)}
               options={[
-                { value: "board", label: t("portal.board") },
                 {
                   value: "plan",
-                  // On a phone the short name, so the tabs and the schedule's two views share one row.
                   // On the materials, a card or a list dragged onto it goes back to the schedule (ADR 9001 §20).
                   label: (
                     <span data-drop-away={changes && tab === "materials" ? "plan" : undefined}>
-                      <span className="portal-tab__long">{t("portal.plan.tab")}</span>
-                      <span className="portal-tab__short">{t("portal.plan.tabShort")}</span>
+                      {t("portal.plan.tabShort")}
                     </span>
                   ),
                 },
-                { value: "posted", label: t("portal.columns.posted"), count: board.data.items.posted.length },
                 {
                   value: "materials",
                   // A card or a list dragged onto it from the board or the schedule goes to the materials.
                   label: (
                     <span data-drop-away={changes && tab !== "materials" ? "materials" : undefined}>
-                      {t("portal.materials.tab")}
+                      {t("places.header.materials")}
                     </span>
                   ),
                 },
               ]}
             />
+            <Menu
+              align="start"
+              label={t("places.session.more")}
+              trigger={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="more"
+                  className="portal-tabs__more"
+                  aria-label={t("places.session.more")}
+                  title={t("places.session.more")}
+                  aria-pressed={tab === "board" || tab === "posted"}
+                />
+              }
+            >
+              <MenuItem icon="grid" onSelect={() => go({ client }, true)}>
+                {t("places.header.stages")}
+              </MenuItem>
+              <MenuItem icon="check" onSelect={() => go({ client, tab: "posted" }, true)}>
+                {`${t("portal.columns.posted")} · ${board.data.items.posted.length}`}
+              </MenuItem>
+              {changes && (
+                <MenuItem icon="send" onSelect={() => setSending({ card: null })}>
+                  {t("portal.send")}
+                </MenuItem>
+              )}
+            </Menu>
             {/* The schedule's two views, at the end of its tabs' row: its lists, or a calendar. */}
             {tab === "plan" && (
-              <fieldset className="portal-views" aria-label={t("portal.plan.view")}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  iconOnly
-                  icon="grid"
-                  aria-label={t("portal.plan.viewBoard")}
-                  title={t("portal.plan.viewBoard")}
-                  aria-pressed={view === "board"}
-                  onClick={() => go({ client, tab: "plan" }, true)}
-                />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  iconOnly
-                  icon="calendar"
-                  aria-label={t("portal.plan.viewCalendar")}
-                  title={t("portal.plan.viewCalendar")}
-                  aria-pressed={view === "calendar"}
-                  onClick={() => go({ client, tab: "plan", view: "calendar" }, true)}
-                />
-              </fieldset>
+              <Segmented
+                size="sm"
+                className="portal-views"
+                label={t("portal.plan.view")}
+                value={view}
+                onValueChange={(v) =>
+                  go(v === "calendar" ? { client, tab: "plan", view: "calendar" } : { client, tab: "plan" }, true)
+                }
+                options={[
+                  { value: "board", label: t("portal.plan.viewBoard") },
+                  { value: "calendar", label: t("portal.plan.viewCalendar") },
+                ]}
+              />
             )}
           </div>
         )}
@@ -180,7 +200,7 @@ export function PortalPage() {
                 {changes && <HiddenClients hidden={overview.data.hidden ?? []} />}
               </>
             ) : (
-              <PortalOverview clients={clients} hidden={changes ? (overview.data.hidden ?? []) : []} />
+              <PortalHome clients={clients} hidden={changes ? (overview.data.hidden ?? []) : []} />
             ))}
           {client &&
             board.data &&

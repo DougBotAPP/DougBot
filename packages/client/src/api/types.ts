@@ -1993,6 +1993,18 @@ export interface ActiveRun {
   pendingMessageIds?: string[];
   /** A routine's run working in the background: it holds no conversation and shows no "trabalhando". */
   background?: boolean;
+  /** A running run's latest calls (its steps after a reload); absent on a server from before it. */
+  work?: {
+    id: string;
+    tool: string;
+    connector: string | null;
+    service?: string | null;
+    serviceIcon?: string | null;
+    detail: string | null;
+    running: boolean;
+    since: number;
+    failed?: boolean;
+  }[];
 }
 
 /** Real-time channel events (packages/engine/src/events.ts, docs/adr/0010-realtime.md). */
@@ -9248,6 +9260,11 @@ export interface PortalClientAccount {
   revoked: boolean;
   /** A live link whose token no longer matches (`AGENTES_SECRET` changed): it must be made again, never shown. */
   linkStale: boolean;
+  /**
+   * When the client last opened its link (ISO, to five minutes); null: never. Absent from an older server. The portal's
+   * overview says it beside the client (docs/adr/doug-0055-redesign-vidro.md).
+   */
+  visitedAt?: string | null;
   /** The language its notices are written in (one of `LOCALE_CODES`); null: the workspace owner's own. */
   locale: string | null;
   createdAt: string;
@@ -9365,6 +9382,13 @@ export interface PortalPipelineEntry {
   late: boolean;
   /** The client's last words on it, when it waits on an adjustment. Outside text. */
   note: string | null;
+  /**
+   * When the client wrote them (the portal's own time); null or absent (an older server): not said. The overview's
+   * "Última resposta" reads it (docs/adr/doug-0055-redesign-vidro.md).
+   */
+  noteAt?: string | null;
+  /** A card's first Drive file, the overview's picture of the work; null or absent: none. */
+  file?: PortalCardFile | null;
   link: string | null;
   /** A card's review while it isn't with the client: `approved` at the `approved` stage is ready to go up. */
   review?: PortalCardReview | null;

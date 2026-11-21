@@ -23286,6 +23286,112 @@
       }
     }
   },
+  "reviewHome": {
+    "chipsLabel": "Yang ditampilkan",
+    "todo": "Untuk dilihat",
+    "todoCount": "Untuk dilihat · {{count}}",
+    "changes": "Sedang direvisi",
+    "approved": "Disetujui",
+    "all": "Semua",
+    "version": "versi {{n}}",
+    "pins": "Komentar di video",
+    "pin": "Komentar {{n}} di {{time}}",
+    "comments": "Komentar",
+    "noComments": "Belum ada komentar di versi ini. Jeda di bagian yang perlu diubah lalu pilih Komentari video.",
+    "noCommentsClosed": "Tidak ada komentar di versi ini.",
+    "you": "Kamu",
+    "resolvedBy": "diselesaikan oleh {{name}} ✓",
+    "resolvedBy_female": "diselesaikan oleh {{name}} ✓",
+    "sentTo": "dikirim ke {{name}}",
+    "sentTo_female": "dikirim ke {{name}}",
+    "slide": "Salindia {{n}}",
+    "comment": "Komentari video",
+    "commentAt": "Komentar di {{time}}",
+    "commentPlaceholder": "Apa yang berubah di sini?",
+    "askChanges": "Minta revisi · {{count}}",
+    "openFull": "Buka tinjauan lengkap",
+    "openPiece": "Lihat karya",
+    "others": "Juga untuk dilihat",
+    "more": "Lainnya",
+    "seeAll": "Lihat semua",
+    "backToReview": "Kembali ke Tinjauan",
+    "emptyTodo": "Tidak ada yang perlu dilihat sekarang",
+    "emptyTodoText": "Saat agen atau seseorang di tim mengirim video atau karya untuk ditinjau, karya itu muncul di sini.",
+    "emptyChanges": "Tidak ada yang sedang direvisi",
+    "emptyChangesText": "Karya yang diminta revisi menunggu versi berikutnya di sini.",
+    "emptyApproved": "Belum ada yang disetujui",
+    "emptyApprovedText": "Yang disetujui tim muncul di sini."
+  },
+  "portalHome": {
+    "views": "Yang ditampilkan",
+    "chips": {
+      "clients": "Klien · {{count}}",
+      "replies": "Balasan · {{count}}",
+      "scheduled": "Dijadwalkan · {{count}}",
+      "full": "Tampilan lengkap"
+    },
+    "search": "Cari",
+    "clearSearch": "Hapus pencarian",
+    "clients": "Klien",
+    "replies": "Balasan klien",
+    "scheduled": "Dijadwalkan",
+    "approved_other": "{{count}} disetujui",
+    "waiting": "{{count}} menunggu",
+    "adjusting": "{{count}} sedang direvisi",
+    "making": "{{count}} sedang diproduksi",
+    "visited": "berkunjung {{when}}",
+    "nothingOpen": "Tidak ada pekerjaan terbuka",
+    "waits_other": "{{count}} menunggu tim",
+    "lastReply": "Balasan terakhir",
+    "reply": "Balas",
+    "replyTo": "Balas: {{title}}",
+    "goesOut": "terbit {{when}}",
+    "noReplies": "Belum ada balasan dari klien",
+    "noRepliesText": "Saat klien meminta revisi lewat portal, permintaannya muncul di sini.",
+    "noScheduled": "Tidak ada yang dijadwalkan",
+    "noScheduledText": "Postingan terjadwal muncul di sini, beserta hari terbitnya.",
+    "noMatch": "Tidak ada hasil untuk “{{query}}”"
+  },
+  "decisionsPage": {
+    "filters": "Tampilkan",
+    "filter": {
+      "all": "Semua",
+      "allCount": "Semua · {{count}}",
+      "approve": "Setujui",
+      "connect": "Hubungkan",
+      "spend": "Pengeluaran"
+    },
+    "requests": "Permintaan",
+    "proposals": "Usulan",
+    "search": "Cari",
+    "clearSearch": "Hapus pencarian",
+    "showAll": "Tampilkan semua",
+    "noneHere": "Tidak ada apa-apa di sini.",
+    "seeTip": "Lihat detailnya",
+    "open": "Buka",
+    "act": {
+      "connect": "Hubungkan",
+      "see": "Lihat",
+      "fold": "Tutup"
+    },
+    "changes": {
+      "title": "Permintaan revisi dari klien",
+      "quote": "“{{note}}”",
+      "pass": "Teruskan ke {{name}}",
+      "sent": "Diteruskan ke {{name}}",
+      "passed": "Diteruskan ke {{name}}",
+      "openConversation": "Buka percakapan",
+      "openTip": "Buka di portal",
+      "message": "Klien {{client}} meminta perubahan pada “{{title}}”:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ide tim",
+      "all": "Lihat semua",
+      "accept": "Terima",
+      "accepted": "Diterima.",
+      "openTip": "Lihat usulan lengkapnya"
+    }
+  },
   "places": {
     "nav": "Tempat",
     "conversations": "Percakapan",
@@ -23472,6 +23578,24 @@
       "line_other": "{{name}} · dipakai {{count}} kali",
       "agentLine_other": "{{count}} ingatan"
     },
-    "settingsTitle": "Pengaturan"
+    "settingsTitle": "Pengaturan",
+    "workspaces": {
+      "title": "Ruang kerjamu",
+      "line_other": "{{brand}} · {{n}} ruang kerja",
+      "add": "Tambah ruang kerja atau masuk ke akun lain"
+    },
+    "header": {
+      "portal": "Portal klien",
+      "plan": "Jadwal",
+      "search": "Cari di percakapan ini",
+      "materials": "Materi",
+      "stages": "Per tahap"
+    },
+    "composer": {
+      "agent": "Bicara dengan {{name}}",
+      "agent_female": "Bicara dengan {{name}}",
+      "person": "Bicara dengan {{name}}",
+      "channel": "Bicara dengan {{name}}"
+    }
   }
 }

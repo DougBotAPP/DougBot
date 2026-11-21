@@ -58751,5 +58751,311 @@
   },
   "places.settings.valueEdit": {
     "value": "Edit"
+  },
+  "reviewHome.chipsLabel": {
+    "value": "What to show"
+  },
+  "reviewHome.todo": {
+    "value": "To see"
+  },
+  "reviewHome.todoCount": {
+    "value": "To see · {{count}}"
+  },
+  "reviewHome.changes": {
+    "value": "In changes"
+  },
+  "reviewHome.approved": {
+    "value": "Approved"
+  },
+  "reviewHome.all": {
+    "value": "All"
+  },
+  "reviewHome.version": {
+    "value": "version {{n}}"
+  },
+  "reviewHome.pins": {
+    "value": "Comments on the video"
+  },
+  "reviewHome.pin": {
+    "value": "Comment {{n}} at {{time}}"
+  },
+  "reviewHome.comments": {
+    "value": "Comments"
+  },
+  "reviewHome.noComments": {
+    "value": "No comments on this version. Pause where something should change and choose Comment on the video."
+  },
+  "reviewHome.noCommentsClosed": {
+    "value": "No comments on this version."
+  },
+  "reviewHome.you": {
+    "value": "You"
+  },
+  "reviewHome.resolvedBy": {
+    "value": "resolved by {{name}} ✓"
+  },
+  "reviewHome.sentTo": {
+    "value": "sent to {{name}}"
+  },
+  "reviewHome.slide": {
+    "value": "Slide {{n}}"
+  },
+  "reviewHome.comment": {
+    "value": "Comment on the video"
+  },
+  "reviewHome.commentAt": {
+    "value": "Comment at {{time}}"
+  },
+  "reviewHome.commentPlaceholder": {
+    "value": "What changes here?"
+  },
+  "reviewHome.askChanges": {
+    "value": "Ask for changes · {{count}}"
+  },
+  "reviewHome.openFull": {
+    "value": "Open the full review"
+  },
+  "reviewHome.openPiece": {
+    "value": "See the piece"
+  },
+  "reviewHome.others": {
+    "value": "Also to see"
+  },
+  "reviewHome.more": {
+    "value": "More"
+  },
+  "reviewHome.seeAll": {
+    "value": "See all"
+  },
+  "reviewHome.backToReview": {
+    "value": "Back to Review"
+  },
+  "reviewHome.emptyTodo": {
+    "value": "Nothing to see now"
+  },
+  "reviewHome.emptyTodoText": {
+    "value": "When an agent or someone on the team sends a video or a piece for review, it shows here."
+  },
+  "reviewHome.emptyChanges": {
+    "value": "Nothing in changes"
+  },
+  "reviewHome.emptyChangesText": {
+    "value": "Work that got changes asked waits here for its next version."
+  },
+  "reviewHome.emptyApproved": {
+    "value": "Nothing approved yet"
+  },
+  "reviewHome.emptyApprovedText": {
+    "value": "What the team approves shows here."
+  },
+  "portalHome.views": {
+    "value": "What to show"
+  },
+  "portalHome.chips.clients": {
+    "value": "Clients · {{count}}"
+  },
+  "portalHome.chips.replies": {
+    "value": "Replies · {{count}}"
+  },
+  "portalHome.chips.scheduled": {
+    "value": "Scheduled · {{count}}"
+  },
+  "portalHome.chips.full": {
+    "value": "Full view"
+  },
+  "portalHome.search": {
+    "value": "Search"
+  },
+  "portalHome.clearSearch": {
+    "value": "Clear search"
+  },
+  "portalHome.clients": {
+    "value": "Clients"
+  },
+  "portalHome.replies": {
+    "value": "Clients' replies"
+  },
+  "portalHome.scheduled": {
+    "value": "Scheduled"
+  },
+  "portalHome.approved": {
+    "value": {
+      "one": "{{count}} approved",
+      "other": "{{count}} approved"
+    }
+  },
+  "portalHome.waiting": {
+    "value": "{{count}} waiting"
+  },
+  "portalHome.adjusting": {
+    "value": "{{count}} in adjustment"
+  },
+  "portalHome.making": {
+    "value": "{{count}} in production"
+  },
+  "portalHome.visited": {
+    "value": "visited {{when}}"
+  },
+  "portalHome.nothingOpen": {
+    "value": "No open work"
+  },
+  "portalHome.waits": {
+    "value": {
+      "one": "{{count}} waiting on the team",
+      "other": "{{count}} waiting on the team"
+    }
+  },
+  "portalHome.lastReply": {
+    "value": "Latest reply"
+  },
+  "portalHome.reply": {
+    "value": "Reply"
+  },
+  "portalHome.replyTo": {
+    "value": "Reply: {{title}}"
+  },
+  "portalHome.goesOut": {
+    "value": "goes out {{when}}"
+  },
+  "portalHome.noReplies": {
+    "value": "No replies from clients"
+  },
+  "portalHome.noRepliesText": {
+    "value": "When a client asks for changes through the portal, the request shows here."
+  },
+  "portalHome.noScheduled": {
+    "value": "Nothing scheduled"
+  },
+  "portalHome.noScheduledText": {
+    "value": "Scheduled posts show here, with the day they go out."
+  },
+  "portalHome.noMatch": {
+    "value": "Nothing found for “{{query}}”"
+  },
+  "decisionsPage.filters": {
+    "value": "Show"
+  },
+  "decisionsPage.filter.all": {
+    "value": "All"
+  },
+  "decisionsPage.filter.allCount": {
+    "value": "All · {{count}}"
+  },
+  "decisionsPage.filter.approve": {
+    "value": "Approve"
+  },
+  "decisionsPage.filter.connect": {
+    "value": "Connect"
+  },
+  "decisionsPage.filter.spend": {
+    "value": "Spending"
+  },
+  "decisionsPage.requests": {
+    "value": "Requests"
+  },
+  "decisionsPage.proposals": {
+    "value": "Proposals"
+  },
+  "decisionsPage.search": {
+    "value": "Search"
+  },
+  "decisionsPage.clearSearch": {
+    "value": "Clear the search"
+  },
+  "decisionsPage.showAll": {
+    "value": "Show all"
+  },
+  "decisionsPage.noneHere": {
+    "value": "Nothing here."
+  },
+  "decisionsPage.seeTip": {
+    "value": "See the details"
+  },
+  "decisionsPage.open": {
+    "value": "Open"
+  },
+  "decisionsPage.act.connect": {
+    "value": "Connect"
+  },
+  "decisionsPage.act.see": {
+    "value": "See"
+  },
+  "decisionsPage.act.fold": {
+    "value": "Close"
+  },
+  "decisionsPage.changes.title": {
+    "value": "Clients' change requests"
+  },
+  "decisionsPage.changes.quote": {
+    "value": "“{{note}}”"
+  },
+  "decisionsPage.changes.pass": {
+    "value": "Pass to {{name}}"
+  },
+  "decisionsPage.changes.sent": {
+    "value": "Passed to {{name}}"
+  },
+  "decisionsPage.changes.passed": {
+    "value": "Passed to {{name}}"
+  },
+  "decisionsPage.changes.openConversation": {
+    "value": "Open the conversation"
+  },
+  "decisionsPage.changes.openTip": {
+    "value": "Open in the portal"
+  },
+  "decisionsPage.changes.message": {
+    "value": "The client {{client}} asked for a change on “{{title}}”:\n\n{{quote}}"
+  },
+  "decisionsPage.ideas.title": {
+    "value": "Team ideas"
+  },
+  "decisionsPage.ideas.all": {
+    "value": "See all"
+  },
+  "decisionsPage.ideas.accept": {
+    "value": "Accept"
+  },
+  "decisionsPage.ideas.accepted": {
+    "value": "Accepted."
+  },
+  "decisionsPage.ideas.openTip": {
+    "value": "See the whole proposal"
+  },
+  "places.workspaces.title": {
+    "value": "Your workspaces"
+  },
+  "places.workspaces.line": {
+    "value": {
+      "one": "{{brand}} · {{n}} workspace",
+      "other": "{{brand}} · {{n}} workspaces"
+    }
+  },
+  "places.workspaces.add": {
+    "value": "Add a workspace or sign in to another account"
+  },
+  "places.header.portal": {
+    "value": "Client portal"
+  },
+  "places.header.plan": {
+    "value": "Schedule"
+  },
+  "places.header.search": {
+    "value": "Search this conversation"
+  },
+  "places.header.materials": {
+    "value": "Materials"
+  },
+  "places.header.stages": {
+    "value": "By stage"
+  },
+  "places.composer.agent": {
+    "value": "Talk to {{name}}"
+  },
+  "places.composer.person": {
+    "value": "Talk to {{name}}"
+  },
+  "places.composer.channel": {
+    "value": "Talk to {{name}}"
   }
 }
