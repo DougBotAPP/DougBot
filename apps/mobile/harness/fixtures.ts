@@ -84,12 +84,12 @@ export const ME: Me = {
 
 // ── People and agents ────────────────────────────────────────────────────────
 
-const agent = (key: string, name: string, role: string, extra: Record<string, unknown> = {}) => ({
+const agent = (key: string, name: string, role: string, instructions: string, extra: Record<string, unknown> = {}) => ({
   id: `a-${key}`,
   name,
   handle: key,
   role,
-  instructions: role,
+  instructions,
   model: "auto",
   ownerUserId: ME_ID,
   hasCredential: true,
@@ -102,11 +102,11 @@ const agent = (key: string, name: string, role: string, extra: Record<string, un
 });
 
 export const AGENTS = [
-  agent("doug", "Doug", "Seu braço direito: coordena o time", { builtin: "right_hand" }),
-  agent("rosa", "Rosa", "Faz as capas e posts do estúdio", { reportsToAgentId: "a-doug" }),
-  agent("sony", "Sony", "Edita os vídeos e reels", { reportsToAgentId: "a-doug" }),
-  agent("kiara", "Kiara", "Cuida das cobranças e do financeiro", { reportsToAgentId: "a-doug" }),
-  agent("junin", "Junin", "Cuida do site e das automações", { reportsToAgentId: "a-doug" }),
+  agent("doug", "Doug", "Braço direito", "Coordena o time e resolve o que você pedir.", { builtin: "right_hand" }),
+  agent("rosa", "Rosa", "Design", "Faz as capas e posts do estúdio.", { reportsToAgentId: "a-doug" }),
+  agent("sony", "Sony", "Vídeo", "Edita os vídeos e reels.", { reportsToAgentId: "a-doug" }),
+  agent("kiara", "Kiara", "Financeiro", "Cuida das cobranças e do financeiro.", { reportsToAgentId: "a-doug" }),
+  agent("junin", "Junin", "Código", "Cuida do site e das automações.", { reportsToAgentId: "a-doug" }),
 ];
 
 const person = (userId: string, name: string, handle: string, role: "owner" | "member" = "member") => ({
@@ -499,6 +499,11 @@ export const FIXTURES: Fixture[] = [
   get("/video-reviews", { reviews: REVIEWS }),
   get(`/video-reviews/${ID}`, (m: RegExpMatchArray) => REVIEWS.find((r) => r.id === m[1]) ?? {}),
   get(`/artifacts/${ID}`, (m: RegExpMatchArray) => ARTIFACTS[m[1] ?? ""] ?? {}),
+  // A file's short-lived link: this server's own `…/file` (the sample picture behind it).
+  get(`/artifacts/${ID}/download`, (m: RegExpMatchArray) => ({
+    url: `http://localhost:${process.env.HARNESS_API ?? "8098"}/api/app/organizations/${ORG}/artifacts/${m[1]}/file`,
+    expiresAt: ahead(60),
+  })),
   get("/unread-threads", { count: 0 }),
 ];
 

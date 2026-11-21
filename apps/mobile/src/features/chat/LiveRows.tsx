@@ -102,6 +102,8 @@ export function WorkingLine({
   stop,
   rest = null,
   onIdea,
+  plans,
+  inline = false,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -120,6 +122,10 @@ export function WorkingLine({
   rest?: ReactNode;
   /** The steps sheet's "Dar uma ideia": the field takes the focus (what is sent reaches the run). */
   onIdea?: () => void;
+  /** A run's plan as the server counts it (`WorkingRun.work.plan`): "2 de 4" after its step. */
+  plans?: ReadonlyMap<string, { done: number; total: number } | null | undefined>;
+  /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
+  inline?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -146,7 +152,19 @@ export function WorkingLine({
   const color = lead ? agentLook(dir.agentById.get(lead.id)).color : null;
   // One agent on two things at once (doug-0038): no one run's step or time, but how many ("Theo · 2 trabalhos").
   const many = away ? 0 : soloRunCount(entries, runs);
-  const took = away ? barElapsed(t, entries, runs, now) : many > 1 ? t("taskManager.tasks", { count: many }) : null;
+  // One agent at work says where its plan is ("2 de 4"), never a clock (the redesign's quiet line: the face above says
+  // who); several agents keep how long.
+  const plan = away && solo ? plans?.get(away.runId) : null;
+  const took =
+    away && solo
+      ? plan && plan.total > 0
+        ? t("mobile.vidro.chat.planStep", { done: plan.done, total: plan.total })
+        : null
+      : away
+        ? barElapsed(t, entries, runs, now)
+        : many > 1
+          ? t("taskManager.tasks", { count: many })
+          : null;
   // Who types or records beside that agent, after its time ("· Marina digitando · Rui gravando áudio…"): the names give
   // way first, never what they do.
   const groups = step === null ? [] : peopleGroups(entries);
@@ -155,7 +173,11 @@ export function WorkingLine({
     names: listNames(t, g.names, markName),
     doing: `${activityVerb(t, { kind: g.kind })}${i === groups.length - 1 ? "…" : ""}`,
   }));
-  const awayWords = [`${markName(lead?.name ?? "")} ${step}`, took, ...also.map((a) => `${a.names} ${a.doing}`)];
+  const awayWords = [
+    solo && step ? capitalizeFirst(step) : `${markName(lead?.name ?? "")} ${step}`,
+    took,
+    ...also.map((a) => `${a.names} ${a.doing}`),
+  ];
   const sentence =
     step !== null
       ? awayWords.filter(Boolean).join(" · ")
@@ -221,7 +243,7 @@ export function WorkingLine({
   const tap = openBrowser ?? openSteps;
   const stopHere = stop?.runs ?? [];
   return (
-    <View style={styles.dock}>
+    <View style={inline ? styles.inline : styles.dock}>
       <Animated.View
         // In and out on an ease-out, under 200 ms: the line is chrome that comes and goes many times a day.
         entering={reduced ? undefined : LINE_IN}
@@ -287,7 +309,7 @@ export function WorkingLine({
           style={({ pressed }) => [styles.wordsTap, pressed && styles.pressed]}
         >
           {step !== null && lead ? (
-            <AwayStep name={lead.name} step={step} reduced={reduced} />
+            <AwayStep name={solo ? "" : lead.name} step={solo ? capitalizeFirst(step) : step} reduced={reduced} />
           ) : (
             <TurningWords
               entries={entries}
@@ -576,12 +598,22 @@ type GroupFaces = { typing: ReactNode; voice: ReactNode };
  * its time right after it; each new step fades in (a plain swap with Reduce Motion). The line's label says the whole
  * step.
  */
+/** "lendo os posts" → "Lendo os posts": the line starts its sentence when no name comes before it. */
+const capitalizeFirst = (text: string) => (text ? text.charAt(0).toLocaleUpperCase() + text.slice(1) : text);
+
 function AwayStep({ name, step, reduced }: { name: string; step: string; reduced: boolean }) {
   return (
     <View style={styles.awayStep}>
-      <Text variant="caption" tone="ink" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.ink, styles.awayName]}>
-        {name}
-      </Text>
+      {name ? (
+        <Text
+          variant="caption"
+          tone="ink"
+          maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          style={[styles.ink, styles.awayName]}
+        >
+          {name}
+        </Text>
+      ) : null}
       <Animated.View key={step} entering={reduced ? undefined : FadeIn.duration(160)} style={styles.barStep}>
         <Text variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
           {step}
@@ -800,6 +832,8 @@ const styles = StyleSheet.create({
   // never moves its edge.
   // Under the last message, from the words' edge (the face's column and its gap: 10 + 24 + 8).
   dock: { paddingBottom: 6, paddingLeft: 32 },
+  // In the timeline (the mockups' `.inline-live`): on the words' column, a little under the message.
+  inline: { paddingTop: 4 },
   pill: {
     flexDirection: "row",
     alignItems: "center",

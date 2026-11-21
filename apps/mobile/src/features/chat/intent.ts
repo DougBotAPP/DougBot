@@ -52,7 +52,15 @@ export function personNamed(text: string, people: SuggestInput["people"], meId: 
  * After a code change: merge it, have the person the agent named review it, see the change.
  * After a file: summarize it, the next step.
  */
-export function composerSuggestions({ messages, meId, people }: SuggestInput): Suggestion[] {
+export function composerSuggestions(input: SuggestInput): Suggestion[] {
+  // The owner's rule (docs/adr/doug-0056-redesign-vidro-celular.md, hard rule 1): no ready-made requests over the
+  // composer. The reading below stays for the conversation's own logic and its tests; the screen shows none.
+  void input;
+  return [];
+}
+
+/** What the conversation would have offered after its latest card (kept for the logic and its tests). */
+export function suggestionsAfter({ messages, meId, people }: SuggestInput): Suggestion[] {
   const last = [...messages].reverse().find((m) => !m.local && !m.meta?.issueTaken);
   if (last?.author.type !== "agent") return [];
   if (approvalIdOf(last.meta)) return [];

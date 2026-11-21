@@ -8,6 +8,8 @@ export const chatEn = {
     youLower: "you",
     /** An approval card's second button: opens what it will do, where Refuse is. */
     seeFirst: "See first",
+    /** Where a run's plan is, after its step on the working line. */
+    planStep: "{{done}} of {{total}}",
     newSession: "New session",
     earlierSessions: "Earlier sessions",
     noEarlierSessions: "No earlier sessions here yet.",
@@ -53,6 +55,8 @@ export const chatPtBR = {
     youLower: "você",
     /** O segundo botão de um pedido de aprovação: abre o que ele vai fazer, onde fica Recusar. */
     seeFirst: "Ver antes",
+    /** Onde está o plano de um trabalho, depois do passo na linha de trabalho. */
+    planStep: "{{done}} de {{total}}",
     newSession: "Nova sessão",
     earlierSessions: "Sessões anteriores",
     noEarlierSessions: "Ainda não há sessões anteriores aqui.",
