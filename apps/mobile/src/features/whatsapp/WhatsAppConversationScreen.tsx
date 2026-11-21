@@ -32,7 +32,6 @@ import {
   ActivityIndicator,
   FlatList,
   type FlatListInstance,
-  Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -48,6 +47,7 @@ import {
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { openLink } from "@/lib/open-link";
 import { Button, Glass, Icon, IconButton, type IconName, Text, useTheme, useToast } from "@/ui";
 import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
@@ -506,7 +506,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
         </View>
         {phone ? (
           <Pressable
-            onPress={() => void Linking.openURL(`tel:+${phone}`)}
+            onPress={() => openLink(`tel:+${phone}`)}
             accessibilityRole="button"
             accessibilityLabel={w.chat.call(title)}
             hitSlop={8}
@@ -1129,8 +1129,9 @@ function FileRow({ message: m, gone = false }: { message: WhatsAppMessage; gone?
 }
 
 /**
- * A message's words with its addresses as WhatsApp shows them: blue, underlined, a tap opens them where the phone
- * opens such a thing (the browser, the app the address belongs to, the mail), a long press copies them. Words with
+ * A message's words with its addresses underlined in the lime that reads as words; a tap opens them as every link of
+ * the app does (`openLink`: a site with its own app in that app, Google Maps in its app or Apple Maps, any other page in
+ * the app's browser, the mail and the phone in the system's), a long press copies them. Words with
  * no address stay selectable; with one they aren't, as a selectable text takes the taps meant for its links on iOS.
  */
 function Words({ text, style, children }: { text: string; style: StyleProp<TextStyle>; children: React.ReactNode }) {
@@ -1147,7 +1148,7 @@ function Words({ text, style, children }: { text: string; style: StyleProp<TextS
             // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text, by position
             key={i}
             accessibilityRole="link"
-            onPress={() => void Linking.openURL(part.href as string).catch(() => undefined)}
+            onPress={() => openLink(part.href as string)}
             onLongPress={() => {
               haptics.light();
               void Clipboard.setStringAsync(part.text).then(() => toast({ title: w.chat.linkCopied, icon: "check" }));
