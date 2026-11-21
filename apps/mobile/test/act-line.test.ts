@@ -28,7 +28,7 @@ test("words and their actions wrap as the web's .ac-actline: the words from thei
 test("a section's header: its way on beside the title while the title fits its line, under it otherwise, never cut", () => {
   const header = readFileSync(join(SRC, "ui/SectionHeader.tsx"), "utf8");
   expect(header).toContain("<View style={[ACT_LINE.row, styles.h]}>");
-  expect(header).toContain("style={[ACT_LINE.text, styles.title]}");
+  expect(header).toContain("style={ACT_LINE.text}");
   // The count is in the title's words, so a wrapped title keeps it on its last line.
   expect(header.indexOf("<Count")).toBeLessThan(header.indexOf("</Text>"));
   expect(header).not.toContain("numberOfLines");

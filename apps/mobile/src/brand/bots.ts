@@ -163,3 +163,29 @@ export function svgDoBot(opcoes: DougBotOpcoes & { tamanho: number }): string {
     .replace(/<title>[^<]*<\/title>/, "")
     .replace(/ role="img" aria-label="[^"]*"/, "");
 }
+
+/** The icon family's colors (`ICON_COLORS` of doug-icons.js) an agent's face may take. */
+export type IconColor = "green" | "yellow" | "orange" | "pink" | "violet" | "blue" | "cyan" | "white";
+
+/**
+ * An agent's color (`#rrggbb`) as the nearest of the icon family's (the redesign's faces are the brand's head in the
+ * agent's color, `iconSvg`): by its hue, white when it has almost none. Pure, so it is unit-tested.
+ */
+export function iconColorOf(hex: string): IconColor {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex.trim());
+  if (!m) return "white";
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => Number.parseInt(x ?? "0", 16) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max - min < 0.12) return "white";
+  const d = max - min;
+  const h = max === r ? (((g - b) / d) % 6) * 60 : max === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+  const hue = (h + 360) % 360;
+  if (hue < 15 || hue >= 300) return "pink";
+  if (hue < 40) return "orange";
+  if (hue < 72) return "yellow";
+  if (hue < 155) return "green";
+  if (hue < 200) return "cyan";
+  if (hue < 250) return "blue";
+  return "violet";
+}
