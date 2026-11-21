@@ -6855,7 +6855,7 @@ export const ptBR = {
         two: "Preferências",
         three: "Ligue o Navegador",
         done: "Pronto. Esta página percebe sozinha, não precisa recarregar.",
-        menuOpen: "Abrir agentes",
+        menuOpen: "Abrir DougBot",
         menuPrefs: "Preferências…",
         menuPause: "Pausar",
         menuQuit: "Sair",
@@ -11659,7 +11659,7 @@ export const ptBR = {
       antigravity: "Gemini",
       opencode: "OpenCode",
       needs: {
-        keys: "Atualize o agentes no computador para usar a chave de um plano",
+        keys: "Atualize o DougBot no computador para usar a chave de um plano",
       },
       noComputer: "As IAs ficam no computador do agente. Conecte um seu primeiro.",
       addComputer: "Conectar um computador",
@@ -21180,7 +21180,7 @@ export const ptBR = {
       /** The buttons that turn them on follow. */
       screensOffOne: "As telas estão desligadas no {{computer}}.",
       screensMissing: "O {{computer}} ainda não mostra telas. Nele:",
-      outdated: "Atualize o agentes no {{computer}} para ver a tela do {{name}}.",
+      outdated: "Atualize o DougBot no {{computer}} para ver a tela do {{name}}.",
       outdated_female: "Atualize o agentes no {{computer}} para ver a tela da {{name}}.",
       noScreen: "O {{name}} não tem tela para mostrar aqui",
       noScreen_female: "A {{name}} não tem tela para mostrar aqui",

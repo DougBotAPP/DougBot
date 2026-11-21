@@ -14738,7 +14738,7 @@
     "value": "{{name}}'s changes saved."
   },
   "agent.builtinName": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "agent.builtinNote": {
     "value": "built-in permissions"
@@ -50365,7 +50365,7 @@
     "value": "Terminal"
   },
   "taskManager.program.agentes": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "taskManager.program.thinking": {
     "value": "Thinking"

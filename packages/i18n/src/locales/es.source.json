@@ -1662,7 +1662,7 @@
     "value": "All set."
   },
   "auth.desktop.doneLead": {
-    "value": "You're signed in to the agentes app. You can close this tab."
+    "value": "You're signed in to the DougBot app. You can close this tab."
   },
   "auth.desktop.expired": {
     "value": "This request expired."
@@ -6513,13 +6513,13 @@
     "value": "Open the invitation"
   },
   "openOnPhone.qr": {
-    "value": "QR code to sign in to the agentes app"
+    "value": "QR code to sign in to the DougBot app"
   },
   "openOnPhone.making": {
     "value": "Making the code…"
   },
   "openOnPhone.stepApp": {
-    "value": "Install the agentes app on your phone."
+    "value": "Install the DougBot app on your phone."
   },
   "openOnPhone.stepAppTestflight": {
     "value": "On an iPhone, install DougBot through TestFlight (code {{code}})."
@@ -14738,7 +14738,7 @@
     "value": "{{name}}'s changes saved."
   },
   "agent.builtinName": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "agent.builtinNote": {
     "value": "built-in permissions"
@@ -15816,7 +15816,7 @@
     "value": "That's it. This page notices on its own, no reload needed."
   },
   "agentPage.work.steps.menuOpen": {
-    "value": "Open agentes"
+    "value": "Open DougBot"
   },
   "agentPage.work.steps.menuPrefs": {
     "value": "Preferences…"
@@ -16268,7 +16268,7 @@
     "value": "Your connectors"
   },
   "agentPage.access.builtin": {
-    "value": "Built into agentes"
+    "value": "Built into DougBot"
   },
   "agentPage.access.noMatch": {
     "value": "Nothing matching “{{q}}”"
@@ -22886,7 +22886,7 @@
     "value": "PR opened on GitHub"
   },
   "routines.event.issue.created": {
-    "value": "Task created in agentes"
+    "value": "Task created in DougBot"
   },
   "routines.event.deploy.succeeded": {
     "value": "Deploy finished"
@@ -27267,7 +27267,7 @@
     "value": "OpenCode"
   },
   "aiAccounts.connect.needs.keys": {
-    "value": "Update agentes on the computer to use a plan's key"
+    "value": "Update DougBot on the computer to use a plan's key"
   },
   "aiAccounts.connect.noComputer": {
     "value": "Accounts stay on a connected computer. Connect one of yours first."
@@ -42666,7 +42666,7 @@
     "value": "The computer wasn't connected. If it wasn't you who opened it, nobody got access."
   },
   "connect.home": {
-    "value": "Go to agentes"
+    "value": "Go to DougBot"
   },
   "apps.connect": {
     "value": "Connect an app"
@@ -49981,7 +49981,7 @@
     "value": "{{computer}} can't show screens yet. On it:"
   },
   "agentComputer.state.outdated": {
-    "value": "Update agentes on {{computer}} to see {{name}}'s screen."
+    "value": "Update DougBot on {{computer}} to see {{name}}'s screen."
   },
   "agentComputer.state.noScreen": {
     "value": "{{name}} has no screen to show here"
@@ -50341,7 +50341,7 @@
     "value": "Terminal"
   },
   "taskManager.program.agentes": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "taskManager.program.thinking": {
     "value": "Thinking"

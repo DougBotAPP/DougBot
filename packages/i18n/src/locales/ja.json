@@ -5851,7 +5851,7 @@
     "noInstructions": "{{name}}にはまだ指示がありません。どのように働くか伝えましょう。",
     "noInstructions_female": "{{name}}にはまだ指示がありません。どのように働くか伝えましょう。",
     "savedToast": "{{name}}の変更を保存しました。",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "組み込みの権限",
     "connectHint": "サービスを接続",
     "subtitle": "{{role}} · オーナー: <b>{{owner}}</b> · {{model}} {{key}}",
@@ -20068,7 +20068,7 @@
       "browser": "ブラウザ",
       "screen": "コンピューターの画面",
       "terminal": "ターミナル",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "考え中",
       "inside": "{{program}} · {{detail}}"
     },
