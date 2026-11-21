@@ -3596,6 +3596,7 @@
       "team": "チーム"
     },
     "chat": {
+      "working": "作業中…",
       "you": "あなた",
       "newSession": "新しいセッション",
       "earlierSessions": "以前のセッション",

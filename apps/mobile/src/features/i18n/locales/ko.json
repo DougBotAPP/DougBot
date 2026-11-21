@@ -3596,6 +3596,7 @@
       "team": "팀"
     },
     "chat": {
+      "working": "작업 중…",
       "you": "나",
       "newSession": "새 세션",
       "earlierSessions": "이전 세션",

@@ -3893,6 +3893,7 @@
       "team": "Équipe"
     },
     "chat": {
+      "working": "au travail…",
       "you": "Toi",
       "newSession": "Nouvelle session",
       "earlierSessions": "Sessions précédentes",

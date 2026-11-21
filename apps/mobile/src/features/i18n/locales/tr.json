@@ -3752,6 +3752,7 @@
       "team": "Ekip"
     },
     "chat": {
+      "working": "çalışıyor…",
       "you": "Sen",
       "newSession": "Yeni oturum",
       "earlierSessions": "Önceki oturumlar",

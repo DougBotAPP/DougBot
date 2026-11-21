@@ -103,3 +103,16 @@ export function afterSession<M extends { createdAt: string; local?: unknown }>(
 /** The earlier sessions, for "Sessões anteriores": every one but the current, newest first. */
 export const earlierSessions = (sessions: readonly ChatSession[]) =>
   [...sessions].filter((s) => !s.current).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+
+/**
+ * A session the person started with the pencil (or reopened), not the conversation's first: it opens empty, with no
+ * greeting, checklist or first-day message. True when an earlier session exists before the current one, the
+ * server's or the phone's own boundaries alike (the phone's "whole conversation" counts as the earliest).
+ */
+export function freshSession(sessions: readonly ChatSession[]): boolean {
+  const current = sessions.find((s) => s.current);
+  if (!current) return false;
+  const at = Date.parse(current.startedAt);
+  if (!Number.isFinite(at)) return false;
+  return sessions.some((s) => s !== current && Date.parse(s.startedAt) < at);
+}

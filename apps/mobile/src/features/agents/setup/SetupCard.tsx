@@ -14,22 +14,20 @@ import {
   setupRole,
   setupRow,
   setupSteps,
-  setupTaskKeys,
   suggestedChannels,
   suggestedLevels,
 } from "@dougbot/client/lib/setup-checklist";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { paysHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
-import { Button, Card, Icon, type IconName, MEDIA_ROW, MediaRow, Text, useReducedMotion } from "@/ui";
+import { Button, Icon, type IconName, MEDIA_ROW, MediaRow, Text, useReducedMotion } from "@/ui";
+import { GlassCard } from "@/ui/GlassCard";
 import { openConnectAi } from "../../ai/NoAiCard";
 import { usePlanHold } from "../../ai/parts";
-import { requestComposerText } from "../../chat/composer-request";
-import { useOpenDm } from "../../new/useOpenDm";
 import { resourceName, useConnectedById, usePersonalView } from "../../settings/hooks";
 import { AgentFace } from "../../shared/Face";
 import { useColors, useDirectory, useMeId } from "../../shared/hooks";
@@ -162,24 +160,22 @@ const roleWord = (name: string, locale: string) =>
   name.length <= 3 && name === name.toUpperCase() ? name : name.toLocaleLowerCase(locale);
 
 /**
- * The checklist card. `dm`: under the agent's greeting, in its voice ("To get started"), its first tasks filling the
- * composer of `channelId`; `profile`: on its screen ("For Leo to get started"), gone once everything is done, its
- * first tasks opening its DM with the text written.
+ * The checklist card. `dm`: under the agent's greeting, in its voice ("To get started"); `profile`: on its screen
+ * ("For Leo to get started"), gone once everything is done. No ready-made asks under it: the composer is the next step.
  */
 export function AgentSetupCard({
   agent,
   place,
-  channelId,
 }: {
   agent: Agent;
   place: "dm" | "profile";
+  /** Kept for callers: the card no longer writes in the conversation's composer. */
   channelId?: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
-  const openDm = useOpenDm();
   const { steps, done, doneHere, all, ready, held, connectors, granted, inChannels, visible } = useSetupProgress(agent);
   const items = useConnectedById();
   const g = agentGrammar(agent.name);
@@ -234,16 +230,7 @@ export function AgentSetupCard({
     else openSetupStep(agent.id, step);
   };
 
-  // Its role's first tasks (a blank agent's own two); a key a language lacks is left out.
-  const anyKey = t as unknown as (key: string) => string;
-  const tasks = setupTaskKeys(role)
-    .filter((key) => i18n.exists(key))
-    .map((key) => anyKey(key));
-  const ask = (text: string) => {
-    tapHaptic();
-    if (place === "dm" && channelId) requestComposerText(channelId, text);
-    else void openDm({ agentId: agent.id }, { compose: true, text });
-  };
+  // No ready-made asks under the checklist (the redesign's rule 1: no suggestion rows). The composer is the next step.
 
   const title =
     place === "dm" ? (all ? t("agentSetup.ready", g) : t("agentSetup.title")) : t("agentSetup.titleProfile", g);
@@ -274,14 +261,6 @@ export function AgentSetupCard({
           action: { label: row.action, primary: s === next, onPress: () => act(s) },
         };
       })}
-      foot={
-        done.has("ai") && tasks.length > 0 ? (
-          <SetupAsks
-            lead={all ? t("agentSetup.tasksAllDone") : t("agentSetup.tasksLead")}
-            asks={tasks.map((task) => ({ label: task, onPress: () => ask(task) }))}
-          />
-        ) : null
-      }
     />
   );
 }
@@ -332,7 +311,8 @@ export function SetupCardView({
           .easing(Easing.bezier(0.23, 1, 0.32, 1))
       : undefined;
   return (
-    <Card style={styles.card}>
+    // The redesign's glass card (a fill and a per-side rim, no blur), the meter in the brand's lime.
+    <GlassCard radius={22} lit style={styles.card}>
       <View style={styles.inner} accessibilityLabel={title}>
         <View style={styles.cardHead}>
           <Text variant="subhead" style={[styles.bold, styles.fill]} accessibilityRole="header">
@@ -344,7 +324,7 @@ export function SetupCardView({
         </View>
         <View style={styles.meter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {rows.map((r, i) => (
-            <View key={r.key} style={[styles.seg, { backgroundColor: i < done ? c.ink : c.line2 }]} />
+            <View key={r.key} style={[styles.seg, { backgroundColor: i < done ? c.green : c.line2 }]} />
           ))}
         </View>
         <View accessibilityLiveRegion="polite">
@@ -413,34 +393,7 @@ export function SetupCardView({
         </View>
         {foot}
       </View>
-    </Card>
-  );
-}
-
-/** The card's foot: a lead, then asks to press. */
-export function SetupAsks({ lead, asks }: { lead: string; asks: { label: string; onPress: () => void }[] }) {
-  const c = useColors();
-  return (
-    <View style={[styles.foot, { borderTopColor: c.line }]}>
-      <Text variant="small" style={styles.bold}>
-        {lead}
-      </Text>
-      {asks.map((a) => (
-        <Pressable
-          key={a.label}
-          onPress={a.onPress}
-          accessibilityRole="button"
-          accessibilityLabel={a.label}
-          style={({ pressed }) => [styles.task, { borderColor: c.line2 }, pressed && { backgroundColor: c.sunken }]}
-        >
-          <Icon name="chat" size={16} color={c.ink2} />
-          <Text variant="small" style={styles.fill}>
-            {a.label}
-          </Text>
-          <Icon name="right" size={16} color={c.faint} />
-        </Pressable>
-      ))}
-    </View>
+    </GlassCard>
   );
 }
 

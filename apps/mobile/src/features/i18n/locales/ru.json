@@ -4064,6 +4064,7 @@
       "team": "Команда"
     },
     "chat": {
+      "working": "работает…",
       "you": "Вы",
       "newSession": "Новая сессия",
       "earlierSessions": "Прошлые сессии",

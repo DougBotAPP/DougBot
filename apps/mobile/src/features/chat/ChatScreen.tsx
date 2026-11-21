@@ -209,11 +209,14 @@ import { CHAT_TOP_PILL_ROOM, ChatTopPill } from "./ChatTopPill";
 import { type OpenedMessages, OpenedMessagesContext } from "./ClippedMessage";
 import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
+import { conversationStart, introAtTop } from "./conversation-start";
 import { DATE_PILL_IDLE_MS, DatePill } from "./DatePill";
 import { DmComputerButton } from "./DmComputerButton";
 import { EventLine } from "./EventLine";
 import { FirstDay } from "./FirstDay";
+import { FreshSession } from "./FreshSession";
 import { HeaderPill } from "./HeaderPill";
+import { agentHeaderLine, shortRole } from "./header-line";
 import { composerSuggestions } from "./intent";
 import { IssueTakenLine } from "./issue-work";
 import { browsingRuns, WorkingLine } from "./LiveRows";
@@ -259,7 +262,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
-import { afterSession } from "./sessions";
+import { afterSession, freshSession } from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -444,7 +447,7 @@ function Chat({
   // The right hand (ADR 0137): its own line and composer hint, no computer, and its greeting on top.
   const rightHand = isRightHand(dmAgent) && !isThread;
   // A new agent's setup checklist (ADR 0155 §2) for whoever sets it up: its greeting and the checklist on top.
-  const setupIntro = useSetupSteps(dmAgent).length > 0 && !rightHand && !isThread;
+  const setupSteps = useSetupSteps(dmAgent).length > 0 && !rightHand && !isThread;
   // Its DM is open, from its row or any other way in: its row's "Novo" goes.
   useEffect(() => {
     if (rightHand && meId) rightHandSeen.mark(rightHandSeenKey(meId, orgId));
@@ -497,6 +500,10 @@ function Chat({
   // the server filters (and on a server without sessions, where the boundary is the phone's own).
   const session = useChatSessions(orgId, channelId, readable && !isThread);
   const newSession = useNewSession(orgId, channelId);
+  // A session started with the pencil opens empty: no greeting, checklist or first-day message (the owner's call).
+  const fresh = !isThread && freshSession(session.view?.sessions ?? []);
+  // A new agent's checklist shows only in its first session.
+  const setupIntro = setupSteps && !fresh;
   const list = useMemo(() => {
     if (isThread) {
       // My replies still sending wait in the channel's list.
@@ -1113,6 +1120,15 @@ function Chat({
   // An empty channel says hi through one of its agents that answers me, by a handle people can read (as the web).
   const talkable = channelAgents.map((id) => dir.agentById.get(id)).filter((a): a is Agent => Boolean(a) && canTalk(a));
   const helloAgent = talkable.find((a) => !isIdHandle(a.handle)) ?? talkable[0];
+  // What the conversation's start shows: empty in a new session, else its greeting, checklist or first day.
+  const start = conversationStart({
+    fresh,
+    isThread,
+    dmAgent: Boolean(dmAgent),
+    rightHand: Boolean(rightHand),
+    setupIntro,
+    channelHello: Boolean(channel && helloAgent && !dm),
+  });
 
   const openNewMission = (goal = "", homeThreadId: string | null = threadId) =>
     sheet.open(
@@ -1611,9 +1627,8 @@ function Chat({
             )
         : undefined
     : dmAgentId
-      ? rightHand
-        ? `${t("rightHand.label")} · ${t("rightHand.actsAsYou")}`
-        : dir.agentById.get(dmAgentId)?.role || undefined
+      ? // The redesign's header (`.ctop`): the role alone, short; what it does replaces it while it works.
+        shortRole(rightHand ? t("rightHand.label") : dir.agentById.get(dmAgentId)?.role)
       : channel && roster.data
         ? // People and agents counted apart: "1 pessoa · 3 agentes", never "4 membros · 3 agentes".
           `${t("mobile.chat.people", { count: roster.data.length - agentsHere })} · ${t("mobile.chat.agentsHere", { count: agentsHere })}`
@@ -1633,6 +1648,8 @@ function Chat({
     dmDoing,
     dmAgentId ? subtitle : undefined,
   );
+  // An agent's header line: what it does while it works, else its role, short (no presence word).
+  const agentLine = agentHeaderLine(dmDoing, subtitle, t("mobile.vidro.chat.working"));
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
   const optionsLine = usePresenceWord(personDm ? { type: "person", id: personDm } : null) ?? subtitle;
@@ -1924,7 +1941,7 @@ function Chat({
           )
         }
         title={dm.with.name}
-        subtitle={dmLine ?? dmDoing ?? subtitle}
+        subtitle={dmAgentId ? agentLine : (dmLine ?? dmDoing ?? subtitle)}
         // The bot's own color (Doug's lime), not the old engine's default sky: that made the pill blue.
         color={accent ? (accent as HexColor) : undefined}
         working={Boolean(dmDoing)}
@@ -1935,7 +1952,7 @@ function Chat({
         {...hold}
         label={
           dmAgentId
-            ? t("mobile.chat.headerAgent", { who: who(dm.with.name, dmLine ?? dmDoing ?? subtitle ?? "") })
+            ? t("mobile.chat.headerAgent", { who: who(dm.with.name, agentLine ?? "") })
             : t("mobile.chat.headerChannel", { who: who(dm.with.name, dmLine ?? "") })
         }
       />
@@ -2598,14 +2615,14 @@ function Chat({
     () =>
       !atStart ? (
         <OlderRow loading={loadingOlder} failed={olderFailed} onRetry={fetchOlder} />
-      ) : hasPins || (dmAgent && (rightHand || setupIntro)) ? (
+      ) : hasPins || (dmAgent && introAtTop(start)) ? (
         <>
           {hasPins ? (
             <PinnedLines channelId={channelId} threadId={threadId} onOpen={openPinsHere} onPick={goToPinHere} />
           ) : null}
-          {dmAgent && rightHand ? (
+          {dmAgent && start === "rightHand" ? (
             <RightHandIntro agent={dmAgent} channelId={channelId} waveFrom={waveFrom} />
-          ) : dmAgent && setupIntro ? (
+          ) : dmAgent && start === "setup" ? (
             <AgentSetupIntro agent={dmAgent} channelId={channelId} />
           ) : null}
         </>
@@ -2621,8 +2638,7 @@ function Chat({
       fetchOlder,
       hasPins,
       dmAgent,
-      rightHand,
-      setupIntro,
+      start,
       channelId,
       threadId,
       openPinsHere,
@@ -2748,17 +2764,19 @@ function Chat({
               {showList ? null : (
                 // A conversation with nothing yet: the agent's first day or a quiet line, over the empty list.
                 <View style={StyleSheet.absoluteFill} {...tapAway}>
-                  {dmAgent && rightHand ? (
+                  {start === "fresh" ? (
+                    <FreshSession doug={rightHand} bottomInset={composerHeight} />
+                  ) : dmAgent && start === "rightHand" ? (
                     <ScrollView contentContainerStyle={{ paddingTop: headerHeight, paddingBottom: composerHeight }}>
                       <RightHandIntro agent={dmAgent} channelId={channelId} waveFrom={waveFrom} />
                     </ScrollView>
-                  ) : dmAgent && setupIntro ? (
+                  ) : dmAgent && start === "setup" ? (
                     <ScrollView contentContainerStyle={{ paddingTop: headerHeight, paddingBottom: composerHeight }}>
                       <AgentSetupIntro agent={dmAgent} channelId={channelId} />
                     </ScrollView>
-                  ) : dmAgent && !isThread ? (
+                  ) : dmAgent && start === "firstDay" ? (
                     <FirstDay agent={dmAgent} bottomInset={composerHeight} keyboardLift={lift} onAsk={onSend} />
-                  ) : channel && helloAgent && !dm && !isThread ? (
+                  ) : channel && helloAgent && start === "channelHello" ? (
                     <ChannelHello
                       channelId={channelId}
                       channel={channel.name}

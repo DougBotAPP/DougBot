@@ -3596,6 +3596,7 @@
       "team": "团队"
     },
     "chat": {
+      "working": "工作中…",
       "you": "你",
       "newSession": "新会话",
       "earlierSessions": "以前的会话",

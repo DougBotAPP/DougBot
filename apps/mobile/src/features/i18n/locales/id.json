@@ -3596,6 +3596,7 @@
       "team": "Tim"
     },
     "chat": {
+      "working": "sedang bekerja…",
       "you": "Kamu",
       "newSession": "Sesi baru",
       "earlierSessions": "Sesi sebelumnya",

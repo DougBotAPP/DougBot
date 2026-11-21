@@ -3752,6 +3752,7 @@
       "team": "Team"
     },
     "chat": {
+      "working": "aan het werk…",
       "you": "Jij",
       "newSession": "Nieuwe sessie",
       "earlierSessions": "Eerdere sessies",

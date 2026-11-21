@@ -4064,6 +4064,7 @@
       "team": "Zespół"
     },
     "chat": {
+      "working": "pracuje…",
       "you": "Ty",
       "newSession": "Nowa sesja",
       "earlierSessions": "Wcześniejsze sesje",

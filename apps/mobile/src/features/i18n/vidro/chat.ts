@@ -1,6 +1,8 @@
 /** The redesign's words for chat (docs/adr/doug-0056-redesign-vidro-celular.md), English (the source) and Brazilian Portuguese. */
 export const chatEn = {
   chat: {
+    /** The header's line while an agent works and its words don't fit. */
+    working: "working…",
     you: "You",
     newSession: "New session",
     earlierSessions: "Earlier sessions",
@@ -40,6 +42,8 @@ export const chatEn = {
 
 export const chatPtBR = {
   chat: {
+    /** The header's line while an agent works and its words don't fit. */
+    working: "trabalhando…",
     you: "Você",
     newSession: "Nova sessão",
     earlierSessions: "Sessões anteriores",
