@@ -1,6 +1,6 @@
 import { BlurView } from "expo-blur";
-import { useIsFocused } from "expo-router";
-import { type ReactElement, type ReactNode, useContext } from "react";
+import { useIsFocused, useScrollToTop } from "expo-router";
+import { type ReactElement, type ReactNode, useContext, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type RefreshControlProps, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, {
@@ -195,11 +195,15 @@ export function TabScreen({
   const focused = useIsFocused();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
+  // A press on the tab already on show takes its list back to the top, as the system's bar did.
+  const list = useRef<Animated.ScrollView>(null);
+  useScrollToTop(list);
   return (
     <View style={styles.screen}>
       <Stage />
       <LivePause paused={!focused}>
         <Animated.ScrollView
+          ref={list}
           onScroll={onScroll}
           onScrollBeginDrag={onScrollBeginDrag}
           scrollEventThrottle={16}

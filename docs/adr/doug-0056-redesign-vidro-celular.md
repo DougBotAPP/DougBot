@@ -1,0 +1,48 @@
+# doug-0056: The glass redesign on the phone
+
+Status: accepted. This instance's own. 2026-11-21. The phone side of the redesign the owner approved on 2026-11-21
+(the web's is its own record, on its branch). Builds on doug-0045 (simple mode, now Modo Dev), doug-0035 (phone calls),
+doug-0037, 0038, 0039, 0040, 0044 and 0046 (all kept, with a new look).
+
+## Context
+
+The owner asked for an app "10x simpler" that still shows every tool, looks premium (frosted glass with a bright rim,
+silver and the brand's lime, Manrope and Inter) and stays "leve e fluido, indiferente de plataforma". The mockups use
+`backdrop-filter` on every card. On the phone a blur per row, or a box shadow per row, is an offscreen layer redrawn on
+every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início's list (`surfaces.ts`).
+
+## Decision
+
+1. **Five places, our own bar.** The system tab bar (NativeTabs) gives way to `expo-router/js-tabs` with our
+   `FloatingTabBar`: Conversas, Portal, Decisões, Revisão, Ferramentas, exactly. A dot where something waits. Routes keep
+   their names (`/activity` is Decisões, `/reviews` Revisão), Ferramentas is new (`/tools`), the old Ajustes tab stays
+   reachable by address (`href: null`). Portal shows only where the approval portal is this workspace's, as before.
+2. **The top of every place** (`features/shell/TabScreen.tsx`): the official logo (`DougLogo`, the peek icon drawn by
+   `iconSvg`), "DougBot", "+" (new) and the person's face, which opens Settings as a sheet (`/settings-sheet`); under it
+   the small title and the small search field. Doug's face everywhere is that logo (`AgentAvatar`).
+3. **Real blur on four fixed layers only:** the tab bar, the top bar (fading in as the list passes under it), the
+   composer and sheets. iOS only; Android and Reduce Transparency get an opaque tint. Every card, row, chip and button
+   is static glass (`ui/glass-look.ts`, `GlassCard`): a gradient fill and a rim drawn as one border color per side,
+   two native views, never a box shadow. The only shadow is the one lifted card or list while dragging.
+4. **Settings in five sections and Modo Dev.** The sheet holds Sua conta, Geral, Pessoas e agentes, Apps conectados and
+   IA e plano. Modo Dev is doug-0045's `advanced` choice (`chatPrefs.advanced`, `showsAdvanced`): no new storage. On,
+   "Desenvolvedor" appears and opens the technical sections (Avançado).
+5. **Home widgets** (`features/home/*`): a row that pages two at a time (native snapping, page dots driven on the UI
+   thread), hold to edit (jiggle, "−", drag to reorder with Gesture Handler, "+ Widget", "Pronto"). The ids are the
+   web's `HOME_WIDGETS`, kept in `chatPrefs.homeWidgets`; a server that doesn't keep that key yet leaves the phone's own
+   copy per workspace (`STORED.homeWidgets`) in charge. Each widget reads only its own data and only while it is on
+   the row. Agenda waits for the calendar on the phone.
+6. **Routes the web branch adds**, called through `lib/pending-api.ts` until `@dougbot/client` has them, each with a
+   fallback when the server answers 404/405: a person's call request (`POST …/phone-calls`, `GET …/phone-calls/{id}`,
+   `GET`/`PUT …/me/phone`; fallback: the same request as a message to Doug, who places it with `phone_call` after the
+   person's approval), and conversation sessions (`GET`/`POST …/channels/{id}/sessions`, `PUT …/sessions/current`;
+   fallback: a per-conversation boundary on the phone, which clears the screen but not the agent's context).
+7. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
+   Ferramentas, Fixado, the widgets and Decisões. Every tool the old sheet and Ajustes tab reached is a tile.
+
+## Consequences
+
+- iOS 26's system tab bar (Liquid Glass, minimize on scroll, bottom accessory) is gone; the work-along strip sits over
+  our bar on every phone.
+- The look can't be checked here (no simulator or emulator on the build server): the shapes, sizes and rules are unit
+  tested, and the real-device pass is listed in the pull request.

@@ -5036,7 +5036,13 @@
       "kanban.labels.story",
       "kanban.card.checklist",
       "live.card.slides",
-      "live.card.shapes"
+      "live.card.shapes",
+      "vidro.place.portal",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.home.widget",
+      "vidro.phone.minutes",
+      "vidro.phone.agent"
     ],
     "es": [
       "onboarding.flow.brand.instagram",
@@ -5078,7 +5084,17 @@
       "kanban.labels.reel",
       "kanban.labels.story",
       "kanban.card.checklist",
-      "kanban.labelsEdit.color"
+      "kanban.labelsEdit.color",
+      "vidro.place.chats",
+      "vidro.place.portal",
+      "vidro.sheet.general",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.home.sub.agenda",
+      "vidro.home.sub.review",
+      "vidro.home.widget",
+      "vidro.phone.minutes",
+      "vidro.phone.agent"
     ],
     "fr": [
       "onboarding.flow.brand.instagram",
@@ -5179,7 +5195,19 @@
       "live.doc.styles.code",
       "live.slides.part.note",
       "live.slides.tools.photo",
-      "live.text.noteTitle"
+      "live.text.noteTitle",
+      "vidro.place.chats",
+      "vidro.home.w.whatsapp",
+      "vidro.home.w.routines",
+      "vidro.home.sub.agenda",
+      "vidro.home.clientsCount_one",
+      "vidro.home.clientsCount_many",
+      "vidro.home.widget",
+      "vidro.home.clients",
+      "vidro.board.portal.clients",
+      "vidro.phone.minutes",
+      "vidro.phone.agent",
+      "vidro.home.clientsCount"
     ],
     "de": [
       "onboarding.flow.brand.instagram",
@@ -5272,7 +5300,18 @@
       "kanban.card.labels",
       "kanban.labelsEdit.title",
       "kanban.labelsEdit.colors.orange",
-      "live.doc.styles.code"
+      "live.doc.styles.code",
+      "vidro.place.chats",
+      "vidro.place.portal",
+      "vidro.place.tools",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.home.sub.agenda",
+      "vidro.home.widget",
+      "vidro.home.team",
+      "vidro.board.view.board",
+      "vidro.phone.name",
+      "vidro.phone.agent"
     ],
     "it": [
       "onboarding.flow.brand.instagram",
@@ -5335,7 +5374,15 @@
       "issues.viewTeam",
       "kanban.labels.reel",
       "kanban.labels.story",
-      "kanban.card.checklist"
+      "kanban.card.checklist",
+      "vidro.home.w.whatsapp",
+      "vidro.home.sub.agenda",
+      "vidro.home.widget",
+      "vidro.home.team",
+      "vidro.board.calendar.day_one",
+      "vidro.phone.minutes",
+      "vidro.phone.agent",
+      "vidro.board.calendar.day"
     ],
     "nl": [
       "onboarding.flow.brand.instagram",
@@ -5447,7 +5494,23 @@
       "drive.type.spreadsheets",
       "drive.kind.spreadsheet",
       "live.canvas.tools.pen",
-      "live.doc.styles.code"
+      "live.doc.styles.code",
+      "vidro.board.calendar.day",
+      "vidro.chat.stop",
+      "vidro.home.sub.agenda",
+      "vidro.home.team",
+      "vidro.home.w.portal",
+      "vidro.home.w.review",
+      "vidro.home.w.routines",
+      "vidro.home.w.whatsapp",
+      "vidro.home.widget",
+      "vidro.phone.agent",
+      "vidro.phone.minutes",
+      "vidro.place.chats",
+      "vidro.place.portal",
+      "vidro.place.review",
+      "vidro.place.tools",
+      "vidro.sheet.devMode"
     ],
     "ja": [
       "onboarding.flow.brand.instagram",
@@ -5467,7 +5530,11 @@
       "vault.field.websitePlaceholder",
       "agentLite.ai",
       "kanban.labels.reel",
-      "kanban.labels.story"
+      "kanban.labels.story",
+      "vidro.place.portal",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.phone.agent"
     ],
     "ko": [
       "onboarding.flow.brand.instagram",
@@ -5484,7 +5551,11 @@
       "vault.field.websitePlaceholder",
       "agentLite.ai",
       "kanban.labels.reel",
-      "kanban.labels.story"
+      "kanban.labels.story",
+      "vidro.place.portal",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.phone.agent"
     ],
     "zh-Hans": [
       "onboarding.flow.brand.instagram",
@@ -5503,7 +5574,11 @@
       "vault.field.websitePlaceholder",
       "agentLite.ai",
       "kanban.labels.reel",
-      "kanban.labels.story"
+      "kanban.labels.story",
+      "vidro.place.portal",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.phone.agent"
     ],
     "id": [
       "onboarding.flow.brand.instagram",
@@ -5545,7 +5620,14 @@
       "kanban.labels.reel",
       "kanban.labels.story",
       "files.type.spreadsheet",
-      "drive.kind.spreadsheet"
+      "drive.kind.spreadsheet",
+      "vidro.board.portal.edit",
+      "vidro.home.sub.agenda",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.home.widget",
+      "vidro.phone.agent",
+      "vidro.place.portal"
     ],
     "tr": [
       "onboarding.flow.brand.instagram",
@@ -5568,7 +5650,13 @@
       "files.type.video",
       "aiPanel.sheet.model",
       "kanban.labels.reel",
-      "kanban.labels.story"
+      "kanban.labels.story",
+      "vidro.home.sub.agenda",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.home.widget",
+      "vidro.phone.agent",
+      "vidro.place.portal"
     ],
     "pl": [
       "onboarding.flow.brand.instagram",
@@ -5607,7 +5695,14 @@
       "agentLite.ai",
       "aiPanel.sheet.model",
       "kanban.labels.reel",
-      "kanban.labels.story"
+      "kanban.labels.story",
+      "vidro.board.calendar.day",
+      "vidro.home.sub.agenda",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.phone.agent",
+      "vidro.phone.minutes",
+      "vidro.place.portal"
     ],
     "ru": [
       "onboarding.flow.brand.instagram",
@@ -5623,7 +5718,11 @@
       "vault.field.keyNamePlaceholder",
       "vault.field.websitePlaceholder",
       "kanban.labels.reel",
-      "kanban.labels.story"
+      "kanban.labels.story",
+      "vidro.place.portal",
+      "vidro.home.w.portal",
+      "vidro.home.w.whatsapp",
+      "vidro.phone.agent"
     ]
   },
   "desktop": {

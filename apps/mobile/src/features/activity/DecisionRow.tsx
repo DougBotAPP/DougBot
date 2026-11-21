@@ -18,6 +18,8 @@ export interface DecisionRowProps {
   accessibilityLabel?: string;
   /** What must stay in sight under the row (a limit's choices). */
   children?: ReactNode;
+  /** A quiet line under it all ("Pede seu ok antes de…", the approvals level, ADR 0173). */
+  footNote?: ReactNode;
 }
 
 /**
@@ -33,6 +35,7 @@ export const DecisionRow = memo(function DecisionRow({
   onPress,
   accessibilityLabel,
   children,
+  footNote,
 }: DecisionRowProps) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
@@ -63,7 +66,12 @@ export const DecisionRow = memo(function DecisionRow({
         </View>
         {action ? <View style={styles.action}>{action}</View> : null}
       </Pressable>
-      {children ? <View style={styles.below}>{children}</View> : null}
+      {children || footNote ? (
+        <View style={styles.below}>
+          {children}
+          {footNote}
+        </View>
+      ) : null}
     </GlassCard>
   );
 });

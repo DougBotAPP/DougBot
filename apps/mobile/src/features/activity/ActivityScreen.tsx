@@ -79,6 +79,7 @@ import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { TabScreen } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { alongHref } from "../work-along/logic";
+import { useWhenAsks, WhenAsksLink } from "../approvals/when-asks";
 import { DecisionRow } from "./DecisionRow";
 import {
   type ActivityFilter,
@@ -270,6 +271,8 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const onCard = request?.messageId ? waitingApprovals.filter((a) => a.messageId === request.messageId).length : 0;
   // Decided here when it stands for one request this person may decide; a card of several opens where they are.
   const decidable = card.kind === "approval" && request?.canDecide && onCard <= 1 ? request : null;
+  // "Pede seu ok" and how to change it (ADR 0173), under the decision, only where it shows.
+  const whenAsks = useWhenAsks(decidable ?? undefined);
   // Someone asking to join: who asked (the first names, how many in all), with their faces.
   const join = card.kind === "join" ? joinRequestLine(t, n) : null;
   const notice = useNoticeTitle(n);
@@ -337,6 +340,7 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       action={action}
       {...(href || web ? { onPress: open } : {})}
       accessibilityLabel={[name, kind.label, title].filter(Boolean).join(", ")}
+      footNote={decidable && whenAsks.shown ? <WhenAsksLink approval={decidable} /> : undefined}
     >
       {card.kind === "limit" ? (
         <>

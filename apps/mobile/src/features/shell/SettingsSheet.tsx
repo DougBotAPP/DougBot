@@ -13,7 +13,7 @@ import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
-import { simpleSections } from "../settings/logic";
+import { simpleSections, visibleSections } from "../settings/logic";
 import { useAreaValues } from "../settings/WorkspaceScreen";
 import { useMyFace } from "../shared/tabHeader";
 import { devSectionShown, sheetSections } from "./settings-sheet";
@@ -39,6 +39,8 @@ export function SettingsSheet() {
   const { main } = simpleSections(org);
   const values = useAreaValues(main);
   const sections = sheetSections(main);
+  // Geral: the workspace's own page for who opens it, else the person's choices.
+  const generalHref = visibleSections(org).some((s) => s.id === "general") ? "/settings/general" : "/me";
   const dev = showsAdvanced(org);
   // A server from before the choice sends no `chatPrefs` and can't keep it: no switch, every option already shows.
   const canSwitch = org?.chatPrefs !== undefined;
@@ -92,12 +94,7 @@ export function SettingsSheet() {
         </PressScale>
       </View>
       <GlassMenu>
-        <GlassMenuRow
-          key="account"
-          icon="person"
-          label={t("mobile.vidro.sheet.account")}
-          onPress={() => open("/me/account")}
-        />
+        <GlassMenuRow key="account" icon="person" label={t("mobile.vidro.sheet.account")} onPress={() => open("/me")} />
         <GlassMenuRow
           key="notifications"
           icon="bell"
@@ -106,7 +103,12 @@ export function SettingsSheet() {
         />
       </GlassMenu>
       <GlassMenu>
-        <GlassMenuRow key="general" icon="home" label={t("mobile.vidro.sheet.general")} onPress={() => open("/you")} />
+        <GlassMenuRow
+          key="general"
+          icon="home"
+          label={t("mobile.vidro.sheet.general")}
+          onPress={() => open(generalHref)}
+        />
         {sections.map((s) => (
           <GlassMenuRow
             key={s.id}

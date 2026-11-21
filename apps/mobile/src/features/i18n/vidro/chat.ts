@@ -31,7 +31,7 @@ export const chatEn = {
     shareScreen: "Show your screen",
     voiceOffTitle: "Live voice isn't on yet",
     voiceOffOwner:
-      "Turn it on in Settings › Voice, on DougBot on your computer. Then talk to your agents out loud here.",
+      "Turn it on in Settings › Voice, on DougBot on your computer. Then talk to your agents out loud here.",
     voiceOffAsk: "Ask whoever runs this workspace to turn live voice on.",
     callMe: "Call me",
     callSomeone: "Call someone",
@@ -69,7 +69,7 @@ export const chatPtBR = {
     liveSince: "Voz ao vivo · {{time}}",
     shareScreen: "Mostrar a tela",
     voiceOffTitle: "A voz ao vivo ainda não está ligada",
-    voiceOffOwner: "Ligue em Ajustes › Voz, no DougBot do computador. Depois é só falar com seus agentes aqui.",
+    voiceOffOwner: "Ligue em Ajustes › Voz, no DougBot do computador. Depois é só falar com seus agentes aqui.",
     voiceOffAsk: "Peça para quem cuida deste workspace ligar a voz ao vivo.",
     callMe: "Me ligue",
     callSomeone: "Ligar para alguém",
