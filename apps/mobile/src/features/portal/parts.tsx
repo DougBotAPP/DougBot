@@ -4,14 +4,14 @@ import { portalClientHue, portalClientInitials } from "@dougbot/client/lib/porta
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Chip, Icon, Text } from "@/ui";
+import { Chip, Icon, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { ownSource } from "../review/media";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { Tile } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { usePortalWords } from "./hooks";
-import { CLIENT_COLOR, coverOf, fileKind, STAGE_COLOR, STATUS_LOOK } from "./model";
+import { CLIENT_COLOR, coverOf, fileKind, STATUS_LOOK, stageDot } from "./model";
 import type { PortalWords } from "./words";
 
 /** Opens a client's board, one card, or one post at the portal no card stands for. */
@@ -84,40 +84,37 @@ export function HeaderCount({ count }: { count: number }) {
 /** Where a piece of work is (ADR 9001 §8): the stage's word after a dot in its colour. Automatic: nobody types it. */
 export function StageChip({ stage }: { stage: PortalColumn }) {
   const w = usePortalWords();
+  const { scheme } = useTheme();
   return (
     <Chip
       label={stage === "posted" ? w.status.published : w.columns[stage]}
-      leading={<View style={[styles.dot, { backgroundColor: STAGE_COLOR[stage] }]} />}
+      leading={<View style={[styles.dot, { backgroundColor: stageDot(stage, scheme === "dark") }]} />}
     />
   );
 }
 
-/** A stage's color behind its pill: 16% of it. */
-const STAGE_TINT = "29";
-
 /**
- * The board's pill (the Cronograma's and the Quadro's cards, a card's own screen): the stage's dot on a tint of its
- * color, then a word, the stage's own unless `label` says another (the type, in a column that already names the stage).
+ * The board's stage mark (the redesign's `.sdot`, the Quadro's cards and a card's own screen): the stage's dot in the
+ * brand's colors, then a word, the stage's own unless `label` says another (the type, in a column that already names
+ * the stage). No tinted pill: the card is the plate.
  */
 export function StagePill({ stage, label }: { stage: PortalColumn; label?: string }) {
   const w = usePortalWords();
   const c = useColors();
+  const { scheme } = useTheme();
   return (
-    <View style={[styles.pill, { backgroundColor: `${STAGE_COLOR[stage]}${STAGE_TINT}` }]}>
-      <View style={[styles.pillDot, { backgroundColor: STAGE_COLOR[stage] }]} />
-      <Text variant="caption" style={[styles.pillWord, { color: c.ink }]}>
+    <View style={styles.pill}>
+      <View style={[styles.pillDot, { backgroundColor: stageDot(stage, scheme === "dark") }]} />
+      <Text variant="caption" style={[styles.pillWord, { color: c.ink2 }]}>
         {label ?? (stage === "posted" ? w.status.published : w.columns[stage])}
       </Text>
     </View>
   );
 }
 
-/** A count's dot: what is open in the team's blue, what is with the client and what came back in their stages'. */
-const COUNT_DOT = {
-  open: STAGE_COLOR.doing,
-  approval: STAGE_COLOR.approval,
-  adjusting: STAGE_COLOR.adjusting,
-} as const;
+/** A count's dot, in the stage it counts (the brand's colors). */
+const countDot = (key: "open" | "approval" | "adjusting", dark: boolean) =>
+  stageDot(key === "open" ? "doing" : key, dark);
 
 /**
  * A client's counts (`clientCounts`) as small chips: a dot in the stage's color, the number and its words. Only what
@@ -131,6 +128,7 @@ export function CountChips({
   counts: readonly { key: "open" | "approval" | "adjusting"; count: number }[];
 }) {
   const c = useColors();
+  const { scheme } = useTheme();
   const words = { open: w.open, approval: w.inApproval, adjusting: w.inAdjust };
   return (
     <View style={styles.counts}>
@@ -138,7 +136,7 @@ export function CountChips({
         const wait = key === "adjusting";
         return (
           <View key={key} style={[styles.count1, { backgroundColor: wait ? `${c.amber}22` : c.chip }]}>
-            <View style={[styles.pillDot, { backgroundColor: COUNT_DOT[key] }]} />
+            <View style={[styles.pillDot, { backgroundColor: countDot(key, scheme === "dark") }]} />
             <Text variant="caption" style={[styles.countWord, { color: wait ? c.amberInk : c.ink2 }]}>
               {words[key](count)}
             </Text>
@@ -244,17 +242,8 @@ export function PortalNotice({ state }: { state: PortalState | undefined }) {
 }
 
 const styles = StyleSheet.create({
-  // The stage as a pill of its own color: where the work is, at a glance.
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: 6,
-    height: 22,
-    paddingLeft: 8,
-    paddingRight: 10,
-    borderRadius: 11,
-  },
+  // The stage as its dot and word (`.sdot`): where the work is, at a glance.
+  pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, minHeight: 18 },
   pillDot: { width: 7, height: 7, borderRadius: 3.5 },
   pillWord: { fontWeight: "600" },
   counts: { flexDirection: "row", flexWrap: "wrap", gap: 6 },

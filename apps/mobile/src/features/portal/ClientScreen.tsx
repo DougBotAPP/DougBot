@@ -15,7 +15,8 @@ import {
   portalPostedByMonth,
   portalTaskNumbers,
 } from "@dougbot/client/lib/portal";
-import { type ReactElement, useMemo, useState } from "react";
+import { Stack } from "expo-router";
+import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   KeyboardAvoidingView,
@@ -23,45 +24,65 @@ import {
   Pressable,
   RefreshControl,
   type RefreshControlProps,
+  Text as RNText,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EmptyState, haptics, Icon, SkeletonList, Text, useClearBarTop, useTheme } from "@/ui";
-import { appColors } from "@/ui/palette";
-import { ThemeColorsOverride } from "@/ui/theme";
+import { DB_FONTES } from "@/brand/tokens";
+import { EmptyState, Icon, SkeletonList, useTheme } from "@/ui";
+import { GlassCard } from "@/ui/GlassCard";
+import { glassInk } from "@/ui/glass-look";
+import { goBack } from "@/ui/navigation";
+import { PressScale } from "@/ui/PressScale";
+import { Stage } from "@/ui/Stage";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedHeader } from "../shared/parts";
+import { showActionSheet } from "../shared/PickerSheet";
 import { RetryLine } from "../shared/TeamSkyEmpty";
+import { GlassSegment } from "./glass-parts";
 import { usePortalRights, usePortalWords } from "./hooks";
-import { boardPaint, cardOfItem, clientCounts, STAGE_COLOR, toScheduleOf } from "./model";
+import { cardOfItem, glassBoardPaint, stageDot, toScheduleOf } from "./model";
 import { PlanBoard } from "./PlanBoard";
+import { PlanCalendar } from "./PlanCalendar";
 import { ClientMark, PortalNotice } from "./parts";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { PostCard, StageBoard } from "./StageBoard";
 import type { PortalWords } from "./words";
 
+/** The four views the links still open (`?tab=`): the Quadro by stage, the schedule, what was posted, the materials. */
 type Tab = "board" | "plan" | "posted" | "materials";
+type Section = "plan" | "materials";
+type PlanView = "board" | "calendar";
 
 /**
- * One client of the portal (ADR 9001), pushed from the Portal tab: its mark, name and counts, its four views as tabs
- * under them, and each view as Trello's app shows a board, the light board with dark lists, one a swipe. The Quadro is
- * a list per stage, from To do to Scheduled, its team cards dragged between To do and In production (`StageBoard`);
- * the schedule and the materials are the team's own lists (`PlanBoard`); Postados is what went out by month, in the
- * same cards. A team card or a post the team made from a card opens that card; a post no card stands for opens itself.
+ * One client of the portal (ADR 9001) in the redesign (docs/adr/doug-0054-redesign-vidro.md, rule 14), pushed from the
+ * Portal tab: the way back, the client's mark and name with the view in green under it ("Cronograma estratégico") and
+ * "···"; then Cronograma | Materiais and, for the schedule, Quadro | Calendário, each a glass switch; then the board as
+ * Trello's (glass lists side by side, cards without covers, cards and lists dragged, everything renamed in place:
+ * `PlanBoard`) or the month (`PlanCalendar`). "···" holds the rest: the search and a new list over the board, the Quadro
+ * by stage (`StageBoard`, cards between To do and In production), what was posted, and "Agendar" while approved posts
+ * wait for a date. A card opens its own screen, where every field is edited in place.
  */
-export function ClientScreen({ client, initialTab = "board" }: { client: string; initialTab?: Tab }) {
+export function ClientScreen({ client, initialTab = "plan" }: { client: string; initialTab?: Tab }) {
   const w = usePortalWords();
+  const { t } = useTranslation();
   const orgId = useOrgId();
-  const { colors: c } = useTheme();
-  const barTop = useClearBarTop();
+  const insets = useSafeAreaInsets();
+  const ink = glassInk(useTheme().scheme);
   const board = usePortalBoard(orgId, client);
   const plan = usePortalPlan(orgId, client);
   const numbers = portalTaskNumbers(usePortalTasks(orgId).data);
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [section, setSection] = useState<Section>(initialTab === "materials" ? "materials" : "plan");
+  const [view, setView] = useState<PlanView>("board");
+  // The Quadro by stage and Postados are "···"'s: shown over the switches until one of them is picked again.
+  const [extra, setExtra] = useState<"stages" | "posted" | null>(
+    initialTab === "board" ? "stages" : initialTab === "posted" ? "posted" : null,
+  );
+  const [tools, setTools] = useState(false);
+  const [newListAt, setNewListAt] = useState(0);
   const { changes } = usePortalRights();
-  // Approved posts nobody released yet, this client's: "Agendar" in the head and on the Quadro's approved cards.
+  // Approved posts nobody released yet, this client's: "Agendar" in "···" and on the Quadro's approved cards.
   const toSchedule = toScheduleOf(usePortalToSchedule(orgId, changes).data?.items, client);
   const [scheduling, setScheduling] = useState<{ open: boolean; start: PortalItem | null }>({
     open: false,
@@ -70,28 +91,79 @@ export function ClientScreen({ client, initialTab = "board" }: { client: string;
   const openSchedule = (start: PortalItem | null) => setScheduling({ open: true, start });
   const pull = usePullRefresh(() => Promise.all([board.refetch(), plan.refetch()]));
   const off = isPortalOff(board.error);
-  const posted = board.data?.items.posted.length;
-  const lists = tab === "plan" || tab === "materials";
+  const posted = board.data?.items.posted.length ?? 0;
+  const lists = extra === null;
   const shown = lists ? plan : board;
   const refresh = <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />;
+  const subtitle = t(`mobile.vidro.board.subtitle.${extra ?? section}`);
+  const pickSection = (next: Section) => {
+    setExtra(null);
+    setSection(next);
+  };
+  const menu = () =>
+    showActionSheet(portalClientName(client), [
+      ...(extra === null && view === "board"
+        ? [
+            {
+              label: tools ? t("mobile.vidro.board.hideSearch") : t("mobile.vidro.board.search"),
+              icon: "search" as const,
+              onPress: () => setTools((x) => !x),
+            },
+            ...(changes
+              ? [{ label: w.newList, icon: "plus" as const, onPress: () => setNewListAt((n) => n + 1) }]
+              : []),
+          ]
+        : []),
+      extra === "stages"
+        ? { label: t("mobile.vidro.board.toPlan"), icon: "calendar" as const, onPress: () => setExtra(null) }
+        : { label: t("mobile.vidro.board.byStage"), icon: "list" as const, onPress: () => setExtra("stages") },
+      extra === "posted"
+        ? { label: t("mobile.vidro.board.toPlan"), icon: "calendar" as const, onPress: () => setExtra(null) }
+        : {
+            label: posted > 0 ? t("mobile.vidro.board.postedCount", { count: posted }) : w.tabs.posted,
+            icon: "check" as const,
+            onPress: () => setExtra("posted"),
+          },
+      ...(changes && toSchedule.length > 0
+        ? [
+            {
+              label: t("mobile.vidro.board.schedule", { count: toSchedule.length }),
+              icon: "clock" as const,
+              onPress: () => openSchedule(null),
+            },
+          ]
+        : []),
+    ]);
   return (
-    // The bar is clear on iOS (the route's scroll-under bar) and nothing here scrolls under it: the head, the tabs and
-    // the boards start below it, as on Tarefas (`IssuesScreen`). Android's bar is opaque and already holds its room.
-    // The name is in the head, under the bar, with the client's mark: the bar keeps only the way back.
-    <View style={[styles.screen, { backgroundColor: c.grouped, paddingTop: barTop }]}>
-      <PushedHeader title="" grouped />
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <Stage />
       <KeyboardAvoidingView
         style={styles.screen}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={barTop}
+        keyboardVerticalOffset={insets.top}
       >
-        <ClientHead
-          w={w}
-          client={client}
-          toSchedule={toSchedule.length}
-          onSchedule={changes ? () => openSchedule(null) : null}
-        />
-        <ClientTabs w={w} tab={tab} posted={posted} onChange={setTab} />
+        <ClientHead client={client} subtitle={subtitle} onMore={menu} />
+        <View style={styles.switches}>
+          <GlassSegment
+            value={extra === null ? section : null}
+            onChange={pickSection}
+            items={[
+              { key: "plan", label: t("mobile.vidro.board.section.plan") },
+              { key: "materials", label: t("mobile.vidro.board.section.materials") },
+            ]}
+          />
+          {section === "plan" && extra === null ? (
+            <GlassSegment
+              value={view}
+              onChange={setView}
+              items={[
+                { key: "board", label: t("mobile.vidro.board.view.board") },
+                { key: "calendar", label: t("mobile.vidro.board.view.calendar") },
+              ]}
+            />
+          ) : null}
+        </View>
         {off ? (
           <EmptyState size="page" icon="check" title={w.off} subtitle={w.offText} />
         ) : shown.isLoading ? (
@@ -105,22 +177,26 @@ export function ClientScreen({ client, initialTab = "board" }: { client: string;
         ) : lists && plan.data ? (
           <View style={styles.screen}>
             <PortalNotice state={plan.data.state} />
-            {tab === "materials" ? (
-              <Text variant="footnote" tone="muted" style={styles.intro}>
-                {w.materialsIntro}
-              </Text>
+            {section === "materials" ? (
+              <RNText style={[styles.intro, { color: ink.ink3 }]}>{w.materialsIntro}</RNText>
             ) : null}
-            <PlanBoard
-              key={tab}
-              client={client}
-              plan={plan.data}
-              section={tab === "materials" ? "materials" : "plan"}
-              numbers={numbers}
-              refreshing={pull.refreshing}
-              onRefresh={pull.onRefresh}
-            />
+            {section === "plan" && view === "calendar" ? (
+              <PlanCalendar client={client} plan={plan.data} numbers={numbers} />
+            ) : (
+              <PlanBoard
+                key={section}
+                client={client}
+                plan={plan.data}
+                section={section}
+                numbers={numbers}
+                refreshing={pull.refreshing}
+                onRefresh={pull.onRefresh}
+                showTools={tools}
+                newListAt={newListAt}
+              />
+            )}
           </View>
-        ) : tab === "board" && board.data ? (
+        ) : extra === "stages" && board.data ? (
           <View style={styles.screen}>
             <PortalNotice state={board.data.state} />
             <StageBoard
@@ -157,143 +233,51 @@ export function ClientScreen({ client, initialTab = "board" }: { client: string;
 }
 
 /**
- * Who the client is, in one row over its tabs: its small mark, its name, its counts as dots and numbers (what is open,
- * with the client, sent back), and, for whoever may schedule, "Agendar" with how many approved posts wait for a date.
+ * The redesign's head over a board: back, the client's mark and name, what this view is in green under it, and "···"
+ * in a round glass plate.
  */
-function ClientHead({
-  w,
-  client,
-  toSchedule,
-  onSchedule,
-}: {
-  w: PortalWords;
-  client: string;
-  toSchedule: number;
-  onSchedule: (() => void) | null;
-}) {
+function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: string; onMore: () => void }) {
+  const { t } = useTranslation();
   const orgId = useOrgId();
-  const { colors: c } = useTheme();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
   const clients = usePortalOverview(orgId).data?.clients;
   const summary = clients?.find((x) => x.client === client);
   const logo = portalClientLogos(clients).get(client);
   const color = portalClientColors(clients).get(client);
-  const counts = clientCounts(summary);
-  const words = { open: w.open, approval: w.inApproval, adjusting: w.inAdjust };
+  const name = summary?.name || portalClientName(client);
   return (
     <View style={styles.head}>
-      <ClientMark client={client} logo={logo} color={color} size={28} />
+      <Pressable
+        onPress={() => goBack("/portal")}
+        accessibilityRole="button"
+        accessibilityLabel={t("mobile.vidro.board.back")}
+        hitSlop={10}
+        style={styles.back}
+      >
+        <Icon name="back" size={22} color={ink.ink} />
+      </Pressable>
+      <View style={styles.mark}>
+        <ClientMark client={client} logo={logo} color={color} size={32} />
+      </View>
       <View style={styles.headWords}>
-        <Text variant="subhead" style={styles.headName} numberOfLines={2}>
-          {portalClientName(client)}
-        </Text>
-        {counts.length > 0 ? (
-          <View
-            style={styles.headCounts}
-            accessible
-            accessibilityLabel={counts.map((k) => words[k.key](k.count)).join(", ")}
-          >
-            {counts.map((k) => (
-              <View key={k.key} style={styles.headCount}>
-                <View style={[styles.headDot, { backgroundColor: COUNT_DOT[k.key] }]} />
-                <Text variant="caption" tone="muted" style={styles.tabular}>
-                  {String(k.count)}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
+        <RNText accessibilityRole="header" numberOfLines={1} style={[styles.headName, { color: ink.ink }]}>
+          {name}
+        </RNText>
+        <RNText numberOfLines={1} style={[styles.headSub, { color: ink.green }]}>
+          {subtitle}
+        </RNText>
       </View>
-      {onSchedule && toSchedule > 0 ? (
-        <Pressable
-          onPress={() => {
-            haptics.selection();
-            onSchedule();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={w.toScheduleCount(toSchedule)}
-          hitSlop={{ top: 6, bottom: 6 }}
-          style={({ pressed }) => [
-            styles.schedule,
-            { backgroundColor: `${c.amber}22`, borderColor: `${c.amber}55` },
-            pressed ? styles.pressed : null,
-          ]}
-        >
-          <Icon name="calendar" size={14} color={c.amberInk} />
-          <Text variant="footnote" style={[styles.scheduleWord, { color: c.amberInk }]}>
-            {w.scheduleButton}
-          </Text>
-          <View style={[styles.scheduleCount, { backgroundColor: c.amber }]}>
-            <Text variant="caption" style={styles.scheduleCountWord}>
-              {String(toSchedule)}
-            </Text>
-          </View>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
-/** A count's dot, as the Portal tab's chips draw it. */
-const COUNT_DOT = {
-  open: STAGE_COLOR.doing,
-  approval: STAGE_COLOR.approval,
-  adjusting: STAGE_COLOR.adjusting,
-} as const;
-
-/** The four views as tabs under the client's name: the chosen one in ink over a 2 line, the rest muted. */
-function ClientTabs({
-  w,
-  tab,
-  posted,
-  onChange,
-}: {
-  w: PortalWords;
-  tab: Tab;
-  posted: number | undefined;
-  onChange: (tab: Tab) => void;
-}) {
-  const { colors: c } = useTheme();
-  const tabs: { key: Tab; label: string; count?: number }[] = [
-    { key: "board", label: w.tabs.board },
-    { key: "plan", label: w.tabs.plan },
-    { key: "posted", label: w.tabs.posted, ...(posted ? { count: posted } : {}) },
-    { key: "materials", label: w.tabs.materials },
-  ];
-  return (
-    <View style={[styles.tabsLine, { borderBottomColor: c.line }]}>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {tabs.map((t) => {
-          const on = t.key === tab;
-          return (
-            <Pressable
-              key={t.key}
-              onPress={() => {
-                if (on) return;
-                haptics.selection();
-                onChange(t.key);
-              }}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={t.count ? `${t.label}, ${t.count}` : t.label}
-              style={styles.tab}
-            >
-              <View style={styles.tabWords}>
-                <Text variant="footnote" style={[styles.tabLabel, { color: on ? c.ink : c.muted }]}>
-                  {t.label}
-                </Text>
-                {t.count ? (
-                  <View style={[styles.tabCount, { backgroundColor: on ? c.ink : c.chip }]}>
-                    <Text variant="caption" style={[styles.tabCountWord, { color: on ? c.bg : c.muted }]}>
-                      {String(t.count)}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-              <View style={[styles.tabBar, { backgroundColor: on ? c.ink : "transparent" }]} />
-            </Pressable>
-          );
-        })}
-      </View>
+      <PressScale
+        onPress={onMore}
+        accessibilityRole="button"
+        accessibilityLabel={t("mobile.vidro.board.more")}
+        hitSlop={4}
+      >
+        <GlassCard kind="clear" radius={22} style={styles.more}>
+          <Icon name="more" size={19} color={ink.ink} />
+        </GlassCard>
+      </PressScale>
     </View>
   );
 }
@@ -316,27 +300,23 @@ function Posted({
 }) {
   const { i18n } = useTranslation();
   const { scheme } = useTheme();
+  const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
-  const paint = boardPaint(scheme === "dark");
-  const listColors = useMemo(() => appColors("dark"), []);
+  const paint = glassBoardPaint(scheme === "dark");
   if (items.length === 0) return <EmptyState size="page" icon="check" title={w.noPosted} />;
   return (
-    <ScrollView
-      refreshControl={refresh}
-      style={{ backgroundColor: paint.board }}
-      contentContainerStyle={[styles.posted, { paddingBottom: insets.bottom + 24 }]}
-    >
+    <ScrollView refreshControl={refresh} contentContainerStyle={[styles.posted, { paddingBottom: insets.bottom + 24 }]}>
       {portalPostedByMonth(items).map((group) => (
-        <View key={group.month ?? "none"} style={[styles.month, { backgroundColor: paint.list }]}>
-          <ThemeColorsOverride colors={listColors}>
+        <GlassCard key={group.month ?? "none"} radius={20} style={styles.month}>
+          <View>
             <View style={styles.monthHead} accessibilityRole="header">
-              <View style={[styles.monthDot, { backgroundColor: STAGE_COLOR.posted }]} />
-              <Text variant="subhead" style={styles.monthName}>
+              <View style={[styles.monthDot, { backgroundColor: stageDot("posted", scheme === "dark") }]} />
+              <RNText style={[styles.monthName, { color: ink.ink }]}>
                 {group.month ? portalMonthName(i18n.language, group.month) : w.noDate}
-              </Text>
-              <Text variant="footnote" tone="muted" style={styles.tabular}>
+              </RNText>
+              <RNText style={[styles.tabular, styles.monthCount, { color: ink.ink3 }]}>
                 {String(group.items.length)}
-              </Text>
+              </RNText>
             </View>
             <View style={styles.monthCards}>
               {group.items.map((item) => (
@@ -353,8 +333,8 @@ function Posted({
                 />
               ))}
             </View>
-          </ThemeColorsOverride>
-        </View>
+          </View>
+        </GlassCard>
       ))}
     </ScrollView>
   );
@@ -363,61 +343,34 @@ function Posted({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   in: { paddingHorizontal: 16, paddingTop: 16, gap: 16 },
-  intro: { paddingHorizontal: 16, paddingTop: 12 },
-  // One row: the 28 mark, the name with its counts under it, "Agendar" at the end; 16 at the sides, 8 over and under.
+  intro: { paddingHorizontal: 20, paddingBottom: 4, fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 18 },
+  // The mockup's `.ctop`: back, the 32 mark, name and the green line, "···" (44 round) at the end.
   head: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingLeft: 10,
+    paddingRight: 14,
+    paddingTop: 2,
     paddingBottom: 12,
   },
+  back: { width: 32, height: 44, alignItems: "center", justifyContent: "center" },
+  mark: { borderRadius: 10, overflow: "hidden" },
   headWords: { flex: 1, minWidth: 0 },
-  headName: { fontWeight: "700" },
-  headCounts: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 1 },
-  headCount: { flexDirection: "row", alignItems: "center", gap: 4 },
-  headDot: { width: 6, height: 6, borderRadius: 3 },
-  // A 32 control (radius 30% of it), its count a badge inside.
-  schedule: {
+  headName: { fontFamily: DB_FONTES.titulo800, fontSize: 17, lineHeight: 22, letterSpacing: -0.3 },
+  headSub: { fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },
+  more: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  // The two switches on one row (`.btop`), the second pushed to the end.
+  switches: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    height: 32,
-    paddingLeft: 10,
-    paddingRight: 6,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingBottom: 10,
   },
-  scheduleWord: { fontWeight: "600" },
-  scheduleCount: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scheduleCountWord: { fontWeight: "700", color: "#111111", fontVariant: ["tabular-nums"] },
-  pressed: { opacity: 0.7 },
-  // The tabs share the row from edge to edge over one hairline, the chosen one's 2 line on it: none is ever cut.
-  tabsLine: { borderBottomWidth: StyleSheet.hairlineWidth },
-  tabs: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 16, gap: 8 },
-  tab: { minHeight: 40, justifyContent: "flex-end" },
-  tabWords: { flexDirection: "row", alignItems: "center", gap: 5, paddingTop: 6, paddingBottom: 8 },
-  tabLabel: { fontWeight: "600" },
-  tabCount: {
-    minWidth: 20,
-    height: 18,
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tabCountWord: { fontWeight: "700", fontVariant: ["tabular-nums"] },
-  tabBar: { height: 2, borderRadius: 1, marginBottom: -StyleSheet.hairlineWidth },
   posted: { padding: 16, gap: 12 },
-  month: { borderRadius: 20, overflow: "hidden" },
+  month: { overflow: "hidden" },
   monthHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -427,7 +380,8 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   monthDot: { width: 8, height: 8, borderRadius: 4 },
-  monthName: { flex: 1, minWidth: 0, fontWeight: "700" },
+  monthName: { flex: 1, minWidth: 0, fontFamily: DB_FONTES.titulo800, fontSize: 14.5 },
+  monthCount: { fontFamily: DB_FONTES.texto500, fontSize: 12 },
   monthCards: { paddingHorizontal: 8, paddingBottom: 8, gap: 8 },
   tabular: { fontVariant: ["tabular-nums"] },
 });

@@ -330,6 +330,144 @@ export function boardPaint(dark: boolean): {
   };
 }
 
+/**
+ * The portal's boards in the redesign (docs/adr/doug-0054-redesign-vidro.md, rule 14): no board color of their own,
+ * the stage shows through; each list is glass (`GlassCard`), each card a solid step over it (`.tc2`: a dark gradient in
+ * dark, white in light) with a hairline rim, so a board of many cards stays plain views. `card`/`cardTop` the card's
+ * fill bottom and top, `edge`/`edgeTop` its rim, `due`/`dueSoon` the date badge and its "soon" lime, `hole` and
+ * `holeEdge` where a held list or card would land. The Quadros (kanban) keep `boardPaint`.
+ */
+export function glassBoardPaint(dark: boolean) {
+  return dark
+    ? {
+        board: "transparent",
+        list: "#131415",
+        card: "#18191A",
+        cardTop: "#28292C",
+        edge: "rgba(255, 255, 255, 0.07)",
+        edgeTop: "rgba(255, 255, 255, 0.13)",
+        dot: "rgba(242, 243, 239, 0.22)",
+        dotOn: "#F2F3EF",
+        hole: "rgba(255, 255, 255, 0.03)",
+        holeEdge: "rgba(255, 255, 255, 0.14)",
+        slot: "rgba(255, 255, 255, 0.04)",
+        due: "rgba(255, 255, 255, 0.07)",
+        dueSoon: "#9CFA05",
+        count: "rgba(255, 255, 255, 0.07)",
+      }
+    : {
+        board: "transparent",
+        list: "#F7F8F6",
+        card: "#FFFFFF",
+        cardTop: "#FFFFFF",
+        edge: "rgba(13, 14, 12, 0.08)",
+        edgeTop: "rgba(13, 14, 12, 0.05)",
+        dot: "rgba(13, 14, 12, 0.18)",
+        dotOn: "#0D0E0C",
+        hole: "rgba(13, 14, 12, 0.03)",
+        holeEdge: "rgba(13, 14, 12, 0.12)",
+        slot: "rgba(13, 14, 12, 0.04)",
+        due: "rgba(13, 14, 12, 0.06)",
+        dueSoon: "#B6F23A",
+        count: "rgba(13, 14, 12, 0.07)",
+      };
+}
+
+/**
+ * A stage's dot on the redesign's cards (rule 7: only the brand's colors): the greys for the team's work, white (ink
+ * in light) for what the client sent back, the lime family from waiting for approval to posted, darker as it goes out.
+ * The stage's word is always beside it, so the dot only adds.
+ */
+const STAGE_DOT_DARK: Record<PortalColumn, string> = {
+  todo: "#6B6F6A",
+  doing: "#C9CED3",
+  approval: "#C5FF52",
+  adjusting: "#FFFFFF",
+  approved: "#9CFA05",
+  scheduled: "#84E407",
+  posted: "#4F7D10",
+};
+const STAGE_DOT_LIGHT: Record<PortalColumn, string> = {
+  ...STAGE_DOT_DARK,
+  doing: "#8D949C",
+  approval: "#9CFA05",
+  adjusting: "#0D0E0C",
+  approved: "#7FD800",
+  scheduled: "#5FA800",
+  posted: "#3F6B00",
+};
+export const stageDot = (stage: PortalColumn, dark: boolean) => (dark ? STAGE_DOT_DARK : STAGE_DOT_LIGHT)[stage];
+
+/** A post date this close (today and the next two days), and not yet out, is "soon": its badge turns lime. */
+export function dueSoon(postOn: string | null, today: string, stage: PortalColumn): boolean {
+  if (!postOn || stage === "posted") return false;
+  const day = postOn.slice(0, 10);
+  const ms = (ymd: string) => Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)));
+  const diff = Math.round((ms(day) - ms(today)) / 86_400_000);
+  return diff >= 0 && diff <= 2;
+}
+
+/** The first and last post day of a list's cards (`YYYY-MM-DD`), for the list's head ("1–7 dez"); null without any. */
+export function listSpan(cards: readonly { postOn: string | null }[]): { from: string; to: string } | null {
+  const days = cards.flatMap((c) => (c.postOn ? [c.postOn.slice(0, 10)] : [])).sort();
+  const from = days[0];
+  const to = days[days.length - 1];
+  return from && to ? { from, to } : null;
+}
+
+/** A day (`YYYY-MM-DD`, or with its time) as the card's badge says it: "3 dez", "3 Dec", with no dot or year. */
+export function shortDay(locale: string, date: string): string {
+  const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
+  const month = new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(y, m - 1, d)).replace(/\.$/, "");
+  return locale.startsWith("en") ? `${month} ${d}` : `${d} ${month}`;
+}
+
+/** A list's days for its head: "1–7 dez" in one month, "28 nov – 4 dez" across two, a single day alone. */
+export function spanWords(locale: string, from: string, to: string): string {
+  if (from === to) return shortDay(locale, from);
+  if (from.slice(0, 7) === to.slice(0, 7) && !locale.startsWith("en"))
+    return `${Number(from.slice(8, 10))}–${shortDay(locale, to)}`;
+  return `${shortDay(locale, from)} – ${shortDay(locale, to)}`;
+}
+
+/** A client's approved share: what the client approved, what is scheduled and what went out, of all its posts. */
+export function approvedShare(summary: { counts: Record<PortalColumn, number> } | undefined): number {
+  if (!summary) return 0;
+  const n = summary.counts;
+  const total = Object.values(n).reduce((a, b) => a + (b > 0 ? b : 0), 0);
+  if (total === 0) return 0;
+  return (Math.max(0, n.approved) + Math.max(0, n.scheduled) + Math.max(0, n.posted)) / total;
+}
+
+/** The clients' answers still waiting on the team: posts they sent back with words, newest first. */
+export function latestAnswers<T extends { stage: PortalColumn; note: string | null; updatedAt: number }>(
+  entries: readonly T[],
+): T[] {
+  return entries
+    .filter((e) => e.stage === "adjusting" && Boolean(e.note?.trim()))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/**
+ * A month's calendar from Monday (the portal's weeks), as days (`YYYY-MM-DD`) and whether each is in the month: whole
+ * weeks, 35 or 42 days. `month0`: January is 0.
+ */
+export function monthCells(year: number, month0: number): { ymd: string; day: number; inMonth: boolean }[] {
+  const first = new Date(year, month0, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const days = new Date(year, month0 + 1, 0).getDate();
+  const count = Math.ceil((lead + days) / 7) * 7;
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(year, month0, 1 - lead + i);
+    return { ymd: todayYmd(d), day: d.getDate(), inMonth: d.getMonth() === month0 };
+  });
+}
+
+/** Today as the portal writes a day (`YYYY-MM-DD`), on this phone's calendar. */
+export function todayYmd(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 /** WCAG's contrast ratio between two #RRGGBB colors. */
 export function contrast(a: string, b: string): number {
   const lum = (hex: string) => {

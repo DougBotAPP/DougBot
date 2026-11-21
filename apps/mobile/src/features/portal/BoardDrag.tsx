@@ -790,7 +790,18 @@ export function DragCard({
  * The end of a list's cards, inside its scrolling content: the placeholder where a held card would land, and the room
  * the list gains (or gives back) while one is held over it.
  */
-export function DragListEnd({ L, color, radius = 12 }: { L: number; color: string; radius?: number }) {
+export function DragListEnd({
+  L,
+  color,
+  radius = 12,
+  edge,
+}: {
+  L: number;
+  color: string;
+  radius?: number;
+  /** The slot's ring (the redesign's ghost, `.ghost`): where the held card lands, outlined. */
+  edge?: string;
+}) {
   const { state, geo, held, dims } = useEngine();
   const room = useAnimatedStyle(() => {
     const s = state.value;
@@ -812,7 +823,12 @@ export function DragListEnd({ L, color, radius = 12 }: { L: number; color: strin
     <>
       <Animated.View
         pointerEvents="none"
-        style={[styles.slot, { width, height, backgroundColor: color, borderRadius: radius }, slot]}
+        style={[
+          styles.slot,
+          { width, height, backgroundColor: color, borderRadius: radius },
+          edge ? { borderWidth: 1.5, borderColor: edge } : null,
+          slot,
+        ]}
       />
       <Animated.View pointerEvents="none" style={[styles.room, room]} />
     </>

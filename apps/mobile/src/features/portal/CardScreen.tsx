@@ -45,6 +45,7 @@ import {
   IconButton,
   Text,
   useFieldText,
+  useTheme,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -611,6 +612,7 @@ function Words({ w, card }: { w: PortalWords; card: PlanCard }) {
  */
 function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   const c = useColors();
+  const dark = useTheme().scheme === "dark";
   const orgId = useOrgId();
   const failed = usePortalFailed();
   const field = useFieldText("body");
@@ -644,15 +646,19 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
             autoFocus
             multiline
             maxLength={20000}
-            style={[styles.field, styles.described, field, { color: c.ink, backgroundColor: c.raised }]}
+            // The redesign's field in place (`.ed`): the lime rim while it is written in, Cancelar and Salvar small
+            // at its end (docs/adr/doug-0054-redesign-vidro.md).
+            style={[
+              styles.field,
+              styles.described,
+              styles.editing,
+              field,
+              { color: c.ink, backgroundColor: dark ? "rgba(0, 0, 0, 0.35)" : "#FFFFFF" },
+            ]}
           />
-          <View style={styles.formActs}>
-            <View style={styles.grow}>
-              <Button variant="primary" wide label={w.save} onPress={done} loading={save.isPending} />
-            </View>
-            <View style={styles.grow}>
-              <Button variant="secondary" wide label={w.cancel} onPress={() => setDraft(null)} />
-            </View>
+          <View style={styles.editActs}>
+            <Button variant="secondary" size="sm" label={w.cancel} onPress={() => setDraft(null)} />
+            <Button variant="primary" size="sm" label={w.save} onPress={done} loading={save.isPending} />
           </View>
         </>
       ) : (
@@ -954,6 +960,8 @@ function Linked({ text, variant = "subhead" }: { text: string; variant?: "subhea
 }
 
 const styles = StyleSheet.create({
+  editing: { borderWidth: 1.5, borderColor: "#9CFA05" },
+  editActs: { flexDirection: "row", justifyContent: "flex-end", gap: 6, marginTop: 6 },
   head: { gap: 10 },
   headClient: { flexDirection: "row", alignItems: "center", gap: 8 },
   headName: { flexShrink: 1 },
