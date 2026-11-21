@@ -1603,7 +1603,15 @@ function Chat({
       new Map(
         (workingRuns.data ?? []).map(
           (w) =>
-            [w.runId, { plan: w.work?.plan ?? null, label: w.label ?? null, title: w.work?.title ?? null }] as const,
+            [
+              w.runId,
+              {
+                plan: w.work?.plan ?? null,
+                label: w.label ?? null,
+                title: w.work?.title ?? null,
+                steps: w.work?.steps ?? null,
+              },
+            ] as const,
         ),
       ),
     [workingRuns.data],

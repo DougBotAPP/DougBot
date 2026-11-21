@@ -31,3 +31,23 @@ export function stepsTimeline(
       : [],
   );
 }
+
+/** A long work's plan step as the server sends it (`WorkingRun.work.steps`). */
+export interface PlanStep {
+  text: string;
+  state: "todo" | "doing" | "done";
+  detail: string | null;
+}
+
+/**
+ * A long work's plan as the sheet's timeline (the `passos` mockup): its steps in the agent's words, done with their
+ * check, the one it is on, and what comes next, each with what it found or uses under it.
+ */
+export function planTimeline(steps: readonly PlanStep[]): TimelineStep[] {
+  return steps.map((s, i) => ({
+    key: `plan-${i}`,
+    label: s.text,
+    hint: s.detail,
+    state: s.state === "done" ? "done" : s.state === "doing" ? "now" : "next",
+  }));
+}

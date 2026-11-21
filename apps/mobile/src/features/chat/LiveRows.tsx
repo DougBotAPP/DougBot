@@ -67,6 +67,7 @@ import {
   workingEntries,
 } from "./logic";
 import { StepsSheet } from "./StepsSheet";
+import type { PlanStep } from "./steps-timeline";
 import { WaitMark } from "./WaitMark";
 
 /** The runs at work in their browser, one per agent: each gets its browser card. */
@@ -125,7 +126,13 @@ export function WorkingLine({
   /** A run's plan as the server counts it (`WorkingRun.work.plan`, "2 de 4" after its step) and what it says it does. */
   plans?: ReadonlyMap<
     string,
-    { plan: { done: number; total: number } | null; label: string | null; title?: string | null } | undefined
+    | {
+        plan: { done: number; total: number } | null;
+        label: string | null;
+        title?: string | null;
+        steps?: readonly PlanStep[] | null;
+      }
+    | undefined
   >;
   /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
   inline?: boolean;
@@ -396,7 +403,8 @@ export function WorkingLine({
           agentName={lead.name}
           open={stepsRun?.runId === stepsOf}
           onClose={() => setStepsOf(null)}
-          // Long work says its own name ("Relatório da semana"); a run, what it was asked.
+          // Long work says its own name ("Relatório da semana") and its plan's steps; a run, what it was asked.
+          plan={stepsRun ? (plans?.get(stepsRun.runId)?.steps ?? null) : null}
           about={(stepsRun ? (plans?.get(stepsRun.runId)?.title ?? stop?.about?.(stepsRun)) : undefined) ?? undefined}
           onIdea={onIdea}
           {...(stop && stepsRun && stopHere.some((r) => r.runId === stepsRun.runId)

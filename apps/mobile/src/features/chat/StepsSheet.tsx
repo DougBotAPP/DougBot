@@ -13,7 +13,7 @@ import { router } from "@/ui/navigation";
 import { AgentFace } from "../shared/Face";
 import { useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { stepsTimeline, type TimelineStep } from "./steps-timeline";
+import { type PlanStep, planTimeline, stepsTimeline, type TimelineStep } from "./steps-timeline";
 import { TurnTools } from "./ToolCalls";
 import { turnItems } from "./turn";
 
@@ -33,11 +33,14 @@ export function StepsSheet({
   about,
   onStop,
   onIdea,
+  plan,
 }: {
   run: LiveRun | undefined;
   agentId: string;
   agentName: string;
   open: boolean;
+  /** A long work's plan (the server's `work.steps`): the timeline draws it, done, now and next, with details. */
+  plan?: readonly PlanStep[] | null;
   onClose: () => void;
   /** What it was asked, as the line's stop menu says it. */
   about?: string | undefined;
@@ -54,13 +57,16 @@ export function StepsSheet({
   const dir = useDirectory();
   // Simple screens (doug-0046): the steps in words alone (`toolPhrase`), no tool name, nothing a call ran or got.
   const simple = !org || simpleScreens(org);
-  const steps = run
-    ? stepsTimeline(
-        turnItems(run),
-        (line) => toolPhrase(t, line, i18n.language || "pt-BR", true),
-        (line) => (line.count > 1 ? t("chat.work.times", { count: line.count }) : null),
-      )
-    : [];
+  // A long work's own plan when it has one (the agent's steps with what each found); a run's calls otherwise.
+  const steps = plan?.length
+    ? planTimeline(plan)
+    : run
+      ? stepsTimeline(
+          turnItems(run),
+          (line) => toolPhrase(t, line, i18n.language || "pt-BR", true),
+          (line) => (line.count > 1 ? t("chat.work.times", { count: line.count }) : null),
+        )
+      : [];
   const since = run?.startedAt ?? run?.workingSince;
   const minutes = since ? Math.max(0, Math.floor((Date.now() - since) / 60_000)) : null;
   const when =

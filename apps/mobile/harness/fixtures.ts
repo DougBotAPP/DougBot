@@ -445,7 +445,19 @@ export const RUNS = [
     startedAt: ago(6),
     createdAt: ago(6),
     label: "Lendo os posts da semana",
-    work: { id: "w-report", title: "Relatório da semana", plan: { done: 2, total: 4 }, since: ago(6) },
+    work: {
+      id: "w-report",
+      title: "Relatório da semana",
+      plan: { done: 2, total: 4 },
+      // The `passos` mockup's plan, in Doug's words, with what each step found or uses.
+      steps: [
+        { text: "Li os posts da semana", state: "done", detail: "18 posts em 3 contas" },
+        { text: "Vi o que os clientes aprovaram", state: "done", detail: "94% de primeira" },
+        { text: "Montando a planilha", state: "doing", detail: "Planilhas Google" },
+        { text: "Te mostrar antes de enviar", state: "todo", detail: null },
+      ],
+      since: ago(6),
+    },
   },
   {
     runId: "r-sony-cut",

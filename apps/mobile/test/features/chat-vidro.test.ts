@@ -14,7 +14,7 @@ import {
   withLocal,
   withLocalStart,
 } from "../../src/features/chat/sessions-logic";
-import { stepsTimeline } from "../../src/features/chat/steps-timeline";
+import { planTimeline, stepsTimeline } from "../../src/features/chat/steps-timeline";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 
@@ -115,5 +115,21 @@ describe("the conversation's glass", () => {
       expect(text).not.toMatch(/boxShadow/);
       expect(text).not.toMatch(/BlurView/);
     }
+  });
+});
+
+describe("the steps sheet with a long work's plan (the passos mockup)", () => {
+  test("done with its check, the step it is on, what comes next, each with what it found", () => {
+    expect(
+      planTimeline([
+        { text: "Li os posts da semana", state: "done", detail: "18 posts em 3 contas" },
+        { text: "Montando a planilha", state: "doing", detail: "Planilhas Google" },
+        { text: "Te mostrar antes de enviar", state: "todo", detail: null },
+      ]),
+    ).toEqual([
+      { key: "plan-0", label: "Li os posts da semana", hint: "18 posts em 3 contas", state: "done" },
+      { key: "plan-1", label: "Montando a planilha", hint: "Planilhas Google", state: "now" },
+      { key: "plan-2", label: "Te mostrar antes de enviar", hint: null, state: "next" },
+    ]);
   });
 });

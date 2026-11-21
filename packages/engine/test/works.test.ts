@@ -141,7 +141,7 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
                   input: {
                     text: "Esquema lido; migrando as tabelas.",
                     plan: [
-                      { text: "Ler o esquema", state: "done" },
+                      { text: "Ler o esquema", state: "done", detail: "12 tabelas" },
                       { text: "Migrar", state: "doing" },
                       { text: "Conferir" },
                     ],
@@ -190,6 +190,9 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
     blocked: null,
   });
   expect(issues[0]?.backgroundWork?.plan.map((p) => p.state)).toEqual(["done", "doing", "todo"]);
+  // A step's detail (what it found) is kept with the plan, for the apps' steps.
+  expect(work?.plan[0]).toMatchObject({ text: "Ler o esquema", state: "done", detail: "12 tabelas" });
+  expect(work?.plan[1]?.detail).toBeUndefined();
   const activity = await f.db.select().from(schema.issueActivity);
   expect(activity.some((a) => a.event === "work_update" && a.text === "Esquema lido; migrando as tabelas.")).toBe(true);
   // The move note told it what to do next, on its next call.
