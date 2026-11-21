@@ -12,7 +12,7 @@ import { PEOPLE_FIXTURES } from "./areas/people";
 import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
 import { TOOLS_FIXTURES } from "./areas/tools";
-import { VOICE_AUDIO, VOICE_FIXTURES } from "./areas/voice";
+import { VOICE_AUDIO, VOICE_FIXTURES, WA_PICTURES } from "./areas/voice";
 import { readDefaults } from "./defaults";
 import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
 
@@ -79,6 +79,16 @@ Bun.serve({
       const svg = imageOfArtifact(fileOf[1] ?? "");
       if (!svg) return new Response("no", { status: 404, headers: cors(req) });
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    // A WhatsApp photo, or a video's first frame: the sample picture behind it (`WA_PICTURES`).
+    const waFile = path.match(/\/whatsapp\/accounts\/[^/]+\/messages\/([^/]+)\/(file|thumb)$/);
+    const waPicture = waFile ? WA_PICTURES[waFile[1] ?? ""] : undefined;
+    if (
+      req.method === "GET" &&
+      waPicture &&
+      (waFile?.[2] === "thumb" || waFile?.[1] !== "00000000-0000-4000-8000-000000000935")
+    ) {
+      return new Response(IMAGES[waPicture] ?? "", { headers: { "content-type": "image/svg+xml", ...cors(req) } });
     }
     // A voice message's audio (WhatsApp's and the app's): a short tone, made once by ffmpeg in the system's temp.
     if (req.method === "GET" && VOICE_AUDIO.some((p) => p.test(path))) {

@@ -64,11 +64,39 @@ const CHAT = {
   client: null,
 };
 
+/** The pictures behind the conversation's photos and the video's first frame (`IMAGES` in `fixtures.ts`), by message. */
+export const WA_PICTURES: Record<string, string> = {
+  [id(931)]: "cacau",
+  [id(932)]: "canela",
+  [id(933)]: "inverno",
+  [id(934)]: "mar",
+  [id(935)]: "carrossel",
+};
+const picture = (n: number, when: string) =>
+  waMsg(n, true, "image", "", when, {
+    id: id(930 + n),
+    file: true,
+    media: { mimeType: "image/jpeg", fileName: null, seconds: null },
+    size: { width: 1080, height: 1350 },
+    status: "read",
+  });
+
 // Latest first, as the server answers.
 const MESSAGES = [
   waMsg(5, false, "audio", "", at(10, 4), { ...voiceOut, wave: wave(2.1) }),
   waMsg(4, true, "audio", "", at(10, 1), { ...voiceOut, wave: wave(0.7), media: { ...voiceOut.media, seconds: 34 } }),
   waMsg(3, false, "text", "Consegue me explicar por áudio como fica o cronograma?", at(9, 58)),
+  waMsg(6, false, "video", "O vídeo do apartamento decorado 🏡", at(9, 52), {
+    id: id(935),
+    file: true,
+    thumb: true,
+    media: { mimeType: "video/mp4", fileName: null, seconds: 23 },
+    size: { width: 1080, height: 1350 },
+  }),
+  picture(4, at(9, 41)),
+  picture(3, at(9, 41)),
+  picture(2, at(9, 41)),
+  picture(1, at(9, 41)),
   waMsg(2, true, "text", "Oi, Marina! Mandei as capas pro portal 😊", at(9, 40), {
     reactions: [{ emoji: "❤️", count: 1, mine: false }],
   }),

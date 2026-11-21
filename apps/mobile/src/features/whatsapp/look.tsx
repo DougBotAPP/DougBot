@@ -1,18 +1,19 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
-import { Text as RNText, StyleSheet, View } from "react-native";
-import Svg, { Circle, Defs, G, Path, Pattern, Rect } from "react-native-svg";
+import { Text as RNText, StyleSheet } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { useTheme } from "@/ui/theme";
 import { initialsOf, toneOf } from "./rules";
 
 /*
  * The WhatsApp screens' look (docs/adr/doug-0001-whatsapp-numbers.md; addendum of docs/adr/doug-0034-whatsapp-files.md,
- * 2026-11-21): WhatsApp's layout and behaviors (bubbles with tails, ticks inside, the day between days, the wall) in
- * DougBot's own colors and glass (docs/adr/doug-0057-redesign-vidro-celular.md): near black or ice, silver, and the
- * brand's lime for what is ours and what acts. No WhatsApp green, teal or blue: those are its brand, not ours. Every
- * color is a solid fill (no blur, no shadow per row), so a long conversation scrolls at full speed.
+ * 2026-11-21): WhatsApp's behaviors (ticks, reactions, swipe to reply, albums, the media viewer) in the redesign's own
+ * conversation (docs/adr/doug-0057-redesign-vidro-celular.md): the app's stage behind it, its glass bubbles without
+ * tails, its day lines; near black or ice, silver, and the brand's lime for what is ours and what acts. No WhatsApp
+ * green, teal, blue or doodled wall: those are its brand, not ours. No blur or shadow per row: a bubble's glass is a
+ * static fill, rim and sheen, so a long conversation scrolls at full speed.
  */
 
 export interface WaColors {
@@ -179,41 +180,6 @@ export const WaPhoto = memo(function WaPhoto({
         {initialsOf(title)}
       </RNText>
     </LinearGradient>
-  );
-});
-
-/**
- * The conversation's wall: small line doodles of our own (rings, a chevron, a plus, a box, an arc, a tent, a dash, a
- * triangle) repeated every 120 points, barely there, as WhatsApp's own wall but not its drawing.
- */
-export const WaWall = memo(function WaWall() {
-  const wa = useWa();
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: wa.wall }]} pointerEvents="none">
-      <Svg width="100%" height="100%">
-        <Defs>
-          <Pattern id="wa-doodles" width={120} height={120} patternUnits="userSpaceOnUse">
-            {/* A pattern's drawing inherits nothing from what it fills: its stroke is set here. */}
-            <G
-              fill="none"
-              stroke={wa.doodle}
-              strokeOpacity={wa.doodleOpacity}
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <Circle cx={18} cy={20} r={7} />
-              <Path d="M50 12l8 8-8 8M84 18h16M92 10v16" />
-              <Rect x={12} y={60} width={16} height={12} rx={3} />
-              <Path d="M52 64c4-6 12-6 16 0M60 56v4" />
-              <Circle cx={96} cy={66} r={4} />
-              <Path d="M14 100l10-8 10 8M56 98h18M98 92l6 10h-12z" />
-            </G>
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#wa-doodles)" />
-      </Svg>
-    </View>
   );
 });
 

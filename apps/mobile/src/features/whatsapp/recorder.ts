@@ -7,6 +7,8 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSharedValue } from "react-native-reanimated";
+import { METER_MS, meterLevel, pushLevel } from "../voice/player-rules";
 
 /** WhatsApp takes a voice message of at least a second. */
 export const TAKE_MIN_MS = 1_000;
@@ -17,7 +19,11 @@ export const TAKE_MIN_MS = 1_000;
  * Past the app's longest voice message it stops by itself and `onFull` sends what it has.
  */
 export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; onFull: () => void }) {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  // Levels on: the live wave in the recording strip reads the microphone's metering (docs/adr/0100-voice-messages.md,
+  // addendum 2026-11-21).
+  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  /** The live wave's readings, read by each bar on the UI thread (`LiveWave`). */
+  const levels = useSharedValue<number[]>([]);
   const [recording, setRecording] = useState(false);
   const [ms, setMs] = useState(0);
   const started = useRef(0);
@@ -54,15 +60,22 @@ export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; 
       return false;
     }
     started.current = Date.now();
+    levels.value = [];
     setMs(0);
     setRecording(true);
+    // About 25 times a second: the level for the live wave; the clock redraws only when its second changes.
     timer.current = setInterval(() => {
       const now = Date.now() - started.current;
-      setMs(now);
+      let db: number | undefined;
+      try {
+        db = recorder.getStatus().metering;
+      } catch {}
+      levels.value = pushLevel(levels.value, meterLevel(db));
+      setMs((was) => (Math.floor(was / 1000) === Math.floor(now / 1000) ? was : now));
       if (now >= VOICE_MAX_MS) full.current();
-    }, 250);
+    }, METER_MS);
     return true;
-  }, [recorder, onBlocked]);
+  }, [recorder, onBlocked, levels]);
 
   const finish = useCallback(async () => {
     clear();
@@ -86,5 +99,5 @@ export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; 
     await finish();
   }, [finish]);
 
-  return { recording, ms, start, stop, cancel };
+  return { recording, ms, levels, start, stop, cancel };
 }

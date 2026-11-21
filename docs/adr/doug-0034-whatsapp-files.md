@@ -121,9 +121,12 @@ The owner reported four failures in the phone app's WhatsApp, and that it felt n
   (quoted on files too, `replyToId`), copy, forward to up to five conversations (`POST …/messages/{id}/forward`, a file
   sent again as its own kind), delete for everyone within two days (`DELETE …/messages/{id}`), and "recording audio…"
   on the other side while the mic is held. The list returns each message's quote and reactions.
-- **The look stays DougBot's**: WhatsApp's layout and behaviors in the brand's colors (near black or ice, silver, the
-  lime for what is ours and what acts; no WhatsApp green, teal or blue), solid fills and hairline rims, no blur or
-  shadow per row (docs/adr/doug-0057-redesign-vidro-celular.md).
+- **The look is the app's own conversation** (docs/adr/doug-0057-redesign-vidro-celular.md): the same stage behind it,
+  its glass bubbles without tails (mine #232524 with its rim in dark, pale green glass in light, theirs the neutral
+  glass; the last of a run cut at the bottom on the speaker's side), its quiet day lines, and one glass field whose
+  recording strip is the app's (the red dot, the clock and the live lime wave, the lock and the green glass mic); with
+  WhatsApp's behaviors kept: ticks, reactions, swipe to reply, albums, the media viewer. No WhatsApp green, teal, blue or
+  doodled wall, and no blur or shadow per row: a bubble's glass is a static fill, rim and sheen.
 
 **Consequences.** Sending a large HEVC video costs the server minutes of two ffmpeg threads; most iPhones send H.264
 already through the picker's compatible form. Evolution Go sends a video without its length and first frame (its

@@ -281,6 +281,25 @@ describe("voice messages always play", () => {
 });
 
 describe("DougBot's look, WhatsApp's behavior", () => {
+  test("the conversation is the app's own: its stage, glass bubbles without tails, plain day lines, a glass field", () => {
+    const screen = readFileSync(
+      join(import.meta.dir, "../../src/features/whatsapp/WhatsAppConversationScreen.tsx"),
+      "utf8",
+    );
+    expect(screen).toContain("<ChatBackdrop />");
+    expect(screen).toContain("const glass = bubbleGlass(scheme, mine);");
+    expect(screen).toContain("<BubbleSheen look={glass.look} />");
+    expect(screen).not.toMatch(/styles\.tail|WaWall|borderTopWidth: 9/);
+    expect(screen).toContain('<Text variant="footnote" tone="faint" style={styles.day}>');
+    // The recording strip is the app's: the live wave from the recorder's metering, its lock and glass buttons.
+    expect(screen).toContain("<LiveWave levels={take.levels} />");
+    expect(screen).toContain("<Glass liquid style={styles.pillGlass} />");
+    const look = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/look.tsx"), "utf8");
+    expect(look).not.toContain("Pattern");
+    const list = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/WhatsAppChatsScreen.tsx"), "utf8");
+    expect(list).toContain("<Stage />");
+  });
+
   test("no WhatsApp green, teal or blue in the WhatsApp screens' colors", () => {
     const look = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/look.tsx"), "utf8");
     const palette = look.slice(look.indexOf("const DARK"), look.indexOf("/** The WhatsApp colors"));

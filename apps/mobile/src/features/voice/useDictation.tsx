@@ -566,7 +566,7 @@ export function useDictation(input: {
 }
 
 /** A round button of clear glass on the field (the × of a dictation, the trash of a locked message). */
-function GlassRound({
+export function GlassRound({
   label,
   onPress,
   icon,
@@ -680,7 +680,7 @@ function MicKey({
 }
 
 /** Above the held microphone: the lock and its arrow, in clear glass, rising with the finger. */
-function LockPill({ dy }: { dy: SharedValue<number> }) {
+export function LockPill({ dy }: { dy: SharedValue<number> }) {
   const { scheme, colors } = useTheme();
   const look = glassLook(scheme, "clear");
   const { t } = useTranslation();

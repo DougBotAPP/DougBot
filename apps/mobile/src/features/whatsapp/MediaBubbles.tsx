@@ -12,7 +12,8 @@ import { useWhatsAppWords } from "./words";
 /** A photo's or a video's width in a bubble, and the album's. */
 export const MEDIA_W = 240;
 const GAP = 3;
-const RADIUS = 6;
+// Inside a 20-round bubble with 3 of room: the corners follow it (concentric).
+const RADIUS = 17;
 
 /**
  * A photo in a bubble, its box drawn at its own shape before it loads (WhatsApp tells the size), so the

@@ -24,6 +24,7 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { LinearGradient } from "expo-linear-gradient";
 import { Stack } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,12 +48,18 @@ import {
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, Icon, IconButton, type IconName, useToast } from "@/ui";
+import { Button, Glass, Icon, IconButton, type IconName, Text, useTheme, useToast } from "@/ui";
+import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
 import { goBack } from "@/ui/navigation";
+import { BubbleSheen } from "../chat/BubbleSheen";
+import { bubbleGlass } from "../chat/bubble-glass";
+import { ChatBackdrop } from "../chat/ChatBackdrop";
 import { streamedPart } from "../review/media";
 import { Face } from "../shared/Face";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
+import { LiveWave, RecordingDot, SlideHint } from "../voice/LiveWave";
+import { GlassRound, LockPill } from "../voice/useDictation";
 import { JumpButton, QuoteBlock, ReactionPill, ReplyBar, SwipeToReply, UploadBubble } from "./ChatParts";
 import { ExpressionPanel } from "./ExpressionPanel";
 import {
@@ -70,11 +77,11 @@ import {
   useWhatsAppSay,
   withoutLast,
 } from "./logic";
-import { useWa, WA_FONT, type WaColors, WaGlyph, WaPhoto, WaTicks, WaWall } from "./look";
+import { useWa, WA_FONT, type WaColors, WaGlyph, WaPhoto, WaTicks } from "./look";
 import { AlbumGrid, PictureBubble, VideoBubble } from "./MediaBubbles";
 import { MediaPreview } from "./MediaPreview";
 import { type AttachChoice, AttachSheet, ForwardSheet, MessageMenu } from "./MessageSheets";
-import { LockPill, MicButton, RecordingDot, SlideHint } from "./MicButton";
+import { MicButton } from "./MicButton";
 import {
   type ChatRow,
   type MessageAction,
@@ -95,9 +102,12 @@ import { useWhatsAppWords, type WhatsAppWords } from "./words";
 /** How often the open conversation is asked again while it is in front (see `useWhatsAppKeepFresh`). */
 const CHAT_FRESH_MS = 6_000;
 const STICKER = 130;
-/** WhatsApp's bubble: radius 9, the first of a run with its tail at the top corner on the speaker's side. */
-const RADIUS = 9;
-const TAIL = 8;
+/**
+ * The redesign's bubble (docs/adr/doug-0057-redesign-vidro-celular.md): 20 round, the last of a run cut at the bottom on
+ * the speaker's side, as the app's own conversations; no tail.
+ */
+const RADIUS = 20;
+const CUT = 6;
 /** A hold on the mic shorter than this was a tap: WhatsApp then says to hold it. */
 const TAP_MS = 400;
 /** Read this far above the latest, the round "to the latest" button shows (points). */
@@ -128,6 +138,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const wa = useWa();
+  const { colors, scheme } = useTheme();
+  const rim = glassLook(scheme, "card");
   const orgId = useOrgId();
   const toast = useToast();
   const say = useWhatsAppSay();
@@ -470,10 +482,11 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: wa.wall }]}>
+    <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title }} />
-      <WaWall />
-      <View style={[styles.bar, { paddingTop: insets.top, backgroundColor: wa.bar, borderBottomColor: wa.line }]}>
+      {/* The app's conversations' stage: the same soft lights, no texture. */}
+      <ChatBackdrop />
+      <View style={[styles.bar, { paddingTop: insets.top, borderBottomColor: colors.line }]}>
         <IconButton
           icon="back"
           label={t("mobile.common.back")}
@@ -520,9 +533,9 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
           </View>
         ) : messages.length === 0 && sending.length === 0 ? (
           <View style={styles.wait}>
-            <View style={[styles.day, { backgroundColor: wa.dayFill }]}>
-              <RNText style={[styles.dayText, { color: wa.dayInk }]}>{w.empty.noMessages}</RNText>
-            </View>
+            <Text variant="footnote" tone="faint" style={styles.day}>
+              {w.empty.noMessages}
+            </Text>
           </View>
         ) : (
           <FlatList
@@ -570,18 +583,27 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                 !before ||
                 before.fromMe !== newest.fromMe ||
                 (group && before.senderPhone !== newest.senderPhone);
+              // The last of a run (the next one is someone else's, another day's, or none): its corner is cut.
+              const after = rowMessages[index - 1];
+              const last =
+                !after ||
+                startsDay(rowMessages, index - 1, complete) ||
+                after.fromMe !== newest.fromMe ||
+                (group && after.senderPhone !== newest.senderPhone);
               return (
                 <View>
                   {day ? (
-                    <View style={[styles.day, { backgroundColor: wa.dayFill }]}>
-                      <RNText style={[styles.dayText, { color: wa.dayInk }]}>{when.day(newest.at)}</RNText>
-                    </View>
+                    // The app's own day line: quiet words in the middle, no pill.
+                    <Text variant="footnote" tone="faint" style={styles.day}>
+                      {when.day(newest.at)}
+                    </Text>
                   ) : null}
                   <Bubble
                     row={item}
                     accountId={accountId}
                     group={group}
                     first={first}
+                    last={last}
                     me={me}
                     chat={chat ?? null}
                     title={title}
@@ -606,9 +628,11 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                     }
                     disabled={older.isPending}
                     accessibilityRole="button"
-                    style={[styles.day, { backgroundColor: wa.dayFill }]}
+                    hitSlop={8}
                   >
-                    <RNText style={[styles.dayText, { color: wa.dayInk }]}>{w.askPhone}</RNText>
+                    <Text variant="footnote" tone="muted" style={[styles.day, styles.askPhone]}>
+                      {w.askPhone}
+                    </Text>
                   </Pressable>
                 </View>
               ) : undefined
@@ -642,44 +666,12 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
           ) : null}
           {replyTo && connected ? <ReplyBar quote={replyTo} other={title} onCancel={() => setReplyTo(null)} /> : null}
           {connected ? (
-            <View style={styles.composer}>
-              {rec === "locked" ? (
-                <>
-                  <Pressable
-                    onPress={dropLocked}
-                    accessibilityRole="button"
-                    accessibilityLabel={w.chat.deleteTake}
-                    style={styles.side}
-                  >
-                    <WaGlyph name="trash" size={22} color={wa.danger} />
-                  </Pressable>
-                  <View style={[styles.field, { backgroundColor: wa.field }]}>
-                    <RecordingDot color={wa.danger} />
-                    <RNText style={[styles.fieldText, styles.recClock, { color: wa.ink }]}>
-                      {clockOf(take.ms / 1000)}
-                    </RNText>
-                    <RNText numberOfLines={1} style={[styles.fieldText, styles.recWords, { color: wa.sub }]}>
-                      {w.chat.recording}
-                    </RNText>
-                  </View>
-                </>
-              ) : rec === "hold" ? (
-                <View style={[styles.field, styles.holdField, { backgroundColor: wa.field }]}>
-                  <RecordingDot color={wa.danger} />
-                  <RNText style={[styles.fieldText, styles.recClock, { color: wa.ink }]}>
-                    {clockOf(take.ms / 1000)}
-                  </RNText>
-                  <SlideHint
-                    wa={wa}
-                    dx={holdDx}
-                    text={
-                      <RNText numberOfLines={1} style={[styles.hintText, { color: wa.sub }]}>
-                        {w.chat.slideCancel}
-                      </RNText>
-                    }
-                  />
-                </View>
-              ) : (
+            // One glass pill, as the app's own field (docs/adr/doug-0057-redesign-vidro-celular.md): "+", the words, the
+            // smiley and the camera, and at its end the mic or send in the green glass. Recording, the pill is the
+            // strip: the small red dot, the clock and the microphone's live wave in lime.
+            <View style={[styles.pill, rim.rim, { borderWidth: rim.rimWidth }]}>
+              <Glass liquid style={styles.pillGlass} />
+              {rec === "idle" ? (
                 <>
                   <Pressable
                     onPress={() => {
@@ -689,11 +681,13 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={w.attach.title}
+                    hitSlop={6}
                     style={styles.side}
                   >
-                    <WaGlyph name="plus" size={24} color={wa.ink} />
+                    <WaGlyph name="plus" size={22} color={colors.ink2} />
                   </Pressable>
-                  <View style={[styles.field, { backgroundColor: wa.field }]}>
+                  {/* In a view: on the web the pill's glass, a positioned layer, would paint over a bare field. */}
+                  <View style={styles.inputBox}>
                     <TextInput
                       ref={input}
                       value={text}
@@ -708,61 +702,92 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                       }}
                       onBlur={() => setFocused(false)}
                       placeholder={w.composer.placeholder}
-                      placeholderTextColor={wa.sub}
+                      placeholderTextColor={colors.faint}
                       multiline
                       // One line at first on the web too (its text area starts at two rows).
                       {...(Platform.OS === "web" ? ({ rows: 1 } as object) : null)}
-                      style={[styles.input, { color: wa.ink }]}
+                      style={[styles.input, { color: colors.ink }]}
                       accessibilityLabel={w.composer.placeholder}
                     />
-                    <Pressable
-                      onPress={() => {
-                        // Open, the smiley is the keyboard: back to writing, as in WhatsApp.
-                        if (stickers) {
-                          setStickers(false);
-                          input.current?.focus();
-                          return;
-                        }
-                        input.current?.blur();
-                        setStickers(true);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={stickers ? w.chat.keyboard : `${w.chat.emoji}, ${w.chat.stickers}`}
-                      accessibilityState={{ expanded: stickers }}
-                      hitSlop={8}
-                      style={styles.inField}
-                    >
-                      <WaGlyph name={stickers ? "keyboard" : "smile"} size={21} color={wa.soft} />
-                    </Pressable>
                   </View>
+                  <Pressable
+                    onPress={() => {
+                      // Open, the smiley is the keyboard: back to writing, as in WhatsApp.
+                      if (stickers) {
+                        setStickers(false);
+                        input.current?.focus();
+                        return;
+                      }
+                      input.current?.blur();
+                      setStickers(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={stickers ? w.chat.keyboard : `${w.chat.emoji}, ${w.chat.stickers}`}
+                    accessibilityState={{ expanded: stickers }}
+                    hitSlop={6}
+                    style={styles.side}
+                  >
+                    <WaGlyph name={stickers ? "keyboard" : "smile"} size={21} color={colors.muted} />
+                  </Pressable>
                   {text.trim() ? null : (
                     <Pressable
                       onPress={() => void shoot()}
                       accessibilityRole="button"
                       accessibilityLabel={w.chat.camera}
-                      style={styles.icon}
+                      hitSlop={6}
+                      style={styles.side}
                     >
-                      <WaGlyph name="camera" size={22} color={wa.ink} />
+                      <WaGlyph name="camera" size={21} color={colors.muted} />
                     </Pressable>
                   )}
                 </>
-              )}
-              {rec === "locked" ? (
-                <RoundButton glyph="send" label={w.chat.sendTake} wa={wa} onPress={sendLocked} />
-              ) : text.trim() && rec === "idle" ? (
-                <RoundButton glyph="send" label={w.chat.send} wa={wa} onPress={sendText} />
               ) : (
-                // The same mic from the first touch to the last: the hold's gesture lives on it.
-                <MicButton
-                  wa={wa}
-                  label={`${w.chat.record}. ${w.chat.holdToRecord}`}
-                  holding={rec === "hold"}
-                  hold={hold}
-                  dx={holdDx}
-                  dy={holdDy}
-                />
+                <View style={styles.strip2} accessibilityLiveRegion="polite" accessibilityLabel={w.chat.recording}>
+                  {rec === "locked" ? (
+                    <GlassRound
+                      label={w.chat.deleteTake}
+                      onPress={dropLocked}
+                      icon="trash"
+                      ink={colors.danger}
+                      scheme={scheme}
+                    />
+                  ) : null}
+                  <View style={styles.lead}>
+                    <RecordingDot />
+                    <Text variant="subhead" style={[styles.recClock, { color: colors.ink }]} numberOfLines={1}>
+                      {clockOf(take.ms / 1000)}
+                    </Text>
+                  </View>
+                  <View style={styles.liveWave}>
+                    <LiveWave levels={take.levels} />
+                  </View>
+                  {rec === "hold" ? (
+                    <SlideHint dx={holdDx} reach={110}>
+                      <Icon name="left" size={14} color={colors.muted} />
+                      <Text variant="footnote" tone="muted" numberOfLines={1}>
+                        {w.chat.slideCancel}
+                      </Text>
+                    </SlideHint>
+                  ) : null}
+                </View>
               )}
-              {rec === "hold" ? <LockPill wa={wa} dy={holdDy} /> : null}
+              <View style={styles.micWrap}>
+                {rec === "hold" ? <LockPill dy={holdDy} /> : null}
+                {rec === "locked" ? (
+                  <RoundButton glyph="send" label={w.chat.sendTake} onPress={sendLocked} />
+                ) : text.trim() && rec === "idle" ? (
+                  <RoundButton glyph="send" label={w.chat.send} onPress={sendText} />
+                ) : (
+                  // The same mic from the first touch to the last: the hold's gesture lives on it.
+                  <MicButton
+                    label={`${w.chat.record}. ${w.chat.holdToRecord}`}
+                    holding={rec === "hold"}
+                    hold={hold}
+                    dx={holdDx}
+                    dy={holdDy}
+                  />
+                )}
+              </View>
             </View>
           ) : (
             <RNText style={[styles.offline, { color: wa.sub }]}>{account ? w.composer.offline : ""}</RNText>
@@ -818,6 +843,7 @@ const Bubble = memo(function Bubble({
   accountId,
   group,
   first,
+  last,
   me,
   chat,
   title,
@@ -831,6 +857,8 @@ const Bubble = memo(function Bubble({
   accountId: string;
   group: boolean;
   first: boolean;
+  /** The last of a run: its corner on the speaker's side is cut, as the app's own bubbles. */
+  last: boolean;
   me: string | null;
   chat: WhatsAppChat | null;
   title: string;
@@ -849,9 +877,10 @@ const Bubble = memo(function Bubble({
   const mine = m.fromMe;
   const album = row.type === "album";
   const shape = album ? "album" : gone ? "row" : m.kind === "video" && m.file ? "video" : fileShape(m);
-  const fill = mine ? wa.bubbleOut : wa.bubbleIn;
-  const edge = mine ? wa.bubbleOutEdge : wa.bubbleInEdge;
-  const meta = mine ? wa.metaOut : wa.sub;
+  const { colors, scheme } = useTheme();
+  // The redesign's glass: mine #232524 with its rim in dark, pale green glass in light; theirs the neutral glass.
+  const glass = bubbleGlass(scheme, mine);
+  const meta = (mine ? glass.stamp : null) ?? colors.muted;
   // Who wrote it in the app, when it wasn't the person reading: the agent by its name, or a colleague.
   const author = m.sentByAgentId
     ? dir.nameOf({ type: "agent", id: m.sentByAgentId }) || w.chat.theAi
@@ -878,7 +907,7 @@ const Bubble = memo(function Bubble({
           style={[styles.row, mine ? styles.rowMine : null, reactions.length > 0 ? styles.rowReacted : null]}
         >
           <StickerPicture message={m} accountId={accountId} />
-          <View style={[styles.stickerStamp, { backgroundColor: wa.dayFill }]}>{stamp}</View>
+          <View style={[styles.stickerStamp, { backgroundColor: glass.base }]}>{stamp}</View>
           {pill}
         </Pressable>
       </SwipeToReply>
@@ -895,7 +924,7 @@ const Bubble = memo(function Bubble({
   const whiteStamp = (
     <View style={styles.stamp}>
       <RNText style={[styles.clock, { color: "#FFFFFF" }]}>{clock}</RNText>
-      {mine ? <WaTicks status={m.status} color="#FFFFFF" read={wa.green} /> : null}
+      {mine ? <WaTicks status={m.status} color="#FFFFFF" read="#9CFA05" /> : null}
     </View>
   );
   return (
@@ -916,27 +945,18 @@ const Bubble = memo(function Bubble({
             styles.bubble,
             shape === "audio" ? styles.bubbleVoice : null,
             media ? styles.bubbleMedia : null,
-            { backgroundColor: fill, borderColor: edge },
-            first ? (mine ? styles.firstMine : styles.firstTheirs) : null,
+            { backgroundColor: glass.base, ...glass.look.rim, borderWidth: glass.look.rimWidth },
+            last ? (mine ? styles.cutMine : styles.cutTheirs) : null,
           ]}
         >
-          {first ? (
-            <View
-              style={[
-                styles.tail,
-                mine
-                  ? { right: -TAIL, borderTopColor: fill, borderRightColor: "transparent", borderRightWidth: TAIL }
-                  : { left: -TAIL, borderTopColor: fill, borderLeftColor: "transparent", borderLeftWidth: TAIL },
-              ]}
-            />
-          ) : null}
+          <BubbleSheen look={glass.look} />
           {group && !mine && first ? (
-            <RNText numberOfLines={1} style={[styles.who, media ? styles.mediaPad : null, { color: wa.read }]}>
+            <RNText numberOfLines={1} style={[styles.who, media ? styles.mediaPad : null, { color: colors.ink }]}>
               {m.senderName || showPhone(m.senderPhone) || w.unknown}
             </RNText>
           ) : null}
           {mine && author ? (
-            <RNText numberOfLines={1} style={[styles.by, media ? styles.mediaPad : null, { color: wa.byOut }]}>
+            <RNText numberOfLines={1} style={[styles.by, media ? styles.mediaPad : null, { color: colors.muted }]}>
               {w.sentBy(author)}
             </RNText>
           ) : null}
@@ -1017,26 +1037,28 @@ function StickerPicture({ message: m, accountId }: { message: WhatsAppMessage; a
   );
 }
 
-/** The green round button at the field's end: the mic, or send once there are words. */
-function RoundButton({
-  glyph,
-  label,
-  wa,
-  onPress,
-}: {
-  glyph: "mic" | "send";
-  label: string;
-  wa: WaColors;
-  onPress: () => void;
-}) {
+/** The round button at the pill's end in the green glass: send once there are words, or a locked take. */
+function RoundButton({ glyph, label, onPress }: { glyph: "mic" | "send"; label: string; onPress: () => void }) {
+  const { scheme } = useTheme();
+  const green = glassLook(scheme, "green");
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.round, { backgroundColor: wa.green, opacity: pressed ? 0.85 : 1 }]}
+      style={({ pressed }) => [styles.round, glassBox(green, 20), { opacity: pressed ? 0.85 : 1 }]}
     >
-      <WaGlyph name={glyph} size={21} weight={2} color={wa.onGreen} />
+      <LinearGradient
+        pointerEvents="none"
+        colors={green.fill}
+        locations={green.locations}
+        start={GLASS_START}
+        end={GLASS_END}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={styles.glyph}>
+        <WaGlyph name={glyph} size={19} weight={2} color={green.ink} />
+      </View>
     </Pressable>
   );
 }
@@ -1144,6 +1166,7 @@ function Words({ text, style, children }: { text: string; style: StyleProp<TextS
 }
 
 const styles = StyleSheet.create({
+  glyph: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   screen: { flex: 1 },
   bar: {
     flexDirection: "row",
@@ -1151,7 +1174,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
     paddingBottom: 9,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   barText: { flex: 1, minWidth: 0 },
   barName: { fontFamily: WA_FONT.s, fontSize: 16, lineHeight: 20 },
@@ -1160,15 +1183,9 @@ const styles = StyleSheet.create({
   wait: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   waitText: { fontFamily: WA_FONT.r, fontSize: 15, textAlign: "center" },
   list: { paddingHorizontal: 10, paddingVertical: 8 },
-  day: {
-    alignSelf: "center",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  dayText: { fontFamily: WA_FONT.m, fontSize: 12.5 },
+  // The app's day line (`ChatScreen`'s `day`): centered quiet words, no pill.
+  day: { alignSelf: "center", textAlign: "center", fontWeight: "600", marginTop: 14, marginBottom: 6 },
+  askPhone: { textDecorationLine: "underline", marginTop: 4 },
   older: { alignItems: "center", paddingVertical: 8 },
   row: { alignItems: "flex-start", marginTop: 3, paddingLeft: 6 },
   rowMine: { alignItems: "flex-end", paddingLeft: 0, paddingRight: 6 },
@@ -1176,20 +1193,20 @@ const styles = StyleSheet.create({
   rowReacted: { marginBottom: 16 },
   bubble: {
     maxWidth: "79%",
-    paddingTop: 6,
-    paddingBottom: 7,
-    paddingLeft: 10,
-    paddingRight: 9,
+    paddingTop: 8,
+    paddingBottom: 8,
+    paddingLeft: 13,
+    paddingRight: 12,
     borderRadius: RADIUS,
-    borderWidth: 1,
+    borderCurve: "continuous",
+    overflow: "hidden",
   },
   bubbleVoice: { width: "80%", paddingTop: 4, paddingBottom: 6, paddingLeft: 6 },
   bubbleMedia: { padding: 3, paddingTop: 3, paddingBottom: 3, paddingLeft: 3, paddingRight: 3 },
   mediaPad: { paddingHorizontal: 6, paddingTop: 3 },
   mediaQuote: { marginBottom: 0 },
-  firstMine: { borderTopRightRadius: 0 },
-  firstTheirs: { borderTopLeftRadius: 0 },
-  tail: { position: "absolute", top: 0, width: 0, height: 0, borderTopWidth: 9 },
+  cutMine: { borderBottomRightRadius: CUT },
+  cutTheirs: { borderBottomLeftRadius: CUT },
   who: { fontFamily: WA_FONT.s, fontSize: 13, lineHeight: 18, marginBottom: 1 },
   by: { fontFamily: WA_FONT.s, fontSize: 12.5, lineHeight: 17, marginBottom: 2 },
   words: { fontFamily: WA_FONT.r, fontSize: 15.5, lineHeight: 21 },
@@ -1198,7 +1215,7 @@ const styles = StyleSheet.create({
   gone: { fontStyle: "italic" },
   link: { textDecorationLine: "underline" },
   pressed: { opacity: 0.85 },
-  stampAt: { position: "absolute", right: 9, bottom: 5 },
+  stampAt: { position: "absolute", right: 12, bottom: 7 },
   stampOver: { right: 8, bottom: 8, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1 },
   stamp: { flexDirection: "row", alignItems: "center", gap: 3 },
   stickerStamp: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 },
@@ -1223,34 +1240,33 @@ const styles = StyleSheet.create({
   stripText: { flex: 1, fontFamily: WA_FONT.r, fontSize: 13.5, lineHeight: 18 },
   stripButton: { height: 32, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   stripButtonText: { fontFamily: WA_FONT.s, fontSize: 13 },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: 4 },
-  side: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
-  icon: { width: 36, height: 44, alignItems: "center", justifyContent: "center" },
-  field: {
-    flex: 1,
-    minHeight: 42,
-    borderRadius: 21,
+  pill: {
+    minHeight: 56,
+    borderRadius: 28,
+    borderCurve: "continuous",
     flexDirection: "row",
-    alignItems: "center",
-    paddingLeft: 16,
-    paddingRight: 6,
-    gap: 6,
+    alignItems: "flex-end",
+    gap: 2,
+    padding: 7,
   },
+  pillGlass: { ...StyleSheet.absoluteFill, borderRadius: 27 },
+  side: { width: 40, height: 42, alignItems: "center", justifyContent: "center" },
+  micWrap: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
+  strip2: { flex: 1, minWidth: 0, minHeight: 42, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 6 },
+  lead: { flexDirection: "row", alignItems: "center", gap: 7 },
+  liveWave: { flex: 1, minWidth: 24, height: 42, flexDirection: "row", alignItems: "center" },
+  inputBox: { flex: 1, minWidth: 0 },
   input: {
-    flex: 1,
     fontFamily: WA_FONT.r,
     fontSize: 16,
     lineHeight: 21,
     maxHeight: 120,
+    minHeight: 42,
     paddingTop: 10,
     paddingBottom: 10,
+    paddingHorizontal: 4,
   },
-  inField: { width: 34, height: 44, alignItems: "center", justifyContent: "center" },
-  fieldText: { fontFamily: WA_FONT.r, fontSize: 16 },
-  recClock: { fontVariant: ["tabular-nums"], marginRight: 6 },
-  recWords: { flexShrink: 1 },
-  holdField: { marginLeft: 2 },
-  hintText: { fontFamily: WA_FONT.r, fontSize: 15 },
-  round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginLeft: 2 },
+  recClock: { fontVariant: ["tabular-nums"], fontWeight: "600" },
+  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   offline: { fontFamily: WA_FONT.r, fontSize: 14, textAlign: "center", paddingVertical: 16 },
 });
