@@ -76,7 +76,7 @@ export function PortalPlanTab({
           {empty && changes && (
             <p className="muted portal-plan__hint">
               {materials
-                ? `${t("portal.materials.intro")} ${t("portal.materials.emptyText")}`
+                ? t("common.joinSentences", { a: t("portal.materials.intro"), b: t("portal.materials.emptyText") })
                 : t("portal.plan.emptyText")}
             </p>
           )}

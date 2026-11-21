@@ -80,6 +80,8 @@ while IFS= read -r line; do
 done <<LINES
 $${CO_AUTHORS_ENV}
 LINES
+# A merge's message comes without its last newline, and the trailers would then join its subject's paragraph.
+[ $# -eq 0 ] || ! [ -s "$msg" ] || [ -z "$(tail -c 1 "$msg")" ] || printf '\\n' >> "$msg"
 [ $# -eq 0 ] || git interpret-trailers --in-place --if-exists addIfDifferent "$@" "$msg" || true
 exit 0
 `;

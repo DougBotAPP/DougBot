@@ -48,6 +48,9 @@ describe("who the DM is with, one button", () => {
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.role = "Engenheira de plataforma, infraestrutura, deploys e observabilidade de tudo";
     const header = await go(state, `dm/agent/${ADA_ID}`);
+    // With the side panel beside it the line keeps the role alone (the panel names its person): closed, it says both.
+    const toggle = header.querySelector(".dm-side-toggle");
+    if (toggle?.getAttribute("aria-pressed") === "true") await click(toggle as HTMLElement);
     const line = header.querySelector(".dm-who .channel__topic") as HTMLElement;
     expect(line.classList.contains("channel__topic--line")).toBe(true);
     expect(within(header).getByRole("button", { name: "Perfil de Ada" }).getAttribute("title")).toBe(line.textContent);

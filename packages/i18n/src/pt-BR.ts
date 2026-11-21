@@ -913,7 +913,7 @@ export const ptBR = {
         whatsapp: {
           contact: "Cliente",
           online: "online",
-          ask: "Oi! Vocês entregam amanhã?",
+          ask: "Oi, vocês entregam amanhã?",
           answer: "Entregamos sim, até as 18h. Quer que eu já reserve o seu?",
           via: "respondido pelo agente",
           agent: "Mark atende o seu número",
@@ -1011,7 +1011,7 @@ export const ptBR = {
         submit: "Entrar na lista",
         privacy: "Usamos seu e-mail só para mandar o convite. <link>Privacidade</link>",
         doneTitle: "Você está na lista.",
-        doneLead: "Confirme pelo link que mandamos no seu e-mail. O convite chega por lá.",
+        doneLead: "Confirme pelo link que acabamos de enviar para o seu e-mail. O convite chega por lá.",
         confirmedTitle: "E-mail confirmado.",
         confirmedLead: "Seu lugar está guardado. O convite chega no seu e-mail.",
       },
@@ -12261,7 +12261,7 @@ export const ptBR = {
       gptLiveHint: "A voz da OpenAI, com a chave do próprio serviço de ligação.",
       qwenCredits:
         "Paga com os créditos deste workspace: {{perMinute}} créditos por minuto, cobrados por segundo. Saldo: {{balance}} créditos, uns {{minutes}} min.",
-      qwenNoWallet: "Paga em créditos, que este servidor não consegue ler agora.",
+      qwenNoWallet: "Paga em créditos, cujo saldo não dá para ler agora.",
       addCredits: "Comprar créditos",
     },
     voices: {
@@ -16380,7 +16380,7 @@ export const ptBR = {
       soleOwner:
         "Você é a única pessoa dona de um workspace com outros membros. Passe a posse a alguém, ou apague o workspace, antes.",
       testFirst: "Teste a conexão com estes dados antes de ligar.",
-      providedOff: "Este servidor não oferece mais um servidor de armazenamento.",
+      providedOff: "O servidor de armazenamento não é mais oferecido aqui.",
       storageServer: "O servidor de armazenamento não respondeu. Tente de novo daqui a pouco.",
       voiceLength: "A gravação está longa ou curta demais.",
       sendAgain: "O arquivo não chegou inteiro. Envie de novo.",
@@ -16463,6 +16463,17 @@ export const ptBR = {
       notFound: "Esse GIF não está mais disponível. Escolha outro.",
       gifsOff: "Os GIFs estão desligados neste workspace.",
       gifsUnavailable: "A busca de GIFs não respondeu agora. Tente de novo daqui a pouco.",
+      refTooLarge: "Esse arquivo é grande demais para usar como referência.",
+      refType: "Use uma imagem, um vídeo ou um áudio como referência.",
+    },
+    /** A linha de telefone do dono (docs/adr/doug-0035-phone-calls.md). */
+    phone: {
+      tokenInvalid: "O serviço de ligações recusou este token.",
+      unreachable: "Não deu para falar com o serviço de ligações nesse endereço.",
+      noCredits: "A voz da casa é paga em créditos, que não estão disponíveis aqui.",
+    },
+    review: {
+      noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
       nameRequired: "O cargo precisa de um nome.",
@@ -16745,6 +16756,8 @@ export const ptBR = {
       linkRenamed: "O link agora tem a habilidade {{name}}.",
       noLink: "Só uma habilidade instalada de um link se atualiza dele.",
       noPendingUpdate: "Nenhuma atualização desta habilidade está esperando.",
+      fileTooLarge: "{{name}} é grande demais para o .zip de uma habilidade.",
+      notASkillFile: "{{name}} não é uma habilidade. Envie a pasta da habilidade como .zip, ou o SKILL.md dela.",
     },
     agentGroup: {
       notFound: "Este setor não existe mais.",
@@ -19370,6 +19383,11 @@ export const ptBR = {
         testingOnPhone: "Testou num celular",
         waitingForDevice: "Esperou um dispositivo",
         readingDashboards: "Olhou os painéis",
+        creatingVideo: "Criou um vídeo",
+        readingWhatsApp: "Olhou o WhatsApp",
+        sendingWhatsApp: "Mandou uma mensagem no WhatsApp",
+        readingBoards: "Olhou os quadros",
+        updatingBoard: "Mexeu em um quadro",
         pushingBranch: "Pediu para enviar código",
         deletingBranches: "Apagou branches",
         postingMessage: "Postou uma mensagem",
@@ -19494,6 +19512,11 @@ export const ptBR = {
       testingOnPhone: "testando num celular",
       waitingForDevice: "esperando um dispositivo",
       readingDashboards: "olhando os painéis",
+      creatingVideo: "criando um vídeo",
+      readingWhatsApp: "olhando o WhatsApp",
+      sendingWhatsApp: "mandando uma mensagem no WhatsApp",
+      readingBoards: "olhando os quadros",
+      updatingBoard: "mexendo em um quadro",
       pushingBranch: "pedindo para enviar código",
       deletingBranches: "apagando branches",
       postingMessage: "postando uma mensagem",
@@ -19885,7 +19908,7 @@ export const ptBR = {
     generate_image: {
       label: "Gerar imagens",
       description:
-        "Cria imagens com os créditos de mídia do workspace; elas vão para o Drive e, se pedido, para um arquivo ao vivo.",
+        "Cria imagens com os créditos de mídia do workspace. Elas vão para o Drive e, se pedido, para um arquivo ao vivo.",
     },
     list_issues: {
       label: "Ver tarefas",
@@ -22649,7 +22672,7 @@ export const ptBR = {
     locale: "Avisado em {{language}}",
     localeLabel: "Idioma",
     localeHint:
-      "O idioma dos e-mails e das mensagens que os contatos deste cliente recebem. Nunca vem do nome de ninguém; sem escolha aqui, é o idioma da equipe.",
+      "O idioma dos e-mails e das mensagens que os contatos deste cliente recebem. Nunca vem do nome de ninguém: sem escolha aqui, é o idioma da equipe.",
     localeOwner: "O idioma da equipe",
     newLink: "Novo link",
     revoke: "Revogar link",

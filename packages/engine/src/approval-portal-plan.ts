@@ -217,7 +217,7 @@ export async function labelIdsByName(portal: ApprovalPortal, names: string[]): P
   return names.map((name) => {
     const label = labels.find((l) => same(l.name, name));
     if (!label) {
-      throw new ValidationError(`no label "${name}"; the labels are: ${labels.map((l) => l.name).join(", ")}`);
+      throw new ValidationError(`no label "${name}". The labels are: ${labels.map((l) => l.name).join(", ")}`);
     }
     return label.id;
   });
@@ -245,9 +245,9 @@ export async function memberIdsByName(db: Database, orgId: string, names: string
     const found = exact.length ? exact : all.filter((m) => m.names.some((n) => low(n).startsWith(wanted)));
     if (!wanted || found.length !== 1) {
       throw new ValidationError(
-        `${found.length > 1 ? "more than one member is" : "no member is"} called "${name}"; the people are: ${people
+        `${found.length > 1 ? "more than one member is" : "no member is"} called "${name}". The people are: ${people
           .map((m) => m.shown)
-          .join(", ")}; the agents are: ${bots.map((m) => m.shown).join(", ")}`,
+          .join(", ")}. The agents are: ${bots.map((m) => m.shown).join(", ")}`,
       );
     }
     return (found[0] as (typeof all)[number]).id;

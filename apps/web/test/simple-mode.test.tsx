@@ -95,7 +95,7 @@ describe("the settings", () => {
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings`);
     await click(within(nav()).getByRole("button", { name: "Avançado" }));
     expect(rows()).toContain("Workspace");
-    expect(rows()).toContain("Auditoria");
+    expect(rows()).toContain("Histórico");
   });
 
   test("Pessoas e agentes holds the people, the invitations and the roles", async () => {
@@ -108,7 +108,7 @@ describe("the settings", () => {
     await go("settings/audit");
     const advanced = within(nav()).getByRole("button", { name: "Avançado" });
     expect(advanced.getAttribute("aria-expanded")).toBe("true");
-    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Auditoria");
+    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Histórico");
   });
 
   test("Modo Dev in Geral (doug-0045's choice, renamed: docs/adr/doug-0055-redesign-vidro.md) saves it and adds Desenvolvedor", async () => {

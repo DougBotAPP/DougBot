@@ -3048,6 +3048,8 @@
     "runFailed": "{{agent}} no pudo responder: {{reason}}",
     "runRefused": "{{agent}} no respondió. {{reason}}",
     "runFailedNoReason": "{{agent}} no pudo responder. Inténtalo de nuevo.",
+    "copyRunDetails": "Copiar detalles",
+    "runDetailsCopied": "Detalles copiados.",
     "runBusy": "{{agent}} no pudo responder: la computadora siguió ocupada con otras tareas. Inténtalo de nuevo en un momento.",
     "waitingApproval": "esperando aprobación",
     "notMemberTitle": "No estás en este grupo",
@@ -3161,6 +3163,7 @@
     },
     "unreadDivider": "Nuevos",
     "offline": "Sin conexión. Lo que envíes saldrá solo cuando vuelva.",
+    "serverReconnecting": "Reconectando con DougBot. Lo que envíes saldrá solo cuando vuelva.",
     "backOnline": "Conectado de nuevo",
     "sendingOffline": "sale cuando vuelva la conexión",
     "endOfReply": "Fin de la respuesta",
@@ -8043,6 +8046,7 @@
     "create": "Crear a {{name}}",
     "createBlank": "Crear agente",
     "failed": "No se pudo crear: {{reason}}",
+    "stillCreating": "Todavía creando. Puede tardar un poco más.",
     "level": {
       "read": "Lee",
       "write": "Lee y escribe"
@@ -11673,7 +11677,6 @@
       "needsCloud": {
         "online": "{{computer}} se está reiniciando o reconectando. Esto cambia solo cuando vuelva.",
         "installing": "{{program}} se está instalando en {{computer}}. Esto cambia solo cuando termine.",
-        "updating": "{{program}} se está actualizando en {{computer}}. Esto cambia solo cuando termine.",
         "runnerOld": "El programa de DougBot en {{computer}} está desactualizado y la actualización ya viene en camino. Esto cambia solo cuando termine.",
         "execOff": "{{computer}} todavía no puede ejecutar {{program}}. Ya estamos en eso, y esto cambia solo.",
         "toolOff": "{{program}} todavía no está habilitado en {{computer}}. Eso es cosa nuestra: inténtalo de nuevo más tarde.",
@@ -11887,6 +11890,22 @@
     "summary": {
       "owner": "Solo quien está a cargo de él",
       "owner_female": "Solo quien está a cargo de ella"
+    },
+    "change": "Cambiar",
+    "saved": "Se guardó quién puede editar a {{name}}",
+    "access": {
+      "text": "Elige quién más puede cambiar cómo trabaja {{name}}: su forma de trabajar, su rol, sus habilidades y sus tareas que se repiten.",
+      "base": "Quién cuida a {{name}}",
+      "baseDetail": "Su responsable, los admins y quien edita agentes y habla con él",
+      "level": "Puede editar",
+      "out": "No edita",
+      "roleDetail": "Todos con este rol, ahora y después",
+      "roles": "Roles",
+      "people": "Personas",
+      "add": "Agregar un rol o una persona",
+      "addSearch": "Buscar roles y personas",
+      "noMatch": "No se encontró a nadie",
+      "levelOf": "Qué puede hacer {{name}}"
     }
   },
   "composer": {
@@ -13879,7 +13898,7 @@
       "dmBetween": "Solo {{names}} pueden verlo: vino de un mensaje directo"
     },
     "private": "Privado",
-    "privateHint": "Solo las personas de la conversación ven estos archivos. En un grupo, también los administradores.",
+    "privateHint": "Solo las personas de la conversación, o quien creó el archivo, ven estos archivos. En un grupo y en el Drive, también los administradores.",
     "downloadAs": "Descargar como",
     "uploading_one": "Subiendo {{count}} archivo",
     "uploading_many": "Subiendo {{count}} archivos",
@@ -15654,6 +15673,16 @@
       "read_artifact": "Leer archivo en Drive",
       "list_artifacts": "Listar archivos de Drive",
       "share_artifact": "Compartir archivo",
+      "read_spreadsheet": "Leer hoja de cálculo",
+      "edit_spreadsheet": "Editar hoja de cálculo",
+      "create_presentation": "Crear presentación",
+      "read_presentation": "Leer presentación",
+      "edit_presentation": "Editar presentación",
+      "create_canvas": "Crear pizarra",
+      "read_canvas": "Leer pizarra",
+      "edit_canvas": "Editar pizarra",
+      "read_document": "Leer documento",
+      "edit_document": "Editar documento",
       "upload_file": "Subir archivo",
       "import_file": "Importar archivo",
       "export_file": "Exportar archivo",
@@ -15667,6 +15696,8 @@
       "commit_co_author": "Activar o desactivar la línea de los agentes en los commits",
       "web_search": "Buscar en la web",
       "web_fetch": "Leer página web",
+      "image_search": "Buscar imágenes",
+      "place_search": "Buscar lugares",
       "create_routine": "Crear rutina",
       "update_routine": "Actualizar rutina",
       "delete_routine": "Borrar rutina",
@@ -15716,19 +15747,7 @@
       "ignore_usage_limit": "Ignorar el límite de uso",
       "send_feedback": "Enviar feedback",
       "offer_feedback": "Ofrecer reportar un problema",
-      "contact_support": "Pedir ayuda al soporte",
-      "read_spreadsheet": "Leer hoja de cálculo",
-      "edit_spreadsheet": "Editar hoja de cálculo",
-      "create_presentation": "Crear presentación",
-      "read_presentation": "Leer presentación",
-      "edit_presentation": "Editar presentación",
-      "create_canvas": "Crear pizarra",
-      "read_canvas": "Leer pizarra",
-      "edit_canvas": "Editar pizarra",
-      "read_document": "Leer documento",
-      "edit_document": "Editar documento",
-      "image_search": "Buscar imágenes",
-      "place_search": "Buscar lugares"
+      "contact_support": "Pedir ayuda al soporte"
     }
   },
   "toolReview": {
@@ -16668,7 +16687,17 @@
       "off": "Los GIF y stickers están desactivados en este espacio de trabajo.",
       "notFound": "Ese GIF ya no está disponible. Elige otro.",
       "gifsOff": "Los GIF están desactivados en este espacio de trabajo.",
-      "gifsUnavailable": "La búsqueda de GIF no respondió. Intenta de nuevo en un momento."
+      "gifsUnavailable": "La búsqueda de GIF no respondió. Intenta de nuevo en un momento.",
+      "refTooLarge": "Ese archivo es demasiado grande para usarlo como referencia.",
+      "refType": "Usa una imagen, un video o un audio como referencia."
+    },
+    "phone": {
+      "tokenInvalid": "El servicio de llamadas rechazó este token.",
+      "unreachable": "No pudimos conectar con el servicio de llamadas en esa dirección.",
+      "noCredits": "La voz de la casa se paga con créditos, que no están disponibles aquí."
+    },
+    "review": {
+      "noConversation": "La conversación de donde vino este trabajo fue archivada."
     },
     "role": {
       "nameRequired": "Un rol necesita un nombre.",
@@ -16859,6 +16888,29 @@
       "foldersFull": "Este espacio de trabajo ya tiene {{max}} carpetas.",
       "folderName": "Ponle un nombre a la carpeta."
     },
+    "live": {
+      "readOnly": "Este archivo ahora es de solo lectura, así que no se puede cambiar.",
+      "tooLarge": "Este archivo llegó a su límite de tamaño. Quita algo primero.",
+      "assetTooLarge": "La imagen pasa de {{max}} MB, el límite por imagen.",
+      "assetType": "En este archivo solo entran imágenes: PNG, JPEG, WebP o GIF.",
+      "liveOnly": "Este archivo se cambia justo donde está, así que no se puede reemplazar entero."
+    },
+    "office": {
+      "unreadable": "No se pudo abrir este archivo aquí. Puede estar dañado. Descárgalo para abrirlo en su propia app.",
+      "tooLarge": "Este archivo es demasiado grande para abrirlo aquí. Descárgalo para verlo en su propia app.",
+      "unsupported": "Los archivos como este solo se pueden descargar.",
+      "encrypted": "Este archivo está protegido con contraseña, así que solo lo abre su propia app.",
+      "tooLargeToEdit": "Este archivo es demasiado grande para editarlo aquí. Igual puedes verlo y descargarlo."
+    },
+    "images": {
+      "noModel": "Para crear imágenes, agrega una clave de OpenAI, Gemini u OpenRouter en la configuración del espacio de trabajo.",
+      "modelUnavailable": "Esta IA de imágenes ya no está disponible en el espacio de trabajo. Elige otra.",
+      "reference": "Elige hasta 4 imágenes de esta pizarra como punto de partida.",
+      "notCanvas": "Las imágenes solo se pueden crear en una pizarra.",
+      "rate": "Pediste muchas imágenes en la última hora. Vuelve a intentarlo en un rato.",
+      "personLimit": "Llegaste a tu límite de uso de IA de este mes.",
+      "provider": "La IA no pudo hacerlo ahora. Vuelve a intentarlo en un rato."
+    },
     "device": {
       "notLinkMaker": "Solo quien creó el enlace puede dejar entrar a esta computadora.",
       "widenForbidden": "Los admins solo pueden restringir quién usa el dispositivo propio de alguien.",
@@ -16910,7 +16962,9 @@
       "linkHoldsSeveral": "Su enlace ahora tiene varias habilidades. Instala esta de nuevo desde su propia carpeta.",
       "linkRenamed": "Su enlace ahora tiene la habilidad {{name}}.",
       "noLink": "Solo una habilidad instalada desde un enlace se actualiza desde él.",
-      "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera."
+      "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera.",
+      "fileTooLarge": "{{name}} es demasiado grande para el .zip de una habilidad.",
+      "notASkillFile": "{{name}} no es una habilidad. Envía la carpeta de la habilidad como .zip, o su SKILL.md."
     },
     "agentGroup": {
       "notFound": "Este departamento ya no existe.",
@@ -16988,29 +17042,6 @@
     "feedback": {
       "filesGone": "Un archivo que añadiste ya no está. Añádelo de nuevo.",
       "filesPending": "Hay demasiados archivos esperando para enviarse. Envía o quita algunos e inténtalo de nuevo."
-    },
-    "live": {
-      "readOnly": "Este archivo ahora es de solo lectura, así que no se puede cambiar.",
-      "tooLarge": "Este archivo llegó a su límite de tamaño. Quita algo primero.",
-      "assetTooLarge": "La imagen pasa de {{max}} MB, el límite por imagen.",
-      "assetType": "En este archivo solo entran imágenes: PNG, JPEG, WebP o GIF.",
-      "liveOnly": "Este archivo se cambia justo donde está, así que no se puede reemplazar entero."
-    },
-    "office": {
-      "unreadable": "No se pudo abrir este archivo aquí. Puede estar dañado. Descárgalo para abrirlo en su propia app.",
-      "tooLarge": "Este archivo es demasiado grande para abrirlo aquí. Descárgalo para verlo en su propia app.",
-      "unsupported": "Los archivos como este solo se pueden descargar.",
-      "encrypted": "Este archivo está protegido con contraseña, así que solo lo abre su propia app.",
-      "tooLargeToEdit": "Este archivo es demasiado grande para editarlo aquí. Igual puedes verlo y descargarlo."
-    },
-    "images": {
-      "noModel": "Para crear imágenes, agrega una clave de OpenAI, Gemini u OpenRouter en la configuración del espacio de trabajo.",
-      "modelUnavailable": "Esta IA de imágenes ya no está disponible en el espacio de trabajo. Elige otra.",
-      "reference": "Elige hasta 4 imágenes de esta pizarra como punto de partida.",
-      "notCanvas": "Las imágenes solo se pueden crear en una pizarra.",
-      "rate": "Pediste muchas imágenes en la última hora. Vuelve a intentarlo en un rato.",
-      "personLimit": "Llegaste a tu límite de uso de IA de este mes.",
-      "provider": "La IA no pudo hacerlo ahora. Vuelve a intentarlo en un rato."
     }
   },
   "machines": {
@@ -19487,6 +19518,11 @@
         "testingOnPhone": "Probó en un teléfono",
         "waitingForDevice": "Esperó un dispositivo",
         "readingDashboards": "Miró los paneles",
+        "creatingVideo": "Creó un video",
+        "readingWhatsApp": "Miró WhatsApp",
+        "sendingWhatsApp": "Envió un mensaje por WhatsApp",
+        "readingBoards": "Miró los tableros",
+        "updatingBoard": "Trabajó en un tablero",
         "pushingBranch": "Pidió enviar código",
         "deletingBranches": "Borró ramas",
         "postingMessage": "Publicó un mensaje",
@@ -19611,6 +19647,11 @@
       "testingOnPhone": "probando en un teléfono",
       "waitingForDevice": "esperando un dispositivo",
       "readingDashboards": "mirando los paneles",
+      "creatingVideo": "creando un video",
+      "readingWhatsApp": "mirando WhatsApp",
+      "sendingWhatsApp": "enviando un mensaje por WhatsApp",
+      "readingBoards": "mirando los tableros",
+      "updatingBoard": "trabajando en un tablero",
       "pushingBranch": "pidiendo enviar código",
       "deletingBranches": "borrando ramas",
       "postingMessage": "publicando un mensaje",
@@ -19910,6 +19951,54 @@
       "label": "Limpiar sus archivos",
       "description": "Manda a la papelera los archivos que creó y que nadie necesita (30 días para restaurarlos)."
     },
+    "read_spreadsheet": {
+      "label": "Leer hoja de cálculo",
+      "description": "Lee las celdas y las fórmulas de una hoja de cálculo."
+    },
+    "read_presentation": {
+      "label": "Leer presentación",
+      "description": "Lee las diapositivas y las notas de una presentación."
+    },
+    "read_canvas": {
+      "label": "Leer pizarra",
+      "description": "Lee lo que hay en una pizarra: imágenes, notas y textos."
+    },
+    "create_spreadsheet": {
+      "label": "Crear hoja de cálculo",
+      "description": "Crea una hoja de cálculo con sus primeras filas."
+    },
+    "edit_spreadsheet": {
+      "label": "Editar hoja de cálculo",
+      "description": "Cambia celdas, fórmulas, formatos, filas y hojas mientras las personas miran."
+    },
+    "create_presentation": {
+      "label": "Crear presentación",
+      "description": "Crea una presentación con sus diapositivas."
+    },
+    "edit_presentation": {
+      "label": "Editar presentación",
+      "description": "Cambia diapositivas, sus textos, imágenes, gráficos y notas mientras las personas miran."
+    },
+    "create_canvas": {
+      "label": "Crear pizarra",
+      "description": "Crea una pizarra para imágenes, notas e ideas."
+    },
+    "edit_canvas": {
+      "label": "Editar pizarra",
+      "description": "Agrega y mueve notas, textos, imágenes y flechas."
+    },
+    "read_document": {
+      "label": "Leer documento",
+      "description": "Lee el texto de un documento, bloque por bloque."
+    },
+    "edit_document": {
+      "label": "Editar documento",
+      "description": "Escribe, reescribe y da formato al texto de un documento mientras las personas miran."
+    },
+    "generate_image": {
+      "label": "Crear imágenes",
+      "description": "Crea imágenes con los créditos de medios del espacio de trabajo. Van al Drive y, si se pide, a un archivo en vivo."
+    },
     "list_issues": {
       "label": "Ver tareas",
       "description": "Lista y abre tareas."
@@ -20193,54 +20282,6 @@
     "desktop_screenshot": {
       "label": "Tomar una captura del escritorio",
       "description": "Guarda una imagen del escritorio del agente en su carpeta."
-    },
-    "read_spreadsheet": {
-      "label": "Leer hoja de cálculo",
-      "description": "Lee las celdas y las fórmulas de una hoja de cálculo."
-    },
-    "read_presentation": {
-      "label": "Leer presentación",
-      "description": "Lee las diapositivas y las notas de una presentación."
-    },
-    "read_canvas": {
-      "label": "Leer pizarra",
-      "description": "Lee lo que hay en una pizarra: imágenes, notas y textos."
-    },
-    "create_spreadsheet": {
-      "label": "Crear hoja de cálculo",
-      "description": "Crea una hoja de cálculo con sus primeras filas."
-    },
-    "edit_spreadsheet": {
-      "label": "Editar hoja de cálculo",
-      "description": "Cambia celdas, fórmulas, formatos, filas y hojas mientras las personas miran."
-    },
-    "create_presentation": {
-      "label": "Crear presentación",
-      "description": "Crea una presentación con sus diapositivas."
-    },
-    "edit_presentation": {
-      "label": "Editar presentación",
-      "description": "Cambia diapositivas, sus textos, imágenes, gráficos y notas mientras las personas miran."
-    },
-    "create_canvas": {
-      "label": "Crear pizarra",
-      "description": "Crea una pizarra para imágenes, notas e ideas."
-    },
-    "edit_canvas": {
-      "label": "Editar pizarra",
-      "description": "Agrega y mueve notas, textos, imágenes y flechas."
-    },
-    "read_document": {
-      "label": "Leer documento",
-      "description": "Lee el texto de un documento, bloque por bloque."
-    },
-    "edit_document": {
-      "label": "Editar documento",
-      "description": "Escribe, reescribe y da formato al texto de un documento mientras las personas miran."
-    },
-    "generate_image": {
-      "label": "Crear imágenes",
-      "description": "Crea imágenes con la IA de imágenes del espacio de trabajo, en la conversación o en una pizarra. Se paga con el presupuesto del agente."
     }
   },
   "browser": {
@@ -22049,18 +22090,18 @@
     "savedEveryonePersonal": "Ahora todos aquí ven el archivo.",
     "savedPeople": "Ahora las personas que elegiste ven el archivo.",
     "savedConversation": "Ahora solo la conversación ve el archivo.",
-    "undo": "Deshacer",
-    "fileRef": "Archivo {{title}}",
-    "fileRefNone": "Archivo sin acceso",
-    "also": "{{text}}. También compartido con {{who}}.",
-    "someOnlyHere": "Algunos de estos enlaces solo se abren para quien ya ve el archivo.",
     "onlyYou": "Solo tú",
     "onlyMaker": "Solo {{name}}",
     "onlyYouLink": "Solo tú puedes abrir este enlace.",
     "onlyMakerLink": "Solo {{name}} puede abrir este enlace.",
     "readOnlyDrive": "Solo quien creó el archivo y los administradores cambian quién lo ve.",
     "savedOnlyYou": "Ahora solo tú ves el archivo.",
-    "savedOnlyMaker": "Ahora solo {{name}} ve el archivo."
+    "savedOnlyMaker": "Ahora solo {{name}} ve el archivo.",
+    "undo": "Deshacer",
+    "fileRef": "Archivo {{title}}",
+    "fileRefNone": "Archivo sin acceso",
+    "also": "{{text}}. También compartido con {{who}}.",
+    "someOnlyHere": "Algunos de estos enlaces solo se abren para quien ya ve el archivo."
   },
   "linkErrors": {
     "signIn": {
@@ -22404,6 +22445,8 @@
     "photosHint": "Hasta {{images}} fotos de {{imageMb}} MB.",
     "photoType": "Solo se pueden adjuntar fotos.",
     "photosTooMany": "Un feedback admite hasta {{images}} fotos.",
+    "device": "Incluir datos del dispositivo",
+    "deviceHint": "Navegador, tamaño de la ventana, tema, zona horaria y errores recientes. Ayuda a encontrar el problema.",
     "send": "Enviar",
     "thanks": "Entregado. Gracias.",
     "reply": "Se lee todo. La respuesta, si hace falta, llega a {{email}}.",
@@ -22615,12 +22658,18 @@
     "noticesNoNumbers": "Todavía no hay ningún número conectado. Conecta uno en Ajustes › WhatsApp para avisar también por ahí.",
     "locale": "Avisado en {{language}}",
     "localeLabel": "Idioma",
-    "localeHint": "El idioma de los correos y mensajes que reciben los contactos de este cliente. Nunca se adivina por un nombre; sin elegirlo aquí, es el idioma del equipo.",
+    "localeHint": "El idioma de los correos y mensajes que reciben los contactos de este cliente. Nunca se adivina por un nombre: sin elegirlo aquí, es el idioma del equipo.",
     "localeOwner": "El idioma del equipo",
     "newLink": "Nuevo enlace",
     "revoke": "Revocar enlace"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Aprobado por el equipo",
+      "in_review": "En revisión del equipo",
+      "changes": "Cambios pedidos por el equipo",
+      "open": "Abrir en Revisión"
+    },
     "title": "Portal",
     "subtitle": "Lo que tus clientes aprueban, por cliente",
     "overview": "Resumen",
@@ -22948,6 +22997,9 @@
         "late_one": "{{count}} atrasada",
         "late_many": "{{count}} atrasadas",
         "late_other": "{{count}} atrasadas",
+        "send_one": "{{count}} por subir",
+        "send_many": "{{count}} por subir",
+        "send_other": "{{count}} por subir",
         "schedule_one": "{{count}} por programar",
         "schedule_many": "{{count}} por programar",
         "schedule_other": "{{count}} por programar",

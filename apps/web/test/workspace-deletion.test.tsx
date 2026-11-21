@@ -332,7 +332,8 @@ describe("a workspace being deleted, at its end and in the desktop app", () => {
 describe("the workspace menu tells closed and same-named workspaces apart", () => {
   const rows = async () => {
     await act(async () => {
-      fireEvent.click(screen().getByRole("button", { name: /^Menu do workspace/ }));
+      // DougBot's head is me: my button opens the workspace's menu, the workspaces in it.
+      fireEvent.click(screen().getByRole("button", { name: /^Conta: / }));
     });
     await settle(4);
     return within(screen().getByRole("menu", { name: "Seus workspaces" })).getAllByRole("menuitem");
@@ -372,12 +373,18 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
   const OWN = "https://agentes.exemplo.com.br";
   const menuRows = async () => {
     await act(async () => {
-      fireEvent.click(screen().getByRole("button", { name: /^Menu do workspace/ }));
+      // DougBot's head is me: my button opens the workspace's menu, the workspaces in it.
+      fireEvent.click(screen().getByRole("button", { name: /^Conta: / }));
     });
     await settle(4);
     return within(screen().getByRole("menu", { name: "Seus workspaces" }));
   };
-  const text = (el: Element) => el.textContent?.replace(/\s+/g, " ").trim();
+  /** What a row says, without a workspace's mark (its initial, hidden from a screen reader). */
+  const text = (el: Element) => {
+    const copy = el.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return copy.textContent?.replace(/\s+/g, " ").trim();
+  };
   const names = (menu: ReturnType<typeof within>) => menu.getAllByRole("menuitem").map(text);
   /** The menu's items and its headings (matched by `heading`), in order: what sits under which server. */
   const lines = (menu: Element, heading: string) =>
@@ -409,7 +416,7 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
     if (home) domWindow().happyDOM.setURL(home);
   });
 
-  test("by server with unread counts; another server's opens there; on agentes.chat, Adicionar workspace alone opens the app's window", async () => {
+  test("by server with unread counts; another server's opens there; on DougBot, Adicionar workspace alone opens the app's window", async () => {
     const asked = inDesktop(CLOUD_SERVER, OWN);
     await open(`/org/${ORG_ID}/issues`);
     const menu = await menuRows();
@@ -449,7 +456,7 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
     expect(router.state.location.pathname).toBe("/onboarding");
   });
 
-  test("a personal workspace's account menu the same: Novo workspace under one's own server, not on agentes.chat", async () => {
+  test("a personal workspace's account menu the same: Novo workspace under one's own server, not on DougBot", async () => {
     const own = "agentes.exemplo.com.br · Seu servidor";
     const oficina = expect.stringMatching(/Oficina.*4/);
     for (const [here, other, servers] of [
@@ -538,12 +545,10 @@ describe("deleting your account (Configurações › Sua conta)", () => {
 
   test("the account menu doesn't offer it beside Sair", async () => {
     await open(`/org/${ORG_ID}/issues`);
-    // A Radix menu opens from the keyboard here (a pointer press, not a click, opens it with a mouse).
-    const account = screen().getByRole("button", { name: /^Conta: / });
-    account.focus();
-    await act(async () => fireEvent.keyDown(account, { key: "Enter" }));
+    // DougBot's head is me: my button opens the workspace's menu, "Você" in it with Sair.
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Conta: / })));
     await settle(2);
-    const menu = screen().getAllByRole("menu")[0] as HTMLElement;
+    const menu = screen().getByRole("menu", { name: "Você" });
     expect(within(menu).getByRole("menuitem", { name: "Sair" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: /Apagar/ })).toBeNull();
   });

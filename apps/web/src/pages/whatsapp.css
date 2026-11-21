@@ -80,12 +80,8 @@
   min-height: 0;
   gap: 2px;
   padding: 0 var(--space-2) var(--space-2);
+  /* The kit's scrollbar (components.css): no browser's of its own. */
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-.wa-side__list:hover {
-  scrollbar-color: var(--line2) transparent;
 }
 .wa-side__wait,
 .wa-conv__wait {
@@ -138,7 +134,7 @@
 .wa-chat[data-active="true"] {
   background: var(--chosen-bg);
 }
-.wa-chat:focus-visible {
+html:not([data-pointer]) .wa-chat:focus-visible {
   outline: 2px solid var(--agent);
   outline-offset: -2px;
 }
@@ -287,11 +283,6 @@
   min-height: 0;
   overflow-y: auto;
   background: var(--sunken);
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-.wa-conv__scroll:hover {
-  scrollbar-color: var(--line2) transparent;
 }
 .wa-conv__list {
   display: flex;

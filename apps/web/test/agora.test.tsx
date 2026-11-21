@@ -185,14 +185,13 @@ async function go(state: FakeState) {
 }
 
 describe("the button", () => {
-  test("between Ir para… and the collapse: the task manager's icon at rest, its tip says nobody works", async () => {
+  test("on the signature's line, before the bell and the collapse: the task manager's icon at rest, its tip says nobody works", async () => {
     await go(seedState());
-    const row = nav().querySelector(".sidebar__jump-row") as HTMLElement;
-    expect([...row.children].map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
-      "sidebar__jump",
-      "Agora",
-      "Minimizar barra lateral",
-    ]);
+    // DougBot: the signature's line carries Agora, the bell and the collapse; Ir para… has the line under it.
+    const row = nav().querySelector(".sidebar__brand-acts") as HTMLElement;
+    const labels = [...row.children].map((c) => c.getAttribute("aria-label") ?? c.className);
+    expect(labels[0]).toBe("Agora");
+    expect(labels.at(-1)).toBe("Minimizar barra lateral");
     expect(agora().dataset.mark).toBe("idle");
     expect(agora().getAttribute("title")).toBe("Nenhum agente trabalhando agora");
     // No count on it: the bell and "Esperando você" count.
@@ -260,7 +259,7 @@ describe("the list", () => {
     expect(hit.getAttribute("aria-description")).toContain("#general › Corrigir o link de cancelar");
 
     // The work the reader may not see, counted; then the task manager.
-    expect(within(list()).getByText("Mais 1 tarefa em conversas que você não vê.")).toBeTruthy();
+    expect(within(list()).getByText("Mais 1 trabalho em conversas que você não vê.")).toBeTruthy();
     expect(within(list()).getByRole("link", { name: "Abrir o gerenciador" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/task-manager`,
     );
@@ -306,7 +305,7 @@ describe("the list", () => {
 
     expect(await menuOf(rowOf("Atlas ajudando a Ada"))).toEqual(["Ver passos", "Parar"]);
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Parar" }));
-    const ask = within(list()).getByRole("alertdialog", { name: "Parar a tarefa de Atlas?" });
+    const ask = within(list()).getByRole("alertdialog", { name: "Parar o trabalho de Atlas?" });
     // Work Ada handed it: she is told, and won't ask again on her own.
     expect(ask.textContent).toContain("Se parar, Ada fica sabendo que você parou");
     act(() => {
@@ -357,7 +356,7 @@ describe("the list", () => {
     expect(agora().dataset.mark).toBe("working");
     await click(agora());
     expect(within(list()).queryByText("Nenhum agente trabalhando agora.")).toBeNull();
-    expect(within(list()).getByText("Mais 1 tarefa em conversas que você não vê.")).toBeTruthy();
+    expect(within(list()).getByText("Mais 1 trabalho em conversas que você não vê.")).toBeTruthy();
   });
 
   test("what else waits on you leads to Esperando você, with the sidebar's count", async () => {
@@ -505,16 +504,17 @@ describe("the rail and the Mac app", () => {
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");
   });
 
-  test("the rail: Agora is a tile under ⌘K, the toggle under it", async () => {
+  test("the rail: Agora leads the card at its foot, the toggle under it", async () => {
     await go(seedState());
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
     try {
       expect(nav().dataset.rail).toBe("true");
-      const row = nav().querySelector(".sidebar__jump-row") as HTMLElement;
-      expect([...row.children].map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
-        "sidebar__jump",
+      // DougBot: the rail has nothing on top; Agora, the toggle, Ir para…, the bell and me are one card at its foot.
+      const card = nav().querySelector(".sidebar__me--rail") as HTMLElement;
+      expect([...card.children].slice(0, 3).map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
         "Agora",
         "Expandir barra lateral",
+        "Ir para…",
       ]);
     } finally {
       await click(within(nav()).getByRole("button", { name: "Expandir barra lateral" }));

@@ -325,6 +325,13 @@ export const SCENARIOS: Scenario[] = [
       },
     ],
     async start(h) {
+      // An agent set to ask before every change (ADR 0173): at "Só o arriscado", while the routine's creator decides
+      // its approvals, the same write runs as a person's run would (ADR 0053 addendum 2026-11-14,
+      // routine-own-actions.test.ts).
+      await h.f.db
+        .update(schema.agents)
+        .set({ approvalsLevel: "always", approvalsLevelOwn: true })
+        .where(eq(schema.agents.id, h.f.agent.id));
       await runRoutine(h, { access: "act" });
     },
     async end(h) {

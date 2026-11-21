@@ -585,7 +585,7 @@
   cursor: pointer;
 }
 .portal-card.is-movable:hover {
-  transform: translateY(-2px);
+  /* Its shadow rises, the card stays put: one that slid lost the pointer on its edge every frame (no-blink.test.ts). */
   box-shadow: var(--e2), var(--top);
 }
 /* A column the moving card can't go to (the portal decides what is in it) steps back while one moves. */
@@ -761,10 +761,10 @@
     background: color-mix(in srgb, var(--on-canvas) 85%, transparent);
     transform: scale(1.25);
   }
-  .portal-dots__dot:focus-visible {
+  html:not([data-pointer]) .portal-dots__dot:focus-visible {
     outline: none;
   }
-  .portal-dots__dot:focus-visible::after {
+  html:not([data-pointer]) .portal-dots__dot:focus-visible::after {
     box-shadow: var(--focus-ring);
   }
   /* The description is written at 16, so the phone doesn't zoom in on the field. */
@@ -1229,10 +1229,18 @@
 }
 /* A long one shows its start and fades out over "Show more". */
 .portal-article__text[data-folded] {
-  max-height: 14lh;
+  /* In em first (a 1.5 line), in lines where the browser has lh (@supports below). */
+  max-height: 21em;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 3lh), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 3lh), transparent);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 4.5em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 4.5em), transparent);
+}
+@supports (top: 1lh) {
+  .portal-article__text[data-folded] {
+    max-height: 14lh;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 3lh), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 3lh), transparent);
+  }
 }
 .portal-article__more {
   align-self: stretch;
@@ -1269,7 +1277,7 @@
 .portal-article__add:hover {
   background: color-mix(in srgb, var(--ink) 6%, var(--sunken));
 }
-.portal-article__add:focus-visible {
+html:not([data-pointer]) .portal-article__add:focus-visible {
   outline: none;
   box-shadow:
     inset 0 0 0 1px var(--line),
@@ -1585,7 +1593,7 @@
     box-shadow 0.2s var(--out);
 }
 .portal-tile:hover {
-  transform: translateY(-1px);
+  /* Its shadow rises, the card stays put: one that slid lost the pointer on its edge every frame (no-blink.test.ts). */
   box-shadow: var(--e2), var(--top);
 }
 html:not([data-pointer]) .portal-tile:focus-visible {
@@ -1641,7 +1649,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   display: flex;
   min-width: 0;
 }
-/* The boards' card, roomier, and a link: it lifts on hover as theirs do. */
+/* The boards' card, roomier, and a link: its shadow rises on hover. */
 .portal-clientcard,
 .portal-clientcard:hover {
   flex: 1;
@@ -1650,7 +1658,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   cursor: pointer;
 }
 .portal-clientcard:hover {
-  transform: translateY(-2px);
+  /* Its shadow rises, the card stays put: one that slid lost the pointer on its edge every frame (no-blink.test.ts). */
   box-shadow: var(--e2), var(--top);
 }
 .portal-clientcard__head {

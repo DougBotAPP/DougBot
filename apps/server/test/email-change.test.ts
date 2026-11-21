@@ -149,7 +149,7 @@ describe("on a server that sends email", () => {
     expect(after?.emailVerified).toBe(true);
     await t.drain();
     const notice = mailTo("ana@example.com").at(-1);
-    expect(notice?.subject).toBe("O e-mail da sua conta do agentes.chat mudou");
+    expect(notice?.subject).toBe("O e-mail da sua conta do DougBot mudou");
     expect(notice?.text).toContain("Não fui eu");
     expect(notice?.text).toMatch(/\/email-undo\?token=[\w-]{40,}/);
   });

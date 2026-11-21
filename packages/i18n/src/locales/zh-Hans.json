@@ -2883,6 +2883,8 @@
     "runFailed": "{{agent}} 无法回复：{{reason}}",
     "runRefused": "{{agent}} 没有回复。{{reason}}",
     "runFailedNoReason": "{{agent}} 无法回复，请重试。",
+    "copyRunDetails": "复制详情",
+    "runDetailsCopied": "详情已复制。",
     "runBusy": "{{agent}} 无法回复：电脑一直忙于其他任务。请稍后再试。",
     "waitingApproval": "等待审批",
     "notMemberTitle": "你不在这个频道中",
@@ -2993,6 +2995,7 @@
     },
     "unreadDivider": "新",
     "offline": "没有网络连接。你发送的内容会在恢复连接后自动发出。",
+    "serverReconnecting": "正在重新连接 DougBot。你发送的内容会在恢复后自动发出。",
     "backOnline": "已重新连接",
     "sendingOffline": "恢复连接后发出",
     "endOfReply": "回复结束",
@@ -7600,6 +7603,7 @@
     "create": "创建 {{name}}",
     "createBlank": "创建智能体",
     "failed": "创建失败：{{reason}}",
+    "stillCreating": "仍在创建中。可能还要再等一会儿。",
     "level": {
       "read": "读取",
       "write": "读写"
@@ -10943,7 +10947,6 @@
       "needsCloud": {
         "online": "{{computer}} 正在重启或重新连接。它回来后这里会自动更新。",
         "installing": "正在 {{computer}} 上安装 {{program}}。完成后这里会自动更新。",
-        "updating": "正在 {{computer}} 上更新 {{program}}。完成后这里会自动更新。",
         "runnerOld": "{{computer}} 上的 DougBot 程序版本较旧，更新正在路上。完成后这里会自动更新。",
         "execOff": "{{computer}} 暂时还不能运行 {{program}}。我们正在处理，这里会自动更新。",
         "toolOff": "{{computer}} 上还未允许 {{program}}。这是我们这边的问题：请稍后再试。",
@@ -11150,6 +11153,22 @@
     "summary": {
       "owner": "仅负责人",
       "owner_female": "仅负责人"
+    },
+    "change": "更改",
+    "saved": "已保存可以编辑 {{name}} 的人",
+    "access": {
+      "text": "选择还有谁可以更改 {{name}} 的工作方式：工作方式、角色、技能和重复任务。",
+      "base": "负责 {{name}} 的人",
+      "baseDetail": "负责人、管理员，以及能编辑智能体并与其对话的人",
+      "level": "可以编辑",
+      "out": "不能编辑",
+      "roleDetail": "拥有该角色的所有人，现在和以后",
+      "roles": "角色",
+      "people": "成员",
+      "add": "添加角色或成员",
+      "addSearch": "搜索角色和成员",
+      "noMatch": "没有找到",
+      "levelOf": "{{name}} 可以做什么"
     }
   },
   "composer": {
@@ -14756,6 +14775,16 @@
       "read_artifact": "读取 Drive 中的文件",
       "list_artifacts": "列出 Drive 文件",
       "share_artifact": "分享文件",
+      "read_spreadsheet": "读取电子表格",
+      "edit_spreadsheet": "编辑电子表格",
+      "create_presentation": "创建演示文稿",
+      "read_presentation": "读取演示文稿",
+      "edit_presentation": "编辑演示文稿",
+      "create_canvas": "创建白板",
+      "read_canvas": "读取白板",
+      "edit_canvas": "编辑白板",
+      "read_document": "读取文档",
+      "edit_document": "编辑文档",
       "upload_file": "上传文件",
       "import_file": "导入文件",
       "export_file": "导出文件",
@@ -14769,6 +14798,8 @@
       "commit_co_author": "开启或关闭提交中的智能体署名",
       "web_search": "搜索网页",
       "web_fetch": "读取网页",
+      "image_search": "搜索图片",
+      "place_search": "搜索地点",
       "create_routine": "创建例行工作",
       "update_routine": "更新例行工作",
       "delete_routine": "删除例行工作",
@@ -14818,19 +14849,7 @@
       "ignore_usage_limit": "忽略用量上限",
       "send_feedback": "发送反馈",
       "offer_feedback": "提议报告问题",
-      "contact_support": "向支持求助",
-      "read_spreadsheet": "读取电子表格",
-      "edit_spreadsheet": "编辑电子表格",
-      "create_presentation": "创建演示文稿",
-      "read_presentation": "读取演示文稿",
-      "edit_presentation": "编辑演示文稿",
-      "create_canvas": "创建白板",
-      "read_canvas": "读取白板",
-      "edit_canvas": "编辑白板",
-      "read_document": "读取文档",
-      "edit_document": "编辑文档",
-      "image_search": "搜索图片",
-      "place_search": "搜索地点"
+      "contact_support": "向支持求助"
     }
   },
   "toolReview": {
@@ -15704,7 +15723,17 @@
       "off": "此工作区已关闭 GIF 和贴纸。",
       "notFound": "那个 GIF 已不可用，请换一个。",
       "gifsOff": "此工作区已关闭 GIF。",
-      "gifsUnavailable": "GIF 搜索暂时没有响应，请稍后再试。"
+      "gifsUnavailable": "GIF 搜索暂时没有响应，请稍后再试。",
+      "refTooLarge": "这个文件太大，不能用作参考。",
+      "refType": "请用图片、视频或音频文件作为参考。"
+    },
+    "phone": {
+      "tokenInvalid": "通话服务拒绝了这个令牌。",
+      "unreachable": "无法连接到该地址的通话服务。",
+      "noCredits": "内置语音用点数支付，但这里没有可用的点数。"
+    },
+    "review": {
+      "noConversation": "这项工作所来自的对话已归档。"
     },
     "role": {
       "nameRequired": "角色需要一个名称。",
@@ -15895,6 +15924,29 @@
       "foldersFull": "此工作区已有 {{max}} 个文件夹。",
       "folderName": "请为文件夹命名。"
     },
+    "live": {
+      "readOnly": "这个文件现在是只读的，无法更改。",
+      "tooLarge": "这个文件已达到大小上限。请先从中删掉一些内容。",
+      "assetTooLarge": "图片超过了 {{max}} MB，这是每张图片的上限。",
+      "assetType": "这个文件只能放图片：PNG、JPEG、WebP 或 GIF。",
+      "liveOnly": "这个文件只能在原处修改，不能整个替换。"
+    },
+    "office": {
+      "unreadable": "无法在这里打开这个文件，它可能已损坏。请下载后用对应的应用打开。",
+      "tooLarge": "这个文件太大，无法在这里打开。请下载后用对应的应用查看。",
+      "unsupported": "这类文件只能下载。",
+      "encrypted": "这个文件设有密码，只能用对应的应用打开。",
+      "tooLargeToEdit": "这个文件太大，无法在这里编辑。你仍然可以查看和下载。"
+    },
+    "images": {
+      "noModel": "要生成图片，请在工作区设置中添加 OpenAI、Gemini 或 OpenRouter 的密钥。",
+      "modelUnavailable": "工作区已不再提供这个图片 AI。请另选一个。",
+      "reference": "请在这个白板上选择最多 4 张图片作为起点。",
+      "notCanvas": "只能在白板上生成图片。",
+      "rate": "你在过去一小时内请求了很多图片。请稍后再试。",
+      "personLimit": "你本月的 AI 用量已达到上限。",
+      "provider": "AI 现在无法完成这个操作。请稍后再试。"
+    },
     "device": {
       "notLinkMaker": "只有创建链接的人才能让这台电脑加入。",
       "widenForbidden": "管理员只能缩小可以使用他人个人设备的人员范围。",
@@ -15944,7 +15996,9 @@
       "linkHoldsSeveral": "链接里现在有多个技能。请从这个技能自己的文件夹重新安装。",
       "linkRenamed": "链接里现在是技能 {{name}}。",
       "noLink": "只有从链接安装的技能才会从链接更新。",
-      "noPendingUpdate": "这个技能没有待处理的更新。"
+      "noPendingUpdate": "这个技能没有待处理的更新。",
+      "fileTooLarge": "{{name}} 太大，放不进技能的 .zip。",
+      "notASkillFile": "{{name}} 不是技能。请把技能文件夹作为 .zip 发送，或发送它的 SKILL.md。"
     },
     "agentGroup": {
       "notFound": "这个部门已不存在。",
@@ -16022,29 +16076,6 @@
     "feedback": {
       "filesGone": "你添加的文件已经不在了。请重新添加。",
       "filesPending": "等待发送的文件太多。请先发送或移除一些，然后重试。"
-    },
-    "live": {
-      "readOnly": "这个文件现在是只读的，无法更改。",
-      "tooLarge": "这个文件已达到大小上限。请先从中删掉一些内容。",
-      "assetTooLarge": "图片超过了 {{max}} MB，这是每张图片的上限。",
-      "assetType": "这个文件只能放图片：PNG、JPEG、WebP 或 GIF。",
-      "liveOnly": "这个文件只能在原处修改，不能整个替换。"
-    },
-    "office": {
-      "unreadable": "无法在这里打开这个文件，它可能已损坏。请下载后用对应的应用打开。",
-      "tooLarge": "这个文件太大，无法在这里打开。请下载后用对应的应用查看。",
-      "unsupported": "这类文件只能下载。",
-      "encrypted": "这个文件设有密码，只能用对应的应用打开。",
-      "tooLargeToEdit": "这个文件太大，无法在这里编辑。你仍然可以查看和下载。"
-    },
-    "images": {
-      "noModel": "要生成图片，请在工作区设置中添加 OpenAI、Gemini 或 OpenRouter 的密钥。",
-      "modelUnavailable": "工作区已不再提供这个图片 AI。请另选一个。",
-      "reference": "请在这个白板上选择最多 4 张图片作为起点。",
-      "notCanvas": "只能在白板上生成图片。",
-      "rate": "你在过去一小时内请求了很多图片。请稍后再试。",
-      "personLimit": "你本月的 AI 用量已达到上限。",
-      "provider": "AI 现在无法完成这个操作。请稍后再试。"
     }
   },
   "machines": {
@@ -18450,6 +18481,11 @@
         "testingOnPhone": "在手机上测试了",
         "waitingForDevice": "等待了设备",
         "readingDashboards": "查看了仪表盘",
+        "creatingVideo": "生成了一个视频",
+        "readingWhatsApp": "查看了 WhatsApp",
+        "sendingWhatsApp": "发送了一条 WhatsApp 消息",
+        "readingBoards": "查看了看板",
+        "updatingBoard": "更新了一个看板",
         "pushingBranch": "请求发送代码",
         "deletingBranches": "删除了分支",
         "postingMessage": "发布了一条消息",
@@ -18574,6 +18610,11 @@
       "testingOnPhone": "在手机上测试",
       "waitingForDevice": "等待设备",
       "readingDashboards": "查看仪表盘",
+      "creatingVideo": "生成视频",
+      "readingWhatsApp": "查看 WhatsApp",
+      "sendingWhatsApp": "发送 WhatsApp 消息",
+      "readingBoards": "查看看板",
+      "updatingBoard": "更新看板",
       "pushingBranch": "请求发送代码",
       "deletingBranches": "删除分支",
       "postingMessage": "发布消息",
@@ -18866,6 +18907,54 @@
       "label": "清理自己的文件",
       "description": "把它创建且没人需要的文件移入回收站（30 天内可恢复）。"
     },
+    "read_spreadsheet": {
+      "label": "读取电子表格",
+      "description": "读取电子表格的单元格和公式。"
+    },
+    "read_presentation": {
+      "label": "读取演示文稿",
+      "description": "读取演示文稿的幻灯片和备注。"
+    },
+    "read_canvas": {
+      "label": "读取白板",
+      "description": "读取白板上的内容：图片、便签和文字。"
+    },
+    "create_spreadsheet": {
+      "label": "创建电子表格",
+      "description": "创建电子表格，并写好最前面的几行。"
+    },
+    "edit_spreadsheet": {
+      "label": "编辑电子表格",
+      "description": "修改单元格、公式、格式、行和工作表，大家可以实时看到。"
+    },
+    "create_presentation": {
+      "label": "创建演示文稿",
+      "description": "创建演示文稿及其幻灯片。"
+    },
+    "edit_presentation": {
+      "label": "编辑演示文稿",
+      "description": "修改幻灯片及其中的文字、图片、图表和备注，大家可以实时看到。"
+    },
+    "create_canvas": {
+      "label": "创建白板",
+      "description": "创建一块白板，用来放图片、便签和想法。"
+    },
+    "edit_canvas": {
+      "label": "编辑白板",
+      "description": "添加和移动便签、文字、图片和箭头。"
+    },
+    "read_document": {
+      "label": "读取文档",
+      "description": "逐块读取文档的文字。"
+    },
+    "edit_document": {
+      "label": "编辑文档",
+      "description": "撰写、改写文档文字并设置格式，大家可以实时看到。"
+    },
+    "generate_image": {
+      "label": "生成图片",
+      "description": "用工作区的媒体额度生成图片。图片会放进 Drive，需要时也会放进实时文件。"
+    },
     "list_issues": {
       "label": "查看任务",
       "description": "列出并打开任务。"
@@ -19149,54 +19238,6 @@
     "desktop_screenshot": {
       "label": "桌面截图",
       "description": "把智能体桌面的截图保存到它的文件夹中。"
-    },
-    "read_spreadsheet": {
-      "label": "读取电子表格",
-      "description": "读取电子表格的单元格和公式。"
-    },
-    "read_presentation": {
-      "label": "读取演示文稿",
-      "description": "读取演示文稿的幻灯片和备注。"
-    },
-    "read_canvas": {
-      "label": "读取白板",
-      "description": "读取白板上的内容：图片、便签和文字。"
-    },
-    "create_spreadsheet": {
-      "label": "创建电子表格",
-      "description": "创建电子表格，并写好最前面的几行。"
-    },
-    "edit_spreadsheet": {
-      "label": "编辑电子表格",
-      "description": "修改单元格、公式、格式、行和工作表，大家可以实时看到。"
-    },
-    "create_presentation": {
-      "label": "创建演示文稿",
-      "description": "创建演示文稿及其幻灯片。"
-    },
-    "edit_presentation": {
-      "label": "编辑演示文稿",
-      "description": "修改幻灯片及其中的文字、图片、图表和备注，大家可以实时看到。"
-    },
-    "create_canvas": {
-      "label": "创建白板",
-      "description": "创建一块白板，用来放图片、便签和想法。"
-    },
-    "edit_canvas": {
-      "label": "编辑白板",
-      "description": "添加和移动便签、文字、图片和箭头。"
-    },
-    "read_document": {
-      "label": "读取文档",
-      "description": "逐块读取文档的文字。"
-    },
-    "edit_document": {
-      "label": "编辑文档",
-      "description": "撰写、改写文档文字并设置格式，大家可以实时看到。"
-    },
-    "generate_image": {
-      "label": "生成图片",
-      "description": "用工作区的图片 AI 在对话中或白板上生成图片。费用计入智能体的预算。"
     }
   },
   "browser": {
@@ -20995,18 +21036,18 @@
     "savedEveryonePersonal": "现在这里的所有人都能看到这个文件。",
     "savedPeople": "现在你选择的人能看到这个文件。",
     "savedConversation": "现在只有对话里的人能看到这个文件。",
-    "undo": "撤销",
-    "fileRef": "文件 {{title}}",
-    "fileRefNone": "无权访问的文件",
-    "also": "{{text}}。也已与 {{who}} 共享。",
-    "someOnlyHere": "其中一些链接只有已经能看到文件的人才能打开。",
     "onlyYou": "只有你",
     "onlyMaker": "只有 {{name}}",
     "onlyYouLink": "只有你能打开这个链接。",
     "onlyMakerLink": "只有 {{name}} 能打开这个链接。",
     "readOnlyDrive": "只有文件的创建者和管理员能更改谁可以查看。",
     "savedOnlyYou": "现在只有你能看到这个文件。",
-    "savedOnlyMaker": "现在只有 {{name}} 能看到这个文件。"
+    "savedOnlyMaker": "现在只有 {{name}} 能看到这个文件。",
+    "undo": "撤销",
+    "fileRef": "文件 {{title}}",
+    "fileRefNone": "无权访问的文件",
+    "also": "{{text}}。也已与 {{who}} 共享。",
+    "someOnlyHere": "其中一些链接只有已经能看到文件的人才能打开。"
   },
   "linkErrors": {
     "signIn": {
@@ -21350,6 +21391,8 @@
     "photosHint": "最多 {{images}} 张照片（每张 {{imageMb}} MB）。",
     "photoType": "只能添加照片。",
     "photosTooMany": "一条反馈最多可带 {{images}} 张照片。",
+    "device": "附带设备信息",
+    "deviceHint": "浏览器、窗口大小、主题、时区和最近的错误。有助于找到问题。",
     "send": "发送",
     "thanks": "已送达，谢谢。",
     "reply": "每条都会有人看。如需回复，会发到 {{email}}。",
@@ -21545,12 +21588,18 @@
     "noticesNoNumbers": "还没有连接号码。在设置 › WhatsApp 中连接一个，就能在那里也通知。",
     "locale": "以{{language}}通知",
     "localeLabel": "语言",
-    "localeHint": "此客户联系人收到的邮件和消息所用的语言。绝不会从名字猜测；不在这里选择时，用团队的语言。",
+    "localeHint": "此客户联系人收到的邮件和消息所用的语言。绝不会从名字猜测。不在这里选择时，用团队的语言。",
     "localeOwner": "团队的语言",
     "newLink": "新链接",
     "revoke": "撤销链接"
   },
   "portal": {
+    "teamReview": {
+      "approved": "团队已批准",
+      "in_review": "团队审阅中",
+      "changes": "团队要求修改",
+      "open": "在审阅中打开"
+    },
     "title": "门户",
     "subtitle": "按客户查看待审批的内容",
     "overview": "概览",
@@ -21862,6 +21911,7 @@
       "clients": "客户",
       "status": {
         "late_other": "{{count}} 个已逾期",
+        "send_other": "{{count}} 个待上传",
         "schedule_other": "{{count}} 个待排期",
         "client_other": "{{count}} 个待客户确认",
         "clear": "一切按计划进行",

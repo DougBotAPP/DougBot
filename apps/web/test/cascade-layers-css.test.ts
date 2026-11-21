@@ -40,9 +40,12 @@ test("the kit and the app's base sheets share one cascade layer, so a page sheet
     "./chat/looks.css base",
   ]);
   // Fonts stay unlayered (they hold only @font-face), and the app rules that must outrank a page sheet's own (the
-  // desktop app's, written as `html[data-desktop] …` over the pages'); nothing else comes in without a layer.
+  // desktop app's, written as `html[data-desktop] …` over the pages', and DougBot's look, `doug.css`, last over all of
+  // them); nothing else comes in without a layer.
   for (const i of imports.filter((i) => !i.layer))
-    expect(i.file).toMatch(/^@fontsource-variable\/|^\.\/fonts\.css$|^\.\/desktop\.css$|^\.\/over-pages\.css$/);
+    expect(i.file).toMatch(
+      /^@fontsource-variable\/|^\.\/fonts\.css$|^\.\/desktop\.css$|^\.\/over-pages\.css$|^@dougbot\/ui\/doug\.css$/,
+    );
 });
 
 test("the build keeps the layer: the kit's card and the base sheets inside it, a page sheet's rule outside", async () => {

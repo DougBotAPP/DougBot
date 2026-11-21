@@ -33,7 +33,14 @@ describe("desktop strings", () => {
   test("every language against English: keys, plural forms, placeholders, tags (ADR 0122)", () => {
     for (const { code, ready } of LOCALES.filter((l) => l.code !== "en")) {
       const same = (identical.desktop as Record<string, string[]>)[code] ?? [];
-      const problems = checkLocale({ source: desktopEn, target: DESKTOP_STRINGS[code], code, ready, identical: same });
+      // Both sides as the app shows them: under this instance's name (`brandTree`, DESKTOP_STRINGS).
+      const problems = checkLocale({
+        source: DESKTOP_STRINGS.en,
+        target: DESKTOP_STRINGS[code],
+        code,
+        ready,
+        identical: same,
+      });
       expect({ code, problems }).toEqual({ code, problems: [] });
     }
     // A language with nothing yet reads English, its device names too.
@@ -76,7 +83,7 @@ describe("desktop strings", () => {
 
   test("merged under desktop.* next to the shared strings", () => {
     const res = withDesktopKeys({ "pt-BR": { translation: { a: "1" } }, en: { translation: { a: "2" } } });
-    expect(res.en?.translation?.desktop).toBe(desktopEn);
+    expect(res.en?.translation?.desktop).toEqual(DESKTOP_STRINGS.en);
     expect(res["pt-BR"]?.translation?.a).toBe("1");
   });
 
