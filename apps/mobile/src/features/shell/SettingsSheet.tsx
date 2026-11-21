@@ -21,7 +21,8 @@ import { devSectionShown, sheetSections } from "./settings-sheet";
 import { initialsOf } from "./TabScreen";
 
 /** The mockup's tiles for the workspace's sections (`V.conta`): a link for the apps, a spark for the AI. */
-const SHEET_ICONS: Record<string, IconName> = { connectors: "link", usage: "sparkle" };
+/** The mockup's glyphs (`conta`): the grid for people and agents, the link for apps, the spark for the AI. */
+const SHEET_ICONS: Record<string, IconName> = { members: "grid", connectors: "link", usage: "sparkle" };
 
 /**
  * Settings from the person's face (rule 4 of the redesign, the mockup's `conta`): a sheet with who you are and
@@ -29,7 +30,7 @@ const SHEET_ICONS: Record<string, IconName> = { connectors: "link", usage: "spar
  * conectados, IA e plano) and, while Modo Dev is on, Desenvolvedor with every technical setting (connectors, keys,
  * webhooks, computers, tools per agent, audit, skills, databases, vault), then Sair. Modo Dev is each person's own
  * choice in the workspace (`chatPrefs.advanced`, the "Mostrar opções avançadas" of docs/adr/doug-0045-simple-mode.md),
- * switched in Sua conta, off by default, so the web and the phone show the same. Every row opens the screen it always
+ * switched in Geral, off by default, so the web and the phone show the same. Every row opens the screen it always
  * opened: nothing here changes what anyone may open.
  */
 export function SettingsSheet() {
@@ -106,7 +107,8 @@ export function SettingsSheet() {
         </PressScale>
       </View>
       <GlassMenu>
-        <GlassMenuRow key="account" icon="person" label={t("mobile.vidro.sheet.account")} onPress={() => open("/me")} />
+        {/* The mockup's bubble for Sua conta (the person's own place), as its `conta`. */}
+        <GlassMenuRow key="account" icon="chat" label={t("mobile.vidro.sheet.account")} onPress={() => open("/me")} />
         <GlassMenuRow
           key="notifications"
           icon="bell"
