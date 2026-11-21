@@ -54,6 +54,9 @@ export function HomeWidgets() {
   const { widgets, defaults, setWidgets } = useHomeWidgets();
   const available = useAvailableWidgets(useWhatsAppShown());
   const shown = useMemo(() => widgetsShown(widgets, available, defaults), [widgets, available, defaults]);
+  // What an edit starts from: the row as it shows while the person never chose (the defaults with what took a missing
+  // one's place, Time agora for Alterações without the portal), else their own list, whatever of it can't show here.
+  const base = defaults ? shown : widgets;
   const pages = widgetPages(shown);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -72,9 +75,9 @@ export function HomeWidgets() {
   const remove = useCallback(
     (id: HomeWidget) => {
       haptics.selection();
-      setWidgets(widgets.filter((w) => w !== id));
+      setWidgets(base.filter((w) => w !== id));
     },
-    [widgets, setWidgets],
+    [base, setWidgets],
   );
   const move = useCallback(
     (id: HomeWidget, dx: number) => {
@@ -85,14 +88,10 @@ export function HomeWidgets() {
       // Moved among what shows, kept in place among the rest of the person's list.
       const target = shown[to];
       setWidgets(
-        moveWidget(
-          widgets,
-          id,
-          target ? widgets.filter((w) => w !== id).indexOf(target) + (to > from ? 1 : 0) : widgets.length,
-        ),
+        moveWidget(base, id, target ? base.filter((w) => w !== id).indexOf(target) + (to > from ? 1 : 0) : base.length),
       );
     },
-    [shown, widgets, setWidgets, cellW],
+    [shown, base, setWidgets, cellW],
   );
   const open = useCallback((id: HomeWidget) => router.push(widgetHref(id, portalClients) as never), [portalClients]);
 
@@ -170,7 +169,7 @@ export function HomeWidgets() {
       <AddWidgetSheet
         open={adding}
         onClose={() => setAdding(false)}
-        chosen={widgets}
+        chosen={base}
         available={available}
         onChange={setWidgets}
       />

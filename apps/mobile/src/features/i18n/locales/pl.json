@@ -4193,7 +4193,9 @@
         "approved": "{{percent}}% zaakceptowano",
         "noAnswers": "Brak oczekujących odpowiedzi",
         "noScheduled": "Jeszcze nic nie zaplanowano",
-        "edit": "Edytuj {{name}}"
+        "edit": "Edytuj {{name}}",
+        "soonLine": "Tutaj zatwierdzisz posty i filmy razem z klientami, przez link tylko dla nich.",
+        "soon": "Wkrótce"
       },
       "review": {
         "toSee": "Do obejrzenia",

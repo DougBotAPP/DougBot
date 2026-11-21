@@ -4019,7 +4019,9 @@
         "approved": "{{percent}}% approvato",
         "noAnswers": "Nessuna risposta in attesa",
         "noScheduled": "Ancora niente di programmato",
-        "edit": "Modifica {{name}}"
+        "edit": "Modifica {{name}}",
+        "soonLine": "Qui approverai post e video con i tuoi clienti, con un link tutto loro.",
+        "soon": "Prossimamente"
       },
       "review": {
         "toSee": "Da vedere",

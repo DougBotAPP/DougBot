@@ -3875,7 +3875,9 @@
         "approved": "{{percent}} % genehmigt",
         "noAnswers": "Keine Antworten offen",
         "noScheduled": "Noch nichts geplant",
-        "edit": "{{name}} bearbeiten"
+        "edit": "{{name}} bearbeiten",
+        "soonLine": "Hier gibst du Posts und Videos mit deinen Kunden frei, über einen Link nur für sie.",
+        "soon": "Demnächst"
       },
       "review": {
         "toSee": "Anzusehen",

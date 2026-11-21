@@ -3716,7 +3716,9 @@
         "approved": "{{percent}}% 승인됨",
         "noAnswers": "기다리는 답변이 없어요",
         "noScheduled": "아직 예약된 게 없어요",
-        "edit": "{{name}} 편집"
+        "edit": "{{name}} 편집",
+        "soonLine": "여기서 고객 전용 링크로 게시물과 동영상을 고객과 함께 승인하게 돼요.",
+        "soon": "곧 제공 예정"
       },
       "review": {
         "toSee": "볼 것",

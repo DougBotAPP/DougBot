@@ -16,10 +16,13 @@ export const PLACES: readonly { place: Place; route: string; glyph: PlaceGlyph }
   { place: "tools", route: "tools", glyph: "tools" },
 ];
 
-/** The bar's items: each place's word, its dot (something waits) and what a screen reader hears of it. */
+/**
+ * The bar's items: each place's word, its dot (something waits) and what a screen reader hears of it. Portal is there
+ * in every workspace: where the approval portal isn't this one's (`portalOn` false) it opens "Em breve", with no dot.
+ */
 export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn: boolean): TabBarItem[] {
-  return PLACES.filter((p) => p.place !== "portal" || portalOn).map((p) => {
-    const count = Math.max(0, Math.floor(counts[p.place] || 0));
+  return PLACES.map((p) => {
+    const count = p.place === "portal" && !portalOn ? 0 : Math.max(0, Math.floor(counts[p.place] || 0));
     const label = t(`mobile.vidro.place.${p.place}`);
     return {
       key: p.route,

@@ -16,8 +16,8 @@ import { stageLook } from "@/ui/glass-look";
  * Revisão and Ferramentas, on our own floating glass bar (`FloatingTabBar`) instead of the system's. A dot shows where
  * something waits: unread conversations, what the portal's clients sent back or what is ready to schedule, what waits
  * on your decision, videos to review. Settings left the bar for the person's face at the top (a sheet); its old tab
- * (`you`) stays reachable by address for links, out of the bar. Portal shows only where the approval portal is this
- * workspace's. Everything else is under Ferramentas.
+ * (`you`) stays reachable by address for links, out of the bar. Portal is in every workspace: where the approval portal
+ * isn't this one's it opens "Em breve" (`PortalSoon`), with no dot. Everything else is under Ferramentas.
  */
 export default function TabsLayout() {
   const { t } = useTranslation();

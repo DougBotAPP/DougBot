@@ -4019,7 +4019,9 @@
         "approved": "{{percent}} % approuvé",
         "noAnswers": "Aucune réponse en attente",
         "noScheduled": "Rien de programmé pour l'instant",
-        "edit": "Modifier {{name}}"
+        "edit": "Modifier {{name}}",
+        "soonLine": "Ici, tu valideras les publications et les vidéos avec tes clients, grâce à un lien rien qu'à eux.",
+        "soon": "Bientôt"
       },
       "review": {
         "toSee": "À voir",

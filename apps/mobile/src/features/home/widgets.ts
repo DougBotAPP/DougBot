@@ -34,7 +34,7 @@ export const DEFAULT_HOME_WIDGETS: readonly HomeWidget[] = [
   "aiUsage",
 ];
 
-/** What takes a default's place when it can't show here (Agenda on the phone), so no page of the row is half empty. */
+/** What closes a default row that lost a widget it can't show here, so no page of the row is half empty. */
 const DEFAULT_FILL: readonly HomeWidget[] = [
   "deliveries",
   "aiUsage",
@@ -63,23 +63,21 @@ export const widgetsChosen = (server: unknown, local: unknown) =>
   readWidgets(server) !== null || readWidgets(local) !== null;
 
 /**
- * What can show here: a widget whose source this workspace has (no portal, no Agenda on the phone yet: none). The
- * defaults (`defaults`: the person never chose) keep their pages full: one that can't show gives its place to the
- * next that can and isn't on the row, so the row never ends on half a page by default. A person's own choice shows as
- * it is.
+ * What can show here: a widget whose source this workspace has (without the approval portal, neither Alterações nor
+ * Portal). The defaults (`defaults`: the person never chose) keep their pages full: one that can't show gives way, the
+ * ones after it move up and the next that can show and isn't on the row closes it, so in a workspace without the
+ * portal "Time agora" takes Alterações' place beside Decisões (the owner's decision) and the row never ends on half a
+ * page. A person's own choice shows as it is.
  */
 export function widgetsShown(
   list: readonly HomeWidget[],
   available: ReadonlySet<HomeWidget>,
   defaults = false,
 ): HomeWidget[] {
-  if (!defaults) return list.filter((w) => available.has(w));
+  const kept = list.filter((w) => available.has(w));
+  if (!defaults) return kept;
   const fill = DEFAULT_FILL.filter((w) => available.has(w) && !list.includes(w));
-  return list.flatMap((w) => {
-    if (available.has(w)) return [w];
-    const next = fill.shift();
-    return next ? [next] : [];
-  });
+  return [...kept, ...fill.slice(0, list.length - kept.length)];
 }
 
 /** The row cut into pages of two. */

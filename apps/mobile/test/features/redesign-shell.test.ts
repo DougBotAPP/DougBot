@@ -7,6 +7,7 @@ import { teamLast } from "../../src/features/chats/logic";
 import {
   DEFAULT_HOME_WIDGETS,
   dropIndex,
+  HOME_WIDGETS,
   type HomeWidget,
   homeWidgetsOf,
   localWidgetsOf,
@@ -41,18 +42,40 @@ describe("the five places (rule 3)", () => {
     expect(PLACES.map((p) => p.route)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
   });
 
-  test("a dot where something waits, and Portal only where the workspace has it", async () => {
+  test("a dot where something waits; Portal in every workspace, with no dot where the portal isn't this one's", async () => {
     const t = await translator("pt-BR");
     const items = placeItems(t, { chats: 0, portal: 2, decisions: 3, review: 0, tools: 0 }, true);
     expect(items.map((i) => i.dot)).toEqual([false, true, true, false, false]);
     expect(items.map((i) => i.label)).toEqual(["Conversas", "Portal", "Decisões", "Revisão", "Ferramentas"]);
     expect(items[2]?.a11y).toBe("3 esperando");
-    expect(placeItems(t, { chats: 0, portal: 0, decisions: 0, review: 0, tools: 0 }, false).map((i) => i.key)).toEqual([
-      "(chats)",
-      "activity",
-      "reviews",
-      "tools",
-    ]);
+    // Without the portal the tab stays (it says "Em breve"), never with a dot or a count, whatever was counted.
+    const off = placeItems(t, { chats: 0, portal: 2, decisions: 0, review: 0, tools: 0 }, false);
+    expect(off.map((i) => i.key)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
+    expect(off[1]).toEqual({ key: "portal", label: "Portal", glyph: "portal", dot: false });
+  });
+
+  test("Portal without the approval portal: 'Em breve' in one glass card, no data, nothing to press", async () => {
+    const screen = src("features/portal/PortalScreen.tsx");
+    // The one shared check (`portalHere` in @dougbot/client, the web's too) decides, and a server that answers
+    // `portal.off` says the same; then nothing of the portal is asked or drawn.
+    expect(src("features/portal/hooks.ts")).toContain("return portalHere(org, useAuthConfig().data?.approvalPortal);");
+    expect(screen).toContain("const off = (known && !on) || isPortalOff(overview.error);");
+    expect(screen).toContain("if (off) return <PortalSoon title={w.title} />;");
+    const soon = screen.slice(screen.indexOf("function PortalSoon("), screen.indexOf("const ClientCard"));
+    expect(soon).toContain("<TabScreen title={title} noSearch>");
+    expect(soon).toContain("<DougLogo size={56} />");
+    for (const part of ["Pressable", "Button", "refreshControl", "find=", "onPress"]) expect(soon).not.toContain(part);
+    for (const lang of ["pt-BR", "en"] as const) {
+      const t = await translator(lang);
+      expect(t("mobile.vidro.board.portal.soonLine")).toBe(
+        lang === "pt-BR"
+          ? "Aqui você vai aprovar posts e vídeos com seus clientes, por um link só deles."
+          : "Here you'll approve posts and videos with your clients, through a link of their own.",
+      );
+      expect(t("mobile.vidro.board.portal.soon")).toBe(lang === "pt-BR" ? "Em breve" : "Coming soon");
+    }
+    // What waits at the portal is neither asked nor counted without it: Decisões' "Pronto para agendar" and its badge.
+    expect(src("features/portal/hooks.ts")).toContain("const shown = on && changes;");
   });
 });
 
@@ -100,13 +123,32 @@ describe("the home's widgets (rule 11)", () => {
     expect(homeWidgetsOf([], ["review"])).toEqual([]);
   });
 
-  test("by default no page is half empty: a widget that can't show gives its place to the next that can", () => {
+  test("by default no page is half empty: a widget that can't show gives way and the next that can closes the row", () => {
     const here = new Set<HomeWidget>(["decisions", "changes", "working", "deliveries", "aiUsage", "tasks"]);
     const shown = widgetsShown(DEFAULT_HOME_WIDGETS, here, true);
-    expect(shown).toEqual(["decisions", "changes", "working", "tasks", "deliveries", "aiUsage"]);
+    expect(shown).toEqual(["decisions", "changes", "working", "deliveries", "aiUsage", "tasks"]);
     expect(widgetPages(shown).every((p) => p.length === 2)).toBe(true);
     // A person's own choice shows as it is.
     expect(widgetsShown(["decisions", "agenda", "working"], here)).toEqual(["decisions", "working"]);
+  });
+
+  test("with the approval portal the defaults as drawn; without it, Time agora takes Alterações' place", () => {
+    const every = new Set<HomeWidget>(HOME_WIDGETS);
+    expect(widgetsShown(DEFAULT_HOME_WIDGETS, every, true)).toEqual([...DEFAULT_HOME_WIDGETS]);
+    // `useAvailableWidgets`: without the portal neither Alterações nor Portal can show, nor be added.
+    const noPortal = new Set<HomeWidget>(HOME_WIDGETS.filter((w) => w !== "changes" && w !== "portal"));
+    const shown = widgetsShown(DEFAULT_HOME_WIDGETS, noPortal, true);
+    expect(shown).toEqual(["decisions", "working", "agenda", "deliveries", "aiUsage", "tasks"]);
+    expect(widgetPages(shown)[0]).toEqual(["decisions", "working"]);
+    expect(src("features/home/WidgetBodies.tsx")).toContain('all.delete("changes");');
+    expect(src("features/home/WidgetBodies.tsx")).toContain('all.delete("portal");');
+    expect(src("features/home/AddWidgetSheet.tsx")).toContain("HOME_WIDGETS.filter((w) => available.has(w))");
+    // While the person never chose, an edit (the sheet's tap, a "−", a drag) starts from the row as it shows, Time
+    // agora and the widget that closed the row included, never from the defaults with Alterações hidden in them.
+    const row = src("features/home/HomeWidgets.tsx");
+    expect(row).toContain("const base = defaults ? shown : widgets;");
+    expect(row).toContain("chosen={base}");
+    expect(row).toContain("setWidgets(base.filter((w) => w !== id));");
   });
 
   test("two to a page, toggled at the end, moved among the others", () => {

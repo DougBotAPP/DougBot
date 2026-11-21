@@ -3875,7 +3875,9 @@
         "approved": "{{percent}}% goedgekeurd",
         "noAnswers": "Geen antwoorden in afwachting",
         "noScheduled": "Nog niets ingepland",
-        "edit": "{{name}} bewerken"
+        "edit": "{{name}} bewerken",
+        "soonLine": "Hier keur je posts en video's goed met je klanten, via een link speciaal voor hen.",
+        "soon": "Binnenkort"
       },
       "review": {
         "toSee": "Te bekijken",

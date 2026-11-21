@@ -47,6 +47,16 @@ const json = (req: Request, body: unknown, status = 200) =>
  */
 const failing = process.env.HARNESS_FAIL ? new RegExp(process.env.HARNESS_FAIL) : null;
 
+/**
+ * `HARNESS_PORTAL=elsewhere`: the server's approval portal is another workspace's (ADR 9001 §18), as the server answers
+ * every other workspace: `GET /me` says `portal: false` and the portal's routes answer 404 `portal.off`. Portal then
+ * says "Em breve", and nothing of the portal shows. Unset: the portal is this workspace's.
+ */
+const portalElsewhere = process.env.HARNESS_PORTAL === "elsewhere";
+const PORTAL_ROUTE = /^\/api\/app\/organizations\/[^/]+\/portal(?:\/|$)/;
+const me = () =>
+  portalElsewhere ? { ...ME, organizations: ME.organizations.map((o) => ({ ...o, portal: false })) } : ME;
+
 const seen = new Set<string>();
 const log = (line: string) => {
   if (!quiet && !seen.has(line)) {
@@ -89,7 +99,9 @@ Bun.serve({
     }
     if (path === "/api/auth/get-session") return json(req, SESSION);
     if (path.startsWith("/api/auth/")) return json(req, {});
-    if (path === "/api/app/me") return json(req, ME);
+    if (path === "/api/app/me") return json(req, me());
+    if (portalElsewhere && PORTAL_ROUTE.test(path))
+      return json(req, { error: { code: "portal.off", message: "This server has no approval portal" } }, 404);
     if (path === "/api/health") return json(req, { ok: true });
     // A write's JSON body, for the fixtures that answer from it (a new session, a call's number).
     const sent = req.method === "GET" ? null : await req.json().catch(() => null);

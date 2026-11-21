@@ -68,7 +68,15 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
    portal, finished or a material keep their date. A held list leaves a whole slot of the row behind it (`.lghost`),
    and the trash shows only once the list comes down into the board's lower half: a list carried along the row has
    nothing under it.
-10. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
+10. **Portal where the workspace has none.** The server keeps its approval portal for one workspace (ADR 9001 §18),
+    and the one check is `portalHere` in `@dougbot/client/lib/sidebar-items`, read by the web and the phone alike (the
+    owner's decision of 2026-11-21). Where it is false the Portal tab stays in the bar, with no dot, and opens
+    "Em breve": its small title, one glass card with the Doug, one line of what it will be and the "Em breve" pill,
+    with no data, search or button (`PortalSoon`). What only the portal fills doesn't show: Alterações and Portal
+    among the widgets, so the default row closes up and Time agora takes Alterações' place beside Decisões, and
+    "Pronto para agendar" and its count in Decisões. The phone draws no client change section in Decisões and no
+    portal link in a client's header, so there is nothing else to hide.
+11. **Nothing deleted.** Início's tool row and "Mais", the Doug card, the glance cards and "waiting on you" became
     Ferramentas, Fixado, the widgets and Decisões. Every tool the old sheet and Ajustes tab reached is a tile.
 
 ## Consequences

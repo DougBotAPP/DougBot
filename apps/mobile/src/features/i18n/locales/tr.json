@@ -3875,7 +3875,9 @@
         "approved": "%{{percent}} onaylandı",
         "noAnswers": "Bekleyen yanıt yok",
         "noScheduled": "Henüz planlanan yok",
-        "edit": "{{name}} öğesini düzenle"
+        "edit": "{{name}} öğesini düzenle",
+        "soonLine": "Burada gönderileri ve videoları müşterilerinle, onlara özel bir bağlantıyla onaylayacaksın.",
+        "soon": "Yakında"
       },
       "review": {
         "toSee": "Bakılacak",

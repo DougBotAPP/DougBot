@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { Button, EmptyState, Icon, PULL_TINT, PullOrbit, SkeletonList, useTheme } from "@/ui";
+import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
@@ -42,8 +43,8 @@ type View3 = "clients" | "answers" | "scheduled";
  * the answers the clients sent and what is scheduled; a glass card per client with its approved share as a ring, its
  * one most pressing line and a green count while something of theirs waits on the team, who waits first; then the
  * last client answer with "Responder". A card opens the client's board; for who may change the portal, a long press
- * (or a screen reader's action) opens the client's own sheet (`ClientEditSheet`). Off where the server has no portal or
- * the workspace turned it off.
+ * (or a screen reader's action) opens the client's own sheet (`ClientEditSheet`). Where the approval portal isn't this
+ * workspace's (the server has none, or keeps it for another workspace: `portalHere`), "Em breve" (`PortalSoon`).
  */
 export function PortalScreen() {
   return (
@@ -55,6 +56,7 @@ export function PortalScreen() {
 
 function Clients() {
   const w = usePortalWords();
+  const header = useTabHeader();
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const on = usePortalOn();
@@ -91,6 +93,7 @@ function Clients() {
   const told = (e: PortalPipelineEntry) => named(e.client) || matches(query, e.title, e.note);
   const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
   const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
+  if (off) return <PortalSoon title={w.title} />;
   const ready = !off && known && !overview.isLoading && Boolean(overview.data) && clients.length > 0;
   const chips = (
     <GlassChips
@@ -106,16 +109,14 @@ function Clients() {
   return (
     <TabScreen
       title={w.title}
-      {...useTabHeader()}
+      {...header}
       find={{ query, onQuery: setQuery }}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
       below={ready ? chips : null}
     >
       <View style={styles.in}>
-        {off ? (
-          <EmptyState size="page" icon="check" title={w.off} subtitle={w.offText} />
-        ) : !known || overview.isLoading ? (
+        {!known || overview.isLoading ? (
           <SkeletonList rows={5} />
         ) : !overview.data ? (
           <RetryLine onRetry={() => void overview.refetch()} />
@@ -193,6 +194,41 @@ function SeeAll({ text }: { text: string }) {
 function EmptyLine({ text }: { text: string }) {
   const { scheme } = useTheme();
   return <RNText style={[styles.empty, { color: glassInk(scheme).ink3 }]}>{text}</RNText>;
+}
+
+/** "Em breve"'s pill: the lime tint under the green that reads as words (5:1 and more in both themes). */
+const SOON_TINT = { dark: "rgba(156, 250, 5, 0.14)", light: "rgba(127, 216, 0, 0.16)" } as const;
+
+/**
+ * Portal where the approval portal isn't this workspace's (the server keeps it for one workspace, ADR 9001 §18): what
+ * it will be, in one glass card with the Doug, then "Em breve". No data and nothing to press, so no search either, and
+ * the tab carries no dot (`placeItems`). The owner's decision, the same on the web through the shared `portalHere`.
+ */
+function PortalSoon({ title }: { title: string }) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const line = t("mobile.vidro.board.portal.soonLine");
+  const soon = t("mobile.vidro.board.portal.soon");
+  return (
+    <TabScreen title={title} noSearch>
+      <View style={styles.in}>
+        <GlassCard radius={24} style={styles.soonCard}>
+          <View accessible accessibilityLabel={`${line} ${soon}`} style={styles.soonBody}>
+            <DougLogo size={56} />
+            <RNText maxFontSizeMultiplier={1.4} style={[styles.soonLine, { color: ink.ink }]}>
+              {line}
+            </RNText>
+            <View style={[styles.soonTag, { backgroundColor: SOON_TINT[scheme === "dark" ? "dark" : "light"] }]}>
+              <RNText maxFontSizeMultiplier={1.3} style={[styles.soonWord, { color: ink.green }]}>
+                {soon}
+              </RNText>
+            </View>
+          </View>
+        </GlassCard>
+      </View>
+    </TabScreen>
+  );
 }
 
 /**
@@ -392,4 +428,10 @@ const styles = StyleSheet.create({
   quote: { fontFamily: DB_FONTES.texto600, fontSize: 15, lineHeight: 20 },
   idle: { opacity: 0.6 },
   pressed: { opacity: 0.7 },
+  // "Em breve" (`PortalSoon`): 24 inside the card, its logo, line and pill 16 apart, centered as one thing.
+  soonCard: { padding: 24 },
+  soonBody: { alignItems: "center", gap: 16 },
+  soonLine: { fontFamily: DB_FONTES.texto500, fontSize: 15, lineHeight: 22, textAlign: "center" },
+  soonTag: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
+  soonWord: { fontFamily: DB_FONTES.texto600, fontSize: 12.5, lineHeight: 17, letterSpacing: 0.2 },
 });

@@ -9853,5 +9853,11 @@
   },
   "vidro.computer.asked": {
     "value": "{{name}} asked for your help"
+  },
+  "vidro.board.portal.soonLine": {
+    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
+  },
+  "vidro.board.portal.soon": {
+    "value": "Coming soon"
   }
 }

@@ -3716,7 +3716,9 @@
         "approved": "已批准 {{percent}}%",
         "noAnswers": "没有待处理的回复",
         "noScheduled": "还没有预约内容",
-        "edit": "编辑{{name}}"
+        "edit": "编辑{{name}}",
+        "soonLine": "你将在这里通过客户专属链接，和客户一起审批帖子和视频。",
+        "soon": "即将推出"
       },
       "review": {
         "toSee": "待查看",

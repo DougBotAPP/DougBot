@@ -3716,7 +3716,9 @@
         "approved": "{{percent}}% disetujui",
         "noAnswers": "Tidak ada jawaban yang menunggu",
         "noScheduled": "Belum ada yang terjadwal",
-        "edit": "Edit {{name}}"
+        "edit": "Edit {{name}}",
+        "soonLine": "Di sini kamu akan menyetujui postingan dan video bersama klienmu, lewat tautan khusus untuk mereka.",
+        "soon": "Segera hadir"
       },
       "review": {
         "toSee": "Untuk dilihat",
