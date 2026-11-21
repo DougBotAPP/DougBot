@@ -1,8 +1,71 @@
-/** The redesign's words for places (docs/adr/doug-0054-redesign-vidro.md), English (the source) and Brazilian Portuguese. */
+/**
+ * The redesign's words for Decisões and the agent's profile (docs/adr/doug-0054-redesign-vidro.md), English (the
+ * source) and Brazilian Portuguese.
+ */
 export const placesEn = {
-  places: {},
+  places: {
+    chipAll: "All · {{count}}",
+    chip: {
+      approve: "Approve",
+      connect: "Connect",
+      spend: "Spending",
+      history: "History",
+    },
+    noneOfKind: "Nothing of this kind waits on you.",
+    connect: "Connect",
+    see: "See",
+    schedule: "Schedule",
+    ideas: "Team ideas",
+    seeAll: "See all",
+    accept: "Accept",
+    clientChanges: "Client changes",
+    clientAsked_one: "{{name}} asked for a change",
+    clientAsked_other: "{{name}} asked for {{count}} changes",
+    canUse: "Can use",
+    howItWorks: "How it works",
+    on: "On",
+    off: "Off",
+    readOnly: "Only reads",
+    asksOk: "Asks for your ok",
+    knows: "What it already knows",
+    things_one: "{{count}} thing",
+    things_other: "{{count}} things",
+    callTitle: "Call {{name}}",
+    callVoice: "Live voice",
+    callPhone: "Phone call",
+  },
 };
 
 export const placesPtBR = {
-  places: {},
+  places: {
+    chipAll: "Tudo · {{count}}",
+    chip: {
+      approve: "Aprovar",
+      connect: "Conectar",
+      spend: "Gastos",
+      history: "Histórico",
+    },
+    noneOfKind: "Nada desse tipo espera você.",
+    connect: "Conectar",
+    see: "Ver",
+    schedule: "Agendar",
+    ideas: "Ideias do time",
+    seeAll: "Ver todas",
+    accept: "Aceitar",
+    clientChanges: "Alterações de clientes",
+    clientAsked_one: "{{name}} pediu uma alteração",
+    clientAsked_other: "{{name}} pediu {{count}} alterações",
+    canUse: "Pode usar",
+    howItWorks: "Como trabalha",
+    on: "Ligado",
+    off: "Desligado",
+    readOnly: "Só lê",
+    asksOk: "Pede seu ok",
+    knows: "O que já sabe",
+    things_one: "{{count}} coisa",
+    things_other: "{{count}} coisas",
+    callTitle: "Ligar para {{name}}",
+    callVoice: "Voz ao vivo",
+    callPhone: "Ligação pelo telefone",
+  },
 };

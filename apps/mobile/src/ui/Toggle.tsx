@@ -58,7 +58,13 @@ export function ToggleSwitch({ value }: { value: boolean }) {
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: 16 * k.value }] }));
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(k.value, [0, 1], [off, on]) }));
   return (
-    <Animated.View style={[switchStyles.track, { borderColor: scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.08)" }, track]}>
+    <Animated.View
+      style={[
+        switchStyles.track,
+        { borderColor: scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.08)" },
+        track,
+      ]}
+    >
       <Animated.View style={[switchStyles.knob, knob]} />
     </Animated.View>
   );

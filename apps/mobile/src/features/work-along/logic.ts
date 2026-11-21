@@ -84,11 +84,16 @@ export const alongInAccessory = (os: string, version: string | number) => os ===
 /** The strip's height: the tab roots' lists keep as much room at their end, so no row moves under it. */
 export const ALONG_STRIP = 48;
 
-/** UIKit's tab bar before iOS 26, over the home indicator's room: the strip sits on its top edge. */
-const LEGACY_TAB_BAR = 49;
+/**
+ * The redesign's floating tab bar (`FloatingTabBar`: 64 tall, floating `max(safe - 10, 12)` over the screen's foot)
+ * and the room between it and the strip.
+ */
+const FLOATING_BAR = 64;
+const OVER_BAR = 8;
 
 /**
- * How far over the screen's bottom the strip sits: on the tab bar's top. Android lays a tab root out above its bar;
- * older iOS lays it under its translucent bar.
+ * How far over the screen's bottom the strip sits: just over the floating tab bar, the same on both platforms (the
+ * bar is ours now, not the system's).
  */
-export const alongStripBottom = (os: string, safeBottom: number) => (os === "ios" ? safeBottom + LEGACY_TAB_BAR : 0);
+export const alongStripBottom = (_os: string, safeBottom: number) =>
+  Math.max(safeBottom - 10, 12) + FLOATING_BAR + OVER_BAR;

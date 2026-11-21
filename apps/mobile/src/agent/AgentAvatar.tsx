@@ -8,6 +8,7 @@ import { botDoAgente, estadoDoModo, svgDoBot } from "@/brand/bots";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
+import { DougLogo } from "@/ui/DougLogo";
 import { useTheme } from "@/ui/theme";
 import type { AgentLookInput } from "./looks";
 import { type AgentMode, agentLayout, framedLayout, poseFor, STILL_T } from "./poses";
@@ -143,6 +144,7 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
     ? tr(estado === "trabalhando" ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
     : tr("mobile.a11y.agentPlain");
   const inset = Math.round(size * PHOTO_INSET);
+  const isDoug = "bot" in bot && bot.bot === "doug";
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
       {photo && !failed ? (
@@ -163,6 +165,9 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
             },
           ]}
         />
+      ) : isDoug ? (
+        // Doug's face everywhere is DougBot's official logo (the redesign's rule 6); the other agents keep theirs.
+        <DougLogo size={size} />
       ) : (
         <SvgXml xml={xml} width={size} height={size} />
       )}

@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { VERDE_BOTAO } from "../brand/tokens";
+import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import type { IconName } from "./Icon";
 import { PressScale } from "./PressScale";
 import { TOOL_H, TOUCH } from "./rhythm";
@@ -69,7 +70,11 @@ export function primaryLook(theme: Pick<Theme, "colors">) {
   };
 }
 
-/** The tactile button: tonal gradient, a lit top edge, a spring press and a light haptic. */
+/**
+ * The redesign's button (docs/adr/doug-0054-redesign-vidro.md, rule 10): primary is the green action (solid lime with
+ * dark words in dark, green glass with dark green words in light), secondary clear glass, both with a rim drawn as a
+ * per-side border. No shadow: a button sits in list rows and cards, where a shadow is a layer redrawn on every frame.
+ */
 export function Button({
   variant,
   size = "md",
@@ -82,11 +87,12 @@ export function Button({
   hint,
 }: ButtonProps) {
   const theme = useTheme();
-  const { colors } = theme;
+  const { colors, scheme } = theme;
   const s = BUTTON_SIZES[size];
   const primary = variant === "primary";
-  const look = primaryLook(theme);
-  const textColor = primary ? look.text : variant === "ghost" || variant === "text" ? colors.muted : colors.ink;
+  const glass =
+    variant === "primary" ? glassLook(scheme, "green") : variant === "secondary" ? glassLook(scheme, "clear") : null;
+  const textColor = glass ? glass.ink : colors.muted;
   return (
     <PressScale
       onPress={onPress}
@@ -104,33 +110,23 @@ export function Button({
           alignSelf: wide ? "stretch" : "flex-start",
           opacity: disabled ? 0.5 : 1,
         },
-        primary ? { boxShadow: look.shadow } : null,
       ]}
     >
       <View
         style={[
           styles.face,
           { minHeight: s.height, borderRadius: s.radius, paddingHorizontal: variant === "text" ? 0 : s.padding },
-          variant === "secondary"
-            ? {
-                borderWidth: StyleSheet.hairlineWidth * 2,
-                borderColor: colors.glassEdge,
-                backgroundColor: colors.raised,
-              }
-            : null,
+          glass ? { ...glass.rim, borderWidth: glass.rimWidth } : null,
         ]}
       >
-        {primary ? (
-          <>
-            <LinearGradient colors={look.gradient} locations={look.locations} style={StyleSheet.absoluteFill} />
-            <View style={[styles.edge, { top: 0, backgroundColor: look.highlight }]} />
-            <View style={[styles.edge, { bottom: 0, backgroundColor: look.lowlight }]} />
-          </>
-        ) : variant === "secondary" ? (
-          <>
-            <LinearGradient colors={colors.glassCard} style={StyleSheet.absoluteFill} />
-            <View style={[styles.edge, { top: 0, backgroundColor: colors.glassTop }]} />
-          </>
+        {glass ? (
+          <LinearGradient
+            colors={glass.fill}
+            locations={glass.locations}
+            start={primary ? { x: 0, y: 0 } : GLASS_START}
+            end={primary ? { x: 1, y: 1 } : GLASS_END}
+            style={StyleSheet.absoluteFill}
+          />
         ) : null}
         {loading ? <ActivityIndicator size="small" color={textColor} /> : leading ? leading(textColor) : null}
         <RNText
@@ -156,5 +152,4 @@ const styles = StyleSheet.create({
     gap: 8,
     overflow: "hidden",
   },
-  edge: { position: "absolute", left: 0, right: 0, height: 1 },
 });

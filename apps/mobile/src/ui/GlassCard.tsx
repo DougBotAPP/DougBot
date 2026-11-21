@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { memo, type ReactNode } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { GLASS_END, GLASS_START, type GlassKind, glassBox, glassLook, litCorner } from "./glass";
+import { GLASS_END, GLASS_START, type GlassKind, glassBox, glassLook, litCorner } from "./glass-look";
 import { useTheme } from "./theme";
 
 export interface GlassCardProps {
@@ -19,7 +19,13 @@ export interface GlassCardProps {
  * border, two native views and nothing composited per frame, so a list of them scrolls as plain views do. Real blur is
  * only on the bars and sheets (`Glass`).
  */
-export const GlassCard = memo(function GlassCard({ kind = "card", radius = 22, lit = false, style, children }: GlassCardProps) {
+export const GlassCard = memo(function GlassCard({
+  kind = "card",
+  radius = 22,
+  lit = false,
+  style,
+  children,
+}: GlassCardProps) {
   const { scheme } = useTheme();
   const look = glassLook(scheme, kind);
   return (

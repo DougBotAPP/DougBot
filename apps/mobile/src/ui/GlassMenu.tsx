@@ -1,12 +1,12 @@
 import { Children, isValidElement, memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text as RNText, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "../brand/tokens";
 import { GlassCard } from "./GlassCard";
-import { glassInk } from "./glass";
+import { glassInk } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
-import { useTheme } from "./theme";
 import { ToggleSwitch } from "./Toggle";
+import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
 
 /**
@@ -70,7 +70,11 @@ export const GlassMenuRow = memo(function GlassMenuRow({
       accessibilityRole={isSwitch ? "switch" : "button"}
       accessibilityLabel={value ? `${label}, ${value}` : label}
       {...(isSwitch ? { accessibilityState: { checked: toggle, disabled } } : {})}
-      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: ink.hair } : null, disabled ? styles.off : null]}
+      style={({ pressed }) => [
+        styles.row,
+        pressed ? { backgroundColor: ink.hair } : null,
+        disabled ? styles.off : null,
+      ]}
     >
       {leading ? (
         leading
@@ -80,7 +84,9 @@ export const GlassMenuRow = memo(function GlassMenuRow({
         </GlassCard>
       ) : null}
       <View style={styles.words}>
-        <RNText style={[styles.label, { color: danger ? (scheme === "dark" ? "#FF8A8A" : "#D33333") : ink.ink }]}>{label}</RNText>
+        <RNText style={[styles.label, { color: danger ? (scheme === "dark" ? "#FF8A8A" : "#D33333") : ink.ink }]}>
+          {label}
+        </RNText>
         {sub ? (
           <RNText numberOfLines={1} style={[styles.sub, { color: ink.ink3 }]}>
             {sub}
@@ -100,7 +106,14 @@ export const GlassMenuRow = memo(function GlassMenuRow({
 
 const styles = StyleSheet.create({
   hair: { height: StyleSheet.hairlineWidth, marginHorizontal: 14 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 52 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 52,
+  },
   off: { opacity: 0.5 },
   tile: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },

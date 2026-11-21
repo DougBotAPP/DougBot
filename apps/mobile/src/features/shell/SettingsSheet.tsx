@@ -1,16 +1,16 @@
 import { useSetChatPrefs } from "@dougbot/client";
-import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
-import { Alert, ScrollView, StyleSheet, Text as RNText, View } from "react-native";
+import { Alert, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { signOut } from "@/features/account";
 import { useOrg } from "@/providers/org";
 import { PersonAvatar, useTheme, useToast } from "@/ui";
-import { glassInk } from "@/ui/glass";
 import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
+import { glassInk } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { simpleSections } from "../settings/logic";
@@ -81,15 +81,29 @@ export function SettingsSheet() {
             </RNText>
           ) : null}
         </View>
-        <PressScale onPress={() => open("/workspaces-sheet")} accessibilityRole="button" accessibilityLabel={t("mobile.vidro.sheet.switch")}>
+        <PressScale
+          onPress={() => open("/workspaces-sheet")}
+          accessibilityRole="button"
+          accessibilityLabel={t("mobile.vidro.sheet.switch")}
+        >
           <GlassCard kind="clear" radius={999} style={styles.switch}>
             <RNText style={[styles.switchWords, { color: ink.ink }]}>{t("mobile.vidro.sheet.switch")}</RNText>
           </GlassCard>
         </PressScale>
       </View>
       <GlassMenu>
-        <GlassMenuRow key="account" icon="person" label={t("mobile.vidro.sheet.account")} onPress={() => open("/me/account")} />
-        <GlassMenuRow key="notifications" icon="bell" label={t("mobile.me.notifications")} onPress={() => open("/me/notifications")} />
+        <GlassMenuRow
+          key="account"
+          icon="person"
+          label={t("mobile.vidro.sheet.account")}
+          onPress={() => open("/me/account")}
+        />
+        <GlassMenuRow
+          key="notifications"
+          icon="bell"
+          label={t("mobile.me.notifications")}
+          onPress={() => open("/me/notifications")}
+        />
       </GlassMenu>
       <GlassMenu>
         <GlassMenuRow key="general" icon="home" label={t("mobile.vidro.sheet.general")} onPress={() => open("/you")} />
@@ -115,12 +129,22 @@ export function SettingsSheet() {
             onPress={flipDev}
           />
           {devSectionShown(org) ? (
-            <GlassMenuRow key="developer" icon="sliders" label={t("mobile.vidro.sheet.developer")} onPress={() => open("/settings/advanced")} />
+            <GlassMenuRow
+              key="developer"
+              icon="sliders"
+              label={t("mobile.vidro.sheet.developer")}
+              onPress={() => open("/settings/advanced")}
+            />
           ) : null}
         </GlassMenu>
       ) : (
         <GlassMenu>
-          <GlassMenuRow key="developer" icon="sliders" label={t("mobile.vidro.sheet.developer")} onPress={() => open("/settings/advanced")} />
+          <GlassMenuRow
+            key="developer"
+            icon="sliders"
+            label={t("mobile.vidro.sheet.developer")}
+            onPress={() => open("/settings/advanced")}
+          />
         </GlassMenu>
       )}
       <GlassMenu>

@@ -1,6 +1,8 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useRef } from "react";
-import { Pressable, Text as RNText, ScrollView, type ScrollViewInstance, View } from "react-native";
+import { Pressable, Text as RNText, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import { Count } from "./Count";
+import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import type { IconName } from "./icons.data";
 import { SCREEN_X, TOOL_H, TOUCH } from "./rhythm";
@@ -31,9 +33,15 @@ export interface FiltersProps {
   onChange: (key: string) => void;
 }
 
-/** Horizontal pills over a list; the selected one is ink, and the row follows it when it changes from outside. */
+/**
+ * Horizontal glass chips over a list (the redesign's `.chip`): the chosen one green (solid lime in dark, green glass in
+ * light), the others clear glass, each rim a per-side border, no shadow. The row follows the chosen one when it changes
+ * from outside.
+ */
 export function Filters({ items, value, onChange }: FiltersProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const green = glassLook(scheme, "green");
+  const clear = glassLook(scheme, "clear");
   const row = useRef<ScrollViewInstance>(null);
   const lefts = useRef(new Map<string, number>());
   const chosen = typeof value === "string" ? [value] : value;
@@ -56,7 +64,8 @@ export function Filters({ items, value, onChange }: FiltersProps) {
     >
       {items.map((item) => {
         const on = chosen.includes(item.key);
-        const color = on ? colors.ink : colors.muted;
+        const look = on ? green : clear;
+        const color = on ? green.ink : colors.muted;
         const pill = (
           <Pressable
             key={item.key}
@@ -74,24 +83,31 @@ export function Filters({ items, value, onChange }: FiltersProps) {
             <View
               style={{
                 minHeight: TOOL_H,
-                paddingHorizontal: 14,
-                // DougBot: radius 8, the chosen one on the soft green (`--db-verde-suave`) with a 1 px green edge.
-                borderRadius: 8,
-                backgroundColor: on ? colors.chosen : colors.sunken,
-                borderWidth: 1,
-                borderColor: on ? colors.greenGlow : "transparent",
+                paddingHorizontal: 12,
+                // Round, as the mockups' chips: a pill you press to filter.
+                borderRadius: TOOL_H / 2,
+                overflow: "hidden",
+                ...look.rim,
+                borderWidth: look.rimWidth,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 6,
               }}
             >
+              <LinearGradient
+                colors={look.fill}
+                locations={look.locations}
+                start={GLASS_START}
+                end={GLASS_END}
+                style={StyleSheet.absoluteFill}
+              />
               <RNText
                 maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[systemText("subhead", weights.semibold), { color }]}
+                style={[systemText("footnote", on ? weights.semibold : weights.medium), { color }]}
               >
                 {item.label}
               </RNText>
-              {item.count !== undefined ? <Count value={item.count} size={15} color={color} /> : null}
+              {item.count !== undefined ? <Count value={item.count} size={13} color={color} /> : null}
             </View>
           </Pressable>
         );

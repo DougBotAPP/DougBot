@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
@@ -7,8 +6,14 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import type { AgentLookInput } from "@/agent/looks";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { DB_FONTES } from "@/brand/tokens";
-import { AgentAvatar, type AgentMode, Button, Icon, type IconName, ProviderLogo } from "@/ui";
+import { AgentAvatar, type AgentMode, Button, Icon, type IconName, useTheme } from "@/ui";
+import { DougLogo } from "@/ui/DougLogo";
+import { GlassCard } from "@/ui/GlassCard";
+import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
+import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
+import { SCREEN_X } from "@/ui/rhythm";
+import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { useColors } from "../shared/hooks";
 
@@ -79,30 +84,72 @@ export interface ProfileViewProps {
    * who it answers to, the note and its day). Absent: the whole page, as with "Mostrar opções avançadas" on.
    */
   simple?: ProfileSimple;
+  /** The right hand: its face is DougBot's logo (rule 6 of the redesign). */
+  doug?: boolean;
+  /**
+   * "Pode usar" as the redesign's glass menu: each app it may use with its logo and, for who may change it, a switch.
+   * Null: not shown to this viewer (the read-only names in `uses` stand in).
+   */
+  apps?: ProfileApp[] | null;
+  /** "Pode usar" with no app yet: who may connect one gets this way to it. */
+  onConnectApps?: () => void;
+  /** "Como trabalha": its approvals, its AI, what it knows, each opening its own screen. */
+  how?: ProfileHow[];
+}
+
+export interface ProfileApp {
+  key: string;
+  label: string;
+  /** A second line (how far it may go, when not everything). */
+  sub?: string;
+  logo: ReactNode;
+  on: boolean;
+  /** Absent: shown, not changed here. */
+  onToggle?: () => void;
+  busy?: boolean;
+}
+
+export interface ProfileHow {
+  key: string;
+  label: string;
+  value?: string;
+  sub?: string;
+  onPress?: () => void;
 }
 
 /** Tags shown before "+N". */
 const TAGS_SHOWN = 3;
-const FACE = 96;
+const FACE = 84;
 
+/**
+ * The redesign's profile (docs/adr/doug-0054-redesign-vidro.md, mockup `agente`): on the stage, the big face (84, the
+ * right hand's DougBot logo), its name and one line of what it does, Conversar in green and Ligar in clear glass, then
+ * "Pode usar" (its apps with their logos and switches) and "Como trabalha" (asks for your ok, its AI, what it knows),
+ * as glass menus. Everything else (Tarefas, Ajustes, its month, who it answers to, its day) stays under it, behind
+ * "Avançado" in simple mode.
+ */
 export function ProfileView(p: ProfileViewProps) {
+  const { t } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
   const glow = botColor(p.face.look);
   const dot = p.state?.tone === "working" ? c.green : p.state?.tone === "waiting" ? c.amber : c.faint;
-  const foot = p.talk ? TALK_H + DOCK_FOOT : 0;
+  const call = p.actions.find((a) => a.key === "call");
   return (
-    <View style={[styles.screen, { backgroundColor: c.bg }]}>
+    <View style={styles.screen}>
+      <Stage />
       <ScrollView
-        contentContainerStyle={{ paddingTop: p.top ?? 0, paddingBottom: insets.bottom + foot + 24 }}
+        contentContainerStyle={{ paddingTop: p.top ?? 0, paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Its color's light around the face, as the identity's ambient (a soft radial, 16%). */}
+        {/* Its color's light around the face, faint (rule 9: almost no color on the stage). */}
         <View pointerEvents="none" style={styles.ambient}>
           <Svg width="100%" height="100%">
             <Defs>
               <RadialGradient id="amb" cx="50%" cy="50%" rx="50%" ry="50%">
-                <Stop offset="0" stopColor={glow} stopOpacity={0.16} />
+                <Stop offset="0" stopColor={glow} stopOpacity={0.1} />
                 <Stop offset="1" stopColor={glow} stopOpacity={0} />
               </RadialGradient>
             </Defs>
@@ -111,39 +158,98 @@ export function ProfileView(p: ProfileViewProps) {
         </View>
         <View style={styles.prof}>
           <View style={styles.face}>
-            <AgentAvatar
-              agent={p.face.look}
-              size={FACE}
-              mode={p.face.mode}
-              name={p.name}
-              {...(p.face.expression ? { expression: p.face.expression } : {})}
-            />
+            {p.doug ? (
+              <DougLogo size={FACE} />
+            ) : (
+              <AgentAvatar
+                agent={p.face.look}
+                size={FACE}
+                mode={p.face.mode}
+                name={p.name}
+                radius={26}
+                {...(p.face.expression ? { expression: p.face.expression } : {})}
+              />
+            )}
           </View>
           <RNText
             accessibilityRole="header"
             maxFontSizeMultiplier={CHROME_MAX_SCALE}
-            style={[styles.name, { color: c.ink }]}
+            style={[styles.name, { color: ink.ink }]}
           >
             {p.name}
           </RNText>
           {p.what ? (
-            <RNText numberOfLines={2} style={[styles.role, { color: c.muted }]}>
+            <RNText numberOfLines={2} style={[styles.role, { color: ink.ink2 }]}>
               {p.what}
             </RNText>
           ) : null}
           {p.state ? (
-            <View style={[styles.now, pill(c)]}>
-              <View
-                style={[
-                  styles.dot,
-                  { backgroundColor: dot },
-                  p.state.tone === "idle" ? null : { boxShadow: `0 0 0 3px ${withOpacity(dot, 0.12)}, 0 0 8px ${dot}` },
-                ]}
-              />
-              <RNText numberOfLines={1} style={[styles.nowText, { color: c.ink }]}>
+            <View style={styles.now}>
+              <View style={[styles.dot, { backgroundColor: dot }]} />
+              <RNText numberOfLines={1} style={[styles.nowText, { color: ink.ink2 }]}>
                 {p.state.text}
               </RNText>
             </View>
+          ) : null}
+          {p.talk || call ? (
+            <View style={styles.head}>
+              {p.talk ? (
+                <Button variant="primary" label={p.talk.label} disabled={p.talk.disabled} onPress={p.talk.onPress} />
+              ) : null}
+              {call ? (
+                <Button variant="secondary" label={call.label} disabled={call.disabled} onPress={call.onPress} />
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.sections}>
+          {p.apps ? (
+            <>
+              <RNText accessibilityRole="header" style={[styles.lbl, { color: ink.ink3 }]}>
+                {t("mobile.vidro.places.canUse")}
+              </RNText>
+              {p.apps.length === 0 ? (
+                <GlassMenu>
+                  <GlassMenuRow
+                    key="none"
+                    label={t("agentPage.overview.noConnectors")}
+                    {...(p.onConnectApps ? { onPress: p.onConnectApps, value: t("simpleMode.agent.connect") } : {})}
+                  />
+                </GlassMenu>
+              ) : (
+                <GlassMenu>
+                  {p.apps.map((app) => (
+                    <GlassMenuRow
+                      key={app.key}
+                      leading={app.logo}
+                      label={app.label}
+                      {...(app.sub ? { sub: app.sub } : {})}
+                      {...(app.onToggle
+                        ? { toggle: app.on, onPress: app.onToggle, disabled: app.busy === true }
+                        : { value: app.on ? t("mobile.vidro.places.on") : t("mobile.vidro.places.off") })}
+                    />
+                  ))}
+                </GlassMenu>
+              )}
+            </>
+          ) : null}
+          {p.how && p.how.length > 0 ? (
+            <>
+              <RNText accessibilityRole="header" style={[styles.lbl, { color: ink.ink3 }]}>
+                {t("mobile.vidro.places.howItWorks")}
+              </RNText>
+              <GlassMenu>
+                {p.how.map((h) => (
+                  <GlassMenuRow
+                    key={h.key}
+                    label={h.label}
+                    {...(h.value ? { value: h.value } : {})}
+                    {...(h.sub ? { sub: h.sub } : {})}
+                    {...(h.onPress ? { onPress: h.onPress } : {})}
+                  />
+                ))}
+              </GlassMenu>
+            </>
           ) : null}
           {p.simple ? (
             <SimpleBlocks blocks={p.simple}>
@@ -154,20 +260,6 @@ export function ProfileView(p: ProfileViewProps) {
           )}
         </View>
       </ScrollView>
-      {p.talk ? (
-        // The page fades out under the button, as it did under the composer it replaces.
-        <LinearGradient
-          pointerEvents="none"
-          colors={[withOpacity(c.bg, 0), withOpacity(c.bg, 0.92), withOpacity(c.bg, 0.92)]}
-          locations={[0, 0.62, 1]}
-          style={[styles.fade, { height: FADE_H + insets.bottom }]}
-        />
-      ) : null}
-      {p.talk ? (
-        <View pointerEvents="box-none" style={[styles.dock, { bottom: insets.bottom + DOCK_FOOT }]}>
-          <Button variant="primary" wide label={p.talk.label} disabled={p.talk.disabled} onPress={p.talk.onPress} />
-        </View>
-      ) : null}
       {p.header}
     </View>
   );
@@ -184,27 +276,31 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
   return (
     <>
       <View style={styles.acts}>
-        {p.actions.map((a) => (
-          <PressScale
-            key={a.key}
-            onPress={a.onPress}
-            disabled={a.disabled}
-            accessibilityRole="button"
-            accessibilityLabel={a.label}
-            style={[styles.act, pill(c), a.disabled ? styles.off : null]}
-            contentStyle={styles.actIn}
-          >
-            <Icon name={a.icon} size={20} color={c.ink} />
-            <RNText numberOfLines={1} style={[styles.actText, { color: c.ink }]}>
-              {a.label}
-            </RNText>
-          </PressScale>
-        ))}
+        {/* Ligar is beside Conversar under the name: the rest of its ways here (Tarefas, Ajustes). */}
+        {p.actions
+          .filter((a) => a.key !== "call")
+          .map((a) => (
+            <PressScale
+              key={a.key}
+              onPress={a.onPress}
+              disabled={a.disabled}
+              accessibilityRole="button"
+              accessibilityLabel={a.label}
+              style={[styles.act, a.disabled ? styles.off : null]}
+            >
+              <GlassCard kind="clear" radius={22} style={styles.actIn}>
+                <Icon name={a.icon} size={20} color={c.ink} />
+                <RNText numberOfLines={1} style={[styles.actText, { color: c.ink }]}>
+                  {a.label}
+                </RNText>
+              </GlassCard>
+            </PressScale>
+          ))}
       </View>
 
-      {(simple ? p.reportsTo : p.uses || p.month || p.reportsTo) ? (
-        <View style={[styles.box, card(c)]}>
-          {p.uses && !simple ? (
+      {(simple ? p.reportsTo : (p.uses && !p.apps) || p.month || p.reportsTo) ? (
+        <GlassCard radius={22} style={styles.box}>
+          {p.uses && !simple && !p.apps ? (
             <Line label={t("mobile.agentLite.uses")} first>
               <View style={styles.tags}>
                 {p.uses.length === 0 ? (
@@ -217,7 +313,7 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
             </Line>
           ) : null}
           {p.month && !simple ? (
-            <Line label={t("mobile.agentLite.month")} first={!p.uses} onPress={p.month.onPress}>
+            <Line label={t("mobile.agentLite.month")} first={!p.uses || Boolean(p.apps)} onPress={p.month.onPress}>
               <View style={styles.monthRow}>
                 <View style={[styles.track, { backgroundColor: c.plate }]}>
                   <View
@@ -226,7 +322,6 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
                       {
                         width: `${Math.max(0, Math.min(100, p.month.percent))}%`,
                         backgroundColor: p.month.percent >= 90 ? c.amber : c.green,
-                        boxShadow: `0 0 10px ${withOpacity(p.month.percent >= 90 ? c.amber : c.green, 0.5)}`,
                       },
                     ]}
                   />
@@ -236,7 +331,7 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
             </Line>
           ) : null}
           {p.reportsTo ? (
-            <Line label={t("mobile.agentLite.reportsTo")} first={simple || (!p.uses && !p.month)}>
+            <Line label={t("mobile.agentLite.reportsTo")} first={simple || ((!p.uses || Boolean(p.apps)) && !p.month)}>
               {"none" in p.reportsTo ? (
                 <RNText style={[styles.lineText, { color: c.muted }]}>{p.reportsTo.none}</RNText>
               ) : (
@@ -249,14 +344,14 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
               )}
             </Line>
           ) : null}
-        </View>
+        </GlassCard>
       ) : null}
       {p.note}
 
       <RNText accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
         {t("common.today")}
       </RNText>
-      <View style={[styles.box, card(c)]}>
+      <GlassCard radius={22} style={styles.box}>
         {p.today.length === 0 ? (
           <View style={[styles.line, styles.first]}>
             <RNText style={[styles.lineText, { color: c.muted }]}>{p.todayEmpty}</RNText>
@@ -290,7 +385,7 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
             </Pressable>
           ))
         )}
-      </View>
+      </GlassCard>
     </>
   );
 }
@@ -304,78 +399,8 @@ function SimpleBlocks({ blocks, children }: { blocks: ProfileSimple; children: R
   const c = useColors();
   const [open, setOpen] = useState(false);
   const [whole, setWhole] = useState(false);
-  const spend = blocks.spend;
   return (
     <>
-      <Block
-        title={t("simpleMode.agent.does")}
-        action={blocks.does.onEdit ? { label: t("agent.edit"), onPress: blocks.does.onEdit } : undefined}
-      >
-        {blocks.does.text.trim() ? (
-          <Pressable
-            onPress={() => setWhole((w) => !w)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: whole }}
-          >
-            <RNText numberOfLines={whole ? undefined : DOES_LINES} style={[styles.blockText, { color: c.ink }]}>
-              {blocks.does.text.trim()}
-            </RNText>
-          </Pressable>
-        ) : (
-          <RNText style={[styles.blockText, { color: c.muted }]}>{blocks.does.empty}</RNText>
-        )}
-      </Block>
-      {blocks.uses ? (
-        <Block
-          title={t("agentFront.canUse")}
-          action={
-            blocks.uses.onConnect ? { label: t("simpleMode.agent.connect"), onPress: blocks.uses.onConnect } : undefined
-          }
-        >
-          {blocks.uses.apps.length === 0 ? (
-            <RNText style={[styles.blockText, { color: c.muted }]}>{blocks.uses.empty}</RNText>
-          ) : (
-            <View style={styles.tags}>
-              {blocks.uses.apps.map((u) => (
-                <Tag key={u} label={u} />
-              ))}
-            </View>
-          )}
-        </Block>
-      ) : null}
-      <Block
-        title={t("agentFront.ai")}
-        action={blocks.ai.onChange ? { label: t("simpleMode.agent.change"), onPress: blocks.ai.onChange } : undefined}
-      >
-        <View style={styles.aiLine}>
-          {blocks.ai.mark ? (
-            <ProviderLogo id={blocks.ai.mark} size="sm" />
-          ) : (
-            <Icon name="brain" size={18} color={c.muted} />
-          )}
-          <RNText style={[styles.blockText, styles.grow, { color: c.ink }]}>{blocks.ai.line}</RNText>
-        </View>
-      </Block>
-      {spend ? (
-        <Block title={t("simpleMode.agent.spend")} onPress={spend.onPress}>
-          {spend.percent !== null ? (
-            <View style={styles.monthRow}>
-              <View style={[styles.track, { backgroundColor: c.plate }]}>
-                <View
-                  style={[
-                    styles.fill,
-                    {
-                      width: `${Math.max(0, Math.min(100, spend.percent))}%`,
-                      backgroundColor: spend.percent >= 90 ? c.amber : c.green,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          ) : null}
-          <RNText style={[styles.blockText, { color: spend.percent === null ? c.muted : c.ink }]}>{spend.text}</RNText>
-        </Block>
-      ) : null}
       <Pressable
         onPress={() => setOpen((o) => !o)}
         accessibilityRole="button"
@@ -386,6 +411,27 @@ function SimpleBlocks({ blocks, children }: { blocks: ProfileSimple; children: R
         <RNText style={[styles.moreText, { color: c.ink2 }]}>{t("settings.advanced")}</RNText>
         <Icon name={open ? "up" : "down"} size={16} color={c.muted} />
       </Pressable>
+      {open ? (
+        // Its instructions as written, then the rest of the page.
+        <Block
+          title={t("simpleMode.agent.does")}
+          action={blocks.does.onEdit ? { label: t("agent.edit"), onPress: blocks.does.onEdit } : undefined}
+        >
+          {blocks.does.text.trim() ? (
+            <Pressable
+              onPress={() => setWhole((w) => !w)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: whole }}
+            >
+              <RNText numberOfLines={whole ? undefined : DOES_LINES} style={[styles.blockText, { color: c.ink }]}>
+                {blocks.does.text.trim()}
+              </RNText>
+            </Pressable>
+          ) : (
+            <RNText style={[styles.blockText, { color: c.muted }]}>{blocks.does.empty}</RNText>
+          )}
+        </Block>
+      ) : null}
       {open ? children : null}
     </>
   );
@@ -409,15 +455,17 @@ function Block({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? "button" : undefined}
-      style={({ pressed }) => [styles.block, card(c), pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.blockPress, pressed ? styles.pressed : null]}
     >
-      <View style={styles.blockHead}>
-        <RNText accessibilityRole="header" style={[styles.blockTitle, { color: c.ink }]}>
-          {title}
-        </RNText>
-        {action ? <Button variant="secondary" size="sm" label={action.label} onPress={action.onPress} /> : null}
-      </View>
-      {children}
+      <GlassCard radius={22} style={styles.block}>
+        <View style={styles.blockHead}>
+          <RNText accessibilityRole="header" style={[styles.blockTitle, { color: c.ink }]}>
+            {title}
+          </RNText>
+          {action ? <Button variant="secondary" size="sm" label={action.label} onPress={action.onPress} /> : null}
+        </View>
+        {children}
+      </GlassCard>
     </Pressable>
   );
 }
@@ -499,45 +547,43 @@ export const pill = (c: Colors): StyleProp<ViewStyle> => ({
   borderTopColor: c.glassTop,
 });
 
-/** A card on the stage: one step up, its edge. */
+/** A card on the stage: one step up, its edge lit on top as the redesign's glass rim (a border, never a shadow). */
 export const card = (c: Colors): StyleProp<ViewStyle> => ({
   backgroundColor: c.raised,
   borderWidth: 1,
   borderColor: c.glassEdge,
+  borderTopColor: c.glassTop,
 });
-
-const TALK_H = 44;
-/** The fade under the talk button (the composer's, 170 tall). */
-const FADE_H = 130;
-/** The talk button 28 over the home indicator's area, where the composer it replaces sat. */
-const DOCK_FOOT = 28;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   ambient: { position: "absolute", left: "50%", top: 0, width: 440, height: 380, marginLeft: -220 },
   // 16 from the sides; the face 4 under the bar.
-  prof: { alignItems: "center", paddingHorizontal: 16, paddingTop: 4 },
+  prof: { alignItems: "center", paddingHorizontal: SCREEN_X, paddingTop: 6, paddingBottom: 14 },
   face: { width: FACE, height: FACE },
-  name: { fontFamily: DB_FONTES.titulo700, fontSize: 28, lineHeight: 34, letterSpacing: -0.56, marginTop: 14 },
-  role: { fontFamily: DB_FONTES.texto400, fontSize: 15, lineHeight: 20, marginTop: 2, textAlign: "center" },
-  now: {
-    marginTop: 12,
-    minHeight: 32,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    maxWidth: "100%",
+  name: { fontFamily: DB_FONTES.titulo800, fontSize: 24, lineHeight: 30, letterSpacing: -0.6, marginTop: 12 },
+  role: { fontFamily: DB_FONTES.texto400, fontSize: 14, lineHeight: 20, marginTop: 2, textAlign: "center" },
+  now: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" },
+  // Conversar and Ligar under the name, 8 apart.
+  head: { flexDirection: "row", gap: 8, marginTop: 14 },
+  sections: { paddingHorizontal: 16, gap: 10, paddingTop: 8 },
+  lbl: {
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 10.5,
+    lineHeight: 14,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    paddingHorizontal: 6,
+    paddingTop: 4,
   },
   dot: { width: 7, height: 7, borderRadius: 4 },
   nowText: { fontFamily: DB_FONTES.texto500, fontSize: 13, lineHeight: 18, flexShrink: 1 },
-  acts: { flexDirection: "row", gap: 10, marginTop: 20, alignSelf: "stretch" },
+  acts: { flexDirection: "row", gap: 10, marginTop: 4, alignSelf: "stretch" },
   act: { flex: 1, height: 64, borderRadius: 22 },
-  actIn: { alignItems: "center", justifyContent: "center", gap: 5 },
+  actIn: { flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },
   actText: { fontFamily: DB_FONTES.texto500, fontSize: 12.5, lineHeight: 16 },
   off: { opacity: 0.5 },
-  box: { alignSelf: "stretch", marginTop: 12, borderRadius: 26, paddingHorizontal: 16, paddingVertical: 6 },
+  box: { alignSelf: "stretch", marginTop: 2, paddingHorizontal: 16, paddingVertical: 6 },
   line: {
     flexDirection: "row",
     alignItems: "center",
@@ -556,7 +602,8 @@ const styles = StyleSheet.create({
   tagText: { fontFamily: DB_FONTES.texto500, fontSize: 12.5, lineHeight: 16 },
   monthRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   // Simple mode's blocks: 16 inside, 12 apart, the title and its action on one line (`ACT_LINE`'s 32 small button).
-  block: { alignSelf: "stretch", marginTop: 12, borderRadius: 26, padding: 16, gap: 8 },
+  blockPress: { alignSelf: "stretch" },
+  block: { padding: 16, gap: 8 },
   blockHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 32 },
   blockTitle: { fontFamily: DB_FONTES.titulo700, fontSize: 16, lineHeight: 22, flexShrink: 1 },
   blockText: { fontFamily: DB_FONTES.texto400, fontSize: 14.5, lineHeight: 20 },
@@ -579,14 +626,11 @@ const styles = StyleSheet.create({
     fontFamily: DB_FONTES.titulo700,
     fontSize: 16,
     lineHeight: 22,
-    paddingTop: 18,
-    paddingBottom: 8,
-    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingHorizontal: 6,
   },
   todayLine: { minHeight: 52, paddingVertical: 6 },
   tick: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   todayTitle: { fontFamily: DB_FONTES.texto500, fontSize: 14.5, lineHeight: 18 },
   todaySub: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 16 },
-  dock: { position: "absolute", left: 12, right: 12 },
-  fade: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

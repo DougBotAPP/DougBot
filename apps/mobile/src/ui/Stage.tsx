@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
-import { stageLook } from "./glass";
+import { stageLook } from "./glass-look";
 import { useTheme } from "./theme";
 
 /**
@@ -18,8 +18,19 @@ export const Stage = memo(function Stage() {
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
-      <LinearGradient colors={look.light} locations={[0, 0.35, 0.7]} start={{ x: 0, y: 0 }} end={{ x: 0.55, y: 1 }} style={StyleSheet.absoluteFill} />
-      <LinearGradient colors={look.touch} start={{ x: 1, y: 0 }} end={{ x: 0.45, y: 0.4 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient
+        colors={look.light}
+        locations={[0, 0.35, 0.7]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.55, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <LinearGradient
+        colors={look.touch}
+        start={{ x: 1, y: 0 }}
+        end={{ x: 0.45, y: 0.4 }}
+        style={StyleSheet.absoluteFill}
+      />
     </View>
   );
 });

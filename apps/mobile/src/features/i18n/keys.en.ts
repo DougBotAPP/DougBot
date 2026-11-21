@@ -2,6 +2,7 @@ import type { Widen } from "@dougbot/i18n/widen";
 import { boardEn } from "./vidro/board";
 import { chatEn } from "./vidro/chat";
 import { homeEn } from "./vidro/home";
+import { phoneEn } from "./vidro/phone";
 import { placesEn } from "./vidro/places";
 import { shellEn } from "./vidro/shell";
 
@@ -3863,6 +3864,7 @@ export const featureKeysEn = {
     ...chatEn,
     ...boardEn,
     ...placesEn,
+    ...phoneEn,
   },
 };
 

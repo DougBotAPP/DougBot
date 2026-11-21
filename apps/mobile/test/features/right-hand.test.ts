@@ -180,10 +180,11 @@ test("its greeting of a newcomer is the one ask only until they answer it, whate
   expect(welcomeOpen(undefined, true)).toBe(false);
 });
 
-test("the right hand's conversation draws the checklist; Início shows who waits on your reply instead (doug-0014)", () => {
+test("the right hand's conversation draws the checklist; Início's Decisões widget shows what waits on you (doug-0014, redesign)", () => {
   const src = (f: string) => readFileSync(new URL(`../../src/features/${f}`, import.meta.url), "utf8");
   expect(src("right-hand/Intro.tsx")).toContain("<FirstRunCard agent={agent} channelId={channelId} />");
-  expect(src("chats/ChatsScreen.tsx")).toContain("<HomeWaiting ");
+  expect(src("chats/ChatsScreen.tsx")).toContain("<HomeWidgets />");
+  expect(src("home/WidgetBodies.tsx")).toContain("useWaitingItems()");
   // The apps row names what it reads, as the web's does, never "Sem apps" with apps connected; an invitation waiting
   // finishes the people row, saying who; a personal workspace's rows read its own words (ADR 0159).
   const card = src("right-hand/FirstRun.tsx");

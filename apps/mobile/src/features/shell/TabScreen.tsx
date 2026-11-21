@@ -2,18 +2,25 @@ import { BlurView } from "expo-blur";
 import { useIsFocused } from "expo-router";
 import { type ReactElement, type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, type RefreshControlProps, StyleSheet, Text as RNText, View } from "react-native";
-import Animated, { interpolate, type SharedValue, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { Pressable, type RefreshControlProps, Text as RNText, StyleSheet, View } from "react-native";
+import Animated, {
+  interpolate,
+  type SharedValue,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DB_FONTES } from "@/brand/tokens";
 import { LivePause } from "@/agent/live";
+import { DB_FONTES } from "@/brand/tokens";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
 import { blurHere, tabBarRoom, useReducedTransparency } from "@/ui/FloatingTabBar";
-import { barTint, glassInk, glassLook } from "@/ui/glass";
 import { GlassCard } from "@/ui/GlassCard";
+import { barTint, glassInk, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { useMyFace } from "../shared/tabHeader";
@@ -38,7 +45,9 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
   return (
     <View style={[styles.top, { paddingTop: safe.top, height: safe.top + TOP_ROW }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
-        {blurred ? <BlurView intensity={30} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+        {blurred ? (
+          <BlurView intensity={30} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+        ) : null}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, blurred) }]} />
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
       </Animated.View>
@@ -46,7 +55,11 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
         <View style={styles.logo}>
           <DougLogo size={28} />
         </View>
-        <RNText accessibilityRole="header" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.brand, { color: ink.ink }]}>
+        <RNText
+          accessibilityRole="header"
+          maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          style={[styles.brand, { color: ink.ink }]}
+        >
           DougBot
         </RNText>
         <View style={styles.right}>
@@ -77,7 +90,15 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
 }
 
 /** The page's title, small (≈22 Manrope 800), with the small search field beside it (rule 5). */
-export function TitleRow({ title, actions, search = true }: { title: string; actions?: HeaderAction[]; search?: boolean }) {
+export function TitleRow({
+  title,
+  actions,
+  search = true,
+}: {
+  title: string;
+  actions?: HeaderAction[];
+  search?: boolean;
+}) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
@@ -115,7 +136,11 @@ export function TitleRow({ title, actions, search = true }: { title: string; act
           ]}
         >
           <Icon name="search" size={14} color={ink.ink3} />
-          <RNText numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.searchText, { color: ink.ink3 }]}>
+          <RNText
+            numberOfLines={1}
+            maxFontSizeMultiplier={CHROME_MAX_SCALE}
+            style={[styles.searchText, { color: ink.ink3 }]}
+          >
             {t("mobile.vidro.search")}
           </RNText>
         </Pressable>
@@ -156,7 +181,16 @@ export interface TabScreenProps {
  * A tab root of the redesign: the stage, the fixed top bar, the small title and search, then the content, scrolling
  * under the top bar and clear of the floating tab bar. Agents inside stop moving while the tab is not on show.
  */
-export function TabScreen({ title, actions, noSearch, below, children, refreshControl, onScrollBeginDrag, scrollEnabled = true }: TabScreenProps) {
+export function TabScreen({
+  title,
+  actions,
+  noSearch,
+  below,
+  children,
+  refreshControl,
+  onScrollBeginDrag,
+  scrollEnabled = true,
+}: TabScreenProps) {
   const safe = useSafeAreaInsets();
   const focused = useIsFocused();
   const foot = useContext(TabFoot);
@@ -174,7 +208,10 @@ export function TabScreen({ title, actions, noSearch, below, children, refreshCo
           contentInsetAdjustmentBehavior="never"
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingTop: safe.top + TOP_ROW, paddingBottom: tabBarRoom(safe.bottom) + (foot?.height ?? 0) }}
+          contentContainerStyle={{
+            paddingTop: safe.top + TOP_ROW,
+            paddingBottom: tabBarRoom(safe.bottom) + (foot?.height ?? 0),
+          }}
         >
           <TitleRow title={title} {...(actions ? { actions } : {})} search={!noSearch} />
           {below}
@@ -191,13 +228,20 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
-  row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20 },
+  row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: SCREEN_X },
   logo: { borderRadius: 8, overflow: "hidden" },
   brand: { fontFamily: DB_FONTES.titulo800, fontSize: 16, letterSpacing: -0.5 },
   right: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 8 },
   round: { width: 34, height: 34, borderRadius: 17 },
   roundFace: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 10 },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: SCREEN_X,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
   title: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.66 },
   action: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   search: {
@@ -213,4 +257,3 @@ const styles = StyleSheet.create({
   sunk: { backgroundColor: "rgba(0, 0, 0, 0.28)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.05)" },
   searchText: { flex: 1, fontFamily: DB_FONTES.texto400, fontSize: 12.5 },
 });
-

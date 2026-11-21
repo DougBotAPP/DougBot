@@ -1,17 +1,17 @@
 import { useVideoReviews } from "@dougbot/client";
-import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
+import { type BottomTabBarProps, Tabs } from "expo-router/js-tabs";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
 import { useUnreadConversations, useUnreadThreads, useWaitingCount } from "@/features/shared/queries";
+import { PLACES, placeItems } from "@/features/shell/places";
 import { ALONG_STRIP } from "@/features/work-along/logic";
 import { AlongStrip, useWorkAlong } from "@/features/work-along/WorkAlong";
-import { PLACES, placeItems } from "@/features/shell/places";
 import { useOrg } from "@/providers/org";
 import { TabFoot, useTheme } from "@/ui";
 import { FloatingTabBar } from "@/ui/FloatingTabBar";
-import { stageLook } from "@/ui/glass";
+import { stageLook } from "@/ui/glass-look";
 
 /**
  * The five places of the redesign (docs/adr/doug-0054-redesign-vidro.md, rule 3), exactly: Conversas, Portal, Decisões,
@@ -29,7 +29,13 @@ export default function TabsLayout() {
   const toSchedule = useToSchedule().items.length;
   const toReview = (useVideoReviews(useOrg().orgId).data ?? []).filter((r) => r.status === "in_review").length;
   const portalOn = usePortalOn();
-  const counts = { chats: unread, portal: toSchedule, decisions: pendingBadge(waiting, toSchedule), review: toReview, tools: 0 };
+  const counts = {
+    chats: unread,
+    portal: toSchedule,
+    decisions: pendingBadge(waiting, toSchedule),
+    review: toReview,
+    tools: 0,
+  };
   const items = placeItems(t, counts, portalOn);
   // Long work and what waits on you go with you across the tabs: a strip over the floating bar.
   const along = useWorkAlong();

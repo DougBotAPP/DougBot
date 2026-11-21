@@ -1,16 +1,16 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text as RNText, View } from "react-native";
+import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { Icon, useTheme } from "@/ui";
-import { glassInk } from "@/ui/glass";
 import { GlassCard } from "@/ui/GlassCard";
+import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { openTool, type ToolShown, useAllTools } from "../chats/AllSheet";
 import { WhatsAppMark } from "../whatsapp/look";
-import { toolTiles } from "./tools";
 import { TabScreen } from "./TabScreen";
+import { toolTiles } from "./tools";
 
 /**
  * Ferramentas (rule 15): every tool that isn't one of the five places, as glass tiles two to a row: Tarefas, Rotinas,
@@ -46,7 +46,11 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
       <GlassCard radius={22} style={styles.tile}>
         <View style={styles.head}>
           <GlassCard kind="clear" radius={12} style={styles.glyph}>
-            {tool.icon === "whatsapp" ? <WhatsAppMark size={18} /> : <Icon name={tool.icon} size={18} color={ink.ink} />}
+            {tool.icon === "whatsapp" ? (
+              <WhatsAppMark size={18} />
+            ) : (
+              <Icon name={tool.icon} size={18} color={ink.ink} />
+            )}
           </GlassCard>
           {tool.count > 0 ? (
             <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.count, { color: ink.ink }]}>

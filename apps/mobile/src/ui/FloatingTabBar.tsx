@@ -1,11 +1,11 @@
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo, useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text as RNText, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { DB_FONTES } from "../brand/tokens";
-import { barTint, GLASS_END, GLASS_START, glassInk, glassLook, pendingDot, stageLook } from "./glass";
+import { barTint, GLASS_END, GLASS_START, glassInk, glassLook, pendingDot, stageLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
@@ -54,7 +54,13 @@ export function useReducedTransparency(): boolean {
 export const blurHere = (reducedTransparency: boolean) => Platform.OS === "ios" && !reducedTransparency;
 
 function Glyph({ name, color, size = 19 }: { name: PlaceGlyph; color: string; size?: number }) {
-  const p = { stroke: color, strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
+  const p = {
+    stroke: color,
+    strokeWidth: 1.6,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    fill: "none",
+  };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
       {name === "chat" ? <Path d="M4 5h16v11H9l-5 4z" {...p} /> : null}
@@ -115,7 +121,13 @@ const Tab = memo(function Tab({
     >
       {selected ? (
         <View style={[StyleSheet.absoluteFill, styles.chosen, { ...clear.rim, borderWidth: clear.rimWidth }]}>
-          <LinearGradient colors={clear.fill} locations={clear.locations} start={GLASS_START} end={GLASS_END} style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={clear.fill}
+            locations={clear.locations}
+            start={GLASS_START}
+            end={GLASS_END}
+            style={StyleSheet.absoluteFill}
+          />
         </View>
       ) : null}
       <Glyph name={item.glyph} color={glyphColor} />
@@ -189,7 +201,13 @@ export function FloatingTabBar({ items, current, onSelect, onReselect }: Floatin
             <BlurView intensity={40} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
           ) : null}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, blurred) }]} />
-          <LinearGradient colors={card.fill} locations={card.locations} start={GLASS_START} end={GLASS_END} style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={card.fill}
+            locations={card.locations}
+            start={GLASS_START}
+            end={GLASS_END}
+            style={StyleSheet.absoluteFill}
+          />
         </View>
         {items.map((item) => (
           <Tab key={item.key} item={item} selected={item.key === current} onPress={press} onLongPress={press} />

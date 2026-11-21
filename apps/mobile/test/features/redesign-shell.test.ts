@@ -1,0 +1,209 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { TOOLS } from "../../src/features/chats/all-tools";
+import { teamLast } from "../../src/features/chats/logic";
+import {
+  DEFAULT_HOME_WIDGETS,
+  dropIndex,
+  homeWidgetsOf,
+  localWidgetsOf,
+  moveWidget,
+  readWidgets,
+  toggleWidget,
+  weekBars,
+  widgetPages,
+  widgetsShown,
+  withLocalWidgets,
+} from "../../src/features/home/widgets";
+import { askAsMessage, callOver, phoneNumberOf } from "../../src/features/phone-call/logic";
+import { PLACES, placeItems } from "../../src/features/shell/places";
+import { devSectionShown, sheetSections } from "../../src/features/shell/settings-sheet";
+import { TOOLS_FIRST, toolTiles } from "../../src/features/shell/tools";
+import { glassBox, glassInk, glassLook, stageLook } from "../../src/ui/glass-look";
+import { translator } from "./fixtures";
+
+const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
+
+describe("the five places (rule 3)", () => {
+  test("exactly Conversas, Portal, Decisões, Revisão and Ferramentas, in that order", () => {
+    expect(PLACES.map((p) => p.place)).toEqual(["chats", "portal", "decisions", "review", "tools"]);
+    // Links that already open Decisões and Revisão keep working.
+    expect(PLACES.map((p) => p.route)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
+  });
+
+  test("a dot where something waits, and Portal only where the workspace has it", async () => {
+    const t = await translator("pt-BR");
+    const items = placeItems(t, { chats: 0, portal: 2, decisions: 3, review: 0, tools: 0 }, true);
+    expect(items.map((i) => i.dot)).toEqual([false, true, true, false, false]);
+    expect(items.map((i) => i.label)).toEqual(["Conversas", "Portal", "Decisões", "Revisão", "Ferramentas"]);
+    expect(items[2]?.a11y).toBe("3 esperando");
+    expect(placeItems(t, { chats: 0, portal: 0, decisions: 0, review: 0, tools: 0 }, false).map((i) => i.key)).toEqual([
+      "(chats)",
+      "activity",
+      "reviews",
+      "tools",
+    ]);
+  });
+});
+
+describe("Ferramentas (rule 2: nothing deleted, it moves)", () => {
+  test("the mockup's eight first, then every other tool, places and Buscar left out", () => {
+    const tiles = toolTiles(TOOLS).map((t) => t.key);
+    expect(tiles.slice(0, TOOLS_FIRST.length)).toEqual([...TOOLS_FIRST]);
+    expect(tiles).not.toContain("review");
+    expect(tiles).not.toContain("portal");
+    expect(tiles).not.toContain("search");
+    // Everything else the old sheet and tabs reached is still a tile.
+    for (const t of TOOLS) if (!["review", "portal", "search"].includes(t.key)) expect(tiles).toContain(t.key);
+  });
+});
+
+describe("the settings sheet (rule 4)", () => {
+  test("its three workspace sections, in order, only those the person opens", () => {
+    const main = [{ id: "usage" }, { id: "account" }, { id: "members" }, { id: "connectors" }];
+    expect(sheetSections(main).map((s) => s.id)).toEqual(["members", "connectors", "usage"]);
+    expect(sheetSections([{ id: "usage" }]).map((s) => s.id)).toEqual(["usage"]);
+  });
+
+  test("Modo Dev is the existing per-person choice (doug-0045's `advanced`): Desenvolvedor follows it", () => {
+    expect(devSectionShown({ chatPrefs: {} })).toBe(false);
+    expect(devSectionShown({ chatPrefs: { advanced: true } })).toBe(true);
+    // A server that can't keep the choice shows every option, as before.
+    expect(devSectionShown({} as never)).toBe(true);
+    expect(src("features/shell/SettingsSheet.tsx")).toContain("prefs.mutate({ advanced: !dev }");
+  });
+});
+
+describe("the home's widgets (rule 11)", () => {
+  test("defaults lead with Decisões and Alterações; a stored list is read back clean", () => {
+    expect(DEFAULT_HOME_WIDGETS.slice(0, 2)).toEqual(["decisions", "changes"]);
+    expect(readWidgets(["review", "nope", "review", 3, "decisions"])).toEqual(["review", "decisions"]);
+    expect(readWidgets("decisions")).toBeNull();
+  });
+
+  test("the server's choice first, then the phone's, then the defaults; an empty list is a choice", () => {
+    expect(homeWidgetsOf(["tasks"], ["review"])).toEqual(["tasks"]);
+    expect(homeWidgetsOf(undefined, ["review"])).toEqual(["review"]);
+    expect(homeWidgetsOf(undefined, null)).toEqual([...DEFAULT_HOME_WIDGETS]);
+    expect(homeWidgetsOf([], ["review"])).toEqual([]);
+  });
+
+  test("two to a page, toggled at the end, moved among the others", () => {
+    expect(widgetPages(["decisions", "changes", "working"])).toEqual([["decisions", "changes"], ["working"]]);
+    expect(toggleWidget(["decisions"], "review")).toEqual(["decisions", "review"]);
+    expect(toggleWidget(["decisions", "review"], "decisions")).toEqual(["review"]);
+    expect(moveWidget(["decisions", "changes", "working"], "working", 0)).toEqual(["working", "decisions", "changes"]);
+    expect(moveWidget(["decisions", "changes"], "decisions", 9)).toEqual(["changes", "decisions"]);
+  });
+
+  test("a drag lands a whole slot away, never past either end", () => {
+    expect(dropIndex(0, 180, 180, 4)).toBe(1);
+    expect(dropIndex(0, 60, 180, 4)).toBe(0);
+    expect(dropIndex(1, -900, 180, 4)).toBe(0);
+    expect(dropIndex(2, 2000, 180, 4)).toBe(3);
+  });
+
+  test("only what this workspace can show", () => {
+    expect(widgetsShown(["decisions", "agenda", "changes"], new Set(["decisions", "changes"]))).toEqual([
+      "decisions",
+      "changes",
+    ]);
+  });
+
+  test("the phone's own copy is per workspace and survives a bad value", () => {
+    const one = withLocalWidgets(null, "a", ["tasks"]);
+    const two = withLocalWidgets(one, "b", ["review"]);
+    expect(localWidgetsOf(two, "a")).toEqual(["tasks"]);
+    expect(localWidgetsOf(two, "b")).toEqual(["review"]);
+    expect(localWidgetsOf("{oops", "a")).toBeNull();
+    expect(localWidgetsOf(withLocalWidgets("{oops", "a", ["tasks"]), "a")).toEqual(["tasks"]);
+  });
+
+  test("the week's deliveries by day, oldest first", () => {
+    const now = new Date(2026, 10, 21, 15);
+    const bars = weekBars(
+      [
+        new Date(2026, 10, 21, 9).toISOString(),
+        new Date(2026, 10, 21, 10).toISOString(),
+        new Date(2026, 10, 15, 9).toISOString(),
+        new Date(2026, 10, 1).toISOString(),
+        null,
+        "bad",
+      ],
+      now,
+    );
+    expect(bars).toEqual([1, 0, 0, 0, 0, 0, 2]);
+  });
+});
+
+describe("the roster's order on the home", () => {
+  test("Clientes (channels and categories) first, then Time", () => {
+    const keys = teamLast([{ key: "agents" }, { key: "channels" }, { key: "people" }, { key: "category-x" }]).map(
+      (s) => s.key,
+    );
+    expect(keys).toEqual(["channels", "category-x", "agents", "people"]);
+  });
+});
+
+describe("asking Doug for a phone call", () => {
+  test("a number with its country code, or nothing", () => {
+    expect(phoneNumberOf("+55 11 99999-8888")).toBe("+5511999998888");
+    expect(phoneNumberOf("5511999998888")).toBe("+5511999998888");
+    expect(phoneNumberOf("99999-8888")).toBeNull();
+    expect(phoneNumberOf("abc")).toBeNull();
+  });
+
+  test("the same request as words for Doug, while the server has no route for it", () => {
+    expect(askAsMessage({ to: { kind: "me" }, purpose: "o orçamento" }, "+5511999998888", "pt")).toBe(
+      "Me liga no +5511999998888. Sobre: o orçamento",
+    );
+    expect(
+      askAsMessage({ to: { kind: "number", number: "+5511888887777", name: "Ana" }, purpose: "" }, null, "en"),
+    ).toBe("Call Ana (+5511888887777)");
+    expect(callOver("ended")).toBe(true);
+    expect(callOver("ringing")).toBe(false);
+  });
+});
+
+describe("the glass costs nothing per frame", () => {
+  test("every glass piece is a fill and per-side border colors, never a box shadow", () => {
+    for (const scheme of ["dark", "light"] as const)
+      for (const kind of ["card", "clear", "green", "own"] as const) {
+        const box = glassBox(glassLook(scheme, kind), 22);
+        expect("boxShadow" in box).toBe(false);
+        expect(box.borderTopColor).toBeTruthy();
+        expect(box.borderBottomColor).toBeTruthy();
+      }
+  });
+
+  test("only the brand's colors: no blue or teal in the glass (rule 7)", () => {
+    const text = src("ui/glass-look.ts");
+    for (const hex of text.match(/#[0-9A-F]{6}/gi) ?? []) {
+      const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+      expect(b > r + 24 && b > g).toBe(false);
+    }
+  });
+
+  test("light has no black or gray fills (rule 10): its stage, cards and controls are light", () => {
+    expect(stageLook("light").base).toBe("#EEF0EC");
+    for (const kind of ["card", "clear"] as const)
+      for (const f of glassLook("light", kind).fill) expect(f).toMatch(/255, 255, 255|246, 248, 250/);
+    expect(glassLook("light", "green").ink).toBe("#173A00");
+    expect(glassInk("dark").green).not.toBe(glassInk("light").green);
+  });
+
+  test("real blur only on the fixed layers: the tab bar, the top bar and the sheets", () => {
+    for (const file of [
+      "features/home/WidgetBodies.tsx",
+      "features/home/HomeWidgets.tsx",
+      "features/shell/ToolsScreen.tsx",
+      "ui/GlassCard.tsx",
+      "ui/GlassMenu.tsx",
+      "features/chats/ConversationRowView.tsx",
+    ])
+      expect(src(file)).not.toContain("BlurView");
+    expect(src("ui/FloatingTabBar.tsx")).toContain("BlurView");
+    expect(src("features/shell/TabScreen.tsx")).toContain("BlurView");
+  });
+});

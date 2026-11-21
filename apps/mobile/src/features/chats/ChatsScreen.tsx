@@ -11,28 +11,27 @@ import { useTranslation } from "react-i18next";
 import { RefreshControl, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, useTheme } from "@/ui";
+import { stageLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
-import { panelSurface } from "@/ui/surfaces";
 import { useCategoryMenus } from "../categories/menus";
 import { SetupNotice } from "../computer/SetupWait";
+import { HomeWidgets } from "../home/HomeWidgets";
+import { SectionLabel } from "../home/SectionLabel";
 import { chatHref } from "../links/logic";
 import { useOpenStart } from "../me/useStart";
 import { useOpenDm } from "../new/useOpenDm";
 import { OutageNotices } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
-import { useConversations, useHiddenAgents, useWaitingCount, useWorkingNow } from "../shared/queries";
+import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
+import { TabScreen } from "../shell/TabScreen";
 import { ConversationRowView } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
-import { DougPinned } from "./DougPinned";
 import { FirstAgentEmpty } from "./Greeting";
-import { HomeGlance } from "./HomeGlance";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { HomeTools } from "./HomeTools";
-import { HomeWaiting } from "./HomeWaiting";
 import {
   agentStarters,
   type ConversationRow,
@@ -40,6 +39,7 @@ import {
   type HomeBlock,
   homeLayout,
   type ListKind,
+  teamLast,
   withoutPinnedAgent,
   withoutQuietGeneral,
   withRightHand,
@@ -47,7 +47,6 @@ import {
 import { usePins } from "./pins";
 import { useAgentRowStates } from "./useHomeNow";
 import { useWaitingItems } from "./useWaitingItems";
-import { TabScreen } from "../shell/TabScreen";
 
 /** Rows of the home whose agent moves (a long list stays light). */
 const LIVE_ROWS = 6;
@@ -80,8 +79,6 @@ export function useHidesQuietGeneral(): boolean {
  * 0159) calls its channels group conversations and, while its person is alone in it, leaves a quiet #general out.
  */
 const OTHER_CHANNELS = "otherChannels";
-/** The agents waiting on your reply, its key among the closed sections. */
-const WAITING = "waitingAgents";
 
 export function ChatsScreen() {
   return (
@@ -109,8 +106,6 @@ function Home() {
   const list = useConversations();
   const work = useWorkingNow();
   const waiting = useWaitingItems();
-  // The pinned Doug's count is Pendentes' own badge: the two never disagree.
-  const waitingCount = useWaitingCount();
   const { collapsed, toggle } = useHomeCollapsed();
   const categories = useChannelCategories(orgId);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
@@ -139,6 +134,9 @@ function Home() {
   const pinnedId = rightHand && canTalk(rightHand) ? rightHand.id : undefined;
   const allRows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
   const rows = withoutPinnedAgent(allRows, pinnedId);
+  const pinnedRow = pinnedId
+    ? allRows.find((r) => r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId)
+    : undefined;
   const starters = useMemo(
     () => withoutPinnedAgent(agentStarters(dir.agents, hidden), pinnedId),
     [dir.agents, hidden, pinnedId],
@@ -146,11 +144,13 @@ function Home() {
   const pins = usePins();
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
   // keeps only channels on top.
-  const sections = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
+  const laid = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
     ...pins.pins,
     agents: [],
     people: [],
   });
+  // The redesign's order (rule 3's roster): Fixado (Doug), Clientes (channels and their categories), then Time.
+  const sections = teamLast(laid);
   // A section's title: a fixed one by its key (a personal workspace's channels are its group conversations), a
   // category by its name.
   const sectionTitle = (b: HomeBlock) =>
@@ -158,7 +158,11 @@ function Home() {
       ? b.name
       : personal && b.key === "channels"
         ? t("shell.channelsPersonal")
-        : t(`mobile.chats.section.${b.key as ListKind}`);
+        : b.key === "channels"
+          ? t("mobile.vidro.home.clients")
+          : b.key === "agents"
+            ? t("mobile.vidro.home.team")
+            : t(`mobile.chats.section.${b.key as ListKind}`);
   // A category's, or a personal workspace's group conversations': the plain "See all" under the section's title.
   const seeAllLabel = (b: HomeBlock) =>
     b.categoryId || (personal && b.key === "channels")
@@ -191,14 +195,21 @@ function Home() {
       {list.stale && !failed ? <HomeServerNotice retry={list.refetch} /> : null}
       {failed || empty || list.loading ? null : (
         <>
-          {/* Doug pinned on top: what the team is doing, what waits on you, his conversation and a call. */}
-          <DougPinned rows={list.rows} waiting={waitingCount} />
-          {/* The tools beside the tab bar's five (WhatsApp, Mídia, Buscar, Tarefas, and "Mais" with the rest). */}
-          <HomeTools />
-          {/* Under the tools, small cards: threads, the editor now, clients' changes. */}
-          <HomeGlance />
-          {/* The agents waiting on your reply, before the lists. */}
-          <HomeWaiting collapsed={collapsed.includes(WAITING)} onToggle={() => toggle(WAITING)} />
+          {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. */}
+          <HomeWidgets />
+          {/* Fixado: Doug's conversation, his logo for a face (rule 6). */}
+          {pinnedRow ? (
+            <View>
+              <SectionLabel text={t("mobile.vidro.home.pinned")} />
+              <ConversationRowView
+                row={pinnedRow}
+                compact={false}
+                live
+                agent={agentStates.get(pinnedRow.key)}
+                {...(pinnedRow.kind === "dm" && !pinnedRow.channelId ? { onStart: startDm } : {})}
+              />
+            </View>
+          ) : null}
         </>
       )}
       {failed ? (
@@ -265,7 +276,7 @@ function Home() {
                 : null;
             return (
               <SwipeRow key={r.key} right={mutePane ? [pinPane, mutePane] : pinPane}>
-                <View style={{ backgroundColor: panelSurface(scheme).backgroundColor }}>{view}</View>
+                <View style={{ backgroundColor: stageLook(scheme).base }}>{view}</View>
               </SwipeRow>
             );
           };

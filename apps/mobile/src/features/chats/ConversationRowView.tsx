@@ -11,7 +11,9 @@ import { GroupPhoto } from "@/features/shared/GroupPhoto";
 import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
 import { COMPACT_AVATAR, Count, LIST_AVATAR, LIST_PREVIEW, LineIcon, ListRow, PixelOrbit, Text } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { useTheme } from "@/ui/theme";
 import { workTitle } from "../agents/work";
 import type { RowAction } from "../categories/menus";
 import { agentIntro } from "../chat/intent";
@@ -84,6 +86,9 @@ export const ConversationRowView = memo(function ConversationRowView({
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const c = useColors();
+  // The redesign (rule 12): work under way reads in the brand's green, as words.
+  const { scheme } = useTheme();
+  const liveInk = glassInk(scheme).green;
   const when = useWhen();
   const presenceOf = usePresenceOf();
   const { org } = useOrg();
@@ -190,7 +195,11 @@ export const ConversationRowView = memo(function ConversationRowView({
           <Text
             variant="small"
             tone={tone === "working" ? "ink2" : "muted"}
-            style={[LIST_PREVIEW, styles.em, tone === "you" ? { color: c.amber } : null]}
+            style={[
+              LIST_PREVIEW,
+              styles.em,
+              tone === "you" ? { color: c.amber } : tone === "working" ? { color: liveInk } : null,
+            ]}
           >
             {word}
           </Text>
@@ -233,7 +242,11 @@ export const ConversationRowView = memo(function ConversationRowView({
           <Text
             variant="small"
             tone={work.tone === "working" ? "ink2" : "muted"}
-            style={[LIST_PREVIEW, styles.em, work.tone === "you" ? { color: c.amber } : null]}
+            style={[
+              LIST_PREVIEW,
+              styles.em,
+              work.tone === "you" ? { color: c.amber } : work.tone === "working" ? { color: liveInk } : null,
+            ]}
           >
             {work.text}
           </Text>
@@ -282,7 +295,12 @@ export const ConversationRowView = memo(function ConversationRowView({
     line = (
       <View style={styles.work}>
         <PixelOrbit color={orbitColor} size={ORBIT} />
-        <Text variant="small" tone="ink2" numberOfLines={1} style={[LIST_PREVIEW, styles.em, styles.shrink]}>
+        <Text
+          variant="small"
+          tone="ink2"
+          numberOfLines={1}
+          style={[LIST_PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
+        >
           {doing || t("mobile.chats.working")}
         </Text>
       </View>
@@ -386,7 +404,10 @@ export const ConversationRowView = memo(function ConversationRowView({
             value={badge}
             max={99}
             inverted
-            {...(mention ? { fill: TAB_BADGE.background, color: TAB_BADGE.text } : {})}
+            // A mention keeps the red; any other count is the redesign's lime pill (`.n`).
+            {...(mention
+              ? { fill: TAB_BADGE.background, color: TAB_BADGE.text }
+              : { fill: "#9CFA05", color: "#0A0A0A" })}
           />
         ) : null
       }

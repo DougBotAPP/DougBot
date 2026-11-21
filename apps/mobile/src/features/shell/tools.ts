@@ -25,5 +25,8 @@ export function toolTiles<T extends ToolDef>(available: readonly T[]): T[] {
     return i === -1 ? TOOLS_FIRST.length : i;
   };
   // A stable sort: the rest keeps the sheet's order.
-  return tiles.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t.key) - rank(b.t.key) || a.i - b.i).map(({ t }) => t);
+  return tiles
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => rank(a.t.key) - rank(b.t.key) || a.i - b.i)
+    .map(({ t }) => t);
 }

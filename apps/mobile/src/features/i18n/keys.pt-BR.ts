@@ -2,6 +2,7 @@ import type { LocaleStrings } from "@dougbot/i18n/plurals";
 import { boardPtBR } from "./vidro/board";
 import { chatPtBR } from "./vidro/chat";
 import { homePtBR } from "./vidro/home";
+import { phonePtBR } from "./vidro/phone";
 import { placesPtBR } from "./vidro/places";
 import { shellPtBR } from "./vidro/shell";
 
@@ -3743,5 +3744,6 @@ export const featureKeysPtBR = {
     ...chatPtBR,
     ...boardPtBR,
     ...placesPtBR,
+    ...phonePtBR,
   },
 } satisfies LocaleStrings;

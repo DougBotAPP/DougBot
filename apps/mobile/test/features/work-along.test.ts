@@ -6,7 +6,6 @@ import type { WorkItem } from "@dougbot/client/lib/working";
 import {
   ALONG_STRIP,
   alongHref,
-  alongInAccessory,
   alongRunId,
   alongStripBottom,
   alongWords,
@@ -91,22 +90,16 @@ describe("the work-along line, the phone's Agora (ADR 0128 addendum)", () => {
     expect(along?.others).toBe(1);
   });
 
-  test("iOS 26 holds it in the tab bar's accessory; Android and older iOS in a 48-point strip on the bar's top", () => {
-    expect(alongInAccessory("ios", "26.1")).toBe(true);
-    expect(alongInAccessory("ios", "18.4")).toBe(false);
-    expect(alongInAccessory("android", 35)).toBe(false);
+  test("a 48-point strip just over the redesign's floating tab bar, on every phone", () => {
     expect(ALONG_STRIP).toBe(48);
-    expect(alongStripBottom("android", 24)).toBe(0);
-    expect(alongStripBottom("ios", 34)).toBe(83);
-    // The tab roots keep its room at their lists' end, so no row moves under it; the layout gives it only where no
-    // accessory holds the line.
-    const shell = readFileSync(join(import.meta.dir, "../../src/ui/LargeTitleScreen.tsx"), "utf8");
-    expect(shell).toContain("bottom: safe.bottom + TAB_BAR + footRoom");
-    expect(shell).toContain("paddingBottom: bottomInset + (IOS ? 0 : footRoom)");
+    expect(alongStripBottom("android", 24)).toBe(86);
+    expect(alongStripBottom("ios", 34)).toBe(96);
+    // The tab roots keep its room at their lists' end, so no row moves under it; the bar's layout always gives it.
+    const shell = readFileSync(join(import.meta.dir, "../../src/features/shell/TabScreen.tsx"), "utf8");
+    expect(shell).toContain("tabBarRoom(safe.bottom) + (foot?.height ?? 0)");
     const layout = readFileSync(join(import.meta.dir, "../../app/(app)/(tabs)/_layout.tsx"), "utf8");
     expect(layout.replace(/\s+/g, " ")).toContain(
-      "along && !accessory ? { node: <AlongStrip lead={along.lead} others={along.others} />, height: ALONG_STRIP }",
+      "along ? { node: <AlongStrip lead={along.lead} others={along.others} />, height: ALONG_STRIP } : null",
     );
-    expect(layout).toContain("{along && accessory ? (");
   });
 });
