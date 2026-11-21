@@ -329,13 +329,11 @@ half4 main(float2 at) {
 `;
 
 /**
- * The trackpad's surface: a grid of dots that light up in the agent's color under each finger and along its trail,
- * and a ring that opens where it taps.
+ * The trackpad's surface (the redesign: glass, no dots): a soft glow in the brand's lime under each finger and along
+ * its short trail, a ring that opens where it taps, both fading at the pad's rounded edge.
  */
 export const TRACKPAD_SHADER = `
 uniform float2 size;
-uniform float gap;
-uniform float4 dotTone;
 uniform float4 glowTone;
 uniform float2 a;
 uniform float2 aTail;
@@ -350,21 +348,18 @@ float spot(float2 p, float2 s, float2 e) {
   float2 d = e - s;
   float len = dot(d, d);
   float k = len < 0.001 ? 0.0 : clamp(dot(p - s, d) / len, 0.0, 1.0);
-  return max(0.0, 1.0 - length(p - s - d * k) / 34.0);
+  float r = length(p - s - d * k) / 44.0;
+  return exp(-r * r * 2.4);
 }
 
 half4 main(float2 at) {
-  float2 c = (floor(at / gap) + 0.5) * gap;
-  float2 d = abs(at - c);
-  float glow = on * max(spot(c, a, aTail), two * spot(c, b, bTail));
+  float glow = on * max(spot(at, a, aTail), two * spot(at, b, bTail));
   if (ringT >= 0.0 && ringT < 1.0) {
-    float off = abs(length(c - ring) - ringT * 114.0);
-    glow = max(glow, max(0.0, 1.0 - off / 12.0) * (1.0 - ringT));
+    float off = abs(length(at - ring) - ringT * 96.0);
+    glow = max(glow, exp(-off * off / 90.0) * (1.0 - ringT) * 0.85);
   }
-  bool lit = glow > 0.02;
-  if (max(d.x, d.y) > (lit ? 1.5 + glow : 1.0)) return half4(0.0);
-  float4 tone = lit ? glowTone : dotTone;
-  float alpha = lit ? min(1.0, 0.25 + glow) : tone.a;
-  return half4(float4(tone.rgb * alpha, alpha));
+  float edge = min(min(at.x, at.y), min(size.x - at.x, size.y - at.y));
+  float alpha = glowTone.a * clamp(glow, 0.0, 1.0) * smoothstep(0.0, 22.0, edge);
+  return half4(float4(glowTone.rgb * alpha, alpha));
 }
 `;

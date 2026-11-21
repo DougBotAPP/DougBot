@@ -1,32 +1,10 @@
 import type { Agent, Memory } from "@dougbot/client";
+import { displayCase } from "../shared/logic";
+
+export { displayCase };
 
 /** How many rows each list under the sky shows. */
 export const LIST_COUNT = 5;
-
-/** Words kept as written inside a name when it is shouted ("JOÃO (SEO)" → "João (SEO)"). */
-const KEPT = /^\(.*\)$/;
-
-/**
- * A name as people write it, for chips and lists: one typed in capitals ("ROSA", "JUNIN") reads "Rosa", "Junin"; a
- * name already in mixed case, a short acronym ("QA", "IA") and what is in parentheses stay as they are.
- */
-export function displayCase(name: string): string {
-  const letters = name.replace(/[^\p{L}]/gu, "");
-  if (letters.length <= 2 || letters !== letters.toLocaleUpperCase() || letters === letters.toLocaleLowerCase())
-    return name;
-  let inParens = false;
-  return name
-    .split(/(\s+)/)
-    .map((w) => {
-      if (w.startsWith("(")) inParens = true;
-      const keep = inParens || KEPT.test(w);
-      if (w.endsWith(")")) inParens = false;
-      if (keep || !/\p{L}/u.test(w)) return w;
-      const lower = w.toLocaleLowerCase();
-      return lower.charAt(0).toLocaleUpperCase() + lower.slice(1);
-    })
-    .join("");
-}
 
 /** The filter "Tudo" and one per agent that knows something, the one who knows most first, in display case. */
 export function agentFilters(memories: Memory[], agents: Pick<Agent, "id" | "name">[], all: string) {

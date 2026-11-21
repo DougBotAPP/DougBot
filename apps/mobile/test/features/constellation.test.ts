@@ -217,6 +217,10 @@ describe("the lists under the sky", () => {
     expect(displayCase("ANA PAULA")).toBe("Ana Paula");
     expect(displayCase("QA")).toBe("QA");
     expect(displayCase("Doug")).toBe("Doug");
+    // Typed all in lower case: its capital, the rest as typed.
+    expect(displayCase("junin")).toBe("Junin");
+    expect(displayCase("ana paula")).toBe("Ana paula");
+    expect(displayCase("ia")).toBe("ia");
   });
 
   test("the chip row fades only on the side that has more chips", () => {

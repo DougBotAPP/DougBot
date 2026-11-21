@@ -21,7 +21,7 @@ import { WaitMark } from "../chat/WaitMark";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
+import { agentLook, displayCase } from "../shared/logic";
 import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
 import { type ConversationRow, type LastLine, rowBadge, threadRowLines } from "./logic";
 import type { AgentRowState } from "./now";
@@ -159,7 +159,9 @@ export const ConversationRowView = memo(function ConversationRowView({
     r.kind === "channel"
       ? (r.displayName ?? r.name)
       : r.kind === "dm"
-        ? r.with.name
+        ? r.with.type === "agent"
+          ? displayCase(r.with.name)
+          : r.with.name
         : r.title || t("mobile.chat.thread");
   // Whose orbit: the DM's agent, or the mission's.
   const orbitAgent = r.kind === "dm" ? r.with.id : r.kind === "mission" ? r.mission?.agentId : null;

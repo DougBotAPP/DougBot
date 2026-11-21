@@ -187,7 +187,7 @@ import { takeShareHandoff, useShareHandoff } from "../share/handoff";
 import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
-import { agentLook, previewOf } from "../shared/logic";
+import { agentLook, displayCase, previewOf } from "../shared/logic";
 import { FocusLive, PushedHeader, Tile } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
@@ -432,7 +432,15 @@ function Chat({
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
   const channel = channels.data?.find((x) => x.id === channelId);
-  const dm = dms.data?.find((d) => d.channelId === channelId);
+  const found = dms.data?.find((d) => d.channelId === channelId);
+  // An agent's name in display case wherever this conversation says it ("junin" → "Junin").
+  const dm = useMemo(
+    () =>
+      found && found.with.type === "agent"
+        ? { ...found, with: { ...found.with, name: displayCase(found.with.name) } }
+        : found,
+    [found],
+  );
   // A conversation the loaded lists don't have yet (opened a moment ago, or reached by a link): they load
   // again once, so the header gets its name.
   const unlisted = channels.isSuccess && dms.isSuccess && !channel && !dm;

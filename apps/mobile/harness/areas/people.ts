@@ -3,7 +3,7 @@
  * agent's computer (harness/README.md): the mockups' own sample (Rosa may use Instagram and Google Drive, Canva is
  * off; she knows 12 things).
  */
-import { ago, type Fixture, fixed, get, ID } from "../kit";
+import { ago, type Fixture, fixed, get, ID, ME_ID } from "../kit";
 
 const connection = (connectionId: string, connector: string, label: string, granted: boolean) => ({
   connectionId,
@@ -57,7 +57,39 @@ const MEMORIES = [
   createdAt: ago(60 * 24 * (i + 2)),
 }));
 
+/** Junin's computer with Ana in control (she took it over): the screen, the trackpad and the dock with Devolver. */
+const TAKEOVER = {
+  id: "h-junin",
+  agentId: "a-junin",
+  runId: null,
+  machineId: "m-studio",
+  screen: "desktop",
+  kind: "takeover",
+  instructions: "",
+  status: "active",
+  requestedForUserId: ME_ID,
+  controllerUserId: ME_ID,
+  note: null,
+  expiresAt: null,
+  createdAt: ago(3),
+  resolvedAt: null,
+};
+
 export const PEOPLE_FIXTURES: Fixture[] = [
+  get(`/agents/a-junin/desktop`, {
+    available: true,
+    reason: null,
+    detail: null,
+    running: true,
+    startedAt: ago(40),
+    controllerUserId: ME_ID,
+    handoff: TAKEOVER,
+    viewers: 1,
+    canControl: true,
+    controlRefusal: null,
+    held: false,
+    browserOnDesktop: true,
+  }),
   get(`/agents/${ID}/access`, {
     all: false,
     builtins: [],
