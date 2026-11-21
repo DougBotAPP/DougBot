@@ -7,12 +7,12 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { Icon, type IconName, LineIcon, Text } from "@/ui";
+import { Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
 import { LiveCover } from "../live-files/shared/LiveCover";
 import { useColors, useOrgId } from "../shared/hooks";
-import { MONO } from "../shared/parts";
+import { glassSurface, MONO } from "../shared/parts";
 import { encodeFileList, extensionOf, fileInfo } from "./logic";
 import { useRemoteFile } from "./source";
 
@@ -80,6 +80,7 @@ export function AttachmentTile({
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
   const info = detail ? fileInfo(detail) : null;
   const content = detail?.content;
   const name = detail?.kind === "file" ? info?.name || file.title : detail?.title || file.title;
@@ -105,6 +106,30 @@ export function AttachmentTile({
         params: { id: file.id, ...(older ? { v: String(detail.shownVersion) } : {}) },
       });
   };
+  // Nothing to draw small (an HTML page, an archive, a file the server keeps no text of): one compact glass row, its
+  // mark, its name and "type · size", never an empty box over it (the redesign's file row).
+  const covered = picture || !content || content.kind !== "file" || Boolean(content.text);
+  if (detail && !covered)
+    return (
+      <Pressable
+        onPress={open}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${meta}`}
+        style={({ pressed }) => [styles.compactFile, glassSurface(scheme), { width }, pressed && styles.pressed]}
+      >
+        <View style={[styles.fileMark, { backgroundColor: c.plate }]}>
+          <Icon name={icon} size={17} color={c.ink2} />
+        </View>
+        <View style={styles.grow}>
+          <Text variant="body" style={styles.title} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text variant="footnote" tone="muted" numberOfLines={1}>
+            {meta}
+          </Text>
+        </View>
+      </Pressable>
+    );
   return (
     <Pressable
       onPress={open}
@@ -370,6 +395,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   pressed: { opacity: 0.85 },
+  compactFile: { flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16 },
+  fileMark: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   cover: { overflow: "hidden" },
   coverOverFoot: { borderBottomWidth: StyleSheet.hairlineWidth },
   // The icon on the name's first line, however many lines the name wraps to.

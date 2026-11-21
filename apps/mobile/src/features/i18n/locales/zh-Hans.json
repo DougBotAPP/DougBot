@@ -3631,7 +3631,8 @@
       "callSomeone": "给别人打电话",
       "youLower": "你",
       "seeFirst": "先看看",
-      "planStep": "{{done}}/{{total}}"
+      "planStep": "{{done}}/{{total}}",
+      "talkTo": "和 {{name}} 说话"
     },
     "board": {
       "subtitle": {
@@ -3756,6 +3757,11 @@
       "hideTranscript": "隐藏",
       "agent": "Doug",
       "person": "对方"
+    },
+    "workspaces": {
+      "title": "你的工作区",
+      "add": "添加工作区或登录其他账号",
+      "switch": "{{name}}，切换工作区"
     }
   }
 }

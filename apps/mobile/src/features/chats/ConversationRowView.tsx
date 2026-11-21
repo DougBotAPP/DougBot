@@ -1,10 +1,10 @@
-import { usePrefetchMessages } from "@dougbot/client";
+import { usePrefetchMessages, useRoster } from "@dougbot/client";
 import { threadWorkState, threadWorkTone, threadWorkWord, workTime } from "@dougbot/client/lib/agent-work";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Link } from "expo-router";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { GroupPhoto } from "@/features/shared/GroupPhoto";
@@ -20,7 +20,7 @@ import { agentIntro } from "../chat/intent";
 import { WaitMark } from "../chat/WaitMark";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
-import { useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
 import { type ConversationRow, type LastLine, rowBadge, threadRowLines } from "./logic";
@@ -148,7 +148,11 @@ export const ConversationRowView = memo(function ConversationRowView({
     ) : r.kind === "thread" || r.kind === "mission" ? (
       <Face who={r.face} size={r.face.type === "agent" ? avatar - 2 : avatar} live={live} />
     ) : (
-      <GroupPhoto icon={r.kind === "channel" ? r.icon : null} size={avatar} />
+      <ChannelFace
+        channelId={r.kind === "channel" ? r.channelId : null}
+        icon={r.kind === "channel" ? r.icon : null}
+        size={avatar}
+      />
     );
   // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
   const name =
@@ -469,3 +473,29 @@ const styles = StyleSheet.create({
   work: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   em: { fontWeight: "500" },
 });
+
+/**
+ * A group's face on its row (the redesign's `.pair`): its photo, else two of its agents (then people), read from the
+ * group's roster; the "#" tile while that loads or for a group nobody in it has a face for.
+ */
+function ChannelFace({
+  channelId,
+  icon,
+  size,
+}: {
+  channelId: string | null;
+  icon: string | null | undefined;
+  size: number;
+}) {
+  const orgId = useOrgId();
+  const meId = useMeId();
+  const roster = useRoster(orgId, channelId ?? "", Boolean(channelId) && !icon);
+  const faces = useMemo(
+    () =>
+      [...(roster.data ?? [])]
+        .filter((m) => !(m.type === "person" && m.id === meId))
+        .sort((a, b) => (a.type === b.type ? 0 : a.type === "agent" ? -1 : 1)),
+    [roster.data, meId],
+  );
+  return <GroupPhoto icon={icon} size={size} faces={faces} />;
+}

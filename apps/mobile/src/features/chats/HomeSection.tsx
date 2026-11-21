@@ -116,21 +116,20 @@ export function CollapsibleSection({
         >
           {panel ? title.toUpperCase() : title}
         </Text>
-        {panel ? (
-          // The redesign's quiet label (`.lbl`): the count beside it, as quiet.
-          <Count value={count} size={11} weight={weights.medium} color={glassInk(scheme).ink3} />
-        ) : (
-          <Count value={count} size={15} weight={weights.medium} color={c.faint} />
-        )}
+        {/* The redesign's label (`.lbl`) is the word alone: no count and no chevron beside it. A tap still folds the
+            section, and its menu stays on the long press. */}
+        {panel ? null : <Count value={count} size={15} weight={weights.medium} color={c.faint} />}
         <View style={styles.grow} />
-        {menu ? (
+        {menu && !panel ? (
           <View style={styles.menu}>
             <IconButton icon="more" small label={menu.label} onPress={menu.onPress} />
           </View>
         ) : null}
-        <Animated.View style={chevron}>
-          <Icon name="chev" size={15} color={c.faint} />
-        </Animated.View>
+        {panel ? null : (
+          <Animated.View style={chevron}>
+            <Icon name="chev" size={15} color={c.faint} />
+          </Animated.View>
+        )}
       </Pressable>
       {collapsed && kept ? box(kept) : null}
       {/* Opened while the list shows, its rows fade in; open when the list mounts, they just show. */}

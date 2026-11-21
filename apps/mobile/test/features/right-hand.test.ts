@@ -272,9 +272,10 @@ test("it waves on the person's first visit only: its DM never read by them, on a
   // again; under the greeting, decorative, playing once.
   const chat = readFileSync(new URL("../../src/features/chat/ChatScreen.tsx", import.meta.url), "utf8");
   expect(chat).toContain('useRightHandWave(orgId, rightHand && dmAgent ? dmAgent.id : "")');
+  // Drawn only where the conversation is still empty (the redesign starts a conversation with its messages).
   expect(
     chat.match(/<RightHandIntro agent=\{dmAgent\} channelId=\{channelId\} waveFrom=\{waveFrom\} \/>/g),
-  ).toHaveLength(2);
+  ).toHaveLength(1);
   const intro = readFileSync(new URL("../../src/features/right-hand/Intro.tsx", import.meta.url), "utf8");
   expect(intro).toMatch(/mood="wave"[\s\S]*playFor=\{WAVE_SECONDS\}[\s\S]*from=\{waveFrom\}/);
   expect(intro).toContain('importantForAccessibility="no-hide-descendants"');

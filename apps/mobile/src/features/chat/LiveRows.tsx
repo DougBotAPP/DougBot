@@ -122,8 +122,8 @@ export function WorkingLine({
   rest?: ReactNode;
   /** The steps sheet's "Dar uma ideia": the field takes the focus (what is sent reaches the run). */
   onIdea?: () => void;
-  /** A run's plan as the server counts it (`WorkingRun.work.plan`): "2 de 4" after its step. */
-  plans?: ReadonlyMap<string, { done: number; total: number } | null | undefined>;
+  /** A run's plan as the server counts it (`WorkingRun.work.plan`, "2 de 4" after its step) and what it says it does. */
+  plans?: ReadonlyMap<string, { plan: { done: number; total: number } | null; label: string | null } | undefined>;
   /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
   inline?: boolean;
 }) {
@@ -148,13 +148,16 @@ export function WorkingLine({
   if (entries.length === 0) return rest;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
-  const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now, !org || simpleScreens(org)) : null;
+  // What the run says it is doing (`WorkingRun.label`, the server's lay words) first, else its current step.
+  const said = away ? plans?.get(away.runId)?.label?.trim() : undefined;
+  const step =
+    away && lead && !lead.consult ? said || barStep(t, away, i18n.language, now, !org || simpleScreens(org)) : null;
   const color = lead ? agentLook(dir.agentById.get(lead.id)).color : null;
   // One agent on two things at once (doug-0038): no one run's step or time, but how many ("Theo · 2 trabalhos").
   const many = away ? 0 : soloRunCount(entries, runs);
   // One agent at work says where its plan is ("2 de 4"), never a clock (the redesign's quiet line: the face above says
   // who); several agents keep how long.
-  const plan = away && solo ? plans?.get(away.runId) : null;
+  const plan = away && solo ? plans?.get(away.runId)?.plan : null;
   const took =
     away && solo
       ? plan && plan.total > 0
@@ -238,7 +241,8 @@ export function WorkingLine({
   const browsing = browsingRuns(runs)[0];
   const openBrowser = browsing && onOpenBrowser ? () => onOpenBrowser(browsing.agentId) : undefined;
   // Its steps, once it has called a tool: the line's words open them (its browser, when it is in one, comes first).
-  const stepsRun = !browsing && step !== null && away?.work?.some((w) => w.kind === "call") ? away : undefined;
+  // The redesign opens the steps from "ver" as soon as one agent works (its sheet has Parar and "Dar uma ideia").
+  const stepsRun = !browsing && step !== null && away ? away : undefined;
   const openSteps = stepsRun ? () => setStepsOf(stepsRun.runId) : undefined;
   const tap = openBrowser ?? openSteps;
   const stopHere = stop?.runs ?? [];

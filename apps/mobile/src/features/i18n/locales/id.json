@@ -3631,7 +3631,8 @@
       "callSomeone": "Telepon orang",
       "youLower": "kamu",
       "seeFirst": "Lihat dulu",
-      "planStep": "{{done}} dari {{total}}"
+      "planStep": "{{done}} dari {{total}}",
+      "talkTo": "Bicara dengan {{name}}"
     },
     "board": {
       "subtitle": {
@@ -3756,6 +3757,11 @@
       "hideTranscript": "Sembunyikan",
       "agent": "Doug",
       "person": "Mereka"
+    },
+    "workspaces": {
+      "title": "Workspace kamu",
+      "add": "Tambah workspace atau masuk ke akun lain",
+      "switch": "{{name}}, ganti workspace"
     }
   }
 }

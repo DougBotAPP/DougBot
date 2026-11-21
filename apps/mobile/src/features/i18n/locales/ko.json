@@ -3631,7 +3631,8 @@
       "callSomeone": "다른 사람에게 전화",
       "youLower": "나",
       "seeFirst": "먼저 보기",
-      "planStep": "{{total}}개 중 {{done}}개"
+      "planStep": "{{total}}개 중 {{done}}개",
+      "talkTo": "{{name}}에게 말하기"
     },
     "board": {
       "subtitle": {
@@ -3756,6 +3757,11 @@
       "hideTranscript": "숨기기",
       "agent": "Doug",
       "person": "상대방"
+    },
+    "workspaces": {
+      "title": "내 워크스페이스",
+      "add": "워크스페이스 추가 또는 다른 계정으로 로그인",
+      "switch": "{{name}}, 워크스페이스 전환"
     }
   }
 }

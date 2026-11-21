@@ -16,6 +16,12 @@ export const shellEn = {
   new: "New",
   settings: "Settings",
   search: "Search",
+  workspaces: {
+    title: "Your workspaces",
+    add: "Add a workspace or sign in to another account",
+    /** The top bar's workspace name, to a screen reader. */
+    switch: "{{name}}, switch workspace",
+  },
   sheet: {
     switch: "Switch",
     account: "Your account",
@@ -62,6 +68,12 @@ export const shellPtBR = {
   new: "Novo",
   settings: "Ajustes",
   search: "Procurar",
+  workspaces: {
+    title: "Seus workspaces",
+    add: "Adicionar workspace ou entrar em outra conta",
+    /** O nome do workspace no topo, para o leitor de tela. */
+    switch: "{{name}}, trocar de workspace",
+  },
   sheet: {
     switch: "Trocar",
     account: "Sua conta",

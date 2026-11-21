@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Me, OrgSummary } from "@dougbot/client";
 import { workspacesBeyond } from "../src/features/me/logic";
-import { orderedServers, unreadElsewhere, workspacesOf } from "../src/features/me/workspaces-logic";
+import {
+  orderedServers,
+  type ServerWorkspaces,
+  switcherRows,
+  unreadElsewhere,
+  workspacesOf,
+} from "../src/features/me/workspaces-logic";
 import { newWorkspaceMade, offersNewWorkspaceHere } from "../src/lib/new-workspace";
 import { readPushData } from "../src/lib/push-payload";
 import {
@@ -269,5 +275,47 @@ describe("accounts on one server", () => {
     // An older server names nobody: on that server, as before.
     expect(pushPlace(cloud, second, [cloud, second], who(undefined))).toEqual({ kind: "here" });
     expect(pushPlace(box, second, [cloud, second, box], who(undefined))).toEqual({ kind: "switch", server: box });
+  });
+});
+
+describe("the workspace switcher's rows (the redesign's Seus workspaces)", () => {
+  const org = (id: string, unread = 0) =>
+    ({ id, name: id.toUpperCase(), role: "owner", unread }) as ServerWorkspaces["orgs"][number];
+  const group = (over: Partial<ServerWorkspaces>): ServerWorkspaces => ({
+    place: "https://dougbot.app",
+    server: "https://dougbot.app",
+    email: "ana@farol.example",
+    several: false,
+    host: "dougbot.app",
+    current: false,
+    orgs: [],
+    failed: false,
+    quiet: false,
+    ...over,
+  });
+
+  test("the open workspace first with its check, the others after with their counts, each saying where it lives", () => {
+    const rows = switcherRows(
+      [
+        group({ current: true, orgs: [org("zim", 3), org("farol")] }),
+        group({ place: "https://farol.example", host: "farol.example", several: true, orgs: [org("ipe", 4)] }),
+      ],
+      "farol",
+    );
+    expect(rows.map((r) => [r.org.id, r.here, r.place])).toEqual([
+      ["farol", true, "dougbot.app"],
+      ["zim", false, "dougbot.app"],
+      ["ipe", false, "farol.example · ana@farol.example"],
+    ]);
+  });
+
+  test("one workspace: one row, the open one; a place that didn't answer gives none", () => {
+    const rows = switcherRows([group({ current: true, orgs: [org("farol")] }), group({ failed: true })], "farol");
+    expect(rows.map((r) => [r.org.id, r.here])).toEqual([["farol", true]]);
+  });
+
+  test("the same workspace id on another server is not the open one", () => {
+    const rows = switcherRows([group({ current: false, orgs: [org("farol")] })], "farol");
+    expect(rows[0]?.here).toBe(false);
   });
 });

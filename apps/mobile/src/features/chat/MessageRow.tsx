@@ -295,13 +295,15 @@ function RowBody({
   const decided = org && simpleScreens(org) ? reviewDecisionOf(m.body, meta) : null;
   // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended).
   // The Doug's stand-in line is its pill's sentence (`NoAiCard`): no text above it too.
-  const body = isStandInLine(meta)
+  const fullBody = isStandInLine(meta)
     ? ""
     : decided
       ? decidedBody(decided, reviewWords(i18n.language))
       : m.longWork
         ? workAnchorBody(t, said, meta, m.longWork)
         : said;
+  // A link to a piece in review is drawn as its card under the words (`ReviewChatCards`): never the raw address too.
+  const body = withoutReviewLinks(fullBody);
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // What a search found, drawn where the reply's lines name it (docs/adr/doug-0054-rich-answers.md); such a reply is
   // never folded under "Ver mais": its cards are what it says.
@@ -537,7 +539,7 @@ function RowBody({
       {link ? <MissionCard missionId={link.missionId} /> : null}
       {plan ? <PlanCard missionId={plan.missionId} goal={plan.goal} /> : null}
       {review ? <ReviewCard missionId={review.missionId} reviewId={review.id} /> : null}
-      <ReviewChatCards body={body} meta={meta} />
+      <ReviewChatCards body={fullBody} meta={meta} />
       {setup ? (
         <SetupFailedCard
           {...(setup.missionId ? { missionId: setup.missionId } : {})}
@@ -648,7 +650,8 @@ function RowBody({
               />
             </ClippedMessage>
           </View>
-          {myBubble && !m.local && !meLine ? stamp : null}
+          {/* A one-to-one conversation shows no times in its bubbles (the redesign's DM); a group says "Você · 09:12". */}
+          {myBubble && !m.local && !meLine && look.names ? stamp : null}
         </View>
       </View>
     ) : player ? (
@@ -970,7 +973,7 @@ function RowBody({
                       {opener}
                       <View style={styles.bubbleLine}>
                         <View style={styles.bubbleWords}>{words}</View>
-                        {bare && look.names && !grouped ? null : (
+                        {(bare && look.names && !grouped) || (bare && !look.names) ? null : (
                           <View style={styles.stamp}>
                             <Text variant="caption" tone="muted">
                               {when.time(m.createdAt)}
@@ -1119,6 +1122,19 @@ function RowBody({
       </Pressable>
     </>
   );
+}
+
+/**
+ * The words without the links to pieces in review (`/org/<id>/review/<id>`), which the message draws as cards, and
+ * without the colon or dash left hanging before one ("mandei para revisão: <link>" reads "mandei para revisão.").
+ */
+export function withoutReviewLinks(text: string): string {
+  if (!/\/review\/[0-9a-f-]{36}/i.test(text)) return text;
+  return text
+    .replace(/\s*[:\-–—]?\s*<?https?:\/\/[^\s<>]*\/org\/[0-9a-f-]{36}\/review\/[0-9a-f-]{36}[^\s<>]*>?/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim()
+    .replace(/([^.!?…])$/, "$1.");
 }
 
 /** Reactions are stored by name: the thumbs up is `+1` (feedback to the agent). */

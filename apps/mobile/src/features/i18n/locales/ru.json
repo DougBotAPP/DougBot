@@ -4102,7 +4102,8 @@
       "callSomeone": "Позвонить кому-то",
       "youLower": "вы",
       "seeFirst": "Сначала посмотреть",
-      "planStep": "{{done}} из {{total}}"
+      "planStep": "{{done}} из {{total}}",
+      "talkTo": "Напишите {{name}}"
     },
     "board": {
       "subtitle": {
@@ -4239,6 +4240,11 @@
       "hideTranscript": "Скрыть",
       "agent": "Doug",
       "person": "Собеседник"
+    },
+    "workspaces": {
+      "title": "Ваши рабочие пространства",
+      "add": "Добавить рабочее пространство или войти в другой аккаунт",
+      "switch": "{{name}}, сменить рабочее пространство"
     }
   }
 }

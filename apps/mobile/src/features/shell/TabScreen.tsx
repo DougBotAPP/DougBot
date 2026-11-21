@@ -13,6 +13,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
+import { useOrg } from "@/providers/org";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
 import { blurHere, tabBarRoom, useReducedTransparency } from "@/ui/FloatingTabBar";
@@ -41,6 +42,7 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
   const blurred = blurHere(reduced);
   const ink = glassInk(scheme);
   const me = useMyFace();
+  const orgName = useOrg().org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
   return (
     <View style={[styles.top, { paddingTop: safe.top, height: safe.top + TOP_ROW }]}>
@@ -52,16 +54,43 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
       </Animated.View>
       <View style={styles.row}>
-        <View style={styles.logo}>
-          <DougLogo size={28} />
-        </View>
-        <RNText
-          accessibilityRole="header"
-          maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[styles.brand, { color: ink.ink }]}
+        {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`): the logo, the
+            workspace's name with its chevron, "DougBot" small under it. */}
+        <PressScale
+          onPress={() => router.push("/workspaces-sheet")}
+          accessibilityRole="button"
+          accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: orgName })}
+          hitSlop={6}
+          style={styles.switcherPress}
         >
-          DougBot
-        </RNText>
+          <View style={styles.switcher}>
+            <View style={styles.logo}>
+              <DougLogo size={28} />
+            </View>
+            <View style={styles.names}>
+              <View style={styles.nameLine}>
+                <RNText
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                  style={[styles.brand, { color: ink.ink }]}
+                >
+                  {orgName || "DougBot"}
+                </RNText>
+                <Icon name="chev" size={14} color={ink.ink2} />
+              </View>
+              {orgName ? (
+                <RNText
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                  style={[styles.product, { color: ink.ink3 }]}
+                >
+                  DougBot
+                </RNText>
+              ) : null}
+            </View>
+          </View>
+        </PressScale>
         <View style={styles.right}>
           <PressScale
             onPress={() => router.push("/new")}
@@ -81,12 +110,29 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
             hitSlop={5}
             style={styles.round}
           >
-            <PersonAvatar name={me.name} size={34} radius={17} photo={me.photo} />
+            {me.photo ? (
+              <PersonAvatar name={me.name} size={34} radius={17} photo={me.photo} />
+            ) : (
+              // The mockups' `.orb`: the person's initials on a small glass sphere.
+              <GlassCard kind="clear" radius={17} style={styles.roundFace}>
+                <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: ink.ink }]}>
+                  {initialsOf(me.name)}
+                </RNText>
+              </GlassCard>
+            )}
           </PressScale>
         </View>
       </View>
     </View>
   );
+}
+
+/** "Ana Ribeiro" → "AR": the first letters of the first and last names. */
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  return `${first}${last}`.toLocaleUpperCase() || "?";
 }
 
 /** The page's title, small (≈22 Manrope 800), with the small search field beside it (rule 5). */
@@ -277,7 +323,13 @@ const styles = StyleSheet.create({
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: SCREEN_X },
   logo: { borderRadius: 8, overflow: "hidden" },
-  brand: { fontFamily: DB_FONTES.titulo800, fontSize: 16, letterSpacing: -0.5 },
+  brand: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 16, lineHeight: 18, letterSpacing: -0.32 },
+  switcherPress: { flexShrink: 1, minWidth: 0 },
+  switcher: { flexDirection: "row", alignItems: "center", gap: 9, minWidth: 0 },
+  names: { flexShrink: 1, minWidth: 0 },
+  nameLine: { flexDirection: "row", alignItems: "center", gap: 4 },
+  product: { fontFamily: DB_FONTES.texto500, fontSize: 11, lineHeight: 13 },
+  initials: { fontFamily: DB_FONTES.titulo700, fontSize: 13 },
   right: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 8 },
   round: { width: 34, height: 34, borderRadius: 17 },
   roundFace: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },

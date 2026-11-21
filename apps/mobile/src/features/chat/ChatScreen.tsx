@@ -1571,7 +1571,10 @@ function Chat({
   // Each run's plan as the server counts it ("2 de 4" on the working line).
   const workingRuns = useWorkingRuns(orgId);
   const plans = useMemo(
-    () => new Map((workingRuns.data ?? []).map((w) => [w.runId, w.work?.plan ?? null] as const)),
+    () =>
+      new Map(
+        (workingRuns.data ?? []).map((w) => [w.runId, { plan: w.work?.plan ?? null, label: w.label ?? null }] as const),
+      ),
     [workingRuns.data],
   );
   // The working line's words and what it does, for the timeline's last row (`WorkRow`).
@@ -1708,8 +1711,11 @@ function Chat({
       (e) => e.type === "agent" && e.id === dmAgentId,
     );
     if (!entry) return null;
-    return capitalize(activityVerb(t, entry.activity), i18n.language);
-  }, [dmAgentId, isThread, runs, lineConsults, dir.agentById, t, i18n.language]);
+    // What the run says it does (its lay words, "Montando o relatório") before the activity's verb.
+    const own = runs.find((r) => r.agentId === dmAgentId && plans.get(r.runId)?.label);
+    const said = own ? plans.get(own.runId)?.label?.trim() : undefined;
+    return said || capitalize(activityVerb(t, entry.activity), i18n.language);
+  }, [dmAgentId, isThread, runs, lineConsults, dir.agentById, t, i18n.language, plans]);
   // A DM's pill says how the other side is (ADR 0084): an agent's presence and what it does, a person's line.
   const dmLine = useDmStatusLine(
     dm && !isThread ? { type: dm.with.type, id: dm.with.id } : null,
@@ -2003,8 +2009,10 @@ function Chat({
       ? // One line on the phone: the tip after "·" in the web's placeholder doesn't fit.
         t("issues.comment")
       : t("mobile.chat.reply")
-    : // The header already says who or where this is (DougBot: nothing said twice), so the field just says "Mensagem".
-      t("mobile.chat.messagePlain");
+    : dm || channel
+      ? // The redesign's field (`.cbar .ph`): "Fale com o Doug", "Fale com Café Aurora".
+        t("mobile.vidro.chat.talkTo", { name: dm ? dm.with.name : channel ? groupTitle(channel) : "" })
+      : t("mobile.chat.messagePlain");
   // What to say next comes from the latest card: a code change, a file; none
   // while the agent works, asks or waits for an approval.
   const people = useMemo(
@@ -2636,16 +2644,14 @@ function Chat({
     () =>
       !atStart ? (
         <OlderRow loading={loadingOlder} failed={olderFailed} onRetry={fetchOlder} />
-      ) : hasPins || (dmAgent && introAtTop(start)) ? (
+      ) : hasPins || (dmAgent && introAtTop(start) && start !== "rightHand") ? (
         <>
           {hasPins ? (
             <PinnedLines channelId={channelId} threadId={threadId} onOpen={openPinsHere} onPick={goToPinHere} />
           ) : null}
-          {dmAgent && start === "rightHand" ? (
-            <RightHandIntro agent={dmAgent} channelId={channelId} waveFrom={waveFrom} />
-          ) : dmAgent && start === "setup" ? (
-            <AgentSetupIntro agent={dmAgent} channelId={channelId} />
-          ) : null}
+          {/* The Doug's own introduction is its profile's now (the redesign's conversation starts with the messages);
+              a new agent's setup list stays at the top of its DM until it is done. */}
+          {dmAgent && start === "setup" ? <AgentSetupIntro agent={dmAgent} channelId={channelId} /> : null}
         </>
       ) : (
         // The older pages' row keeps its room once the start is reached: taking it out moved every message up as the
@@ -2664,7 +2670,6 @@ function Chat({
       threadId,
       openPinsHere,
       goToPinHere,
-      waveFrom,
     ],
   );
 

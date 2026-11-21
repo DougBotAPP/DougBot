@@ -3788,7 +3788,8 @@
       "callSomeone": "Jemanden anrufen",
       "youLower": "du",
       "seeFirst": "Vorher ansehen",
-      "planStep": "{{done}} von {{total}}"
+      "planStep": "{{done}} von {{total}}",
+      "talkTo": "Schreib {{name}}"
     },
     "board": {
       "subtitle": {
@@ -3917,6 +3918,11 @@
       "hideTranscript": "Ausblenden",
       "agent": "Doug",
       "person": "Die Person"
+    },
+    "workspaces": {
+      "title": "Deine Workspaces",
+      "add": "Workspace hinzufügen oder mit einem anderen Konto anmelden",
+      "switch": "{{name}}, Workspace wechseln"
     }
   }
 }

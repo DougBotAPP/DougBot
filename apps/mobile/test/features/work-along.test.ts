@@ -97,9 +97,9 @@ describe("the work-along line, the phone's Agora (ADR 0128 addendum)", () => {
     // The tab roots keep its room at their lists' end, so no row moves under it; the bar's layout always gives it.
     const shell = readFileSync(join(import.meta.dir, "../../src/features/shell/TabScreen.tsx"), "utf8");
     expect(shell).toContain("tabBarRoom(safe.bottom) + (foot?.height ?? 0)");
+    // The redesign keeps nothing over the floating bar: the tabs give no strip (who works shows in the places' rows).
     const layout = readFileSync(join(import.meta.dir, "../../app/(app)/(tabs)/_layout.tsx"), "utf8");
-    expect(layout.replace(/\s+/g, " ")).toContain(
-      "along ? { node: <AlongStrip lead={along.lead} others={along.others} />, height: ALONG_STRIP } : null",
-    );
+    expect(layout).not.toContain("<AlongStrip");
+    expect(layout).toContain("const foot = null;");
   });
 });

@@ -3788,7 +3788,8 @@
       "callSomeone": "Birini ara",
       "youLower": "sen",
       "seeFirst": "Önce gör",
-      "planStep": "{{done}}/{{total}}"
+      "planStep": "{{done}}/{{total}}",
+      "talkTo": "{{name}} ile konuş"
     },
     "board": {
       "subtitle": {
@@ -3917,6 +3918,11 @@
       "hideTranscript": "Gizle",
       "agent": "Doug",
       "person": "Karşı taraf"
+    },
+    "workspaces": {
+      "title": "Çalışma alanların",
+      "add": "Çalışma alanı ekle veya başka bir hesapla giriş yap",
+      "switch": "{{name}}, çalışma alanını değiştir"
     }
   }
 }

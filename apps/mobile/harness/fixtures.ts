@@ -371,13 +371,13 @@ const LEO: Author = { type: "person", id: "u-leo" };
 export const MESSAGES: Record<string, ReturnType<typeof msg>[]> = {
   [DM_DOUG]: [
     msg(
-      "m-dm-1",
+      "m-dm-0",
       DM_DOUG,
       DOUG,
       "Bom dia, Ana. Enquanto você dormia a Rosa fez as capas do Café Aurora. Só preciso de um ok seu:",
       at(9, 20),
-      { approvalId: APPROVAL_POST, approval: { id: APPROVAL_POST } },
     ),
+    msg("m-dm-1", DM_DOUG, DOUG, "", at(9, 20), { approvalId: APPROVAL_POST, approval: { id: APPROVAL_POST } }),
     msg("m-dm-2", DM_DOUG, ANA, "Pode. E monta o relatório da semana pros 3 clientes?", at(9, 22)),
     msg("m-dm-3", DM_DOUG, DOUG, "Deixa comigo. Te mostro antes de mandar.", at(9, 24)),
   ],
@@ -490,6 +490,7 @@ export const FIXTURES: Fixture[] = [
     return channelOf(m[1] ?? "") ?? {};
   }),
   get(`/channels/${ID}/members`, (m: RegExpMatchArray) => ({ members: MEMBERS[m[1] ?? ""] ?? [] })),
+  get(`/channels/${ID}/roster`, (m: RegExpMatchArray) => ({ members: MEMBERS[m[1] ?? ""] ?? [] })),
   get(`/channels/${ID}/messages`, (m: RegExpMatchArray) => ({ messages: MESSAGES[m[1] ?? ""] ?? [] })),
   get(`/channels/${ID}/active-runs`, (m: RegExpMatchArray) => ({ runs: RUNS.filter((r) => r.channelId === m[1]) })),
   get("/dms", { dms: DMS }),
@@ -505,6 +506,10 @@ export const FIXTURES: Fixture[] = [
     expiresAt: ahead(60),
   })),
   get("/unread-threads", { count: 0 }),
+  // Voice messages on (the composer's mic), as on a server with speech.
+  get("/settings", { voiceAvailable: true, voiceMessages: true }),
+  // Every agent thinks (no "connect an AI" banner).
+  get("/ai-status", { any: true, agents: AGENTS.map((a) => ({ agentId: a.id, ok: true })) }),
 ];
 
 /** Sample pictures as SVG (the mockups' warm photo stand-ins), served at `/img/<name>.svg`. */

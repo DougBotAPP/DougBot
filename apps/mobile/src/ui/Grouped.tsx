@@ -256,6 +256,8 @@ export interface GroupedRowProps {
    * mark after the value, where a chevron would be.
    */
   menu?: boolean;
+  /** Drawn at the row's end, after its value (a workspace's check or count in the switcher). */
+  trailing?: ReactNode;
   /** A chevron: it opens a screen. */
   chevron?: boolean;
   /** Three dots: it opens a sheet of actions. */
@@ -332,6 +334,7 @@ function Row({
   valueNote,
   valueLeading,
   chevron = false,
+  trailing,
   menu = false,
   more = false,
   checked,
@@ -486,6 +489,7 @@ function Row({
           <Icon name="check" size={18} color={c.ink} />
         </View>
       ) : null}
+      {trailing ? <View style={onLine(22)}>{trailing}</View> : null}
       {toggle !== undefined ? (
         <View style={onLine(28)}>
           <ToggleSwitch value={toggle} />

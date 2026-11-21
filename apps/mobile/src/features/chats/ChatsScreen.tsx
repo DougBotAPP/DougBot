@@ -10,8 +10,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, useTheme } from "@/ui";
-import { stageLook } from "@/ui/glass-look";
+import { GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useCategoryMenus } from "../categories/menus";
 import { SetupNotice } from "../computer/SetupWait";
@@ -91,7 +90,6 @@ export function ChatsScreen() {
 function Home() {
   const { t } = useTranslation();
   const c = useColors();
-  const { scheme } = useTheme();
   const orgId = useOrgId();
   const { org } = useOrg();
   const personal = isPersonal(org);
@@ -176,7 +174,7 @@ function Home() {
   let live = 0;
   return (
     <TabScreen
-      title={t("shell.home")}
+      title={t("mobile.vidro.place.chats")}
       // No large title and no greeting: the signature in the island says where you are, the tools lead.
       bare
       {...header}
@@ -276,7 +274,8 @@ function Home() {
                 : null;
             return (
               <SwipeRow key={r.key} right={mutePane ? [pinPane, mutePane] : pinPane}>
-                <View style={{ backgroundColor: stageLook(scheme).base }}>{view}</View>
+                {/* On the stage itself (its lights show through), the swipe's panes hidden until it moves. */}
+                <View>{view}</View>
               </SwipeRow>
             );
           };

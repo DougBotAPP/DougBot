@@ -10,6 +10,8 @@ export const chatEn = {
     seeFirst: "See first",
     /** Where a run's plan is, after its step on the working line. */
     planStep: "{{done}} of {{total}}",
+    /** The composer's empty field in a conversation: who it goes to. */
+    talkTo: "Talk to {{name}}",
     newSession: "New session",
     earlierSessions: "Earlier sessions",
     noEarlierSessions: "No earlier sessions here yet.",
@@ -57,6 +59,8 @@ export const chatPtBR = {
     seeFirst: "Ver antes",
     /** Onde está o plano de um trabalho, depois do passo na linha de trabalho. */
     planStep: "{{done}} de {{total}}",
+    /** O campo vazio do composer numa conversa: para quem vai. */
+    talkTo: "Fale com {{name}}",
     newSession: "Nova sessão",
     earlierSessions: "Sessões anteriores",
     noEarlierSessions: "Ainda não há sessões anteriores aqui.",

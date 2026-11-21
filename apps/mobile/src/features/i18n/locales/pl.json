@@ -4102,7 +4102,8 @@
       "callSomeone": "Zadzwoń do kogoś",
       "youLower": "ty",
       "seeFirst": "Zobacz najpierw",
-      "planStep": "{{done}} z {{total}}"
+      "planStep": "{{done}} z {{total}}",
+      "talkTo": "Napisz do {{name}}"
     },
     "board": {
       "subtitle": {
@@ -4239,6 +4240,11 @@
       "hideTranscript": "Ukryj",
       "agent": "Doug",
       "person": "Rozmówca"
+    },
+    "workspaces": {
+      "title": "Twoje obszary robocze",
+      "add": "Dodaj obszar roboczy lub zaloguj się na inne konto",
+      "switch": "{{name}}, zmień obszar roboczy"
     }
   }
 }

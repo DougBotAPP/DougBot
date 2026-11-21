@@ -3631,7 +3631,8 @@
       "callSomeone": "誰かに電話",
       "youLower": "あなた",
       "seeFirst": "先に見る",
-      "planStep": "{{total}} 件中 {{done}} 件"
+      "planStep": "{{total}} 件中 {{done}} 件",
+      "talkTo": "{{name}} に話しかける"
     },
     "board": {
       "subtitle": {
@@ -3756,6 +3757,11 @@
       "hideTranscript": "隠す",
       "agent": "Doug",
       "person": "相手"
+    },
+    "workspaces": {
+      "title": "あなたのワークスペース",
+      "add": "ワークスペースを追加、または別のアカウントでログイン",
+      "switch": "{{name}}、ワークスペースを切り替え"
     }
   }
 }

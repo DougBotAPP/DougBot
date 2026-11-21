@@ -3788,7 +3788,8 @@
       "callSomeone": "Bel iemand",
       "youLower": "jij",
       "seeFirst": "Eerst bekijken",
-      "planStep": "{{done}} van {{total}}"
+      "planStep": "{{done}} van {{total}}",
+      "talkTo": "Praat met {{name}}"
     },
     "board": {
       "subtitle": {
@@ -3917,6 +3918,11 @@
       "hideTranscript": "Verbergen",
       "agent": "Doug",
       "person": "Zij"
+    },
+    "workspaces": {
+      "title": "Je werkruimtes",
+      "add": "Werkruimte toevoegen of inloggen met een ander account",
+      "switch": "{{name}}, werkruimte wisselen"
     }
   }
 }

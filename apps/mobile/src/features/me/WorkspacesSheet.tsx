@@ -1,42 +1,111 @@
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { GroupedFooter, GroupedList, GroupedRow, SheetScreen } from "@/ui";
+import { Text as RNText, StyleSheet, View } from "react-native";
+import { useOrg } from "@/providers/org";
+import { Count, GroupedList, GroupedRow, SheetScreen, Text, useTheme } from "@/ui";
+import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
-import { SheetHeader } from "../new/parts";
 import { goBack } from "../shared/parts";
-import { useOpenWorkspaceRow, useWorkspacesAcross, WorkspaceGroups } from "./WorkspacesPages";
+import { useOpenWorkspaceRow, useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
+import { switcherRows } from "./workspaces-logic";
 
 /**
- * The workspaces as a sheet, from holding the workspace's mark in the bar (ADR 0154): the same groups per server as
- * the page in Você, the check on the current one, the unread counts, "Adicionar workspace" at the end, and one line
- * saying every one stays signed in. The system's form sheet draws it (dragged 1:1, dismissed on a flick); tapping a
- * workspace closes it first, so the switch is seen on the screen under it.
+ * "Seus workspaces" (the redesign's switcher, docs/adr/doug-0056-redesign-vidro-celular.md): every workspace of every
+ * server and account this phone is signed in to (ADR 0154, ADR 0183) in one glass list, the open one first with its
+ * check, the others with what waits there, each saying where it lives; then "Adicionar workspace ou entrar em outra
+ * conta". From the workspace's name at the top of every place, and "Trocar" in the person's sheet. Tapping one closes
+ * the sheet and switches with no sign-out: the screen under it shows the other workspace (`useOpenWorkspaceRow`).
  */
 export function WorkspacesSheet() {
   const { t } = useTranslation();
   const { groups } = useWorkspacesAcross();
   const open = useOpenWorkspaceRow();
+  const { orgId } = useOrg();
+  const rows = switcherRows(groups, orgId);
   return (
     <SheetScreen>
-      <SheetHeader title={t("mobile.me.workspaces")} />
-      <WorkspaceGroups groups={groups} onOpen={open} />
+      <View style={styles.head}>
+        <Text variant="display2" accessibilityRole="header" style={styles.grow}>
+          {t("mobile.vidro.workspaces.title")}
+        </Text>
+        <Text variant="eyebrow">{String(rows.length)}</Text>
+      </View>
+      <GroupedList>
+        {rows.map((r) => (
+          <GroupedRow
+            key={`${r.group.place}:${r.org.id}`}
+            leading={<WorkspaceTile here={r.here} org={r.org} server={r.group.place} />}
+            label={r.org.name}
+            sub={r.place}
+            faint={r.group.quiet}
+            trailing={r.here ? <HereMark /> : r.org.unread > 0 ? <Count value={r.org.unread} inverted /> : undefined}
+            onPress={() => open(r.group, r.org)}
+          />
+        ))}
+      </GroupedList>
       <View style={styles.gap} />
       <GroupedList>
         <GroupedRow
           icon="plus"
-          label={t("mobile.me.addWorkspace")}
-          chevron
+          label={t("mobile.vidro.workspaces.add")}
           onPress={() => {
             goBack();
             router.push("/me/add-workspace");
           }}
         />
       </GroupedList>
-      <GroupedFooter>{t("mobile.me.workspacesSheetFoot")}</GroupedFooter>
     </SheetScreen>
   );
 }
 
+/** A workspace's 38-point mark: its logo, else its initial; the open one on the lime (the mockups' `.wsrow .wl`). */
+function WorkspaceTile({
+  here,
+  org,
+  server,
+}: {
+  here: boolean;
+  org: Parameters<typeof WorkspaceMark>[0]["org"] & { name: string };
+  server: string;
+}) {
+  const { scheme } = useTheme();
+  if (org.logo) return <WorkspaceMark org={org} server={server} size={38} />;
+  const look = glassLook(scheme, here && scheme === "dark" ? "green" : "plate");
+  return (
+    <View style={[styles.tile, look.rim, { borderWidth: look.rimWidth, backgroundColor: look.fill[1] }]}>
+      <RNText style={[styles.initial, { color: look.ink }]}>{(org.name.trim()[0] ?? "?").toLocaleUpperCase()}</RNText>
+    </View>
+  );
+}
+
+/** The open workspace: a lime circle with its check (`.wsck`). */
+function HereMark() {
+  return (
+    <View style={styles.here}>
+      <RNText style={styles.hereText}>✓</RNText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  gap: { height: 16 },
+  head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 6, paddingTop: 6, paddingBottom: 12 },
+  grow: { flex: 1 },
+  gap: { height: 12 },
+  tile: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  initial: { fontFamily: "Manrope_800ExtraBold", fontSize: 15 },
+  here: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#B5F92A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hereText: { color: "#0A0A0A", fontSize: 12, fontWeight: "800" },
 });

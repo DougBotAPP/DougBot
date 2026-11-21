@@ -3930,7 +3930,8 @@
       "callSomeone": "Appeler quelqu'un",
       "youLower": "vous",
       "seeFirst": "Voir avant",
-      "planStep": "{{done}} sur {{total}}"
+      "planStep": "{{done}} sur {{total}}",
+      "talkTo": "Parlez à {{name}}"
     },
     "board": {
       "subtitle": {
@@ -4063,6 +4064,11 @@
       "hideTranscript": "Masquer",
       "agent": "Doug",
       "person": "Cette personne"
+    },
+    "workspaces": {
+      "title": "Vos espaces de travail",
+      "add": "Ajouter un espace de travail ou se connecter à un autre compte",
+      "switch": "{{name}}, changer d’espace de travail"
     }
   }
 }

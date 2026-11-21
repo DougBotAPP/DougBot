@@ -55,3 +55,31 @@ export function workspacesOf(input: {
 /** What's unread outside the workspace open now (pure): Você's "Workspaces · N". */
 export const unreadElsewhere = (groups: readonly ServerWorkspaces[], openOrgId: string | null): number =>
   groups.reduce((sum, g) => sum + g.orgs.reduce((n, o) => n + (g.current && o.id === openOrgId ? 0 : o.unread), 0), 0);
+
+/** One row of the workspace switcher (the redesign's "Seus workspaces"): the workspace and where it lives. */
+export interface SwitcherRow {
+  group: ServerWorkspaces;
+  org: OrgSummary & { unread: number };
+  /** The workspace open now: the check, never a count. */
+  here: boolean;
+  /** Where it lives and whose account it is: "dougbot.app · ana@…" (the account only where the phone has several). */
+  place: string;
+}
+
+/**
+ * Every workspace of every place in one list (pure): the open one first, then the others in their places' order. A
+ * place that didn't answer and knows none gives no row (its group says so where the page lists them).
+ */
+export function switcherRows(groups: readonly ServerWorkspaces[], currentOrgId: string | null): SwitcherRow[] {
+  const rows = groups.flatMap((group) =>
+    group.failed
+      ? []
+      : group.orgs.map((org) => ({
+          group,
+          org,
+          here: group.current && org.id === currentOrgId,
+          place: [group.host, group.several ? group.email : null].filter(Boolean).join(" · "),
+        })),
+  );
+  return [...rows.filter((r) => r.here), ...rows.filter((r) => !r.here)];
+}

@@ -1,13 +1,11 @@
 import { useVideoReviews } from "@dougbot/client";
 import { type BottomTabBarProps, Tabs } from "expo-router/js-tabs";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
 import { useUnreadConversations, useUnreadThreads, useWaitingCount } from "@/features/shared/queries";
 import { PLACES, placeItems } from "@/features/shell/places";
-import { ALONG_STRIP } from "@/features/work-along/logic";
-import { AlongStrip, useWorkAlong } from "@/features/work-along/WorkAlong";
 import { useOrg } from "@/providers/org";
 import { TabFoot, useTheme } from "@/ui";
 import { FloatingTabBar } from "@/ui/FloatingTabBar";
@@ -37,14 +35,9 @@ export default function TabsLayout() {
     tools: 0,
   };
   const items = placeItems(t, counts, portalOn);
-  // Long work and what waits on you go with you across the tabs: a strip over the floating bar.
-  const along = useWorkAlong();
-  const shown = along ? `${along.lead.key}:${along.lead.waiting}:${along.lead.what}:${along.others}` : "";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` is what the strip says of `along`
-  const foot = useMemo(
-    () => (along ? { node: <AlongStrip lead={along.lead} others={along.others} />, height: ALONG_STRIP } : null),
-    [shown],
-  );
+  // Nothing over the floating bar (the redesign): who works and what waits on you show in the places' own rows (the
+  // home's green lines, Decisões' count), not in a strip across every tab.
+  const foot = null;
   const tabBar = useCallback(
     ({ state, emitter, navigateToTab }: BottomTabBarProps) => {
       const current = state.routes[state.index]?.name ?? "";

@@ -9676,5 +9676,17 @@
   },
   "vidro.chat.planStep": {
     "value": "{{done}} of {{total}}"
+  },
+  "vidro.chat.talkTo": {
+    "value": "Talk to {{name}}"
+  },
+  "vidro.workspaces.title": {
+    "value": "Your workspaces"
+  },
+  "vidro.workspaces.add": {
+    "value": "Add a workspace or sign in to another account"
+  },
+  "vidro.workspaces.switch": {
+    "value": "{{name}}, switch workspace"
   }
 }

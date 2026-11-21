@@ -48,7 +48,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Image } from "expo-image";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -732,9 +732,12 @@ function approvalPictureId(a: Approval): string | null {
 function ApprovalPicture({ artifactId }: { artifactId: string }) {
   const api = useApi();
   const orgId = useOrgId();
+  // One source for the card's life: a new object each render starts the picture's fade over again.
+  const source = useMemo(() => ownSource(api.artifacts.fileUrl(orgId, artifactId)), [api, orgId, artifactId]);
   return (
     <Image
-      source={ownSource(api.artifacts.fileUrl(orgId, artifactId))}
+      source={source}
+      recyclingKey={artifactId}
       style={StyleSheet.absoluteFill}
       contentFit="cover"
       transition={120}

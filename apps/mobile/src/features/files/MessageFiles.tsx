@@ -125,7 +125,9 @@ export function MessageFiles({ files, align = "start" }: { files: MessageFile[];
 
   return (
     <View onLayout={onWidth} style={[styles.wrap, align === "end" && styles.end]}>
-      {pictures.length > 1 ? <ImageStack images={pictures} width={blockWidth} /> : null}
+      {/* Two or three pictures side by side (the redesign's `.posts`: options to pick from at a glance); more stack. */}
+      {pictures.length > 1 && pictures.length <= ROW_MAX ? <PictureRow pictures={pictures} width={blockWidth} /> : null}
+      {pictures.length > ROW_MAX ? <ImageStack images={pictures} width={blockWidth} /> : null}
       {only && onlyBox && pictures.length === 1 ? (
         <View style={{ width: onlyBox.width }}>
           <InlineImage
@@ -219,6 +221,89 @@ function InlineImage({
       {failed || link.isError ? (
         <View style={styles.center}>
           <Icon name="image" size={22} color={c.faint} />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** The most pictures drawn side by side; past it they stack (`ImageStack`). */
+const ROW_MAX = 3;
+/** A picture in the row stands (the mockups' `.post`: 150 tall at about 104 wide). */
+const ROW_RATIO = 1.44;
+
+/** Two or three pictures in one row, each as tall as a post stands, tapping one opens the viewer at it. */
+function PictureRow({
+  pictures,
+  width,
+}: {
+  pictures: { file: MessageFile; detail: ArtifactDetail | undefined }[];
+  width: number;
+}) {
+  const each = Math.floor((width - GAP * (pictures.length - 1)) / pictures.length);
+  const list = encodeFileList(
+    pictures.map((p) => ({ id: p.file.id, version: p.detail?.shownVersion ?? p.file.version })),
+  );
+  return (
+    <View style={[styles.row, { width }]}>
+      {pictures.map((p, i) => (
+        <RowPicture
+          key={p.file.id}
+          file={p.file}
+          detail={p.detail}
+          width={each}
+          height={Math.round(Math.min(each * ROW_RATIO, 180))}
+          onPress={() => router.push({ pathname: "/images", params: { files: list, at: String(i) } })}
+        />
+      ))}
+    </View>
+  );
+}
+
+function RowPicture({
+  file,
+  detail,
+  width,
+  height,
+  onPress,
+}: {
+  file: MessageFile;
+  detail: ArtifactDetail | undefined;
+  width: number;
+  height: number;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const c = useColors();
+  const version = detail?.shownVersion ?? file.version;
+  const link = useRemoteFile(orgId, file.id, version);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={detail?.title || file.title || t("mobile.files.openImage")}
+      style={({ pressed }) => [
+        styles.post,
+        { width, height, backgroundColor: c.sunken, borderColor: c.line2 },
+        pressed && styles.pressed,
+      ]}
+    >
+      {link.data && !failed ? (
+        <Image
+          source={{ uri: link.data.uri, headers: link.data.headers, cacheKey: `${file.id}@${version ?? "latest"}` }}
+          recyclingKey={`${file.id}@${version ?? "latest"}`}
+          contentFit="cover"
+          transition={160}
+          style={StyleSheet.absoluteFill}
+          onError={() => setFailed(true)}
+          accessible={false}
+        />
+      ) : null}
+      {failed || link.isError ? (
+        <View style={styles.center}>
+          <Icon name="image" size={20} color={c.faint} />
         </View>
       ) : null}
     </Pressable>
@@ -331,6 +416,8 @@ const styles = StyleSheet.create({
   gridEnd: { justifyContent: "flex-end" },
   end: { alignItems: "flex-end" },
   shot: { borderRadius: 14, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: "row", gap: GAP },
+  post: { borderRadius: 14, overflow: "hidden", borderWidth: 1 },
   center: {
     position: "absolute",
     top: 0,
