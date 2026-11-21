@@ -173,7 +173,6 @@ import { MissionCardView } from "../missions/cards";
 import { isOpenMission } from "../missions/logic";
 import { PushOfferLine } from "../push/PushOfferLine";
 import { FanStrip, QueueWaitRow } from "../queue/parts";
-import { DmQueueButton, QueueButton, useAgentsQueue, useOpenQueue } from "../queue/QueueSheet";
 import { RemindSheet } from "../reminders/RemindSheet";
 import { FILE_PART_MAX_BYTES, filePart } from "../review/media";
 import { RightHandIntro } from "../right-hand/Intro";
@@ -189,8 +188,6 @@ import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useDmStatusLine, usePresenceOf, usePresenceWord } from "../status/hooks";
 import { PersonStatusCard } from "../status/StatusCard";
-import { AgentTasksButton, useDmAgentTasks } from "../task-manager/AgentTasksButton";
-import { agentTasksHref, tasksBadge } from "../task-manager/logic";
 import { retryVoice, type VoiceRefusal } from "../voice/outbox";
 import { useDictation } from "../voice/useDictation";
 import { AgentReceiptLine, EveryoneLine } from "./AgentReceipts";
@@ -211,7 +208,6 @@ import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
 import { DATE_PILL_IDLE_MS, DatePill } from "./DatePill";
-import { DmComputerButton } from "./DmComputerButton";
 import { EventLine } from "./EventLine";
 import { FirstDay } from "./FirstDay";
 import { FreshSession } from "./FreshSession";
@@ -467,14 +463,6 @@ function Chat({
     () => (firstAgent ? botColor(agentLook(firstAgent)) : BRAND_GREEN) as HexColor,
     [firstAgent],
   );
-  // The computer this conversation's agents share, while turns wait for it: the bar's way into its line.
-  const queueAgents = useMemo(
-    () => (dmAgentId ? [dmAgentId] : (roster.data ?? []).filter((r) => r.type === "agent").map((r) => r.id)),
-    [dmAgentId, roster.data],
-  );
-  const { machineId: queueMachineId, queue: barQueue } = useAgentsQueue(queueAgents);
-  const openQueue = useOpenQueue();
-  const queueShown = Boolean(queueMachineId && barQueue?.waiting.length && !isThread);
   const join = useJoinChannel(orgId, channelId);
   // The "@" picker's sections: a channel's members (also in its threads); a DM has none.
   const mentionMembers = useMentionMembers(channelId, !dm && Boolean(channel?.isMember));
@@ -583,8 +571,6 @@ function Chat({
     () => (stoppable.length > 0 ? { runs: stoppable, onStop: stopRun, about: aboutRun } : undefined),
     [stoppable, stopRun, aboutRun],
   );
-  // An agent's DM header counts its tasks, here and elsewhere (ADR 0128); a tap opens them, pushed like a thread.
-  const agentTasks = useDmAgentTasks(member && !isThread ? dmAgentId : null);
 
   // ── Agents' blocks ──
   // An agent at work in its browser: its card in the conversation, open on demand. The same array while its runs are
@@ -1601,6 +1587,27 @@ function Chat({
         ? groupTitle(channel)
         : "";
   const agentsHere = (roster.data ?? []).filter((r) => r.type === "agent").length;
+  // A group's faces in its header, agents first (the mockups' pair), and who is in it in words: "Rosa, Sony, Doug e
+  // você" while it is small, how many otherwise.
+  const groupFaces = useMemo(
+    () =>
+      [...(roster.data ?? [])]
+        .filter((r) => !(r.type === "person" && r.id === meId))
+        .sort((a, b) => (a.type === b.type ? 0 : a.type === "agent" ? -1 : 1)),
+    [roster.data, meId],
+  );
+  const groupLine = useMemo(() => {
+    if (!roster.data) return undefined;
+    if (roster.data.length > 4) return t("mobile.chat.here", { count: roster.data.length });
+    const names = groupFaces.map((r) => dir.nameOf(r)).filter(Boolean);
+    const withMe = roster.data.some((r) => r.type === "person" && r.id === meId);
+    const all = withMe ? [...names, t("mobile.vidro.chat.youLower")] : names;
+    try {
+      return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(all);
+    } catch {
+      return all.join(", ");
+    }
+  }, [roster.data, groupFaces, dir, meId, t, i18n.language]);
   const subtitle = isThread
     ? rootTask
       ? `#${rootTask.number} · ${rootTask.title}`
@@ -1824,58 +1831,13 @@ function Chat({
     },
     holdHint: t("mobile.chat.switchHint"),
   };
-  // An agent's DM also opens its tasks while it has some (ADR 0128), pushed like a thread, and its computer (as the
-  // web's DM header) for whoever may watch it: one entry, the line while turns wait for the computer (the way on to
-  // it inside), else the computer.
-  const dmComputer = dmAgentId && !isThread && !rightHand ? { agentId: dmAgentId, onOpen: leavePlace } : undefined;
-  // The computer's button draws nothing until the computer is known and watchable: it says when it shows.
-  const [computerShown, setComputerShown] = useState(false);
   // The bar's buttons, each with the room it takes (in 44-point buttons): drawn from this list and the pill's width
   // taken from it too, so a button added here is never one the pill runs under.
   const barButtons: { key: string; room: number; node: ReactNode }[] =
     (isThread && info) || dm || channel
       ? [
-          dmAgentId && agentTasks
-            ? {
-                key: "tasks",
-                room: tasksBadge(agentTasks).room,
-                node: (
-                  <AgentTasksButton
-                    agentId={dmAgentId}
-                    view={agentTasks}
-                    onPress={() => {
-                      leavePlace();
-                      router.push(agentTasksHref(dmAgentId, { channelId, threadId }));
-                    }}
-                  />
-                ),
-              }
-            : null,
-          // Its AI and model are changed on its profile ("Pensa com"), not from the bar.
-          queueShown && barQueue && queueMachineId
-            ? {
-                key: "queue",
-                // The icon and its count, as the tasks' button: wider than a lone icon.
-                room: 1.3,
-                node: dmComputer ? (
-                  <DmQueueButton
-                    agentId={dmComputer.agentId}
-                    queue={barQueue}
-                    onPress={() => openQueue(queueMachineId, dmComputer)}
-                  />
-                ) : (
-                  <QueueButton queue={barQueue} onPress={() => openQueue(queueMachineId)} />
-                ),
-              }
-            : dmComputer
-              ? {
-                  key: "computer",
-                  room: computerShown ? 1 : 0,
-                  node: (
-                    <DmComputerButton agentId={dmComputer.agentId} onOpen={leavePlace} onShown={setComputerShown} />
-                  ),
-                }
-              : null,
+          // The redesign keeps the bar to the pencil and "···" (rule 12, the ChatGPT app's): the agent's tasks and its
+          // computer are on its profile and in the steps sheet ("Tela"), not beside the pill.
           // The voice call left the bar (the redesign, rule 12): the composer's live-voice button starts it, and "···"
           // keeps "Ligar" (docs/adr/doug-0006-live-voice.md).
           // The task this thread is the conversation of (ADR doug-0018): "Tarefa #N" opens it.
@@ -1958,32 +1920,12 @@ function Chat({
       />
     ) : channel ? (
       <HeaderPill
-        lead={<GroupPhoto icon={channel.icon} size={32} />}
+        // The redesign's group header (`.ctop`): two of its faces, the name and who is in it, nothing else.
+        lead={<GroupPhoto icon={channel.icon} size={34} faces={groupFaces} />}
         title={groupTitle(channel)}
-        subtitle={roster.data ? t("mobile.chat.here", { count: roster.data.length }) : undefined}
+        subtitle={groupLine}
         // The channel's sky in the pill, as an agent's DM: the bot color of the first agent in it, else the lime.
         color={groupAccent}
-        trailing={
-          roster.data && roster.data.length > 0 ? (
-            <View style={styles.faces}>
-              {roster.data.slice(0, 3).map((r, i) => (
-                // Every face the same size and shape box, ringed in the pill's glass: an agent in its tile
-                // (its body alone stood lower than a person's circle), a person in a circle.
-                <View
-                  key={`${r.type}:${r.id}`}
-                  style={[
-                    styles.pillFace,
-                    i > 0 && styles.pillOverlap,
-                    { borderColor: c.glassSolid },
-                    r.type !== "agent" && styles.round,
-                  ]}
-                >
-                  <Face who={r} size={20} live={false} />
-                </View>
-              ))}
-            </View>
-          ) : undefined
-        }
         onPress={openMembers}
         extraActions={barRoom}
         {...hold}
@@ -2658,7 +2600,7 @@ function Chat({
         <ChatBackdrop accent={accent} />
         {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
             system's scroll edge never makes one look different from another. */}
-        <PushedHeader title={pill ?? title} plate solid={false} right={right} />
+        <PushedHeader title={pill ?? title} glass right={right} />
         {hasPin ? (
           // The bar is see-through (the conversation runs under it): an open mission's card starts below it. Pinned
           // messages have no bar here: they wait above the first message, revealed by pulling down (`PinnedLines`).
@@ -3138,8 +3080,6 @@ const styles = StyleSheet.create({
   jump: { width: 40, height: 40, borderRadius: 20 },
   jumpIcon: { flex: 1, alignItems: "center", justifyContent: "center" },
   jumpCount: { position: "absolute", top: -6, right: -6, borderWidth: 2, borderRadius: 999 },
-  pillFace: { borderWidth: 2, borderRadius: 8 },
-  pillOverlap: { marginLeft: -6 },
   unseen: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16 },
   unseenText: { fontWeight: "700" },
   unseenRule: { flex: 1, height: StyleSheet.hairlineWidth * 2, opacity: 0.45 },
@@ -3157,8 +3097,6 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 3,
   },
   connText: { flexShrink: 1, fontWeight: "600" },
-  faces: { flexDirection: "row" },
-  round: { borderRadius: 12 },
 });
 
 /** A group's title (this fork's display name, `channels.display_name`), else its `#name`. */

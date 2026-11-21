@@ -12,6 +12,7 @@ import {
   Count,
   coverBarOptions,
   fonts,
+  Glass,
   GROUPED_ROW,
   GroupedList,
   type HeaderAction,
@@ -208,6 +209,7 @@ export function PushedHeader({
   action,
   actions,
   plate = false,
+  glass = false,
   solid = true,
   grouped = false,
 }: {
@@ -222,6 +224,11 @@ export function PushedHeader({
   actions?: HeaderAction[];
   /** Over a sky cover: a clear bar, the back button over the art. */
   plate?: boolean;
+  /**
+   * The redesign's top bar (docs/adr/doug-0056-redesign-vidro-celular.md): content scrolls under real glass (a blur on
+   * iOS and the web, the stage's own tint on Android), one of the few blurred layers the redesign allows.
+   */
+  glass?: boolean;
   solid?: boolean;
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
@@ -247,7 +254,7 @@ export function PushedHeader({
   // every render of the screen (a conversation re-renders while agents stream).
   const options = useMemo<NativeStackNavigationOptions>(
     () => ({
-      ...(plate ? coverBarOptions : solid ? {} : scrollUnder),
+      ...(glass ? glassBarOptions : plate ? coverBarOptions : solid ? {} : scrollUnder),
       ...(barTone && !plate ? { headerStyle: { backgroundColor: barTone } } : null),
       title: text,
       headerTitle: custom
@@ -288,6 +295,7 @@ export function PushedHeader({
     }),
     [
       plate,
+      glass,
       solid,
       scrollUnder,
       barTone,
@@ -305,6 +313,34 @@ export function PushedHeader({
   );
   return <Stack.Screen options={options} />;
 }
+
+/** The redesign's glass top bar (`PushedHeader glass`): transparent, with the glass drawn behind it. */
+const glassBarOptions: NativeStackNavigationOptions = {
+  headerTransparent: true,
+  headerShadowVisible: false,
+  headerStyle: { backgroundColor: "transparent" },
+  headerBackground: () => <TopBarGlass />,
+};
+
+/**
+ * The glass behind a top bar: a real blur under the stage's tint where the platform blurs cheaply (iOS, the web), the
+ * tint alone elsewhere (Android, reduced transparency), so what scrolls under the bar reads as frosted, never as words
+ * through it.
+ */
+export function TopBarGlass() {
+  const { scheme } = useTheme();
+  return (
+    <Glass intensity={50} style={StyleSheet.absoluteFill} tint={topBarTint(scheme)} opaque={topBarOpaque(scheme)}>
+      <View pointerEvents="none" style={[styles.barEdge, { backgroundColor: topBarEdge(scheme) }]} />
+    </Glass>
+  );
+}
+
+const topBarTint = (scheme: "light" | "dark") =>
+  scheme === "dark" ? "rgba(7, 8, 7, 0.72)" : "rgba(238, 240, 236, 0.74)";
+const topBarOpaque = (scheme: "light" | "dark") => (scheme === "dark" ? "#0B0C0B" : "#EEF0EC");
+const topBarEdge = (scheme: "light" | "dark") =>
+  scheme === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(13, 14, 12, 0.06)";
 
 /** A word on the right of a pushed screen's bar that saves (`PushedHeader`'s `action`). */
 export interface HeaderWordAction {
@@ -414,6 +450,7 @@ const styles = StyleSheet.create({
   headerTitle: { alignItems: Platform.OS === "ios" ? "center" : "flex-start", minWidth: 0 },
   titleText: { fontWeight: "600" },
   headerRight: { flexDirection: "row", alignItems: "center" },
+  barEdge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
 });
 
 /**

@@ -74,7 +74,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
-import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
+import { STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import {
   CHROME_MAX_SCALE,
@@ -394,12 +394,6 @@ function RowBody({
         👍
       </Text>
     </Animated.View>
-  ) : null;
-  const hint = useDoubleTapHint(canReact && isAgent && !groupedIn ? m.id : null);
-  const hintNode = hint ? (
-    <Text variant="caption" tone="faint" style={styles.hint}>
-      {t("mobile.chat.doubleTapHint")}
-    </Text>
   ) : null;
   const stopped = isAgent && m.agentRunId && !mediaAfter ? stoppedOf(meta) : null;
   // The reply of a run that reached its step limit: the same line, with Continuar.
@@ -968,7 +962,7 @@ function RowBody({
                       </View>
                     </View>
                   </>
-                ) : compact && !grouped ? (
+                ) : compact && !grouped && (look.names || tagged) ? (
                   <>
                     <View style={styles.compactLine}>
                       {who(false)}
@@ -980,7 +974,8 @@ function RowBody({
                   </>
                 ) : (
                   <>
-                    {grouped ? null : who(false)}
+                    {/* In a one-to-one conversation the header says who (the redesign's DM: the face and the words). */}
+                    {grouped || (!look.names && !tagged) ? null : who(false)}
                     {pinLine}
                     {reportOpened}
                     {openerPart}
@@ -1097,7 +1092,6 @@ function RowBody({
             {missionDecision}
             {foot}
           </RowPartContext.Provider>
-          {hintNode}
         </View>
         {popNode}
       </Pressable>
@@ -1112,38 +1106,12 @@ const POP = 24;
 const POP_MS = 420;
 
 let taught: boolean | null = null;
-const isTaught = () => {
-  if (taught === null) taught = readValueSync(STORED.doubleTapTaught) === "1";
-  return taught;
-};
+/** A double tap was learned: kept, so the stored mark stays what the app had (the hint itself is gone). */
 function teachDoubleTap() {
   if (taught === true) return;
   taught = true;
   writeValueSync(STORED.doubleTapTaught, "1");
 }
-/** The one row that carries the hint this time (the first agent's row to ask for it). */
-let hintOwner: string | null = null;
-/** How long the hint has to be on screen to count as seen. */
-const HINT_SEEN_MS = 6000;
-
-/**
- * Whether this row shows "Toque duplo = 👍": one row per app run, never again once it has been on screen for a
- * while or the person double tapped anywhere.
- */
-function useDoubleTapHint(id: string | null): boolean {
-  const [shown] = useState(() => {
-    if (!id || isTaught()) return false;
-    if (hintOwner === null) hintOwner = id;
-    return hintOwner === id;
-  });
-  useEffect(() => {
-    if (!shown) return;
-    const timer = setTimeout(teachDoubleTap, HINT_SEEN_MS);
-    return () => clearTimeout(timer);
-  }, [shown]);
-  return shown;
-}
-
 /** My message on its way: "Enviando" only past half a second; offline, a clock and when it will go. */
 function Sending({ offline, end }: { offline: boolean; end: boolean }) {
   const { t } = useTranslation();
@@ -1616,7 +1584,6 @@ const styles = StyleSheet.create({
   // The thumbs up where the finger was, over the row.
   pop: { position: "absolute", width: POP, height: POP, alignItems: "center", justifyContent: "center" },
   popEmoji: { fontSize: 22, lineHeight: 26 },
-  hint: { marginTop: 4 },
   // The outline is always there (clear unless it is mine), so a pill keeps its size when I add or take mine.
   react: {
     minHeight: 30,

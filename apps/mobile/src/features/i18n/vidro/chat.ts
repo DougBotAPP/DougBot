@@ -4,6 +4,10 @@ export const chatEn = {
     /** The header's line while an agent works and its words don't fit. */
     working: "working…",
     you: "You",
+    /** The last name in a group's header line ("Rosa, Sony, Doug and you"). */
+    youLower: "you",
+    /** An approval card's second button: opens what it will do, where Refuse is. */
+    seeFirst: "See first",
     newSession: "New session",
     earlierSessions: "Earlier sessions",
     noEarlierSessions: "No earlier sessions here yet.",
@@ -45,6 +49,10 @@ export const chatPtBR = {
     /** The header's line while an agent works and its words don't fit. */
     working: "trabalhando…",
     you: "Você",
+    /** O último nome na linha do topo de um grupo ("Rosa, Sony, Doug e você"). */
+    youLower: "você",
+    /** O segundo botão de um pedido de aprovação: abre o que ele vai fazer, onde fica Recusar. */
+    seeFirst: "Ver antes",
     newSession: "Nova sessão",
     earlierSessions: "Sessões anteriores",
     noEarlierSessions: "Ainda não há sessões anteriores aqui.",

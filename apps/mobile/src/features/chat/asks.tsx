@@ -38,7 +38,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Sky } from "@/sky/Sky";
 import {
   CHROME_MAX_SCALE,
   EventPill,
@@ -56,7 +55,7 @@ import { SparkCheck } from "@/ui/SparkCheck";
 import { approvalTitleText } from "../approvals/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
-import { agentLook, fuseRemaining } from "../shared/logic";
+import { fuseRemaining } from "../shared/logic";
 import { tapHaptic, useSurface } from "../shared/parts";
 import {
   type AskKind,
@@ -368,15 +367,24 @@ function lookAtAsks(store: AskStore, view: AskView, look: number, latest: () => 
 export { WaitMark };
 
 export interface AskWell {
-  /** The app or thing it goes through: its mark alone, 20 points (no tile inside the card). */
+  /** The app or thing it goes through: its mark alone, drawn in the card's 52-point glass tile. */
   tile: ReactNode;
+  /** What it is about as a picture (the post to publish): the tile's place, edge to edge. */
+  picture?: ReactNode;
   title: string;
   detail?: string | null;
   /**
    * "Ver o e-mail" / "Ver detalhes" / "Ver a mudança" / "Ver a tela" and what it opens; `open` and `onToggle` when its
    * owner keeps that state (a run of approvals, open still once its card reshapes).
    */
-  more?: { label: string; content: ReactNode; open?: boolean; onToggle?: () => void } | null;
+  more?: {
+    label: string;
+    content: ReactNode;
+    open?: boolean;
+    onToggle?: () => void;
+    /** Its button is in the foot ("Ver antes" beside Aprovar): no word under the title. */
+    inFoot?: boolean;
+  } | null;
 }
 
 /** Each kind of request by its icon on the card's top line, quiet (no "waiting for you" mark); Atividade's too. */
@@ -428,7 +436,7 @@ export function AskCard({
   kind,
   headless = false,
   kindNote,
-  agentId,
+  agentId: _agentId,
   waitsFor,
   lead,
   well,
@@ -463,12 +471,10 @@ export function AskCard({
   const ownTop = useCardTop(12);
   const { t } = useTranslation();
   const c = useColors();
-  const dir = useDirectory();
   const surface = useSurface();
   const reduced = useReducedMotion();
   const store = useAskStore();
-  // The asking agent's sky, faint across the card's top: the same card as Atividade's and the home's (`WaitingCard`).
-  const sky = agentLook(dir.agentById.get(agentId)).color;
+  const glassTile = useGlassTile();
   const slot = useRef<ComponentRef<typeof View>>(null);
   const [openHere, setOpen] = useState(false);
   const open = well?.more?.open ?? openHere;
@@ -487,26 +493,30 @@ export function AskCard({
   const more = well?.more;
   // The thing it is about, edge to edge: its mark and its title on one line, its details under them across the whole
   // width (from the title's column to the card's edge), then "Ver …" on their edge, never a column beside the words.
+  // The redesign's card head (the mockups' `.card .h`): a 52-point tile (the picture it is about, else its mark in
+  // clear glass), the title and one quiet line beside it; "Ver …" a quiet word under them unless the foot carries it.
   const line = well ? (
     <>
-      <View style={styles.lineTop}>
-        <View style={styles.lineMark}>{well.tile}</View>
-        <Text variant="subhead" tone="ink" style={[styles.semibold, styles.grow]}>
-          {well.title}
-        </Text>
+      <View style={styles.wellRow}>
+        <View style={[styles.wellTile, well.picture ? null : glassTile]}>{well.picture ?? well.tile}</View>
+        <View style={styles.grow}>
+          <Text variant="body" tone="ink" style={styles.semibold} numberOfLines={2}>
+            {well.title}
+          </Text>
+          {well.detail ? (
+            <Text variant="footnote" tone="muted" numberOfLines={2}>
+              <Spans inline={parseInline(well.detail)} />
+            </Text>
+          ) : null}
+        </View>
       </View>
-      {well.detail ? (
-        <Text variant="footnote" tone="faint" style={styles.lineDetail}>
-          <Spans inline={parseInline(well.detail)} />
-        </Text>
-      ) : null}
-      {more ? (
+      {more && !more.inFoot ? (
         <View style={styles.lineMore}>
-          <Text variant="footnote" tone="muted" style={styles.semibold} numberOfLines={1}>
+          <Text variant="footnote" tone="faint" numberOfLines={1}>
             {more.label}
           </Text>
           <View style={open ? styles.flip : undefined}>
-            <Icon name="chev" size={13} color={c.faint} />
+            <Icon name="chev" size={12} color={c.faint} />
           </View>
         </View>
       ) : null}
@@ -532,8 +542,7 @@ export function AskCard({
         style={[styles.card, surface]}
       >
         <View style={styles.clip}>
-          <Sky color={sky} depth={0.55} fade={0.15} surface="raised" style={styles.sky} />
-          {headless ? null : (
+          {headless || !waitsFor || waitsFor === "you" || ended ? null : (
             <View style={styles.head}>
               <Icon name={ASK_ICON[kind]} size={13} color={c.muted} />
               <Text variant="footnote" tone="muted" numberOfLines={1} style={[styles.medium, styles.grow]}>
@@ -546,8 +555,9 @@ export function AskCard({
               ) : null}
             </View>
           )}
-          {lead ? (
-            <Text variant={well ? "body" : "title"} tone="ink" style={well ? styles.lead : undefined}>
+          {/* The message above already says why: a card about a thing shows the thing, not the sentence again. */}
+          {lead && !well ? (
+            <Text variant="title" tone="ink">
               <Spans inline={parseInline(lead)} />
             </Text>
           ) : null}
@@ -566,12 +576,12 @@ export function AskCard({
                 accessibilityRole="button"
                 accessibilityHint={more.label}
                 accessibilityState={{ expanded: open }}
-                style={({ pressed }) => [styles.edge, styles.line, { borderColor: c.line }, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.line, pressed && styles.pressed]}
               >
                 {line}
               </Pressable>
             ) : (
-              <View style={[styles.edge, styles.line, { borderColor: c.line }]}>{line}</View>
+              <View style={styles.line}>{line}</View>
             )
           ) : null}
           {preview ? null : opened}
@@ -624,7 +634,7 @@ export function AskCard({
  * (`AskFoot`).
  */
 export function AskNote({
-  agentId,
+  agentId: _agentId,
   title,
   hint,
   text,
@@ -640,7 +650,6 @@ export function AskNote({
 }) {
   const ownTop = useCardTop(12);
   const { t } = useTranslation();
-  const dir = useDirectory();
   const surface = useSurface();
   const reduced = useReducedMotion();
   const heading = (
@@ -652,13 +661,6 @@ export function AskNote({
     <View style={ownTop}>
       <Animated.View entering={reduced ? undefined : FadeIn.duration(300)} style={[styles.card, surface]}>
         <View style={styles.clip}>
-          <Sky
-            color={agentLook(dir.agentById.get(agentId)).color}
-            depth={0.55}
-            fade={0.15}
-            surface="raised"
-            style={styles.sky}
-          />
           {hint ? (
             <InfoHint name={t("common.about", { label: title })} text={hint} variant="body">
               {heading}
@@ -881,7 +883,6 @@ export function AskBar({
   const { ask, more } = away;
   const agent = dir.agentById.get(ask.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
-  const color = agentLook(agent).color;
   const what = ask.what.replace(/\s+/g, " ").trim();
   // The name is marked to draw in ink; the string's own tags only say where it goes.
   const sentence = t(`ask.bar.${ask.kind}`, {
@@ -904,7 +905,6 @@ export function AskBar({
         entering={reduced ? undefined : FadeIn.duration(160)}
         style={[styles.pill, { backgroundColor: c.glassSolid, boxShadow: `${shadows.e1}, ${shadows.top}` }]}
       >
-        <Sky color={color} surface="raised" depth={0.95} fade={0} style={[StyleSheet.absoluteFill, styles.band]} />
         <View style={[styles.tok, { backgroundColor: c.glassSolid }]}>
           <AgentFace agentId={ask.agentId} size={18} mode="idle" />
         </View>
@@ -984,18 +984,9 @@ export function WaitingHereBar({
         style={[styles.pill, { backgroundColor: c.glassSolid, boxShadow: `${shadows.e1}, ${shadows.top}` }]}
       >
         {agent ? (
-          <>
-            <Sky
-              color={agentLook(agent).color}
-              surface="raised"
-              depth={0.95}
-              fade={0}
-              style={[StyleSheet.absoluteFill, styles.band]}
-            />
-            <View style={[styles.tok, { backgroundColor: c.glassSolid }]}>
-              <AgentFace agentId={agent.id} size={18} mode="idle" />
-            </View>
-          </>
+          <View style={[styles.tok, { backgroundColor: c.glassSolid }]}>
+            <AgentFace agentId={agent.id} size={18} mode="idle" />
+          </View>
         ) : null}
         <WaitMark />
         <Pressable
@@ -1035,16 +1026,35 @@ export function WaitingHereBar({
   );
 }
 
+/** A mark's tile inside a card (the mockups' `.ic`): clear glass with its rim, corner 16. */
+export function useGlassTile() {
+  const { scheme } = useTheme();
+  return scheme === "dark"
+    ? {
+        borderRadius: 16,
+        backgroundColor: "rgba(255, 255, 255, 0.05)",
+        borderWidth: 1,
+        borderTopColor: "rgba(255, 255, 255, 0.14)",
+        borderLeftColor: "rgba(255, 255, 255, 0.08)",
+        borderRightColor: "rgba(255, 255, 255, 0.07)",
+        borderBottomColor: "rgba(255, 255, 255, 0.06)",
+      }
+    : {
+        borderRadius: 16,
+        backgroundColor: "rgba(13, 14, 12, 0.04)",
+        borderWidth: 1,
+        borderColor: "rgba(13, 14, 12, 0.07)",
+      };
+}
+
 const styles = StyleSheet.create({
-  // The app's card (`useSurface`) with its cut corner at the bottom left, as the waiting cards.
-  card: { borderRadius: 20, borderBottomLeftRadius: 6 },
+  // The redesign's card in a conversation (the mockups' `.card`): glass, corner 22, 12 inside.
+  card: { borderRadius: 22 },
   clip: {
-    borderRadius: 20,
-    borderBottomLeftRadius: 6,
+    borderRadius: 22,
     overflow: "hidden",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 8,
+    padding: 12,
+    gap: 10,
   },
   // Across the top, at half strength, under the kind line (as `WaitingCard`).
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: 56, opacity: 0.5 },
@@ -1063,12 +1073,18 @@ const styles = StyleSheet.create({
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 40 },
   // The name line: its mark, its title and details, "Ver …" under them; a hairline under it too, over the decision. The
   // mark stands on the title's line (20 points), not in the middle of a tall detail.
-  line: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  lineTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  lineMark: { flexShrink: 0, width: 20, height: 20, alignItems: "center", justifyContent: "center" },
-  lineMore: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginLeft: 30, height: 22 },
-  // Under the title, on its column (the mark and its gap), to the card's edge.
-  lineDetail: { marginLeft: 30, marginTop: 1 },
+  line: { gap: 4 },
+  wellRow: { flexDirection: "row", alignItems: "center", gap: 11 },
+  // The mockups' `.th`/`.ic`: 52 points, corner 14 (a picture) or 16 (a mark in clear glass).
+  wellTile: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lineMore: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginLeft: 63, height: 20 },
   // The deadline under the decision, from the card's edge as everything in it: never floating at the other end.
   expiryRow: { flexDirection: "row", marginTop: 10 },
   pressed: { opacity: 0.7 },

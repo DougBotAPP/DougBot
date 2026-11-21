@@ -202,6 +202,52 @@ export const stageLook = (scheme: Scheme): StageLook =>
         touch: ["rgba(156, 250, 5, 0.07)", "rgba(156, 250, 5, 0)"],
       };
 
+/** One of the stage's soft lights: an ellipse of a color fading out from its heart. */
+export interface StageBlob {
+  key: string;
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  color: string;
+  opacity: number;
+}
+
+/**
+ * The mockups' four lights (`.b1`–`.b4`: a faint lime at the top left, silver on the right and at the bottom left, a
+ * silver sheen across the top), placed for a screen `w` × `h` (they were drawn for 390 × 844). Each grows past its box
+ * by about twice its blur, as the mockups' `filter: blur()` spreads it.
+ */
+export function stageBlobs(scheme: Scheme, w: number, h: number): StageBlob[] {
+  const dark = scheme === "dark";
+  const sx = w / 390;
+  const sy = h / 844;
+  const blob = (
+    key: string,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    color: string,
+    opacity: number,
+    blur = 60,
+  ): StageBlob => ({
+    key,
+    cx: (left + width / 2) * sx,
+    cy: (top + height / 2) * sy,
+    rx: (width / 2 + blur * 1.8) * sx,
+    ry: (height / 2 + blur * 1.8) * sy,
+    color,
+    opacity,
+  });
+  return [
+    blob("lime", -120, -90, 340, 300, "#9CFA05", dark ? 0.04 : 0.08),
+    blob("right", 250, 200, 260, 260, dark ? "#C8CED6" : "#CDD2D8", dark ? 0.16 : 0.5),
+    blob("low", -60, 644, 300, 260, dark ? "#AAB0B8" : "#D7DCE0", dark ? 0.1 : 0.5),
+    blob("sheen", -40, -60, 420, 160, dark ? "#EBF0F5" : "#FFFFFF", dark ? 0.1 : 0.9, 30),
+  ];
+}
+
 /** The bars' tint over the blur (iOS), and their opaque stand-in where there is no blur (Android, reduced transparency). */
 export const barTint = (scheme: Scheme, blurred: boolean): string =>
   scheme === "dark"
