@@ -38,7 +38,8 @@ a mid Android) and Reduce Motion / `prefers-reduced-motion` turns everything int
    ready at once, only the 0.36 s flight: **nothing waits for the intro** (the old 0.9 s minimum is gone). One UI-thread
    clock, stopped while he only idles. Without a header to land in (signed out) the tile lifts and fades. Reduced
    motion: the tile stays the image's size and the Doug fades into it. The web's boot screen (`index.html`, only shown
-   when loading is slow) plays the same order, lighter, in CSS.
+   when loading is slow) is the web redesign's own lighter opening (docs/adr/doug-0055-redesign-vidro.md): this
+   decision leaves it to that one, so the two never draw it twice.
 5. **Pull to refresh** (`motion/pull.ts`, `ui/motion/PullDoug.tsx`, wired once in `TabScreen`, so Conversas, Portal,
    Decisões and Revisão get it with no screen change): his head rides on the list's top edge and comes out from behind
    it through a soft alpha fade (`PULL_FADE`, all of him above the band, nothing at the edge): there is never a hard
