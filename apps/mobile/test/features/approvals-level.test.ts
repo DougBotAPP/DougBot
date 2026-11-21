@@ -37,7 +37,9 @@ test("Mudar quando perguntar: in the approval sheet's Da próxima vez and under 
   );
   // The conversation's cards, one request or several, as the web's.
   const cards = read("features/chat/cards.tsx");
-  expect(cards).toContain("<WhenAsksLink approval={a} />");
+  // The single request's card is the redesign's compact one: "Mudar quando perguntar" lives in the request's sheet
+  // and on the agent's profile ("Pede seu ok"), not under its two buttons.
+  expect(cards).not.toContain("<WhenAsksLink approval={a} />");
   expect(cards).toContain("{decider ? <WhenAsksLink approval={decider} /> : null}");
   // The right hand's routine group, when one agent asked them all.
   expect(read("features/ai/OfferApprovals.tsx")).toContain("{oneAgent ? <WhenAsksLink approval={oneAgent} /> : null}");

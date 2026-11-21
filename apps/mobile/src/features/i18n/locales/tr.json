@@ -3785,7 +3785,10 @@
       "voiceOffOwner": "Bilgisayarındaki DougBot'ta Ayarlar › Ses bölümünden aç. Sonra ajanlarınla burada sesli konuş.",
       "voiceOffAsk": "Bu çalışma alanını yönetenden canlı sesi açmasını iste.",
       "callMe": "Beni ara",
-      "callSomeone": "Birini ara"
+      "callSomeone": "Birini ara",
+      "youLower": "sen",
+      "seeFirst": "Önce gör",
+      "planStep": "{{done}}/{{total}}"
     },
     "board": {
       "subtitle": {

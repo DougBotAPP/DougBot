@@ -58,8 +58,9 @@ import { continuesReply } from "./media";
 
 /** A message row's side inset, its avatar column and the gap to the words (MessageRow, LiveRows, the queue's turn). */
 export const MSG_INSET = 14;
-export const MSG_AVATAR = 34;
-export const MSG_GAP = 12;
+/** The redesign's face beside a reply (the mockups' `.bav.sm`): a 24-point tile, its words 10 after it. */
+export const MSG_AVATAR = 24;
+export const MSG_GAP = 10;
 /** Where a message's words start: event lines, receipts and what hangs under a message line up there. */
 export const MSG_TEXT = MSG_INSET + MSG_AVATAR + MSG_GAP;
 /** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`). */

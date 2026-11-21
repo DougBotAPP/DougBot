@@ -3628,7 +3628,10 @@
       "voiceOffOwner": "Aktifkan di Pengaturan › Suara, di DougBot pada komputermu. Lalu bicara dengan agenmu langsung di sini.",
       "voiceOffAsk": "Minta pengelola ruang kerja ini untuk mengaktifkan suara langsung.",
       "callMe": "Telepon aku",
-      "callSomeone": "Telepon orang"
+      "callSomeone": "Telepon orang",
+      "youLower": "kamu",
+      "seeFirst": "Lihat dulu",
+      "planStep": "{{done}} dari {{total}}"
     },
     "board": {
       "subtitle": {

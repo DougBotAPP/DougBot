@@ -42,5 +42,6 @@ test("a workspace change's card says who asked, and its tap says which action th
   // line over it.
   expect(card).toContain("label={t(actionCardApplyKey(card))}");
   expect(card).toContain("headless={actionCardSaysDone(card)}");
-  expect(src("chat/asks.tsx")).toContain("{headless ? null : (");
+  // No kind line over a card whose words say it, nor over one waiting on me (the redesign's card has none).
+  expect(src("chat/asks.tsx")).toContain('{headless || !waitsFor || waitsFor === "you" || ended ? null : (');
 });

@@ -4099,7 +4099,10 @@
       "voiceOffOwner": "Włącz go w Ustawienia › Głos, w DougBot na komputerze. Potem rozmawiaj tu z agentami na głos.",
       "voiceOffAsk": "Poproś osobę, która zarządza tą przestrzenią, o włączenie głosu na żywo.",
       "callMe": "Zadzwoń do mnie",
-      "callSomeone": "Zadzwoń do kogoś"
+      "callSomeone": "Zadzwoń do kogoś",
+      "youLower": "ty",
+      "seeFirst": "Zobacz najpierw",
+      "planStep": "{{done}} z {{total}}"
     },
     "board": {
       "subtitle": {

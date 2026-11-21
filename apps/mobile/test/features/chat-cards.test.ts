@@ -25,8 +25,8 @@ describe("a reply's tools sit last", () => {
           "<TurnTools",
           "<SavedTools",
           "<NoAiCard message={m} />",
-          // The foot is the reply's last part: only the double tap's one-time hint and its 👍 over the row follow it.
-          "{foot}\n          </RowPartContext.Provider>\n          {hintNode}\n        </View>\n        {popNode}\n      </Pressable>\n    </>\n  );\n}\n",
+          // The foot is the reply's last part: only the 👍 a double tap pops over the row follows it.
+          "{foot}\n          </RowPartContext.Provider>\n        </View>\n        {popNode}\n      </Pressable>\n    </>\n  );\n}\n",
         ]),
       ),
     ).toBe(true);
@@ -44,7 +44,7 @@ describe("a reply's tools sit last", () => {
     const row = source("MessageRow.tsx");
     const [toolsAt, footAt] = at(row, [
       "<SavedTools\n",
-      "{foot}\n          </RowPartContext.Provider>\n          {hintNode}\n        </View>\n        {popNode}\n      </Pressable>\n    </>\n  );\n}\n",
+      "{foot}\n          </RowPartContext.Provider>\n        </View>\n        {popNode}\n      </Pressable>\n    </>\n  );\n}\n",
     ]);
     const last = row.slice(toolsAt, footAt);
     for (const card of [
@@ -371,7 +371,10 @@ describe("an approval card's layout", () => {
 
   test("the buttons sit in one row (a grouped request's at its row's end), Aprovar, Aprovar sempre and its ⓘ on a grouped request, Recusar, and only buttons there: what it covers opens from the ⓘ, under them", () => {
     const rows: [string, string[]][] = [
-      ["ApprovalAsk", ['variant="primary"', 't("mobile.approval.refuse")', "</View>"]],
+      [
+        "ApprovalAsk",
+        ['variant="primary"', 'label={seeing ? t("mobile.approval.refuse") : t("mobile.vidro.chat.seeFirst")}'],
+      ],
       [
         "ApprovalGroupItem",
         [
@@ -388,8 +391,10 @@ describe("an approval card's layout", () => {
       const card = fn(name);
       const row = card.slice(card.indexOf("<View style={styles.itemActs}>"));
       expect([name, ascending(at(row, pieces))]).toEqual([name, true]);
-      // Never a wide button stretched beside the text: each its own width, left-aligned in the row.
-      expect([name, row.slice(0, row.indexOf("</View>")).includes(" wide")]).toEqual([name, false]);
+      // Never a wide button stretched beside the text: each its own width, left-aligned in the row; the single
+      // request's main action takes the row's room beside "Ver antes" (the redesign's card, `.b.p { flex: 1 }`).
+      if (name !== "ApprovalAsk")
+        expect([name, row.slice(0, row.indexOf("</View>")).includes(" wide")]).toEqual([name, false]);
     }
     // One request's card has only the two: its "Aprovar sempre" is a switch in the request's sheet.
     const ask = fn("ApprovalAsk");
@@ -450,27 +455,23 @@ describe("the secret card on the phone", () => {
     expect(card).toContain('t("secret.seeNewer")');
   });
 
-  test('the name line reads whole (never cut mid-sentence), its mark on the title\'s line, "Ver …" under the words, the deadline at the foot', () => {
+  test('the name line reads whole (never cut mid-sentence), its 52-point tile beside it, "Ver …" under the words, the deadline at the foot', () => {
     const asks = source("asks.tsx");
     const line = asks.slice(asks.indexOf("const line = well ? ("), asks.indexOf("const opened ="));
     // The title and the detail wrap whole ("Ver …" is one word on one line).
-    expect(line.slice(0, line.indexOf("{more ?"))).not.toContain("numberOfLines");
-    expect(line.slice(line.indexOf("{well.detail"), line.indexOf("{more ?"))).not.toContain("numberOfLines");
-    expect(asks).toContain('lineTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 }');
-    // The detail spans the whole width under the title, and "Ver …" comes after it, on its edge: never a column
-    // beside the words.
-    expect(asks).toContain("lineDetail: { marginLeft: 30, marginTop: 1 }");
-    expect(line.indexOf("{more ?")).toBeGreaterThan(line.indexOf("{well.detail"));
-    expect(line.slice(line.indexOf("<View style={styles.lineTop}>"), line.indexOf("{well.detail"))).not.toContain(
-      "lineMore",
-    );
+    expect(line.slice(0, line.indexOf("{more &&"))).not.toContain("numberOfLines");
+    expect(line.slice(line.indexOf("{well.detail"), line.indexOf("{more &&"))).not.toContain("numberOfLines");
+    // The redesign's card head (`.card .h`): the 52-point tile (a picture, else the mark in clear glass), the words
+    // beside it, "Ver …" under them unless the foot carries it.
+    expect(asks).toContain('wellRow: { flexDirection: "row", alignItems: "center", gap: 11 }');
+    expect(asks).toMatch(/wellTile: \{\s*width: 52,\s*height: 52,\s*borderRadius: 14,/);
+    expect(line.indexOf("{more &&")).toBeGreaterThan(line.indexOf("{well.detail"));
     expect(asks).toContain(
-      'lineMore: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginLeft: 30',
+      'lineMore: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginLeft: 63',
     );
     // The agent's words and the detail are formatted text: code between backticks is drawn as code.
     expect(line).toContain("<Spans inline={parseInline(well.detail)} />");
     expect(asks).toContain("<Spans inline={parseInline(lead)} />");
-    expect(asks).toContain("lineMark: { flexShrink: 0, width: 20, height: 20,");
     // The fuse and the time left under the decision, never on the card's top line.
     expect(asks).toContain('{waitsFor === "you" && expiry ? <View style={styles.expiryRow}>{expiry}</View> : null}');
     // From the card's edge, as the buttons above it: never floating at the other end on a line of its own.

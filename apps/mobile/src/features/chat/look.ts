@@ -58,7 +58,8 @@ export function useConversationLook(dm: boolean): RowLook {
   const { fill, edge, ink } = ownBubble(tone, colors);
   return useMemo(
     // The redesign (rule 12): a small face beside the other side's messages in bubbles, in a DM too.
-    () => ({ style, tone, fill, edge, ink, names: !dm, faces: style === "bubbles" || facesShown(style, dm), text }),
+    // The redesign shows the face beside every reply, one-to-one conversations included (the mockups' `.bot`).
+    () => ({ style, tone, fill, edge, ink, names: !dm, faces: style !== "left" || facesShown(style, dm), text }),
     [style, tone, fill, edge, ink, dm, text],
   );
 }

@@ -3927,7 +3927,10 @@
       "voiceOffOwner": "Actívala en Ajustes › Voz, en DougBot en tu ordenador. Después habla con tus agentes en voz alta aquí.",
       "voiceOffAsk": "Pide a quien administra este espacio que active la voz en vivo.",
       "callMe": "Llámame",
-      "callSomeone": "Llamar a alguien"
+      "callSomeone": "Llamar a alguien",
+      "youLower": "tú",
+      "seeFirst": "Ver antes",
+      "planStep": "{{done}} de {{total}}"
     },
     "board": {
       "subtitle": {

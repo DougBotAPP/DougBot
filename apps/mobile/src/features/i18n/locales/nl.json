@@ -3785,7 +3785,10 @@
       "voiceOffOwner": "Zet het aan in Instellingen › Stem, in DougBot op je computer. Daarna praat je hier hardop met je agents.",
       "voiceOffAsk": "Vraag wie deze werkruimte beheert om live stem aan te zetten.",
       "callMe": "Bel mij",
-      "callSomeone": "Bel iemand"
+      "callSomeone": "Bel iemand",
+      "youLower": "jij",
+      "seeFirst": "Eerst bekijken",
+      "planStep": "{{done}} van {{total}}"
     },
     "board": {
       "subtitle": {

@@ -3628,7 +3628,10 @@
       "voiceOffOwner": "请在电脑版 DougBot 的 设置 › 语音 中开启。之后就可以在这里和智能体语音对话了。",
       "voiceOffAsk": "请让这个工作区的管理者开启实时语音。",
       "callMe": "给我打电话",
-      "callSomeone": "给别人打电话"
+      "callSomeone": "给别人打电话",
+      "youLower": "你",
+      "seeFirst": "先看看",
+      "planStep": "{{done}}/{{total}}"
     },
     "board": {
       "subtitle": {

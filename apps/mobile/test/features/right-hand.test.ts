@@ -246,7 +246,8 @@ test("its DM, cards and profile treat it apart through the one shared helper", (
   const chat = src("chat/ChatScreen.tsx");
   expect(chat).toContain("isRightHand(dmAgent)");
   expect(chat).not.toContain('t("rightHand.composerHint")');
-  expect(chat).toMatch(/dmComputer = dmAgentId && !isThread && !rightHand/);
+  // The bar keeps only the pencil and "···" (the redesign): no computer button for any agent there.
+  expect(chat).not.toContain("<DmComputerButton");
   // Its profile's Ajustes are its own settings (its AI is each person's there), and it answers to no agent.
   const profile = src("agents/AgentProfileScreen.tsx");
   expect(profile).toContain("rightHand || !teamAgent");

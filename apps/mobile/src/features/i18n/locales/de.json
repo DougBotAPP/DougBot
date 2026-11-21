@@ -3785,7 +3785,10 @@
       "voiceOffOwner": "Schalte sie in Einstellungen › Stimme in DougBot auf deinem Computer ein. Dann sprichst du hier laut mit deinen Agenten.",
       "voiceOffAsk": "Bitte die Person, die diesen Arbeitsbereich verwaltet, die Live-Stimme einzuschalten.",
       "callMe": "Ruf mich an",
-      "callSomeone": "Jemanden anrufen"
+      "callSomeone": "Jemanden anrufen",
+      "youLower": "du",
+      "seeFirst": "Vorher ansehen",
+      "planStep": "{{done}} von {{total}}"
     },
     "board": {
       "subtitle": {

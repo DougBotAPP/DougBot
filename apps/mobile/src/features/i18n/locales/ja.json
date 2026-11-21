@@ -3628,7 +3628,10 @@
       "voiceOffOwner": "パソコンのDougBotで 設定 › 音声 からオンにしてください。そうすればここでエージェントと声で話せます。",
       "voiceOffAsk": "このワークスペースの管理者にライブ音声をオンにしてもらってください。",
       "callMe": "私に電話",
-      "callSomeone": "誰かに電話"
+      "callSomeone": "誰かに電話",
+      "youLower": "あなた",
+      "seeFirst": "先に見る",
+      "planStep": "{{total}} 件中 {{done}} 件"
     },
     "board": {
       "subtitle": {

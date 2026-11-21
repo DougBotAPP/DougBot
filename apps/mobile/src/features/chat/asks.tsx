@@ -500,11 +500,11 @@ export function AskCard({
       <View style={styles.wellRow}>
         <View style={[styles.wellTile, well.picture ? null : glassTile]}>{well.picture ?? well.tile}</View>
         <View style={styles.grow}>
-          <Text variant="body" tone="ink" style={styles.semibold} numberOfLines={2}>
+          <Text variant="body" tone="ink" style={styles.semibold}>
             {well.title}
           </Text>
           {well.detail ? (
-            <Text variant="footnote" tone="muted" numberOfLines={2}>
+            <Text variant="footnote" tone="muted">
               <Spans inline={parseInline(well.detail)} />
             </Text>
           ) : null}

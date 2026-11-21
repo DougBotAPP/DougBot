@@ -9667,5 +9667,14 @@
   },
   "vidro.phone.person": {
     "value": "Them"
+  },
+  "vidro.chat.youLower": {
+    "value": "you"
+  },
+  "vidro.chat.seeFirst": {
+    "value": "See first"
+  },
+  "vidro.chat.planStep": {
+    "value": "{{done}} of {{total}}"
   }
 }
