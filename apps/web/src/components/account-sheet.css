@@ -100,6 +100,11 @@ html:not([data-pointer]) .vd-acct__out:focus-visible {
   flex: 1;
   min-width: 0;
 }
+.vd-acct__count {
+  color: var(--vd-ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .vd-acct__chev {
   color: var(--vd-ink-3);
 }

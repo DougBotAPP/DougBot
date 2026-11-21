@@ -157,13 +157,11 @@ export function TeamIdeas({ query = "" }: { query?: string }) {
   if (list.length === 0) return null;
   return (
     <section className="dc-section" aria-labelledby="dc-ideas">
+      {/* Every idea, decided ones too, is the head's "···" › Propostas de melhoria: no "Ver todas" here (the mock). */}
       <div className="dc-section__head">
         <h2 className="vd-label dc-section__label" id="dc-ideas">
           {t("decisionsPage.ideas.title")}
         </h2>
-        <Link to="/org/$orgId/proposals" params={{ orgId: org.id }} className="dc-section__more">
-          {t("decisionsPage.ideas.all")}
-        </Link>
       </div>
       <ul className="dc-grid">
         {list.map((p) => (

@@ -243,9 +243,8 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     const section = screen().getByRole("region", { name: "Ideias do time" });
     const items = within(section).getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(within(section).getByRole("link", { name: "Ver todas" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/proposals`,
-    );
+    // Every idea is behind the head's "···" (Propostas de melhoria), as the mock: no "Ver todas" in the section.
+    expect(within(section).queryByRole("link", { name: "Ver todas" })).toBeNull();
     await click(within(items[0] as HTMLElement).getByRole("button", { name: "Aceitar" }));
     expect(s.calls.some((c) => c.method === "proposals.accept")).toBe(true);
   });

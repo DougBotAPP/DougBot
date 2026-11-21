@@ -155,8 +155,10 @@ describe("Configurações → Importar e exportar", () => {
     const saved: [string, string][] = [];
     fileSaver.save = (url, name) => saved.push([url, name]);
     await go();
+    // A tab of Pessoas e agentes (docs/adr/doug-0055-redesign-vidro.md): the entry is marked, the tab chosen.
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    expect(within(nav).getByRole("link", { name: "Importar e exportar" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Pessoas e agentes" }).getAttribute("aria-current")).toBe("page");
+    expect(screen().getByRole("tab", { name: "Importar e exportar" }).getAttribute("aria-selected")).toBe("true");
     expect(screen().getByRole("heading", { level: 2, name: "Importar e exportar" })).toBeTruthy();
 
     // The import card's title alone: the page's subtitle says what importing is for.

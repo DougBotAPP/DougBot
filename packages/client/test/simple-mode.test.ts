@@ -75,7 +75,8 @@ describe("the settings: five sections, and Desenvolvedor with Modo Dev (doug-004
   test("without Modo Dev the technical sections leave the list (they still open by their address)", () => {
     const { main, advanced } = settingsNav(sections(withLists(false)), short(false), SIMPLE_SETTINGS_PARTS);
     expect(ids(main)).toEqual(["start", "members", "connectors", "usage", "account"]);
-    expect(ids(advanced)).toEqual(["skills", "vault", "access", "devices", "storage", "import", "audit"]);
+    // Cofre, Armazenamento and Importar e exportar are tabs of Apps conectados, IA e plano and Pessoas e agentes.
+    expect(ids(advanced)).toEqual(["skills", "access", "devices", "audit"]);
     expect(devModeOn({ chatPrefs: { advanced: true } })).toBe(true);
     expect(devModeOn({ chatPrefs: {} })).toBe(false);
   });
@@ -83,10 +84,10 @@ describe("the settings: five sections, and Desenvolvedor with Modo Dev (doug-004
   test("People holds invitations, roles and what agents send; Apps the AI apps and the portal; Account the person's own; the voice is the AI's", () => {
     const open = withLists(true);
     const tabs = (entry: string) => settingsTabs(entry, open, short(true), SIMPLE_SETTINGS_PARTS);
-    expect(tabs("members")).toEqual(["members", "media", "invites", "roles"]);
-    expect(tabs("connectors")).toEqual(["connectors", "apps", "portal"]);
+    expect(tabs("members")).toEqual(["members", "media", "invites", "roles", "import"]);
+    expect(tabs("connectors")).toEqual(["connectors", "apps", "vault", "portal"]);
     expect(tabs("account")).toEqual(["account", "notifications", "download", "support", "about"]);
-    expect(tabs("usage")).toEqual(["usage", "voice"]);
+    expect(tabs("usage")).toEqual(["usage", "voice", "storage"]);
     expect(LIST_ENTRIES).toEqual(["start", "developer"]);
     expect(settingsEntry("general", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("start");
     expect(settingsEntry("audit", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("developer");

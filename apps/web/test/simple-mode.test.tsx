@@ -99,7 +99,7 @@ describe("the settings", () => {
   test("Pessoas e agentes holds the people, the invitations and the roles", async () => {
     await go("settings/roles");
     expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Pessoas e agentes");
-    expect(tabs()).toEqual(["Membros", "GIFs e figurinhas", "Convites", "Cargos"]);
+    expect(tabs()).toEqual(["Membros", "GIFs e figurinhas", "Convites", "Cargos", "Importar e exportar"]);
   });
 
   test("a technical section none of the five lists still opens by its address, under Geral", async () => {

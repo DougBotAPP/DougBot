@@ -338,6 +338,13 @@ export function orderAfterDrop(ids: readonly string[], id: string, index: number
 const MOUSE_SLOP = 5;
 const TOUCH_SLOP = 8;
 const HOLD_MS = 260;
+/**
+ * The page while a list moves: a class on <body> with only a few rules of its own (portal.css), and a see-through
+ * veil over everything with the grabbing hand. Not the boards' `issues-dragging`, whose `body.issues-dragging *`
+ * restyles every element of the page as the list is lifted (a whole recalculation, over 80 ms on a slow computer).
+ */
+const MOVING = "portal-list-moving";
+const VEIL = "portal-list-moving__veil";
 const EDGE = 60;
 const SCROLL_STEP = 12;
 
@@ -394,6 +401,7 @@ export function useListDrag({
     let wrapLeft = 0;
     let lit: HTMLElement | null = null;
     let shown = "";
+    let veil: HTMLElement | null = null;
     const measure = () => {
       const w = wrap.getBoundingClientRect();
       wrapLeft = w.left;
@@ -457,8 +465,14 @@ export function useListDrag({
       started = true;
       measure();
       setLifted(id);
-      document.body.classList.add("issues-dragging");
-      place();
+      document.body.classList.add(MOVING);
+      veil = document.createElement("div");
+      veil.className = VEIL;
+      veil.setAttribute("aria-hidden", "true");
+      document.body.append(veil);
+      // The first placement waits for the next frame, as every later one does: read in this handler, the lists' boxes
+      // would make the browser restyle the page here, on top of the frame's own work.
+      schedule();
       frame = requestAnimationFrame(tick);
     }
     const end = (commit: boolean) => {
@@ -475,7 +489,9 @@ export function useListDrag({
       document.removeEventListener("pointercancel", onCancel);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("touchmove", onTouch);
-      document.body.classList.remove("issues-dragging");
+      document.body.classList.remove(MOVING);
+      veil?.remove();
+      veil = null;
       lightAway(null);
       column.style.transform = "";
       stop.current = null;

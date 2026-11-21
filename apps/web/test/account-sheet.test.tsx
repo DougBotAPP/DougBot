@@ -57,6 +57,11 @@ describe("the phone's account sheet (phone.html's conta)", () => {
       "IA e plano",
     ]);
     expect(within(sheet).getByRole("button", { name: "Sair" })).toBeTruthy();
+    // The mock's counts beside the workspace's rows: who is in it, the apps connected.
+    const count = (row: RegExp) =>
+      within(sheet).getByRole("button", { name: row }).querySelector(".vd-acct__count")?.textContent ?? null;
+    expect(count(/Pessoas e agentes/)).toMatch(/^\d+$/);
+    expect(count(/Apps conectados/)).toMatch(/^\d+$/);
     // A row opens its page in Ajustes, and the sheet closes.
     await click(within(sheet).getByRole("button", { name: /Pessoas e agentes/ }));
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/members`);
