@@ -1,4 +1,4 @@
-import type { PubSub } from "@dougbot/adapters";
+import { type PubSub, ROUTE_LIMITS } from "@dougbot/adapters";
 import {
   and,
   asc,
@@ -15,6 +15,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { getAgent } from "./agents";
 import {
   changesPermissions,
   consolidateItem,
@@ -25,9 +26,12 @@ import {
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";
+import type { MachineCaller } from "./machine-hub";
 import { readableBody } from "./message-preview";
 import type { Message } from "./messages";
+import { smallModelFor } from "./router";
 import { neutralizeUntrusted } from "./untrusted";
+import { thinkOnce } from "./whatsapp/agent";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 /*
@@ -249,26 +253,105 @@ const markFailed = (db: Database, id: string, error: unknown) =>
       lastError: error instanceof Error ? error.name : "Error",
       updatedAt: new Date(),
     })
-    .where(and(eq(sessionSummaries.id, id), eq(sessionSummaries.status, "pending")));
+    .where(and(eq(sessionSummaries.id, id), inArray(sessionSummaries.status, ["pending", "failed"])));
+
+/** Nothing here can write the summary now: no API key reaches a model, and no agent's plan answers. Retried. */
+export class SummaryUnavailableError extends Error {
+  readonly retryable = true;
+  constructor() {
+    super("no model can write the session's summary now");
+    this.name = "SummaryUnavailableError";
+  }
+}
+
+/** What compacting needs besides memory: the agents' computers, for a workspace that thinks only with plans. */
+export type CompactDeps = ContextDeps & {
+  pubsub?: PubSub;
+  /** The connected computers (`brain.route`); null or absent: only API models write summaries. */
+  machines?: Pick<MachineCaller, "call" | "status"> | null;
+};
 
 /**
  * The `session.compact` job: compacts one closed session (`summaryId`, its `session_summaries` row). `attempt` is the
- * job's attempt (the outbox counts them); `finalAttempt` marks the row failed when this try fails too.
+ * job's attempt (the outbox counts them). A try that fails marks the row failed at once, so the apps say so quietly
+ * instead of "writing"; the outbox tries again with its backoff, and a later success makes it done.
  */
 export async function compactSession(
-  deps: ContextDeps & { pubsub?: PubSub },
+  deps: CompactDeps,
   input: { orgId: string; summaryId: string; attempt?: number; finalAttempt?: boolean },
 ): Promise<CompactResult> {
   try {
     return await compact(deps, input);
   } catch (error) {
-    if (input.finalAttempt) await markFailed(deps.db, input.summaryId, error).catch(() => {});
+    const [failed] = await markFailed(deps.db, input.summaryId, error)
+      .returning({ channelId: sessionSummaries.channelId, closedBy: sessionSummaries.closedBy })
+      .catch(() => []);
+    // The apps read the row again: "writing" gives way to the quiet failed line.
+    if (failed)
+      await publishChannelEvent(deps.pubsub, {
+        type: "conversation.session",
+        channelId: failed.channelId,
+        sessionId: failed.closedBy,
+        change: "summarized",
+      }).catch(() => {});
     throw error;
   }
 }
 
+/**
+ * The session's summary from whatever can write it, as the rest of the engine's side calls (never an Anthropic key
+ * required): the workspace's summary model where a key reaches it, else its small model (`smallModelFor`, any
+ * provider it has a key of, or the server's own), else the brain of an agent of the session (`thinkOnce`: its plan on
+ * its computer through `brain.route`, its person's stand-in accounts, the workspace's key, the house AI), newest
+ * speaker first. Throws `SummaryUnavailableError` when none can.
+ */
+async function writeSummary(
+  deps: CompactDeps,
+  row: { orgId: string },
+  input: { system: string; lines: string[]; agentIds: string[] },
+): Promise<string> {
+  const { gateway, db } = deps;
+  const prompt = `<session>\n${cutTextEnd(input.lines.join("\n"), 60_000)}\n</session>`;
+  const complete = (model: string) =>
+    gateway
+      .complete({
+        orgId: row.orgId,
+        kind: "summary",
+        model,
+        system: input.system,
+        messages: [{ role: "user", content: prompt }],
+        maxTokens: 4096,
+        effort: "low",
+        outputSchema: OUTPUT_SCHEMA,
+      })
+      .then((r) => r.text);
+  const reachable = (model: string | null | undefined) =>
+    model
+      ? gateway.hasModelCredential({ orgId: row.orgId, model, credentialId: null }).catch(() => false)
+      : Promise.resolve(false);
+  const own = await resolveSummaryModel(deps, row.orgId).catch(() => null);
+  if (own && (await reachable(own))) return complete(own);
+  const small = await smallModelFor({ db, gateway }, row.orgId).catch(() => null);
+  if (small && (await reachable(small))) return complete(small);
+  const routePrompt = `<session>\n${cutTextEnd(input.lines.join("\n"), ROUTE_LIMITS.prompt - 200)}\n</session>`;
+  for (const id of input.agentIds) {
+    const agent = await getAgent(db, row.orgId, id).catch(() => null);
+    if (!agent) continue;
+    const answer = await thinkOnce({ db, models: gateway, machines: deps.machines ?? null }, agent, {
+      system: input.system,
+      prompt,
+      routePrompt,
+      schema: OUTPUT_SCHEMA,
+      maxTokens: 4096,
+    }).catch(() => null);
+    if (answer === null || answer === undefined) continue;
+    return typeof answer === "string" ? answer : JSON.stringify(answer);
+  }
+  throw new SummaryUnavailableError();
+}
+
 async function compact(
-  deps: ContextDeps & { pubsub?: PubSub },
+  deps: CompactDeps,
   input: { orgId: string; summaryId: string; attempt?: number },
 ): Promise<CompactResult> {
   const { db } = deps;
@@ -278,6 +361,7 @@ async function compact(
     .where(and(eq(sessionSummaries.orgId, input.orgId), eq(sessionSummaries.id, input.summaryId)));
   if (!row) return { status: "missing" };
   if (row.status === "done" || row.status === "empty") return { status: row.status };
+  // A failed row is tried again: a key or a plan may answer now.
 
   const { list, heldHere } = await sessionMessagesOf(db, row);
   if (heldHere.length > 0 && (input.attempt ?? 1) < HELD_WAIT_ATTEMPTS) {
@@ -310,17 +394,27 @@ async function compact(
           cutText(readableBody(m.body, m.meta as Record<string, unknown> | null), 1500),
         )}`,
     );
-    const result = await deps.gateway.complete({
-      orgId: row.orgId,
-      kind: "summary",
-      model: await resolveSummaryModel(deps, row.orgId),
+    // The agents who spoke in it, the latest first, then the conversation's other agents: one of their brains writes it
+    // where no key can.
+    const members = await db
+      .select({ agentId: schema.channelMembers.agentId })
+      .from(schema.channelMembers)
+      .where(and(eq(schema.channelMembers.orgId, row.orgId), eq(schema.channelMembers.channelId, row.channelId)));
+    const agentIds = [
+      ...new Set([
+        ...list
+          .slice()
+          .reverse()
+          .flatMap((m) => (m.authorType === "agent" && m.authorAgentId ? [m.authorAgentId] : [])),
+        ...members.flatMap((m) => (m.agentId ? [m.agentId] : [])),
+      ]),
+    ];
+    const text = await writeSummary(deps, row, {
       system: (await isPersonalWorkspace(db, row.orgId)) ? SYSTEM_PERSONAL : SYSTEM,
-      messages: [{ role: "user", content: `<session>\n${cutTextEnd(lines.join("\n"), 60_000)}\n</session>` }],
-      maxTokens: 4096,
-      effort: "low",
-      outputSchema: OUTPUT_SCHEMA,
+      lines,
+      agentIds,
     });
-    const parsed = parseCompactOutput(result.text);
+    const parsed = parseCompactOutput(text);
     // Nothing usable: retried by the outbox, like any failure.
     if (!parsed) throw new Error("the summary model answered nothing usable");
     const files = filesOf(list);
@@ -365,7 +459,7 @@ async function compact(
     current = await db.transaction(async (tx) => {
       // One summary per session, even when two workers race on the job.
       const [locked] = await tx.select().from(sessionSummaries).where(eq(sessionSummaries.id, row.id)).for("update");
-      if (!locked || locked.itemId || locked.status !== "pending") return locked ?? row;
+      if (!locked || locked.itemId || (locked.status !== "pending" && locked.status !== "failed")) return locked ?? row;
       const item = safe
         ? await insertContextItem(tx, {
             orgId: row.orgId,
@@ -398,7 +492,8 @@ async function compact(
         .returning();
       return updated ?? locked;
     });
-    if (current.status !== "pending") return { status: current.status === "empty" ? "empty" : "done" };
+    if (current.status !== "pending" && current.status !== "failed")
+      return { status: current.status === "empty" ? "empty" : "done" };
   }
 
   // What it distilled goes into memory as a thread's reflection would: checked, cited, consolidated.
@@ -452,8 +547,8 @@ async function compact(
   }
   await db
     .update(sessionSummaries)
-    .set({ status: "done", items: saved, distilled: null, updatedAt: new Date() })
-    .where(and(eq(sessionSummaries.id, row.id), eq(sessionSummaries.status, "pending")));
+    .set({ status: "done", items: saved, distilled: null, lastError: null, updatedAt: new Date() })
+    .where(and(eq(sessionSummaries.id, row.id), inArray(sessionSummaries.status, ["pending", "failed"])));
   await publishChannelEvent(deps.pubsub, {
     type: "conversation.session",
     channelId: row.channelId,

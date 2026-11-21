@@ -974,11 +974,11 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (res.results.length > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");
     },
     // A session the pencil closed, compacted into its summary and memory (docs/adr/doug-0056-conversation-sessions.md,
-    // addendum 2026-11-21). With no model it retries (a key may come), and the row says failed at the last attempt.
+    // addendum 2026-11-21): a key's model, else an agent's plan. A failed try says so on the row and retries.
     [SESSION_COMPACT_JOB]: async (job, ctx) => {
       if (!deps.context) throw new Error("no summary model here");
       const res = await compactSession(
-        { ...deps.context, pubsub: deps.pubsub },
+        { ...deps.context, pubsub: deps.pubsub, machines: deps.sandbox?.machines?.hub ?? null },
         {
           orgId: orgOf(job),
           summaryId: String(job.payload.summaryId),

@@ -206,9 +206,10 @@ function SessionView({
 
 /**
  * What a closed session left (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21): its summary, what
- * was decided, what is still open and its files; "Escrevendo o resumo…" while the job writes it.
+ * was decided, what is still open and its files; "Escrevendo o resumo…" while the job writes it, and one quiet line
+ * when it couldn't (the job keeps trying, and the summary replaces the line once written).
  */
-function SessionSummaryCard({ session }: { session: ConversationSession }) {
+export function SessionSummaryCard({ session }: { session: ConversationSession }) {
   const { t } = useTranslation();
   const summary = session.summary;
   if (!summary || summary.status === "empty") return null;

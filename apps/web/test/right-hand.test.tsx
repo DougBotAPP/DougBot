@@ -54,20 +54,6 @@ describe("the right hand's row in the sidebar", () => {
       pins: { agents: [ADA_ID], channels: [], people: [] },
     };
     await go(state);
-    expect(heroIds()).toEqual([LODI_ID, ADA_ID]);
-    const face = nav().querySelector<HTMLElement>(`[data-hero-agent="${LODI_ID}"] a`);
-    expect(face?.getAttribute("href")).toBe(`/org/${ORG_ID}/dm/agent/${LODI_ID}`);
-    expect(face?.querySelector(".sidebar__hero-name")?.textContent).toBe("Doug");
-    expect(
-      nav()
-        .querySelector('[data-section="people"]')
-        ?.contains(face as Node),
-    ).toBe(false);
-    const dms = [...nav().querySelectorAll<HTMLElement>("[data-agent-row]")].map((r) => r.dataset.agentRow);
-    expect(dms).not.toContain(LODI_ID);
-    expect(dms).not.toContain(ADA_ID);
-    // The rail has no faces on top: there it is the first row of Agentes, its label as a tag.
-    await toRail();
     const row = pinRow();
     expect(row).toBeTruthy();
     // Fixado's first row (docs/adr/doug-0055-redesign-vidro.md), above the pinned agents; never under Time's people.
@@ -75,6 +61,7 @@ describe("the right hand's row in the sidebar", () => {
     expect(fixed?.querySelector("a.sidebar__item") === row).toBe(true);
     expect(nav().querySelector('[data-section="people"]')?.contains(row) ?? false).toBe(false);
     expect(row?.getAttribute("href")).toBe(`/org/${ORG_ID}/dm/agent/${LODI_ID}`);
+    expect(row?.querySelector(".sidebar__item-label")?.textContent).toBe("Doug");
     expect(row?.querySelector(".sidebar__item-role")?.textContent).toBe("CEO · braço direito");
     expect(row?.querySelector(".sidebar__item-role")?.classList.contains("ac-tag")).toBe(true);
     const dms = [...nav().querySelectorAll<HTMLElement>("[data-agent-row]")].map((r) => r.dataset.agentRow);
@@ -98,10 +85,9 @@ describe("the right hand's row in the sidebar", () => {
     expect(nav().textContent).not.toContain("Criar o primeiro agente");
   });
 
-  test("in the rail, Novo until it is first opened, then its label; its DM's unread count when it answered", async () => {
+  test("Novo until it is first opened, then its label; its DM's unread count when it answered", async () => {
     const state = withRightHand(seedState());
     await go(state);
-    await toRail();
     expect(pinRow()?.textContent).toContain("Novo");
     await click(pinRow() as HTMLElement);
     expect(pinRow()?.textContent).not.toContain("Novo");
@@ -110,7 +96,6 @@ describe("the right hand's row in the sidebar", () => {
     localStorage.clear();
     // Its DM opened any other way (the onboarding, Mensagem on its card): gone all the same.
     const { router } = await go(withRightHand(seedState()));
-    await toRail();
     expect(pinRow()?.textContent).toContain("Novo");
     await act(async () => {
       await router.navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: ORG_ID, agentId: LODI_ID } });
@@ -122,7 +107,6 @@ describe("the right hand's row in the sidebar", () => {
     const again = withRightHand(seedState());
     seedDm(again, { type: "agent", id: LODI_ID }, { unread: 2 });
     await go(again);
-    await toRail();
     expect(pinRow()?.querySelector(".sidebar__item-meta")).toBeNull();
     expect(pinRow()?.textContent).toContain("2");
   });
@@ -131,8 +115,6 @@ describe("the right hand's row in the sidebar", () => {
     await go(
       withRightHand(seedState(), { ownerUserId: "u-joao", audience: { mode: "people", userIds: [], roleIds: ["r"] } }),
     );
-    expect(heroIds()).not.toContain(LODI_ID);
-    await toRail();
     expect(pinRow()).toBeNull();
   });
 });

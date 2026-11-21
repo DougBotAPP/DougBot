@@ -5,6 +5,7 @@ import { systemText, textOf } from "@dougbot/providers";
 import {
   addChannelMember,
   buildRunContext,
+  compactSession,
   insertMessage,
   listContextItems,
   listSessions,
@@ -18,6 +19,7 @@ import {
   startSession,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine, RUNNER } from "./machine-fixtures";
 
 /**
  * "Nova sessão" clears the conversation for everyone in it and compacts the session it closes into a summary and
@@ -280,7 +282,7 @@ describe("Nova sessão: compaction", () => {
     expect((await sessionSummaryRows(f.db, f.org.id, dm.id)).map((r) => r.status)).toEqual(["done", "empty"]);
   });
 
-  test("a failure leaves the session closed and retries; the last attempt marks it failed", async () => {
+  test("a failure leaves the session closed, says failed at once and retries; a try that works makes it done", async () => {
     let answer = "not json";
     const calls = await world(() => ({ chunks: [answer] }));
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
@@ -291,9 +293,10 @@ describe("Nova sessão: compaction", () => {
     await expect(runJob(job as OutboxJob)).rejects.toThrow();
     // Still closed: the new session is current and the agent starts fresh.
     const sessions = await listSessions(f.db, f.owner.id, f.org.id, dm.id);
+    // Failed at once (the apps' quiet line, never "writing" forever), and tried again by the outbox.
     expect(sessions.map((s) => [s.current, s.summary?.status ?? null])).toEqual([
       [true, null],
-      [false, "pending"],
+      [false, "failed"],
     ]);
     // A retry that works writes it.
     answer = JSON.stringify({
@@ -367,5 +370,73 @@ describe("Nova sessão: compaction", () => {
     await runJob(job as OutboxJob);
     expect(calls).toHaveLength(1);
     expect((await sessionSummaryRows(f.db, f.org.id, dm.id))[0]?.status).toBe("done");
+  });
+});
+
+describe("Nova sessão: compaction with no API key (docs/adr/doug-0056-conversation-sessions.md)", () => {
+  const SUMMARY = JSON.stringify({
+    title: "Reunião",
+    summary: "Ana marcou a reunião das 15h.",
+    decisions: ["Reunião às 15h"],
+    open_items: [],
+    asks: [],
+    items: [],
+  });
+
+  test("no model can be called: failed at once, retried, and done once a key answers again", async () => {
+    const calls = await world(() => ({ chunks: [SUMMARY] }));
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const before = await say(f.owner.id, dm.id, "Anota: reunião às 15h");
+    await finish(before.run?.id);
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    const [job] = await compactJobs();
+    // No key of the workspace's, no plan, no house AI: nothing to call.
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const error = await runJob(job as OutboxJob).catch((e: unknown) => e);
+    expect((error as Error).name).toBe("SummaryUnavailableError");
+    expect((error as { retryable?: boolean }).retryable).toBe(true);
+    expect(calls).toHaveLength(0);
+    expect((await sessionSummaryRows(f.db, f.org.id, dm.id))[0]?.status).toBe("failed");
+    // The key comes back: the next try writes it.
+    await f.db.update(schema.providerCredentials).set({ revokedAt: null });
+    await runJob(job as OutboxJob, { attempts: 2 });
+    const [row] = await sessionSummaryRows(f.db, f.org.id, dm.id);
+    expect([row?.status, row?.title, row?.lastError ?? null]).toEqual(["done", "Reunião", null]);
+  });
+
+  test("subscriptions only: the agent's plan writes it on its computer (brain.route), no key needed", async () => {
+    const calls = await world(() => ({ chunks: ["never"] }));
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const before = await say(f.owner.id, dm.id, "Anota: reunião às 15h");
+    await finish(before.run?.id);
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Laptop",
+      ...RUNNER,
+      exec: true,
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", machineId, ownerUserId: f.owner.id })
+      .where(eq(schema.agents.id, f.agent.id));
+    const asked: Record<string, unknown>[] = [];
+    const machines = {
+      status: async () => ({ online: true, paused: false, execAllowed: true, access: { tools: { claude: true } } }),
+      call: async (_id: string, request: Record<string, unknown>) => {
+        asked.push(request);
+        return { json: JSON.parse(SUMMARY), usage: { input: 50, output: 5, cacheRead: 0, cacheWrite: 0 } };
+      },
+    } as unknown as NonNullable<Parameters<typeof compactSession>[0]["machines"]>;
+    const [summary] = await sessionSummaryRows(f.db, f.org.id, dm.id);
+    const res = await compactSession(
+      { ...f.context, pubsub: f.pubsub, machines },
+      { orgId: f.org.id, summaryId: summary?.id ?? "" },
+    );
+    expect(res.status).toBe("compacted");
+    expect(asked.map((a) => [a.op, a.kind])).toEqual([["brain.route", "claude_code"]]);
+    expect(String(asked[0]?.prompt)).toContain("reunião às 15h");
+    expect(calls).toHaveLength(0);
+    expect((await sessionSummaryRows(f.db, f.org.id, dm.id))[0]?.summary).toBe("Ana marcou a reunião das 15h.");
   });
 });
