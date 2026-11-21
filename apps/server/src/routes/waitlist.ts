@@ -1,5 +1,6 @@
 import {
   confirmWaitlist,
+  isAgentesCloud,
   joinPartnerWaitlist,
   joinWaitlist,
   PARTNER_ANSWER_MAX_CHARS,
@@ -122,12 +123,17 @@ const partners = createRoute({
 
 /**
  * `POST /api/waitlist`, `/api/waitlist/confirm` and `/api/partners/waitlist`: the landing
- * page's calls to action. The landing page is its own site (`LANDING_URL`), so these
- * routes, and only these, answer it through CORS: JSON only, no cookies.
+ * page's calls to action. With `LANDING_URL` the landing page is its own site, so these
+ * routes, and only these, answer it through CORS: JSON only, no cookies. Without it, a
+ * server that shows its own landing (`/` and `/empresas`, everywhere but DougBot's own
+ * servers) takes the product's list from that page's email field, its confirmation link
+ * opening `/empresas?lista=`; the partner list stays the landing site's.
  */
 export function registerWaitlist(api: OpenAPIHono, deps: AppDeps) {
   const { config } = deps;
   const landing = config.LANDING_URL ? new URL(config.LANDING_URL).origin : null;
+  if (!landing && isAgentesCloud(config.PUBLIC_URL)) return;
+  const ownPage = `${config.PUBLIC_URL.replace(/\/+$/, "")}/empresas?lista=`;
   const origins = new Set([...allowedOrigins(config), ...(landing ? [landing] : [])]);
   const { rateLimiter, humanCheck } = deps.adapters;
   if (landing) {
@@ -141,6 +147,7 @@ export function registerWaitlist(api: OpenAPIHono, deps: AppDeps) {
     api.use("/waitlist/confirm", landingCors);
     api.use("/partners/waitlist", landingCors);
   }
+  const confirmLink = landing ? undefined : (token: string) => `${ownPage}${token}`;
 
   api.openapi(join, async (c) => {
     const origin = c.req.header("origin");
@@ -155,7 +162,7 @@ export function registerWaitlist(api: OpenAPIHono, deps: AppDeps) {
     if (!(await rateLimiter.consume("waitlist:all", JOIN_TOTAL)).allowed)
       return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
     // The link opens the landing page, which confirms it.
-    await joinWaitlist(deps.db, { email, locale, publicUrl: config.LANDING_URL ?? config.PUBLIC_URL });
+    await joinWaitlist(deps.db, { email, locale, publicUrl: config.LANDING_URL ?? config.PUBLIC_URL, confirmLink });
     return c.json({ ok: true as const }, 202);
   });
 
@@ -170,6 +177,7 @@ export function registerWaitlist(api: OpenAPIHono, deps: AppDeps) {
     return c.json({ ok: true as const }, 200);
   });
 
+  if (!landing) return;
   // The launch list's checks, on buckets of its own: one list's traffic never throttles the other.
   api.openapi(partners, async (c) => {
     const origin = c.req.header("origin");

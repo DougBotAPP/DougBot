@@ -142,7 +142,7 @@ export interface AppOptions {
  * - `/api/desktop/*`      public: the desktop app's latest build and its download (ADR 0036)
  * - `/api/native/*`       public: the packages that run DougBot without Docker, for the installer (ADR 0060)
  * - `/api/hooks/*`        public: a webhook routine's own address (its chosen methods, ADR 0106)
- * - `/api/waitlist`       public: join the waiting list and confirm the email (the landing page, only with LANDING_URL)
+ * - `/api/waitlist`       public: join the waiting list and confirm the email (the landing page: LANDING_URL's, or this server's own)
  * - `/api/partners/waitlist` public: join the partner program's waiting list (the landing page, only with LANDING_URL)
  * - `/api/oauth/*`        public: the OAuth 2.1 authorization server for AI apps (ADR 0119)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
@@ -291,7 +291,9 @@ export function createApp(options: AppOptions) {
         fetch: deps.extras?.desktopFetch,
       }),
     );
-    if (deps.config.LANDING_URL) registerWaitlist(api, deps);
+    // The waiting list answers the landing's own site (`LANDING_URL`) and, on a server that shows its landing at `/`
+    // and `/empresas`, that page's email field (`registerWaitlist`).
+    registerWaitlist(api, deps);
     registerCompanyRequests(api, deps);
     // The push relay for other installations' phone pushes (ADR 0152, ADR 0178), with this server's Firebase
     // account and APNs key.

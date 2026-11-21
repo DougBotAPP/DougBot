@@ -1011,11 +1011,11 @@
         "steps": {
           "join": {
             "title": "Meld je aan",
-            "text": "Vertel ons over je bedrijf."
+            "text": "Laat je e-mail achter."
           },
           "talk": {
-            "title": "We praten",
-            "text": "We nemen contact op via WhatsApp."
+            "title": "Je uitnodiging komt",
+            "text": "Per e-mail, één bedrijf tegelijk."
           },
           "install": {
             "title": "Je team gaat live",
@@ -1029,9 +1029,16 @@
         "lead": "We openen één bedrijf tegelijk. We bellen je.",
         "points": {
           "one": "Geen creditcard, geen verplichtingen",
-          "two": "We antwoorden via WhatsApp",
-          "three": "Je gegevens alleen om je te bereiken"
-        }
+          "two": "Uitnodiging per e-mail",
+          "three": "Je e-mail, alleen voor de uitnodiging"
+        },
+        "emailLabel": "Je e-mail",
+        "submit": "Op de lijst",
+        "privacy": "We gebruiken je e-mail alleen voor de uitnodiging. <link>Privacy</link>",
+        "doneTitle": "Je staat op de lijst.",
+        "doneLead": "Bevestig met de link die we je net mailden. De uitnodiging komt daar.",
+        "confirmedTitle": "E-mail bevestigd.",
+        "confirmedLead": "Je plek is bewaard. De uitnodiging komt in je e-mail."
       },
       "foot": {
         "line": "Je rechterhand, met een AI-team."

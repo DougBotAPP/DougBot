@@ -997,11 +997,11 @@
         "steps": {
           "join": {
             "title": "Gabung daftar",
-            "text": "Ceritakan tentang bisnismu."
+            "text": "Tinggalkan email kamu."
           },
           "talk": {
-            "title": "Kita ngobrol",
-            "text": "Kami menghubungimu lewat WhatsApp."
+            "title": "Undanganmu datang",
+            "text": "Lewat email, satu perusahaan setiap kali."
           },
           "install": {
             "title": "Timmu mulai bekerja",
@@ -1015,9 +1015,16 @@
         "lead": "Kami membuka satu perusahaan dalam satu waktu. Nanti kami hubungi.",
         "points": {
           "one": "Tanpa kartu, tanpa komitmen",
-          "two": "Kami balas lewat WhatsApp",
-          "three": "Datamu hanya untuk menghubungimu"
-        }
+          "two": "Undangan lewat email",
+          "three": "Email kamu, hanya untuk undangan"
+        },
+        "emailLabel": "Email kamu",
+        "submit": "Masuk daftar",
+        "privacy": "Kami memakai email kamu hanya untuk mengirim undangan. <link>Privasi</link>",
+        "doneTitle": "Kamu sudah masuk daftar.",
+        "doneLead": "Konfirmasi lewat tautan yang baru kami kirim ke email kamu. Undangannya datang ke sana.",
+        "confirmedTitle": "Email terkonfirmasi.",
+        "confirmedLead": "Tempatmu sudah disimpan. Undangannya datang ke email kamu."
       },
       "foot": {
         "line": "Tangan kananmu, dengan tim AI."

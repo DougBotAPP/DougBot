@@ -1025,11 +1025,11 @@
         "steps": {
           "join": {
             "title": "Entra in lista",
-            "text": "Raccontaci della tua attività."
+            "text": "Lascia la tua email."
           },
           "talk": {
-            "title": "Parliamo",
-            "text": "Ti scriviamo su WhatsApp."
+            "title": "Arriva il tuo invito",
+            "text": "Via email, un'azienda alla volta."
           },
           "install": {
             "title": "Il tuo team è operativo",
@@ -1043,9 +1043,16 @@
         "lead": "Apriamo un'azienda alla volta. Ti chiamiamo noi.",
         "points": {
           "one": "Nessuna carta, nessun impegno",
-          "two": "Rispondiamo su WhatsApp",
-          "three": "I tuoi dati solo per contattarti"
-        }
+          "two": "Invito via email",
+          "three": "La tua email, solo per l'invito"
+        },
+        "emailLabel": "La tua email",
+        "submit": "Entra in lista",
+        "privacy": "Usiamo la tua email solo per mandarti l'invito. <link>Privacy</link>",
+        "doneTitle": "Sei in lista.",
+        "doneLead": "Conferma con il link che ti abbiamo appena mandato. L'invito arriva lì.",
+        "confirmedTitle": "Email confermata.",
+        "confirmedLead": "Il tuo posto è salvato. L'invito arriva nella tua email."
       },
       "foot": {
         "line": "Il tuo braccio destro, con un team di IA."
