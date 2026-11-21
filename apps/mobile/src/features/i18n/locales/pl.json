@@ -3974,7 +3974,10 @@
       "members": "Ludzie i agenci",
       "connectors": "Połączone aplikacje",
       "usage": "AI i plan",
-      "developer": "Deweloper"
+      "developer": "Deweloper",
+      "devMode": "Tryb Dev",
+      "devModeOff": "Pokazuje ustawienia techniczne: konektory MCP, klucze, webhooki, komputery, logi",
+      "devModeOn": "Włączony dla ciebie. Pozostali członkowie zostają w trybie prostym."
     },
     "toolName": {
       "team": "Zespół",

@@ -3805,7 +3805,10 @@
       "members": "Personnes et agents",
       "connectors": "Apps connectées",
       "usage": "IA et forfait",
-      "developer": "Développeur"
+      "developer": "Développeur",
+      "devMode": "Mode Dev",
+      "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
+      "devModeOn": "Activé pour toi. Les autres membres restent en mode simple."
     },
     "toolName": {
       "team": "Équipe",

@@ -3666,7 +3666,10 @@
       "members": "Personen und Agenten",
       "connectors": "Verbundene Apps",
       "usage": "KI und Tarif",
-      "developer": "Entwickler"
+      "developer": "Entwickler",
+      "devMode": "Dev-Modus",
+      "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
+      "devModeOn": "Für dich an. Die anderen Mitglieder bleiben im einfachen Modus."
     },
     "toolName": {
       "team": "Team",

@@ -3512,7 +3512,10 @@
       "members": "成员和智能体",
       "connectors": "已连接的应用",
       "usage": "AI 和套餐",
-      "developer": "开发者"
+      "developer": "开发者",
+      "devMode": "开发者模式",
+      "devModeOff": "显示技术设置:MCP 连接器、密钥、Webhook、电脑、日志",
+      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
     },
     "toolName": {
       "team": "团队",

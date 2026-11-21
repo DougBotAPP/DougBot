@@ -1,9 +1,8 @@
-import { ApiError, keys, useApi, useMe, useSetChatPrefs, useSettings } from "@dougbot/client";
+import { ApiError, keys, useApi, useMe, useSettings } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { emailChangeRefusal, errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { CODE_LENGTH, typedCode } from "@dougbot/client/lib/join-requests";
 import { browserTimezone, zoneDisplayName } from "@dougbot/client/lib/routines";
-import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isEmail } from "@dougbot/client/lib/text";
 import { filterZones, type ZoneOption, zoneOptions } from "@dougbot/ui/timezones";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,6 +30,8 @@ import {
 import { router } from "@/ui/navigation";
 import { openOwnPage } from "../ai/parts";
 import { SheetHeader } from "../new/parts";
+import { DevModeSwitch } from "../settings/DevModeSwitch";
+import { visibleSections } from "../settings/logic";
 import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
 import { goBack, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
@@ -55,6 +56,8 @@ export function AccountPage() {
   const me = useMe();
   const meId = useMeId();
   const org = useOrg();
+  // Who opens Geral finds Modo Dev there; everyone else here.
+  const opensGeneral = visibleSections(org.org).some((s) => s.id === "general");
   const dir = useDirectory();
   const mine = meId ? dir.memberById.get(meId) : undefined;
   const photo = usePersonPhoto(mine?.avatarUrl ?? mine?.image ?? me.data?.user.image);
@@ -196,7 +199,8 @@ export function AccountPage() {
           </Text>
         </GroupedField>
       </GroupedList>
-      <AdvancedSwitch />
+      {/* Modo Dev is in Geral; who can't open Geral finds it here (each person has it in one place). */}
+      {opensGeneral ? null : <DevModeSwitch />}
       {shownProblem || error ? (
         <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
           {shownProblem ?? error}
@@ -609,31 +613,3 @@ const styles = StyleSheet.create({
  * server with their other choices, so the web and the phone show the same. Saved as it flips. A server from before
  * it sends no `chatPrefs` and can't keep it: no row.
  */
-function AdvancedSwitch() {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const { orgId, org } = useOrg();
-  const prefs = useSetChatPrefs(orgId);
-  if (org?.chatPrefs === undefined) return null;
-  const on = showsAdvanced(org);
-  return (
-    <>
-      <View style={styles.gapBig} />
-      <GroupedList>
-        <GroupedRow
-          label={t("simpleMode.toggle.label")}
-          labelLines={2}
-          toggle={on}
-          disabled={prefs.isPending}
-          onPress={() =>
-            prefs.mutate(
-              { advanced: !on },
-              { onError: () => toast({ title: t("simpleMode.toggle.failed"), icon: "x" }) },
-            )
-          }
-        />
-      </GroupedList>
-      <GroupedFooter>{t("simpleMode.toggle.hint")}</GroupedFooter>
-    </>
-  );
-}

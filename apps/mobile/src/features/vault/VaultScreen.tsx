@@ -137,7 +137,7 @@ export function VaultScreen({ start = "home" }: { start?: VaultView } = {}) {
               name: t(`mobile.vault.tab.${current}`),
               count: counts[current],
             })}
-            style={[styles.switcher, { backgroundColor: look.pill }]}
+            style={[styles.switcher, { backgroundColor: look.pill, borderColor: look.pillRim }]}
             contentStyle={styles.switcherIn}
           >
             <Icon name={current === "team" ? "members" : "lock"} size={17} color={look.pillInk} />
@@ -163,7 +163,7 @@ export function VaultScreen({ start = "home" }: { start?: VaultView } = {}) {
           {title}
         </RNText>
         {view !== "connections" ? (
-          <View style={[styles.search, { backgroundColor: look.pill }]}>
+          <View style={[styles.search, { backgroundColor: look.pill, borderColor: look.pillRim }]}>
             <Icon name="search" size={17} color={look.sub} />
             <TextInput
               value={q}
@@ -501,7 +501,7 @@ function ConnectionRow({ icon, conn, now }: { icon: IconName; conn: VaultConnect
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  switcher: { height: 40, borderRadius: 20, maxWidth: "100%" },
+  switcher: { height: 40, borderRadius: 20, maxWidth: "100%", borderWidth: 1 },
   switcherIn: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12 },
   switchName: { fontFamily: vaultText.semibold, fontSize: 14, flexShrink: 1 },
   switchCount: { fontFamily: vaultText.regular, fontSize: 13.5, flexShrink: 1 },
@@ -517,6 +517,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     height: 40,
     borderRadius: 12,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,

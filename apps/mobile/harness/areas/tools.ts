@@ -25,17 +25,57 @@ const TASKS = [
   updatedAt: ago(60 * (i + 1)),
 }));
 
-const ROUTINES = [
-  ["Relatório toda sexta", "a-doug"],
-  ["Posts da semana", "a-rosa"],
-  ["Cobranças do mês", "a-kiara"],
-  ["Backup dos vídeos", "a-sony"],
-  ["Ronda da manhã", "a-doug"],
-  ["Métricas do Ipê", "a-junin"],
-].map(([name, agentId], i) => ({
+/** The harness's own zone (the browser that shoots runs on this machine): a routine there reads with no zone note. */
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** Each routine's schedule as the server sends it: its rule (the picker's), cron and words. */
+const schedule = (rule: Record<string, unknown>, cron: string, description: string) => ({
+  type: "schedule",
+  rule: { interval: 1, ...rule, timezone: ZONE },
+  cron,
+  timezone: ZONE,
+  description,
+});
+
+const ROUTINES = (
+  [
+    [
+      "Relatório toda sexta",
+      "a-doug",
+      schedule({ freq: "weekly", byWeekday: ["FR"], times: ["09:00"] }, "0 9 * * 5", "toda sexta às 09:00"),
+    ],
+    [
+      "Posts da semana",
+      "a-rosa",
+      schedule({ freq: "weekly", byWeekday: ["MO"], times: ["08:00"] }, "0 8 * * 1", "toda segunda às 08:00"),
+    ],
+    [
+      "Cobranças do mês",
+      "a-kiara",
+      schedule({ freq: "monthly", byMonthDay: [5], times: ["10:00"] }, "0 10 5 * *", "todo dia 5 às 10:00"),
+    ],
+    ["Backup dos vídeos", "a-sony", schedule({ freq: "daily", times: ["23:00"] }, "0 23 * * *", "todo dia às 23:00")],
+    [
+      "Ronda da manhã",
+      "a-doug",
+      schedule(
+        { freq: "weekly", byWeekday: ["MO", "TU", "WE", "TH", "FR"], times: ["08:30"] },
+        "30 8 * * 1-5",
+        "dias úteis às 08:30",
+      ),
+    ],
+    [
+      "Métricas do Ipê",
+      "a-junin",
+      schedule({ freq: "weekly", byWeekday: ["WE"], times: ["14:00"] }, "0 14 * * 3", "toda quarta às 14:00"),
+    ],
+  ] as const
+).map(([name, agentId, trigger], i) => ({
   id: `00000000-0000-4000-8000-0000000008${String(i + 10).padStart(2, "0")}`,
   name,
   agentId,
+  trigger,
+  target: { type: "dm" },
   active: true,
   state: "active",
   nextRunAt: ago(-60 * (i + 2)),

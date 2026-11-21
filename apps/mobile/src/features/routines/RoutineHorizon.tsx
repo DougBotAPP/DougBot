@@ -4,7 +4,7 @@ import { runPixels } from "@dougbot/client/lib/routine-view";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "@/ui";
+import { Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CellCanvas } from "../browser/TrailPixels";
 import { routineHref } from "../links/logic";
@@ -161,13 +161,17 @@ export function RoutineHorizon({ routines, now }: { routines: readonly Routine[]
   );
 }
 
-/** "agora": a pixel line (2 points on, 2 off) down the lanes, with its tag under them. */
+/**
+ * "agora": a pixel line (2 points on, 2 off) down the lanes, with its tag under them, in the lime of a moment's tag
+ * (the review's timecodes, the mock's `.tc`): never a black block on the light stage (rule 10).
+ */
 function NowLine({ left, height, label }: { left: number; height: number; label: string }) {
-  const c = useColors();
+  const { scheme } = useTheme();
+  const tag = NOW_TAG[scheme];
   const n = Math.max(1, Math.floor(height / 4));
   const runs = useMemo(
-    () => [{ color: c.ink, cells: Array.from({ length: n }, (_, i) => [0, i * 2]).flat() }],
-    [c.ink, n],
+    () => [{ color: tag.line, cells: Array.from({ length: n }, (_, i) => [0, i * 2]).flat() }],
+    [tag.line, n],
   );
   return (
     <View
@@ -178,8 +182,8 @@ function NowLine({ left, height, label }: { left: number; height: number; label:
     >
       <CellCanvas runs={runs} width={2} height={n * 4} cx={2} cy={2} />
       <View style={[styles.nowTag, { top: n * 4 + 4 }]}>
-        <View style={[styles.nowPill, { backgroundColor: c.ink }]}>
-          <Text variant="caption" style={[styles.bold, { color: c.bg }]}>
+        <View style={[styles.nowPill, { backgroundColor: tag.fill, borderColor: tag.rim }]}>
+          <Text variant="caption" style={[styles.bold, { color: tag.ink }]}>
             {label}
           </Text>
         </View>
@@ -187,6 +191,11 @@ function NowLine({ left, height, label }: { left: number; height: number; label:
     </View>
   );
 }
+
+const NOW_TAG = {
+  dark: { line: "#C5FF52", fill: "rgba(156, 250, 5, 0.12)", rim: "rgba(156, 250, 5, 0.3)", ink: "#C5FF52" },
+  light: { line: "#3F8500", fill: "rgba(156, 250, 5, 0.32)", rim: "rgba(255, 255, 255, 0.85)", ink: "#1F4A00" },
+} as const;
 
 const styles = StyleSheet.create({
   card: {
@@ -208,5 +217,5 @@ const styles = StyleSheet.create({
   tag: { position: "absolute", top: (LANE_H - 16) / 2, fontWeight: "600" },
   now: { position: "absolute", top: SCALE_H },
   nowTag: { position: "absolute", left: -29, width: 60, alignItems: "center" },
-  nowPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  nowPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 7, borderWidth: 1 },
 });

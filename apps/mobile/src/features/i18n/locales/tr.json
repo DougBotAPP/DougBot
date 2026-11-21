@@ -3666,7 +3666,10 @@
       "members": "Kişiler ve ajanlar",
       "connectors": "Bağlı uygulamalar",
       "usage": "Yapay zeka ve plan",
-      "developer": "Geliştirici"
+      "developer": "Geliştirici",
+      "devMode": "Geliştirici modu",
+      "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, kayıtlar",
+      "devModeOn": "Senin için açık. Diğer üyeler basit modda kalır."
     },
     "toolName": {
       "team": "Ekip",

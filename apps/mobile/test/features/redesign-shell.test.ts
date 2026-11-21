@@ -80,8 +80,8 @@ describe("the settings sheet (rule 4)", () => {
     expect(devSectionShown({ chatPrefs: { advanced: true } })).toBe(true);
     // A server that can't keep the choice shows every option, as before.
     expect(devSectionShown({} as never)).toBe(true);
-    // Switched in Sua conta, as the mockup's sheet has no switch of its own.
-    expect(src("features/me/AccountPage.tsx")).toContain("{ advanced: !on }");
+    // Switched in Geral (Sua conta for who can't open Geral), as the mockup's sheet has no switch of its own.
+    expect(src("features/settings/DevModeSwitch.tsx")).toContain("{ advanced: !on }");
     expect(src("features/shell/SettingsSheet.tsx")).not.toContain("toggle=");
   });
 });

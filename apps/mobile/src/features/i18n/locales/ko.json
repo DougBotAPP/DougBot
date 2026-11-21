@@ -3512,7 +3512,10 @@
       "members": "사람과 에이전트",
       "connectors": "연결된 앱",
       "usage": "AI와 요금제",
-      "developer": "개발자"
+      "developer": "개발자",
+      "devMode": "개발자 모드",
+      "devModeOff": "기술 설정을 보여줘요: MCP 커넥터, 키, 웹훅, 컴퓨터, 로그",
+      "devModeOn": "나에게만 켜져 있어요. 다른 멤버는 간단 모드 그대로예요."
     },
     "toolName": {
       "team": "팀",

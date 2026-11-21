@@ -3666,7 +3666,10 @@
       "members": "Mensen en agents",
       "connectors": "Gekoppelde apps",
       "usage": "AI en abonnement",
-      "developer": "Ontwikkelaar"
+      "developer": "Ontwikkelaar",
+      "devMode": "Dev-modus",
+      "devModeOff": "Toont de technische instellingen: MCP-connectoren, sleutels, webhooks, computers, logs",
+      "devModeOn": "Aan voor jou. De andere leden blijven in de eenvoudige modus."
     },
     "toolName": {
       "team": "Team",
