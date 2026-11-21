@@ -288,6 +288,7 @@ export async function createTestServer(
         whatsappAgent: engine.whatsappAgent,
         live: engine.live,
         liveDeps: engine.liveDeps,
+        phone: engine.phone,
       },
     },
     log,

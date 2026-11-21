@@ -54,6 +54,7 @@ import { Route as OrgOrgIdSearchRouteImport } from './routes/org.$orgId.search'
 import { Route as OrgOrgIdSettingsRouteImport } from './routes/org.$orgId.settings'
 import { Route as OrgOrgIdTaskManagerRouteImport } from './routes/org.$orgId.task-manager'
 import { Route as OrgOrgIdTeamRouteImport } from './routes/org.$orgId.team'
+import { Route as OrgOrgIdToolsRouteImport } from './routes/org.$orgId.tools'
 import { Route as OrgOrgIdWaitingRouteImport } from './routes/org.$orgId.waiting'
 import { Route as OrgOrgIdWhatsappRouteImport } from './routes/org.$orgId.whatsapp'
 import { Route as OrgOrgIdWikiRouteImport } from './routes/org.$orgId.wiki'
@@ -308,6 +309,11 @@ const OrgOrgIdTeamRoute = OrgOrgIdTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
+const OrgOrgIdToolsRoute = OrgOrgIdToolsRouteImport.update({
+  id: '/tools',
+  path: '/tools',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
 const OrgOrgIdWaitingRoute = OrgOrgIdWaitingRouteImport.update({
   id: '/waiting',
   path: '/waiting',
@@ -503,6 +509,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
+  '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
@@ -577,6 +584,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
+  '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
@@ -653,6 +661,7 @@ export interface FileRoutesById {
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
+  '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
@@ -730,6 +739,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
+    | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
@@ -804,6 +814,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
+    | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
@@ -879,6 +890,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
+    | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
@@ -1258,6 +1270,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdTeamRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/tools': {
+      id: '/org/$orgId/tools'
+      path: '/tools'
+      fullPath: '/org/$orgId/tools'
+      preLoaderRoute: typeof OrgOrgIdToolsRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/waiting': {
       id: '/org/$orgId/waiting'
       path: '/waiting'
@@ -1474,6 +1493,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdSettingsRoute: typeof OrgOrgIdSettingsRoute
   OrgOrgIdTaskManagerRoute: typeof OrgOrgIdTaskManagerRoute
   OrgOrgIdTeamRoute: typeof OrgOrgIdTeamRoute
+  OrgOrgIdToolsRoute: typeof OrgOrgIdToolsRoute
   OrgOrgIdWaitingRoute: typeof OrgOrgIdWaitingRoute
   OrgOrgIdWhatsappRoute: typeof OrgOrgIdWhatsappRoute
   OrgOrgIdWikiRoute: typeof OrgOrgIdWikiRoute
@@ -1522,6 +1542,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdSettingsRoute: OrgOrgIdSettingsRoute,
   OrgOrgIdTaskManagerRoute: OrgOrgIdTaskManagerRoute,
   OrgOrgIdTeamRoute: OrgOrgIdTeamRoute,
+  OrgOrgIdToolsRoute: OrgOrgIdToolsRoute,
   OrgOrgIdWaitingRoute: OrgOrgIdWaitingRoute,
   OrgOrgIdWhatsappRoute: OrgOrgIdWhatsappRoute,
   OrgOrgIdWikiRoute: OrgOrgIdWikiRoute,

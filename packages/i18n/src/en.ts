@@ -24684,6 +24684,29 @@ export const en = {
       },
     },
   },
+  // vidro:start
+  // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
+  places: {
+    nav: "Places",
+    conversations: "Conversations",
+    portal: "Portal",
+    decisions: "Decisions",
+    review: "Review",
+    tools: "Tools",
+    portalWaiting: "Something in the portal waits for the team",
+    reviewWaiting_one: "{{count}} video to review",
+    reviewWaiting_other: "{{count}} videos to review",
+    search: "Search or ask",
+    fixed: "Pinned",
+    clients: "Clients",
+    team: "Team",
+    toolsLead: "Everything the team uses, in one place.",
+    toolHint: {
+      whatsapp: "Your numbers' conversations",
+      notifications: "Everything that happened, in order",
+    },
+  },
+  // vidro:end
 };
 
 export type Translations = Widen<typeof en>;

@@ -724,6 +724,24 @@ export const EXTRA_COLUMNS = [
     "ended_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "phone_calls_org_id_created_at_index" ON "phone_calls" ("org_id", "created_at")`,
+  // Each person's own number for "Me ligue" (docs/adr/doug-0055-redesign-vidro.md).
+  `CREATE TABLE IF NOT EXISTS "person_phones" (
+    "user_id" text PRIMARY KEY NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "number" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  // A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md).
+  `CREATE TABLE IF NOT EXISTS "conversation_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "started_by" text REFERENCES "users"("id") ON DELETE set null,
+    "started_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "continues_id" uuid,
+    "spans" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "held_run_ids" jsonb NOT NULL DEFAULT '[]'::jsonb
+  )`,
+  `CREATE INDEX IF NOT EXISTS "conversation_sessions_org_id_channel_id_started_at_index" ON "conversation_sessions" ("org_id", "channel_id", "started_at")`,
   // The voice of the calls (docs/adr/doug-0035-phone-calls.md, addendum 2026-11-19): chosen per workspace, offered by
   // the line, and kept on each call with what it cost in credits.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text NOT NULL DEFAULT 'gpt-live'`,

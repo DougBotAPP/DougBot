@@ -24479,4 +24479,27 @@ export const ptBR = {
       },
     },
   },
+  // vidro:start
+  // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
+  places: {
+    nav: "Lugares",
+    conversations: "Conversas",
+    portal: "Portal",
+    decisions: "Decisões",
+    review: "Revisão",
+    tools: "Ferramentas",
+    portalWaiting: "Algo no portal espera o time",
+    reviewWaiting_one: "{{count}} vídeo para revisar",
+    reviewWaiting_other: "{{count}} vídeos para revisar",
+    search: "Procurar ou pedir",
+    fixed: "Fixado",
+    clients: "Clientes",
+    team: "Time",
+    toolsLead: "Tudo o que o time usa, num lugar só.",
+    toolHint: {
+      whatsapp: "As conversas dos seus números",
+      notifications: "Tudo o que aconteceu, em ordem",
+    },
+  },
+  // vidro:end
 } satisfies LocaleStrings;

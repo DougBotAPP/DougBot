@@ -7,6 +7,7 @@ import {
   CHAT_TEXT_SIZES,
   CHAT_TONES,
   HOME_SECTIONS,
+  HOME_WIDGETS,
   ONBOARDING_STEPS,
   STANDING_STATES,
   START_PAGES,
@@ -163,6 +164,14 @@ export const ChatPrefs = z
       .max(HOME_SECTIONS.length)
       .optional()
       .openapi({ description: "Início's sections this person hid; absent: every one shows." }),
+    homeWidgets: z
+      .array(z.enum(HOME_WIDGETS))
+      .max(HOME_WIDGETS.length)
+      .optional()
+      .openapi({
+        description:
+          "The home's widgets in this person's order, two to a page (docs/adr/doug-0055-redesign-vidro.md); absent: the app's defaults, empty: none.",
+      }),
     fullMessages: z.boolean().optional().openapi({
       description: "Show messages in full without See more; absent: long messages are folded.",
     }),

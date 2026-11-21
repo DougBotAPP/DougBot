@@ -1,0 +1,300 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, lt, or, type SQL, schema, sql } from "@dougbot/db";
+import { requireChannelAccess } from "./channels";
+import { NotFoundError } from "./errors";
+import { readableBody } from "./message-preview";
+import { withReceipts } from "./messages";
+
+type SessionSpan = schema.SessionSpan;
+
+/*
+ * A conversation's sessions (docs/adr/doug-0056-conversation-sessions.md): "Nova sessão" (the pencil, as "new chat" in
+ * a chat app) puts a boundary in a conversation. From then on an agent's run there reads only what came after it (and
+ * what a reopened session carries), so it starts fresh; its memory, its skills and the workspace's context stay, since
+ * none of them is the conversation. A computer brain starts a new session too (`brains/select.ts` never resumes one
+ * from before the boundary). Earlier sessions are kept and listed ("Sessões anteriores"), each reopened to go on.
+ *
+ * Nothing at work is lost: the runs at work when a session starts (`held_run_ids`) keep the session they started in. A
+ * run's window is the session that was current when the run was made, so a run that waits and comes back later still
+ * reads what it read before.
+ */
+
+const { conversationSessions, messages, agentRuns } = schema;
+
+/** Runs that are still at work: they keep the session they started in. */
+const AT_WORK = ["queued", "running", "waiting_input", "waiting_approval"] as const;
+/** A session's name: the first thing a person said in it, this long at most. */
+const TITLE_MAX = 80;
+/** How many sessions the list shows. */
+const LIST_MAX = 50;
+/** How many messages of an earlier session its view reads. */
+const VIEW_MAX = 200;
+/** How many reopened stretches a session carries (a chain of reopenings keeps the latest ones). */
+const SPANS_MAX = 8;
+
+export interface ConversationSession {
+  /** `null`: the conversation's first session, before any boundary. */
+  id: string | null;
+  startedAt: string;
+  /** When the next one started; null for the current one. */
+  endedAt: string | null;
+  current: boolean;
+  /** The first thing a person said in it ("Monta o relatório da semana…"); null while nobody wrote. */
+  title: string | null;
+  /** Top-level messages in it. */
+  messages: number;
+  /** What a reopened session carries from the one it reopened. */
+  spans: SessionSpan[];
+  /** Runs at work when it started, which go on in the session before. */
+  heldRunIds: string[];
+  continuesId: string | null;
+}
+
+/** The window a run in this conversation reads: messages at or after `from`, or inside one of `spans`. */
+export interface SessionWindow {
+  sessionId: string;
+  from: Date;
+  until: Date | null;
+  spans: SessionSpan[];
+  /** Runs at work when it started: their messages belong to the session before. */
+  held: string[];
+}
+
+type Row = typeof conversationSessions.$inferSelect;
+
+async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<Row[]> {
+  return db
+    .select()
+    .from(conversationSessions)
+    .where(and(eq(conversationSessions.orgId, orgId), eq(conversationSessions.channelId, channelId)))
+    .orderBy(asc(conversationSessions.startedAt));
+}
+
+/**
+ * The window of the session that was current at `at` (a run's creation), or null when the conversation never had a
+ * boundary then: everything is in its context, as before sessions existed.
+ */
+export async function sessionWindowAt(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  at: Date,
+): Promise<SessionWindow | null> {
+  const rows = await db
+    .select()
+    .from(conversationSessions)
+    .where(
+      and(
+        eq(conversationSessions.orgId, orgId),
+        eq(conversationSessions.channelId, channelId),
+        sql`${conversationSessions.startedAt} <= ${at.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(desc(conversationSessions.startedAt))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  const [next] = await db
+    .select({ at: conversationSessions.startedAt })
+    .from(conversationSessions)
+    .where(
+      and(
+        eq(conversationSessions.orgId, orgId),
+        eq(conversationSessions.channelId, channelId),
+        sql`${conversationSessions.startedAt} > ${row.startedAt.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(asc(conversationSessions.startedAt))
+    .limit(1);
+  return { sessionId: row.id, from: row.startedAt, until: next?.at ?? null, spans: row.spans, held: row.heldRunIds };
+}
+
+/**
+ * The condition a message meets to be in `window`: in its own stretch or one it carries, and not a reply of a run that
+ * stayed in the session before; a message of `runId` (the run reading it) always is.
+ */
+export function inSessionSql(window: SessionWindow, runId?: string): SQL {
+  const own = window.until
+    ? and(gte(messages.createdAt, window.from), lt(messages.createdAt, window.until))
+    : gte(messages.createdAt, window.from);
+  const carried = window.spans.map((s) =>
+    and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))),
+  );
+  const inside = or(own, ...carried) as SQL;
+  const notHeld =
+    window.held.length > 0
+      ? sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${sql.join(
+          window.held.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}))`
+      : undefined;
+  const scoped = notHeld ? (and(inside, notHeld) as SQL) : inside;
+  return runId ? (or(scoped, eq(messages.agentRunId, runId)) as SQL) : scoped;
+}
+
+/**
+ * "Nova sessão": a boundary now, in a conversation the person reads. The runs at work there keep going in the session
+ * before (`held_run_ids`). Returns the new session.
+ */
+export async function startSession(db: Database, userId: string, orgId: string, channelId: string) {
+  await requireChannelAccess(db, userId, orgId, channelId);
+  return openSession(db, { orgId, channelId, userId, continues: null });
+}
+
+async function openSession(
+  db: Database,
+  input: { orgId: string; channelId: string; userId: string; continues: { id: string | null; spans: SessionSpan[] } | null },
+) {
+  const atWork = await db
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, input.orgId),
+        eq(agentRuns.channelId, input.channelId),
+        inArray(agentRuns.status, [...AT_WORK]),
+      ),
+    );
+  const [row] = await db
+    .insert(conversationSessions)
+    .values({
+      id: randomUUID(),
+      orgId: input.orgId,
+      channelId: input.channelId,
+      startedBy: input.userId,
+      continuesId: input.continues?.id ?? null,
+      spans: (input.continues?.spans ?? []).slice(-SPANS_MAX),
+      heldRunIds: atWork.map((r) => r.id),
+    })
+    .returning();
+  if (!row) throw new Error("session not created");
+  return (await listSessions(db, input.userId, input.orgId, input.channelId)).find((s) => s.id === row.id) ?? null;
+}
+
+/** The first thing a person said in a stretch, and how many top-level messages it has. */
+async function stretchFacts(db: Executor, orgId: string, channelId: string, from: Date | null, until: Date | null) {
+  const bounds = [
+    eq(messages.orgId, orgId),
+    eq(messages.channelId, channelId),
+    isNull(messages.threadId),
+    isNull(messages.deletedAt),
+    ...(from ? [gte(messages.createdAt, from)] : []),
+    ...(until ? [lt(messages.createdAt, until)] : []),
+  ];
+  const [first] = await db
+    .select({ body: messages.body, meta: messages.meta, at: messages.createdAt })
+    .from(messages)
+    .where(and(...bounds, eq(messages.authorType, "person")))
+    .orderBy(asc(messages.createdAt))
+    .limit(1);
+  const [count] = await db
+    .select({ n: sql<number>`count(*)`.mapWith(Number), firstAt: sql<Date | null>`min(${messages.createdAt})` })
+    .from(messages)
+    .where(and(...bounds));
+  const text = first ? readableBody(first.body, first.meta as Record<string, unknown> | null).trim() : "";
+  const title = text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
+  return { title, messages: count?.n ?? 0, firstAt: count?.firstAt ? new Date(count.firstAt) : null };
+}
+
+/** The conversation's sessions, the current one first, then the earlier ones newest first. */
+export async function listSessions(
+  db: Database,
+  userId: string,
+  orgId: string,
+  channelId: string,
+): Promise<ConversationSession[]> {
+  await requireChannelAccess(db, userId, orgId, channelId);
+  const rows = await rowsOf(db, orgId, channelId);
+  if (rows.length === 0) return [];
+  const out: ConversationSession[] = [];
+  // The first session: everything before the first boundary, while it has anything.
+  const firstRow = rows[0];
+  if (firstRow) {
+    const facts = await stretchFacts(db, orgId, channelId, null, firstRow.startedAt);
+    if (facts.messages > 0)
+      out.push({
+        id: null,
+        startedAt: (facts.firstAt ?? firstRow.startedAt).toISOString(),
+        endedAt: firstRow.startedAt.toISOString(),
+        current: false,
+        title: facts.title,
+        messages: facts.messages,
+        spans: [],
+        heldRunIds: [],
+        continuesId: null,
+      });
+  }
+  for (const [i, row] of rows.entries()) {
+    const next = rows[i + 1];
+    const facts = await stretchFacts(db, orgId, channelId, row.startedAt, next?.startedAt ?? null);
+    // A reopened session with nothing new yet is named after the one it carries.
+    const carried = !facts.title && row.spans[0] ? await stretchFacts(db, orgId, channelId, new Date(row.spans[0].from), new Date(row.spans[0].until)) : null;
+    out.push({
+      id: row.id,
+      startedAt: row.startedAt.toISOString(),
+      endedAt: next ? next.startedAt.toISOString() : null,
+      current: !next,
+      title: facts.title ?? carried?.title ?? null,
+      messages: facts.messages,
+      spans: row.spans,
+      heldRunIds: row.heldRunIds,
+      continuesId: row.continuesId,
+    });
+  }
+  return out.reverse().slice(0, LIST_MAX);
+}
+
+/** The stretches a session holds: its own and the ones it carries, oldest first. */
+function stretchesOf(session: ConversationSession): SessionSpan[] {
+  return [...session.spans, { from: session.startedAt, until: session.endedAt ?? new Date(8.64e15).toISOString() }];
+}
+
+/** The top-level messages of one session, oldest first (an earlier session's view, "Sessões anteriores"). */
+export async function sessionMessages(
+  db: Database,
+  userId: string,
+  orgId: string,
+  channelId: string,
+  sessionId: string | null,
+) {
+  const sessions = await listSessions(db, userId, orgId, channelId);
+  const session = sessions.find((s) => s.id === sessionId);
+  if (!session) throw new NotFoundError("Session not found");
+  const stretches = session.id === null ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? "" }] : stretchesOf(session);
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        isNull(messages.threadId),
+        isNull(messages.deletedAt),
+        or(...stretches.map((s) => and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))))),
+      ),
+    )
+    .orderBy(asc(messages.createdAt))
+    .limit(VIEW_MAX);
+  return withReceipts(db, orgId, rows);
+}
+
+/**
+ * Reopens an earlier session to go on with it: a new boundary now that carries that session's stretches, so the
+ * agent's next run reads it again and the screen shows it. The current session is kept, and listed.
+ */
+export async function reopenSession(
+  db: Database,
+  userId: string,
+  orgId: string,
+  channelId: string,
+  sessionId: string | null,
+) {
+  const sessions = await listSessions(db, userId, orgId, channelId);
+  const session = sessions.find((s) => s.id === sessionId && !s.current);
+  if (!session) throw new NotFoundError("Session not found");
+  const spans =
+    session.id === null
+      ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? new Date().toISOString() }]
+      : stretchesOf(session);
+  return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans } });
+}

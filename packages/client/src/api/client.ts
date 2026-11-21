@@ -1,3 +1,10 @@
+import type {
+  ConversationSession,
+  PhoneCall,
+  PhoneCallReadiness,
+  PhoneCallRequest,
+  SessionMessages,
+} from "../conversation/types";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import type { DashboardsApi } from "../dashboards/api";
@@ -2574,6 +2581,30 @@ export interface ApiClient {
    * Videos agents sent for the team's review, notes on their seconds and the decision back to the agent
    * (docs/adr/doug-0007-video-review.md). Optional so older fakes type-check (`createHttpApi` has it).
    */
+  /**
+   * A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the current one first.
+   * `sessionId` `first` is the conversation's first session. Optional so older fakes type-check.
+   */
+  sessions?: {
+    list(orgId: string, channelId: string): Promise<{ sessions: ConversationSession[] }>;
+    start(orgId: string, channelId: string): Promise<{ session: ConversationSession | null }>;
+    messages(orgId: string, channelId: string, sessionId: string): Promise<SessionMessages>;
+    reopen(orgId: string, channelId: string, sessionId: string): Promise<{ session: ConversationSession | null }>;
+  };
+  /**
+   * Asking the Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md): `me` (my own number, kept on my account)
+   * or `other`. Optional so older fakes type-check.
+   */
+  phoneCalls?: {
+    ready(orgId: string): Promise<PhoneCallReadiness>;
+    request(
+      orgId: string,
+      input: PhoneCallRequest,
+    ): Promise<{ call: PhoneCall; channelId: string; messageId: string }>;
+    get(orgId: string, callId: string): Promise<PhoneCall>;
+    myNumber(): Promise<{ number: string | null }>;
+    saveMyNumber(number: string | null): Promise<{ number: string | null }>;
+  };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;

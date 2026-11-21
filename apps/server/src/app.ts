@@ -52,6 +52,7 @@ import { knowledgeRoutes } from "./routes/app/knowledge";
 import { legalRoutes } from "./routes/app/legal";
 import { liveRoutes } from "./routes/app/live";
 import { liveVoiceRoutes } from "./routes/app/live-voice";
+import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
@@ -263,6 +264,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", voiceRoutes(deps));
     api.route("/app", whatsappRoutes(deps));
     api.route("/app", liveVoiceRoutes(deps));
+    api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));

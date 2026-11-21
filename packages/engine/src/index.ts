@@ -80,6 +80,7 @@ export * from "./company-requests";
 export * from "./computer-queue";
 export * from "./connection-check";
 export * from "./connection-requests";
+export * from "./conversation-sessions";
 export * from "./connector-triggers";
 export * from "./connector-usage";
 export * from "./connectors/catalog";

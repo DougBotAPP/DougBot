@@ -38,6 +38,8 @@ export * from "./realtime/streams";
 export * from "./realtime/typing";
 export * from "./vault/hooks";
 export * from "./vault/types";
+export * from "./conversation/hooks";
+export * from "./conversation/types";
 export * from "./video-reviews/hooks";
 export * from "./video-reviews/tabs";
 export * from "./video-reviews/types";

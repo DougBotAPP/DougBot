@@ -7,8 +7,11 @@ import {
   openPersonAgentDm,
   type PhoneDeps,
   phoneLineView,
+  phoneCallReadiness,
+  phoneCallView,
   phoneNumberOf,
   postPersonMessage,
+  requestPhoneCall,
   removePhoneLine,
   rightHandId,
   savePhoneLine,
@@ -292,5 +295,97 @@ describe("the house voice (Qwen), paid in credits", () => {
     ]);
     const [ended] = await f.db.select().from(schema.phoneCalls);
     expect(ended?.credits).toBe(150);
+  });
+});
+
+describe("a person asks their Doug for a call (docs/adr/doug-0055-redesign-vidro.md)", () => {
+  test("Me ligue: the number asked once and kept, the call goes out on the line, a card in the DM, the report back", async () => {
+    f = await setup({ rightHand: true });
+    const fake = service();
+    const d = deps(fake.fetch);
+    expect(await phoneCallReadiness(d, f.owner.id, f.org.id)).toEqual({
+      state: "no_line",
+      canSetUp: true,
+      myNumber: null,
+    });
+    await expect(requestPhoneCall(d, f.owner.id, f.org.id, { target: "me" })).rejects.toThrow("line");
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    // No number kept yet: asked once.
+    await expect(requestPhoneCall(d, f.owner.id, f.org.id, { target: "me" })).rejects.toMatchObject({
+      code: "phone.number_needed",
+    });
+    const first = await requestPhoneCall(d, f.owner.id, f.org.id, {
+      target: "me",
+      to: "+55 (11) 99999-0101",
+      about: "a semana",
+    });
+    expect(first.call).toMatchObject({ to: "+5511999990101", status: "calling", lines: [] });
+    expect(fake.calls[0]).toMatchObject({ to: "+5511999990101", agent: { name: "Doug" } });
+    expect(String(fake.calls[0]?.about)).toContain("a semana");
+    expect((await phoneCallReadiness(d, f.owner.id, f.org.id)).myNumber).toBe("+5511999990101");
+    // The card, in the person's DM with the Doug.
+    const doug = (await rightHandId(f.db, f.org.id)) as string;
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug);
+    expect(first.channelId).toBe(dm.id);
+    const [card] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, first.messageId));
+    expect(card?.authorAgentId).toBe(doug);
+    expect(card?.meta).toMatchObject({ phoneCall: { id: first.call.id, target: "me" }, bodyCode: "phone_call_me" });
+    // The next "Me ligue" needs nothing: the number was kept.
+    await requestPhoneCall(d, f.owner.id, f.org.id, { target: "me" });
+    expect(fake.calls).toHaveLength(2);
+    // The service reports: the card's call has its transcript, and the Doug hears it in the DM.
+    const report = fake.calls[0]?.report as string;
+    const [callId, secret] = report.split("/").slice(-2) as [string, string];
+    expect(
+      await handlePhoneCallReport(d, callId, secret, {
+        status: "ended",
+        seconds: 61,
+        lines: [
+          { who: "agent", text: "Oi, é o Doug." },
+          { who: "person", text: "Oi Doug!" },
+        ],
+      }),
+    ).toBe(true);
+    expect(await phoneCallView(d, f.owner.id, f.org.id, first.call.id)).toMatchObject({
+      status: "ended",
+      seconds: 61,
+      lines: [
+        { who: "agent", text: "Oi, é o Doug." },
+        { who: "person", text: "Oi Doug!" },
+      ],
+    });
+  });
+
+  test("Ligar para alguém needs a number and what it's for; a member may not ask; nobody else reads the call", async () => {
+    f = await setup({ rightHand: true });
+    const fake = service();
+    const d = deps(fake.fetch);
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    await expect(
+      requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "11 9999", about: "x" }),
+    ).rejects.toMatchObject({ code: "phone.number_invalid" });
+    await expect(
+      requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+5511999998888" }),
+    ).rejects.toMatchObject({ code: "phone.about_needed" });
+    const placed = await requestPhoneCall(d, f.owner.id, f.org.id, {
+      target: "other",
+      to: "+5511999998888",
+      name: "Diego",
+      about: "confirmar a reunião de amanhã",
+    });
+    expect(fake.calls[0]).toMatchObject({ to: "+5511999998888", name: "Diego" });
+    expect(String(fake.calls[0]?.about)).toContain("confirmar a reunião de amanhã");
+    const member = await addMember(f.db, f.org.id, "member", "Caio");
+    expect((await phoneCallReadiness(d, member.id, f.org.id)).state).toBe("not_allowed");
+    await expect(
+      requestPhoneCall(d, member.id, f.org.id, { target: "other", to: "+5511999998888", about: "oi" }),
+    ).rejects.toMatchObject({ code: "phone.not_allowed" });
+    // The call's conversation is the owner's DM with the Doug: someone outside it doesn't read the call.
+    await expect(phoneCallView(d, member.id, f.org.id, placed.call.id)).rejects.toThrow();
+    const audit = await f.db
+      .select({ action: schema.auditLog.action })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.orgId, f.org.id));
+    expect(audit.map((a) => a.action)).toContain("phone.call_requested");
   });
 });

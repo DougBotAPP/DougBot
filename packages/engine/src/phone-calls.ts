@@ -6,11 +6,16 @@ import { recordAudit } from "./audit";
 import { runPerson } from "./authority";
 import { openSecret, sealSecret } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
-import { ForbiddenError, ValidationError } from "./errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can, getMembership } from "./organizations";
 import { rightHandId } from "./right-hand";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
+import { requireChannelAccess } from "./channels";
+import { openPersonAgentDm } from "./dms";
+import { publishMessageCreated } from "./events";
+import { insertMessage, messageView } from "./messages";
+import { bodyCode } from "./run-tools";
 
 /**
  * Phone calls (docs/adr/doug-0035-phone-calls.md): an agent calls a person's phone, with a person's approval, and talks
@@ -242,6 +247,110 @@ async function mayAskForCalls(deps: Pick<PhoneDeps, "db">, orgId: string, userId
   return can(await getMembership(deps.db, userId, orgId), "administrator");
 }
 
+// ─── Placing a call ──────────────────────────────────────────────────────────
+
+/** Why a call didn't go out, in a word the apps say in people's words (`errors.phone.*`) and a line for the agent. */
+export type PhoneRefusal = "no_line" | "engine" | "no_wallet" | "no_credits" | "agent" | "failed";
+
+/**
+ * Dials one call through the workspace's line, with every rule the agent's tool has (the line, the voice, the house
+ * voice's credits), and keeps it so what was said comes back to `channelId` (`handlePhoneCallReport`). The agent's
+ * `phone_call` and a person's "Me ligue" / "Ligar para alguém" (`requestPhoneCall`) both call through here.
+ */
+export async function placePhoneCall(
+  deps: PhoneDeps,
+  input: {
+    orgId: string;
+    agentId: string;
+    runId: string | null;
+    channelId: string;
+    threadId: string | null;
+    triggerMessageId: string | null;
+    requestedBy: string | null;
+    to: string;
+    name: string;
+    brief: string;
+  },
+): Promise<{ ok: true; id: string } | { ok: false; reason: PhoneRefusal; message: string }> {
+  const line = await openLine(deps, input.orgId, input.requestedBy);
+  if (!line) return { ok: false, reason: "no_line", message: "This workspace has no phone line now." };
+  const agent = await getAgent(deps.db, input.orgId, input.agentId);
+  if (!agent) return { ok: false, reason: "agent", message: "Agent not found." };
+  const engine = await phoneEngineOf(deps, input.orgId);
+  if (!line.engines.includes(engine))
+    return {
+      ok: false,
+      reason: "engine",
+      message: `The phone line can't call with the voice chosen here (${engine}) now.`,
+    };
+  // The house voice is paid in credits: the call goes out only with a minute of them, and lasts what they pay for.
+  let maxSeconds: number | null = null;
+  if (engine === "qwen") {
+    const credits = await houseCredits(deps, input.orgId);
+    if (!credits)
+      return { ok: false, reason: "no_wallet", message: "The credits wallet didn't answer: the call can't go out now." };
+    maxSeconds = Math.floor((credits.balance / credits.perMinute) * 60);
+    if (maxSeconds < PHONE_MIN_SECONDS)
+      return {
+        ok: false,
+        reason: "no_credits",
+        message: `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${credits.balance}. Tell the person to add credits in Mídia, or to switch the calls' voice to GPT-Live in Settings › Voice.`,
+      };
+  }
+  const id = randomUUID();
+  const secret = randomBytes(24).toString("hex");
+  await deps.db.insert(schema.phoneCalls).values({
+    id,
+    orgId: input.orgId,
+    agentId: input.agentId,
+    runId: input.runId,
+    channelId: input.channelId,
+    threadId: input.threadId,
+    triggerMessageId: input.triggerMessageId,
+    requestedBy: input.requestedBy,
+    lineUserId: line.userId,
+    engine,
+    to: input.to,
+    brief: input.brief,
+    hookHash: hash(secret),
+  });
+  const res = await (deps.fetch ?? fetch)(`${line.url}/call`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${line.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      to: input.to,
+      about: input.brief,
+      ...(input.name ? { name: input.name } : {}),
+      agent: { name: agent.name, role: agent.role },
+      engine,
+      ...(maxSeconds !== null ? { maxSeconds } : {}),
+      report: `${deps.publicUrl.replace(/\/+$/, "")}/api/webhooks/phone-call/${id}/${secret}`,
+    }),
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => null);
+  const answer = (await res?.json().catch(() => null)) as { sid?: unknown; error?: unknown } | null;
+  if (!res?.ok) {
+    await deps.db
+      .update(schema.phoneCalls)
+      .set({ status: "failed", endedAt: now(deps) })
+      .where(eq(schema.phoneCalls.id, id));
+    const why = typeof answer?.error === "string" ? `: ${answer.error.slice(0, 200)}` : "";
+    return { ok: false, reason: "failed", message: `The call didn't go out${why}.` };
+  }
+  await deps.db
+    .update(schema.phoneCalls)
+    .set({ providerCallId: typeof answer?.sid === "string" ? answer.sid.slice(0, 80) : null })
+    .where(eq(schema.phoneCalls.id, id));
+  await recordAudit(deps.db, {
+    orgId: input.orgId,
+    actor: input.runId ? { type: "agent", id: input.agentId } : { type: "person", id: input.requestedBy ?? "" },
+    action: "phone.call_started",
+    target: { type: "phone_call", id },
+    details: { to: input.to },
+  });
+  return { ok: true, id };
+}
+
 // ─── The agent's tool ────────────────────────────────────────────────────────
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -286,29 +395,8 @@ function phoneCallTool(deps: PhoneDeps): ToolDefinition {
       const requestedBy = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
       if (!(await mayAskForCalls(deps, ctx.orgId, requestedBy)))
         return { content: "Only the workspace's owners and administrators may ask for a call.", isError: true };
-      const line = await openLine(deps, ctx.orgId, requestedBy);
-      if (!line) return { content: "This workspace has no phone line now.", isError: true };
-      const agent = await getAgent(deps.db, ctx.orgId, ctx.agentId);
-      if (!agent) return { content: "Agent not found.", isError: true };
-      const engine = await phoneEngineOf(deps, ctx.orgId);
-      if (!line.engines.includes(engine))
-        return { content: `The phone line can't call with the voice chosen here (${engine}) now.`, isError: true };
-      // The house voice is paid in credits: the call goes out only with a minute of them, and lasts what they pay for.
-      let maxSeconds: number | null = null;
-      if (engine === "qwen") {
-        const credits = await houseCredits(deps, ctx.orgId);
-        if (!credits) return { content: "The credits wallet didn't answer: the call can't go out now.", isError: true };
-        maxSeconds = Math.floor((credits.balance / credits.perMinute) * 60);
-        if (maxSeconds < PHONE_MIN_SECONDS)
-          return {
-            content: `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${credits.balance}. Tell the person to add credits in Mídia, or to switch the calls' voice to GPT-Live in Settings › Voice.`,
-            isError: true,
-          };
-      }
-      const id = randomUUID();
-      const secret = randomBytes(24).toString("hex");
-      await deps.db.insert(schema.phoneCalls).values({
-        id,
+      const name = str(input.name).slice(0, 120);
+      const placed = await placePhoneCall(deps, {
         orgId: ctx.orgId,
         agentId: ctx.agentId,
         runId: ctx.runId,
@@ -316,50 +404,14 @@ function phoneCallTool(deps: PhoneDeps): ToolDefinition {
         threadId: ctx.threadRootId !== ctx.triggerMessageId ? ctx.threadRootId : null,
         triggerMessageId: ctx.triggerMessageId,
         requestedBy,
-        lineUserId: line.userId,
-        engine,
         to,
+        name,
         brief,
-        hookHash: hash(secret),
       });
-      const name = str(input.name).slice(0, 120);
-      const res = await (deps.fetch ?? fetch)(`${line.url}/call`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${line.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to,
-          about: brief,
-          ...(name ? { name } : {}),
-          agent: { name: agent.name, role: agent.role },
-          engine,
-          ...(maxSeconds !== null ? { maxSeconds } : {}),
-          report: `${deps.publicUrl.replace(/\/+$/, "")}/api/webhooks/phone-call/${id}/${secret}`,
-        }),
-        signal: AbortSignal.timeout(20_000),
-      }).catch(() => null);
-      const answer = (await res?.json().catch(() => null)) as { sid?: unknown; error?: unknown } | null;
-      if (!res?.ok) {
-        await deps.db
-          .update(schema.phoneCalls)
-          .set({ status: "failed", endedAt: now(deps) })
-          .where(eq(schema.phoneCalls.id, id));
-        const why = typeof answer?.error === "string" ? `: ${answer.error.slice(0, 200)}` : "";
-        return { content: `The call didn't go out${why}.`, isError: true };
-      }
-      await deps.db
-        .update(schema.phoneCalls)
-        .set({ providerCallId: typeof answer?.sid === "string" ? answer.sid.slice(0, 80) : null })
-        .where(eq(schema.phoneCalls.id, id));
-      await recordAudit(deps.db, {
-        orgId: ctx.orgId,
-        actor: { type: "agent", id: ctx.agentId },
-        action: "phone.call_started",
-        target: { type: "phone_call", id },
-        details: { to },
-      });
+      if (!placed.ok) return { content: placed.message, isError: true };
       return {
         content: `Calling ${name || to} now. Tell the people here in a line that you are calling; when the call ends, what was said comes back here.`,
-        data: { phoneCallId: id },
+        data: { phoneCallId: placed.id },
       };
     },
   };
@@ -379,6 +431,169 @@ export function createPhoneToolSource(deps: PhoneDeps | null): ToolSource {
       return line ? [phoneCallTool(deps)] : [];
     },
   };
+}
+
+// ─── A person asks for a call ────────────────────────────────────────────────
+
+/** Whom a person asks the Doug to call: themselves ("Me ligue") or someone else ("Ligar para alguém"). */
+export const CALL_TARGETS = ["me", "other"] as const;
+export type CallTarget = (typeof CALL_TARGETS)[number];
+/** What the person writes the call is for. */
+export const CALL_ABOUT_MAX = 1000;
+
+/** A person's own number ("Me ligue"), or null while they never gave it. Theirs alone. */
+export async function myPhoneNumber(deps: Pick<PhoneDeps, "db">, userId: string): Promise<string | null> {
+  const [row] = await deps.db.select().from(schema.personPhones).where(eq(schema.personPhones.userId, userId));
+  return row?.number ?? null;
+}
+
+/** Saves (or, with null, forgets) the person's own number, for every workspace: E.164 or `phone.number_invalid`. */
+export async function saveMyPhoneNumber(deps: Pick<PhoneDeps, "db" | "now">, userId: string, raw: string | null) {
+  if (raw === null || !raw.trim()) {
+    await deps.db.delete(schema.personPhones).where(eq(schema.personPhones.userId, userId));
+    return null;
+  }
+  const number = phoneNumberOf(raw);
+  if (!number) throw new ValidationError("Write the number with its country code", "phone.number_invalid");
+  await deps.db
+    .insert(schema.personPhones)
+    .values({ userId, number, updatedAt: now(deps) })
+    .onConflictDoUpdate({ target: schema.personPhones.userId, set: { number, updatedAt: now(deps) } });
+  return number;
+}
+
+/** What the apps need before they offer a call: whether the Doug here may call for this person, and their number. */
+export interface PhoneCallReadiness {
+  /** `ready`: the Doug can call now. `no_line`: no owner connected a line. `not_allowed`: only owners and admins ask. */
+  state: "ready" | "no_line" | "not_allowed";
+  /** Whether this person may connect a line here (an owner): the setup card's one tap. */
+  canSetUp: boolean;
+  myNumber: string | null;
+}
+
+export async function phoneCallReadiness(deps: PhoneDeps, userId: string, orgId: string): Promise<PhoneCallReadiness> {
+  const membership = await getMembership(deps.db, userId, orgId);
+  if (!membership) throw new ForbiddenError();
+  const [line] = await linesFor(deps, orgId, userId);
+  const allowed = can(membership, "administrator");
+  return {
+    state: !allowed ? "not_allowed" : line ? "ready" : "no_line",
+    canSetUp: membership.role === "owner",
+    myNumber: await myPhoneNumber(deps, userId),
+  };
+}
+
+/** One call as the conversation's card shows it: whom, how it is going, how long, and what was said once it ended. */
+export interface PhoneCallView {
+  id: string;
+  to: string;
+  status: "calling" | "ended" | "failed";
+  seconds: number | null;
+  lines: { who: "agent" | "person"; text: string }[];
+  createdAt: string;
+  endedAt: string | null;
+}
+
+/** A call of this workspace, for someone who reads the conversation it belongs to. */
+export async function phoneCallView(
+  deps: Pick<PhoneDeps, "db">,
+  userId: string,
+  orgId: string,
+  callId: string,
+): Promise<PhoneCallView> {
+  const [call] = await deps.db
+    .select()
+    .from(schema.phoneCalls)
+    .where(and(eq(schema.phoneCalls.orgId, orgId), eq(schema.phoneCalls.id, callId)));
+  if (!call) throw new NotFoundError("Call not found");
+  await requireChannelAccess(deps.db, userId, orgId, call.channelId);
+  return {
+    id: call.id,
+    to: call.to,
+    status: call.status === "ended" || call.status === "failed" ? call.status : "calling",
+    seconds: call.seconds,
+    lines: call.lines,
+    createdAt: call.createdAt.toISOString(),
+    endedAt: call.endedAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * A person asks their Doug for a call (docs/adr/doug-0055-redesign-vidro.md): "Me ligue" calls their own number (given
+ * now, and kept, or the one kept before), "Ligar para alguém" the number they give. The same rules as the Doug's
+ * `phone_call`: only owners and administrators ask (`phone.not_allowed`), through an owner's line (`phone.no_line`),
+ * with the workspace's voice and its credits; the person's own confirmation in the app is the approval the tool would
+ * have asked them for, and it is kept in the audit log. The call shows in the conversation as a card
+ * (`meta.phoneCall`), and what was said comes back to the Doug there, who tells what came of it.
+ */
+export async function requestPhoneCall(
+  deps: PhoneDeps,
+  userId: string,
+  orgId: string,
+  input: { target: CallTarget; to?: string | null; name?: string | null; about?: string | null; channelId?: string | null },
+) {
+  const membership = await getMembership(deps.db, userId, orgId);
+  if (!membership) throw new ForbiddenError();
+  if (!can(membership, "administrator"))
+    throw new ForbiddenError("Only the workspace's owners and administrators ask for a call", "phone.not_allowed");
+  if ((await linesFor(deps, orgId, userId)).length === 0)
+    throw new ValidationError("This workspace has no phone line now", "phone.no_line");
+  const about = (input.about ?? "").trim();
+  if (about.length > CALL_ABOUT_MAX) throw new ValidationError("That's too long", "phone.about_long");
+  let to: string | null;
+  if (input.target === "me") {
+    to = input.to ? await saveMyPhoneNumber(deps, userId, input.to) : await myPhoneNumber(deps, userId);
+    if (!to) throw new ValidationError("Your number is needed once", "phone.number_needed");
+  } else {
+    to = phoneNumberOf(input.to ?? "");
+    if (!to) throw new ValidationError("Write the number with its country code", "phone.number_invalid");
+    if (!about) throw new ValidationError("Say what the call is for", "phone.about_needed");
+  }
+  const agentId = await rightHandId(deps.db, orgId);
+  if (!agentId) throw new ValidationError("This workspace has no Doug", "phone.no_doug");
+  const channelId = input.channelId
+    ? (await requireChannelAccess(deps.db, userId, orgId, input.channelId)).channel.id
+    : (await openPersonAgentDm(deps.db, orgId, userId, agentId)).id;
+  const [person] = await deps.db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, userId));
+  const who = person?.name ?? "A person of the team";
+  const name = input.target === "me" ? who : (input.name ?? "").trim().slice(0, 120);
+  const brief =
+    input.target === "me"
+      ? `${who} asked you, their Doug, to call them now.${about ? ` What they want to talk about: ${about}` : " Ask what they need and help them."}`
+      : `${who} asked you to call ${name || "this person"}. What the call is for: ${about}`;
+  const placed = await placePhoneCall(deps, {
+    orgId,
+    agentId,
+    runId: null,
+    channelId,
+    threadId: null,
+    triggerMessageId: null,
+    requestedBy: userId,
+    to,
+    name,
+    brief: brief.slice(0, PHONE_BRIEF_MAX),
+  });
+  if (!placed.ok) throw new ValidationError(placed.message, `phone.${placed.reason}`);
+  const card = await insertMessage(deps.db, {
+    orgId,
+    channelId,
+    threadId: null,
+    author: { type: "agent", agentId, runId: null, hop: 1, stretchId: null },
+    body: input.target === "me" ? `Calling you at ${to}` : `Calling ${name || to}`,
+    meta: {
+      phoneCall: { id: placed.id, target: input.target, to, name: name || null },
+      ...bodyCode(input.target === "me" ? "phone_call_me" : "phone_call_other", { to, name: name || to }),
+    },
+  });
+  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(card));
+  await recordAudit(deps.db, {
+    orgId,
+    actor: { type: "person", id: userId },
+    action: "phone.call_requested",
+    target: { type: "phone_call", id: placed.id },
+    details: { to, target: input.target },
+  });
+  return { call: await phoneCallView(deps, userId, orgId, placed.id), channelId, messageId: card.id };
 }
 
 // ─── The service's report ────────────────────────────────────────────────────

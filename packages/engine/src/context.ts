@@ -29,6 +29,7 @@ import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
 import { consultationOrigin, type HandOff, handOffsFrom } from "./consultations";
+import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { teamMemoryForPrompt } from "./context/tools";
 import { widgetRunContext } from "./dashboards/refresh-context";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
@@ -764,6 +765,9 @@ export async function buildRunContext(
   // A routine's background run (ADR 0053 §4): its room's history (earlier briefs) is no conversation;
   // it reads its brief, and what people said where it reports comes in the routine block.
   const background = run.background;
+  // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the conversation as it was in the session current when
+  // this run was made; before any boundary, all of it.
+  const session = background ? null : await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt).catch(() => null);
   const rootTime = rootIsTrigger
     ? sql`${trigger.createdAt.toISOString()}::timestamptz`
     : sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`;
@@ -818,6 +822,7 @@ export async function buildRunContext(
                 sql`${messages.threadId} is distinct from ${run.threadRootId}::uuid`,
                 postedBySql(messages, { createdAt: rootTime, id: run.threadRootId }),
                 ne(messages.id, run.threadRootId),
+                session ? inSessionSql(session, run.id) : undefined,
               ),
             )
             .orderBy(desc(messages.createdAt), desc(messages.id))

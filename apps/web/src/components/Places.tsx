@@ -1,0 +1,84 @@
+import { usePortalOverview, useVideoReviews } from "@dougbot/client";
+import { badgeCount } from "@dougbot/client/lib/unread";
+import { PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
+import { portalTotals } from "@dougbot/client/lib/portal";
+
+import { Icon, type IconName } from "@dougbot/ui";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+import { useOrg } from "./org-context";
+import { useHiddenTools, usePortalOn } from "./SidebarSetup";
+
+const PLACE_ICONS: Record<Place, IconName> = {
+  conversations: "message",
+  portal: "portalHouse",
+  decisions: "decide",
+  review: "video",
+  tools: "tiles",
+};
+
+/** Where each place's link goes (the router's own paths). */
+const PLACE_TO = {
+  conversations: "/org/$orgId/home",
+  portal: "/org/$orgId/portal",
+  decisions: "/org/$orgId/waiting",
+  review: "/org/$orgId/review",
+  tools: "/org/$orgId/tools",
+} as const satisfies Record<Place, `/org/$orgId${(typeof PLACE_PATHS)[Place]}`>;
+
+/**
+ * The five places at the top of the sidebar (docs/adr/doug-0055-redesign-vidro.md): Conversas, Portal, Decisões,
+ * Revisão and Ferramentas. Decisões counts what waits on me; Portal and Revisão show a dot while something there waits
+ * on the team. Portal shows only where the workspace has the approval portal, Revisão only on a server with video
+ * review: a place that would open on nothing isn't listed.
+ */
+export function PlacesNav({ waiting }: { waiting: number }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const here = placeOfPath(pathname);
+  const portalOn = usePortalOn();
+  const hidden = useHiddenTools();
+  const overview = usePortalOverview(org.id, portalOn && !hidden.includes("portal"));
+  const reviews = useVideoReviews(org.id);
+  const portalWaits = (() => {
+    const counts = portalTotals(overview.data?.clients ?? []).counts;
+    return counts.adjusting + counts.approved > 0;
+  })();
+  const reviewsWaiting = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  const shown = PLACES.filter(
+    (p) =>
+      (p !== "portal" || (portalOn && !hidden.includes("portal"))) &&
+      (p !== "review" || (reviews.isSuccess && !hidden.includes("review"))),
+  );
+  const mark = (p: Place) =>
+    p === "decisions" && waiting > 0 ? (
+      <span className="places__count" role="img" aria-label={t("notifications.summaryWaiting", { count: waiting })}>
+        {badgeCount(waiting)}
+      </span>
+    ) : (p === "portal" && portalWaits) || (p === "review" && reviewsWaiting > 0) ? (
+      <span
+        className="places__dot"
+        role="img"
+        aria-label={p === "review" ? t("places.reviewWaiting", { count: reviewsWaiting }) : t("places.portalWaiting")}
+      />
+    ) : null;
+  return (
+    <nav className="places" aria-label={t("places.nav")}>
+      {shown.map((p) => (
+        <Link
+          key={p}
+          to={PLACE_TO[p]}
+          params={{ orgId: org.id }}
+          className="places__item"
+          data-place={p}
+          aria-current={here === p ? "page" : undefined}
+        >
+          <Icon name={PLACE_ICONS[p]} size={18} />
+          <span className="places__label">{t(`places.${p}`)}</span>
+          {mark(p)}
+        </Link>
+      ))}
+    </nav>
+  );
+}

@@ -24,6 +24,7 @@ export * from "./media";
 export * from "./missions";
 export * from "./notifications";
 export * from "./operator";
+export * from "./conversation-sessions";
 export * from "./phone";
 export * from "./portal";
 export * from "./push";
