@@ -1,4 +1,8 @@
 import type { LocaleStrings } from "@dougbot/i18n/plurals";
+import { boardPtBR } from "./vidro/board";
+import { chatPtBR } from "./vidro/chat";
+import { homePtBR } from "./vidro/home";
+import { placesPtBR } from "./vidro/places";
 import { shellPtBR } from "./vidro/shell";
 
 /**
@@ -3735,5 +3739,9 @@ export const featureKeysPtBR = {
   /** The redesign (docs/adr/doug-0054-redesign-vidro.md): its own files under `vidro/`. */
   vidro: {
     ...shellPtBR,
+    ...homePtBR,
+    ...chatPtBR,
+    ...boardPtBR,
+    ...placesPtBR,
   },
 } satisfies LocaleStrings;

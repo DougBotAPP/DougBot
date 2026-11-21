@@ -1,4 +1,8 @@
 import type { Widen } from "@dougbot/i18n/widen";
+import { boardEn } from "./vidro/board";
+import { chatEn } from "./vidro/chat";
+import { homeEn } from "./vidro/home";
+import { placesEn } from "./vidro/places";
 import { shellEn } from "./vidro/shell";
 
 /** The screens' strings in English, the source: every other language follows this shape. */
@@ -3855,6 +3859,10 @@ export const featureKeysEn = {
   /** The redesign (docs/adr/doug-0054-redesign-vidro.md): its own files under `vidro/`. */
   vidro: {
     ...shellEn,
+    ...homeEn,
+    ...chatEn,
+    ...boardEn,
+    ...placesEn,
   },
 };
 
