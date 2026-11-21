@@ -58,6 +58,7 @@ import { agoOf } from "../agents/logic";
 import { agoText, workTitle } from "../agents/work";
 import { approvalAction } from "../approvals/logic";
 import { useApproveNow } from "../approvals/parts";
+import { useWhenAsks, WhenAsksLink } from "../approvals/when-asks";
 import type { AskKind } from "../chat/ask-store";
 import { ASK_ICON } from "../chat/asks";
 import { dashboardWaitingCard } from "../dashboards/logic";
@@ -79,7 +80,6 @@ import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { TabScreen } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { alongHref } from "../work-along/logic";
-import { useWhenAsks, WhenAsksLink } from "../approvals/when-asks";
 import { DecisionRow } from "./DecisionRow";
 import {
   type ActivityFilter,
