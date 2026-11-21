@@ -11,7 +11,53 @@ export interface ChatSession {
   startedAt: string;
   lastAt: string | null;
   current: boolean;
+  /** Who started it with the pencil; null for the first session. Absent on older servers and the phone's own. */
+  startedBy?: { id: string; name: string } | null;
+  /** A closed session's compaction ("Sessões anteriores"); null for the current one. Absent on older servers. */
+  summary?: SessionSummary | null;
 }
+
+/**
+ * What a closed session left (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21): its summary, decisions,
+ * what is still open and its files; `pending` while the job writes it, `empty` when nothing was said.
+ */
+export interface SessionSummary {
+  status: "pending" | "done" | "empty" | "failed";
+  title: string | null;
+  text: string | null;
+  decisions: string[];
+  openItems: string[];
+  files: string[];
+}
+
+/** The server's first session has no id (`null`); its routes take `first` for it. */
+export const FIRST_ID = "first";
+
+/** The server's sessions as the phone keeps them: every one with an id. */
+export const fromServer = (sessions: readonly (Omit<ChatSession, "id"> & { id: string | null })[]): ChatSession[] =>
+  sessions.map((s) => ({ ...s, id: s.id ?? FIRST_ID }));
+
+/**
+ * Back to an earlier session on the server: `PUT …/sessions/current`, or `POST …/sessions/{id}/reopen` on a server from
+ * before that route (`missing` says the first wasn't there). Never the phone's own boundaries: these are the server's.
+ */
+export async function reopenOnServer(
+  request: (path: string, init: { method: string; json: unknown }) => Promise<unknown>,
+  missing: (e: unknown) => boolean,
+  base: string,
+  id: string,
+): Promise<void> {
+  try {
+    await request(`${base}/current`, { method: "PUT", json: { id } });
+  } catch (e) {
+    if (!missing(e)) throw e;
+    await request(`${base}/${encodeURIComponent(id)}/reopen`, { method: "POST", json: {} });
+  }
+}
+
+/** A session's name in the list: its summary's title once written, else the first thing a person said in it. */
+export const sessionTitle = (s: Pick<ChatSession, "title" | "summary">) =>
+  (s.summary?.status === "done" ? s.summary.title : null) ?? s.title;
 
 export interface SessionsView {
   sessions: ChatSession[];

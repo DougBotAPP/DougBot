@@ -29,5 +29,8 @@ export async function pendingRequest<T>(path: string, init: { method?: string; j
 
 export const orgPath = (orgId: string) => `/api/app/organizations/${encodeURIComponent(orgId)}`;
 
+/** Whether the server refused it to this person (403: "Nova sessão" where they may only read). */
+export const refused = (e: unknown) => e instanceof PendingRouteError && e.status === 403;
+
 /** Whether an error says the server doesn't have the route yet. */
 export const routeMissing = (e: unknown) => e instanceof PendingRouteError && e.missing;

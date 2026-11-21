@@ -31,6 +31,7 @@ const en = {
   },
   open: (n: number) => `${n} open`,
   next: (when: string) => `Next post ${when}`,
+  nextShort: (when: string) => `next ${when}`,
   tabs: { board: "Board", plan: "Schedule", posted: "Posted", materials: "Materials" },
   columns: {
     todo: "To do",
@@ -141,6 +142,8 @@ const en = {
     renamed: "Name saved.",
     picture: "Picture",
     choosePicture: "Choose from library",
+    chooseFile: "Choose from Files",
+    changeLogo: "Change logo",
     removePicture: "Remove picture",
     pictureSaved: "Picture saved.",
     pictureRemoved: "Picture removed.",
@@ -335,6 +338,7 @@ const ptBR: PortalWords = {
   },
   open: (n: number) => `${n} em aberto`,
   next: (when: string) => `Próximo post ${when}`,
+  nextShort: (when: string) => `próximo ${when}`,
   tabs: { board: "Quadro", plan: "Cronograma", posted: "Postados", materials: "Materiais" },
   columns: {
     todo: "A produzir",
@@ -436,6 +440,8 @@ const ptBR: PortalWords = {
     renamed: "Nome salvo.",
     picture: "Foto",
     choosePicture: "Escolher da galeria",
+    chooseFile: "Escolher dos arquivos",
+    changeLogo: "Trocar logo",
     removePicture: "Remover foto",
     pictureSaved: "Foto salva.",
     pictureRemoved: "Foto removida.",

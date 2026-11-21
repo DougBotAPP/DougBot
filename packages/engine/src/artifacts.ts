@@ -3863,6 +3863,40 @@ export async function artifactPicture(
   return { ...((await makePicture(key, original, options.size)) ?? original), filename };
 }
 
+/** A file's kind for a thumbnail: a picture is redrawn, a video gives its first frame, anything else none. */
+export const thumbKindOf = (contentType: string): "picture" | "video" | null => {
+  const base = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (picturesRedraw(base)) return "picture";
+  return base.startsWith("video/") ? "video" : null;
+};
+
+/**
+ * A file's thumbnail for a list (a decision row's 52-point square, `picture.ts` `thumb`): a picture's light copy, or a
+ * video's first frame (`ArtifactDeps.glance`, ffmpeg). Read only by whoever reads the file, as its full copy is
+ * (`readable`); null when the file is neither or its frame can't be taken. Kept by version, so it is made once.
+ */
+export async function artifactThumbnail(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+): Promise<{ body: Uint8Array; contentType: string } | null> {
+  const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
+  if (a.kind !== "file") return null;
+  const v = await versionRow(deps.db, a, undefined);
+  const contentType = fileContentType(v.fileName ?? fileName(a, v.version, "bin"), v.contentType);
+  const kind = thumbKindOf(contentType);
+  if (!kind) return null;
+  const key = `${a.id}:${v.version}:thumb`;
+  const hit = cachedPicture(key);
+  if (hit) return hit;
+  const object = await readVersion(deps, a, v);
+  if (kind === "picture") return makePicture(key, { body: object.body, contentType }, "thumb");
+  const glance = await deps.glance?.(object.body, { frames: 1 }).catch(() => null);
+  const frame = glance?.frames[0];
+  return frame ? makePicture(key, { body: frame, contentType: "image/jpeg" }, "thumb") : null;
+}
+
 /**
  * Search: title and excerpt, visible like the channel it came from (shared with people too: its conversation and its
  * agents keep finding it); shared with the workspace, the whole org. A file of the Drive itself not shared with

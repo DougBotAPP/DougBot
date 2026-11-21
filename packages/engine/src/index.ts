@@ -38,6 +38,7 @@ export * from "./approvals-digest";
 export * from "./apps";
 export * from "./artifact-tools";
 export * from "./artifacts";
+export * from "./portal-thumbnails";
 export * from "./audience";
 export * from "./audit";
 export * from "./authority";

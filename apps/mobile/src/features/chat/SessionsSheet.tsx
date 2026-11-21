@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
+import { refused } from "@/lib/pending-api";
 import { haptics, useTheme, useToast } from "@/ui";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
+import { openItemsOf, summaryLine } from "../sessions/session-summary";
 import { useWhen } from "../shared/hooks";
 import { useSheet } from "../shared/SheetHost";
 import {
@@ -14,7 +16,9 @@ import {
   earlierSessions,
   fetchSessions,
   reopenSession,
+  type SessionSummary,
   sessionStart,
+  sessionTitle,
   startSession,
 } from "./sessions";
 
@@ -43,7 +47,11 @@ export function useNewSession(orgId: string, channelId: string) {
       void qc.invalidateQueries({ queryKey: sessionsKey(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     },
-    onError: () => toast({ title: t("mobile.vidro.chat.sessionFailed"), icon: "x" }),
+    onError: (e) =>
+      toast({
+        title: refused(e) ? t("mobile.vidro.chat.sessionNotAllowed") : t("mobile.vidro.chat.sessionFailed"),
+        icon: "x",
+      }),
   });
 }
 
@@ -70,8 +78,20 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
     onError: () => toast({ title: t("mobile.vidro.chat.sessionFailed"), icon: "x" }),
   });
   const earlier = earlierSessions(view.data?.sessions ?? []);
+  /** Under a session's name: its summary's line, or that it is being written or couldn't be, then the day. */
+  const subOf = (s: ChatSession) => {
+    const day = `${when.day(s.startedAt)} · ${when.time(s.startedAt)}`;
+    const line =
+      summaryLine(s.summary, 90) ??
+      (s.summary?.status === "pending"
+        ? t("mobile.vidro.chat.sessionSummarizing")
+        : s.summary?.status === "failed"
+          ? t("mobile.vidro.chat.sessionSummaryFailed")
+          : null);
+    return line ? `${line} · ${day}` : day;
+  };
   const titleOf = (s: ChatSession) =>
-    s.title ??
+    sessionTitle(s) ??
     (s.id === ALL_ID
       ? t("mobile.vidro.chat.wholeConversation")
       : t("mobile.vidro.chat.sessionFrom", { day: when.day(s.startedAt) }));
@@ -91,13 +111,21 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
               key={s.id}
               icon="chat"
               label={titleOf(s)}
-              {...(s.id === ALL_ID ? {} : { sub: `${when.day(s.startedAt)} · ${when.time(s.startedAt)}` })}
+              {...(s.id === ALL_ID ? {} : { sub: subOf(s) })}
               disabled={reopen.isPending}
               onPress={() => reopen.mutate(s)}
             />
           ))}
         </GlassMenu>
       )}
+      {/* What each earlier session left, once its summary is written: what was decided, what is open, its files. */}
+      {earlier.some((s) => summaryLine(s.summary)) ? (
+        <View style={styles.recaps}>
+          {earlier.map((s) =>
+            s.summary && summaryLine(s.summary) ? <Recap key={s.id} title={titleOf(s)} summary={s.summary} /> : null,
+          )}
+        </View>
+      ) : null}
       {view.data?.local ? (
         <RNText style={[styles.note, { color: ink.ink3 }]}>{t("mobile.vidro.chat.sessionsLocal")}</RNText>
       ) : null}
@@ -105,7 +133,41 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
   );
 }
 
+/** One earlier session's recap: its title, then what was decided, what is still open and its files, a few of each. */
+function Recap({ title, summary }: { title: string; summary: SessionSummary }) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const parts = [
+    { label: t("mobile.vidro.chat.sessionDecided"), items: summary.decisions },
+    { label: t("mobile.vidro.chat.sessionStillOpen"), items: openItemsOf(summary) },
+    { label: t("mobile.vidro.chat.sessionFiles"), items: summary.files },
+  ].filter((p) => p.items.length > 0);
+  if (parts.length === 0) return null;
+  return (
+    <View style={styles.recap}>
+      <RNText numberOfLines={1} style={[styles.recapTitle, { color: ink.ink }]}>
+        {title}
+      </RNText>
+      {parts.map((p) => (
+        <RNText key={p.label} numberOfLines={3} style={[styles.recapLine, { color: ink.ink2 }]}>
+          <RNText style={{ color: ink.ink }}>{p.label}: </RNText>
+          {p.items.slice(0, RECAP_ITEMS).join(" · ")}
+          {p.items.length > RECAP_ITEMS ? ` +${p.items.length - RECAP_ITEMS}` : ""}
+        </RNText>
+      ))}
+    </View>
+  );
+}
+
+/** How many of each part a recap names before "+N". */
+const RECAP_ITEMS = 3;
+
 const styles = StyleSheet.create({
+  recaps: { gap: 12 },
+  recap: { gap: 2 },
+  recapTitle: { fontFamily: DB_FONTES.texto600, fontSize: 14, lineHeight: 19 },
+  recapLine: { fontFamily: DB_FONTES.texto400, fontSize: 13, lineHeight: 18 },
   sheet: { gap: 12, paddingBottom: 8 },
   title: { fontFamily: DB_FONTES.titulo800, fontSize: 18, lineHeight: 24, letterSpacing: -0.4 },
   empty: { fontFamily: DB_FONTES.texto400, fontSize: 14, lineHeight: 20 },

@@ -3867,6 +3867,7 @@
       "withYou": "avec toi",
       "automatic": "automatiques",
       "nothingWaits": "Rien ne t'attend",
+      "readFailed": "Lecture impossible pour l’instant",
       "noRequests": "Aucune demande",
       "nobodyWorking": "Personne ne travaille",
       "withClient": "chez le client",
@@ -3903,6 +3904,14 @@
       "sessionFrom": "Session du {{day}}",
       "sessionFailed": "La session n'a pas changé. Réessaie.",
       "sessionsLocal": "Pour l'instant, seul l'écran repart de zéro. L'agent se souvient encore de la conversation précédente.",
+      "sessionStartedBy": "{{name}} a commencé une nouvelle session",
+      "sessionStartedByYou": "Vous avez commencé une nouvelle session",
+      "sessionNotAllowed": "Seules les personnes qui peuvent écrire dans cette conversation peuvent y commencer une nouvelle session.",
+      "sessionSummarizing": "Rédaction du résumé de cette session…",
+      "sessionSummaryFailed": "Le résumé de cette session n’a pas pu être rédigé. Tous ses messages sont toujours là.",
+      "sessionDecided": "Décidé",
+      "sessionStillOpen": "Encore ouvert",
+      "sessionFiles": "Fichiers",
       "see": "voir",
       "seeSteps": "Voir les étapes",
       "stepsTitle": "Ce qu'il fait",
@@ -3993,6 +4002,7 @@
       }
     },
     "places": {
+      "approvedShort": "approuvé",
       "chipAll": "Tout · {{count}}",
       "chip": {
         "approve": "Approuver",

@@ -81,6 +81,7 @@ import { TabScreen } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { alongHref } from "../work-along/logic";
 import { DecisionRow } from "./DecisionRow";
+import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
@@ -143,7 +144,8 @@ function ActivityPage() {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const counts = list.data?.pages[0]?.counts;
   const { waiting, days } = activitySections(items, filter);
-  const waitingCount = Math.max(waiting.length, counts?.waiting ?? waiting.length);
+  // The same count the home's Decisões widget shows (`decisionCount`): one read, one number.
+  const waitingCount = decisionCount(waiting, counts);
   useBadgeAgrees(orgId, list.data ? waitingCount : null);
   const chip: DecisionChip = view === "history" || view === "done" ? "all" : view;
   const shown = decisionsFor(waiting, chip);
@@ -335,6 +337,8 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   return (
     <DecisionRow
       {...(leading ? { leading } : { icon: decision === "other" ? kind.icon : DECISION_ICON[decision] })}
+      // A decision about a file (a live file's conversation, a piece to review): its picture, the icon without one.
+      thumb={leading ? null : noticeThumbPath(orgId, n)}
       title={title || kind.label}
       sub={sub}
       action={action}
@@ -469,6 +473,7 @@ function useBadgeAgrees(orgId: string, waiting: number | null) {
  */
 function ToSchedule({ items }: { items: PortalItem[] }) {
   const { t } = useTranslation();
+  const orgId = useOrgId();
   const sheet = useSheet();
   if (items.length === 0) return null;
   return (
@@ -481,8 +486,10 @@ function ToSchedule({ items }: { items: PortalItem[] }) {
             <DecisionRow
               key={`${item.client}:${item.id}`}
               icon="calendar"
+              // The post's own cover (its Review piece's through a bridge), the calendar until it loads or with none.
+              thumb={portalThumbPath(orgId, item)}
               title={item.title || t("mobile.toSchedule.untitled")}
-              sub={`${portalClientName(item.client)} · ${t("mobile.toSchedule.row")}`}
+              sub={`${portalClientName(item.client)} · ${t("mobile.vidro.places.approvedShort")}`}
               action={<Button variant="secondary" size="sm" label={t("mobile.vidro.places.schedule")} onPress={pick} />}
               onPress={pick}
             />

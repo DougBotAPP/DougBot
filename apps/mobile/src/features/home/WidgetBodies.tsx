@@ -1,4 +1,11 @@
-import { useArtifacts, useOverview, usePortalOverview, useRoutines, useVideoReviews } from "@dougbot/client";
+import {
+  type AppNotification,
+  useArtifacts,
+  useOverview,
+  usePortalOverview,
+  useRoutines,
+  useVideoReviews,
+} from "@dougbot/client";
 import { portalClientName } from "@dougbot/client/lib/portal";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo, type ReactNode, useMemo } from "react";
@@ -9,9 +16,10 @@ import { useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { useNoticeTitle } from "../activity/noticeTitle";
+import { useClientChanges, useDecisions } from "../activity/useDecisions";
 import { type ToolShown, useAllTools } from "../chats/AllSheet";
-import { adjustmentsHref, portalAdjusting } from "../chats/glance";
-import { useWaitingItems } from "../chats/useWaitingItems";
+import { adjustmentsHref } from "../chats/glance";
 import { usePortalOn } from "../portal/hooks";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -133,25 +141,21 @@ function Progress({ share }: { share: number }) {
 
 function Decisions({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
-  const dir = useDirectory();
-  const { items } = useWaitingItems();
-  const count = items.reduce((n, i) => n + i.weight, 0);
-  const first = items[0];
-  const who = first?.agentId ? dir.anyAgent(first.agentId)?.name : undefined;
+  // The Decisões tab's own read (`useDecisions`): the two always say the same number.
+  const { waiting, count, state } = useDecisions();
+  const first = waiting[0];
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.decisions")}
-      hot={count > 0}
-      big={String(count)}
+      hot={state === "ready" && count > 0}
+      big={state === "ready" ? String(count) : "—"}
       small={t("mobile.vidro.home.waiting")}
       lit={lit}
     >
-      {first ? (
-        <FootRow
-          mark={first.agentId ? <AgentFace agentId={first.agentId} size={30} live={false} /> : undefined}
-          title={first.title}
-          {...(who ? { line: who } : {})}
-        />
+      {state === "error" ? (
+        <FootRow title={t("mobile.vidro.home.readFailed")} />
+      ) : state === "loading" ? null : first ? (
+        <FirstDecision n={first} />
       ) : (
         <FootRow title={t("mobile.vidro.home.nothingWaits")} />
       )}
@@ -159,26 +163,41 @@ function Decisions({ lit }: { lit: boolean }) {
   );
 }
 
+/** The first decision, named as the Decisões tab names it, with who asks. */
+function FirstDecision({ n }: { n: AppNotification }) {
+  const { title } = useNoticeTitle(n);
+  const dir = useDirectory();
+  const actor = n.actors[0];
+  const who = actor ? dir.nameOf({ type: actor.type === "agent" ? "agent" : "person", id: actor.id }) : undefined;
+  return (
+    <FootRow
+      mark={actor?.type === "agent" ? <AgentFace agentId={actor.id} size={30} live={false} /> : undefined}
+      title={title}
+      {...(who ? { line: who } : {})}
+    />
+  );
+}
+
 function Changes({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
-  const orgId = useOrgId();
-  const clients = usePortalOverview(orgId, true).data?.clients ?? [];
-  const adjusting = portalAdjusting(clients);
-  const firstName = adjusting.clients[0];
-  const first = clients.find((c) => c.client === firstName);
+  // The portal's overview, the bridge's or the embedded portal's: the posts clients asked to change (`changesOf`).
+  const { total, asking, state } = useClientChanges();
+  const first = asking[0];
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.changes")}
-      hot={adjusting.total > 0}
-      big={String(adjusting.total)}
+      hot={state === "ready" && total > 0}
+      big={state === "ready" ? String(total) : "—"}
       small={t("mobile.vidro.home.fromClients")}
       lit={lit}
     >
-      {first ? (
+      {state === "error" ? (
+        <FootRow title={t("mobile.vidro.home.readFailed")} />
+      ) : state === "loading" ? null : first ? (
         <FootRow
           mark={<Initial name={portalClientName(first.client)} />}
           title={portalClientName(first.client)}
-          line={t("mobile.vidro.home.requests", { count: first.counts.adjusting ?? 0 })}
+          line={t("mobile.vidro.home.requests", { count: first.count })}
         />
       ) : (
         <FootRow title={t("mobile.vidro.home.noRequests")} />

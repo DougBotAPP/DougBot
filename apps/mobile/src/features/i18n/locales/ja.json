@@ -3574,6 +3574,7 @@
       "withYou": "あなた担当",
       "automatic": "自動",
       "nothingWaits": "待っているものはありません",
+      "readFailed": "今は読み込めません",
       "noRequests": "依頼はありません",
       "nobodyWorking": "今は誰も作業していません",
       "withClient": "クライアント確認中",
@@ -3606,6 +3607,14 @@
       "sessionFrom": "{{day}}のセッション",
       "sessionFailed": "セッションを切り替えられませんでした。もう一度お試しください。",
       "sessionsLocal": "今のところ画面だけが新しくなります。エージェントは以前の会話を覚えています。",
+      "sessionStartedBy": "{{name}}さんが新しいセッションを始めました",
+      "sessionStartedByYou": "新しいセッションを始めました",
+      "sessionNotAllowed": "この会話に書き込める人だけが、ここで新しいセッションを始められます。",
+      "sessionSummarizing": "このセッションのまとめを書いています…",
+      "sessionSummaryFailed": "このセッションのまとめを書けませんでした。メッセージはすべて残っています。",
+      "sessionDecided": "決定事項",
+      "sessionStillOpen": "未解決",
+      "sessionFiles": "ファイル",
       "see": "見る",
       "seeSteps": "手順を見る",
       "stepsTitle": "作業の内容",
@@ -3690,6 +3699,7 @@
       }
     },
     "places": {
+      "approvedShort": "承認済み",
       "chipAll": "すべて · {{count}}",
       "chip": {
         "approve": "承認",

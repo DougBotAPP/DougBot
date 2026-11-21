@@ -4036,6 +4036,7 @@
       "withYou": "u ciebie",
       "automatic": "automatyczne",
       "nothingWaits": "Nic na ciebie nie czeka",
+      "readFailed": "Nie udało się teraz wczytać",
       "noRequests": "Brak próśb",
       "nobodyWorking": "Teraz nikt nie pracuje",
       "withClient": "u klienta",
@@ -4074,6 +4075,14 @@
       "sessionFrom": "Sesja z dnia {{day}}",
       "sessionFailed": "Sesja się nie zmieniła. Spróbuj ponownie.",
       "sessionsLocal": "Na razie tylko ekran zaczyna od nowa. Agent nadal pamięta wcześniejszą rozmowę.",
+      "sessionStartedBy": "{{name}} rozpoczął(-ęła) nową sesję",
+      "sessionStartedByYou": "Rozpoczęto nową sesję",
+      "sessionNotAllowed": "Nową sesję w tej rozmowie może rozpocząć tylko ktoś, kto może w niej pisać.",
+      "sessionSummarizing": "Piszę podsumowanie tej sesji…",
+      "sessionSummaryFailed": "Nie udało się napisać podsumowania tej sesji. Wszystkie jej wiadomości nadal tam są.",
+      "sessionDecided": "Ustalono",
+      "sessionStillOpen": "Do zrobienia",
+      "sessionFiles": "Pliki",
       "see": "zobacz",
       "seeSteps": "Zobacz kroki",
       "stepsTitle": "Co robi",
@@ -4167,6 +4176,7 @@
       }
     },
     "places": {
+      "approvedShort": "zatwierdzony",
       "chipAll": "Wszystko · {{count}}",
       "chip": {
         "approve": "Zaakceptuj",

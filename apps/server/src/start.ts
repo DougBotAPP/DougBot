@@ -178,7 +178,7 @@ export function applyBootSwitches(config: Config) {
  * (a warning, once) and keeps the bridge's portal off, so nobody's surprise is another operation's portal. With both
  * set, nothing of the embedded portal is made.
  */
-function approvalPortalAdapters(
+export function approvalPortalAdapters(
   config: Config,
   db: Parameters<typeof createEmbeddedApprovalPortal>[0]["db"],
   blobs: Parameters<typeof createEmbeddedApprovalPortal>[0]["blobs"],
@@ -923,7 +923,7 @@ function emailSender(config: Config, log: Logger): EmailSender {
 }
 
 /** Our bucket (S3_*) when configured, else a folder on this server (FILES_DIR), else Postgres. */
-function platformBlobStore(config: Config, db: Database) {
+export function platformBlobStore(config: Config, db: Database) {
   const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } = config;
   if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) {
     return config.FILES_DIR ? createDiskBlobStore(config.FILES_DIR) : createPostgresBlobStore(db);

@@ -3574,6 +3574,7 @@
       "withYou": "di kamu",
       "automatic": "otomatis",
       "nothingWaits": "Tidak ada yang menunggu kamu",
+      "readFailed": "Belum bisa dibaca sekarang",
       "noRequests": "Tidak ada permintaan",
       "nobodyWorking": "Sekarang tidak ada yang bekerja",
       "withClient": "di klien",
@@ -3606,6 +3607,14 @@
       "sessionFrom": "Sesi {{day}}",
       "sessionFailed": "Sesi tidak berubah. Coba lagi.",
       "sessionsLocal": "Untuk sekarang hanya layarnya yang mulai dari awal. Agen masih ingat percakapan sebelumnya.",
+      "sessionStartedBy": "{{name}} memulai sesi baru",
+      "sessionStartedByYou": "Kamu memulai sesi baru",
+      "sessionNotAllowed": "Hanya yang bisa menulis di percakapan ini yang bisa memulai sesi baru di sini.",
+      "sessionSummarizing": "Menulis ringkasan sesi ini…",
+      "sessionSummaryFailed": "Ringkasan sesi ini tidak bisa ditulis. Semua pesannya masih ada.",
+      "sessionDecided": "Diputuskan",
+      "sessionStillOpen": "Masih terbuka",
+      "sessionFiles": "File",
       "see": "lihat",
       "seeSteps": "Lihat langkahnya",
       "stepsTitle": "Yang sedang dikerjakan",
@@ -3690,6 +3699,7 @@
       }
     },
     "places": {
+      "approvedShort": "disetujui",
       "chipAll": "Semua · {{count}}",
       "chip": {
         "approve": "Setujui",

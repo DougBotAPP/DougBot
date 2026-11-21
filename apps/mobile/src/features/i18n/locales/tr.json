@@ -3728,6 +3728,7 @@
       "withYou": "sende",
       "automatic": "otomatik",
       "nothingWaits": "Seni bekleyen bir şey yok",
+      "readFailed": "Şu an okunamadı",
       "noRequests": "İstek yok",
       "nobodyWorking": "Şu an kimse çalışmıyor",
       "withClient": "müşteride",
@@ -3762,6 +3763,14 @@
       "sessionFrom": "{{day}} oturumu",
       "sessionFailed": "Oturum değişmedi. Tekrar dene.",
       "sessionsLocal": "Şimdilik yalnızca ekran baştan başlıyor. Ajan önceki konuşmayı hâlâ hatırlıyor.",
+      "sessionStartedBy": "{{name}} yeni bir oturum başlattı",
+      "sessionStartedByYou": "Yeni bir oturum başlattın",
+      "sessionNotAllowed": "Bu konuşmada yalnızca yazabilenler yeni bir oturum başlatabilir.",
+      "sessionSummarizing": "Bu oturumun özeti yazılıyor…",
+      "sessionSummaryFailed": "Bu oturumun özeti yazılamadı. Tüm mesajları hâlâ orada.",
+      "sessionDecided": "Karar verildi",
+      "sessionStillOpen": "Hâlâ açık",
+      "sessionFiles": "Dosyalar",
       "see": "gör",
       "seeSteps": "Adımları gör",
       "stepsTitle": "Ne yapıyor",
@@ -3849,6 +3858,7 @@
       }
     },
     "places": {
+      "approvedShort": "onaylandı",
       "chipAll": "Tümü · {{count}}",
       "chip": {
         "approve": "Onayla",
