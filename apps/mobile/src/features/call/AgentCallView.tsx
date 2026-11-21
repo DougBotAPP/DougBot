@@ -1,15 +1,16 @@
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Rect, Path as SvgPath } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon, type IconName, Text, useTheme } from "@/ui";
-import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { Stage } from "@/ui/Stage";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
+import { GlassDisc, useVoiceClock, VoiceOrb, VoiceWave } from "./VoiceOrb";
+import { orbLook, voiceState } from "./voice-look";
 
 /** This fork's own words for a call with an agent, in Portuguese and English (any other language reads English). */
 const WORDS = {
@@ -22,6 +23,7 @@ const WORDS = {
     earpiece: "Pelo fone do celular. Para ouvir alto, toque em Alto-falante.",
     cancel: "Cancelar",
     write: "Escrever",
+    muted: "microfone desligado",
   },
   en: {
     calling: "calling…",
@@ -32,6 +34,7 @@ const WORDS = {
     earpiece: "On the phone's earpiece. To hear it out loud, tap Speaker.",
     cancel: "Cancel",
     write: "Write",
+    muted: "microphone off",
   },
 } as const;
 
@@ -82,22 +85,6 @@ export function CallAction({
   );
 }
 
-/** The live voice's waveform (`.wave`): fixed bars, the lime top to bottom, their height following the voice. */
-const WAVE = [10, 16, 24, 14, 30, 20, 36, 26, 40, 30, 44, 30, 40, 26, 36, 20, 30, 14, 24, 16, 10];
-
-function Wave({ level, lime }: { level: number; lime: readonly [string, string] }) {
-  // One scale for the whole row, from the level the call already reads: no bar is redrawn on its own.
-  const grow = 0.35 + 0.65 * Math.min(1, level * 3);
-  return (
-    <View style={[styles.wave, { transform: [{ scaleY: grow }] }]} accessibilityElementsHidden>
-      {WAVE.map((h, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
-        <LinearGradient key={i} colors={lime} style={[styles.waveBar, { height: h }]} />
-      ))}
-    </View>
-  );
-}
-
 /** The share-screen glyph (a screen with an arrow up). */
 function ShareGlyph({ color }: { color: string }) {
   return (
@@ -114,47 +101,6 @@ function ShareGlyph({ color }: { color: string }) {
     </Svg>
   );
 }
-
-/** One of the live voice's three round buttons (`.lvctl span`): 62, glass, the end one in silver. */
-function VoiceAction({
-  label,
-  end = false,
-  on = false,
-  onPress,
-  children,
-}: {
-  label: string;
-  end?: boolean;
-  on?: boolean;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={on ? { selected: true } : undefined}
-      onPress={() => {
-        haptics.light();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.voiceButton, { opacity: pressed ? 0.8 : 1 }]}
-    >
-      {end ? (
-        <View style={[styles.voiceFace, styles.endRim]}>
-          <LinearGradient colors={SILVER} style={StyleSheet.absoluteFill} />
-          {children}
-        </View>
-      ) : (
-        <GlassCard kind={on ? "clear" : "card"} radius={31} style={styles.voiceFace}>
-          {children}
-        </GlassCard>
-      )}
-    </Pressable>
-  );
-}
-
-const SILVER = ["#F4F6F8", "#A9B0B8"] as const;
 
 /**
  * Live voice with an agent (docs/adr/doug-0006-live-voice.md), drawn as the redesign's `voz` screen: the stage, the
@@ -211,23 +157,34 @@ export function AgentCallView({
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
-  const speaking = caption?.who === "agent" && level > 0.08;
-  const status = failed ?? (connecting ? w.calling : speaking ? w.speaking : w.listening);
-  const lime = (scheme === "dark" ? ["#E2FF8F", "#84E407"] : ["#C5FF52", "#6FC400"]) as readonly [string, string];
-  const lit = !connecting && level > 0.08;
+  const { width } = useWindowDimensions();
+  const state = voiceState({
+    connecting,
+    failed: Boolean(failed),
+    micOn,
+    captionWho: caption?.who ?? null,
+    level,
+  });
+  const look = orbLook(state, scheme);
+  const { lv, t: clock } = useVoiceClock(connecting || state === "muted" ? 0 : level);
+  const status =
+    failed ??
+    (state === "connecting"
+      ? w.calling
+      : state === "speaking"
+        ? w.speaking
+        : state === "muted"
+          ? w.muted
+          : w.listening);
+  // The orb's canvas is as wide as the screen allows (its glow fades to nothing inside it), the sphere a fixed size.
+  const canvas = Math.min(width - 32, 360);
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 24 }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) + 20 }]}>
       <Stage />
       <View style={styles.top}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={minimizeLabel}
-          onPress={onMinimize}
-          hitSlop={8}
-          style={styles.back}
-        >
-          <Icon name="back" size={22} color={ink.ink2} />
-        </Pressable>
+        <GlassDisc size={38} label={minimizeLabel} onPress={onMinimize}>
+          <Icon name="back" size={19} color={ink.ink} />
+        </GlassDisc>
         {face(32)}
         <View style={styles.topWords}>
           <Text variant="callout" numberOfLines={1} style={[styles.topName, { color: ink.ink }]}>
@@ -236,141 +193,162 @@ export function AgentCallView({
           <Text
             variant="caption"
             numberOfLines={1}
-            style={{ color: failed ? undefined : ink.green }}
+            style={{ color: failed ? undefined : state === "speaking" || state === "listening" ? ink.green : ink.ink3 }}
             tone={failed ? "danger" : undefined}
           >
             {status}
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={speaker ? speakerWords.toEarpiece : speakerWords.toSpeaker}
-          accessibilityState={{ selected: speaker }}
-          onPress={() => {
-            haptics.light();
-            onSpeaker();
-          }}
-          hitSlop={6}
-        >
-          <GlassCard kind={speaker ? "clear" : "card"} radius={20} style={styles.speaker}>
-            <Icon name="sound" size={19} color={ink.ink} />
-          </GlassCard>
-        </Pressable>
+        <RoutePill
+          speaker={speaker}
+          word={speaker ? speakerWords.speaker : speakerWords.earpiece}
+          label={speaker ? speakerWords.toEarpiece : speakerWords.toSpeaker}
+          onPress={onSpeaker}
+        />
       </View>
       <View style={styles.middle}>
-        <View style={styles.orbBox}>
-          {/* The soft lime glow: two fixed circles, lit or quiet by the voice (only their opacity changes). */}
-          <View style={[styles.glowOuter, { opacity: lit ? 1 : 0.55 }]} pointerEvents="none" />
-          <View style={[styles.glowInner, { opacity: lit ? 1 : 0.6 }]} pointerEvents="none" />
-          <View style={styles.halo} pointerEvents="none" />
-          <GlassCard radius={95} style={styles.orb}>
-            {face(118)}
-          </GlassCard>
+        <VoiceOrb size={canvas} orb={ORB} look={look} lv={lv} t={clock} face={face(104)} />
+        <View style={styles.below}>
+          <VoiceWave look={look} lv={lv} t={clock} />
+          {connecting ? (
+            <Text variant="subhead" style={[styles.center, styles.note, { color: ink.ink2 }]}>
+              {w.earpiece}
+            </Text>
+          ) : caption ? (
+            <Text
+              numberOfLines={4}
+              textBreakStrategy="balanced"
+              lineBreakStrategyIOS="standard"
+              accessibilityLabel={`${caption.who === "me" ? w.you : w.captions}: ${caption.text}`}
+              style={[styles.caption, { color: ink.ink }]}
+            >
+              {`\u201C${caption.text}\u201D`}
+            </Text>
+          ) : null}
+          {since && !connecting && !failed ? (
+            <Text variant="caption" style={[styles.center, styles.since, { color: ink.ink3 }]}>
+              {t("mobile.vidro.chat.liveSince", { time: since })}
+            </Text>
+          ) : null}
         </View>
-        <Wave level={connecting ? 0.15 : level} lime={lime} />
-        {connecting ? (
-          <Text variant="subhead" style={[styles.center, styles.note, { color: ink.ink2 }]}>
-            {w.earpiece}
-          </Text>
-        ) : caption ? (
-          <Text
-            numberOfLines={4}
-            accessibilityLabel={`${caption.who === "me" ? w.you : w.captions}: ${caption.text}`}
-            style={[styles.caption, { color: ink.ink }]}
-          >
-            {`\u201C${caption.text}\u201D`}
-          </Text>
-        ) : null}
-        {since && !connecting && !failed ? (
-          <Text variant="caption" style={[styles.center, { color: ink.ink3 }]}>
-            {t("mobile.vidro.chat.liveSince", { time: since })}
-          </Text>
-        ) : null}
       </View>
       <View style={styles.actions}>
         {connecting ? null : (
-          <VoiceAction label={micOn ? micWords.turnOff : micWords.turnOn} on={!micOn} onPress={onMic}>
-            <Icon name={micOn ? "mic" : "micOff"} size={22} color={ink.ink} />
-          </VoiceAction>
+          <GlassDisc
+            size={BUTTON}
+            on={!micOn}
+            selected={!micOn}
+            label={micOn ? micWords.turnOff : micWords.turnOn}
+            onPress={onMic}
+          >
+            <Icon name={micOn ? "mic" : "micOff"} size={24} color={ink.ink} />
+          </GlassDisc>
         )}
         {connecting ? null : (
-          <VoiceAction label={t("mobile.vidro.chat.shareScreen")} onPress={onShare}>
+          <GlassDisc size={BUTTON} label={t("mobile.vidro.chat.shareScreen")} onPress={onShare}>
             <ShareGlyph color={ink.ink} />
-          </VoiceAction>
+          </GlassDisc>
         )}
-        <VoiceAction end label={connecting ? w.cancel : hangUpWord} onPress={onHangUp}>
+        <GlassDisc size={BUTTON} chrome label={connecting ? w.cancel : hangUpWord} onPress={onHangUp}>
           <Icon name="x" size={24} color="#0A0A0A" />
-        </VoiceAction>
+        </GlassDisc>
       </View>
     </View>
   );
 }
 
-const ACTION = 66;
+/**
+ * The sound's route at the top right, a glass pill as the app's others (the conversation's pencil and "···"): the
+ * speaker or the earpiece, in words, the chosen one brighter. One uniform rim and a lit top: nothing uneven.
+ */
+function RoutePill({
+  speaker,
+  word,
+  label,
+  onPress,
+}: {
+  speaker: boolean;
+  word: string;
+  label: string;
+  onPress: () => void;
+}) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const dark = scheme === "dark";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: speaker }}
+      onPress={() => {
+        haptics.light();
+        onPress();
+      }}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.route,
+        {
+          borderColor: dark ? "rgba(255, 255, 255, 0.22)" : "rgba(13, 14, 12, 0.12)",
+          backgroundColor: speaker
+            ? dark
+              ? "rgba(255, 255, 255, 0.16)"
+              : "rgba(255, 255, 255, 0.95)"
+            : dark
+              ? "rgba(255, 255, 255, 0.06)"
+              : "rgba(255, 255, 255, 0.6)",
+        },
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <LinearGradient
+        pointerEvents="none"
+        colors={dark ? ["rgba(255, 255, 255, 0.14)", "rgba(255, 255, 255, 0)"] : ["#FFFFFF", "rgba(255, 255, 255, 0)"]}
+        style={styles.routeLight}
+      />
+      <Icon name="sound" size={16} color={speaker ? ink.ink : ink.ink2} />
+      <Text variant="caption" numberOfLines={1} style={[styles.routeWord, { color: speaker ? ink.ink : ink.ink2 }]}>
+        {word}
+      </Text>
+    </Pressable>
+  );
+}
 
-const ORB = 190;
+const ACTION = 66;
+/** The sphere and the three buttons (equal, as the mock's `.lvctl`). */
+const ORB = 176;
+const BUTTON = 64;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 16 },
-  back: { width: 32, height: 40, alignItems: "flex-start", justifyContent: "center" },
+  top: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
   topWords: { flex: 1, minWidth: 0 },
   topName: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", letterSpacing: -0.3 },
-  speaker: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  orbBox: { width: ORB + 140, height: ORB + 140, alignItems: "center", justifyContent: "center" },
-  glowOuter: {
-    position: "absolute",
-    width: ORB + 140,
-    height: ORB + 140,
-    borderRadius: (ORB + 140) / 2,
-    backgroundColor: "rgba(156, 250, 5, 0.05)",
-  },
-  glowInner: {
-    position: "absolute",
-    width: ORB + 70,
-    height: ORB + 70,
-    borderRadius: (ORB + 70) / 2,
-    backgroundColor: "rgba(156, 250, 5, 0.09)",
-  },
-  halo: {
-    position: "absolute",
-    width: ORB + 32,
-    height: ORB + 32,
-    borderRadius: (ORB + 32) / 2,
+  route: {
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
-    borderColor: "rgba(156, 250, 5, 0.2)",
-  },
-  orb: { width: ORB, height: ORB, alignItems: "center", justifyContent: "center" },
-  wave: { flexDirection: "row", alignItems: "center", gap: 4, height: 44, marginTop: 6 },
-  waveBar: { width: 5, borderRadius: 3 },
-  caption: {
-    marginTop: 22,
-    paddingHorizontal: 18,
-    textAlign: "center",
-    fontFamily: DB_FONTES.texto400,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  voiceButton: { width: 62, height: 62, borderRadius: 31 },
-  voiceFace: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
+    paddingHorizontal: 12,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 6,
     overflow: "hidden",
   },
-  endRim: {
-    borderWidth: 1,
-    borderTopColor: "#FFFFFF",
-    borderLeftColor: "#FFFFFF",
-    borderRightColor: "#8D949C",
-    borderBottomColor: "#8D949C",
+  routeLight: { position: "absolute", left: 0, right: 0, top: 0, height: 17 },
+  routeWord: { fontFamily: DB_FONTES.texto600 },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center" },
+  below: { alignItems: "center", gap: 14, marginTop: -18, paddingHorizontal: 12, maxWidth: 360, alignSelf: "stretch" },
+  caption: {
+    marginTop: 6,
+    textAlign: "center",
+    fontFamily: DB_FONTES.texto400,
+    fontSize: 17,
+    lineHeight: 25,
   },
-  top: { flexDirection: "row", alignItems: "center", gap: 10 },
-  round: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
+  since: { marginTop: -4 },
   center: { textAlign: "center" },
-  note: { marginTop: 16, paddingHorizontal: 24 },
-  actions: { flexDirection: "row", justifyContent: "center", gap: 18 },
+  note: { marginTop: 8, paddingHorizontal: 12 },
+  actions: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 22 },
+  pressed: { opacity: 0.8 },
   down: { transform: [{ rotate: "135deg" }] },
   action: { alignItems: "center", gap: 8, width: 76 },
   actionButton: {
