@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PixelRatio, StyleSheet, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import type { AppColors } from "./palette";
-import { type BadgePresence, badgeCell, badgeOverhang } from "./presence-badge";
+import { type BadgePresence, badgeCell, badgePlace, badgeRing } from "./presence-badge";
 import { useTheme } from "./theme";
 
 export interface PresenceBadgeProps {
@@ -63,7 +63,7 @@ export function PresenceBadge({ presence, cell = 1.1, ring }: PresenceBadgeProps
   const { colors, scheme } = useTheme();
   const ringColor = ring === undefined ? colors.bg : ring;
   const k = PixelRatio.roundToNearestPixel(cell);
-  const side = k * (ringColor !== null ? 11 : 9);
+  const side = sideOf(cell, ringColor !== null);
   const c = side / 2;
   const dot = k * 4.5;
   const { fill, stroke, dashed } = look(presence, colors, scheme);
@@ -88,9 +88,18 @@ export function PresenceBadge({ presence, cell = 1.1, ring }: PresenceBadgeProps
   );
 }
 
+/** The badge's side on this screen: the dot (9 cells, on whole pixels) and its ring on each side (`badgeRing`). */
+function sideOf(cell: number, ringed: boolean): number {
+  const k = PixelRatio.roundToNearestPixel(cell);
+  return k * 9 + (ringed ? 2 * PixelRatio.roundToNearestPixel(badgeRing(k)) : 0);
+}
+
 /**
- * An avatar of `size` points with its presence on the bottom right corner, hanging a little past it (the ring
- * cuts into the avatar's edge). No presence: the avatar alone.
+ * An avatar of `size` points with its presence as a small dot outside its corner: the dot's center on the tile's
+ * bottom right corner, ringed in the surface's color so it reads apart, never over the face. `corner="top"`: the
+ * corner above, for a face that fills its bottom right (the Doug's official logo). `dot={false}`: no dot, only the
+ * ring of work round the tile (a conversation's header, whose line under the name already says the presence). No
+ * presence: the avatar alone.
  */
 export function WithPresence({
   size,
@@ -98,6 +107,8 @@ export function WithPresence({
   ring,
   cell,
   inset = 0,
+  corner = "bottom",
+  dot = true,
   children,
 }: {
   size: number;
@@ -107,9 +118,11 @@ export function WithPresence({
   cell?: number;
   /** Points between the box's right edge and the avatar's (an agent standing on its own, narrower than its box). */
   inset?: number;
+  corner?: "bottom" | "top";
+  dot?: boolean;
   children: ReactNode;
 }) {
-  const { scheme } = useTheme();
+  const { colors, scheme } = useTheme();
   if (!presence) return <>{children}</>;
   // At work: the lime ring around the face's tile instead of a dot on it (a dot sat on the Doug's foot).
   if (presence === "working")
@@ -130,13 +143,15 @@ export function WithPresence({
         />
       </View>
     );
+  if (!dot) return <>{children}</>;
   const c = cell ?? badgeCell(size);
-  const off = -badgeOverhang(c);
+  const ringColor = ring === undefined ? colors.bg : ring;
+  const place = badgePlace(sideOf(c, ringColor !== null), inset, corner);
   return (
     <View style={{ width: size, height: size }}>
       {children}
-      <View style={[styles.corner, { right: off + inset, bottom: off }]} pointerEvents="none">
-        <PresenceBadge presence={presence} cell={c} {...(ring !== undefined ? { ring } : {})} />
+      <View style={[styles.corner, place]} pointerEvents="none">
+        <PresenceBadge presence={presence} cell={c} ring={ringColor} />
       </View>
     </View>
   );

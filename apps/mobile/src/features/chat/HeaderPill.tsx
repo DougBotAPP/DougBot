@@ -79,8 +79,8 @@ const rollOut: EntryExitAnimationFunction = () => {
  * The conversation's title as a glass pill in the header: who or where on the left, the name and a quiet line
  * under it. It moves instead of jumping: a new line rolls in over the old one, the width follows the words on a
  * spring and an agent's sky turns into the pixel sweep that crosses the pill while it works (the sidebar's trail).
- * In a DM the face wears its presence badge and the quiet line says how the other side is: an agent's presence
- * and line, a person's status (ADR 0084). A channel shows who is in on the right. Held (`onHold`), it opens the
+ * In a DM the quiet line says how the other side is (no dot on the face, as the mock's header): an agent's work and
+ * line, a person's status (ADR 0084). A channel shows who is in on the right. Held (`onHold`), it opens the
  * conversation switcher.
  *
  * The bar lays its title out once: the slot keeps the width of the room beside the buttons, and only the pill

@@ -116,6 +116,22 @@ function faceIconXml(color: IconColor, asleep: boolean): string {
 }
 
 /**
+ * Whether this agent's face is the Doug's official logo (no photo of its own): its head peeks into the tile's bottom
+ * right, so a corner mark (presence) goes to the corner above instead of onto its eyes.
+ */
+export function wearsDougLogo(agent: AgentLookInput): boolean {
+  if (agent.photo) return false;
+  const bot = botDoAgente({
+    name: agent.name,
+    handle: agent.handle,
+    role: agent.role,
+    id: agent.id ?? agent.color,
+    look: agent.shape ? { shape: agent.shape, color: agent.color, eyes: agent.eyes, accessory: agent.accessory } : null,
+  });
+  return "bot" in bot && bot.bot === "doug";
+}
+
+/**
  * An agent: its real photo when the person gave it one (`agent.photo`, ADR-less fork feature: the same contract as the
  * web), else its DougBot drawn by code (`dougbot-avatar.js`, IDENTIDADE.md §8) as SVG, never an image file. The form
  * says the trade, the Doug is a bot's head in a piece of green glass, and the mode/presence picks one of the five

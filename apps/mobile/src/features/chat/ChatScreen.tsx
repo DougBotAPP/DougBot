@@ -189,7 +189,7 @@ import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, displayCase, previewOf } from "../shared/logic";
-import { FocusLive, PushedHeader, Tile } from "../shared/parts";
+import { FocusLive, PushedHeader, Tile, TopBarGlass } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useDmStatusLine, usePresenceOf, usePresenceWord } from "../status/hooks";
@@ -359,6 +359,8 @@ const OLDER_ROW = 44;
 const END_SLACK = 2;
 /** The composer's safe-area padding hides behind the open keyboard; this much stays between them. */
 const KEYBOARD_GAP = 8;
+/** Below the header's glass: how far the words fade before they go under it. */
+const TOP_FADE = 16;
 const COMPOSER_INPUT_ID = "chat-composer";
 /** How long the conversation is held in place after something opens over it and after it closes (ms). */
 const HOLD_MS = 900;
@@ -2021,16 +2023,19 @@ function Chat({
       <HeaderPill
         lead={
           dmAgentId ? (
+            // No dot in a header (the mock's `.ctop`): the line under the name says it ("trabalhando", a person's
+            // presence); an agent at work keeps the lime ring round its tile.
             <AgentFace
               agentId={dmAgentId}
               size={32}
               framed={false}
               mode={dmDoing ? "run" : "idle"}
               presence
+              dot={false}
               ring={c.glassSolid}
             />
           ) : (
-            <Face who={{ type: dm.with.type, id: dm.with.id }} size={32} live={false} presence ring={c.glassSolid} />
+            <Face who={{ type: dm.with.type, id: dm.with.id }} size={32} live={false} />
           )
         }
         title={dm.with.name}
@@ -2499,8 +2504,6 @@ function Chat({
   // The list draws a screen's height of rows past each edge of what shows (half again more ahead of the scroll): a row
   // mounts and measures itself out of sight, never under the person's eyes as they fling.
   const { height: windowHeight } = useWindowDimensions();
-  // How far down the fade under the header stays solid: the status bar's share of it.
-  const topFadeSolid = headerHeight > 0 ? Math.min(1, insets.top / (headerHeight + 28)) : 0;
   const lift = Math.max(0, bottomPad - KEYBOARD_GAP);
   const showList = !loading && !(rows.length === 0 && runs.length === 0);
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
@@ -2922,17 +2925,18 @@ function Chat({
             {loading || (showList && !placed) ? (
               <ChatSkeleton look={rowLook} top={hasPin ? 0 : headerHeight} bottom={composerHeight} />
             ) : null}
-            {!hasPin ? (
-              // The conversation fades under the floating header, as it does under the box. Not under a pinned bar
-              // or card: the list already starts below them, and a header-tall fade there was a dark band over the
-              // first messages (the pinned bar's own hairline is the edge). Solid behind the status bar: a message
-              // passing there showed through the clock and the indicators, its words cut by them.
-              <LinearGradient
-                pointerEvents="none"
-                colors={[c.bg, c.bg, withOpacity(c.bg, 0.86), withOpacity(c.bg, 0)]}
-                locations={[0, topFadeSolid, Math.max(0.62, topFadeSolid), 1]}
-                style={[styles.topFade, { height: headerHeight + 28 }]}
-              />
+            {!hasPin && headerHeight > 0 ? (
+              // The floating header is a real glass layer over the conversation: blurred under the stage's tint on
+              // iOS, the tint alone on Android (`TopBarGlass`), so a message scrolling under the back button reads as
+              // frosted, never as words through it (a fade to clear inside the header let them read). A short fade
+              // below its edge, so the words go under the glass instead of being cut. Not under a pinned bar or card:
+              // the list already starts below them.
+              <View pointerEvents="none" style={[styles.topFade, { height: headerHeight + TOP_FADE }]}>
+                <View style={{ height: headerHeight }}>
+                  <TopBarGlass />
+                </View>
+                <LinearGradient colors={[withOpacity(c.bg, 0.6), withOpacity(c.bg, 0)]} style={{ height: TOP_FADE }} />
+              </View>
             ) : null}
             {/* No greeting card over the messages (the redesign: nothing floats over the conversation): what arrived
               since the last visit is marked in the timeline by the quiet "Novas" line. */}
