@@ -31,8 +31,8 @@ const PLACE_TO = {
 /**
  * The five places at the top of the sidebar (docs/adr/doug-0055-redesign-vidro.md): Conversas, Portal, Decisões,
  * Revisão and Ferramentas. Decisões counts what waits on me; Portal and Revisão show a dot while something there waits
- * on the team. Portal shows only where the workspace has the approval portal, Revisão only on a server with video
- * review: a place that would open on nothing isn't listed.
+ * on the team. Portal is listed even where the workspace has no approval portal (`portalHere`): it opens "Em breve"
+ * there, with no dot. Revisão only on a server with video review.
  */
 export function PlacesNav({ waiting }: { waiting: number }) {
   const { t } = useTranslation();
@@ -53,7 +53,7 @@ export function PlacesNav({ waiting }: { waiting: number }) {
   const tasks = useTasksUnread(org.id);
   const shown = PLACES.filter(
     (p) =>
-      (p !== "portal" || (portalOn && !hidden.includes("portal"))) &&
+      (p !== "portal" || !hidden.includes("portal")) &&
       (p !== "review" || (reviews.isSuccess && !hidden.includes("review"))),
   );
   const mark = (p: Place) =>

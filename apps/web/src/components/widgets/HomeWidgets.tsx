@@ -10,12 +10,12 @@ import {
   useWorkingRuns,
 } from "@dougbot/client";
 import {
-  HOME_WIDGETS,
   type HomeWidget,
   homeWidgetsOf,
   moveWidget,
   toggleWidget,
   WIDGET_ICONS,
+  widgetChoices,
   widgetPages,
 } from "@dougbot/client/lib/home-widgets";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
@@ -153,7 +153,8 @@ export function HomeWidgets() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const save = useSetChatPrefs(org.id);
-  const list = homeWidgetsOf(org.chatPrefs);
+  const portalOn = usePortalOn();
+  const list = homeWidgetsOf(org.chatPrefs, portalOn);
   const faces = useWidgetFaces(list);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -319,7 +320,7 @@ export function HomeWidgets() {
           <DialogBody>
             <p className="vd-muted">{t("places.widgets.addHint")}</p>
             <div className="vd-widgets__sheet">
-              {HOME_WIDGETS.map((id) => {
+              {widgetChoices(portalOn).map((id) => {
                 const on = list.includes(id);
                 return (
                   <button

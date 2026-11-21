@@ -22306,6 +22306,10 @@
       "more": "Daha fazla göster",
       "add_one": "{{count}} dosya ekle",
       "add_other": "{{count}} dosya ekle"
+    },
+    "soon": {
+      "line": "Burada gönderileri ve videoları müşterilerinizle, onlara özel bir bağlantıyla onaylayacaksınız.",
+      "when": "Çok yakında"
     }
   },
   "dougTeam": {

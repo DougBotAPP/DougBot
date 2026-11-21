@@ -22983,6 +22983,10 @@
       "add_one": "Agregar {{count}} archivo",
       "add_many": "Agregar {{count}} archivos",
       "add_other": "Agregar {{count}} archivos"
+    },
+    "soon": {
+      "line": "Aquí vas a aprobar posts y videos con tus clientes, con un enlace solo para ellos.",
+      "when": "Muy pronto"
     }
   },
   "dougTeam": {

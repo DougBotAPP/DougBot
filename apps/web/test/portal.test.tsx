@@ -134,10 +134,11 @@ describe("the overview", () => {
     expect(main().querySelectorAll(".ph-client").length).toBe(2);
   });
 
-  test("a server with no portal says so, with nothing to press", async () => {
+  test("a server with no portal: Portal says it is coming (Em breve), with nothing to press", async () => {
     await go("portal", seedState());
-    expect(within(main()).getByText("Nenhum portal de aprovação conectado")).toBeTruthy();
-    expect(within(main()).queryByRole("button")).toBeNull();
+    const page = document.querySelector(".portal-soon") as HTMLElement;
+    expect(within(page).getByText("Em breve")).toBeTruthy();
+    expect(within(page).queryByRole("button")).toBeNull();
   });
 
   test("a portal that doesn't answer: what happened, and another try", async () => {

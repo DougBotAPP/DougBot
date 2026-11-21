@@ -59,7 +59,8 @@ describe("Conversas, the home (docs/adr/doug-0055-redesign-vidro.md)", () => {
     [...document.querySelectorAll(".vd-widgets__page")].map((p) => p.querySelectorAll(".vd-widget").length);
 
   test("its small title and the widgets, two to a page: Decisões and Alterações first; nothing else", async () => {
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(seedState()) });
+    // A workspace with the approval portal (`portalHere`); without it Alterações isn't there (portal-soon.test.tsx).
+    await renderApp(`/org/${ORG_ID}/home`, { api: backend(seedState({ authConfig: { approvalPortal: true } })) });
     await settle(4);
     expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Conversas");
     expect(widgets()).toEqual(["decisions", "changes", "working", "agenda"]);
@@ -73,7 +74,7 @@ describe("Conversas, the home (docs/adr/doug-0055-redesign-vidro.md)", () => {
   });
 
   test("Editar: '−' takes one out, '+ Widget' puts one in; each change kept for me on the server", async () => {
-    const state = seedState();
+    const state = seedState({ authConfig: { approvalPortal: true } });
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
     await settle(4);
     await click(screen().getByRole("button", { name: "Editar" }));

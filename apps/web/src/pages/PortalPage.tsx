@@ -2,7 +2,17 @@ import type { PortalCard } from "@dougbot/client";
 import { isPortalOff, usePortalBoard, usePortalOverview, usePortalPlan } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
-import { Button, Dialog, EmptyState, Menu, MenuItem, MenuSeparator, PageHeader, Segmented } from "@dougbot/ui";
+import {
+  Button,
+  Dialog,
+  DougMark,
+  EmptyState,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  PageHeader,
+  Segmented,
+} from "@dougbot/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
@@ -24,6 +34,7 @@ import { PortalPlanTab } from "@/components/portal/PortalPlanTab";
 import { PortalPosted } from "@/components/portal/PortalPosted";
 import { SendDialog } from "@/components/portal/SendDialog";
 import { usePortalSearch } from "@/components/portal/search";
+import { usePortalOn } from "@/components/SidebarSetup";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useScrollEdges } from "@/lib/scroll-edges";
 import "./issues.css";
@@ -42,6 +53,30 @@ type Sending = { card: PortalCard | null };
  * shows its last good read: the page says so, with when it was read, and how many changes still wait to reach it.
  */
 export function PortalPage() {
+  return usePortalOn() ? <PortalHere /> : <PortalSoon />;
+}
+
+/**
+ * Portal in a workspace that doesn't hold this server's approval portal (one per server, ADR 9001 §18; `portalHere`):
+ * the place stays, and says what it will be. No data, no buttons, nothing that waits.
+ */
+function PortalSoon() {
+  const { t } = useTranslation();
+  return (
+    <div className="page portal-soon">
+      <PageHeader title={t("places.portal")} />
+      <section className="portal-soon__card vd-card" aria-labelledby="portal-soon-line">
+        <DougMark size={56} className="portal-soon__mark" />
+        <p className="portal-soon__line" id="portal-soon-line">
+          {t("portal.soon.line")}
+        </p>
+        <span className="portal-soon__when vd-pill">{t("portal.soon.when")}</span>
+      </section>
+    </div>
+  );
+}
+
+function PortalHere() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { client, tab, view, card, go, openCard } = usePortalSearch();

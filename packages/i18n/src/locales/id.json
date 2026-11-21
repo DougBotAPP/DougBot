@@ -21808,6 +21808,10 @@
       "empty": "Belum ada file yang diunggah di Drive.",
       "more": "Tampilkan lebih banyak",
       "add_other": "Tambah {{count}} file"
+    },
+    "soon": {
+      "line": "Di sini kamu akan menyetujui postingan dan video bersama klienmu, lewat tautan khusus untuk mereka.",
+      "when": "Segera hadir"
     }
   },
   "dougTeam": {

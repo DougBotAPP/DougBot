@@ -22561,6 +22561,10 @@
       "more": "Meer tonen",
       "add_one": "{{count}} bestand toevoegen",
       "add_other": "{{count}} bestanden toevoegen"
+    },
+    "soon": {
+      "line": "Hier keur je posts en video's goed met je klanten, via een link die alleen van hen is.",
+      "when": "Binnenkort"
     }
   },
   "dougTeam": {

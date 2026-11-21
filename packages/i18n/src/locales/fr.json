@@ -23132,6 +23132,10 @@
       "add_one": "Ajouter {{count}} fichier",
       "add_many": "Ajouter {{count}} fichiers",
       "add_other": "Ajouter {{count}} fichiers"
+    },
+    "soon": {
+      "line": "Ici, vous validerez les posts et les vidéos avec vos clients, grâce à un lien rien qu'à eux.",
+      "when": "Bientôt"
     }
   },
   "dougTeam": {

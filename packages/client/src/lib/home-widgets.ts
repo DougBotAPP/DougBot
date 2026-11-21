@@ -14,11 +14,28 @@ export const WIDGETS_PER_PAGE = 2;
 /** A person who never chose: the decisions that wait on them and the clients' change requests first. */
 export const DEFAULT_HOME_WIDGETS: readonly HomeWidget[] = ["decisions", "changes", "working", "agenda"];
 
-/** The person's widgets, in their order: their choice (an empty list is one), else the defaults. */
-export function homeWidgetsOf(prefs: { homeWidgets?: readonly string[] } | null | undefined): HomeWidget[] {
+/** The widgets that read the approval portal: none where the workspace has none (`portalHere`, lib/sidebar-items.ts). */
+export const PORTAL_WIDGETS: readonly HomeWidget[] = ["changes", "portal", "deliveries"];
+
+/** The defaults where the workspace has no portal: who works now takes the clients' changes' place, tasks close the row. */
+export const DEFAULT_HOME_WIDGETS_NO_PORTAL: readonly HomeWidget[] = ["decisions", "working", "agenda", "tasks"];
+
+/** Every widget there is here ("+ Widget"): the portal's only where the workspace has it. */
+export const widgetChoices = (portal = true): HomeWidget[] =>
+  HOME_WIDGETS.filter((w) => portal || !PORTAL_WIDGETS.includes(w));
+
+/**
+ * The person's widgets, in their order: their choice (an empty list is one), else the defaults. `portal`: whether the
+ * workspace has the approval portal (`portalHere`); without it the defaults change and no portal widget shows.
+ */
+export function homeWidgetsOf(
+  prefs: { homeWidgets?: readonly string[] } | null | undefined,
+  portal = true,
+): HomeWidget[] {
   const chosen = prefs?.homeWidgets;
-  if (!chosen) return [...DEFAULT_HOME_WIDGETS];
-  return [...new Set(chosen.filter((w): w is HomeWidget => (HOME_WIDGETS as readonly string[]).includes(w)))];
+  if (!chosen) return [...(portal ? DEFAULT_HOME_WIDGETS : DEFAULT_HOME_WIDGETS_NO_PORTAL)];
+  const here = widgetChoices(portal) as readonly string[];
+  return [...new Set(chosen.filter((w): w is HomeWidget => here.includes(w)))];
 }
 
 /** The row cut into pages of two. */

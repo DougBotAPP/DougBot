@@ -22668,6 +22668,11 @@ export const ptBR = {
     board: "Quadro",
     allClients: "Todos os clientes",
     unavailable: "O portal de aprovação não está respondendo agora.",
+    /** Portal where the workspace has no approval portal (ADR 9001 §18): what it will be. */
+    soon: {
+      line: "Aqui você vai aprovar posts e vídeos com seus clientes, por um link só deles.",
+      when: "Em breve",
+    },
     stale: "O portal não está respondendo. Mostrando os dados de {{time}}.",
     staleNoTime: "O portal não está respondendo. Mostrando a última leitura.",
     queued_one: "{{count}} alteração aguardando chegar ao portal.",

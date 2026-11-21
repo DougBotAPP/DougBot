@@ -22377,6 +22377,10 @@
       "more": "Mehr anzeigen",
       "add_one": "{{count}} Datei hinzufügen",
       "add_other": "{{count}} Dateien hinzufügen"
+    },
+    "soon": {
+      "line": "Hier gibst du Posts und Videos mit deinen Kunden frei, über einen Link nur für sie.",
+      "when": "Bald verfügbar"
     }
   },
   "dougTeam": {

@@ -59357,5 +59357,11 @@
   },
   "home.apps.action": {
     "value": "See the apps"
+  },
+  "portal.soon.line": {
+    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
+  },
+  "portal.soon.when": {
+    "value": "Coming soon"
   }
 }

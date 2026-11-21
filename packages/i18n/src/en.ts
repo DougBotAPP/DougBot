@@ -22764,6 +22764,11 @@ export const en = {
     board: "Board",
     allClients: "All clients",
     unavailable: "The approval portal isn't answering right now.",
+    /** Portal where the workspace has no approval portal (ADR 9001 §18): what it will be. */
+    soon: {
+      line: "Here you'll approve posts and videos with your clients, through a link of their own.",
+      when: "Coming soon",
+    },
     /** Over the board while the portal doesn't answer and the last good read shows: {{time}} is when it was read. */
     stale: "The portal isn't answering. Showing what was read at {{time}}.",
     staleNoTime: "The portal isn't answering. Showing the last read.",

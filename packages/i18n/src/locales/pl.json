@@ -23733,6 +23733,10 @@
       "add_few": "Dodaj {{count}} pliki",
       "add_many": "Dodaj {{count}} plików",
       "add_other": "Dodaj {{count}} pliku"
+    },
+    "soon": {
+      "line": "Tutaj zatwierdzisz posty i filmy z klientami, przez link tylko dla nich.",
+      "when": "Wkrótce"
     }
   },
   "dougTeam": {
