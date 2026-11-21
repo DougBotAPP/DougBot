@@ -13,6 +13,7 @@ import type {
   PortalListKind,
   PortalPlan,
   PortalStatus,
+  PortalType,
 } from "@dougbot/client";
 import { previewKindOfName } from "@dougbot/client/lib/files";
 import {
@@ -587,7 +588,8 @@ export function cardBadges(card: Pick<PlanCard, "checklist" | "comments" | "file
 
 /** A label's color, the web's (`[data-color]` in the portal's styles), the same in both themes. */
 export const LABEL_COLOR: Record<PortalLabelColor, string> = {
-  green: "#22a34a",
+  // The brand's lime (the mockups' "Impulsionar"); the others are the team's own choices.
+  green: "#9CFA05",
   mint: "#2bb39a",
   olive: "#7c8a2a",
   yellow: "#d9a406",
@@ -598,6 +600,24 @@ export const LABEL_COLOR: Record<PortalLabelColor, string> = {
   blue: "#2f7fe0",
   gray: "#7d838f",
 };
+
+/** The words on a label: dark on the lime, white on the others. */
+export const LABEL_INK: Record<PortalLabelColor, string> = {
+  green: "#0A0A0A",
+  mint: "#FFFFFF",
+  olive: "#FFFFFF",
+  yellow: "#FFFFFF",
+  wine: "#FFFFFF",
+  red: "#FFFFFF",
+  purple: "#FFFFFF",
+  lilac: "#FFFFFF",
+  blue: "#FFFFFF",
+  gray: "#FFFFFF",
+};
+
+/** A card's kind as its first tag (the mockups' board): a reel on the lime, the rest in silver. */
+export const typeTag = (type: PortalType) =>
+  type === "reel" ? { fill: "#9CFA05", ink: "#0A0A0A" } : { fill: "#C9CED3", ink: "#0A0A0A" };
 
 /** A card's labels as the board names them, in the card's order; a label the board no longer has is left out. */
 export function cardLabels(card: Pick<PlanCard, "labels">, labels: readonly PortalLabel[]): PortalLabel[] {

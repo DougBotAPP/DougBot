@@ -8,13 +8,11 @@ import Animated, {
   LayoutAnimationConfig,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withRepeat,
   withSequence,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, liquidHere, PressScale, Text, useFontScale, useReducedMotion, useTheme } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
@@ -326,7 +324,6 @@ function StatusLine({
   );
 }
 
-/** A line longer than the pill slides once to its end and back, so all of it gets read; it rests with "…". */
 /** The three dots before the line while an agent works (`.dots`: 4 wide, the first two fainter). */
 const DOTS_W = 18;
 function WorkDots({ color }: { color: string }) {
@@ -341,9 +338,7 @@ function WorkDots({ color }: { color: string }) {
 
 function SlidingText({
   text,
-  natural,
   box,
-  reduced,
   color,
 }: {
   color: string;
@@ -352,40 +347,17 @@ function SlidingText({
   box: number;
   reduced: boolean;
 }) {
-  const x = useSharedValue(0);
-  const [free, setFree] = useState(false);
-  const over = natural - box;
-  const long = over > 1;
-  useEffect(() => {
-    if (!long || reduced) return;
-    const ease = Easing.inOut(Easing.quad);
-    const timer = setTimeout(() => {
-      setFree(true);
-      const out = Math.max(1400, over * 32);
-      x.value = withSequence(
-        withTiming(-over - 4, { duration: out, easing: ease }),
-        withDelay(
-          800,
-          withTiming(0, { duration: out * 0.6, easing: ease }, (done) => {
-            if (done) scheduleOnRN(setFree, false);
-          }),
-        ),
-      );
-    }, 1100);
-    return () => {
-      clearTimeout(timer);
-      cancelAnimation(x);
-      x.value = 0;
-      setFree(false);
-    };
-  }, [long, over, reduced, x]);
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  // A line longer than its room rests with "…" (the mockups' quiet line): no slide, whose frames read as garbled.
   return (
-    <Animated.View style={[free && { width: natural + 2 }, moved]}>
-      <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={WORDS_MAX_SCALE} style={{ color }}>
-        {text}
-      </Text>
-    </Animated.View>
+    <Text
+      variant="caption"
+      numberOfLines={1}
+      ellipsizeMode="tail"
+      maxFontSizeMultiplier={WORDS_MAX_SCALE}
+      style={{ color, maxWidth: Math.max(0, box) }}
+    >
+      {text}
+    </Text>
   );
 }
 

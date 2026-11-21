@@ -3643,7 +3643,9 @@
         "send": "可以发送"
       },
       "planStep": "{{done}}/{{total}}",
-      "talkTo": "和 {{name}} 说话"
+      "talkTo": "和 {{name}} 说话",
+      "talkToAgent": "和 {{name}} 说话",
+      "talkToAgent_female": "和 {{name}} 说话"
     },
     "board": {
       "subtitle": {

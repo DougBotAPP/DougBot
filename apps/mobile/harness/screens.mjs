@@ -6,8 +6,8 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 /** Steps run in the page before the photo; each resolves to a word the shot prints. */
 export const STEPS = {
-  // The working line's "ver" opens the steps sheet (the `passos` mockup).
-  ver: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const v=[...document.querySelectorAll("div,span")].find(e=>e.children.length===0&&e.textContent.trim()==="ver");if(v){v.click();await w(1500);return "ver"}await w(300)}return "no ver"})()`,
+  // The working line's "ver" opens the steps sheet (the `passos` mockup): a finger's down and up on it, as a press.
+  ver: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const v=[...document.querySelectorAll("div,span")].find(e=>e.children.length===0&&e.textContent.trim()==="ver");if(v){const r=v.getBoundingClientRect();const o={bubbles:true,cancelable:true,composed:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,pointerId:1,pointerType:"mouse",isPrimary:true,button:0,buttons:1};for(const [T,n] of [[PointerEvent,"pointerdown"],[MouseEvent,"mousedown"]])v.dispatchEvent(new T(n,o));await w(80);for(const [T,n] of [[PointerEvent,"pointerup"],[MouseEvent,"mouseup"],[MouseEvent,"click"]])v.dispatchEvent(new T(n,{...o,buttons:0}));await w(1600);return document.body.innerText.includes("Agora")?"steps open":"pressed"}await w(300)}return "no ver"})()`,
   // Procurar in place, with words typed (the owner's search in place).
   search: (words) =>
     `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const i=[...document.querySelectorAll("input")].find(x=>x.placeholder==="Procurar");if(!i)return "no field";i.focus();await w(700);if(${JSON.stringify(words)}){const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(i,${JSON.stringify(words)});i.dispatchEvent(new Event("input",{bubbles:true}))}await w(1800);return "search"})()`,
@@ -28,7 +28,7 @@ export const SCREENS = [
   { name: "conta", path: "/settings-sheet", mock: "conta" },
   { name: "wssheet", path: "/workspaces-sheet", mock: "wssheet" },
   { name: "crono", path: "/portal/client/cafe-aurora", mock: "crono" },
-  { name: "cardedit", path: "/portal/card/pc-1", mock: "cardedit" },
+  { name: "cardedit", path: "/portal/card/pc-1?client=cafe-aurora", mock: "cardedit" },
   // The owner's additions with no mockup of their own, measured against the screen they live on.
   { name: "busca", path: "/", like: "lista", step: "search", words: "ro" },
   { name: "busca-aberta", path: "/", like: "lista", step: "search", words: "" },

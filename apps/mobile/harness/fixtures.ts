@@ -561,15 +561,49 @@ export const FIXTURES: Fixture[] = [
 ];
 
 /** Sample pictures as SVG (the mockups' warm photo stand-ins), served at `/img/<name>.svg`. */
-const photo = (a: string, b: string, c: string, glow: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750" viewBox="0 0 600 750"><defs><linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.6" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient><radialGradient id="r" cx="0.7" cy="0.3" r="0.45"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient></defs><rect width="600" height="750" fill="url(#g)"/><rect width="600" height="750" fill="url(#r)"/></svg>`;
+const photo = (
+  a: string,
+  b: string,
+  c: string,
+  glow: string,
+  words?: { brand: string; lines: string[]; ink: string },
+) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750" viewBox="0 0 600 750"><defs><linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.6" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient><radialGradient id="r" cx="0.7" cy="0.3" r="0.45"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient></defs><rect width="600" height="750" fill="url(#g)"/><rect width="600" height="750" fill="url(#r)"/>${
+    words
+      ? `<text x="44" y="${650 - words.lines.length * 62}" font-family="Inter, sans-serif" font-size="26" letter-spacing="5" fill="${words.ink}" opacity="0.8">${words.brand}</text>${words.lines
+          .map(
+            (line, i) =>
+              `<text x="44" y="${700 - (words.lines.length - 1 - i) * 62}" font-family="Georgia, serif" font-size="58" fill="${words.ink}">${line}</text>`,
+          )
+          .join("")}`
+      : ""
+  }</svg>`;
+
+/** A client's logo: its initial on its own color (the mockups' portal marks). */
+const logo = (fill: string, letter: string, ink = "#FFFFFF") =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="${fill}"/><text x="48" y="64" text-anchor="middle" font-family="Georgia, serif" font-size="48" font-weight="700" fill="${ink}">${letter}</text></svg>`;
 
 export const IMAGES: Record<string, string> = {
-  cacau: photo("#7a4a26", "#3a1e0b", "#1a0d05", "rgba(255,220,170,0.5)"),
-  canela: photo("#c9a27c", "#7a4f2d", "#3d2412", "rgba(255,240,220,0.5)"),
-  inverno: photo("#3a2a1f", "#1b130d", "#120c08", "rgba(255,200,150,0.3)"),
+  cacau: photo("#7a4a26", "#3a1e0b", "#1a0d05", "rgba(255,220,170,0.5)", {
+    brand: "CAFÉ AURORA",
+    lines: ["Notas de", "cacau &amp;", "canela"],
+    ink: "#F6EBDD",
+  }),
+  canela: photo("#c9a27c", "#7a4f2d", "#3d2412", "rgba(255,240,220,0.5)", {
+    brand: "CAFÉ AURORA",
+    lines: ["Cacau &amp;", "canela"],
+    ink: "#3A2412",
+  }),
+  inverno: photo("#3a2a1f", "#1b130d", "#120c08", "rgba(255,200,150,0.3)", {
+    brand: "CAFÉ AURORA",
+    lines: ["O inverno", "tem cheiro"],
+    ink: "#F6EBDD",
+  }),
   mar: photo("#3b3f43", "#1d1f21", "#141516", "rgba(255,230,200,0.25)"),
   carrossel: photo("#2f4a44", "#1c2e2a", "#0f1a18", "rgba(220,230,210,0.25)"),
+  "logo-aurora": logo("#B4622B", "A"),
+  "logo-vento": logo("#2E5E8C", "V"),
+  "logo-ipe": logo("#2F6B4A", "I"),
 };
 
 /** The picture behind an artifact's file, by artifact id (served for its `…/file` address). */

@@ -71,12 +71,29 @@ const NOTIFICATIONS = [
 const client = (slug: string, name: string, counts: Record<string, number>, next: string | null) => ({
   client: slug,
   name,
+  // The sample logos the harness serves (`IMAGES`): Café Aurora's "A", Vento Sul's "V", Ipê's "I".
+  logo: `/img/logo-${slug.split("-")[0] === "cafe" ? "aurora" : slug.split("-")[0]}.svg`,
   counts: { todo: 0, doing: 0, approval: 0, adjusting: 0, approved: 0, scheduled: 0, posted: 0, ...counts },
   open: (counts.approval ?? 0) + (counts.adjusting ?? 0),
   next,
 });
 
+/** The team's idea of the mockups' Decisões: Doug made the Friday report by hand three times. */
+const IDEA = {
+  id: "p-friday",
+  agentId: "a-doug",
+  proposedByAgentId: "a-doug",
+  target: { type: "agent_instructions", agentId: "a-doug" },
+  title: "Relatório toda sexta",
+  why: "já fez 3 vezes à mão",
+  status: "pending",
+  stale: false,
+  canDecide: true,
+  createdAt: ago(90),
+};
+
 export const TABS_FIXTURES: Fixture[] = [
+  get("/proposals", { proposals: [IDEA] }),
   get("/notifications", { items: NOTIFICATIONS, counts: { waiting: NOTIFICATIONS.length }, nextCursor: null }),
   get("/notifications/count", { unread: 2, waiting: NOTIFICATIONS.length }),
   get(`/approvals/${ID}`, (m: RegExpMatchArray) =>

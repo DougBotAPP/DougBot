@@ -1,10 +1,11 @@
 import type { PortalCardFile, PortalClientColor, PortalColumn, PortalState, PortalStatus } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
-import { portalClientHue, portalClientInitials } from "@dougbot/client/lib/portal";
+import { portalClientInitials } from "@dougbot/client/lib/portal";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Chip, Icon, Text, useTheme } from "@/ui";
+import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { ownSource } from "../review/media";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
@@ -38,6 +39,7 @@ export function ClientMark({
 }) {
   const source = usePersonPhoto(logo ?? null);
   const [failed, setFailed] = useState(false);
+  const { scheme } = useTheme();
   const radius = Math.round(size * 0.3);
   if (source && !failed) {
     return (
@@ -51,7 +53,8 @@ export function ClientMark({
     );
   }
   const paint = color ? CLIENT_COLOR[color] : null;
-  const hue = portalClientHue(client);
+  // No logo and no color of the team's: neutral glass with its initials (rule 7, only the brand's colors), never a hue.
+  const glass = glassLook(scheme, "plate");
   return (
     <View
       style={[
@@ -60,8 +63,8 @@ export function ClientMark({
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: paint?.bg ?? `hsla(${hue}, 55%, 50%, 0.2)`,
-          borderColor: paint ? "transparent" : `hsla(${hue}, 55%, 50%, 0.35)`,
+          backgroundColor: paint?.bg ?? glass.fill[1],
+          ...(paint ? { borderColor: "transparent" } : glass.rim),
         },
       ]}
     >

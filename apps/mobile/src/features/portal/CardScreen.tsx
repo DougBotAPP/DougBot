@@ -66,6 +66,7 @@ import {
   fileKind,
   findItem,
   LABEL_COLOR,
+  LABEL_INK,
   listsFor,
   otherTeamColumn,
   sendProblemOf,
@@ -315,7 +316,7 @@ function Facts({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: Portal
               <View style={styles.labelChips}>
                 {labels.map((l) => (
                   <View key={l.id} style={[styles.labelChip, { backgroundColor: LABEL_COLOR[l.color] }]}>
-                    <Text variant="caption" style={styles.labelText} numberOfLines={1}>
+                    <Text variant="caption" style={[styles.labelText, { color: LABEL_INK[l.color] }]} numberOfLines={1}>
                       {l.name || " "}
                     </Text>
                   </View>

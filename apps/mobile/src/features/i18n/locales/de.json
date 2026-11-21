@@ -3800,7 +3800,9 @@
         "send": "Senden"
       },
       "planStep": "{{done}} von {{total}}",
-      "talkTo": "Schreib {{name}}"
+      "talkTo": "Schreib {{name}}",
+      "talkToAgent": "Schreib {{name}}",
+      "talkToAgent_female": "Schreib {{name}}"
     },
     "board": {
       "subtitle": {

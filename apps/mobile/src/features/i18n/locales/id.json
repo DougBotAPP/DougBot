@@ -3643,7 +3643,9 @@
         "send": "Boleh dikirim"
       },
       "planStep": "{{done}} dari {{total}}",
-      "talkTo": "Bicara dengan {{name}}"
+      "talkTo": "Bicara dengan {{name}}",
+      "talkToAgent": "Bicara dengan {{name}}",
+      "talkToAgent_female": "Bicara dengan {{name}}"
     },
     "board": {
       "subtitle": {

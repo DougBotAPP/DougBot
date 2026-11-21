@@ -3942,7 +3942,9 @@
         "send": "Puedes enviar"
       },
       "planStep": "{{done}} de {{total}}",
-      "talkTo": "Habla con {{name}}"
+      "talkTo": "Habla con {{name}}",
+      "talkToAgent": "Habla con {{name}}",
+      "talkToAgent_female": "Habla con {{name}}"
     },
     "board": {
       "subtitle": {

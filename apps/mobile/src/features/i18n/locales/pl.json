@@ -4114,7 +4114,9 @@
         "send": "Można wysłać"
       },
       "planStep": "{{done}} z {{total}}",
-      "talkTo": "Napisz do {{name}}"
+      "talkTo": "Napisz do {{name}}",
+      "talkToAgent": "Napisz do {{name}}",
+      "talkToAgent_female": "Napisz do {{name}}"
     },
     "board": {
       "subtitle": {

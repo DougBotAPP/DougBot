@@ -50,6 +50,7 @@ import {
   dueSoon,
   glassBoardPaint,
   LABEL_COLOR,
+  LABEL_INK,
   listSpan,
   listsFor,
   orderAfterDrop,
@@ -64,6 +65,7 @@ import {
   stageDot,
   todayYmd,
   toggledLabels,
+  typeTag,
 } from "./model";
 import { openCard } from "./parts";
 import type { PortalWords } from "./words";
@@ -929,6 +931,8 @@ export const BoardCard = memo(function BoardCard({
   const dir = useDirectory();
   const badges = cardBadges(card);
   const tags = cardLabels(card, labels);
+  // Its kind as the first tag (Reel, Carrossel, Story), unless the line under the title already says it.
+  const kind = material || typeFirst ? null : typeTag(card.type);
   const toast = useToast();
   const { changes } = usePortalRights();
   const ready = changes && readyToSend(card);
@@ -1008,11 +1012,16 @@ export const BoardCard = memo(function BoardCard({
         <LinearGradient pointerEvents="none" colors={[paint.cardTop, paint.card]} style={StyleSheet.absoluteFill} />
       ) : null}
       <View style={[styles.cardBody, card.done && !ready ? styles.done : null]}>
-        {tags.length > 0 ? (
+        {tags.length > 0 || kind ? (
           <View style={styles.labels}>
+            {kind ? (
+              <View style={[styles.label, { backgroundColor: kind.fill }]}>
+                <RNText style={[styles.labelWord, { color: kind.ink }]}>{w.types[card.type]}</RNText>
+              </View>
+            ) : null}
             {tags.map((l) => (
               <View key={l.id} style={[styles.label, { backgroundColor: LABEL_COLOR[l.color] }]}>
-                {l.name ? <RNText style={styles.labelWord}>{l.name}</RNText> : null}
+                {l.name ? <RNText style={[styles.labelWord, { color: LABEL_INK[l.color] }]}>{l.name}</RNText> : null}
               </View>
             ))}
           </View>

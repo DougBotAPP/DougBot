@@ -3643,7 +3643,9 @@
         "send": "送信してOK"
       },
       "planStep": "{{total}} 件中 {{done}} 件",
-      "talkTo": "{{name}} に話しかける"
+      "talkTo": "{{name}} に話しかける",
+      "talkToAgent": "{{name}} に話しかける",
+      "talkToAgent_female": "{{name}} に話しかける"
     },
     "board": {
       "subtitle": {

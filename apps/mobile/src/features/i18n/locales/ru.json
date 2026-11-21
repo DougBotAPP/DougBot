@@ -4114,7 +4114,9 @@
         "send": "Можно отправить"
       },
       "planStep": "{{done}} из {{total}}",
-      "talkTo": "Напишите {{name}}"
+      "talkTo": "Напишите {{name}}",
+      "talkToAgent": "Напишите {{name}}",
+      "talkToAgent_female": "Напишите {{name}}"
     },
     "board": {
       "subtitle": {

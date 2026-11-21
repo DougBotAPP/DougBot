@@ -61,6 +61,7 @@ import {
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { capitalize } from "@dougbot/client/lib/format";
+import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
 import { workIsOver } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
@@ -870,6 +871,12 @@ function Chat({
   );
   const [atEnd, setAtEnd] = useState(true);
   const atEndRef = useRef(atEnd);
+  // Whether the whole conversation fits on screen: then nothing is below, and no "go to the latest" shows.
+  const [listHeight, setListHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const onListLayout = useCallback((e: LayoutChangeEvent) => setListHeight(e.nativeEvent.layout.height), []);
+  const onContentSize = useCallback((_w: number, h: number) => setContentHeight(h), []);
+  const fits = listHeight > 0 && contentHeight > 0 && contentHeight <= listHeight + 1;
   atEndRef.current = atEnd;
   // Held at the start of a long message someone else wrote (see "Reading from the top"), or where "Ver mais" opened
   // one: the list doesn't follow the end until the person gets there, sends, or takes the pill.
@@ -2032,7 +2039,9 @@ function Chat({
       : t("mobile.chat.reply")
     : dm || channel
       ? // The redesign's field (`.cbar .ph`): "Fale com o Doug", "Fale com Café Aurora".
-        t("mobile.vidro.chat.talkTo", { name: dm ? dm.with.name : channel ? groupTitle(channel) : "" })
+        dm?.with.type === "agent"
+        ? t("mobile.vidro.chat.talkToAgent", agentGrammar(dm.with.name))
+        : t("mobile.vidro.chat.talkTo", { name: dm ? dm.with.name : channel ? groupTitle(channel) : "" })
       : t("mobile.chat.messagePlain");
   // What to say next comes from the latest card: a code change, a file; none
   // while the agent works, asks or waits for an approval.
@@ -2461,6 +2470,7 @@ function Chat({
   const hasPin = pinned !== null;
   // The conversation's first message is loaded (a thread loads whole): what sits above it can show.
   const atStart = isThread || olderDone || (top.data?.length ?? 0) < MESSAGES_PAGE;
+  const olderCount = older.length;
   const listPad = useMemo(
     () => (hasPin ? styles.listPad : [styles.listPad, { paddingTop: headerHeight + 8 }]),
     [hasPin, headerHeight],
@@ -2679,13 +2689,14 @@ function Chat({
               a new agent's setup list stays at the top of its DM until it is done. */}
           {dmAgent && start === "setup" ? <AgentSetupIntro agent={dmAgent} channelId={channelId} /> : null}
         </>
-      ) : olderDone ? (
+      ) : olderDone && olderCount > 0 ? (
         // The older pages' row keeps its room once the start is reached: taking it out moved every message up as the
-        // last page came in. A conversation that came whole in its first page never had it: it starts under the header.
+        // last page came in. A conversation whose older pages brought nothing never had it: it starts under the header.
         <View style={styles.older} />
       ) : null,
     [
       olderDone,
+      olderCount,
       atStart,
       loadingOlder,
       olderFailed,
@@ -2752,6 +2763,8 @@ function Chat({
                                   <ConversationList
                                     ref={listRef}
                                     style={styles.grow}
+                                    onLayout={onListLayout}
+                                    onContentSizeChange={onContentSize}
                                     data={shownRows}
                                     keyExtractor={rowKey}
                                     getItemType={rowType}
@@ -2876,7 +2889,9 @@ function Chat({
                 {/* Right above the composer and its working line, in the same dock: it rides the keyboard with them and
                   moves with the box in the same frame when the field grows a line (placed from the box's measured
                   height it came a render later). */}
-                {showList && (readHold || (!atEnd && (far || unseen.messages > 0 || unseen.working.length > 0))) ? (
+                {showList &&
+                !fits &&
+                (readHold || (!atEnd && (far || unseen.messages > 0 || unseen.working.length > 0))) ? (
                   <View style={styles.jumpAt} pointerEvents="box-none">
                     <ToLatest unseen={unseen} onPress={toEnd} />
                   </View>

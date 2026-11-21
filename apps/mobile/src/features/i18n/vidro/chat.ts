@@ -14,6 +14,9 @@ export const chatEn = {
     planStep: "{{done}} of {{total}}",
     /** The composer's empty field in a conversation: who it goes to. */
     talkTo: "Talk to {{name}}",
+    /** An agent's conversation: with its article in the languages that have one ("Fale com o Doug"). */
+    talkToAgent: "Talk to {{name}}",
+    talkToAgent_female: "Talk to {{name}}",
     newSession: "New session",
     earlierSessions: "Earlier sessions",
     noEarlierSessions: "No earlier sessions here yet.",
@@ -76,6 +79,9 @@ export const chatPtBR = {
     planStep: "{{done}} de {{total}}",
     /** O campo vazio do composer numa conversa: para quem vai. */
     talkTo: "Fale com {{name}}",
+    /** A conversa com um agente: com o artigo ("Fale com o Doug", "Fale com a Rosa"). */
+    talkToAgent: "Fale com o\u00a0{{name}}",
+    talkToAgent_female: "Fale com a\u00a0{{name}}",
     newSession: "Nova sessão",
     earlierSessions: "Sessões anteriores",
     noEarlierSessions: "Ainda não há sessões anteriores aqui.",

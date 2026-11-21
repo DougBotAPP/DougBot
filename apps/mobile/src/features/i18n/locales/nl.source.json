@@ -9710,6 +9710,12 @@
   "vidro.chat.talkTo": {
     "value": "Talk to {{name}}"
   },
+  "vidro.chat.talkToAgent": {
+    "value": "Talk to {{name}}"
+  },
+  "vidro.chat.talkToAgent_female": {
+    "value": "Talk to {{name}}"
+  },
   "vidro.workspaces.title": {
     "value": "Your workspaces"
   },

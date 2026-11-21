@@ -3643,7 +3643,9 @@
         "send": "보내도 돼요"
       },
       "planStep": "{{total}}개 중 {{done}}개",
-      "talkTo": "{{name}}에게 말하기"
+      "talkTo": "{{name}}에게 말하기",
+      "talkToAgent": "{{name}}에게 말하기",
+      "talkToAgent_female": "{{name}}에게 말하기"
     },
     "board": {
       "subtitle": {
