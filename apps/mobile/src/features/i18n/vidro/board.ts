@@ -52,6 +52,10 @@ export const boardEn = {
       fromClient: "Client · from the portal",
       others: "Other reviews",
       noNotes: "No comments yet",
+      /** The comments didn't load (offline, the server failed): never "no comments" then. */
+      notesFailed: "Couldn't load the comments.",
+      /** After the title on the review's card: "Vista Mar · version 3". */
+      versionNumber: "version {{n}}",
     },
   },
 };
@@ -106,6 +110,8 @@ export const boardPtBR = {
       fromClient: "Cliente · pelo portal",
       others: "Outras revisões",
       noNotes: "Nenhum comentário ainda",
+      notesFailed: "Não deu para carregar os comentários.",
+      versionNumber: "versão {{n}}",
     },
   },
 };

@@ -4199,7 +4199,9 @@
         "whole": "Cały film",
         "fromClient": "Klient · z portalu",
         "others": "Inne przeglądy",
-        "noNotes": "Jeszcze brak komentarzy"
+        "noNotes": "Jeszcze brak komentarzy",
+        "notesFailed": "Nie udało się wczytać komentarzy.",
+        "versionNumber": "wersja {{n}}"
       }
     },
     "places": {
@@ -4209,7 +4211,8 @@
         "approve": "Zaakceptuj",
         "connect": "Połącz",
         "spend": "Wydatki",
-        "history": "Historia"
+        "history": "Historia",
+        "all": "Wszystko"
       },
       "noneOfKind": "Nic tego rodzaju na ciebie nie czeka.",
       "connect": "Połącz",
@@ -4236,7 +4239,8 @@
       "things_other": "{{count}} rzeczy",
       "callTitle": "Zadzwoń do: {{name}}",
       "callVoice": "Głos na żywo",
-      "callPhone": "Rozmowa telefoniczna"
+      "callPhone": "Rozmowa telefoniczna",
+      "seeHistory": "Zobacz historię"
     },
     "phone": {
       "title": "Rozmowa telefoniczna",

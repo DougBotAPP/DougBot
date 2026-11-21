@@ -156,8 +156,9 @@ export function GlassSegment<K extends string>({
 export const ProgressRing = memo(function ProgressRing({ share, size = 46 }: { share: number; size?: number }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const stroke = 4;
-  const r = (size - stroke) / 2;
+  // The mock's `.ring2`: a 3.5 stroke on a radius 4 inside the box, so "100%" sits clear of the arc.
+  const stroke = 3.5;
+  const r = size / 2 - 4;
   const length = 2 * Math.PI * r;
   const pct = Math.round(Math.min(1, Math.max(0, share)) * 100);
   const full = pct >= 100;
@@ -168,7 +169,7 @@ export const ProgressRing = memo(function ProgressRing({ share, size = 46 }: { s
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke={scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)"}
+          stroke={scheme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(13, 14, 12, 0.08)"}
           strokeWidth={stroke}
           fill="none"
         />
@@ -195,10 +196,14 @@ export const ProgressRing = memo(function ProgressRing({ share, size = 46 }: { s
 });
 
 /** A section's small heading (`.lbl`): spaced capitals, quiet. */
-export function GlassLabel({ children }: { children: string }) {
+export function GlassLabel({ children, inset = 0 }: { children: string; inset?: number }) {
   const { scheme } = useTheme();
+  // Every label starts 22 from the screen's edge: inside a column already padded by `inset`, only the rest.
   return (
-    <RNText accessibilityRole="header" style={[styles.label, { color: glassInk(scheme).ink3 }]}>
+    <RNText
+      accessibilityRole="header"
+      style={[styles.label, { paddingHorizontal: 22 - inset, color: glassInk(scheme).ink3 }]}
+    >
       {children.toLocaleUpperCase()}
     </RNText>
   );
@@ -214,7 +219,7 @@ const styles = StyleSheet.create({
   segOff: { borderWidth: 1, borderColor: "transparent" },
   segWord: { fontFamily: DB_FONTES.texto500, fontSize: 12.5, lineHeight: 16 },
   ringWords: { alignItems: "center", justifyContent: "center" },
-  ringWord: { fontFamily: DB_FONTES.titulo700, fontSize: 12 },
+  ringWord: { fontFamily: DB_FONTES.titulo500, fontSize: 12 },
   label: {
     fontFamily: DB_FONTES.texto500,
     fontSize: 10.5,

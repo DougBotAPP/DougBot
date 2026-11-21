@@ -3881,7 +3881,9 @@
         "whole": "Hele video",
         "fromClient": "Klant · via de portal",
         "others": "Andere reviews",
-        "noNotes": "Nog geen opmerkingen"
+        "noNotes": "Nog geen opmerkingen",
+        "notesFailed": "De opmerkingen konden niet worden geladen.",
+        "versionNumber": "versie {{n}}"
       }
     },
     "places": {
@@ -3891,7 +3893,8 @@
         "approve": "Goedkeuren",
         "connect": "Koppelen",
         "spend": "Uitgaven",
-        "history": "Geschiedenis"
+        "history": "Geschiedenis",
+        "all": "Alles"
       },
       "noneOfKind": "Niets van dit soort wacht op jou.",
       "connect": "Koppelen",
@@ -3914,7 +3917,8 @@
       "things_other": "{{count}} dingen",
       "callTitle": "Bel {{name}}",
       "callVoice": "Live stem",
-      "callPhone": "Telefoongesprek"
+      "callPhone": "Telefoongesprek",
+      "seeHistory": "Geschiedenis bekijken"
     },
     "phone": {
       "title": "Telefoongesprek",

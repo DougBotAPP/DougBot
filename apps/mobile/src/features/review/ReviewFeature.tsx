@@ -11,11 +11,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { Button, Icon, useTheme, useToast } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
-import { useOrgId } from "../shared/hooks";
+import { useMeId, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { notePins, noteTime } from "./logic";
 import { ownSource, useReviewWords } from "./media";
@@ -46,12 +47,15 @@ export const FeaturedReview = memo(function FeaturedReview({
   const api = useApi();
   const orgId = useOrgId();
   const toast = useToast();
-  const full = useVideoReview(orgId, r.id).data;
+  const meId = useMeId();
+  const loaded = useVideoReview(orgId, r.id);
+  const full = loaded.data;
   const decide = useDecideVideoReview(orgId, r.id);
   const notes = (full?.notes ?? []).filter((n) => n.version === r.version);
   const pins = notePins(notes);
   const who = r.agent?.name ?? r.sender?.name ?? "";
-  const facts = [who, r.client, w.version(r.version)].filter(Boolean).join(" · ");
+  // The mock's `.vid` lines: the title with its version once ("Vista Mar · versão 3"), then who made it and for whom.
+  const facts = [who, r.client].filter(Boolean).join(" · ");
   const approve = () =>
     Alert.alert(w.decideTitle, w.approveConfirm, [
       { text: w.cancel, style: "cancel" },
@@ -84,9 +88,10 @@ export const FeaturedReview = memo(function FeaturedReview({
               recyclingKey={r.cover}
             />
           ) : (
+            // A video stays dark in both themes (the mock's light `.vid` is #5b5f63→#24262a): white words read on it.
             <LinearGradient
               pointerEvents="none"
-              colors={dark ? ["#3B3F43", "#1C1D1F", "#141516"] : ["#E9ECEF", "#D3D8DD", "#C4CAD0"]}
+              colors={dark ? ["#3B3F43", "#1C1D1F", "#141516"] : ["#5B5F63", "#2F3236", "#24262A"]}
               start={{ x: 0.1, y: 0 }}
               end={{ x: 0.9, y: 1 }}
               style={StyleSheet.absoluteFill}
@@ -100,12 +105,15 @@ export const FeaturedReview = memo(function FeaturedReview({
           />
           <View style={styles.play}>
             <GlassCard kind="clear" radius={29} style={styles.playFace}>
-              <Icon name="play" size={22} color={dark ? "#FFFFFF" : "#0D0E0C"} />
+              {/* The mock's solid white triangle (`.vid .pl:after`), on the dark picture in both themes. */}
+              <Svg width={16} height={20} viewBox="0 0 16 20">
+                <Path d="M0 0L16 10L0 20Z" fill="#FFFFFF" />
+              </Svg>
             </GlassCard>
           </View>
           <View style={styles.videoWords}>
             <RNText numberOfLines={2} style={styles.videoTitle}>
-              {`${r.title} · ${w.version(r.version)}`}
+              {`${r.title} · ${t("mobile.vidro.board.review.versionNumber", { n: r.version })}`}
             </RNText>
             <RNText numberOfLines={1} style={styles.videoSub}>
               {facts}
@@ -137,25 +145,34 @@ export const FeaturedReview = memo(function FeaturedReview({
           ))}
         </View>
       ) : null}
-      <GlassCard radius={22} style={styles.notes}>
-        {notes.length === 0 ? (
-          <RNText style={[styles.noteSub, styles.none, { color: ink.ink3 }]}>
-            {t("mobile.vidro.board.review.noNotes")}
-          </RNText>
-        ) : (
-          notes
-            .slice(0, NOTES_SHOWN)
-            .map((n, i) => (
-              <NoteRow
-                key={n.id}
-                note={n}
-                first={i === 0}
-                whole={t("mobile.vidro.board.review.whole")}
-                fromClient={t("mobile.vidro.board.review.fromClient")}
-              />
-            ))
-        )}
-      </GlassCard>
+      {/* While the notes load, no card: "no comments" only once they came, and a failure says so. */}
+      {full || loaded.isError ? (
+        <GlassCard radius={22} style={styles.notes}>
+          {!full ? (
+            <RNText style={[styles.noteSub, styles.none, { color: ink.ink3 }]}>
+              {t("mobile.vidro.board.review.notesFailed")}
+            </RNText>
+          ) : notes.length === 0 ? (
+            <RNText style={[styles.noteSub, styles.none, { color: ink.ink3 }]}>
+              {t("mobile.vidro.board.review.noNotes")}
+            </RNText>
+          ) : (
+            notes
+              .slice(0, NOTES_SHOWN)
+              .map((n, i) => (
+                <NoteRow
+                  key={n.id}
+                  note={n}
+                  first={i === 0}
+                  whole={t("mobile.vidro.board.review.whole")}
+                  fromClient={t("mobile.vidro.board.review.fromClient")}
+                  mine={!!meId && n.author?.id === meId}
+                  you={t("mobile.vidro.chat.you")}
+                />
+              ))
+          )}
+        </GlassCard>
+      ) : null}
       <View style={styles.acts}>
         {canDecide && r.status === "in_review" ? (
           <View style={styles.main}>
@@ -177,16 +194,21 @@ function NoteRow({
   first,
   whole,
   fromClient,
+  mine,
+  you,
 }: {
   note: VideoReviewNote;
   first: boolean;
   whole: string;
   fromClient: string;
+  /** I wrote it: "Você", as the mock's own comment. */
+  mine: boolean;
+  you: string;
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const dark = scheme === "dark";
-  const who = note.fromClient ? fromClient : (note.author?.name ?? "");
+  const who = note.fromClient ? fromClient : mine ? you : (note.author?.name ?? "");
   return (
     <View style={[styles.note, first ? null : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ink.hair }]}>
       <View style={[styles.tc, dark ? styles.tcDark : styles.tcLight]}>
@@ -216,7 +238,7 @@ const styles = StyleSheet.create({
   // The mockup's `.vid`: 210 tall, 22 round, the play mark in its middle, the words at its foot.
   video: { height: 210, justifyContent: "flex-end" },
   play: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
-  playFace: { width: 58, height: 58, alignItems: "center", justifyContent: "center", paddingLeft: 3 },
+  playFace: { width: 58, height: 58, alignItems: "center", justifyContent: "center", paddingLeft: 4 },
   videoWords: { padding: 14, gap: 2 },
   videoTitle: { color: "#FFFFFF", fontFamily: DB_FONTES.texto600, fontSize: 15, lineHeight: 20 },
   videoSub: { color: "rgba(255, 255, 255, 0.72)", fontFamily: DB_FONTES.texto400, fontSize: 12.5 },

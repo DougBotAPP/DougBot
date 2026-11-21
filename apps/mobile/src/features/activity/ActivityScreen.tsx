@@ -53,6 +53,7 @@ import { approvalAction } from "../approvals/logic";
 import { approvalHeadline, useApproveNow } from "../approvals/parts";
 import type { AskKind } from "../chat/ask-store";
 import { ASK_ICON } from "../chat/asks";
+import { SeeAllRow } from "../chats/HomeSection";
 import { dashboardWaitingCard } from "../dashboards/logic";
 import { isDeviceNotice } from "../devices/logic";
 import { DeviceNoticeActions, DeviceNoticeCard } from "../devices/notices";
@@ -154,9 +155,16 @@ function ActivityPage() {
   const reduced = useReducedMotion();
   // A decision taken while the page shows fades out and the rest close up; a new one fades in.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: CARD_OUT, layout: LinearTransition };
+  // Tudo says how many only once the list came: while it loads or after it failed, the word alone (never "Tudo · 0").
   const chipLabel = (c: DecisionChip) =>
-    c === "all" ? t("mobile.vidro.places.chipAll", { count: waitingCount }) : t(`mobile.vidro.places.chip.${c}`);
+    c === "all"
+      ? list.data
+        ? t("mobile.vidro.places.chipAll", { count: waitingCount })
+        : t("mobile.vidro.places.chip.all")
+      : t(`mobile.vidro.places.chip.${c}`);
   const deciding = view !== "done";
+  const inHistory = view === "history" || view === "done";
+  const failed = list.isError && !list.data;
   // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
   const asIs = !query.trim();
   return (
@@ -167,13 +175,17 @@ function ActivityPage() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
     >
       <Filters
-        items={[
-          // Only Tudo says how many (the mockups' chips): the kinds are a way to look, not more numbers.
-          ...DECISION_CHIPS.map((c) => ({ key: c, label: chipLabel(c) })),
-          // The history stays a tap away: everything that happened, and what was done.
-          { key: "history", label: t("mobile.vidro.places.chip.history"), divider: true },
-          { key: "done", label: t("mobile.activity.filter.done") },
-        ]}
+        items={
+          inHistory
+            ? // In the history: the way back to the decisions, and the history's own two views.
+              [
+                { key: "all", label: chipLabel("all") },
+                { key: "history", label: t("mobile.vidro.places.chip.history"), divider: true },
+                { key: "done", label: t("mobile.activity.filter.done") },
+              ]
+            : // The mock's four chips; only Tudo says how many: the kinds are a way to look, not more numbers.
+              DECISION_CHIPS.map((c) => ({ key: c, label: chipLabel(c) }))
+        }
         value={view}
         onChange={(key) => setView(key as View_)}
       />
@@ -189,7 +201,7 @@ function ActivityPage() {
         </LayoutAnimationConfig>
       ) : list.isLoading ? (
         <SkeletonList rows={4} />
-      ) : list.isError && !list.data ? (
+      ) : failed ? (
         <RetryLine onRetry={() => void list.refetch()} />
       ) : deciding && !asIs ? (
         <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
@@ -211,6 +223,10 @@ function ActivityPage() {
       ) : null}
       {/* What the team suggests: ideas to turn into the agents' way of working. */}
       {asIs && deciding && chip === "all" && !list.isLoading ? <TeamIdeas /> : null}
+      {/* The history a tap away, under what waits (the chips keep the mock's four). */}
+      {asIs && !inHistory && !list.isLoading && !failed ? (
+        <SeeAllRow label={t("mobile.vidro.places.seeHistory")} onPress={() => setView("history")} />
+      ) : null}
       {/* Kept rows under a load that failed: the line says so, what loaded stays readable. */}
       {list.isError && list.data && !list.isLoading ? <RetryLine onRetry={() => void list.refetch()} /> : null}
       {days.map(([group, groupItems]) => (
@@ -803,7 +819,8 @@ const styles = StyleSheet.create({
   // The decision, then "Mudar quando perguntar" on its own line at the card's words' edge.
   decision: { gap: 4 },
   // Cards 12 apart, at the screen's margin.
-  cards: { gap: 12, paddingHorizontal: 16 },
+  // 12 from the chips to the first card (the mock's `.chips` foot; the row keeps 4 of its own).
+  cards: { gap: 12, paddingHorizontal: 16, paddingTop: 8 },
   // A grouped panel at the screen's margin (running work, posts to schedule).
   panel: { paddingHorizontal: 16 },
   change: { paddingHorizontal: 16, paddingBottom: 12 },

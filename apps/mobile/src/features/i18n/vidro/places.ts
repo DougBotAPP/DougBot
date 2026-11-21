@@ -8,12 +8,16 @@ export const placesEn = {
     approvedShort: "approved",
     chipAll: "All · {{count}}",
     chip: {
+      /** Tudo before its count is known (loading, or the list failed): never "All · 0". */
+      all: "All",
       approve: "Approve",
       connect: "Connect",
       spend: "Spending",
       history: "History",
     },
     noneOfKind: "Nothing of this kind waits on you.",
+    /** Under the decisions: the way to what already happened (the mock's four chips have no room for it). */
+    seeHistory: "See the history",
     connect: "Connect",
     see: "See",
     schedule: "Schedule",
@@ -44,12 +48,14 @@ export const placesPtBR = {
     approvedShort: "aprovado",
     chipAll: "Tudo · {{count}}",
     chip: {
+      all: "Tudo",
       approve: "Aprovar",
       connect: "Conectar",
       spend: "Gastos",
       history: "Histórico",
     },
     noneOfKind: "Nada desse tipo espera você.",
+    seeHistory: "Ver o histórico",
     connect: "Conectar",
     see: "Ver",
     schedule: "Agendar",

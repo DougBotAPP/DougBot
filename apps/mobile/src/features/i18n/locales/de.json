@@ -3881,7 +3881,9 @@
         "whole": "Ganzes Video",
         "fromClient": "Kunde · aus dem Portal",
         "others": "Weitere Prüfungen",
-        "noNotes": "Noch keine Kommentare"
+        "noNotes": "Noch keine Kommentare",
+        "notesFailed": "Die Kommentare ließen sich nicht laden.",
+        "versionNumber": "Version {{n}}"
       }
     },
     "places": {
@@ -3891,7 +3893,8 @@
         "approve": "Genehmigen",
         "connect": "Verbinden",
         "spend": "Ausgaben",
-        "history": "Verlauf"
+        "history": "Verlauf",
+        "all": "Alles"
       },
       "noneOfKind": "Nichts dieser Art wartet auf dich.",
       "connect": "Verbinden",
@@ -3914,7 +3917,8 @@
       "things_other": "{{count}} Sachen",
       "callTitle": "{{name}} anrufen",
       "callVoice": "Live-Stimme",
-      "callPhone": "Telefonanruf"
+      "callPhone": "Telefonanruf",
+      "seeHistory": "Verlauf ansehen"
     },
     "phone": {
       "title": "Telefonanruf",

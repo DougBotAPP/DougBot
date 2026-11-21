@@ -3722,7 +3722,9 @@
         "whole": "動画全体",
         "fromClient": "クライアント · ポータルから",
         "others": "その他のレビュー",
-        "noNotes": "コメントはまだありません"
+        "noNotes": "コメントはまだありません",
+        "notesFailed": "コメントを読み込めませんでした。",
+        "versionNumber": "バージョン{{n}}"
       }
     },
     "places": {
@@ -3732,7 +3734,8 @@
         "approve": "承認",
         "connect": "接続",
         "spend": "支出",
-        "history": "履歴"
+        "history": "履歴",
+        "all": "すべて"
       },
       "noneOfKind": "この種類で待っているものはありません。",
       "connect": "接続",
@@ -3753,7 +3756,8 @@
       "things_other": "{{count}}件",
       "callTitle": "{{name}}に電話",
       "callVoice": "ライブ音声",
-      "callPhone": "電話"
+      "callPhone": "電話",
+      "seeHistory": "履歴を見る"
     },
     "phone": {
       "title": "電話",

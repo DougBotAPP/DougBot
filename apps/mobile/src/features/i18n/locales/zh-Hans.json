@@ -3722,7 +3722,9 @@
         "whole": "整个视频",
         "fromClient": "客户 · 来自门户",
         "others": "其他审阅",
-        "noNotes": "还没有评论"
+        "noNotes": "还没有评论",
+        "notesFailed": "无法加载评论。",
+        "versionNumber": "第 {{n}} 版"
       }
     },
     "places": {
@@ -3732,7 +3734,8 @@
         "approve": "批准",
         "connect": "连接",
         "spend": "支出",
-        "history": "历史"
+        "history": "历史",
+        "all": "全部"
       },
       "noneOfKind": "没有这类等你处理的事。",
       "connect": "连接",
@@ -3753,7 +3756,8 @@
       "things_other": "{{count}} 项",
       "callTitle": "给{{name}}打电话",
       "callVoice": "实时语音",
-      "callPhone": "电话"
+      "callPhone": "电话",
+      "seeHistory": "查看历史"
     },
     "phone": {
       "title": "电话",

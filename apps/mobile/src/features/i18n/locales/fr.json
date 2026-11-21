@@ -4025,7 +4025,9 @@
         "whole": "Vidéo entière",
         "fromClient": "Client · depuis le portail",
         "others": "Autres revues",
-        "noNotes": "Pas encore de commentaires"
+        "noNotes": "Pas encore de commentaires",
+        "notesFailed": "Impossible de charger les commentaires.",
+        "versionNumber": "{{n}}e version"
       }
     },
     "places": {
@@ -4035,7 +4037,8 @@
         "approve": "Approuver",
         "connect": "Connecter",
         "spend": "Dépenses",
-        "history": "Historique"
+        "history": "Historique",
+        "all": "Tout"
       },
       "noneOfKind": "Rien de ce type ne t'attend.",
       "connect": "Connecter",
@@ -4060,7 +4063,8 @@
       "things_other": "{{count}} de choses",
       "callTitle": "Appeler {{name}}",
       "callVoice": "Voix en direct",
-      "callPhone": "Appel téléphonique"
+      "callPhone": "Appel téléphonique",
+      "seeHistory": "Voir l'historique"
     },
     "phone": {
       "title": "Appel téléphonique",

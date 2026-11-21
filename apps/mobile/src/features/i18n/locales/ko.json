@@ -3722,7 +3722,9 @@
         "whole": "동영상 전체",
         "fromClient": "클라이언트 · 포털에서",
         "others": "다른 검토",
-        "noNotes": "아직 댓글이 없어요"
+        "noNotes": "아직 댓글이 없어요",
+        "notesFailed": "댓글을 불러올 수 없어요.",
+        "versionNumber": "버전 {{n}}"
       }
     },
     "places": {
@@ -3732,7 +3734,8 @@
         "approve": "승인",
         "connect": "연결",
         "spend": "지출",
-        "history": "기록"
+        "history": "기록",
+        "all": "전체"
       },
       "noneOfKind": "이런 종류는 기다리는 게 없어요.",
       "connect": "연결",
@@ -3753,7 +3756,8 @@
       "things_other": "{{count}}가지",
       "callTitle": "{{name}}에게 전화",
       "callVoice": "실시간 음성",
-      "callPhone": "전화 통화"
+      "callPhone": "전화 통화",
+      "seeHistory": "기록 보기"
     },
     "phone": {
       "title": "전화 통화",

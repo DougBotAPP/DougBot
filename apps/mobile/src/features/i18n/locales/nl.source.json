@@ -9790,5 +9790,17 @@
   },
   "vidro.chat.conversation": {
     "value": "Conversation"
+  },
+  "vidro.board.review.notesFailed": {
+    "value": "Couldn't load the comments."
+  },
+  "vidro.board.review.versionNumber": {
+    "value": "version {{n}}"
+  },
+  "vidro.places.chip.all": {
+    "value": "All"
+  },
+  "vidro.places.seeHistory": {
+    "value": "See the history"
   }
 }

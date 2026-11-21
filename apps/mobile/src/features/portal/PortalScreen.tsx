@@ -174,7 +174,7 @@ function Clients() {
             })}
             {answers[0] ? (
               <View>
-                <GlassLabel>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
+                <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
                 <AnswerCard entry={answers[0]} />
               </View>
             ) : null}
@@ -256,7 +256,7 @@ const ClientCard = memo(function ClientCard({
           </RNText>
         </View>
         {asked > 0 ? <GreenCount count={asked} /> : null}
-        <ProgressRing share={share} size={34} />
+        <ProgressRing share={share} />
       </GlassCard>
     </Pressable>
   );

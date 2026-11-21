@@ -26,7 +26,6 @@ import {
   PullOrbit,
   Segmented,
   SkeletonList,
-  Text,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { GlassChips, GlassLabel, GlassSegment } from "../portal/glass-parts";
@@ -34,6 +33,7 @@ import { matches } from "../search/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { TabScreen } from "../shell/TabScreen";
 import { statusIcon, statusTone } from "./logic";
@@ -123,17 +123,8 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
       {reviews.isLoading ? (
         <SkeletonList rows={4} />
       ) : reviews.isError && !reviews.data ? (
-        <View style={styles.center}>
-          <Text tone="muted" style={styles.centerText}>
-            {w.failed}
-          </Text>
-          <Button
-            variant="secondary"
-            size="sm"
-            label={t("mobile.common.retry")}
-            onPress={() => void reviews.refetch()}
-          />
-        </View>
+        // The same line as every tab's failed load (Decisões, Portal): what happened and "Tentar de novo".
+        <RetryLine onRetry={() => void reviews.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState
           size="page"
@@ -217,17 +208,7 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
           {reviews.isLoading ? (
             <SkeletonList rows={4} />
           ) : reviews.isError && !reviews.data ? (
-            <View style={styles.center}>
-              <Text tone="muted" style={styles.centerText}>
-                {w.failed}
-              </Text>
-              <Button
-                variant="secondary"
-                size="sm"
-                label={t("mobile.common.retry")}
-                onPress={() => void reviews.refetch()}
-              />
-            </View>
+            <RetryLine onRetry={() => void reviews.refetch()} />
           ) : chosen.length === 0 && query.trim() ? (
             <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
           ) : chosen.length === 0 ? (
@@ -249,7 +230,7 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
               ) : null}
               {rest.length > 0 ? (
                 <View>
-                  {featured ? <GlassLabel>{t("mobile.vidro.board.review.others")}</GlassLabel> : null}
+                  {featured ? <GlassLabel inset={16}>{t("mobile.vidro.board.review.others")}</GlassLabel> : null}
                   <GroupedList>
                     {rest.map((r) => (
                       <ReviewRow key={r.id} review={r} mine={r.sender?.id === meId} />
@@ -345,8 +326,6 @@ const styles = StyleSheet.create({
   who: { paddingHorizontal: 16, paddingBottom: 10, flexDirection: "row" },
   narrow: { paddingBottom: 10 },
   in: { paddingHorizontal: 16, gap: 16 },
-  center: { alignItems: "center", gap: 12, paddingVertical: 32 },
-  centerText: { textAlign: "center" },
   chip: { marginTop: 6 },
   cover: { width: 36, height: 45, borderRadius: 6 },
 });

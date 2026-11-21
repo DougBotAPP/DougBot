@@ -3722,7 +3722,9 @@
         "whole": "Seluruh video",
         "fromClient": "Klien · dari portal",
         "others": "Tinjauan lainnya",
-        "noNotes": "Belum ada komentar"
+        "noNotes": "Belum ada komentar",
+        "notesFailed": "Komentar tidak bisa dimuat.",
+        "versionNumber": "versi {{n}}"
       }
     },
     "places": {
@@ -3732,7 +3734,8 @@
         "approve": "Setujui",
         "connect": "Hubungkan",
         "spend": "Pengeluaran",
-        "history": "Riwayat"
+        "history": "Riwayat",
+        "all": "Semua"
       },
       "noneOfKind": "Tidak ada yang seperti ini menunggu kamu.",
       "connect": "Hubungkan",
@@ -3753,7 +3756,8 @@
       "things_other": "{{count}} hal",
       "callTitle": "Telepon {{name}}",
       "callVoice": "Suara langsung",
-      "callPhone": "Telepon"
+      "callPhone": "Telepon",
+      "seeHistory": "Lihat riwayat"
     },
     "phone": {
       "title": "Telepon",

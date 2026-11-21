@@ -4025,7 +4025,9 @@
         "whole": "Video intero",
         "fromClient": "Cliente · dal portale",
         "others": "Altre revisioni",
-        "noNotes": "Ancora nessun commento"
+        "noNotes": "Ancora nessun commento",
+        "notesFailed": "Non è stato possibile caricare i commenti.",
+        "versionNumber": "versione {{n}}"
       }
     },
     "places": {
@@ -4035,7 +4037,8 @@
         "approve": "Approva",
         "connect": "Collega",
         "spend": "Spese",
-        "history": "Cronologia"
+        "history": "Cronologia",
+        "all": "Tutto"
       },
       "noneOfKind": "Niente di questo tipo ti aspetta.",
       "connect": "Collega",
@@ -4060,7 +4063,8 @@
       "things_other": "{{count}} di cose",
       "callTitle": "Chiama {{name}}",
       "callVoice": "Voce dal vivo",
-      "callPhone": "Telefonata"
+      "callPhone": "Telefonata",
+      "seeHistory": "Vedi la cronologia"
     },
     "phone": {
       "title": "Telefonata",

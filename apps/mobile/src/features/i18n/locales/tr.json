@@ -3881,7 +3881,9 @@
         "whole": "Tüm video",
         "fromClient": "Müşteri · portaldan",
         "others": "Diğer incelemeler",
-        "noNotes": "Henüz yorum yok"
+        "noNotes": "Henüz yorum yok",
+        "notesFailed": "Yorumlar yüklenemedi.",
+        "versionNumber": "sürüm {{n}}"
       }
     },
     "places": {
@@ -3891,7 +3893,8 @@
         "approve": "Onayla",
         "connect": "Bağla",
         "spend": "Harcama",
-        "history": "Geçmiş"
+        "history": "Geçmiş",
+        "all": "Tümü"
       },
       "noneOfKind": "Bu türden seni bekleyen bir şey yok.",
       "connect": "Bağla",
@@ -3914,7 +3917,8 @@
       "things_other": "{{count}} şey",
       "callTitle": "{{name}} ile konuş",
       "callVoice": "Canlı ses",
-      "callPhone": "Telefon görüşmesi"
+      "callPhone": "Telefon görüşmesi",
+      "seeHistory": "Geçmişi gör"
     },
     "phone": {
       "title": "Telefon görüşmesi",

@@ -4025,7 +4025,9 @@
         "whole": "Video completo",
         "fromClient": "Cliente · desde el portal",
         "others": "Otras revisiones",
-        "noNotes": "Aún no hay comentarios"
+        "noNotes": "Aún no hay comentarios",
+        "notesFailed": "No se pudieron cargar los comentarios.",
+        "versionNumber": "versión {{n}}"
       }
     },
     "places": {
@@ -4035,7 +4037,8 @@
         "approve": "Aprobar",
         "connect": "Conectar",
         "spend": "Gastos",
-        "history": "Historial"
+        "history": "Historial",
+        "all": "Todo"
       },
       "noneOfKind": "Nada de este tipo te espera.",
       "connect": "Conectar",
@@ -4060,7 +4063,8 @@
       "things_other": "{{count}} de cosas",
       "callTitle": "Llamar a {{name}}",
       "callVoice": "Voz en vivo",
-      "callPhone": "Llamada telefónica"
+      "callPhone": "Llamada telefónica",
+      "seeHistory": "Ver el historial"
     },
     "phone": {
       "title": "Llamada telefónica",

@@ -351,7 +351,7 @@ export const REVIEWS = [
   {
     id: REVIEW_VISTA,
     medium: "video",
-    title: "Vista Mar · versão 3",
+    title: "Vista Mar",
     client: "Vento Sul",
     status: "in_review",
     version: 3,
@@ -360,7 +360,7 @@ export const REVIEWS = [
     agent: { id: "a-sony", name: "Sony", handle: "sony" },
     channelId: VENTO,
     threadId: null,
-    openNotes: 2,
+    openNotes: 1,
     updatedAt: ago(40),
     createdAt: ago(60 * 26),
   },
@@ -521,15 +521,17 @@ export const FIXTURES: Fixture[] = [
     mobileErrorReports: null,
     errorReports: null,
   }),
-  fixed("GET", "/api/instance", {
-    name: "DougBot",
+  // The server's check (`readInstance`): `name` keeps the original project's name on every DougBot server, and its own
+  // address is wherever this answers, so a second harness or a proxy in front of it is still "this server".
+  fixed("GET", "/api/instance", (_m: RegExpMatchArray, url: URL) => ({
+    name: "agentes.chat",
     version: "harness",
     api: 99,
     minApi: 1,
-    url: "http://localhost:8098",
+    url: url.origin,
     signIn: { email: true, google: true, github: false, apple: true },
     signup: "open",
-  }),
+  })),
   get("/agents", { agents: AGENTS }),
   get(`/agents/${ID}`, (m: RegExpMatchArray) => AGENTS.find((a) => a.id === m[1]) ?? {}),
   get("/members", { members: PEOPLE }),
@@ -581,7 +583,7 @@ export const FIXTURES: Fixture[] = [
               body: "Trocar a música",
               author: { id: "c-mariana", name: "Mariana" },
               fromClient: true,
-              sent: true,
+              sent: false,
               createdAt: ago(60 * 3),
             },
           ]
