@@ -3,17 +3,29 @@ import {
   HOP_MS,
   holdsOpen,
   PULL_DONE_MS,
+  PULL_FADE,
   PULL_HEAD,
   type PullPhase,
+  pullHeadTop,
   pullPhase,
   pullPose,
 } from "@dougbot/ui/motion/pull";
-import { cloneElement, type ReactElement, useEffect, useRef, useState } from "react";
-import { Platform, type RefreshControlProps, StyleSheet, View } from "react-native";
-import Animated, {
+import {
+  Canvas,
+  Group,
+  LinearGradient,
+  Mask,
+  Rect,
+  type SkImage,
+  Skia,
+  Image as SkiaImage,
+  vec,
+} from "@shopify/react-native-skia";
+import { cloneElement, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { PixelRatio, Platform, type RefreshControlProps, StyleSheet, useWindowDimensions } from "react-native";
+import {
   Easing,
   type SharedValue,
-  useAnimatedStyle,
   useDerivedValue,
   useFrameCallback,
   useSharedValue,
@@ -21,7 +33,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useReducedMotion, useTheme } from "../theme";
-import { DougFace } from "./DougFace";
+import { DougEyes, useDougEyes } from "./DougFace";
+import { eyeInk, headArt } from "./doug-art";
 
 /** Where he is drawn: iOS, where a pull opens a gap over the list. Android's list doesn't move: its wheel stays. */
 export const PULL_WITH_DOUG = Platform.OS === "ios";
@@ -63,11 +76,44 @@ export function useDougRefresh(control: ReactElement<RefreshControlProps> | unde
   return { refreshControl, refreshing, done: doneAt !== null };
 }
 
+/** His head without eyes, drawn once per look and density from the identity's SVG (as the Live Activity's faces). */
+const heads = new Map<string, SkImage | null>();
+function headImage(dark: boolean, px: number): SkImage | null {
+  const key = `${dark ? "d" : "l"}${px}`;
+  if (heads.has(key)) return heads.get(key) ?? null;
+  let image: SkImage | null = null;
+  try {
+    const svg = Skia.SVG.MakeFromString(headArt(dark).replace(/^<svg /, `<svg width="${px}" height="${px}" `));
+    const surface = Skia.Surface.Make(px, px);
+    if (svg && surface) {
+      surface.getCanvas().drawSvg(svg, px, px);
+      surface.flush();
+      image = surface.makeImageSnapshot();
+    }
+  } catch {
+    image = null;
+  }
+  heads.set(key, image);
+  return image;
+}
+
+/** The canvas' height under the top bar: the deepest pull he follows, and his room. */
+const CANVAS_H = 172;
+const EDGE_MAX = 160;
+/** The fade's stops: a smoothstep from all of him to nothing at the list's edge (`pullFadeAlpha`). */
+const FADE_STOPS = [0, 0.25, 0.5, 0.75, 1];
+const FADE_COLORS = FADE_STOPS.map((k) => {
+  const a = 1 - k * k * (3 - 2 * k);
+  return `rgba(255, 255, 255, ${a.toFixed(3)})`;
+});
+
 /**
- * The Doug in the gap a pull opens over a list (docs/adr/doug-0060-animations.md): he rises from behind the list's
- * top edge in step with the finger, his eyes opening wider and looking up; past the threshold he is up, surprised,
- * and hops when the reload catches; reloading he looks left and right, bobbing; done, he smiles and slides back down
- * as the list closes. All of it from the scroll's offset on the UI thread. Reduced motion: he fades in and out, still.
+ * The Doug in the gap a pull opens over a list (docs/adr/doug-0060-animations.md). He rides on the list's top edge and
+ * comes out from behind it through a soft fade (never a hard cut: an alpha mask, all of him above the band, nothing at
+ * the edge), only as far as the gap has room, so he never goes up under the top bar (`pullHeadTop`). His eyes open
+ * wider and look up as the pull goes; past the threshold he is surprised and hops when the refresh catches; reloading
+ * he looks left and right, bobbing; done, he smiles and sinks back behind the edge. One Skia canvas, every value from
+ * the scroll's offset on the UI thread. Reduced motion: he fades in and out, still.
  *
  * `y` is the list's scroll offset (negative while pulled); `top` the gap's top on screen (under the fixed header).
  */
@@ -82,7 +128,14 @@ export function PullDoug({
   refreshing: boolean;
   done: boolean;
 }) {
+  const { scheme } = useTheme();
   const reduced = useReducedMotion();
+  const dark = scheme === "dark";
+  const { width } = useWindowDimensions();
+  const image = useMemo(
+    () => (PULL_WITH_DOUG ? headImage(dark, Math.round(PULL_HEAD * PixelRatio.get())) : null),
+    [dark],
+  );
   const on = useSharedValue(refreshing);
   const finished = useSharedValue(done);
   const clock = useSharedValue(0);
@@ -111,6 +164,7 @@ export function PullDoug({
   );
 
   const depth = useDerivedValue(() => (y.value < 0 ? -y.value : 0));
+  const edge = useDerivedValue(() => Math.min(depth.value, EDGE_MAX));
   const phase = useDerivedValue<PullPhase>(() =>
     on.value ? "refreshing" : finished.value ? "done" : pullPhase(depth.value, false, null),
   );
@@ -119,29 +173,43 @@ export function PullDoug({
   const lookX = useDerivedValue(() => pose.value.lookX);
   const lookY = useDerivedValue(() => pose.value.lookY);
   const open = useDerivedValue(() => pose.value.open);
+  const eyes = useDougEyes({
+    art: "head",
+    size: PULL_HEAD,
+    face: "idle",
+    alive: false,
+    seed: 1,
+    drive: { face, lookX, lookY, open },
+  });
 
-  // The gap: as tall as the pull, its bottom the list's edge; he is anchored there and rises out of it.
-  const gap = useAnimatedStyle(() => ({ height: Math.min(depth.value, 160) }));
-  const head = useAnimatedStyle(() => ({
-    opacity: pose.value.opacity,
-    transform: [{ translateY: (1 - pose.value.rise) * (PULL_HEAD + SINK) + pose.value.bob + hopY.value }],
-  }));
-  if (!PULL_WITH_DOUG) return null;
+  const x = width / 2 - PULL_HEAD / 2;
+  const place = useDerivedValue(() => [
+    { translateX: x },
+    { translateY: pullHeadTop(edge.value, pose.value.rise) + pose.value.bob + hopY.value },
+  ]);
+  const opacity = useDerivedValue(() => pose.value.opacity);
+  const fadeFrom = useDerivedValue(() => vec(0, edge.value - PULL_FADE));
+  const fadeTo = useDerivedValue(() => vec(0, edge.value));
+  if (!PULL_WITH_DOUG || !image) return null;
   return (
-    <Animated.View pointerEvents="none" style={[styles.gap, { top }, gap]}>
-      <View style={styles.bottom}>
-        <Animated.View style={head}>
-          <DougFace size={PULL_HEAD} art="head" alive={false} drive={{ face, lookX, lookY, open }} />
-        </Animated.View>
-      </View>
-    </Animated.View>
+    <Canvas pointerEvents="none" style={[styles.canvas, { top, width }]}>
+      <Mask
+        mode="alpha"
+        mask={
+          <Rect x={0} y={0} width={width} height={CANVAS_H}>
+            <LinearGradient start={fadeFrom} end={fadeTo} colors={FADE_COLORS} positions={FADE_STOPS} />
+          </Rect>
+        }
+      >
+        <Group transform={place} opacity={opacity}>
+          <SkiaImage image={image} x={0} y={0} width={PULL_HEAD} height={PULL_HEAD} fit="fill" />
+          <DougEyes eyes={eyes} ink={eyeInk("head", dark)} />
+        </Group>
+      </Mask>
+    </Canvas>
   );
 }
 
-/** How far his chin stays under the edge when he is all the way up (he peeks, he doesn't climb out). */
-const SINK = 6;
-
 const styles = StyleSheet.create({
-  gap: { position: "absolute", left: 0, right: 0, overflow: "hidden" },
-  bottom: { position: "absolute", left: 0, right: 0, bottom: -SINK, alignItems: "center" },
+  canvas: { position: "absolute", left: 0, height: CANVAS_H },
 });

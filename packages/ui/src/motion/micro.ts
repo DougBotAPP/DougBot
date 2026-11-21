@@ -38,21 +38,30 @@ export function messageEnters(createdAt: number, listShownAt: number, reduced: b
   return !reduced && createdAt > listShownAt;
 }
 
-/** The send arrow: up and out (points, ms), then back in from below once the message is on its way. */
-export const SEND_FLY = { up: 22, outMs: 160, backMs: 220 } as const;
+/**
+ * A send: the button stays where it is and pops (1 → 1.12 → 1 on a quick spring-like ease, ~220 ms, the arrow in
+ * place) with a soft lime glow around it that swells and fades. Reduced motion: the glow's fade alone.
+ */
+export const SEND_POP = { peak: 1.12, upMs: 80, settleMs: 140, glowInMs: 50, glowMs: 380 } as const;
+/** How long the button stays after a send, so its pop is seen before it gives way (the glow's length). */
+export const SEND_POP_MS = SEND_POP.glowMs;
 
-/** The send arrow at `p` (0 → 1 over out and back): where it is and how visible. */
-export function sendArrow(p: number): { y: number; opacity: number } {
+export function sendPop(ms: number, reduced: boolean): { scale: number; glow: number; glowScale: number } {
   "worklet";
-  const out = SEND_FLY.outMs / (SEND_FLY.outMs + SEND_FLY.backMs);
-  if (p <= 0 || p >= 1) return { y: 0, opacity: 1 };
-  if (p < out) {
-    const k = p / out;
-    return { y: -SEND_FLY.up * k * k, opacity: 1 - k };
+  const P = SEND_POP;
+  let glow = 0;
+  if (ms > 0 && ms < P.glowMs)
+    glow = ms < P.glowInMs ? ms / P.glowInMs : 1 - ((ms - P.glowInMs) / (P.glowMs - P.glowInMs)) ** 1.6;
+  const glowScale = 1 + 0.35 * (ms <= 0 ? 0 : ms >= P.glowMs ? 1 : ms / P.glowMs);
+  if (reduced || ms <= 0 || ms >= P.upMs + P.settleMs) return { scale: 1, glow, glowScale: reduced ? 1 : glowScale };
+  if (ms < P.upMs) {
+    const k = ms / P.upMs;
+    return { scale: 1 + (P.peak - 1) * (1 - (1 - k) ** 2), glow, glowScale };
   }
-  const k = (p - out) / (1 - out);
-  const e = 1 - (1 - k) * (1 - k);
-  return { y: SEND_FLY.up * 0.6 * (1 - e), opacity: e };
+  // Back down with a touch of spring: a small dip under 1 that settles by the end.
+  const k = (ms - P.upMs) / P.settleMs;
+  const spring = Math.exp(-4.2 * k) * Math.cos(k * Math.PI * 1.25);
+  return { scale: 1 + (P.peak - 1) * spring * (1 - k), glow, glowScale };
 }
 
 /** The approve check drawing itself: the stroke's share drawn at `ms`, and the light confetti (important ones only). */

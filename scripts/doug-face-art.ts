@@ -9,4 +9,6 @@ import { dougFaceArt } from "../packages/ui/scripts/doug-face-art-source";
 
 const out = join(import.meta.dir, "../packages/ui/src/motion/doug-face-art.gen.ts");
 writeFileSync(out, dougFaceArt());
+// In the repo's format, as everything else checked in.
+Bun.spawnSync([join(import.meta.dir, "../node_modules/.bin/biome"), "format", "--write", out]);
 console.log(`wrote ${out}`);

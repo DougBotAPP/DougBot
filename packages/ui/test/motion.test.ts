@@ -10,7 +10,17 @@ import {
   idleBlink,
   SHUT,
 } from "../src/motion/doug-face";
-import { introHead, LAUNCH_MOTION, launchFrame, launchLength, type TileBox } from "../src/motion/launch";
+import {
+  HEAD_BELOW,
+  introHead,
+  LAUNCH_MOTION,
+  launchFrame,
+  launchLength,
+  NATIVE_TILE_SCALE,
+  type TileBox,
+  tileGlow,
+  tilePop,
+} from "../src/motion/launch";
 import {
   CHECK_DRAW_MS,
   CONFETTI_COLORS,
@@ -19,11 +29,27 @@ import {
   confettiPiece,
   importantApproval,
   messageEnters,
-  sendArrow,
+  SEND_POP,
+  SEND_POP_MS,
+  sendPop,
   tabPillX,
   toastNod,
 } from "../src/motion/micro";
-import { holdsOpen, hop, PULL_ARM, PULL_DONE_MS, pullPhase, pullPose, pullRise } from "../src/motion/pull";
+import {
+  holdsOpen,
+  hop,
+  PULL_ARM,
+  PULL_DONE_MS,
+  PULL_FADE,
+  PULL_HEAD,
+  PULL_HOLD,
+  PULL_TOP_ROOM,
+  pullFadeAlpha,
+  pullHeadTop,
+  pullPhase,
+  pullPose,
+  pullRise,
+} from "../src/motion/pull";
 
 describe("the Doug's eyes", () => {
   test("at rest they are the drawer's pills: 11 wide, 20.8 tall, leaning 5°", () => {
@@ -125,6 +151,39 @@ describe("pull to refresh", () => {
     }
   });
 
+  test("he rides on the list's edge, out only as far as the gap has room, never above the top bar", () => {
+    // Every pull: his box's top under the gap's top (the top bar), its bottom never under the list's edge.
+    for (let depth = 0; depth <= 160; depth += 2) {
+      const top = pullHeadTop(depth, 1);
+      expect(top).toBeGreaterThanOrEqual(Math.min(depth, PULL_TOP_ROOM) - 1e-9);
+      expect(top).toBeLessThanOrEqual(depth);
+    }
+    // Held (the refresh's gap): all of him above the fade, with room above and below, centered in the gap.
+    const top = pullHeadTop(PULL_HOLD, 1);
+    const drawnTop = top + 4;
+    const drawnBottom = top + PULL_HEAD - 4;
+    expect(drawnTop).toBeGreaterThanOrEqual(12);
+    expect(drawnBottom).toBeLessThanOrEqual(PULL_HOLD - PULL_FADE + 2);
+    expect(Math.abs(drawnTop - (PULL_HOLD - drawnBottom))).toBeLessThanOrEqual(6);
+    // His eyes (at 58% of his box) are entirely clear of the fade.
+    expect(pullFadeAlpha(top + PULL_HEAD * 0.58 + 6, PULL_HOLD)).toBe(1);
+    // Behind the edge: done and slid away, he is wholly under it.
+    expect(pullHeadTop(PULL_HOLD, 0)).toBe(PULL_HOLD);
+  });
+
+  test("the fade into the list's edge is soft: no step anywhere in it", () => {
+    expect(pullFadeAlpha(PULL_HOLD, PULL_HOLD)).toBe(0);
+    expect(pullFadeAlpha(PULL_HOLD + 10, PULL_HOLD)).toBe(0);
+    expect(pullFadeAlpha(PULL_HOLD - PULL_FADE, PULL_HOLD)).toBe(1);
+    let last = 0;
+    for (let y = PULL_HOLD; y >= PULL_HOLD - PULL_FADE; y -= 0.5) {
+      const a = pullFadeAlpha(y, PULL_HOLD);
+      expect(a).toBeGreaterThanOrEqual(last);
+      expect(a - last).toBeLessThan(0.1);
+      last = a;
+    }
+  });
+
   test("his eyes open wider near the threshold and he is surprised past it", () => {
     expect(pullPose("pulling", 10, 0, false).open).toBe(1);
     expect(pullPose("pulling", PULL_ARM - 2, 0, false).open).toBeGreaterThan(1.1);
@@ -169,18 +228,38 @@ describe("the launch", () => {
   const from: TileBox = { x: 148, y: 380, size: 93.75 };
   const to: TileBox = { x: 16, y: 69, size: 28 };
 
-  test("the first frame is the native image: the tile centered, his head in place, eyes open", () => {
+  /** The tile's box for a scale about its middle. */
+  const boxAt = (k: number) => ({ x: from.x + (from.size * (1 - k)) / 2, y: from.y + (from.size * (1 - k)) / 2 });
+
+  test("the first frame is the native image: the empty tile, small, centered; the Doug out of sight under it", () => {
     const f = launchFrame(0, null, from, to, false);
-    expect(f).toMatchObject({ x: from.x, y: from.y, scale: 1, tileOpacity: 1, stage: 1, head: 0, blink: 0, open: 1 });
-    expect(f.face).toBe("idle");
-    expect(f.done).toBe(false);
+    expect(f.scale).toBe(NATIVE_TILE_SCALE);
+    expect(f.x).toBeCloseTo(boxAt(NATIVE_TILE_SCALE).x, 5);
+    expect(f.y).toBeCloseTo(boxAt(NATIVE_TILE_SCALE).y, 5);
+    expect(f).toMatchObject({ tileOpacity: 1, stage: 1, head: HEAD_BELOW, blink: 0, glow: 0, done: false });
+    expect(HEAD_BELOW).toBeGreaterThan(0.85);
   });
 
-  test("he ducks, pops up past his place and settles by the intro's end", () => {
-    expect(introHead(LAUNCH_MOTION.duck - 1)).toBeGreaterThan(0.05);
-    const pop = Math.min(...Array.from({ length: 40 }, (_, i) => introHead(LAUNCH_MOTION.duck + i * 10)));
-    expect(pop).toBeLessThan(0);
-    expect(introHead(LAUNCH_MOTION.intro)).toBe(0);
+  test("the tile pops first: up past its size on a spring, settled, with a lime glow that comes and goes", () => {
+    const pops = Array.from({ length: 27 }, (_, i) => tilePop(i * 10));
+    expect(Math.max(...pops)).toBeGreaterThan(1.03);
+    expect(Math.max(...pops)).toBeLessThan(1.1);
+    expect(tilePop(LAUNCH_MOTION.pop)).toBe(1);
+    // Scaled about its middle: the box stays centered on the full tile's middle.
+    const mid = launchFrame(100, null, from, to, false);
+    expect(mid.x + (from.size * mid.scale) / 2).toBeCloseTo(from.x + from.size / 2, 5);
+    expect(tileGlow(90).glow).toBeGreaterThan(0.8);
+    expect(tileGlow(LAUNCH_MOTION.glowMs).glow).toBe(0);
+  });
+
+  test("then the Doug: he rises into the tile after the pop starts, a little past his place, the logo by the end", () => {
+    expect(introHead(LAUNCH_MOTION.riseFrom)).toBe(HEAD_BELOW);
+    expect(LAUNCH_MOTION.riseFrom).toBeGreaterThan(0);
+    const past = Math.min(...Array.from({ length: 30 }, (_, i) => introHead(LAUNCH_MOTION.riseFrom + i * 10)));
+    expect(past).toBeLessThan(0);
+    expect(past).toBeGreaterThan(-0.12);
+    expect(introHead(LAUNCH_MOTION.riseTo)).toBe(0);
+    expect(LAUNCH_MOTION.riseTo).toBeLessThanOrEqual(LAUNCH_MOTION.intro);
     expect(launchFrame(LAUNCH_MOTION.blinkAt + LAUNCH_MOTION.blinkMs / 2, null, from, to, false).blink).toBeCloseTo(
       1,
       1,
@@ -199,17 +278,21 @@ describe("the launch", () => {
     expect(end.face).toBe("happy");
   });
 
-  test("never waits for the intro: ready at once, only the flight plays", () => {
+  test("never waits for the intro: ready at once, only the short flight plays, and he lands in it as the logo", () => {
     expect(launchLength(0, false)).toBe(LAUNCH_MOTION.exit);
+    expect(LAUNCH_MOTION.exit).toBeLessThanOrEqual(400);
     const mid = launchFrame(LAUNCH_MOTION.exit / 2, 0, from, to, false);
     expect(mid.x).toBeLessThan(from.x);
     expect(mid.done).toBe(false);
-    expect(launchFrame(LAUNCH_MOTION.exit, 0, from, to, false).done).toBe(true);
+    const end = launchFrame(LAUNCH_MOTION.exit, 0, from, to, false);
+    expect(end.done).toBe(true);
+    expect(end.head).toBeCloseTo(0, 5);
+    expect(end.scale * from.size).toBeCloseTo(to.size, 5);
   });
 
   test("not ready, he waits in place, the stage up", () => {
     const f = launchFrame(5000, null, from, to, false);
-    expect(f).toMatchObject({ x: from.x, y: from.y, scale: 1, stage: 1, done: false });
+    expect(f).toMatchObject({ x: from.x, y: from.y, scale: 1, stage: 1, head: 0, done: false });
   });
 
   test("with no header to land in, the tile lifts and fades", () => {
@@ -218,14 +301,17 @@ describe("the launch", () => {
     expect(end.tileOpacity).toBeCloseTo(0, 5);
   });
 
-  test("reduced motion: nothing moves, a short fade once ready", () => {
+  test("reduced motion: nothing moves; the Doug fades into the native image's tile, a short fade once ready", () => {
     for (const ms of [0, 100, 300, 600]) {
       const f = launchFrame(ms, null, from, to, true);
-      expect(f).toMatchObject({ x: from.x, y: from.y, scale: 1, head: 0, blink: 0, stage: 1 });
+      expect(f).toMatchObject({ scale: NATIVE_TILE_SCALE, head: 0, blink: 0, stage: 1, glow: 0 });
+      expect(f.x).toBeCloseTo(boxAt(NATIVE_TILE_SCALE).x, 5);
     }
+    expect(launchFrame(0, null, from, to, true).headOpacity).toBe(0);
+    expect(launchFrame(LAUNCH_MOTION.reducedIn, null, from, to, true).headOpacity).toBe(1);
     const half = launchFrame(LAUNCH_MOTION.reducedExit / 2, 0, from, to, true);
     expect(half.stage).toBeCloseTo(0.5, 5);
-    expect(half.x).toBe(from.x);
+    expect(half.scale).toBe(NATIVE_TILE_SCALE);
     expect(launchFrame(LAUNCH_MOTION.reducedExit, 0, from, to, true).done).toBe(true);
     expect(launchLength(0, true)).toBe(LAUNCH_MOTION.reducedExit);
   });
@@ -246,12 +332,28 @@ describe("small motions", () => {
     expect(messageEnters(2000, 1000, true)).toBe(false);
   });
 
-  test("the send arrow flies up and out, then comes back", () => {
-    expect(sendArrow(0)).toEqual({ y: 0, opacity: 1 });
-    const out = sendArrow(0.4);
-    expect(out.y).toBeLessThan(0);
-    expect(out.opacity).toBeLessThan(1);
-    expect(sendArrow(1)).toEqual({ y: 0, opacity: 1 });
+  test("a send pops the button in place, 1 → 1.12 → 1 in about 220 ms, with a lime glow that fades", () => {
+    expect(sendPop(0, false)).toMatchObject({ scale: 1, glow: 0 });
+    const peak = Math.max(...Array.from({ length: 23 }, (_, i) => sendPop(i * 10, false).scale));
+    expect(peak).toBeCloseTo(SEND_POP.peak, 2);
+    expect(sendPop(SEND_POP.upMs + SEND_POP.settleMs, false).scale).toBe(1);
+    for (let ms = 0; ms <= 400; ms += 10) {
+      const p = sendPop(ms, false);
+      expect(p.scale).toBeGreaterThan(0.97);
+      expect(p.scale).toBeLessThanOrEqual(SEND_POP.peak + 1e-9);
+    }
+    expect(sendPop(SEND_POP.glowInMs, false).glow).toBeCloseTo(1, 5);
+    expect(sendPop(SEND_POP.glowMs, false).glow).toBe(0);
+    expect(SEND_POP_MS).toBeGreaterThanOrEqual(SEND_POP.upMs + SEND_POP.settleMs);
+  });
+
+  test("reduced motion: the send keeps its size, only the glow fades", () => {
+    for (let ms = 0; ms <= 400; ms += 20) {
+      const p = sendPop(ms, true);
+      expect(p.scale).toBe(1);
+      expect(p.glowScale).toBe(1);
+    }
+    expect(sendPop(SEND_POP.glowInMs, true).glow).toBeCloseTo(1, 5);
   });
 
   test("the approve check draws itself; the confetti is lime, falls and fades", () => {
@@ -281,8 +383,8 @@ describe("small motions", () => {
 
 describe("the web face's art", () => {
   test("is the drawers' drawing as scripts/doug-face-art.ts writes it", async () => {
-    const { dougFaceArt } = await import("../scripts/doug-face-art-source");
-    const file = await Bun.file(new URL("../src/motion/doug-face-art.gen.ts", import.meta.url).pathname).text();
-    expect(file).toBe(dougFaceArt());
+    const { dougFaceArtValues } = await import("../scripts/doug-face-art-source");
+    const { DOUG_FACE_ART } = await import("../src/motion/doug-face-art.gen");
+    expect(DOUG_FACE_ART).toEqual(dougFaceArtValues());
   });
 });

@@ -11,8 +11,9 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { NATIVE_TILE_SCALE } from "@dougbot/ui/motion/launch";
 import { svgDoBot } from "../src/brand/bots";
-import { iconSvg, SHIPPED_ICON } from "../src/brand/doug-icons.js";
+import { iconParts, iconSvg, SHIPPED_ICON } from "../src/brand/doug-icons.js";
 import { opaquePng, png } from "./icon-png.mjs";
 
 const out = join(import.meta.dir, "..", "assets", "images");
@@ -33,12 +34,13 @@ writeFileSync(join(out, "icon-tinted.png"), opaquePng(iconSvg(night, "tinted"), 
 writeFileSync(join(out, "adaptive-icon-background.png"), opaquePng(iconSvg(SHIPPED_ICON, "back"), S));
 writeFileSync(join(out, "adaptive-icon.png"), png(iconSvg(SHIPPED_ICON, "front"), S));
 writeFileSync(join(out, "adaptive-icon-monochrome.png"), png(iconSvg(SHIPPED_ICON, "mono"), S));
-// The native launch image: the official logo (the Doug peeking from the green tile's corner) with the corners of
-// `DougFace`'s tile, transparent around it (the splash's background is the theme's), the tile 400 of the 512 px at
-// 120 pt on screen: the same picture `LaunchSplash` starts with and animates (docs/adr/doug-0060-animations.md).
-const TILE = 400;
-const logo = iconSvg({ ...SHIPPED_ICON, pose: "peek" })
-  .replace(/^<svg[^>]*>/, "")
+// The native launch image: the green glass tile, empty (the Doug comes into it once the app draws), with the corners of
+// `DougFace`'s tile, transparent around it (the splash's background is the theme's), at the size the launch's pop
+// starts from (`NATIVE_TILE_SCALE` of the full tile, which is 400 of the 512 px at 120 pt on screen): the very first
+// frame `LaunchSplash` animates (docs/adr/doug-0060-animations.md).
+const TILE = 400 * NATIVE_TILE_SCALE;
+const ground = iconParts({ ...SHIPPED_ICON, pose: "peek" })
+  .ground.replace(/^<svg[^>]*>/, "")
   .replace(/<\/svg>$/, "");
 const at = (512 - TILE) / 2;
 writeFileSync(
@@ -46,8 +48,8 @@ writeFileSync(
   png(
     svg(
       512,
-      `<defs><clipPath id="tile"><rect x="${at}" y="${at}" width="${TILE}" height="${TILE}" rx="${Math.round(TILE * 0.28)}"/></clipPath></defs>` +
-        `<g clip-path="url(#tile)"><g transform="translate(${at} ${at}) scale(${TILE / 1024})">${logo}</g></g>`,
+      `<defs><clipPath id="tile"><rect x="${at}" y="${at}" width="${TILE}" height="${TILE}" rx="${Math.round(TILE * 0.28 * 100) / 100}"/></clipPath></defs>` +
+        `<g clip-path="url(#tile)"><g transform="translate(${at} ${at}) scale(${TILE / 1024})">${ground}</g></g>`,
     ),
     512,
   ),

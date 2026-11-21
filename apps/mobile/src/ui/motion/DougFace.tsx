@@ -35,6 +35,8 @@ export interface DougDrive {
   blink?: SharedValue<number>;
   /** His head inside the picture, as a share of its side (+ down): the logo's peek. */
   head?: SharedValue<number>;
+  /** His head's opacity (the launch's reduced-motion fade in). */
+  headOpacity?: SharedValue<number>;
 }
 
 export interface DougFaceProps {
@@ -61,29 +63,26 @@ const SWAP_MS = 180;
 const BLINK_HALF = 70;
 
 /**
- * The Doug's face that moves (docs/adr/doug-0060-animations.md): the identity's own drawing, still, with his eyes drawn
- * over it by Skia from `@dougbot/ui/motion/doug-face`, every change on the UI thread (Reanimated drives Skia's values
- * directly: no render, no JS loop). Idle he blinks now and then; the faces are idle, looking left or right, happy,
- * thinking, sleeping, surprised and a wink. One component for the launch, pull to refresh, empty states and his
- * avatar. Hidden from screen readers (the place around it says what it means).
+ * His eyes, alive (docs/adr/doug-0060-animations.md): the face asked for (a prop, or a caller's shared value) changed
+ * behind a squash, his own blinks when `alive`, the thinking drift, the sleeping breath, and what a caller drives.
+ * Everything a Skia canvas needs to draw them (`DougEyes`), as UI-thread values.
  */
-export const DougFace = memo(function DougFace({
+export function useDougEyes({
+  art,
   size,
-  art = "logo",
-  face = "idle",
-  alive = true,
+  face,
+  alive,
   drive,
-  radius,
-  seed = 1,
-  style,
-}: DougFaceProps) {
-  const { scheme } = useTheme();
+  seed,
+}: {
+  art: DougArt;
+  size: number;
+  face: DougFaceName;
+  alive: boolean;
+  drive?: DougDrive;
+  seed: number;
+}) {
   const reduced = useReducedMotion();
-  const dark = scheme === "dark";
-  const logo = art === "logo";
-  const figure = logo ? logoFigure() : headArt(dark);
-  const ink = eyeInk(art, dark);
-
   // The face: the one asked for (a prop, or a caller's shared value), changed behind a squash.
   const asked = useSharedValue<DougFaceName>(face);
   useEffect(() => {
@@ -216,7 +215,51 @@ export const DougFace = memo(function DougFace({
       .scale(s.solta.scale, s.solta.scale);
   }, [art, size]);
 
+  return { leftPath, rightPath, leftWidth, rightWidth, leftSquash, rightSquash, matrix, breath, dHead };
+}
+
+/** The two eyes in a Skia canvas, as `useDougEyes` drives them, in `ink`. */
+export function DougEyes({ eyes, ink }: { eyes: ReturnType<typeof useDougEyes>; ink: string }) {
+  return (
+    <Group matrix={eyes.matrix}>
+      <Group transform={eyes.leftSquash}>
+        <Path path={eyes.leftPath} style="stroke" strokeWidth={eyes.leftWidth} strokeCap="round" color={ink} />
+      </Group>
+      <Group transform={eyes.rightSquash}>
+        <Path path={eyes.rightPath} style="stroke" strokeWidth={eyes.rightWidth} strokeCap="round" color={ink} />
+      </Group>
+    </Group>
+  );
+}
+
+/**
+ * The Doug's face that moves (docs/adr/doug-0060-animations.md): the identity's own drawing, still, with his eyes drawn
+ * over it by Skia from `@dougbot/ui/motion/doug-face`, every change on the UI thread (Reanimated drives Skia's values
+ * directly: no render, no JS loop). Idle he blinks now and then; the faces are idle, looking left or right, happy,
+ * thinking, sleeping, surprised and a wink. One component for the launch, empty states and his avatar (pull to refresh
+ * draws his head and these eyes in its own masked canvas, `PullDoug`). Hidden from screen readers (the place around it
+ * says what it means).
+ */
+export const DougFace = memo(function DougFace({
+  size,
+  art = "logo",
+  face = "idle",
+  alive = true,
+  drive,
+  radius,
+  seed = 1,
+  style,
+}: DougFaceProps) {
+  const { scheme } = useTheme();
+  const dark = scheme === "dark";
+  const logo = art === "logo";
+  const figure = logo ? logoFigure() : headArt(dark);
+  const ink = eyeInk(art, dark);
+  const eyes = useDougEyes({ art, size, face, alive, seed, ...(drive ? { drive } : {}) });
+  const { breath, dHead } = eyes;
+  const dHeadOpacity = drive?.headOpacity;
   const headStyle = useAnimatedStyle(() => ({
+    opacity: dHeadOpacity ? dHeadOpacity.value : 1,
     transform: [{ translateY: size * ((dHead ? dHead.value : 0) + 0.012 * breath.value) }],
   }));
 
@@ -237,14 +280,7 @@ export const DougFace = memo(function DougFace({
           <SvgXml xml={figure} width={size} height={size} />
         </View>
         <Canvas style={StyleSheet.absoluteFill}>
-          <Group matrix={matrix}>
-            <Group transform={leftSquash}>
-              <Path path={leftPath} style="stroke" strokeWidth={leftWidth} strokeCap="round" color={ink} />
-            </Group>
-            <Group transform={rightSquash}>
-              <Path path={rightPath} style="stroke" strokeWidth={rightWidth} strokeCap="round" color={ink} />
-            </Group>
-          </Group>
+          <DougEyes eyes={eyes} ink={ink} />
         </Canvas>
       </Animated.View>
     </View>

@@ -1,32 +1,47 @@
 /**
  * Opening the app with the logo (docs/adr/doug-0060-animations.md): one timeline, a pure function of the time, that the
- * phone runs on the UI thread every frame, the web plays once, and the tests and preview scripts sample.
+ * phone runs on the UI thread every frame, the web plays a lighter version of, and the tests and preview scripts sample.
  *
- * It starts exactly on the native launch image (the official logo, the Doug peeking from the green tile's corner). He
- * ducks a little, pops back up to peek with his eyes wide, blinks, and settles. As soon as the app is ready — at any
- * moment, the intro is never waited for — the tile flies into the header's small logo while the stage under it fades
- * into the home, his eyes smiling on the way: one shared element from the launch to the screen. A launch that is ready
- * at once is only the flight (≈380 ms); a slow one keeps him idling, blinking, until it is.
+ * It starts exactly on the native launch image: the green glass tile, empty and small. The tile pops up to its size on
+ * a spring with a soft lime glow around it; then the Doug rises into it from below until his head fills it, peeking
+ * (the official logo), blinks and settles. As soon as the app is ready — at any moment, nothing waits for the intro —
+ * the tile flies into the header's small logo while the stage under it fades into the home, his eyes smiling on the
+ * way (a Doug not yet in finishes rising during the flight): one shared element from the launch to the screen. Ready by
+ * the intro's end, the whole of it is 0.9 s; ready at once, only the 0.36 s flight.
  */
 import { clamp01, type DougFaceName, idleBlink } from "./doug-face";
 
 export const LAUNCH_MOTION = {
-  /** The duck before the pop (ms). */
-  duck: 110,
-  /** The pop up to peek, overshooting a little and settling by `intro`. */
-  intro: 520,
-  /** The blink after the pop. */
-  blinkAt: 300,
-  blinkMs: 130,
+  /** The tile's pop from the native image's size, on a spring that settles by this. */
+  pop: 260,
+  /** The glow around the tile: in, then gone by this. */
+  glowMs: 440,
+  /** The Doug rising into the tile, from below it to his place, with a little overshoot. */
+  riseFrom: 140,
+  riseTo: 400,
+  /** The blink once he is in. */
+  blinkAt: 400,
+  blinkMs: 110,
+  /** The intro's end: the flight starts here at the latest when the app is ready by then. */
+  intro: 540,
   /** The flight into the header and the stage fading under it. */
-  exit: 380,
+  exit: 360,
   /** The stage starts thinning this far into the flight. */
-  fadeFrom: 110,
+  fadeFrom: 100,
   /** The longest the whole animation plays when the app is ready by the end of the intro. */
   longest: 900,
-  /** Reduced motion: no movement, the splash fades out this fast once ready. */
+  /** Reduced motion: no movement; the Doug fades into the tile, the splash fades out this fast once ready. */
+  reducedIn: 200,
   reducedExit: 220,
 } as const;
+
+/**
+ * The native launch image's tile, as a share of the full tile (`brand-assets.ts` draws it this size): the pop starts
+ * on it, so the first frame is the image.
+ */
+export const NATIVE_TILE_SCALE = 0.56;
+/** How far below his place the Doug starts (a share of the tile): wholly under its bottom edge. */
+export const HEAD_BELOW = 0.92;
 
 /** Where the tile is at the start (the native image's tile, centered) and where it lands (the header's logo). */
 export interface TileBox {
@@ -36,15 +51,19 @@ export interface TileBox {
 }
 
 export interface LaunchFrame {
-  /** The tile's box on screen, as translate and scale from `from` (scale about the tile's top left). */
+  /** The tile's box on screen: its top left and its scale (about that corner) from the full tile `from`. */
   x: number;
   y: number;
   scale: number;
   tileOpacity: number;
+  /** The soft lime glow around the tile, and its size against the tile. */
+  glow: number;
+  glowScale: number;
   /** The stage behind it (1 opaque, 0 the app showing). */
   stage: number;
-  /** His head inside the tile: down (+) or up (−), as a share of the tile. */
+  /** His head inside the tile: down (+) or up (−), as a share of the tile; `HEAD_BELOW` is out of sight. */
   head: number;
+  headOpacity: number;
   face: DougFaceName;
   blink: number;
   open: number;
@@ -55,13 +74,9 @@ export interface LaunchFrame {
   done: boolean;
 }
 
-const easeIn = (t: number) => {
-  "worklet";
-  return t * t * t;
-};
 const easeOutBack = (t: number) => {
   "worklet";
-  const c1 = 1.9;
+  const c1 = 1.3;
   const c3 = c1 + 1;
   return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 };
@@ -75,14 +90,40 @@ const easeOut = (t: number) => {
   return 1 - (1 - t) ** 3;
 };
 
-/** His head in the tile during the intro (share of the tile; + is down). */
+/** The tile's pop: from the native image's size up past its own and back, a spring settling by `pop`. */
+export function tilePop(ms: number): number {
+  "worklet";
+  const P = LAUNCH_MOTION.pop;
+  if (ms <= 0) return NATIVE_TILE_SCALE;
+  if (ms >= P) return 1;
+  const k = ms / P;
+  // A damped spring from the image's size to 1: past it by about 6%, back, settled.
+  const spring = 1 - Math.exp(-3.5 * k) * Math.cos(k * Math.PI * 1.7);
+  return NATIVE_TILE_SCALE + (1 - NATIVE_TILE_SCALE) * (spring + (1 - spring) * k * k * k);
+}
+
+/** The glow around the tile as it pops: in fast, then fading, swelling a little. */
+export function tileGlow(ms: number): { glow: number; glowScale: number } {
+  "worklet";
+  const G = LAUNCH_MOTION.glowMs;
+  if (ms <= 0 || ms >= G) return { glow: 0, glowScale: 1.25 };
+  const glow = ms < 90 ? ms / 90 : 1 - ((ms - 90) / (G - 90)) ** 1.4;
+  return { glow: glow * 0.85, glowScale: 0.95 + 0.3 * (ms / G) };
+}
+
+/** His head in the tile during the intro (share of the tile; + is down): below it, rising in, a little past, settled. */
 export function introHead(ms: number): number {
   "worklet";
-  const { duck, intro } = LAUNCH_MOTION;
-  if (ms <= 0) return 0;
-  if (ms < duck) return 0.09 * easeIn(ms / duck);
-  if (ms < intro) return 0.09 * (1 - easeOutBack((ms - duck) / (intro - duck)));
-  return 0;
+  const { riseFrom, riseTo } = LAUNCH_MOTION;
+  if (ms <= riseFrom) return HEAD_BELOW;
+  if (ms >= riseTo) return 0;
+  return HEAD_BELOW * (1 - easeOutBack((ms - riseFrom) / (riseTo - riseFrom)));
+}
+
+/** The tile's box for a scale about its middle (the pop), as a top left and a scale. */
+function popped(from: TileBox, s: number): { x: number; y: number; scale: number } {
+  "worklet";
+  return { x: from.x + (from.size * (1 - s)) / 2, y: from.y + (from.size * (1 - s)) / 2, scale: s };
 }
 
 /**
@@ -100,14 +141,17 @@ export function launchFrame(
   "worklet";
   const M = LAUNCH_MOTION;
   if (reduced) {
+    // Nothing moves: the native image's tile stays its size, the Doug fades into it, the splash fades once ready.
+    const box = popped(from, NATIVE_TILE_SCALE);
     const out = exitAt === null ? 0 : clamp01((ms - exitAt) / M.reducedExit);
     return {
-      x: from.x,
-      y: from.y,
-      scale: 1,
+      ...box,
       tileOpacity: 1 - out,
+      glow: 0,
+      glowScale: 1,
       stage: 1 - out,
       head: 0,
+      headOpacity: clamp01(ms / M.reducedIn),
       face: "idle",
       blink: 0,
       open: 1,
@@ -117,24 +161,28 @@ export function launchFrame(
     };
   }
   const head = introHead(ms);
-  // Eyes: wide as he pops up, one blink, then his own blinks while he waits.
-  const pop = ms > M.duck && ms < M.intro ? Math.sin(((ms - M.duck) / (M.intro - M.duck)) * Math.PI) : 0;
+  const pop = tilePop(ms);
+  const light = tileGlow(ms);
+  // Eyes: wide as he comes up, one blink once in, then his own blinks while he waits.
+  const rising =
+    ms > M.riseFrom && ms < M.riseTo ? Math.sin(((ms - M.riseFrom) / (M.riseTo - M.riseFrom)) * Math.PI) : 0;
   const blinkIn = ms - M.blinkAt;
   let blink = blinkIn > 0 && blinkIn < M.blinkMs ? Math.sin((blinkIn / M.blinkMs) * Math.PI) : 0;
   if (ms > M.intro) blink = idleBlink(ms - M.intro + 1800, seed);
   const name = clamp01((ms - 260) / 300);
   if (exitAt === null || ms < exitAt) {
     return {
-      x: from.x,
-      y: from.y,
-      scale: 1,
+      ...popped(from, pop),
       tileOpacity: 1,
+      glow: light.glow,
+      glowScale: light.glowScale,
       stage: 1,
       head,
+      headOpacity: 1,
       face: "idle",
       blink,
-      open: 1 + 0.14 * pop,
-      lookY: -0.4 * pop,
+      open: 1 + 0.14 * rising,
+      lookY: -0.4 * rising,
       name,
       done: false,
     };
@@ -143,17 +191,23 @@ export function launchFrame(
   const e = easeInOut(k);
   const fade = clamp01((ms - exitAt - M.fadeFrom) / (M.exit - M.fadeFrom));
   const target = to ?? { x: from.x + from.size * 0.15, y: from.y - 96, size: from.size * 0.7 };
+  const start = popped(from, pop);
+  const endScale = target.size / from.size;
   // He smiles on the way (the face changes behind a squash over the first 160 ms, `faceSwap`).
   const swapK = clamp01((ms - exitAt) / 160);
   const swapBlink = swapK < 0.5 ? swapK * 2 : 2 - swapK * 2;
   return {
-    x: from.x + (target.x - from.x) * e,
-    y: from.y + (target.y - from.y) * e,
-    scale: 1 + (target.size / from.size - 1) * e,
+    x: start.x + (target.x - start.x) * e,
+    y: start.y + (target.y - start.y) * e,
+    scale: start.scale + (endScale - start.scale) * e,
     // Into the header the tile stays (it lands on the logo there); without one it fades as it lifts.
     tileOpacity: to ? 1 - (k > 0.96 ? (k - 0.96) / 0.04 : 0) : 1 - easeOut(k),
+    glow: light.glow * (1 - k),
+    glowScale: light.glowScale,
     stage: 1 - easeOut(fade),
-    head: head * (1 - k),
+    // A Doug still on his way up finishes rising in the flight: he lands in the header as the logo.
+    head: head * (1 - easeOut(k)),
+    headOpacity: 1,
     face: swapK < 0.5 ? "idle" : "happy",
     blink: Math.max(blink * (1 - k), swapBlink),
     open: 1,

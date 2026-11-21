@@ -2,6 +2,7 @@ import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
 import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 import { LAUNCH_MOTION, launchFrame, type TileBox } from "@dougbot/ui/motion/launch";
+import { BlurMask, Canvas, RoundedRect } from "@shopify/react-native-skia";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,13 +52,14 @@ export interface LaunchSplashProps {
 }
 
 /**
- * Opening the app (docs/adr/doug-0060-animations.md). It starts exactly on the native launch image: the official logo,
- * the Doug peeking from the green tile's corner. He ducks, pops back up with his eyes wide, blinks and settles; as soon
- * as the app is ready — never waiting for any of that — the tile flies into the header's small logo while the stage
- * under it fades into the home, his eyes smiling on the way. Ready by the intro's end, the whole of it is 0.9 s; ready
- * at once, only the 0.38 s flight. One clock on the UI thread (`launchFrame`), stopped while he only idles. Slow: one
- * line says it's connecting; no network: one line says so. Waiting on the person (`waiting`: a server that doesn't
- * answer) the logo goes up and closes its eyes, the panel comes in at the bottom. Reduced motion: still, a short fade.
+ * Opening the app (docs/adr/doug-0060-animations.md). It starts exactly on the native launch image: the green glass
+ * tile, empty and small. The tile pops up on a spring with a soft lime glow; then the Doug rises into it until his
+ * head fills it, peeking (the official logo), blinks and settles. As soon as the app is ready (never waiting for any of
+ * that) the tile flies into the header's small logo while the stage under it fades into the home, his eyes smiling on
+ * the way. Ready by the intro's end, the whole of it is 0.9 s; ready at once, only the 0.36 s flight. One clock on the
+ * UI thread (`launchFrame`), stopped while he only idles. Slow: one line says it's connecting; no network: one line
+ * says so. Waiting on the person (`waiting`: a server that doesn't answer) the logo goes up and closes its eyes, the
+ * panel comes in at the bottom. Reduced motion: still; the Doug fades into the tile, a short fade out.
  */
 export function LaunchSplash({
   ready,
@@ -160,6 +162,11 @@ export function LaunchSplash({
   );
   const face = useDerivedValue<DougFaceName>(() => (sleepy.value ? "sleeping" : frame.value.face));
   const head = useDerivedValue(() => frame.value.head);
+  const headOpacity = useDerivedValue(() => frame.value.headOpacity);
+  const glow = useAnimatedStyle(() => ({
+    opacity: frame.value.glow,
+    transform: [{ scale: frame.value.glowScale }],
+  }));
   const blink = useDerivedValue(() => frame.value.blink);
   const open = useDerivedValue(() => frame.value.open);
   const lookY = useDerivedValue(() => frame.value.lookY);
@@ -221,7 +228,16 @@ export function LaunchSplash({
         style={[styles.tile, { left: from.x, top: from.y, width: LOGO, height: LOGO }, tile]}
         pointerEvents="none"
       >
-        <DougFace size={LOGO} art="logo" alive={introDone && !leaving} drive={{ face, head, blink, open, lookY }} />
+        {/* The tile's soft lime glow as it pops: drawn once, moved by opacity and scale only. */}
+        <Animated.View style={[styles.glow, glow]} pointerEvents="none">
+          <TileGlow size={LOGO} />
+        </Animated.View>
+        <DougFace
+          size={LOGO}
+          art="logo"
+          alive={introDone && !leaving}
+          drive={{ face, head, headOpacity, blink, open, lookY }}
+        />
       </Animated.View>
       {waiting ? (
         <Animated.View
@@ -235,8 +251,32 @@ export function LaunchSplash({
   );
 }
 
+/** How far the glow reaches past the tile, and how soft it is. */
+const GLOW_REACH = 28;
+const GLOW_BLUR = 16;
+
+/** A rounded tile of lime light, blurred: the glow behind the tile (Skia, static). */
+function TileGlow({ size }: { size: number }) {
+  const side = size + GLOW_REACH * 2;
+  return (
+    <Canvas style={{ width: side, height: side }}>
+      <RoundedRect
+        x={GLOW_REACH}
+        y={GLOW_REACH}
+        width={size}
+        height={size}
+        r={Math.round(size * 0.28)}
+        color="rgba(156, 250, 5, 0.55)"
+      >
+        <BlurMask blur={GLOW_BLUR} style="normal" />
+      </RoundedRect>
+    </Canvas>
+  );
+}
+
 const styles = StyleSheet.create({
   tile: { position: "absolute" },
+  glow: { position: "absolute", left: -GLOW_REACH, top: -GLOW_REACH },
   words: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   word: { fontFamily: DB_FONTES.titulo500, fontWeight: "500", fontSize: 30, lineHeight: 38, letterSpacing: -1.05 },
   doug: { fontFamily: DB_FONTES.titulo800, fontWeight: "800" },

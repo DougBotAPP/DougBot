@@ -15,6 +15,41 @@ export const PULL_ARM = 72;
 export const PULL_HOLD = 60;
 /** His head's side in the gap. */
 export const PULL_HEAD = 40;
+/**
+ * Room kept above his box under the top bar (his drawing leaves another 4 of its own), and between his box and the
+ * list's edge when he is all the way up: at the held gap (60) he sits centered, about 16 above and 12 below.
+ */
+export const PULL_TOP_ROOM = 2;
+export const PULL_BOTTOM_ROOM = 8;
+/**
+ * How tall the soft fade is that takes him into the list's edge: fully there above it, gone at the edge. He comes out
+ * from behind the edge through it; there is never a hard cut.
+ */
+export const PULL_FADE = 14;
+
+/**
+ * Where his box's top is, in points under the gap's top, for a pull `depth` (the list's edge is at `depth`) and how
+ * far he is out (`rise`, 0 behind the edge … 1 all the way up). He rides on the list's edge and comes out only as far
+ * as the gap has room: never above the top bar, whatever the pull.
+ */
+export function pullHeadTop(depth: number, rise: number): number {
+  "worklet";
+  const room = depth - PULL_TOP_ROOM;
+  const out = room <= 0 ? 0 : room >= PULL_HEAD + PULL_BOTTOM_ROOM ? PULL_HEAD + PULL_BOTTOM_ROOM : room;
+  return depth - out * (rise < 0 ? 0 : rise > 1 ? 1 : rise);
+}
+
+/**
+ * The fade's alpha at `y` points under the gap's top, for the list's edge at `edge`: 1 above the band, 0 at the edge
+ * and under it (the preview scripts and the tests; the phone draws it as a gradient mask).
+ */
+export function pullFadeAlpha(y: number, edge: number): number {
+  "worklet";
+  if (y >= edge) return 0;
+  if (y <= edge - PULL_FADE) return 1;
+  const k = (edge - y) / PULL_FADE;
+  return k * k * (3 - 2 * k);
+}
 /** How long he smiles once it reloaded, before the list closes over him. */
 export const PULL_DONE_MS = 480;
 /** The loop while it reloads: one look left and right. */
@@ -42,7 +77,7 @@ export function pullRise(depth: number): number {
 }
 
 export interface PullPose {
-  /** 0 behind the edge, 1 all the way up. */
+  /** How far out of what the gap allows (`pullHeadTop`): 0 behind the edge, 1 as far up as there is room. */
   rise: number;
   opacity: number;
   face: DougFaceName;
@@ -74,15 +109,16 @@ export function pullPose(phase: PullPhase, depth: number, ms: number, reduced: b
     };
   }
   if (phase === "pulling" || phase === "armed") {
-    const rise = pullRise(depth);
+    // Out as far as the gap lets him (`pullHeadTop`); how far along the pull is drives his eyes.
+    const along = pullRise(depth);
     // The eyes open wider over the last third of the pull, and look up to where he is going.
-    const near = rise < 0.66 ? 0 : (rise - 0.66) / 0.34;
+    const near = along < 0.66 ? 0 : (along - 0.66) / 0.34;
     return {
-      rise,
+      rise: 1,
       opacity: 1,
       face: phase === "armed" ? "surprised" : "idle",
       lookX: 0,
-      lookY: -0.6 * rise,
+      lookY: -0.6 * along,
       open: 1 + 0.18 * near,
       bob: 0,
     };

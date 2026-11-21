@@ -29,22 +29,29 @@ a mid Android) and Reduce Motion / `prefers-reduced-motion` turns everything int
 3. **Web: `DougFace`** (`packages/ui/src/components/DougFace.tsx`, `styles/motion.css`): the still art as images
    (generated into `motion/doug-face-art.gen.ts` by `scripts/doug-face-art.ts`), the eyes as inline SVG, blinks and
    loops as CSS on transform only.
-4. **Launch** (`motion/launch.ts`, `features/launch/LaunchSplash.tsx`): the native launch image is now the official
-   logo (`splash-icon.png`, written by `scripts/brand-assets.ts`), so the first frame is the image. He ducks, pops up
-   to peek with his eyes wide, blinks, settles; as soon as the app is ready the tile flies into the header's small
-   logo while the stage fades into the home, his eyes smiling on the way. Ready by the intro's end it is 0.9 s; ready at
-   once, only the 0.38 s flight: **nothing waits for the intro** (the old 0.9 s minimum is gone). One UI-thread clock,
-   stopped while he only idles. Without a header to land in (signed out) the tile lifts and fades. The web's boot screen
-   (`index.html`, only shown when loading is slow) gets the light version: the peek logo popping up and blinking in CSS.
+4. **Launch** (`motion/launch.ts`, `features/launch/LaunchSplash.tsx`): the native launch image is now the green glass
+   tile, empty and small (`splash-icon.png`, written by `scripts/brand-assets.ts` at `NATIVE_TILE_SCALE` of the full
+   tile), so the first frame is the image. The tile pops up to its size on a spring (about 6% past it) with a soft
+   lime glow; then the Doug rises into it from below until his head fills it, peeking (the official logo), blinks and
+   settles. As soon as the app is ready the tile flies into the header's small logo while the stage fades into the
+   home, his eyes smiling on the way; a Doug still rising finishes in the flight. Ready by the intro's end it is 0.9 s;
+   ready at once, only the 0.36 s flight: **nothing waits for the intro** (the old 0.9 s minimum is gone). One UI-thread
+   clock, stopped while he only idles. Without a header to land in (signed out) the tile lifts and fades. Reduced
+   motion: the tile stays the image's size and the Doug fades into it. The web's boot screen (`index.html`, only shown
+   when loading is slow) plays the same order, lighter, in CSS.
 5. **Pull to refresh** (`motion/pull.ts`, `ui/motion/PullDoug.tsx`, wired once in `TabScreen`, so Conversas, Portal,
-   Decisões and Revisão get it with no screen change): in the gap a pull opens under the fixed top bar, his head rises
-   from behind the list's edge in step with the finger, eyes opening wider and looking up; he is surprised past the
-   threshold and hops when the refresh catches (the light tap there is `usePullRefresh`'s); reloading he looks left and
-   right and bobs; done, he smiles and slides down while the list stays open 480 ms more for it. iOS only: the wheel
-   goes clear. Android's list doesn't overscroll, so its system wheel stays, tinted lime.
+   Decisões and Revisão get it with no screen change): his head rides on the list's top edge and comes out from behind
+   it through a soft alpha fade (`PULL_FADE`, all of him above the band, nothing at the edge): there is never a hard
+   cut. He comes out only as far as the gap has room (`pullHeadTop`), so he never goes up under the top bar, and at the
+   held gap he sits centered with room above and below, eyes clear of the fade. His eyes widen and look up as the pull
+   goes; past the threshold he is surprised and hops when the refresh catches (the light tap there is
+   `usePullRefresh`'s); reloading he looks left and right and bobs; done, he smiles and sinks back behind the edge while
+   the list stays open 480 ms more for it. One Skia canvas: his eyeless head drawn once from the identity's SVG (as the
+   Live Activity's faces are), the shared eyes over it, the fade as a gradient mask. iOS only: the wheel goes clear.
+   Android's list doesn't overscroll, so its system wheel stays, tinted lime.
 6. **Small motions** (`motion/micro.ts`): the tab bar's one glass pill slides between tabs on a spring and the chosen
    glyph pops; a glass card inside a `PressScale` brightens its rim while pressed (`PressDepth` context, no call-site
-   change); the send button flies up after a send (it still shrinks in place when words are deleted); new messages rise
+   change); the send button pops where it is after a send (1 → 1.12 → 1 in about 220 ms, the arrow never moves) with a soft lime glow that swells and fades, then gives way as before (Reduce Motion: the glow's fade alone); new messages rise
    10 points over 220 ms (only ones that arrive); the approve check draws itself, with a little lime confetti only on
    sensitive approvals (merge, deploy, rollback, release, publish, payment, read from the tool's name); a success toast
    nods; skeletons get one silver sheen crossing the whole list; the home widgets' jiggle swings on a sine; empty states

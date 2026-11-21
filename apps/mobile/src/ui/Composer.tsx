@@ -2,7 +2,7 @@ import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/mess
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
 import { Canvas, Group, Path, Skia, vec } from "@shopify/react-native-skia";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Platform,
@@ -28,8 +28,6 @@ import Animated, {
   type EntryExitAnimationFunction,
   FadeIn,
   FadeOut,
-  type LayoutAnimation,
-  type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -46,7 +44,7 @@ import { Glass } from "./Glass";
 import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
-import { sendButtonOut, useSendFlight } from "./motion/send-fly";
+import { SendPop, useSendPop } from "./motion/send-pop";
 import { PressScale } from "./PressScale";
 import { spliceWords } from "./splice-words";
 import { systemText } from "./Text";
@@ -241,7 +239,7 @@ const SEND_IN: EntryExitAnimationFunction = () => {
     },
   };
 };
-const SEND_OUT = (): LayoutAnimation => {
+const SEND_OUT: EntryExitAnimationFunction = () => {
   "worklet";
   return {
     initialValues: { opacity: 1, transform: [{ scale: 1 }] },
@@ -385,7 +383,9 @@ export function Composer({
   const holding = Boolean(dictation?.overlay);
   const token = focused && mention && mentionAt ? mentionAt(text, caret) : null;
   const stopMode = Boolean(working?.stop) && !has && !dictating;
-  const button = (has || stopMode) && !dictating;
+  // After a send the button stays for its pop (`SendPop`), then gives way.
+  const sendPop = useSendPop();
+  const button = (has || stopMode || sendPop.popping) && !dictating;
   const mediaButton = media && !has && !dictating ? media : null;
   const mic = dictation?.mic ?? null;
 
@@ -395,7 +395,6 @@ export function Composer({
     setSelection({ start: at, end: at });
   };
 
-  const flight = useSendFlight(has);
   const send = (how: SendHow) => {
     const value = text.trim();
     if ((!value && !sendEmpty) || tooLong) return;
@@ -406,8 +405,8 @@ export function Composer({
       showCaught("composer.send", error);
       return;
     }
-    // The button flies up as it leaves (`sendButtonOut`): it went.
-    flight.mark();
+    // The button pops where it is (docs/adr/doug-0060-animations.md): it went.
+    sendPop.pop();
     put("", 0);
   };
 
@@ -679,7 +678,7 @@ export function Composer({
           ) : null}
           {button ? (
             <SendButton
-              sent={flight.sent}
+              popped={sendPop.count}
               stop={stopMode}
               label={stopMode && working?.stop ? working.stop.label : t("mobile.a11y.send")}
               onPress={press}
@@ -759,16 +758,16 @@ function SendButton({
   label,
   onPress,
   hold = null,
-  sent,
+  popped,
 }: {
-  sent: SharedValue<boolean>;
+  /** Changes on every send: the button pops. */
+  popped: number;
   stop: boolean;
   label: string;
   onPress: () => void;
   hold?: { hint: string; onHold: () => void } | null;
 }) {
   const { colors, reducedMotion, motion } = useTheme();
-  const flyOut = useMemo(() => sendButtonOut(sent, SEND_OUT), [sent]);
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
@@ -844,50 +843,52 @@ function SendButton({
   return (
     <Animated.View
       entering={reducedMotion ? SEND_FADE_IN : SEND_IN}
-      exiting={reducedMotion ? SEND_FADE_OUT : flyOut}
+      exiting={reducedMotion ? SEND_FADE_OUT : SEND_OUT}
       style={styles.sendBox}
     >
-      {hold ? (
-        <>
-          <Canvas style={styles.ring} pointerEvents="none">
-            <Group origin={vec(RING / 2, RING / 2)} transform={[{ rotate: -Math.PI / 2 }]}>
-              <Path path={RING_PATH} style="stroke" strokeWidth={2} color={colors.line2} opacity={trackOpacity} />
-              <Path
-                path={RING_PATH}
-                style="stroke"
-                strokeWidth={2.5}
-                strokeCap="round"
-                color={colors.greenText}
-                start={0}
-                end={ring}
-              />
-            </Group>
-          </Canvas>
-          <GestureDetector gesture={gesture}>
-            <Animated.View
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityHint={hold.hint}
-              style={[styles.send, { backgroundColor: colors.green }, pressStyle]}
-            >
-              {glyphs}
-            </Animated.View>
-          </GestureDetector>
-        </>
-      ) : (
-        <PressScale
-          to={0.9}
-          haptic={false}
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          hitSlop={6}
-          style={[styles.send, { backgroundColor: colors.green }]}
-        >
-          {glyphs}
-        </PressScale>
-      )}
+      <SendPop count={popped} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>
+        {hold ? (
+          <>
+            <Canvas style={styles.ring} pointerEvents="none">
+              <Group origin={vec(RING / 2, RING / 2)} transform={[{ rotate: -Math.PI / 2 }]}>
+                <Path path={RING_PATH} style="stroke" strokeWidth={2} color={colors.line2} opacity={trackOpacity} />
+                <Path
+                  path={RING_PATH}
+                  style="stroke"
+                  strokeWidth={2.5}
+                  strokeCap="round"
+                  color={colors.greenText}
+                  start={0}
+                  end={ring}
+                />
+              </Group>
+            </Canvas>
+            <GestureDetector gesture={gesture}>
+              <Animated.View
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityHint={hold.hint}
+                style={[styles.send, { backgroundColor: colors.green }, pressStyle]}
+              >
+                {glyphs}
+              </Animated.View>
+            </GestureDetector>
+          </>
+        ) : (
+          <PressScale
+            to={0.9}
+            haptic={false}
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            hitSlop={6}
+            style={[styles.send, { backgroundColor: colors.green }]}
+          >
+            {glyphs}
+          </PressScale>
+        )}
+      </SendPop>
     </Animated.View>
   );
 }
