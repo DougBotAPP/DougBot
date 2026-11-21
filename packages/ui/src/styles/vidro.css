@@ -1353,3 +1353,18 @@ a.vd-menu__row:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* The DM's name in the header: the face and the name straight on the sheet, no pill (the mock's top bar). */
+[data-theme] .dm-who,
+[data-theme] .dm-who__hit {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Cards in the conversation and on pages: fake glass in both themes (no gray fill in light). */
+[data-theme] .ac-card {
+  background: var(--vd-glass), linear-gradient(var(--vd-base), var(--vd-base));
+  box-shadow: var(--vd-shadow), inset 0 0 0 1px var(--vd-hair);
+}

@@ -243,26 +243,26 @@
 /* ── Stages and labels (ADR 9001 §8) ────────────────────────────────────── */
 /* A stage's colour is the same wherever it shows (a card's edge, a calendar chip, the legend), from the brand's lime and
    silver, so the schedule reads at a glance. A label's colour is the team's pick among ten names. */
-:is(.portal-dot, .plan-cal__chip)[data-stage] {
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage] {
   /* The brand's lime, silver and graphite only (docs/adr/doug-0055-redesign-vidro.md: vidro.css's --vd-stage-*). */
   --stage: var(--vd-stage-todo);
 }
-:is(.portal-dot, .plan-cal__chip)[data-stage="doing"] {
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="doing"] {
   --stage: var(--vd-stage-doing);
 }
-:is(.portal-dot, .plan-cal__chip)[data-stage="approval"] {
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="approval"] {
   --stage: var(--vd-stage-approval);
 }
-:is(.portal-dot, .plan-cal__chip)[data-stage="adjusting"] {
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="adjusting"] {
   --stage: var(--vd-stage-adjusting);
 }
-:is(.portal-dot, .plan-cal__chip)[data-stage="approved"] {
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="approved"] {
   --stage: var(--vd-stage-approved);
 }
-:is(.portal-dot, .plan-cal__chip)[data-stage="scheduled"] {
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="scheduled"] {
   --stage: var(--vd-stage-scheduled);
 }
-:is(.portal-dot, .plan-cal__chip)[data-stage="posted"] {
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="posted"] {
   --stage: var(--vd-stage-posted);
 }
 [data-color="green"] {

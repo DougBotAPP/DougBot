@@ -639,7 +639,7 @@ export function PlanCardFace({
       people={<MemberFaces ids={card.members} className="portal-card__who" />}
     >
       {!card.material && (
-        <span className="plan-card__stage portal-dot" data-stage={card.stage}>
+        <span className="plan-card__stage" data-stage={card.stage}>
           {stageWords(t, card.stage, card.review)}
         </span>
       )}
