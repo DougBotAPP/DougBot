@@ -1025,11 +1025,11 @@
         "steps": {
           "join": {
             "title": "Inscrivez-vous",
-            "text": "Parlez-nous de votre entreprise."
+            "text": "Laisse ton e-mail."
           },
           "talk": {
-            "title": "On discute",
-            "text": "Nous vous écrivons sur WhatsApp."
+            "title": "Ton invitation arrive",
+            "text": "Par e-mail, une entreprise à la fois."
           },
           "install": {
             "title": "Votre équipe en ligne",
@@ -1043,9 +1043,16 @@
         "lead": "Nous ouvrons une entreprise à la fois. Nous vous appelons.",
         "points": {
           "one": "Sans carte, sans engagement",
-          "two": "Réponse sur WhatsApp",
-          "three": "Vos coordonnées servent seulement à vous joindre"
-        }
+          "two": "Invitation par e-mail",
+          "three": "Ton e-mail, seulement pour l'invitation"
+        },
+        "emailLabel": "Ton e-mail",
+        "submit": "Rejoindre la liste",
+        "privacy": "Nous utilisons ton e-mail seulement pour envoyer l'invitation. <link>Confidentialité</link>",
+        "doneTitle": "Tu es sur la liste.",
+        "doneLead": "Confirme avec le lien que nous venons de t'envoyer. L'invitation arrivera là.",
+        "confirmedTitle": "E-mail confirmé.",
+        "confirmedLead": "Ta place est réservée. L'invitation arrive dans ta boîte mail."
       },
       "foot": {
         "line": "Votre bras droit, avec une équipe d'IA."
@@ -3119,6 +3126,15 @@
     },
     "long": {
       "more": "Voir plus"
+    },
+    "answers": {
+      "openNow": "Ouvert",
+      "closedNow": "Fermé",
+      "expandMap": "Agrandir la carte",
+      "mapTitle": "Carte",
+      "zoomIn": "Zoom avant",
+      "zoomOut": "Zoom arrière",
+      "sources": "Sources"
     },
     "retrySend": "Réessayer",
     "thinking": "{{name}} réfléchit…",
@@ -15747,7 +15763,8 @@
       "edit_canvas": "Modifier un tableau blanc",
       "read_document": "Lire un document",
       "edit_document": "Modifier un document",
-      "image_search": "Rechercher des images"
+      "image_search": "Rechercher des images",
+      "place_search": "Rechercher des lieux"
     }
   },
   "toolReview": {

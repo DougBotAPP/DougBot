@@ -45,6 +45,8 @@
     "./sky/workspace": "./src/sky/workspace.ts",
     "./sky/team": "./src/sky/team.ts",
     "./agent-talk": "./src/agent-talk.ts",
+    "./answer/cards": "./src/answer/cards.ts",
+    "./answer/map": "./src/answer/map.ts",
     "./channel-refs": "./src/channel-refs.ts",
     "./clip": "./src/clip.ts",
     "./diff": "./src/diff.ts",

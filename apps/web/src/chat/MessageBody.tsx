@@ -1,6 +1,7 @@
 import { isEveryoneWord } from "@dougbot/client/lib/everyone";
 import { type AgentColor, Mention } from "@dougbot/ui";
 import { type ReactNode, useCallback } from "react";
+import { type ReplyAnswers, useAnswerRenderer } from "@/chat/Answers";
 import { ChannelRef } from "@/chat/ChannelRef";
 import { renderIdRef } from "@/chat/IdRef";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -25,6 +26,7 @@ export function MessageBody({
   accent = "sky",
   pinFrom = null,
   className,
+  answers = null,
 }: {
   body: string;
   /** A handle's name here; null for a handle of no one in this workspace (an X username), which stays plain text. */
@@ -45,7 +47,10 @@ export function MessageBody({
   pinFrom?: { messageId: string; agentId: string } | null;
   /** On the words' root, beside the Markdown's own. */
   className?: string;
+  /** An agent's reply: the search cards its `::card[…]` lines draw (docs/adr/doug-0054-rich-answers.md). */
+  answers?: ReplyAnswers | null;
 }) {
+  const answer = useAnswerRenderer(answers);
   const mention = useCallback(
     (handle: string, key: string) => {
       if (renderMention) return renderMention(handle, key);
@@ -79,6 +84,7 @@ export function MessageBody({
           channel={channel}
           wikiLink={wikiLink}
           idRef={renderIdRef}
+          answer={answer}
           className={className}
         />
       </ChartMessage.Provider>

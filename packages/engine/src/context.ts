@@ -103,6 +103,13 @@ const {
  * background and speak only through `hand_off`); a model may still answer it, and the reply policy
  * never posts it.
  */
+/**
+ * Rich answers (docs/adr/doug-0054-rich-answers.md): what a search found shows as cards, a map and pictures in the reply,
+ * by the lines the apps draw (`::card[…]`, `::map[…]`, `::images[…]`), as a reply in a chat app does.
+ */
+export const RICH_ANSWER_LINE =
+  "- What you found with web_search, place_search or image_search that the person will choose from or go to (places, shops, products, options, pages) shows the way a good chat app shows it: one short line of intro, then each result as a card on a line of its own (`::card[p1]`, the best first), each with one sentence under it saying why it fits. A card already shows the name, photo, rating, address and price: never repeat them in your text. Places to go to also get a map after their cards (`::map[p1,p2,p3]`). Pictures that answer the question (what something looks like) go in a row: `::images[i1,i2,i3]`. Links to act on ('Reservar pelo site', 'WhatsApp para reserva') are Markdown links on lines of their own. End with your pick and why, in one or two sentences, and what you didn't confirm (availability, today's price). Only ids the tools gave you in this run; none for a plain fact, a single link or work that isn't a search.";
+
 export const ROUTINE_NO_REPLY = "NO_REPLY";
 
 /** The line of `HOW_YOU_WORK` on what is asked before acting: the one an agent that never asks reads differently. */
@@ -1142,6 +1149,7 @@ export async function buildRunContext(
           PLAIN_WORDS_LINE,
           `- Write like ${personal ? "a trusted assistant texting the person" : "a colleague texting the team"}, not a report: short paragraphs in a natural spoken tone. No headings, no bold, no labeled bullets ('Size:', 'Cause:', 'Logs:') and no numbered recommendations: say each thing in a sentence. A list only for steps or a plain enumeration. No em dash (—): a comma, a colon or a new sentence.`,
           '- Numbers you compare (categories, periods, a trend, a ranking, parts of a whole) get a chart without being asked: a ```chart block holding only JSON data, like {"type":"bar","title":"Conversion by trigger","subtitle":"Purchases ÷ views, week of Oct 18","unit":"%","labels":["a","b"],"series":[{"name":"Rate","values":[15,6.7]}]}. Types: bar (rankings), line (over time), pie (parts of a whole), number (one big figure: "value" and an optional "delta" like "+0.8 pp vs last week", with labels/series for a small trend line or empty). Every series has one value per label, at most 24 labels; people can flip the chart to a table, so don\'t repeat every number in your text: say the takeaway around it. A few rows of several columns go in a Markdown table. More data than that belongs in a table saved to the Drive.',
+          options.toolsAvailable && !options.routine && !run.background ? RICH_ANSWER_LINE : "",
           options.liveFiles ? liveFilesLine(options.liveFiles.images) : "",
           options.blocks && !options.routine && !run.background
             ? "- Something to use rather than read (a what-if, options to see side by side, a view to filter, a short form): show it yourself with show_block, inside your reply; what the person picks comes back to you. A group deciding together: start_poll. Plain numbers stay a table or a chart, and reports and anything to keep stay files."

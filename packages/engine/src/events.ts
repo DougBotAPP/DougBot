@@ -1,5 +1,6 @@
 import { channelTopic, chatActivityTopic, orgTopic, type PubSub, typingTopic, userTopic } from "@dougbot/adapters";
 import { modelProvider } from "@dougbot/providers";
+import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import { plainLines } from "@dougbot/ui/markdown";
 import type { AgentActionView } from "./agent-actions";
 import type { ConnectIntent } from "./ai-intent";
@@ -292,6 +293,23 @@ export type ChannelEvent =
     }
   /** It writes (a model call's first text): the apps say so; its words wait for the message that posts them whole. */
   | { type: "agent.typing"; channelId: string; threadId: string | null; agentId: string; runId: string }
+  /**
+   * The reply as it is written (docs/adr/doug-0054-rich-answers.md, ADR 0010 addendum 2026-11-21): once a stretch of
+   * its text reads as the answer, its words from `at` on (what the app holds is cut at `at`, then `text` follows), and
+   * the cards its lines name, each once. A new `key` is a new stretch: the app drops what it held, so after a call the
+   * agent made mid-way an empty one clears it. Its message, when posted, takes its place.
+   */
+  | {
+      type: "agent.draft";
+      channelId: string;
+      threadId: string | null;
+      agentId: string;
+      runId: string;
+      key: string;
+      at: number;
+      text: string;
+      cards?: AnswerCard[];
+    }
   /** A long work changed (ADR 0121): moved, updated, waiting, queued or ended. Its anchor's line redraws from `work`. */
   | {
       type: "agent.work";

@@ -993,8 +993,8 @@ export const ptBR = {
         eyebrow: "Como funciona",
         title: "Do pedido ao time trabalhando.",
         steps: {
-          join: { title: "Entre na lista", text: "Conte sobre o seu negócio." },
-          talk: { title: "A gente conversa", text: "Falamos com você pelo WhatsApp." },
+          join: { title: "Entre na lista", text: "Deixe seu e-mail." },
+          talk: { title: "O convite chega", text: "Por e-mail, uma empresa por vez." },
           install: { title: "Seu time no ar", text: "Instalado num servidor só seu." },
         },
       },
@@ -1004,9 +1004,16 @@ export const ptBR = {
         lead: "Abrimos uma empresa por vez. A gente chama você.",
         points: {
           one: "Sem cartão e sem compromisso",
-          two: "Resposta pelo WhatsApp",
-          three: "Seus dados só para falar com você",
+          two: "Convite por e-mail",
+          three: "Seu e-mail só para o convite",
         },
+        emailLabel: "Seu e-mail",
+        submit: "Entrar na lista",
+        privacy: "Usamos seu e-mail só para mandar o convite. <link>Privacidade</link>",
+        doneTitle: "Você está na lista.",
+        doneLead: "Confirme pelo link que mandamos no seu e-mail. O convite chega por lá.",
+        confirmedTitle: "E-mail confirmado.",
+        confirmedLead: "Seu lugar está guardado. O convite chega no seu e-mail.",
       },
       foot: {
         line: "Seu braço direito, com um time de IA.",
@@ -3092,6 +3099,15 @@ export const ptBR = {
     /** Under words folded to their start (a tall message, a long text, an email): opens them in place, for good. */
     long: {
       more: "Ver mais",
+    },
+    answers: {
+      openNow: "Aberto agora",
+      closedNow: "Fechado agora",
+      expandMap: "Ampliar o mapa",
+      mapTitle: "Mapa",
+      zoomIn: "Aproximar",
+      zoomOut: "Afastar",
+      sources: "Fontes",
     },
     retrySend: "Tentar de novo",
     thinking: "{{name}} está pensando…",
@@ -15489,6 +15505,7 @@ export const ptBR = {
       web_search: "Buscar na web",
       web_fetch: "Ler página da web",
       image_search: "Buscar imagens",
+      place_search: "Buscar lugares",
       create_routine: "Criar tarefa que se repete",
       update_routine: "Alterar tarefa que se repete",
       delete_routine: "Apagar tarefa que se repete",

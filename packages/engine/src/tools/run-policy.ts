@@ -231,6 +231,7 @@ const READS = new Set([
   "web_search",
   "web_fetch",
   "image_search",
+  "place_search",
   "list_dashboards",
   "list_boards",
   "read_board",
@@ -539,7 +540,7 @@ export function widgetUpFront(tool: PolicyTool): boolean {
   const what = toolKind(tool);
   if (what.kind === "widget") return true;
   if (tool.connectionId) return what.kind === "read" || what.kind === "directory";
-  return tool.name === "web_search" || tool.name === "web_fetch";
+  return tool.name === "web_search" || tool.name === "web_fetch" || tool.name === "place_search";
 }
 
 /** Where an approval asked while nobody watched comes from (`approvals.origin`): the card and notification say so. */

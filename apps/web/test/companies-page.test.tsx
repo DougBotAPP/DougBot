@@ -21,6 +21,10 @@ function stubFetch(): void {
   posted = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url.endsWith("/api/waitlist") || url.endsWith("/api/waitlist/confirm")) {
+      posted.push({ body: JSON.parse(String(init?.body ?? "{}")), headers: new Headers(init?.headers) });
+      return new Response(JSON.stringify({ ok: true }), { status: url.endsWith("confirm") ? 200 : 202 });
+    }
     if (url.endsWith("/api/companies")) {
       posted.push({ body: JSON.parse(String(init?.body ?? "{}")), headers: new Headers(init?.headers) });
       return new Response(JSON.stringify({ ok: true }), { status: 202 });
@@ -33,18 +37,13 @@ function stubFetch(): void {
   }) as unknown as typeof fetch;
 }
 
-/** Fills every field the server needs, but the email, which each test sets. */
-async function fill(email: string): Promise<void> {
-  const box = (name: string) => screen().getByRole("textbox", { name });
-  const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
-  await type(box("Seu nome"), "Ana Souza");
-  await type(box("Empresa"), "Aurora Bakery");
-  await type(box("E-mail"), email);
-  await type(box("WhatsApp"), "+5511912345678");
-  await act(async () => fireEvent.click(screen().getByLabelText(/Concordo que o DougBot/)));
+/** Types the one field the waiting list has. */
+async function typeEmail(email: string): Promise<void> {
+  await act(async () => fireEvent.change(screen().getByLabelText("Seu e-mail"), { target: { value: email } }));
 }
+const join = () => screen().getByRole("button", { name: "Entrar na lista" }) as HTMLButtonElement;
 
-describe("the company request page", () => {
+describe("the landing and its waiting list", () => {
   test("a comma or a query in the address never counts as one, as on the server", () => {
     expect(isStrictEmail("ana@company.com")).toBe(true);
     expect(isStrictEmail("a,victim@x.com")).toBe(false);
@@ -64,32 +63,31 @@ describe("the company request page", () => {
     }
   });
 
-  test("a bad address keeps Send off; a good one sends the app's own language, never the browser's raw tag", async () => {
+  test("the list is one email field: a bad address sends nothing, a good one sends it alone in the app's language", async () => {
     stubFetch();
     try {
       window.history.replaceState(null, "", "/empresas");
       // A self-hosted server: on the Cloud neither the route nor the page exists (ADR doug-0033).
       await renderApp("/empresas", { api: createFakeApi(seedState({ me: null, instance: { cloud: false } })) });
-      await fill("a,victim@x.com");
-      const send = () => screen().getByRole("button", { name: /Enviar pedido|Send request/ }) as HTMLButtonElement;
-      expect(send().disabled).toBe(true);
-      // A good address turns it on.
-      await act(async () =>
-        fireEvent.change(screen().getByLabelText("E-mail"), { target: { value: "ana@aurora.com" } }),
-      );
-      expect(send().disabled).toBe(false);
-      await act(async () => fireEvent.click(send()));
+      // No other field, no box to tick.
+      expect(screen().queryByLabelText("WhatsApp")).toBeNull();
+      expect(screen().queryByRole("checkbox")).toBeNull();
+      await typeEmail("a,victim@x.com");
+      await act(async () => fireEvent.click(join()));
+      await settle(2);
+      expect(posted).toHaveLength(0);
+      expect(screen().getByRole("alert").textContent).toContain("ana@empresa.com");
+      await typeEmail("ana@aurora.com");
+      await act(async () => fireEvent.click(join()));
       await settle(4);
-      const [first] = posted;
-      expect(first?.body).toMatchObject({ email: "ana@aurora.com", consent: true, interests: [] });
-      // The locale is a resolved code (`pt-BR`), never `pt-BR-pt` or a raw browser tag.
-      expect(first?.body.locale).toBe("pt-BR");
+      // The locale is a resolved code (`pt-BR`), never a raw browser tag.
+      expect(posted.map((p) => p.body)).toEqual([{ email: "ana@aurora.com", locale: "pt-BR" }]);
     } finally {
       globalThis.fetch = realFetch;
     }
   });
 
-  test("the landing compares with Grok Bot, shows the team, and the waiting list answers in its own card", async () => {
+  test("the landing compares with Grok Bot, shows the team, and the waiting list answers in its own place", async () => {
     stubFetch();
     try {
       window.history.replaceState(null, "", "/empresas");
@@ -101,15 +99,32 @@ describe("the company request page", () => {
       expect(screen().getAllByText("Num servidor só seu").length).toBeGreaterThan(0);
       for (const name of ["Doug", "Rosa", "Sony", "Mark", "Chess", "Kiara", "Junin"])
         expect(screen().getAllByText(name).length).toBeGreaterThan(0);
-      // The hero's button leads to the waiting list, whose form is the company request.
+      // The hero's button leads to the waiting list.
       expect(screen().getByRole("link", { name: "Entrar na lista de espera" }).getAttribute("href")).toBe("#lista");
-      await fill("ana@aurora.com");
-      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Enviar pedido" })));
+      await typeEmail("ana@aurora.com");
+      await act(async () => fireEvent.click(join()));
       await settle(4);
       expect(posted).toHaveLength(1);
-      // The answer takes the list's place on the same page: the landing stays around it.
-      expect(screen().getByRole("heading", { level: 2, name: "Seu pedido chegou" })).toBeDefined();
+      // The answer takes the field's place on the same page: the landing stays around it.
+      expect(screen().getByRole("heading", { level: 2, name: "Você está na lista." })).toBeDefined();
+      expect(screen().queryByLabelText("Seu e-mail")).toBeNull();
       expect(screen().getByRole("heading", { level: 1, name: /Seu braço direito/ })).toBeDefined();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("the list's link confirms the address on a POST and lands on the page saying so", async () => {
+    stubFetch();
+    try {
+      const token = "Kp3vTz8bRnW2sQyL6mXj0AdCg4HeFuN1";
+      window.history.replaceState(null, "", `/empresas?lista=${token}`);
+      await renderApp(`/empresas?lista=${token}`, {
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false } })),
+      });
+      await settle(4);
+      expect(posted.map((p) => p.body)).toEqual([{ token }]);
+      expect(screen().getByRole("heading", { level: 2, name: "E-mail confirmado." })).toBeDefined();
     } finally {
       globalThis.fetch = realFetch;
     }

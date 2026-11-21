@@ -1,5 +1,6 @@
 import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, gt, lt, schema, sql } from "@dougbot/db";
+import { type AnswerCard, answerCardsAsText } from "@dougbot/ui/answer/cards";
 import type { ArtifactDeps } from "../artifacts";
 import { recordAudit } from "../audit";
 import { openPersonAgentDm } from "../dms";
@@ -368,7 +369,9 @@ export async function mirrorAgentReply(
     return 0;
   }
   // They asked by voice: a short, sayable answer goes back as a voice note; a voice that fails is written.
-  const said = card ?? whatsappText(message.body);
+  // A reply's cards (docs/adr/doug-0054-rich-answers.md) go as their words: WhatsApp draws none.
+  const shownCards = Array.isArray(message.meta?.cards) ? (message.meta.cards as AnswerCard[]) : null;
+  const said = card ?? whatsappText(answerCardsAsText(message.body, shownCards));
   if (
     !card &&
     files.length === 0 &&

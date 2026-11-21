@@ -226,10 +226,10 @@ test("a token made on the landing page counts for its waiting lists only; one ma
   }
 });
 
-test("without LANDING_URL, only a token made on PUBLIC_URL's host counts, and there is no waiting list to join", async () => {
+test("without LANDING_URL, only a token made on PUBLIC_URL's host counts, and there is no partner list to join", async () => {
   const check = turnstileCheck(fakeCloudflare().fetch);
   const { token } = await start(check, {});
-  const noLists = { waitlist: "not_found", partners: "not_found" };
+  const noLists = { partners: "not_found" };
   expect(await outcomes(await guardedCalls(token, madeOn(LANDING_HOST)))).toEqual({ ...REFUSED, ...noLists });
   expect(await outcomes(await guardedCalls(token, madeOn(APP_HOST)))).toEqual({ ...THROUGH, ...noLists });
   // The waiting list's own action, asked of the check itself.

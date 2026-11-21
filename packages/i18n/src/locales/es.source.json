@@ -2337,13 +2337,13 @@
     "value": "Join the list"
   },
   "companies.landing.how.steps.join.text": {
-    "value": "Tell us about your business."
+    "value": "Leave your email."
   },
   "companies.landing.how.steps.talk.title": {
-    "value": "We talk"
+    "value": "Your invitation arrives"
   },
   "companies.landing.how.steps.talk.text": {
-    "value": "We reach you on WhatsApp."
+    "value": "By email, one company at a time."
   },
   "companies.landing.how.steps.install.title": {
     "value": "Your team goes live"
@@ -2364,10 +2364,10 @@
     "value": "No card, no commitment"
   },
   "companies.landing.join.points.two": {
-    "value": "We reply on WhatsApp"
+    "value": "Invitation by email"
   },
   "companies.landing.join.points.three": {
-    "value": "Your details only to reach you"
+    "value": "Your email, only for the invitation"
   },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."
@@ -58205,6 +58205,27 @@
   },
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
+  },
+  "companies.landing.join.emailLabel": {
+    "value": "Your email"
+  },
+  "companies.landing.join.submit": {
+    "value": "Join the list"
+  },
+  "companies.landing.join.privacy": {
+    "value": "We use your email only to send the invitation. <link>Privacy</link>"
+  },
+  "companies.landing.join.doneTitle": {
+    "value": "You're on the list."
+  },
+  "companies.landing.join.doneLead": {
+    "value": "Confirm with the link we just emailed you. The invitation arrives there."
+  },
+  "companies.landing.join.confirmedTitle": {
+    "value": "Email confirmed."
+  },
+  "companies.landing.join.confirmedLead": {
+    "value": "Your spot is saved. The invitation arrives in your email."
   },
   "places.nav": {
     "value": "Places"

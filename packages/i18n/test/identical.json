@@ -743,7 +743,7 @@
       "settings.section.start"
     ],
     "fr": [
-      "places.memory.sky",
+      "channel.answers.sources",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -1314,6 +1314,7 @@
       "live.slides.themes.graphite",
       "live.slides.tools.image",
       "settings.kinds.image",
+      "places.memory.sky",
       "places.clients",
       "places.conversations",
       "places.dev.webhooksSub",
@@ -2350,7 +2351,6 @@
       "places.widgets.kind.whatsapp"
     ],
     "nl": [
-      "places.dev.computers",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -3078,6 +3078,7 @@
       "live.sheet.args.criteria2",
       "live.sheet.args.k",
       "live.sheet.args.x",
+      "places.dev.computers",
       "places.dev.webhooksSub",
       "places.team",
       "places.widgets.add",
@@ -3764,7 +3765,6 @@
       "places.widgets.kind.whatsapp"
     ],
     "id": [
-      "places.settings.valueEdit",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.email",
@@ -4151,6 +4151,7 @@
       "live.office.kind.file",
       "live.canvas.kinds.file",
       "live.canvas.inspector.model",
+      "places.settings.valueEdit",
       "places.dev.webhooksSub",
       "places.portal",
       "places.widgets.add",

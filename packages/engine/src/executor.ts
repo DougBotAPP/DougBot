@@ -37,6 +37,7 @@ import {
   textOf,
 } from "@dougbot/providers";
 import { autoPlanModel, droppedPlanModel, ownLimitsModel, planModel, planOf } from "@dougbot/providers/plans";
+import { type AnswerCard, answerRefs, shownWhileWriting } from "@dougbot/ui/answer/cards";
 import { PLAN_NOTICE, PLAN_PAUSE } from "@dougbot/ui/plan-state";
 import { pendingConnectors } from "./access";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
@@ -46,6 +47,7 @@ import { TECHNICAL_STYLE_LINE } from "./agent-style";
 import { type Agent, getAgentCached } from "./agents";
 import { agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-status";
+import { answerMeta, runAnswerCards } from "./answer-cards";
 import { heldBehind, markNotRun, notRunAfter, notRunText, wakeLine } from "./approval-order";
 import { deciderName, publishApproval } from "./approvals";
 import { accountablePerson, fedByRoutine, personOfMessage, runAuthority } from "./authority";
@@ -2324,6 +2326,8 @@ async function executeRunInner(
       note || !transcript || calls <= (transcript.proof?.calls ?? 0)
         ? null
         : await runProof(tx, run, transcript.proof ?? null).catch(() => null);
+    // Rich answers (docs/adr/doug-0054-rich-answers.md): the cards its `::card[…]` lines name and the sites it drew on.
+    const answer = note ? null : await answerMeta(tx, run, said).catch(() => null);
     // "Ver o que ele fez" under the reply: how many tool calls so far, so the apps leave it out at 0, and one call
     // per logo of the closed block, in order of first use: per service, else app, else screen, else tool (a
     // connector's dozens of tools would push the next apps past the few kept). A reaction already shows on the
@@ -2399,6 +2403,8 @@ async function executeRunInner(
         work,
         ...(teamChecks.length > 0 ? { teamChecks } : {}),
         ...(proof && proof.items.length > 0 ? { proof: proof.items } : {}),
+        ...(answer?.cards.length ? { cards: answer.cards } : {}),
+        ...(answer?.sources.length ? { sources: answer.sources } : {}),
         ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
       },
@@ -5220,6 +5226,10 @@ async function executeRunInner(
         },
         quiet: run.background,
         scrub: isRightHand(agent),
+        cards: async (ids) => {
+          const found = await runAnswerCards(db, run.orgId, run.id);
+          return ids.map((id) => found.get(id)).filter((c): c is AnswerCard => Boolean(c));
+        },
       });
       // "Stop and send" (`steer: "now"`) aborts only this model call: the loop goes on and reads the
       // message at once. Computer brains run tools inside their turn, so they read it at the next step.
@@ -7175,10 +7185,22 @@ function postAgentMessage(
 /** Model text this long is read as the answer: what it writes before a tool call ("I need the inbox id") is shorter. */
 const WORKING_TEXT_MAX = 280;
 
+/** How often the reply being written goes out to the apps, at most (`agent.draft`). */
+const DRAFT_EVERY_MS = 120;
+/** The most text one draft event carries: the channel's events stay well under the pub/sub's 8 KB. */
+const DRAFT_CHUNK = 2500;
+/** Up to this long, a draft now and then carries the whole stretch, so an app that opened the conversation mid-way catches up. */
+const DRAFT_WHOLE_MAX = 3000;
+const DRAFT_WHOLE_EVERY = 12;
+
 /**
- * A model call's text as it comes, kept here: none of it goes out live (ADR 0010), so the reply shows whole, once, when
- * it is posted, and nothing on screen appears and then changes. The apps hear only that it writes (`agent.typing`, at
- * the call's first text) and the first sentence before each call, as that call's step line (`takeStepWords`).
+ * A model call's text as it comes. The apps hear that it writes (`agent.typing`, at the call's first text) and the
+ * first sentence before each call, as that call's step line (`takeStepWords`). Once a stretch reads as the answer
+ * (`WORKING_TEXT_MAX`, as a stopped reply reads it), its words go out as they come (`agent.draft`, ADR 0010 addendum
+ * 2026-11-21, docs/adr/doug-0054-rich-answers.md), with the cards its `::card[…]` lines name (`cards`): the app draws
+ * the reply as it is written, and its message takes the same place once posted. A stretch a call then ends is cleared
+ * (its words were said on the way: the posted reply is what comes after). Never a routine's quiet run, never text that
+ * holds the no-reply word, and the right hand's words go scrubbed of any sign-in.
  */
 function createTurnText(
   pubsub: PubSub,
@@ -7191,6 +7213,8 @@ function createTurnText(
     quiet?: boolean;
     /** The right hand's (`scrubSignIns`): a sign-in or a key never reaches a step line. */
     scrub?: boolean;
+    /** The run's search cards these ids name (`runAnswerCards`), for the reply being written. */
+    cards?: (ids: string[]) => Promise<AnswerCard[]>;
   },
 ) {
   let started = false;
@@ -7223,6 +7247,81 @@ function createTurnText(
     return out;
   };
   let pending: Promise<void> = Promise.resolve();
+  // The reply being written (`agent.draft`): which stretch, what the apps hold of it, when it next goes out.
+  let stretchNo = 0;
+  let drafting = false;
+  let sentText = "";
+  let sends = 0;
+  let draftTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastDraftAt = 0;
+  const cardsSent = new Set<string>();
+  const draftKey = () => `${run.turns + 1}.${stretchNo}`;
+  const sendDraft = (at: number, text: string, cards?: AnswerCard[]) => {
+    pending = pending.then(() =>
+      publishChannelEvent(pubsub, {
+        type: "agent.draft",
+        ...where,
+        key: draftKey(),
+        at,
+        text,
+        ...(cards?.length ? { cards } : {}),
+      }),
+    );
+  };
+  const draftNow = () => {
+    draftTimer = null;
+    lastDraftAt = Date.now();
+    const open = all.slice(openAt);
+    if (/NO_REPLY/.test(open)) return;
+    if (!drafting && open.trim().length < WORKING_TEXT_MAX && !answerRefs(open).length) return;
+    drafting = true;
+    const shown = shownWhileWriting(scrubbed(open).trimStart());
+    // The ids its lines name that the app hasn't got: their cards go first, so a line never waits on its card.
+    const ids = answerRefs(shown).filter((id) => !cardsSent.has(id));
+    for (const id of ids) cardsSent.add(id);
+    const look = ids.length && first.cards ? first.cards(ids).catch(() => []) : Promise.resolve([]);
+    pending = pending.then(async () => {
+      const cards = await look;
+      for (let i = 0; i < cards.length; i += 4) sendDraftCards(cards.slice(i, i + 4));
+    });
+    sends++;
+    let at = 0;
+    if (!(shown.length <= DRAFT_WHOLE_MAX && sends % DRAFT_WHOLE_EVERY === 0)) {
+      while (at < sentText.length && at < shown.length && sentText[at] === shown[at]) at++;
+    }
+    if (at === shown.length && at === sentText.length) return;
+    for (let from = at; from < shown.length || from === at; from += DRAFT_CHUNK) {
+      sendDraft(from, shown.slice(from, from + DRAFT_CHUNK));
+      if (from + DRAFT_CHUNK >= shown.length) break;
+    }
+    sentText = shown;
+  };
+  // Cards ride an event of their own, cut at nothing: their words never splice the text.
+  const sendDraftCards = (cards: AnswerCard[]) => {
+    void publishChannelEvent(pubsub, {
+      type: "agent.draft",
+      ...where,
+      key: draftKey(),
+      at: -1,
+      text: "",
+      cards,
+    });
+  };
+  const scheduleDraft = () => {
+    if (first.quiet || draftTimer) return;
+    draftTimer = setTimeout(draftNow, Math.max(0, DRAFT_EVERY_MS - (Date.now() - lastDraftAt)));
+  };
+  /** A call ended the stretch: what the apps showed of it goes, and the next stretch starts empty. */
+  const endDraft = () => {
+    if (draftTimer) clearTimeout(draftTimer);
+    draftTimer = null;
+    if (drafting) {
+      stretchNo++;
+      sendDraft(0, "");
+    } else stretchNo++;
+    drafting = false;
+    sentText = "";
+  };
   return {
     push(text: string) {
       if (text && !started) {
@@ -7233,6 +7332,7 @@ function createTurnText(
       }
       all += text;
       if (text) marks.push([Date.now(), all.length]);
+      if (text) scheduleDraft();
       // Only its start is read for a step line (`takeStepWords`): the rest of a long stretch is never copied.
       if (!first.quiet && all.length - text.length - openAt < STEP_HELD_MAX)
         holdStepWords(run.id, scrubbed(all.slice(openAt, openAt + STEP_HELD_MAX)));
@@ -7240,11 +7340,17 @@ function createTurnText(
     /** The turn ended (on its text, a tool call or a failure): what it held for a step line goes. */
     async flush() {
       takeStepWords(run.id);
+      // Its last words go out before the message that posts them.
+      if (draftTimer) {
+        clearTimeout(draftTimer);
+        draftNow();
+      }
       await pending;
     },
     /** A call the brain ran inside its turn ended (through the bridge or on its own): later text is a new stretch. */
     toolEnded() {
       takeStepWords(run.id);
+      endDraft();
       breaks.push([Date.now(), all.length]);
       kept = showable(false);
       openAt = all.length;

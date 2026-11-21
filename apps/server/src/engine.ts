@@ -82,6 +82,7 @@ import {
   createPassToolSource,
   createPermissionToolSource,
   createPhoneToolSource,
+  createPlaceToolSource,
   createPortalToolSource,
   createReactToolSource,
   createReleaseAsksToolSource,
@@ -690,6 +691,9 @@ export function buildEngine(o: EngineOptions) {
         resolveHost: o.resolveHost,
         usage: gateway,
       }),
+      // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else
+      // OpenStreetMap's Nominatim.
+      createPlaceToolSource({ googlePlacesKey: config.GOOGLE_PLACES_API_KEY, usage: gateway }),
       // The agent's own desktop (ADR 0062): `desktop:use` with Run code, when its computer serves desktop use.
       createDesktopToolSource({
         machines: { hub: machineHub },

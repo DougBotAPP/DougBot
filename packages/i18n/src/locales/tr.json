@@ -1011,11 +1011,11 @@
         "steps": {
           "join": {
             "title": "Listeye katıl",
-            "text": "Bize işinden bahset."
+            "text": "E-postanı bırak."
           },
           "talk": {
-            "title": "Konuşuruz",
-            "text": "Sana WhatsApp’tan ulaşırız."
+            "title": "Davetin gelir",
+            "text": "E-postayla, her seferinde bir şirket."
           },
           "install": {
             "title": "Ekibin yayında",
@@ -1029,9 +1029,16 @@
         "lead": "Her seferinde tek bir şirket açıyoruz. Seni ararız.",
         "points": {
           "one": "Kart yok, taahhüt yok",
-          "two": "WhatsApp’tan yanıt veriyoruz",
-          "three": "Bilgilerin yalnızca sana ulaşmak için"
-        }
+          "two": "E-postayla davet",
+          "three": "E-postan yalnızca davet için"
+        },
+        "emailLabel": "E-postan",
+        "submit": "Listeye katıl",
+        "privacy": "E-postanı yalnızca daveti göndermek için kullanırız. <link>Gizlilik</link>",
+        "doneTitle": "Listedesin.",
+        "doneLead": "Az önce gönderdiğimiz e-postadaki bağlantıyla onayla. Davet oraya gelecek.",
+        "confirmedTitle": "E-posta onaylandı.",
+        "confirmedLead": "Yerin ayrıldı. Davet e-postana gelecek."
       },
       "foot": {
         "line": "Sağ kolun, bir yapay zeka ekibiyle."
@@ -3030,6 +3037,15 @@
     },
     "long": {
       "more": "Devamını gör"
+    },
+    "answers": {
+      "openNow": "Şu an açık",
+      "closedNow": "Şu an kapalı",
+      "expandMap": "Haritayı büyüt",
+      "mapTitle": "Harita",
+      "zoomIn": "Yakınlaştır",
+      "zoomOut": "Uzaklaştır",
+      "sources": "Kaynaklar"
     },
     "retrySend": "Tekrar dene",
     "thinking": "{{name}} düşünüyor…",
@@ -15176,7 +15192,8 @@
       "edit_canvas": "Tuvali düzenle",
       "read_document": "Belgeyi oku",
       "edit_document": "Belgeyi düzenle",
-      "image_search": "Görsel ara"
+      "image_search": "Görsel ara",
+      "place_search": "Yer ara"
     }
   },
   "toolReview": {
