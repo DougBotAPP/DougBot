@@ -1668,6 +1668,8 @@
     "past": "Wähle eine Zeit, die noch nicht vorbei ist"
   },
   "agentLite": {
+    "editGets": "Was es bekommt",
+    "editGetsHelp": "Schalte aus, was es nicht bekommen soll. Du kannst es später geben.",
     "uses": "Darf nutzen",
     "usesNone": "Noch nichts",
     "menu": "Weitere Optionen",

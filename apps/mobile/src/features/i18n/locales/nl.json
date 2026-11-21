@@ -1668,6 +1668,8 @@
     "past": "Kies een tijd die nog niet voorbij is"
   },
   "agentLite": {
+    "editGets": "Wat het krijgt",
+    "editGetsHelp": "Zet uit wat het niet moet krijgen. Je kunt het later geven.",
     "uses": "Kan gebruiken",
     "usesNone": "Nog niets",
     "menu": "Meer opties",

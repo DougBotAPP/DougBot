@@ -1668,6 +1668,8 @@
     "past": "Henüz geçmemiş bir saat seç"
   },
   "agentLite": {
+    "editGets": "Neler alır",
+    "editGetsHelp": "Almaması gerekeni kapat. Sonra verebilirsin.",
     "uses": "Kullanabilir",
     "usesNone": "Henüz yok",
     "menu": "Diğer seçenekler",

@@ -1761,6 +1761,8 @@
     "past": "Elige una hora que aún no haya pasado"
   },
   "agentLite": {
+    "editGets": "Lo que recibe",
+    "editGetsHelp": "Apaga lo que no debe recibir. Puedes dárselo después.",
     "uses": "Puede usar",
     "usesNone": "Nada todavía",
     "menu": "Más opciones",
