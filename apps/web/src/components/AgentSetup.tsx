@@ -32,6 +32,7 @@ import {
   editsAgent,
   managesAgent,
 } from "@dougbot/client/lib/audience";
+import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, NAMES_SHOWN, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -287,11 +288,12 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
       channels: inChannels.length
         ? namesText(
             t,
-            inChannels.map((c) => `#${c.name}`),
+            // The names people see ("Café Aurora"), never the slugs (docs/adr/doug-0055-redesign-vidro.md).
+            inChannels.map((c) => channelTitle(c)),
             NAMES_SHOWN,
           )
         : null,
-      firstChannel: firstChannel ? `#${firstChannel.name}` : null,
+      firstChannel: firstChannel ? channelTitle(firstChannel) : null,
       audience: audience.mode,
       otherOwner: !ownerIsMe && owner ? (owner.name.split(" ")[0] ?? owner.name) : null,
       onPlan,
@@ -824,7 +826,7 @@ function WhereDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () =>
     picked.size === 0
       ? t("agentSetup.where.okNone")
       : picked.size === 1 && only
-        ? t("agentSetup.where.okOne", { channel: `#${only.name}` })
+        ? t("agentSetup.where.okOne", { channel: channelTitle(only) })
         : t("agentSetup.where.ok", { count: picked.size });
   const order = [...placeable.filter((c) => suggested.has(c.id)), ...placeable.filter((c) => !suggested.has(c.id))];
   return (

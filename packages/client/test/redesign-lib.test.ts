@@ -83,4 +83,13 @@ describe("a name as the screens show it", () => {
     expect(shownName("Ada")).toBe("Ada");
     expect(shownName("Pesquisador Growth")).toBe("Pesquisador Growth");
   });
+
+  test("an agent's name in capitals inside a line reads as a name; other words in capitals stay", async () => {
+    const { shownNamesIn } = await import("../src/lib/shown-name");
+    const names = ["ROSA", "SONY", "Junin", "MAX"];
+    expect(shownNamesIn("ROSA revisa as capas do SONY", names)).toBe("Rosa revisa as capas do Sony");
+    expect(shownNamesIn("Relatório PDF para o MAX", names)).toBe("Relatório PDF para o MAX");
+    expect(shownNamesIn("Junin fecha a semana", names)).toBe("Junin fecha a semana");
+    expect(shownNamesIn("ROSAS no jardim", names)).toBe("ROSAS no jardim");
+  });
 });

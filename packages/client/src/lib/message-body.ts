@@ -3,7 +3,7 @@ import { toolActivity } from "./activity";
 import { previewOf } from "./consultations";
 import { firstName, joinNames, lowerFirst } from "./format";
 import { autoUpdateText, talkerStatusText, workEndBody } from "./long-work";
-import { mediaKindOf, mediaWord } from "./media";
+import { hitText, mediaKindOf, mediaWord } from "./media";
 import { RIGHT_HAND_PLAN_LINES } from "./no-ai";
 import { githubLineKey } from "./notices";
 import { brainName } from "./outages";
@@ -256,3 +256,15 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
 /** A message notification's snippet: a body the server wrote in the reader's language, else its text as it came. */
 export const latestText = (t: TFunction, l: { text?: string; meta?: Meta | null }) =>
   l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+
+/**
+ * A search hit's line (`hitText`), and for a body the server wrote ("Approval request: …", `meta.bodyCode`) its words in
+ * the reader's language, as the conversation's list says it.
+ */
+export function searchHitText(
+  t: TFunction,
+  hit: { snippet: string; mediaKind?: unknown; meta?: Record<string, unknown> | null },
+): string {
+  if (typeof hit.meta?.bodyCode === "string") return previewBody(t, hit.snippet, hit.meta, hit.mediaKind);
+  return hitText(t, { snippet: hit.snippet, mediaKind: mediaKindOf(hit.mediaKind) ?? undefined });
+}

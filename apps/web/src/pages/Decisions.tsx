@@ -5,8 +5,8 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { isOpen, proposalTitle, proposalWhy, proposerOf, sortProposals } from "@dougbot/client/lib/proposals";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, Icon, type IconName, SearchField } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
+import { Button, Icon, type IconName, Menu, MenuItem, SearchField } from "@dougbot/ui";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -17,9 +17,9 @@ import "./decisions.css";
 
 /**
  * Decisões' head (docs/adr/doug-0055-redesign-vidro.md §9): the title, the chips that sort what waits by what it asks
- * (Tudo with its count, Aprovar, Conectar, Gastos), the two pages that keep each kind's history (Pedidos de
- * autorização and Propostas de melhoria, as chips that go there) and a small search at the right that filters every
- * row on the page by its words. `tools`: anything the page adds at the end (the keys' menu).
+ * (Tudo with its count, Aprovar, Conectar, Gastos: the mock's four, nothing more), a small search at the right that
+ * filters every row on the page by its words, and a "···" that opens the two pages keeping each kind's history (Pedidos
+ * de autorização and Propostas de melhoria). `tools`: anything the page adds at the end (the keys' menu).
  */
 export function DecisionsHead({
   title,
@@ -41,6 +41,7 @@ export function DecisionsHead({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const go = useNavigate();
   return (
     <header className="dc-head">
       <h1 className="dc-head__title">{title}</h1>
@@ -53,16 +54,6 @@ export function DecisionsHead({
               : t(`decisionsPage.filter.${f}`)}
           </button>
         ))}
-        <span className="dc-chips__sep" aria-hidden="true" />
-        {/* Each kind's own page, with what was decided before: an address of their own, still open by link. */}
-        <Link to="/org/$orgId/approvals" params={{ orgId: org.id }} className="dc-chip dc-chip--go">
-          {t("decisionsPage.requests")}
-          <Icon name="arrowRight" size={14} />
-        </Link>
-        <Link to="/org/$orgId/proposals" params={{ orgId: org.id }} className="dc-chip dc-chip--go">
-          {t("decisionsPage.proposals")}
-          <Icon name="arrowRight" size={14} />
-        </Link>
       </div>
       <div className="dc-head__end">
         <SearchField
@@ -75,6 +66,29 @@ export function DecisionsHead({
           placeholder={t("decisionsPage.search")}
           aria-label={t("decisionsPage.search")}
         />
+        {/* Each kind's own page, with what was decided before: folded here, so the chips are the mock's four. */}
+        <Menu
+          align="end"
+          label={t("decisionsPage.history")}
+          trigger={
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="more"
+              className="dc-more"
+              aria-label={t("decisionsPage.history")}
+              title={t("decisionsPage.history")}
+            />
+          }
+        >
+          <MenuItem icon="waiting" onSelect={() => void go({ to: "/org/$orgId/approvals", params: { orgId: org.id } })}>
+            {t("decisionsPage.requests")}
+          </MenuItem>
+          <MenuItem icon="bulb" onSelect={() => void go({ to: "/org/$orgId/proposals", params: { orgId: org.id } })}>
+            {t("decisionsPage.proposals")}
+          </MenuItem>
+        </Menu>
         {tools}
       </div>
     </header>
@@ -156,9 +170,13 @@ export function TeamIdeas({ query = "" }: { query?: string }) {
           <IdeaRow
             key={p.id}
             p={p}
-            title={proposalTitle(t, p, org, agentName)}
+            title={ideaHeadline(p)?.title ?? proposalTitle(t, p, org, agentName)}
             who={agentName(proposerOf(p))}
-            meta={[agentName(proposerOf(p)), proposalWhy(t, p), relativeTime(t, i18n.language, p.createdAt)]
+            meta={[
+              agentName(proposerOf(p)),
+              ideaHeadline(p)?.rest ?? proposalWhy(t, p),
+              relativeTime(t, i18n.language, p.createdAt),
+            ]
               .filter(Boolean)
               .join(" · ")}
           />
@@ -166,6 +184,18 @@ export function TeamIdeas({ query = "" }: { query?: string }) {
       </ul>
     </section>
   );
+}
+
+/**
+ * An idea whose reason the agent wrote as "what: why" ("Relatório toda sexta: já fiz 3 vezes à mão…") is titled by
+ * what it is, as the mock's row ("Relatório toda sexta", "Doug · já fiz 3 vezes à mão"); any other keeps the title of
+ * its kind of change. Only the agent's own words (no reason code), and a short head.
+ */
+export function ideaHeadline(p: Pick<Proposal, "why" | "whyCode">): { title: string; rest: string } | null {
+  if (p.whyCode || !p.why) return null;
+  const m = /^([^:\n]{3,48}):\s+(\S[\s\S]*)$/.exec(p.why.trim());
+  if (!m?.[1] || !m[2]) return null;
+  return { title: m[1].trim(), rest: m[2].trim() };
 }
 
 function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: string; meta: string }) {

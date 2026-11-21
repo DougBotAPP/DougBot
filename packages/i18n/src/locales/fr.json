@@ -6326,6 +6326,17 @@
     "going": "en cours",
     "failed": "n'a pas abouti"
   },
+  "agentProfile": {
+    "works": "Comment il travaille",
+    "asks": "Demande ton accord",
+    "knows": "Ce qu'il sait déjà",
+    "knowsCount_one": "{{count}} chose",
+    "knowsCount_other": "{{count}} choses",
+    "uses": "{{name}} peut utiliser {{app}}",
+    "revokeTitle": "Retirer {{app}} à {{name}} ?",
+    "revokeText": "{{name}} n'utilise plus {{app}} à partir de maintenant. Tu peux le lui rendre quand tu veux.",
+    "revoke": "Retirer"
+  },
   "teamNow": {
     "title": "Votre équipe maintenant",
     "coordinates_one": "{{name}} coordonne {{count}} agent",
@@ -12109,7 +12120,7 @@
       "startWith_other": "Appeler avec {{count}} agents",
       "peopleOnly": "Appeler sans agents",
       "callAgent": "Appeler {{name}}",
-      "keyWhere": "Pour appeler des agents, cet espace de travail a besoin d'une clé GPT-Live dans Paramètres › Voix.",
+      "keyWhere": "Pour appeler des agents, cet espace de travail a besoin d'une clé GPT-Live dans Paramètres › IA et forfait › Voix.",
       "keyOpen": "Ajouter la clé",
       "keyAsk": "Demandez à la personne qui gère l'espace de travail de l'ajouter.",
       "needsKeyTitle": "Appeler {{name}} demande une clé GPT-Live"
@@ -12255,7 +12266,7 @@
     },
     "errors": {
       "badAudio": "Impossible de lire cet audio. Réessayez.",
-      "off": "Cet espace de travail n'a pas de clé GPT-Live. Ajoutez-en une dans Paramètres › Voix.",
+      "off": "Cet espace de travail n'a pas de clé GPT-Live. Ajoutez-en une dans Paramètres › IA et forfait › Voix.",
       "keyInvalid": "OpenAI a refusé cette clé.",
       "noAccess": "Le projet OpenAI de cette clé n'a pas accès à GPT-Live.",
       "unchecked": "Impossible de vérifier la clé auprès d'OpenAI. Réessayez.",
@@ -12268,7 +12279,7 @@
       "ended": "Cet appel est terminé.",
       "notIn": "Vous n'êtes plus dans cet appel.",
       "noCredits": "Pas assez de crédits pour une minute d’appel. Achetez des crédits sur la page Médias.",
-      "monthLimit": "Les appels ont atteint la limite de crédits du mois. La personne qui configure l’espace peut l’augmenter dans Paramètres › Voix.",
+      "monthLimit": "Les appels ont atteint la limite de crédits du mois. La personne qui configure l’espace peut l’augmenter dans Paramètres › IA et forfait › Voix.",
       "updateApp": "Les appels ici utilisent la voix maison. Mettez l’app à jour pour appeler.",
       "noHouse": "La voix maison n’est pas disponible ici.",
       "badLimit": "Une limite est un nombre entier de crédits."
@@ -22703,6 +22714,10 @@
       "askAboveHint": "Une génération plus chère devient une demande d'approbation dans le chat. Vide : il ne demande jamais.",
       "never": "Ne demande jamais",
       "spent": "{{spent}} sur {{monthly}} crédits utilisés ce mois-ci"
+    },
+    "off": {
+      "title": "Les médias ne sont pas configurés ici",
+      "text": "Créer des images et des vidéos demande le service de médias, qui n'est pas encore configuré."
     }
   },
   "portalClients": {
@@ -24766,7 +24781,8 @@
     "act": {
       "connect": "Connecter",
       "see": "Voir",
-      "fold": "Fermer"
+      "fold": "Fermer",
+      "portal": "Envoyer au portail"
     },
     "changes": {
       "title": "Demandes de retouches des clients",
@@ -24784,7 +24800,8 @@
       "accept": "Accepter",
       "accepted": "Acceptée.",
       "openTip": "Voir toute la proposition"
-    }
+    },
+    "history": "Ce qui a déjà été décidé"
   },
   "places": {
     "nav": "Lieux",
@@ -24858,7 +24875,7 @@
       "other": "Appeler quelqu'un",
       "you": "vous",
       "noLineTitle": "Doug n'a pas encore de ligne téléphonique",
-      "noLineOwner": "Connectez votre service d'appels une fois dans Réglages › Voix et Doug pourra appeler.",
+      "noLineOwner": "Connectez votre service d'appels une fois dans Paramètres › IA et forfait › Voix et Doug pourra appeler.",
       "noLineMember": "Un propriétaire de l'espace de travail connecte la ligne téléphonique. Demandez-lui.",
       "notAllowed": "Seuls les propriétaires et les administrateurs demandent des appels à Doug.",
       "toMine": "Doug vous appelle au {{number}}.",
@@ -24900,14 +24917,40 @@
       "portal": "Portail clients",
       "portalSub": "Vos clients et leurs liens",
       "approvals": "Demander mon approbation",
-      "approvalsSub": "Qui approuve pour moi, et ce que j'approuve",
+      "approvalsSub": "Avant de publier, d'envoyer ou de dépenser",
       "notifications": "Notifications",
-      "notificationsSub": "Ce qui arrive sur vos appareils",
+      "notificationsSub": "Décisions et demandes des clients",
       "devMode": "Mode dév",
       "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
       "devModeOn": "Activé pour vous. Les autres membres gardent le mode simple.",
       "valueChange": "Changer",
-      "valueEdit": "Modifier"
+      "valueEdit": "Modifier",
+      "valueSee": "Voir",
+      "brand": "Marque",
+      "brandSub": "Couleurs, ton et guide",
+      "brandEmpty": "Pas encore de marque. Doug la demande dans votre conversation.",
+      "brandTone": "Ton",
+      "brandSite": "Site web",
+      "brandAudience": "Pour qui",
+      "brandFiles": "Fichiers",
+      "brandOpen": "Ouvrir le guide",
+      "approvalsLevel": {
+        "always": "Tout",
+        "risky": "L'essentiel seulement",
+        "never": "Jamais"
+      },
+      "theme": {
+        "system": "Automatique",
+        "light": "Clair",
+        "dark": "Sombre"
+      },
+      "themeSub": {
+        "system": "Suit l'ordinateur",
+        "light": "Toujours clair",
+        "dark": "Toujours sombre"
+      },
+      "notificationsOn": "Activées",
+      "notificationsOff": "Désactivées"
     },
     "dev": {
       "mcp": "Connecteurs MCP",
@@ -24929,7 +24972,12 @@
       "storage": "Stockage",
       "storageSub": "Où les fichiers sont gardés",
       "import": "Importer et exporter",
-      "importSub": "Apporter ou emporter les données de l'espace de travail"
+      "importSub": "Apporter ou emporter les données de l'espace de travail",
+      "computersOnline": "{{count}} en ligne · bureau et terminal des agents",
+      "mcpCount_one": "{{count}} serveur · {{names}}",
+      "mcpCount_many": "{{count}} serveurs · {{names}}",
+      "mcpCount_other": "{{count}} serveurs · {{names}}",
+      "valueOpen": "Ouvrir"
     },
     "widgets": {
       "title": "Widgets",

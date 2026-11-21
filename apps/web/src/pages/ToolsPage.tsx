@@ -61,10 +61,13 @@ export function ToolsPage() {
   const proposals = overview?.proposalsWaitingForMe ?? 0;
   const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT).data?.counts.waitingYou ?? 0;
   const counts: Partial<Record<ToolTile, number>> = { notifications: unread, proposals, issues: missions };
-  const working = useTaskManager(org.id, { pollMs: LIVE_MS }).data?.tasks.length ?? 0;
-  const automatic = (useRoutines(org.id).data ?? []).filter((r) => r.active).length;
+  const tasks = useTaskManager(org.id, { pollMs: LIVE_MS });
+  const working = tasks.data?.tasks.length ?? 0;
+  const routines = useRoutines(org.id);
+  const automatic = (routines.data ?? []).filter((r) => r.active).length;
   const day = useMemo(today, []);
-  const agenda = useCalendar(org.id, day.from, day.to).data;
+  const calendar = useCalendar(org.id, day.from, day.to);
+  const agenda = calendar.data;
   const todayCount = (agenda?.events.length ?? 0) + (agenda?.reminders?.length ?? 0);
   const label = (id: ToolTile) =>
     id === "whatsapp"
@@ -77,7 +80,11 @@ export function ToolsPage() {
             ? t(`places.tiles.${id as "routines" | "drive" | "calendar" | "team"}`)
             : t(`shell.${id}`);
   // What is live in it, else what it is for, in a few words as the mock's tiles (one line, never cut).
+  // Nothing while its numbers load: never "nenhuma ligada" or "nada hoje" before the answer (an empty line keeps the
+  // tile's height).
   const hint = (id: ToolTile): string => {
+    if ((id === "issues" && tasks.isLoading) || (id === "routines" && routines.isLoading)) return "";
+    if (id === "calendar" && calendar.isLoading) return "";
     if (id === "issues")
       return working > 0 ? t("places.tiles.doing", { count: working }) : t("places.tiles.issuesIdle");
     if (id === "routines")

@@ -5941,6 +5941,16 @@
     "going": "sedang dikerjakan",
     "failed": "tidak selesai"
   },
+  "agentProfile": {
+    "works": "Cara kerjanya",
+    "asks": "Minta persetujuanmu",
+    "knows": "Yang sudah diketahui",
+    "knowsCount_other": "{{count}} hal",
+    "uses": "{{name}} boleh memakai {{app}}",
+    "revokeTitle": "Cabut {{app}} dari {{name}}?",
+    "revokeText": "{{name}} berhenti memakai {{app}} sekarang. Kamu bisa memberikannya lagi kapan saja.",
+    "revoke": "Cabut"
+  },
   "teamNow": {
     "title": "Timmu sekarang",
     "coordinates_other": "{{name}} mengoordinasikan {{count}} agen",
@@ -11274,7 +11284,7 @@
       "startWith_other": "Panggil dengan {{count}} agen",
       "peopleOnly": "Panggil tanpa agen",
       "callAgent": "Telepon {{name}}",
-      "keyWhere": "Untuk menelepon agen, ruang kerja ini perlu kunci GPT-Live di Pengaturan › Suara.",
+      "keyWhere": "Untuk menelepon agen, ruang kerja ini perlu kunci GPT-Live di Pengaturan › AI dan paket › Suara.",
       "keyOpen": "Tambahkan kunci",
       "keyAsk": "Minta pengelola ruang kerja untuk menambahkannya.",
       "needsKeyTitle": "Menelepon {{name}} perlu kunci GPT-Live"
@@ -11420,7 +11430,7 @@
     },
     "errors": {
       "badAudio": "Audio itu tidak bisa dibaca. Coba lagi.",
-      "off": "Ruang kerja ini belum punya kunci GPT-Live. Tambahkan di Pengaturan › Suara.",
+      "off": "Ruang kerja ini belum punya kunci GPT-Live. Tambahkan di Pengaturan › AI dan paket › Suara.",
       "keyInvalid": "OpenAI menolak kunci ini.",
       "noAccess": "Proyek OpenAI untuk kunci ini tidak punya akses ke GPT-Live.",
       "unchecked": "Kunci tidak bisa diperiksa ke OpenAI. Coba lagi.",
@@ -11433,7 +11443,7 @@
       "ended": "Panggilan ini sudah berakhir.",
       "notIn": "Kamu sudah tidak ada di panggilan ini.",
       "noCredits": "Kredit tidak cukup untuk satu menit panggilan. Beli kredit di halaman Media.",
-      "monthLimit": "Panggilan sudah mencapai batas kredit bulan ini. Pengelola workspace dapat menaikkannya di Pengaturan › Suara.",
+      "monthLimit": "Panggilan sudah mencapai batas kredit bulan ini. Pengelola workspace dapat menaikkannya di Pengaturan › AI dan paket › Suara.",
       "updateApp": "Panggilan di sini memakai suara bawaan. Perbarui aplikasi untuk menelepon.",
       "noHouse": "Suara bawaan tidak tersedia di sini.",
       "badLimit": "Batas berupa bilangan bulat kredit."
@@ -21402,6 +21412,10 @@
       "askAboveHint": "Pembuatan yang lebih mahal menjadi permintaan persetujuan di chat. Kosong: tidak pernah meminta.",
       "never": "Tidak pernah meminta",
       "spent": "{{spent}} dari {{monthly}} kredit terpakai bulan ini"
+    },
+    "off": {
+      "title": "Media belum disiapkan di sini",
+      "text": "Membuat gambar dan video perlu layanan media, dan layanan itu belum disiapkan."
     }
   },
   "portalClients": {
@@ -23390,7 +23404,8 @@
     "act": {
       "connect": "Hubungkan",
       "see": "Lihat",
-      "fold": "Tutup"
+      "fold": "Tutup",
+      "portal": "Kirim ke portal"
     },
     "changes": {
       "title": "Permintaan revisi dari klien",
@@ -23408,7 +23423,8 @@
       "accept": "Terima",
       "accepted": "Diterima.",
       "openTip": "Lihat usulan lengkapnya"
-    }
+    },
+    "history": "Yang sudah diputuskan"
   },
   "places": {
     "nav": "Tempat",
@@ -23475,7 +23491,7 @@
       "other": "Telepon seseorang",
       "you": "kamu",
       "noLineTitle": "Doug belum punya saluran telepon",
-      "noLineOwner": "Hubungkan layanan telepon kamu sekali di Pengaturan › Suara dan Doug bisa menelepon.",
+      "noLineOwner": "Hubungkan layanan telepon kamu sekali di Pengaturan › AI dan paket › Suara dan Doug bisa menelepon.",
       "noLineMember": "Pemilik ruang kerja yang menghubungkan saluran telepon. Minta kepadanya.",
       "notAllowed": "Hanya pemilik dan admin yang bisa meminta Doug menelepon.",
       "toMine": "Doug menelepon kamu di {{number}}.",
@@ -23515,14 +23531,40 @@
       "portal": "Portal klien",
       "portalSub": "Klien kamu dan tautan mereka",
       "approvals": "Minta persetujuan saya",
-      "approvalsSub": "Siapa yang menyetujui untuk saya, dan apa yang saya setujui",
+      "approvalsSub": "Sebelum memublikasikan, mengirim, atau membelanjakan",
       "notifications": "Notifikasi",
-      "notificationsSub": "Yang sampai ke perangkat kamu",
+      "notificationsSub": "Keputusan dan permintaan klien",
       "devMode": "Mode dev",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
       "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana.",
       "valueChange": "Ubah",
-      "valueEdit": "Edit"
+      "valueEdit": "Edit",
+      "valueSee": "Lihat",
+      "brand": "Merek",
+      "brandSub": "Warna, nada bicara, dan panduan",
+      "brandEmpty": "Belum ada merek. Doug menanyakannya di percakapan kalian.",
+      "brandTone": "Nada bicara",
+      "brandSite": "Situs",
+      "brandAudience": "Untuk siapa",
+      "brandFiles": "Berkas",
+      "brandOpen": "Buka panduan",
+      "approvalsLevel": {
+        "always": "Semua",
+        "risky": "Hanya yang penting",
+        "never": "Tidak pernah"
+      },
+      "theme": {
+        "system": "Otomatis",
+        "light": "Terang",
+        "dark": "Gelap"
+      },
+      "themeSub": {
+        "system": "Mengikuti komputer",
+        "light": "Selalu terang",
+        "dark": "Selalu gelap"
+      },
+      "notificationsOn": "Aktif",
+      "notificationsOff": "Nonaktif"
     },
     "dev": {
       "mcp": "Konektor MCP",
@@ -23544,7 +23586,10 @@
       "storage": "Penyimpanan",
       "storageSub": "Tempat file disimpan",
       "import": "Impor dan ekspor",
-      "importSub": "Bawa masuk atau keluar data ruang kerja"
+      "importSub": "Bawa masuk atau keluar data ruang kerja",
+      "computersOnline": "{{count}} online · desktop dan terminal para agen",
+      "mcpCount_other": "{{count}} server · {{names}}",
+      "valueOpen": "Buka"
     },
     "widgets": {
       "title": "Widget",

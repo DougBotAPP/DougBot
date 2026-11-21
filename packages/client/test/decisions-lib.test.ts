@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AppNotification, PortalPipelineEntry } from "../src/api/types";
 import {
+  approvalAsks,
   changeHandOff,
   changeRequestQuote,
   clientChangeRequests,
@@ -93,5 +94,27 @@ describe("a client's change request, handed on", () => {
     expect(clientRoomOf(channels, { client: "ventosul", name: "Vento Sul Imóveis" })?.id).toBe("v");
     expect(clientRoomOf(channels, { client: "ipe", name: "Ipê" })).toBeNull();
     expect(clientRoomOf(undefined, { client: "aurora" })).toBeNull();
+  });
+});
+
+describe("an approval's words in Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
+  test("money is a spend, a piece for the client goes to the portal, the rest is a yes", () => {
+    expect(approvalAsks({ tool: "meta_ads_budget", scope: "ads:spend" })).toBe("spend");
+    expect(approvalAsks({ tool: "stripe_payment", scope: "billing:write" })).toBe("spend");
+    expect(approvalAsks({ tool: "portal_delivery", scope: "portal:write" })).toBe("portal");
+    expect(approvalAsks({ tool: "instagram_scheduler", scope: "instagram:write" })).toBe("approve");
+    // "pay" inside another word is no payment.
+    expect(approvalAsks({ tool: "display_layout", scope: "pages:write" })).toBe("approve");
+  });
+
+  test("a spending approval sits under Gastos, the rest under Aprovar", () => {
+    const ads = { tool: "meta_ads_budget", scope: "ads:spend" };
+    const post = { tool: "instagram_scheduler", scope: "instagram:write" };
+    expect(decisionKindOf(n("approval"), ads)).toBe("spend");
+    expect(decisionKindOf(n("approval"), post)).toBe("approve");
+    expect(inDecisionFilter("spend", n("approval"), ads)).toBe(true);
+    expect(inDecisionFilter("approve", n("approval"), ads)).toBe(false);
+    // Not known yet: the kind alone says it.
+    expect(decisionKindOf(n("approval"))).toBe("approve");
   });
 });

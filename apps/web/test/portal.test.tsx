@@ -88,6 +88,16 @@ const openMenu = async (button: HTMLElement) => {
   await settle(2);
   return screen().getByRole("menu");
 };
+/** A submenu of an open menu (its item focused, then →): the last menu open. */
+const openSub = async (item: HTMLElement) => {
+  item.focus();
+  await act(async () => {
+    fireEvent.keyDown(item, { key: "ArrowRight" });
+  });
+  await settle(2);
+  const menus = screen().getAllByRole("menu");
+  return menus[menus.length - 1] as HTMLElement;
+};
 const main = () => document.querySelector(".portal") as HTMLElement;
 const nav = () => document.getElementById("app-nav") as HTMLElement;
 // By its label, not its role: the page behind an open dialog is hidden from roles.
@@ -288,15 +298,15 @@ describe("a client's board", () => {
 
   test("a client's colour: picked on its page, it marks the client and its work on the overview", async () => {
     const { state, portal } = await go("portal?client=acme-foods");
-    const menu = await openMenu(within(main()).getByRole("button", { name: /Cor do cliente/ }));
-    // Twelve colours, "No colour", the client's logo and name, the two ways an approval goes on, and its removal.
-    expect(within(menu).getAllByRole("menuitem")).toHaveLength(18);
+    // In the tabs' "···" (the redesign's header has no colour dot): the client's logo and name, the two ways an
+    // approval goes on and its removal; its colours in a submenu, twelve and "No colour", the chosen one checked.
+    const menu = await openMenu(within(main()).getByRole("button", { name: "Mais" }));
     expect(within(menu).getByRole("menuitem", { name: "Logo do cliente" })).toBeTruthy();
-    await click(within(menu).getByRole("menuitem", { name: /Azul escuro/ }));
+    const colors = await openSub(within(menu).getByRole("menuitem", { name: /Cor do cliente/ }));
+    expect(within(colors).getAllByRole("menuitem")).toHaveLength(13);
+    await click(within(colors).getByRole("menuitem", { name: /Azul escuro/ }));
     expect(calls(state, "portal.setClientColor")).toEqual([[ORG_ID, "acme-foods", "navy"]]);
     expect(portal.colors).toEqual({ "acme-foods": "navy" });
-    // The button says the colour chosen.
-    expect(within(main()).getByRole("button", { name: /Azul escuro/ })).toBeTruthy();
     cleanup();
 
     await go("portal?view=board", withPortal(), (fake) => {
@@ -326,7 +336,7 @@ describe("a client's board", () => {
   test("a client renamed and removed from its page, then shown again from the overview's foot", async () => {
     const { state, portal } = await go("portal?client=acme-foods");
     await click(
-      within(await openMenu(within(main()).getByRole("button", { name: /Cor do cliente/ }))).getByRole("menuitem", {
+      within(await openMenu(within(main()).getByRole("button", { name: "Mais" }))).getByRole("menuitem", {
         name: "Renomear cliente",
       }),
     );
@@ -339,7 +349,7 @@ describe("a client's board", () => {
     expect(within(main()).getByRole("heading", { name: "ACME Restaurantes" })).toBeTruthy();
 
     await click(
-      within(await openMenu(within(main()).getByRole("button", { name: /Cor do cliente/ }))).getByRole("menuitem", {
+      within(await openMenu(within(main()).getByRole("button", { name: "Mais" }))).getByRole("menuitem", {
         name: "Excluir cliente",
       }),
     );
@@ -470,7 +480,7 @@ describe("a client's board", () => {
   });
 
   test("the portal's refusal of a new list shows in its own words, and the dialog stays open", async () => {
-    const { portal } = await go("portal?client=acme-foods");
+    const { portal } = await go("portal?client=acme-foods&tab=plan");
     await click(within(main()).getByRole("button", { name: "Nova lista" }));
     const dialog = screen().getByRole("dialog", { name: "Nova lista" });
     await act(async () =>

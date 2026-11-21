@@ -58,6 +58,8 @@
   color: var(--vd-ink-3);
   font-size: 12.5px;
   line-height: 1.35;
+  /* An empty line while its numbers load keeps the tile's height. */
+  min-height: 1.35em;
 }
 @media (max-width: 760px) {
   .tools-page {

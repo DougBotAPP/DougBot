@@ -161,9 +161,9 @@ function ChangeRow({
       </Link>
       <span className="dc-row__acts">
         {to && (
+          // The row itself opens the piece in the portal: one button, quiet as the mock's (the lime is for Aprovar).
           <Button
             size="sm"
-            variant="primary"
             className="dc-row__act"
             loading={state === "sending"}
             disabled={state === "sent"}
@@ -173,16 +173,6 @@ function ChangeRow({
             {state === "sent" ? t("decisionsPage.changes.sent", { name }) : t("decisionsPage.changes.pass", { name })}
           </Button>
         )}
-        <Button asChild size="sm" className="dc-row__act">
-          <Link
-            to="/org/$orgId/portal"
-            params={{ orgId: org.id }}
-            search={search}
-            title={t("decisionsPage.changes.openTip")}
-          >
-            {t("decisionsPage.open")}
-          </Link>
-        </Button>
       </span>
     </li>
   );

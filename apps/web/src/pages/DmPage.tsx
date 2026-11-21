@@ -18,12 +18,12 @@ import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
-import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
+import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
-import { HeaderSearch } from "@/components/search/HeaderSearch";
+import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
@@ -108,7 +108,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     const sideSays = Boolean(side?.open && side.docked) || compact;
     return (
       <header className="channel__header">
-        <NavToggle />
+        <NavBack />
         {/* Who it is with and the header's glyphs: the glyphs go under a name that can't keep its line beside them. */}
         <div className="ac-actline channel__line">
           <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
@@ -174,7 +174,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               more={
                 <>
                   <MenuSeparator />
-                  <MenuItem icon="search" onSelect={() => headerSearch?.field.current?.focus()}>
+                  <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearch?.field)}>
                     {t("places.header.search")}
                   </MenuItem>
                 </>

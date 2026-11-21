@@ -49,9 +49,11 @@ export const DEV_SETTINGS = "developer";
  */
 export const SIMPLE_SETTINGS_PARTS: Readonly<Record<string, string>> = {
   general: "start",
-  media: "start",
-  voice: "start",
-  portal: "start",
+  // Geral is the mock's six rows (docs/adr/doug-0055-redesign-vidro.md): what agents send goes with the team, the voice
+  // with the AI, the clients' portal with the connected apps.
+  media: "members",
+  voice: "usage",
+  portal: "connectors",
   approvals: "start",
   invites: "members",
   roles: "members",

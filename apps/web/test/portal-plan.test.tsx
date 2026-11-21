@@ -174,9 +174,17 @@ describe("the strategic schedule", () => {
     expect(face.querySelector(".ac-avatar")).toBeTruthy();
   });
 
-  test("the legend at the foot: every stage with its name, then the team's labels", async () => {
+  test("the legend in the tabs' \"···\": every stage with its name, then the team's labels", async () => {
     await go(PLAN);
-    const legend = within(main()).getByRole("region", { name: "Legenda" });
+    // No legend at the foot (the redesign's board has none): it opens from "···".
+    expect(within(main()).queryByRole("region", { name: "Legenda" })).toBeNull();
+    await click(
+      within(await openMenu(within(main()).getByRole("button", { name: "Mais" }))).getByRole("menuitem", {
+        name: "Legenda",
+      }),
+    );
+    await settle(4);
+    const legend = within(screen().getByRole("dialog", { name: "Legenda" })).getByRole("region", { name: "Legenda" });
     expect([...legend.querySelectorAll(".portal-stagechip")].map((s) => s.textContent)).toEqual([
       "A produzir",
       "Em produção",
@@ -242,7 +250,11 @@ describe("the strategic schedule", () => {
   });
 
   test("Nova lista at the page's head: no card, a list made first in the schedule, which then shows", async () => {
-    const { state, router } = await go("portal?client=acme");
+    // Where there are lists: the board by stage has none, so it doesn't offer one (the redesign's rule).
+    await go("portal?client=acme");
+    expect(within(main()).queryByRole("button", { name: "Nova lista" })).toBeNull();
+    cleanup();
+    const { state, router } = await go(PLAN);
     expect(within(main()).queryByRole("button", { name: "Novo cartão" })).toBeNull();
     await click(within(main()).getByRole("button", { name: "Nova lista" }));
     const dialog = screen().getByRole("dialog", { name: "Nova lista" });
@@ -282,7 +294,16 @@ describe("the strategic schedule", () => {
 
   test("Gerenciar etiquetas: a label is created, recoloured by name and deleted", async () => {
     const { state } = await go(PLAN);
-    await click(within(main()).getByRole("button", { name: "Gerenciar etiquetas" }));
+    // From the legend, in the tabs' "···".
+    await click(
+      within(await openMenu(within(main()).getByRole("button", { name: "Mais" }))).getByRole("menuitem", {
+        name: "Legenda",
+      }),
+    );
+    await settle(4);
+    await click(
+      within(screen().getByRole("dialog", { name: "Legenda" })).getByRole("button", { name: "Gerenciar etiquetas" }),
+    );
     const dialog = screen().getByRole("dialog", { name: "Gerenciar etiquetas" });
     await act(async () =>
       fireEvent.change(within(dialog).getByRole("textbox", { name: "Nome da etiqueta" }), {

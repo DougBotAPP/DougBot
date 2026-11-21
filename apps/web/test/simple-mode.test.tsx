@@ -32,45 +32,45 @@ const STRIP = '.settings__body [role="tablist"]:not([aria-label="IA e uso"])';
 const tabs = () => [...document.querySelectorAll(`${STRIP} [role="tab"]`)].map((t) => t.textContent);
 
 describe("an agent's page", () => {
-  test("four blocks, the AI said exactly, and Avançado opens the rest in place, Ajustes in it", async () => {
+  // The profile (docs/adr/doug-0055-redesign-vidro.md, the mock's "agente"): Conversar, Pode usar, Como trabalha.
+  test("the profile: Conversar, Pode usar, Como trabalha, and Avançado opens Ajustes", async () => {
     const { router } = await go(`agents/${ADA_ID}`);
     expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
-    const blocks = [...document.querySelectorAll(".agf-block h2")].map((h) => h.textContent);
-    expect(blocks).toEqual(["O que faz", "Pode usar", "IA", "Gasto"]);
-    // What the full front shows is one click deeper.
+    expect(screen().getByRole("link", { name: "Conversar" })).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Pode usar" })).toBeTruthy();
+    const works = screen().getByRole("region", { name: "Como trabalha" });
+    expect(within(works).getByRole("button", { name: /^Pede seu ok/ })).toBeTruthy();
+    expect(within(works).getByRole("button", { name: /^IA/ })).toBeTruthy();
+    expect(within(works).getByRole("button", { name: /já sabe/ })).toBeTruthy();
+    // No setup checklist and no full front: those are one click deeper.
     expect(screen().queryByRole("button", { name: "Tarefas" })).toBeNull();
     expect(screen().queryByRole("heading", { name: "Hoje" })).toBeNull();
-    expect(document.querySelector(".agf-ai")?.textContent).toMatch(/^IA .+ · Modelo .+/);
-    expect(screen().getByRole("button", { name: "Conectar" })).toBeTruthy();
-    expect(screen().getByRole("button", { name: "Trocar" })).toBeTruthy();
-    await click(screen().getByRole("button", { name: "Avançado" }));
-    expect(router.state.location.search).not.toMatchObject({ tab: "settings" });
-    expect(screen().getByRole("button", { name: "Avançado" }).getAttribute("aria-expanded")).toBe("true");
-    expect(screen().getByRole("button", { name: "Tarefas" })).toBeTruthy();
-    expect(screen().getByRole("heading", { name: "Hoje" })).toBeTruthy();
-    // The blocks already say what it uses, its month and its AI: no second row of each.
-    expect(document.querySelector(".agf-facts")?.textContent).not.toContain("Pode usar");
-    await click(screen().getByRole("button", { name: "Ajustes" }));
+    await click(screen().getByRole("button", { name: /Avançado/ }));
     expect(router.state.location.search).toMatchObject({ tab: "settings" });
     expect(screen().getByRole("tablist", { name: "Seções da Ada" })).toBeTruthy();
   });
 
-  test("Conectar opens the apps to connect right there, not a settings page", async () => {
+  test("Pede seu ok opens the choice right there, not a settings page", async () => {
     const { router } = await go(`agents/${ADA_ID}`);
-    await click(screen().getByRole("button", { name: "Conectar" }));
-    expect(screen().getByRole("dialog", { name: "Adicionar conector" })).toBeTruthy();
+    await click(screen().getByRole("button", { name: /^Pede seu ok/ }));
+    expect(screen().getByRole("dialog", { name: "Pedidos de autorização" })).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
   });
 
-  test("what it does is edited in place and saved", async () => {
-    const { state } = await go(`agents/${ADA_ID}`);
-    const text = screen().getByRole("textbox", { name: "O que faz" }) as HTMLTextAreaElement;
-    expect(text.value).toBe("Instruções de Ada.");
-    expect(screen().queryByRole("button", { name: "Salvar" })).toBeNull();
-    await act(async () => fireEvent.change(text, { target: { value: "Responde os clientes do site." } }));
-    await click(screen().getByRole("button", { name: "Salvar" }));
-    expect(state.agents.find((a) => a.id === ADA_ID)?.instructions).toBe("Responde os clientes do site.");
-    expect(screen().queryByRole("button", { name: "Salvar" })).toBeNull();
+  test("an app's switch gives it at once and takes it away after asking", async () => {
+    await go(`agents/${ADA_ID}`);
+    const github = () => screen().getByRole("switch", { name: "Ada pode usar GitHub" });
+    expect(github().getAttribute("aria-checked")).toBe("false");
+    await click(github());
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(github().getAttribute("aria-checked")).toBe("true");
+    await click(github());
+    const ask = screen().getByRole("dialog", { name: "Tirar GitHub de Ada?" });
+    // Nothing is taken until the person says so (the page sits behind the dialog, hidden to the reader).
+    const behind = screen().getByRole("switch", { name: "Ada pode usar GitHub", hidden: true });
+    expect(behind.getAttribute("aria-checked")).toBe("true");
+    await click(within(ask).getByRole("button", { name: "Tirar" }));
+    expect(github().getAttribute("aria-checked")).toBe("false");
   });
 
   test("an address with a tab still opens Ajustes there", async () => {
@@ -101,7 +101,7 @@ describe("the settings", () => {
   test("Pessoas e agentes holds the people, the invitations and the roles", async () => {
     await go("settings/roles");
     expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Pessoas e agentes");
-    expect(tabs()).toEqual(["Membros", "Convites", "Cargos"]);
+    expect(tabs()).toEqual(["Membros", "GIFs e figurinhas", "Convites", "Cargos"]);
   });
 
   test("a section under Avançado opens by its address, with Avançado open", async () => {

@@ -1,7 +1,8 @@
-import { useAgentGroups, useChannels, useDms, useSetSidebarView, useSidebarView } from "@dougbot/client";
+import { keys, useAgentGroups, useChannels, useDms, useSetSidebarView, useSidebarView } from "@dougbot/client";
 import { hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { dayOnePins, type PinKind, pinsOf, togglePin } from "@dougbot/client/lib/sidebar-view";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -17,6 +18,9 @@ export function useSidebarPins() {
   const { org, me } = useOrg();
   const toast = useToast();
   const view = useSidebarView(org.id);
+  // Until the person's own view arrives, nothing is pinned: never a day-one roster that the real one then replaces.
+  const viewState = useQueryClient().getQueryState(keys.sidebarView(org.id));
+  const viewLoading = viewState?.data === undefined && viewState?.status !== "error";
   const setView = useSetSidebarView(org.id);
   const dir = useDirectory(org.id);
   const dms = useDms(org.id).data;
@@ -39,7 +43,7 @@ export function useSidebarPins() {
     channels: channels?.filter((c) => c.isMember).map((c) => c.id),
     people: dir.members.map((m) => m.userId),
   };
-  const pins = pinsOf(view, dayOne, known);
+  const pins = viewLoading ? { agents: [], channels: [], people: [] } : pinsOf(view, dayOne, known);
   const toggle = (kind: PinKind, id: string) => {
     if (!togglePin(pins, kind, id)) {
       toast.show(t(`sidebarPins.full.${kind}`), "info");

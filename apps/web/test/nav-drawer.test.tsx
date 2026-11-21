@@ -53,11 +53,10 @@ describe("the sidebar on a phone (drawer)", () => {
     expect(nav().getAttribute("data-open")).toBe("false");
   });
 
-  test("the menu button in the channel header opens it; Esc closes it and focus goes back", async () => {
+  test("the menu button opens it; Esc closes it and focus goes back", async () => {
     onPhone();
     await go(`c/${GENERAL_ID}`);
-    const header = document.querySelector(".channel__header") as HTMLElement;
-    const button = within(header).getByRole("button", { name: "Abrir menu" });
+    const button = menuButton();
     expect(button.getAttribute("aria-controls")).toBe(nav().id);
     expect(button.getAttribute("aria-expanded")).toBe("false");
 
@@ -77,6 +76,16 @@ describe("the sidebar on a phone (drawer)", () => {
     expect(nav().getAttribute("data-open")).toBe("false");
     expect(main.inert).toBe(false);
     expect(document.activeElement === button).toBe(true);
+  });
+
+  test("a conversation's header has the back arrow to Conversas, not the menu (the phone mock's chat)", async () => {
+    onPhone();
+    const { router } = await go(`c/${GENERAL_ID}`);
+    const header = document.querySelector(".channel__header") as HTMLElement;
+    expect(within(header).queryByRole("button", { name: "Abrir menu" })).toBeNull();
+    await click(within(header).getByRole("button", { name: "Voltar" }));
+    await settle(6);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
   });
 
   test("a tap on the dimmed page closes it", async () => {

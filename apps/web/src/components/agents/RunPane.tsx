@@ -1,15 +1,19 @@
 import type { Agent } from "@dougbot/client";
-import { runsInChannel, useArtifacts } from "@dougbot/client";
+import { runsInChannel, useArtifact, useArtifacts } from "@dougbot/client";
 import { layWords } from "@dougbot/client/lib/lay-words";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { toolItemsLive, toolPhrase } from "@dougbot/client/lib/work";
+import { type SheetPreview, sheetLocale } from "@dougbot/live/spreadsheet";
 import { Button, Icon, Segmented } from "@dougbot/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
+import { LiveCover, relocalize } from "@/components/live/LiveCover";
 import { useOrg } from "@/components/org-context";
 import { useStopRun } from "@/components/StopRun";
+import { useAgentPresence } from "@/hooks/usePresence";
 import { useStreams } from "@/realtime/context";
 
 type Tab = "now" | "screen" | "files";
@@ -40,10 +44,16 @@ export function RunPane({
   const items = run ? toolItemsLive(run.work ?? []) : [];
   const calls = new Map((run?.work ?? []).flatMap((w) => (w.kind === "call" ? [[w.id, w] as const] : [])));
   const since = run?.startedAt ? Math.max(0, Math.round((Date.now() - run.startedAt) / 60_000)) : null;
+  // What it works on, as the mock heads the pane ("Relatório da semana"): its line's subject (the task's title the
+  // server or the agent gave it), else the file this run is making (the right hand shows no line), else its name.
+  const making = useRunFile(channelId, run?.startedAt ?? null);
+  const subject = useAgentPresence(agent.id)?.line?.subject?.trim() || making?.title.trim();
+  const title = subject ? subject.charAt(0).toLocaleUpperCase(i18n.language) + subject.slice(1) : shownName(agent.name);
   return (
     <div className="vd-runpane">
       <Segmented
         size="sm"
+        block
         label={t("places.run.tabs")}
         value={tab}
         onValueChange={(v) => setTab(v as Tab)}
@@ -59,7 +69,7 @@ export function RunPane({
             <div className="vd-runpane__head">
               <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
               <div>
-                <b>{agent.name}</b>
+                <b>{title}</b>
                 <small>{since === null ? t("places.run.working") : t("places.run.since", { count: since })}</small>
               </div>
             </div>
@@ -116,28 +126,84 @@ export function RunPane({
   );
 }
 
+/** The file this conversation's run is making or touched since it started (a minute's slack), newest first. */
+function useRunFile(channelId: string, since: number | null) {
+  const { org } = useOrg();
+  const files = useArtifacts(org.id, { channelId }).artifacts ?? [];
+  return [...files]
+    .filter((f) => since === null || Date.parse(f.updatedAt) >= since - 60_000)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+}
+
 /**
  * What the agent has on its screen as it works, under its steps (the mock's small window): the file this conversation
- * is making, newest first, drawn as its card (a spreadsheet's first cells, a document's first page), in a window frame.
+ * is making, newest first. A spreadsheet is its table, the cells it filled only, in the reader's numbers (the mock's
+ * "Cliente · Posts · Alcance"); another live file its cover; anything else its card. A quiet skeleton until it loads.
  * Nothing when the run made or touched no file yet.
  */
 function RunScreen({ channelId, since }: { channelId: string; since: number | null }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const files = useArtifacts(org.id, { channelId }).artifacts ?? [];
-  const latest = [...files]
-    .filter((f) => since === null || Date.parse(f.updatedAt) >= since - 60_000)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const latest = useRunFile(channelId, since);
+  const file = useArtifact(org.id, latest?.id ?? null).data;
   if (!latest) return null;
+  const content = file?.content;
   return (
-    <section className="vd-runscreen" aria-label={t("places.run.screen")}>
+    <section className="vd-runscreen" aria-label={`${t("places.run.screen")}: ${latest.title}`}>
       <span className="vd-runscreen__bar" aria-hidden="true">
         <i />
         <i />
         <i />
       </span>
-      <ArtifactCard artifact={{ id: latest.id, title: latest.title }} />
+      {!file ? (
+        <span className="vd-runscreen__wait" aria-hidden="true" />
+      ) : content?.kind === "spreadsheet" ? (
+        <ScreenSheet preview={content.preview} />
+      ) : content && (content.kind === "document" || content.kind === "slides" || content.kind === "canvas") ? (
+        <div className="vd-runscreen__cover">
+          <LiveCover content={content} fileId={latest.id} size="md" here={false} />
+        </div>
+      ) : (
+        <ArtifactCard artifact={{ id: latest.id, title: latest.title }} />
+      )}
     </section>
+  );
+}
+
+/** A spreadsheet as the agent's window shows it: the rows and columns that hold something, the first row as its head. */
+function ScreenSheet({ preview }: { preview: SheetPreview }) {
+  const { i18n } = useTranslation();
+  const locale = sheetLocale(i18n.language);
+  const rows = preview.rows.filter((r) => r.some((c) => c?.trim()));
+  const cols = Math.max(0, ...rows.map((r) => r.reduce((n, c, i) => (c?.trim() ? i + 1 : n), 0)));
+  if (rows.length === 0 || cols === 0) return <span className="vd-runscreen__wait" aria-hidden="true" />;
+  const [head, ...body] = rows;
+  const cell = (text: string | undefined) => (text ? relocalize(text, locale) : "");
+  const numeric = (text: string | undefined) => Boolean(text && /^[-+(]?[\d.,]+%?\)?$/.test(text.trim()));
+  return (
+    <table className="vd-runscreen__sheet">
+      <thead>
+        <tr>
+          {Array.from({ length: cols }, (_, c) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of columns.
+            <th key={c}>{cell(head?.[c])}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {body.map((r, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the preview's rows have no ids.
+          <tr key={i}>
+            {Array.from({ length: cols }, (_, c) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of cells.
+              <td key={c} data-num={numeric(r[c]) || undefined}>
+                {cell(r[c])}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

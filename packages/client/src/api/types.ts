@@ -3515,6 +3515,8 @@ export interface SearchHit {
   threadTitle?: string | null;
   /** Message hits: a voice message (its snippet is empty, ADR 0100), a GIF or a sticker. `hitText` says which. */
   mediaKind?: MediaKind;
+  /** Message hits whose body the server wrote (`bodyCode`): words it in the reader's language (`hitText`). */
+  meta?: PreviewMeta | null;
 }
 
 /** What a message has (ADR 0123): a link, a file, an image (an image file, a GIF, a sticker), a card. */

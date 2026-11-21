@@ -1,4 +1,4 @@
-import type { AppNotification, PortalPipelineEntry } from "../api/types";
+import type { AppNotification, Approval, PortalPipelineEntry } from "../api/types";
 
 /**
  * Decisões' chips (docs/adr/doug-0055-redesign-vidro.md §9): what waits on the person, sorted by what it asks of them.
@@ -38,7 +38,23 @@ const WATCH_CONNECT = new Set(["sign_in", "connector", "mailbox", "database", "c
 /** "Pedir a um admin": an app to connect (a connection request, a webhook's service) or a yes on the rest. */
 const ASK_CONNECT = new Set(["connector", "webhook"]);
 
-export function decisionKindOf(n: Pick<AppNotification, "kind" | "latest">): DecisionKind {
+/**
+ * What an approval asks, for Decisões' words (docs/adr/doug-0055-redesign-vidro.md §9): `spend` money (an ad budget,
+ * a payment: "Ver", under Gastos), `portal` a piece sent to the client's portal ("Enviar ao portal"), else `approve`.
+ */
+export function approvalAsks(a: Pick<Approval, "tool" | "scope">): "spend" | "portal" | "approve" {
+  const text = `${a.tool} ${a.scope}`.toLowerCase();
+  if (/spend|budget|payment|\bpay\b|charge/.test(text)) return "spend";
+  if (text.includes("portal")) return "portal";
+  return "approve";
+}
+
+/** `approval`: the request an `approval` row is about, when it is known (a spend goes under Gastos). */
+export function decisionKindOf(
+  n: Pick<AppNotification, "kind" | "latest">,
+  approval?: Pick<Approval, "tool" | "scope">,
+): DecisionKind {
+  if (approval && n.kind === "approval" && approvalAsks(approval) === "spend") return "spend";
   const reason = n.latest.reason ?? "";
   if (n.kind === "team_watch")
     return WATCH_SPEND.has(reason) ? "spend" : WATCH_CONNECT.has(reason) ? "connect" : "other";
@@ -49,8 +65,11 @@ export function decisionKindOf(n: Pick<AppNotification, "kind" | "latest">): Dec
   return "other";
 }
 
-export const inDecisionFilter = (filter: DecisionFilter, n: Pick<AppNotification, "kind" | "latest">) =>
-  filter === "all" || decisionKindOf(n) === filter;
+export const inDecisionFilter = (
+  filter: DecisionFilter,
+  n: Pick<AppNotification, "kind" | "latest">,
+  approval?: Pick<Approval, "tool" | "scope">,
+) => filter === "all" || decisionKindOf(n, approval) === filter;
 
 /** Lower case without accents: "Decisão" is found by "decisao". */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

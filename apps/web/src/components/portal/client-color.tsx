@@ -15,8 +15,8 @@ import {
   portalClientName,
   portalErrorText,
 } from "@dougbot/client/lib/portal";
-import { Button, Menu, MenuHeading, MenuItem, MenuSeparator } from "@dougbot/ui";
-import { type CSSProperties, useState } from "react";
+import { Button, Menu, MenuHeading, MenuItem, MenuSeparator, MenuSub } from "@dougbot/ui";
+import { type CSSProperties, type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto, ImageCropDialog } from "@/components/ProfilePhoto";
@@ -78,7 +78,19 @@ export function ClientMark({
  * (ADR 9001, addendum 2026-11-18; `onHidden` once it is). A choice applies at once, for everyone, wherever the client
  * shows.
  */
-export function ClientColorMenu({ client, onHidden }: { client: string; onHidden: () => void }) {
+export function ClientColorMenu({
+  client,
+  onHidden,
+  trigger,
+  children,
+}: {
+  client: string;
+  onHidden: () => void;
+  /** The page's own button for the menu (the Cronograma's "···", docs/adr/doug-0055-redesign-vidro.md): the colours
+   * then sit in a submenu under the page's own `children`, and no chosen colour shows on the button. */
+  trigger?: ReactElement;
+  children?: ReactNode;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -106,46 +118,65 @@ export function ClientColorMenu({ client, onHidden }: { client: string; onHidden
       { client, color: next },
       { onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error") },
     );
+  const colors = (
+    <>
+      {PORTAL_CLIENT_COLORS.map((value) => (
+        <MenuItem
+          key={value}
+          leading={<span className="portal-clientdot portal-clientdot--lg" data-client-color={value} />}
+          hint={value === color ? "✓" : undefined}
+          onSelect={() => pick(value)}
+        >
+          {t(`portal.clientColor.colors.${value}`)}
+        </MenuItem>
+      ))}
+      <MenuSeparator />
+      <MenuItem disabled={!color} onSelect={() => pick(null)}>
+        {t("portal.clientColor.none")}
+      </MenuItem>
+    </>
+  );
   return (
     <>
       <Menu
         align="end"
-        label={t("portal.clientColor.label")}
+        label={trigger ? undefined : t("portal.clientColor.label")}
         trigger={
-          <Button
-            variant="ghost"
-            className="portal-colorbtn"
-            title={t("portal.clientColor.label")}
-            aria-label={
-              color
-                ? `${t("portal.clientColor.label")}: ${t(`portal.clientColor.colors.${color}`)}`
-                : t("portal.clientColor.label")
-            }
-          >
-            <span className="portal-clientdot portal-clientdot--lg" data-client-color={color} aria-hidden="true" />
-            {/* On a phone the dot says it alone, leaving the row to the other actions. */}
-            <span className="portal-colorbtn__name portal-act__words">
-              {color ? t(`portal.clientColor.colors.${color}`) : t("portal.clientColor.label")}
-            </span>
-          </Button>
+          trigger ?? (
+            <Button
+              variant="ghost"
+              className="portal-colorbtn"
+              title={t("portal.clientColor.label")}
+              aria-label={
+                color
+                  ? `${t("portal.clientColor.label")}: ${t(`portal.clientColor.colors.${color}`)}`
+                  : t("portal.clientColor.label")
+              }
+            >
+              <span className="portal-clientdot portal-clientdot--lg" data-client-color={color} aria-hidden="true" />
+              {/* On a phone the dot says it alone, leaving the row to the other actions. */}
+              <span className="portal-colorbtn__name portal-act__words">
+                {color ? t(`portal.clientColor.colors.${color}`) : t("portal.clientColor.label")}
+              </span>
+            </Button>
+          )
         }
       >
-        <MenuHeading>{t("portal.clientColor.label")}</MenuHeading>
-        {PORTAL_CLIENT_COLORS.map((value) => (
-          <MenuItem
-            key={value}
-            leading={<span className="portal-clientdot portal-clientdot--lg" data-client-color={value} />}
-            hint={value === color ? "✓" : undefined}
-            onSelect={() => pick(value)}
-          >
-            {t(`portal.clientColor.colors.${value}`)}
-          </MenuItem>
-        ))}
-        <MenuSeparator />
-        <MenuItem disabled={!color} onSelect={() => pick(null)}>
-          {t("portal.clientColor.none")}
-        </MenuItem>
-        <MenuSeparator />
+        {trigger ? (
+          <>
+            {children}
+            <MenuSeparator />
+            <MenuSub icon="fillColor" label={t("portal.clientColor.label")}>
+              {colors}
+            </MenuSub>
+          </>
+        ) : (
+          <>
+            <MenuHeading>{t("portal.clientColor.label")}</MenuHeading>
+            {colors}
+            <MenuSeparator />
+          </>
+        )}
         <MenuItem icon="image" onSelect={() => setChoosingLogo(true)}>
           {t("portal.clientLogo.menu")}
         </MenuItem>

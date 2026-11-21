@@ -611,6 +611,9 @@ async function boot(
   log.info("job slots", { start: slots, upTo: outbox.limits ?? "fixed", memoryBytes, role: config.SERVER_ROLE });
   // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
+  // The restart hold reads the workers (their long jobs) and the workers' pump reads the hold on its first turn,
+  // before the hold below exists: declared first, nothing is held until it is made (ADR doug-0005).
+  let restartHold: ReturnType<typeof createRestartHold> | undefined;
   const workers = startWorkers({
     db: database.db,
     house: engine.house,
@@ -631,7 +634,7 @@ async function boot(
       ? { opsReport: { to: config.OPS_REPORT_EMAIL, publicUrl: config.PUBLIC_URL } }
       : {}),
     outbox,
-    holdLong: () => restartHold.held(),
+    holdLong: () => restartHold?.held() ?? false,
     builtInDatabase: !database.client,
     companyRequestsRetentionDays: config.COMPANY_REQUESTS_RETENTION_DAYS,
     carry: carryDepsOf({
@@ -646,12 +649,13 @@ async function boot(
     log,
   });
   // A restart announced ahead (ADR doug-0005): no long job starts here, runs stop at their next step.
-  const restartHold = createRestartHold({
+  const hold = createRestartHold({
     longInFlight: () => workers.longInFlight(),
     runsHere: activeRunCount,
     holdRuns: holdRunsForRestart,
     log,
   });
+  restartHold = hold;
   const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
 
   const auth = createAuth({
@@ -670,7 +674,7 @@ async function boot(
     modules,
     client,
     draining: () => stopping,
-    restart: () => restartHold.state(),
+    restart: () => hold.state(),
     moduleContext: ctx,
     services: {
       db: database.db,
@@ -760,7 +764,7 @@ async function boot(
           modules: modules.map((m) => m.name),
           pingDatabase: database.ping,
           draining: () => stopping,
-          restart: () => restartHold.state(),
+          restart: () => hold.state(),
         }),
       })
     : Bun.serve<SocketData>({
@@ -866,7 +870,7 @@ async function boot(
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
   // The deploy announces its restart ahead (ADR doug-0005); Windows has no SIGUSR2 (the desktop app's server).
-  if (process.platform !== "win32") process.on("SIGUSR2", () => restartHold.hold());
+  if (process.platform !== "win32") process.on("SIGUSR2", () => hold.hold());
   // Once it serves, a stray rejection or exception (a database blip under a callback nobody awaits) is logged
   // instead of ending the process with every run in progress. Not before: a failed boot must still exit, and a
   // rejected top-level `await startServer()` would come here and leave the process hanging.

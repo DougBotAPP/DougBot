@@ -6136,6 +6136,17 @@
     "going": "in Arbeit",
     "failed": "nicht fertig geworden"
   },
+  "agentProfile": {
+    "works": "So arbeitet es",
+    "asks": "Fragt dich vorher",
+    "knows": "Was es schon weiß",
+    "knowsCount_one": "{{count}} Sache",
+    "knowsCount_other": "{{count}} Sachen",
+    "uses": "{{name}} darf {{app}} nutzen",
+    "revokeTitle": "{{app}} von {{name}} wegnehmen?",
+    "revokeText": "{{name}} nutzt {{app}} ab jetzt nicht mehr. Du kannst es jederzeit zurückgeben.",
+    "revoke": "Wegnehmen"
+  },
   "teamNow": {
     "title": "Dein Team jetzt",
     "coordinates_one": "{{name}} koordiniert {{count}} Agenten",
@@ -11668,7 +11679,7 @@
       "startWith_other": "Anruf mit {{count}} Agenten",
       "peopleOnly": "Anruf ohne Agenten",
       "callAgent": "{{name}} anrufen",
-      "keyWhere": "Um Agenten anzurufen, braucht dieser Workspace einen GPT-Live-Schlüssel unter Einstellungen › Sprachnachrichten.",
+      "keyWhere": "Um Agenten anzurufen, braucht dieser Workspace einen GPT-Live-Schlüssel unter Einstellungen › KI und Tarif › Sprachnachrichten.",
       "keyOpen": "Schlüssel hinzufügen",
       "keyAsk": "Bitte die Person, die den Workspace verwaltet, ihn hinzuzufügen.",
       "needsKeyTitle": "Für einen Anruf bei {{name}} braucht es einen GPT-Live-Schlüssel"
@@ -11814,7 +11825,7 @@
     },
     "errors": {
       "badAudio": "Das Audio konnte nicht gelesen werden. Versuch es noch einmal.",
-      "off": "Dieser Workspace hat keinen GPT-Live-Schlüssel. Füge einen unter Einstellungen › Sprachnachrichten hinzu.",
+      "off": "Dieser Workspace hat keinen GPT-Live-Schlüssel. Füge einen unter Einstellungen › KI und Tarif › Sprachnachrichten hinzu.",
       "keyInvalid": "OpenAI hat diesen Schlüssel abgelehnt.",
       "noAccess": "Das OpenAI-Projekt dieses Schlüssels hat keinen Zugriff auf GPT-Live.",
       "unchecked": "Der Schlüssel konnte nicht bei OpenAI geprüft werden. Versuch es noch einmal.",
@@ -11827,7 +11838,7 @@
       "ended": "Dieser Anruf ist beendet.",
       "notIn": "Du bist nicht mehr in diesem Anruf.",
       "noCredits": "Nicht genug Credits für eine Minute Anruf. Kauf Credits auf der Seite Medien.",
-      "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › Stimme erhöhen.",
+      "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › KI und Tarif › Sprachnachrichten erhöhen.",
       "updateApp": "Anrufe hier nutzen die Hausstimme. Aktualisiere die App, um anzurufen.",
       "noHouse": "Die Hausstimme ist hier nicht verfügbar.",
       "badLimit": "Ein Limit ist eine ganze Zahl von Credits."
@@ -21959,6 +21970,10 @@
       "askAboveHint": "Eine teurere Erstellung wird zu einer Freigabeanfrage im Chat. Leer: Es wird nie gefragt.",
       "never": "Fragt nie",
       "spent": "{{spent}} von {{monthly}} Credits in diesem Monat verbraucht"
+    },
+    "off": {
+      "title": "Medien sind hier nicht eingerichtet",
+      "text": "Bilder und Videos zu erstellen braucht den Mediendienst, und der ist noch nicht eingerichtet."
     }
   },
   "portalClients": {
@@ -23985,7 +24000,8 @@
     "act": {
       "connect": "Verbinden",
       "see": "Ansehen",
-      "fold": "Schließen"
+      "fold": "Schließen",
+      "portal": "An das Portal senden"
     },
     "changes": {
       "title": "Änderungswünsche der Kunden",
@@ -24003,7 +24019,8 @@
       "accept": "Annehmen",
       "accepted": "Angenommen.",
       "openTip": "Ganzen Vorschlag ansehen"
-    }
+    },
+    "history": "Was schon entschieden wurde"
   },
   "places": {
     "nav": "Orte",
@@ -24076,7 +24093,7 @@
       "other": "Jemanden anrufen",
       "you": "du",
       "noLineTitle": "Doug hat noch keine Telefonleitung",
-      "noLineOwner": "Verbinde deinen Anrufdienst einmal unter Einstellungen › Stimme, dann kann Doug anrufen.",
+      "noLineOwner": "Verbinde deinen Anrufdienst einmal unter Einstellungen › KI und Tarif › Sprachnachrichten, dann kann Doug anrufen.",
       "noLineMember": "Ein Eigentümer des Arbeitsbereichs verbindet die Telefonleitung. Frag ihn.",
       "notAllowed": "Nur Eigentümer und Admins bitten Doug um Anrufe.",
       "toMine": "Doug ruft dich unter {{number}} an.",
@@ -24117,14 +24134,40 @@
       "portal": "Kundenportal",
       "portalSub": "Deine Kunden und ihre Links",
       "approvals": "Meine Freigabe einholen",
-      "approvalsSub": "Wer für mich freigibt und was ich freigebe",
+      "approvalsSub": "Vor dem Veröffentlichen, Senden oder Ausgeben",
       "notifications": "Benachrichtigungen",
-      "notificationsSub": "Was auf deinen Geräten ankommt",
+      "notificationsSub": "Entscheidungen und Kundenanfragen",
       "devMode": "Dev-Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
       "devModeOn": "Für dich an. Die anderen Mitglieder behalten den einfachen Modus.",
       "valueChange": "Ändern",
-      "valueEdit": "Bearbeiten"
+      "valueEdit": "Bearbeiten",
+      "valueSee": "Ansehen",
+      "brand": "Marke",
+      "brandSub": "Farben, Tonfall und Leitfaden",
+      "brandEmpty": "Noch keine Marke. Doug fragt in eurem Gespräch danach.",
+      "brandTone": "Tonfall",
+      "brandSite": "Website",
+      "brandAudience": "Für wen",
+      "brandFiles": "Dateien",
+      "brandOpen": "Leitfaden öffnen",
+      "approvalsLevel": {
+        "always": "Alles",
+        "risky": "Nur das Wichtige",
+        "never": "Nie"
+      },
+      "theme": {
+        "system": "Automatisch",
+        "light": "Hell",
+        "dark": "Dunkel"
+      },
+      "themeSub": {
+        "system": "Folgt dem Computer",
+        "light": "Immer hell",
+        "dark": "Immer dunkel"
+      },
+      "notificationsOn": "An",
+      "notificationsOff": "Aus"
     },
     "dev": {
       "mcp": "MCP-Konnektoren",
@@ -24146,7 +24189,11 @@
       "storage": "Speicher",
       "storageSub": "Wo die Dateien liegen",
       "import": "Importieren und exportieren",
-      "importSub": "Daten des Arbeitsbereichs holen oder mitnehmen"
+      "importSub": "Daten des Arbeitsbereichs holen oder mitnehmen",
+      "computersOnline": "{{count}} online · Desktop und Terminal der Agenten",
+      "mcpCount_one": "{{count}} Server · {{names}}",
+      "mcpCount_other": "{{count}} Server · {{names}}",
+      "valueOpen": "Öffnen"
     },
     "widgets": {
       "title": "Widgets",

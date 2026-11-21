@@ -51,9 +51,19 @@ export function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) 
  * clear glass pill with the logo, the workspace's name and "DougBot · N workspaces"; a click lists every workspace of
  * every account signed in here (their unread counts, the current one checked) and "Adicionar workspace ou entrar em
  * outra conta". The workspace's own menu (invite, members, settings) stays on the person's menu at the foot. In the
- * desktop app it sits in the title bar instead (`bar`: one line, the logo smaller; DesktopTitleBar.tsx).
+ * desktop app it sits in the title bar instead (`bar`: one line, the logo smaller; DesktopTitleBar.tsx), and at a
+ * phone's width in its top bar (`phone`, the approved v6 phone header: the name with its chevron over the brand, no
+ * plate; NavDrawer.tsx's `ShellBar`).
  */
-export function WorkspaceSwitcher({ brand, bar = false }: { brand: string; bar?: boolean }) {
+export function WorkspaceSwitcher({
+  brand,
+  bar = false,
+  phone = false,
+}: {
+  brand: string;
+  bar?: boolean;
+  phone?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const [open, setOpen] = useState(false);
@@ -68,24 +78,31 @@ export function WorkspaceSwitcher({ brand, bar = false }: { brand: string; bar?:
       trigger={
         <button
           type="button"
-          className={bar ? "vd-wspill vd-wspill--bar" : "vd-wspill"}
+          className={bar ? "vd-wspill vd-wspill--bar" : phone ? "vd-wspill vd-wspill--phone" : "vd-wspill"}
           aria-label={t("shell.workspaceMenuOf", { name: org.name })}
           aria-haspopup="dialog"
         >
-          <DougLogoImage size={bar ? 22 : 30} className="sidebar__brand-logo" label="" />
+          <DougLogoImage size={bar ? 22 : phone ? 34 : 30} className="sidebar__brand-logo" label="" />
           <span className="vd-wspill__text">
-            <b>{org.name}</b>
-            {!bar && (
-              <small>
-                {t("places.workspaces.line", {
-                  brand,
-                  count: me.organizations.length,
-                  n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
-                })}
-              </small>
+            <b>
+              {org.name}
+              {phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
+            </b>
+            {phone ? (
+              <small>{brand}</small>
+            ) : (
+              !bar && (
+                <small>
+                  {t("places.workspaces.line", {
+                    brand,
+                    count: me.organizations.length,
+                    n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
+                  })}
+                </small>
+              )
             )}
           </span>
-          <Icon name="chevronDown" size={14} className="vd-wspill__chev" />
+          {!phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
         </button>
       }
     >

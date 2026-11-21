@@ -5,7 +5,8 @@ import { useOrg } from "../org-context";
 
 /**
  * "Ao abrir o app" (ADR 0108): what opens when the app starts here, for this person. It moved from Início to Ajustes ›
- * Geral with the redesign (docs/adr/doug-0055-redesign-vidro.md); the choice and where it is kept are the same.
+ * Sua conta with the redesign (docs/adr/doug-0055-redesign-vidro.md), each person's own choice beside their other
+ * ones; the choice and where it is kept are the same.
  */
 export function StartChoice() {
   const { t } = useTranslation();

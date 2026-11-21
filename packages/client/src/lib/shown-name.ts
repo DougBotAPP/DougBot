@@ -10,3 +10,13 @@ export function shownName(name: string): string {
     .toLocaleLowerCase()
     .replace(/(^|[\s-])(\p{L})/gu, (_m, sep: string, ch: string) => `${sep}${ch.toLocaleUpperCase()}`);
 }
+
+/**
+ * A line that names agents in capitals ("MARK · radar", a routine named for its agent) with each of those names as
+ * `shownName` shows it ("Mark · radar"); only whole words that are one of `names` in capitals change.
+ */
+export function shownNamesIn(text: string, names: readonly string[]): string {
+  const caps = new Set(names.map((n) => n.trim()).filter((n) => n && n === n.toLocaleUpperCase()));
+  if (caps.size === 0) return text;
+  return text.replace(/[\p{L}][\p{L}\p{M}'-]*/gu, (word) => (caps.has(word) ? shownName(word) : word));
+}

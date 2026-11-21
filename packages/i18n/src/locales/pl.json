@@ -6535,6 +6535,19 @@
     "going": "w toku",
     "failed": "nieukończone"
   },
+  "agentProfile": {
+    "works": "Jak pracuje",
+    "asks": "Pyta o twoją zgodę",
+    "knows": "Co już wie",
+    "knowsCount_one": "{{count}} rzecz",
+    "knowsCount_few": "{{count}} rzeczy",
+    "knowsCount_many": "{{count}} rzeczy",
+    "knowsCount_other": "{{count}} rzeczy",
+    "uses": "{{name}} może używać {{app}}",
+    "revokeTitle": "Zabrać {{app}} agentowi {{name}}?",
+    "revokeText": "{{name}} od teraz nie używa {{app}}. Możesz to przywrócić w każdej chwili.",
+    "revoke": "Zabierz"
+  },
   "teamNow": {
     "title": "Twój zespół teraz",
     "coordinates_one": "{{name}} koordynuje {{count}} agenta",
@@ -12504,7 +12517,7 @@
       "startWith_other": "Zadzwoń z {{count}} agentami",
       "peopleOnly": "Zadzwoń bez agentów",
       "callAgent": "Zadzwoń do: {{name}}",
-      "keyWhere": "Aby dzwonić do agentów, ten obszar roboczy potrzebuje klucza GPT-Live w Ustawienia › Głos.",
+      "keyWhere": "Aby dzwonić do agentów, ten obszar roboczy potrzebuje klucza GPT-Live w Ustawienia › AI i plan › Głos.",
       "keyOpen": "Dodaj klucz",
       "keyAsk": "Poproś osobę, która zarządza obszarem roboczym, o dodanie go.",
       "needsKeyTitle": "Rozmowa z: {{name}} wymaga klucza GPT-Live"
@@ -12650,7 +12663,7 @@
     },
     "errors": {
       "badAudio": "Nie udało się odczytać tego nagrania. Spróbuj ponownie.",
-      "off": "Ta przestrzeń robocza nie ma klucza GPT-Live. Dodaj go w Ustawienia › Głos.",
+      "off": "Ta przestrzeń robocza nie ma klucza GPT-Live. Dodaj go w Ustawienia › AI i plan › Głos.",
       "keyInvalid": "OpenAI odrzuciło ten klucz.",
       "noAccess": "Projekt OpenAI tego klucza nie ma dostępu do GPT-Live.",
       "unchecked": "Nie udało się sprawdzić klucza w OpenAI. Spróbuj ponownie.",
@@ -12663,7 +12676,7 @@
       "ended": "Ta rozmowa się zakończyła.",
       "notIn": "Nie jesteś już w tej rozmowie.",
       "noCredits": "Za mało kredytów na minutę rozmowy. Kup kredyty na stronie Media.",
-      "monthLimit": "Rozmowy osiągnęły limit kredytów na ten miesiąc. Osoba konfigurująca workspace może go podnieść w Ustawienia › Głos.",
+      "monthLimit": "Rozmowy osiągnęły limit kredytów na ten miesiąc. Osoba konfigurująca workspace może go podnieść w Ustawienia › AI i plan › Głos.",
       "updateApp": "Rozmowy tutaj używają głosu domowego. Zaktualizuj aplikację, aby zadzwonić.",
       "noHouse": "Głos domowy nie jest tu dostępny.",
       "badLimit": "Limit to całkowita liczba kredytów."
@@ -23291,6 +23304,10 @@
       "askAboveHint": "Droższe generowanie staje się prośbą o zatwierdzenie na czacie. Puste: nigdy nie prosi.",
       "never": "Nigdy nie prosi",
       "spent": "Wykorzystano {{spent}} z {{monthly}} kredytów w tym miesiącu"
+    },
+    "off": {
+      "title": "Media nie są tu skonfigurowane",
+      "text": "Tworzenie obrazów i filmów wymaga usługi mediów, która nie jest jeszcze skonfigurowana."
     }
   },
   "portalClients": {
@@ -25393,7 +25410,8 @@
     "act": {
       "connect": "Połącz",
       "see": "Zobacz",
-      "fold": "Zamknij"
+      "fold": "Zamknij",
+      "portal": "Wyślij do portalu"
     },
     "changes": {
       "title": "Prośby klientów o zmiany",
@@ -25411,7 +25429,8 @@
       "accept": "Akceptuj",
       "accepted": "Zaakceptowano.",
       "openTip": "Zobacz całą propozycję"
-    }
+    },
+    "history": "Co już zdecydowano"
   },
   "places": {
     "nav": "Miejsca",
@@ -25496,7 +25515,7 @@
       "other": "Zadzwoń do kogoś",
       "you": "ty",
       "noLineTitle": "Doug nie ma jeszcze linii telefonicznej",
-      "noLineOwner": "Podłącz raz usługę połączeń w Ustawienia › Głos, a Doug będzie mógł dzwonić.",
+      "noLineOwner": "Podłącz raz usługę połączeń w Ustawienia › AI i plan › Głos, a Doug będzie mógł dzwonić.",
       "noLineMember": "Linię telefoniczną podłącza właściciel przestrzeni roboczej. Poproś go.",
       "notAllowed": "Tylko właściciele i administratorzy proszą Douga o połączenia.",
       "toMine": "Doug zadzwoni do ciebie pod {{number}}.",
@@ -25539,14 +25558,40 @@
       "portal": "Portal klientów",
       "portalSub": "Twoi klienci i ich linki",
       "approvals": "Proś o moją zgodę",
-      "approvalsSub": "Kto zatwierdza za mnie i co ja zatwierdzam",
+      "approvalsSub": "Przed publikacją, wysyłką lub wydatkiem",
       "notifications": "Powiadomienia",
-      "notificationsSub": "Co trafia na twoje urządzenia",
+      "notificationsSub": "Decyzje i prośby klientów",
       "devMode": "Tryb dev",
       "devModeOff": "Pokazuje ustawienia techniczne: konektory MCP, klucze, webhooki, komputery, logi",
       "devModeOn": "Włączony dla ciebie. Pozostali członkowie zostają w trybie prostym.",
       "valueChange": "Zmień",
-      "valueEdit": "Edytuj"
+      "valueEdit": "Edytuj",
+      "valueSee": "Zobacz",
+      "brand": "Marka",
+      "brandSub": "Kolory, ton głosu i przewodnik",
+      "brandEmpty": "Marki jeszcze nie ma. Doug zapyta o nią w waszej rozmowie.",
+      "brandTone": "Ton głosu",
+      "brandSite": "Strona",
+      "brandAudience": "Dla kogo",
+      "brandFiles": "Pliki",
+      "brandOpen": "Otwórz przewodnik",
+      "approvalsLevel": {
+        "always": "Wszystko",
+        "risky": "Tylko to, co ważne",
+        "never": "Nigdy"
+      },
+      "theme": {
+        "system": "Automatyczny",
+        "light": "Jasny",
+        "dark": "Ciemny"
+      },
+      "themeSub": {
+        "system": "Jak w komputerze",
+        "light": "Zawsze jasny",
+        "dark": "Zawsze ciemny"
+      },
+      "notificationsOn": "Włączone",
+      "notificationsOff": "Wyłączone"
     },
     "dev": {
       "mcp": "Konektory MCP",
@@ -25568,7 +25613,13 @@
       "storage": "Przechowywanie",
       "storageSub": "Gdzie trzymane są pliki",
       "import": "Import i eksport",
-      "importSub": "Wnieś lub wynieś dane przestrzeni roboczej"
+      "importSub": "Wnieś lub wynieś dane przestrzeni roboczej",
+      "computersOnline": "{{count}} online · pulpit i terminal agentów",
+      "mcpCount_one": "{{count}} serwer · {{names}}",
+      "mcpCount_few": "{{count}} serwery · {{names}}",
+      "mcpCount_many": "{{count}} serwerów · {{names}}",
+      "mcpCount_other": "{{count}} serwera · {{names}}",
+      "valueOpen": "Otwórz"
     },
     "widgets": {
       "title": "Widżety",

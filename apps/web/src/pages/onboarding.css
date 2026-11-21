@@ -916,3 +916,28 @@ html:not([data-pointer]) .onb__logo:focus-visible {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* The redesign's progress and the Doug's mark (docs/adr/doug-0055-redesign-vidro.md): a thin glass track filled with
+   the lime, and the official logo on its rounded tile. */
+.onb__bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--vd-pill, var(--sunken));
+  box-shadow: var(--vd-pill-shadow, none);
+}
+.onb__bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--vd-green, var(--agent));
+  transition: width 0.4s var(--out, ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .onb__bar > i {
+    transition: none;
+  }
+}
+.onb__lodi-mark > .db-logo {
+  border-radius: 24%;
+}

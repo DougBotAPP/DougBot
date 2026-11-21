@@ -5937,6 +5937,16 @@
     "going": "进行中",
     "failed": "未完成"
   },
+  "agentProfile": {
+    "works": "工作方式",
+    "asks": "征求你的同意",
+    "knows": "已经知道的",
+    "knowsCount_other": "{{count}} 项",
+    "uses": "{{name}} 可以使用 {{app}}",
+    "revokeTitle": "要从 {{name}} 收回 {{app}} 吗？",
+    "revokeText": "{{name}} 现在起不再使用 {{app}}。你随时可以再给它。",
+    "revoke": "收回"
+  },
   "teamNow": {
     "title": "你的团队现在",
     "coordinates_other": "{{name}} 协调 {{count}} 个智能体",
@@ -11295,7 +11305,7 @@
       "startWith_other": "与 {{count}} 个智能体通话",
       "peopleOnly": "不带智能体通话",
       "callAgent": "呼叫{{name}}",
-      "keyWhere": "要呼叫智能体，此工作区需要 GPT-Live 密钥，请在密钥。请在“设置 › 语音”中添加中添加。",
+      "keyWhere": "要呼叫智能体，此工作区需要 GPT-Live 密钥，请在“设置 › AI 和套餐 › 语音”中添加。",
       "keyOpen": "添加密钥",
       "keyAsk": "请让工作区的管理员添加。",
       "needsKeyTitle": "呼叫{{name}}需要 GPT-Live 密钥"
@@ -11441,7 +11451,7 @@
     },
     "errors": {
       "badAudio": "无法读取该音频。请重试。",
-      "off": "此工作区没有 GPT-Live 密钥。请在“设置 › 语音”中添加。",
+      "off": "此工作区没有 GPT-Live 密钥。请在“设置 › AI 和套餐 › 语音”中添加。",
       "keyInvalid": "OpenAI 拒绝了此密钥。",
       "noAccess": "此密钥所属的 OpenAI 项目无权使用 GPT-Live。",
       "unchecked": "无法通过 OpenAI 验证密钥。请重试。",
@@ -11454,7 +11464,7 @@
       "ended": "此通话已结束。",
       "notIn": "你已不在此通话中。",
       "noCredits": "点数不足以通话一分钟。请在“媒体”页面购买点数。",
-      "monthLimit": "通话已达到本月的点数上限。负责配置工作区的人可以在“设置 › 语音”中调高。",
+      "monthLimit": "通话已达到本月的点数上限。负责配置工作区的人可以在“设置 › AI 和套餐 › 语音”中调高。",
       "updateApp": "这里的通话使用内置语音。请更新应用后再拨打。",
       "noHouse": "此处无法使用内置语音。",
       "badLimit": "上限须为整数点数。"
@@ -21485,6 +21495,10 @@
       "askAboveHint": "更贵的生成会在聊天中变成审批请求。留空则从不请求。",
       "never": "从不请求",
       "spent": "本月已用 {{spent}} / {{monthly}} 积分"
+    },
+    "off": {
+      "title": "这里还没有设置媒体",
+      "text": "生成图片和视频需要媒体服务，而它还没有设置。"
     }
   },
   "portalClients": {
@@ -23473,7 +23487,8 @@
     "act": {
       "connect": "连接",
       "see": "查看",
-      "fold": "关闭"
+      "fold": "关闭",
+      "portal": "发送到门户"
     },
     "changes": {
       "title": "客户的修改请求",
@@ -23491,7 +23506,8 @@
       "accept": "接受",
       "accepted": "已接受。",
       "openTip": "查看完整提议"
-    }
+    },
+    "history": "之前的决定"
   },
   "places": {
     "nav": "版块",
@@ -23558,7 +23574,7 @@
       "other": "给别人打电话",
       "you": "你",
       "noLineTitle": "Doug 还没有电话线路",
-      "noLineOwner": "在 设置 › 语音 中连接一次通话服务，Doug 就能打电话。",
+      "noLineOwner": "在 设置 › AI 和套餐 › 语音 中连接一次通话服务，Doug 就能打电话。",
       "noLineMember": "电话线路由工作区所有者连接。请联系所有者。",
       "notAllowed": "只有所有者和管理员能让 Doug 打电话。",
       "toMine": "Doug 会拨打 {{number}} 联系你。",
@@ -23598,14 +23614,40 @@
       "portal": "客户门户",
       "portalSub": "你的客户及其链接",
       "approvals": "请求我的批准",
-      "approvalsSub": "谁替我批准，以及我批准什么",
+      "approvalsSub": "发布、发送或花钱之前",
       "notifications": "通知",
-      "notificationsSub": "发送到你设备上的内容",
+      "notificationsSub": "决定和客户请求",
       "devMode": "开发模式",
       "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
       "devModeOn": "仅对你开启。其他成员仍使用简单模式。",
       "valueChange": "更改",
-      "valueEdit": "编辑"
+      "valueEdit": "编辑",
+      "valueSee": "查看",
+      "brand": "品牌",
+      "brandSub": "颜色、语气和指南",
+      "brandEmpty": "还没有品牌。Doug 会在你们的对话里问。",
+      "brandTone": "语气",
+      "brandSite": "网站",
+      "brandAudience": "面向谁",
+      "brandFiles": "文件",
+      "brandOpen": "打开指南",
+      "approvalsLevel": {
+        "always": "全部",
+        "risky": "只问重要的",
+        "never": "从不"
+      },
+      "theme": {
+        "system": "自动",
+        "light": "浅色",
+        "dark": "深色"
+      },
+      "themeSub": {
+        "system": "跟随电脑",
+        "light": "始终浅色",
+        "dark": "始终深色"
+      },
+      "notificationsOn": "已开启",
+      "notificationsOff": "已关闭"
     },
     "dev": {
       "mcp": "MCP 连接器",
@@ -23627,7 +23669,10 @@
       "storage": "存储",
       "storageSub": "文件存放的位置",
       "import": "导入和导出",
-      "importSub": "导入或导出工作区数据"
+      "importSub": "导入或导出工作区数据",
+      "computersOnline": "{{count}} 台在线 · 智能体的桌面和终端",
+      "mcpCount_other": "{{count}} 个服务器 · {{names}}",
+      "valueOpen": "打开"
     },
     "widgets": {
       "title": "小组件",

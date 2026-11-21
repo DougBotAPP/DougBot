@@ -6147,6 +6147,17 @@
     "going": "bezig",
     "failed": "niet afgemaakt"
   },
+  "agentProfile": {
+    "works": "Hoe het werkt",
+    "asks": "Vraagt je akkoord",
+    "knows": "Wat het al weet",
+    "knowsCount_one": "{{count}} ding",
+    "knowsCount_other": "{{count}} dingen",
+    "uses": "{{name}} mag {{app}} gebruiken",
+    "revokeTitle": "{{app}} afnemen van {{name}}?",
+    "revokeText": "{{name}} gebruikt {{app}} vanaf nu niet meer. Je kunt het altijd teruggeven.",
+    "revoke": "Afnemen"
+  },
   "teamNow": {
     "title": "Je team nu",
     "coordinates_one": "{{name}} coördineert {{count}} agent",
@@ -11739,7 +11750,7 @@
       "startWith_other": "Bellen met {{count}} agents",
       "peopleOnly": "Bellen zonder agents",
       "callAgent": "{{name}} bellen",
-      "keyWhere": "Om agenten te bellen heeft deze werkruimte een GPT-Live-sleutel nodig in Instellingen › Spraak.",
+      "keyWhere": "Om agenten te bellen heeft deze werkruimte een GPT-Live-sleutel nodig in Instellingen › AI en abonnement › Spraak.",
       "keyOpen": "Sleutel toevoegen",
       "keyAsk": "Vraag wie de werkruimte beheert om hem toe te voegen.",
       "needsKeyTitle": "Om {{name}} te bellen is een GPT-Live-sleutel nodig"
@@ -11885,7 +11896,7 @@
     },
     "errors": {
       "badAudio": "Die audio kon niet worden gelezen. Probeer het opnieuw.",
-      "off": "Deze werkruimte heeft geen GPT-Live-sleutel. Voeg er een toe in Instellingen › Spraak.",
+      "off": "Deze werkruimte heeft geen GPT-Live-sleutel. Voeg er een toe in Instellingen › AI en abonnement › Spraak.",
       "keyInvalid": "OpenAI heeft deze sleutel geweigerd.",
       "noAccess": "Het OpenAI-project van deze sleutel heeft geen toegang tot GPT-Live.",
       "unchecked": "Kan de sleutel niet controleren bij OpenAI. Probeer het opnieuw.",
@@ -11898,7 +11909,7 @@
       "ended": "Deze oproep is beëindigd.",
       "notIn": "Je zit niet meer in deze oproep.",
       "noCredits": "Niet genoeg credits voor een minuut bellen. Koop credits op de pagina Media.",
-      "monthLimit": "De gesprekken hebben de creditlimiet van deze maand bereikt. Wie de workspace instelt, kan die verhogen in Instellingen › Stem.",
+      "monthLimit": "De gesprekken hebben de creditlimiet van deze maand bereikt. Wie de workspace instelt, kan die verhogen in Instellingen › AI en abonnement › Spraak.",
       "updateApp": "Gesprekken hier gebruiken de huisstem. Werk de app bij om te bellen.",
       "noHouse": "De huisstem is hier niet beschikbaar.",
       "badLimit": "Een limiet is een heel aantal credits."
@@ -22143,6 +22154,10 @@
       "askAboveHint": "Iets wat meer kost wordt een goedkeuringsverzoek in de chat. Leeg: vraagt nooit.",
       "never": "Vraagt nooit",
       "spent": "{{spent}} van {{monthly}} credits gebruikt deze maand"
+    },
+    "off": {
+      "title": "Media is hier niet ingesteld",
+      "text": "Afbeeldingen en video's maken vraagt de mediadienst, en die is nog niet ingesteld."
     }
   },
   "portalClients": {
@@ -24169,7 +24184,8 @@
     "act": {
       "connect": "Koppelen",
       "see": "Bekijken",
-      "fold": "Sluiten"
+      "fold": "Sluiten",
+      "portal": "Naar het portaal sturen"
     },
     "changes": {
       "title": "Wijzigingsverzoeken van klanten",
@@ -24187,7 +24203,8 @@
       "accept": "Accepteren",
       "accepted": "Geaccepteerd.",
       "openTip": "Het hele voorstel bekijken"
-    }
+    },
+    "history": "Wat al besloten is"
   },
   "places": {
     "nav": "Plekken",
@@ -24260,7 +24277,7 @@
       "other": "Iemand bellen",
       "you": "jij",
       "noLineTitle": "Doug heeft nog geen telefoonlijn",
-      "noLineOwner": "Koppel je beldienst één keer in Instellingen › Stem en Doug kan bellen.",
+      "noLineOwner": "Koppel je beldienst één keer in Instellingen › AI en abonnement › Spraak en Doug kan bellen.",
       "noLineMember": "Een eigenaar van de werkruimte koppelt de telefoonlijn. Vraag het hem.",
       "notAllowed": "Alleen eigenaren en beheerders vragen Doug om te bellen.",
       "toMine": "Doug belt je op {{number}}.",
@@ -24301,14 +24318,40 @@
       "portal": "Klantenportaal",
       "portalSub": "Je klanten en hun links",
       "approvals": "Om mijn goedkeuring vragen",
-      "approvalsSub": "Wie voor mij goedkeurt, en wat ik goedkeur",
+      "approvalsSub": "Voor publiceren, versturen of uitgeven",
       "notifications": "Meldingen",
-      "notificationsSub": "Wat er op je apparaten binnenkomt",
+      "notificationsSub": "Beslissingen en verzoeken van klanten",
       "devMode": "Dev-modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
       "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus.",
       "valueChange": "Wijzigen",
-      "valueEdit": "Bewerken"
+      "valueEdit": "Bewerken",
+      "valueSee": "Bekijken",
+      "brand": "Merk",
+      "brandSub": "Kleuren, tone of voice en gids",
+      "brandEmpty": "Nog geen merk. Doug vraagt ernaar in jullie gesprek.",
+      "brandTone": "Toon",
+      "brandSite": "Website",
+      "brandAudience": "Voor wie",
+      "brandFiles": "Bestanden",
+      "brandOpen": "Gids openen",
+      "approvalsLevel": {
+        "always": "Alles",
+        "risky": "Alleen het belangrijke",
+        "never": "Nooit"
+      },
+      "theme": {
+        "system": "Automatisch",
+        "light": "Licht",
+        "dark": "Donker"
+      },
+      "themeSub": {
+        "system": "Volgt de computer",
+        "light": "Altijd licht",
+        "dark": "Altijd donker"
+      },
+      "notificationsOn": "Aan",
+      "notificationsOff": "Uit"
     },
     "dev": {
       "mcp": "MCP-connectors",
@@ -24330,7 +24373,11 @@
       "storage": "Opslag",
       "storageSub": "Waar de bestanden staan",
       "import": "Importeren en exporteren",
-      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen"
+      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen",
+      "computersOnline": "{{count}} online · bureaublad en terminal van de agenten",
+      "mcpCount_one": "{{count}} gekoppelde server · {{names}}",
+      "mcpCount_other": "{{count}} gekoppelde servers · {{names}}",
+      "valueOpen": "Openen"
     },
     "widgets": {
       "title": "Widgets",

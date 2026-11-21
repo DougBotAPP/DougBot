@@ -6118,6 +6118,17 @@
     "going": "devam ediyor",
     "failed": "tamamlanamadı"
   },
+  "agentProfile": {
+    "works": "Nasıl çalışır",
+    "asks": "Onayını ister",
+    "knows": "Şimdiye kadar bildikleri",
+    "knowsCount_one": "{{count}} şey",
+    "knowsCount_other": "{{count}} şey",
+    "uses": "{{name}}, {{app}} kullanabilir",
+    "revokeTitle": "{{app}}, {{name}} ajanından alınsın mı?",
+    "revokeText": "{{name}} artık {{app}} kullanmayacak. İstediğin zaman geri verebilirsin.",
+    "revoke": "Al"
+  },
   "teamNow": {
     "title": "Ekibiniz şu anda",
     "coordinates_one": "{{name}}, {{count}} ajanı koordine ediyor",
@@ -11610,7 +11621,7 @@
       "startWith_other": "{{count}} ajanla ara",
       "peopleOnly": "Ajanlar olmadan ara",
       "callAgent": "{{name}} ile görüş",
-      "keyWhere": "Ajanları aramak için bu çalışma alanının bir GPT-Live anahtarına ihtiyacı var, eklenecek yer Ayarlar › Ses.",
+      "keyWhere": "Ajanları aramak için bu çalışma alanının bir GPT-Live anahtarına ihtiyacı var, eklenecek yer Ayarlar › Yapay zekâ ve plan › Ses.",
       "keyOpen": "Anahtarı ekle",
       "keyAsk": "Çalışma alanını yöneten kişiden eklemesini iste.",
       "needsKeyTitle": "{{name}} ile görüşmek için GPT-Live anahtarı gerekiyor"
@@ -11756,7 +11767,7 @@
     },
     "errors": {
       "badAudio": "Bu ses okunamadı. Tekrar dene.",
-      "off": "Bu çalışma alanında GPT-Live anahtarı yok. Ayarlar › Ses bölümünden ekleyin.",
+      "off": "Bu çalışma alanında GPT-Live anahtarı yok. Ayarlar › Yapay zekâ ve plan › Ses bölümünden ekleyin.",
       "keyInvalid": "OpenAI bu anahtarı reddetti.",
       "noAccess": "Bu anahtarın OpenAI projesinin GPT-Live erişimi yok.",
       "unchecked": "Anahtar OpenAI ile doğrulanamadı. Tekrar deneyin.",
@@ -11769,7 +11780,7 @@
       "ended": "Bu arama sona erdi.",
       "notIn": "Artık bu aramada değilsiniz.",
       "noCredits": "Bir dakikalık arama için yeterli kredi yok. Medya sayfasından kredi alın.",
-      "monthLimit": "Aramalar bu ayın kredi sınırına ulaştı. Çalışma alanını yapılandıran kişi bunu Ayarlar › Ses bölümünden artırabilir.",
+      "monthLimit": "Aramalar bu ayın kredi sınırına ulaştı. Çalışma alanını yapılandıran kişi bunu Ayarlar › Yapay zekâ ve plan › Ses bölümünden artırabilir.",
       "updateApp": "Buradaki aramalar varsayılan sesi kullanıyor. Aramak için uygulamayı güncelleyin.",
       "noHouse": "Varsayılan ses burada kullanılamıyor.",
       "badLimit": "Sınır tam sayı olarak kredi cinsindendir."
@@ -21888,6 +21899,10 @@
       "askAboveHint": "Daha pahalı bir oluşturma sohbette onay isteğine dönüşür. Boşsa hiç sormaz.",
       "never": "Hiç sormaz",
       "spent": "Bu ay {{monthly}} krediden {{spent}} kullanıldı"
+    },
+    "off": {
+      "title": "Medya burada kurulu değil",
+      "text": "Görsel ve video üretmek için medya hizmeti gerekir ve o henüz kurulmadı."
     }
   },
   "portalClients": {
@@ -23913,7 +23928,8 @@
     "act": {
       "connect": "Bağla",
       "see": "Gör",
-      "fold": "Kapat"
+      "fold": "Kapat",
+      "portal": "Portala gönder"
     },
     "changes": {
       "title": "Müşterilerin değişiklik istekleri",
@@ -23931,7 +23947,8 @@
       "accept": "Kabul et",
       "accepted": "Kabul edildi.",
       "openTip": "Önerinin tamamını gör"
-    }
+    },
+    "history": "Daha önce karar verilenler"
   },
   "places": {
     "nav": "Yerler",
@@ -24004,7 +24021,7 @@
       "other": "Birini ara",
       "you": "siz",
       "noLineTitle": "Doug'ın henüz telefon hattı yok",
-      "noLineOwner": "Arama hizmetinizi Ayarlar › Ses bölümünde bir kez bağlayın, Doug arayabilsin.",
+      "noLineOwner": "Arama hizmetinizi Ayarlar › Yapay zekâ ve plan › Ses bölümünde bir kez bağlayın, Doug arayabilsin.",
       "noLineMember": "Telefon hattını çalışma alanının bir sahibi bağlar. Ondan isteyin.",
       "notAllowed": "Doug'dan arama yalnızca sahipler ve yöneticiler isteyebilir.",
       "toMine": "Doug, {{number}} numaranızı arar.",
@@ -24045,14 +24062,40 @@
       "portal": "Müşteri portalı",
       "portalSub": "Müşterileriniz ve bağlantıları",
       "approvals": "Onayımı iste",
-      "approvalsSub": "Benim yerime kim onaylar, ben neyi onaylarım",
+      "approvalsSub": "Yayınlamadan, göndermeden veya harcamadan önce",
       "notifications": "Bildirimler",
-      "notificationsSub": "Cihazlarınıza ulaşanlar",
+      "notificationsSub": "Kararlar ve müşteri istekleri",
       "devMode": "Geliştirici modu",
       "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, günlükler",
       "devModeOn": "Sizin için açık. Diğer üyeler basit modda kalır.",
       "valueChange": "Değiştir",
-      "valueEdit": "Düzenle"
+      "valueEdit": "Düzenle",
+      "valueSee": "Gör",
+      "brand": "Marka",
+      "brandSub": "Renkler, ses tonu ve rehber",
+      "brandEmpty": "Henüz marka yok. Doug bunu sizin konuşmanızda soruyor.",
+      "brandTone": "Ses tonu",
+      "brandSite": "Web sitesi",
+      "brandAudience": "Kimin için",
+      "brandFiles": "Dosyalar",
+      "brandOpen": "Rehberi aç",
+      "approvalsLevel": {
+        "always": "Her şey",
+        "risky": "Yalnızca önemli olanlar",
+        "never": "Asla"
+      },
+      "theme": {
+        "system": "Otomatik",
+        "light": "Açık",
+        "dark": "Koyu"
+      },
+      "themeSub": {
+        "system": "Bilgisayarı izler",
+        "light": "Her zaman açık",
+        "dark": "Her zaman koyu"
+      },
+      "notificationsOn": "Açık",
+      "notificationsOff": "Kapalı"
     },
     "dev": {
       "mcp": "MCP bağlayıcıları",
@@ -24074,7 +24117,11 @@
       "storage": "Depolama",
       "storageSub": "Dosyaların saklandığı yer",
       "import": "İçe ve dışa aktar",
-      "importSub": "Çalışma alanının verilerini getir veya götür"
+      "importSub": "Çalışma alanının verilerini getir veya götür",
+      "computersOnline": "{{count}} çevrimiçi · ajanların masaüstü ve terminali",
+      "mcpCount_one": "{{count}} sunucu · {{names}}",
+      "mcpCount_other": "{{count}} sunucu · {{names}}",
+      "valueOpen": "Aç"
     },
     "widgets": {
       "title": "Widget'lar",

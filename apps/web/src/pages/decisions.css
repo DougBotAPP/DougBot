@@ -60,16 +60,6 @@
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
-/* The two chips that go to another page: an arrow says so. */
-.dc-chip--go > .ac-icon {
-  opacity: 0.7;
-}
-.dc-chips__sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--vd-hair);
-}
 .dc-head__end {
   display: flex;
   align-items: center;
@@ -271,22 +261,21 @@
   }
 }
 
-/* A phone's width: one column, the search under the chips across the page. */
+/* A phone's width (the phone mock's s=dec): one column, a small search beside the title, the chips under them. */
 @media (max-width: 760px) {
   .dc-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* The chips wrap there: a line between them would dangle at a row's end. */
-  .dc-chips__sep {
-    display: none;
-  }
   .dc-head__end {
-    width: 100%;
-    margin-left: 0;
+    order: 1;
+    min-width: 0;
+  }
+  .dc-chips {
+    order: 2;
+    flex-basis: 100%;
   }
   .dc-search.ac-searchfield {
-    flex: 1;
-    width: auto;
+    width: 132px;
   }
   .dc-row {
     gap: 10px;

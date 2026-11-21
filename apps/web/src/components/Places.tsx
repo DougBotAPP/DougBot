@@ -1,4 +1,4 @@
-import { useNotificationCount, usePortalOverview, useTasksUnread, useVideoReviews } from "@dougbot/client";
+import { usePortalOverview, useTasksUnread, useVideoReviews } from "@dougbot/client";
 import { type PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import { portalTotals } from "@dougbot/client/lib/portal";
 import { badgeCount } from "@dougbot/client/lib/unread";
@@ -6,6 +6,7 @@ import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Icon, type IconName } from "@dougbot/ui";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useNavDrawer } from "./NavDrawer";
 import { useOrg } from "./org-context";
 import { useHiddenTools, usePortalOn } from "./SidebarSetup";
@@ -103,7 +104,8 @@ export function PlacesNav({ waiting }: { waiting: number }) {
 export function PlacesTabBar() {
   const { org } = useOrg();
   const drawer = useNavDrawer();
-  const waiting = useNotificationCount(org.id).data?.waiting ?? 0;
+  // The same count as the sidebar's, Decisões' "Tudo" and the home's widget.
+  const waiting = useDecisionsCount() ?? 0;
   if (!drawer?.compact || isPersonal(org)) return null;
   return (
     <div className="vd-tabbar">

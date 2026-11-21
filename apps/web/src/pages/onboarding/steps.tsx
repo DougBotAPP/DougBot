@@ -4,6 +4,7 @@ import type { PlanOffer } from "@dougbot/client/lib/billing";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type CompanyAnswers, firstJob } from "@dougbot/client/lib/onboarding";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   aboutContext,
   BUSINESS_TYPES,
@@ -238,7 +239,7 @@ export function TeamStep({
                 <AgentAvatar name={a.name} appearance={lookOf(a)} size="md" />
               </span>
               <span className="ac-mediarow__head">
-                <b>{a.name}</b>
+                <b>{shownName(a.name)}</b>
                 <span className="ac-mediarow__meta">{a.role}</span>
               </span>
             </li>
@@ -373,7 +374,7 @@ export function PlanStep({
           {team.map((a) => (
             <span key={a.id} className="onb__plan-face">
               <AgentAvatar name={a.name} appearance={lookOf(a)} size="lg" state="sleeping" />
-              <Chip className="sky-chip">{a.name}</Chip>
+              <Chip className="sky-chip">{shownName(a.name)}</Chip>
             </span>
           ))}
           <Chip className="sky-chip onb__plan-zz">
@@ -388,7 +389,7 @@ export function PlanStep({
               <li key={a.id} className="ac-iconline">
                 <Icon name="check" size={14} />
                 <span>
-                  <b>{a.name}</b>
+                  <b>{shownName(a.name)}</b>
                   {job && ` · ${job}`}
                 </span>
               </li>

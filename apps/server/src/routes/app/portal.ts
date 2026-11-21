@@ -99,7 +99,18 @@ const PortalClient = z
   })
   .openapi("PortalClient");
 const ClientId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
-const CardId = z.string().regex(/^c-[0-9a-f]{6,32}$/);
+/**
+ * A board's id as either portal mints it: the bridge's (`c-…`, `l-…`, `e-…`, `m-…`, ADR 9001) or the installation's
+ * own portal's, a UUID (`createEmbeddedApprovalPortal`, docs/adr/doug-0031-embedded-approval-portal.md). Accepting
+ * only the bridge's shape refused every move, add and edit on a server's own portal.
+ */
+const portalId = (prefix: string) =>
+  z
+    .string()
+    .regex(
+      new RegExp(`^(?:${prefix}-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`, "i"),
+    );
+const CardId = portalId("c");
 const ItemId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/);
 const Counts = z.object({
   todo: z.number().int(),
@@ -193,8 +204,8 @@ const PlanCard = Card.extend({
   postOn: z.string().nullable(),
   link: z.string().nullable(),
 }).openapi("PortalPlanCard");
-const ListId = z.string().regex(/^l-[0-9a-f]{6,32}$/);
-const LabelId = z.string().regex(/^e-[0-9a-f]{6,32}$/);
+const ListId = portalId("l");
+const LabelId = portalId("e");
 const ListKind = z.enum(PORTAL_LIST_KINDS).openapi({
   description:
     "`plan`: a list of the strategic schedule. `materials`: the client's materials (logins, links), no work.",
@@ -1335,7 +1346,7 @@ export function portalRoutes(deps: AppDeps) {
       security,
       summary: "Delete a comment: one's own, or any with assign_work",
       request: {
-        params: OrgParams.extend({ cardId: CardId, commentId: z.string().regex(/^m-[0-9a-f]{6,32}$/) }),
+        params: OrgParams.extend({ cardId: CardId, commentId: portalId("m") }),
       },
       responses: { 200: json(z.object({ card: Card })), 502: unavailable, ...errors, 404: off },
     }),

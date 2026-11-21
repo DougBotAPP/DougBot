@@ -1,31 +1,76 @@
-import { useAuthConfig, useSetChatPrefs } from "@dougbot/client";
+import {
+  routinesQuery,
+  useBrand,
+  useConnections,
+  useCredentials,
+  useMachines,
+  useNoticePrefs,
+  useSetChatPrefs,
+  useSettings,
+  useSkills,
+} from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { DEV_ROWS, devModeOn } from "@dougbot/client/lib/simple-mode";
-import { Icon, type IconName, Segmented, Switch } from "@dougbot/ui";
+import { Dialog, DialogBody, Icon, type IconName, Menu, MenuRadioGroup, Switch } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
-import { StartChoice } from "./StartChoice";
 
 /*
- * The settings' two lists (docs/adr/doug-0055-redesign-vidro.md): Geral, the workspace's own pages as rows with Modo
- * Dev at the end, and Desenvolvedor, the technical ones, shown with Modo Dev on. Modo Dev is doug-0045's choice
- * ("Mostrar opções avançadas", `chatPrefs.advanced`), renamed and moved here: each person's own, per workspace.
+ * The settings' two lists (docs/adr/doug-0055-redesign-vidro.md): Geral, the mock's six rows (the company, its text,
+ * the brand; my approvals, the theme, my notices) with Modo Dev at the end, and with Modo Dev on the technical rows
+ * under its switch, each with its count. Modo Dev is doug-0045's choice ("Mostrar opções avançadas",
+ * `chatPrefs.advanced`), renamed and moved here: each person's own, per workspace. What Geral held before moved where
+ * it belongs (`SIMPLE_SETTINGS_PARTS`): GIFs with the team, the voice with the AI, the portal with the connected apps,
+ * "Ao abrir o app" with the account.
  */
 
 type Row = {
   id: string;
   title: string;
   sub?: ReactNode;
+  /** The word or count on the right, before the chevron (the mock's "Mudar ›", "3 ›"). */
   value?: ReactNode;
   icon?: IconName;
   section?: string;
   to?: string;
+  search?: Record<string, string>;
   control?: ReactNode;
+  /** The row is a button: a dialog of its own. */
+  onClick?: () => void;
+  /** The row opens a small menu of choices (the theme). */
+  menu?: (row: ReactNode) => ReactNode;
 };
+
+function rowInner(r: Row) {
+  return (
+    <>
+      {r.icon && (
+        <span className="vd-menu__icon">
+          <Icon name={r.icon} size={18} />
+        </span>
+      )}
+      <span className="vd-menu__text">
+        <span className="vd-menu__title">{r.title}</span>
+        {r.sub && <small className="vd-menu__sub">{r.sub}</small>}
+      </span>
+      {r.control ??
+        (r.value !== undefined && r.value !== null ? (
+          <span className="vd-menu__value">
+            {r.value}
+            <Icon name="chevronRight" size={16} />
+          </span>
+        ) : (
+          <Icon name="chevronRight" size={16} className="vd-menu__chev" />
+        ))}
+    </>
+  );
+}
 
 function MenuCard({ rows }: { rows: Row[] }) {
   const { org } = useOrg();
@@ -33,33 +78,23 @@ function MenuCard({ rows }: { rows: Row[] }) {
   return (
     <div className="vd-menu vd-card">
       {rows.map((r) => {
-        const inner = (
-          <>
-            {r.icon && (
-              <span className="vd-menu__icon">
-                <Icon name={r.icon} size={18} />
-              </span>
-            )}
-            <span className="vd-menu__text">
-              <span className="vd-menu__title">{r.title}</span>
-              {r.sub && <small className="vd-menu__sub">{r.sub}</small>}
-            </span>
-            {r.control ??
-              (r.value !== undefined ? (
-                <span className="vd-menu__value">
-                  {r.value}
-                  <Icon name="chevronRight" size={16} />
-                </span>
-              ) : (
-                <Icon name="chevronRight" size={16} className="vd-menu__chev" />
-              ))}
-          </>
-        );
-        return r.control ? (
-          <div key={r.id} className="vd-menu__row" data-row={r.id}>
-            {inner}
-          </div>
-        ) : r.to ? (
+        const inner = rowInner(r);
+        if (r.control) {
+          return (
+            <div key={r.id} className="vd-menu__row" data-row={r.id}>
+              {inner}
+            </div>
+          );
+        }
+        if (r.menu || r.onClick) {
+          const button = (
+            <button key={r.id} type="button" className="vd-menu__row" data-row={r.id} onClick={r.onClick}>
+              {inner}
+            </button>
+          );
+          return r.menu ? <Fragment key={r.id}>{r.menu(button)}</Fragment> : button;
+        }
+        return r.to ? (
           <Link
             key={r.id}
             to={`/org/$orgId${r.to}` as "/org/$orgId/routines"}
@@ -74,6 +109,7 @@ function MenuCard({ rows }: { rows: Row[] }) {
             key={r.id}
             to="/org/$orgId/settings/$section"
             params={{ orgId: org.id, section: r.section ?? r.id }}
+            search={r.search}
             className="vd-menu__row"
             data-row={r.id}
           >
@@ -103,23 +139,100 @@ export function DevModeSwitch() {
   );
 }
 
-/** Geral: the company, how approvals and notices reach me, the theme, Modo Dev. */
-export function StartSection() {
+/** Modo Dev as its own card: what it shows while off, that it is mine while on. */
+function DevModeCard() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const server = useAuthConfig().data;
+  if (org.chatPrefs === undefined) return null;
+  return (
+    <MenuCard
+      rows={[
+        {
+          id: "dev",
+          title: t("places.settings.devMode"),
+          sub: devModeOn(org) ? t("places.settings.devModeOn") : t("places.settings.devModeOff"),
+          control: <DevModeSwitch />,
+        },
+      ]}
+    />
+  );
+}
+
+/** The brand the Doug team keeps (docs/adr/doug-0030-time-doug.md, `doug-team/brand.ts`), read here; its guide opens. */
+function BrandDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const brand = useBrand(org.id, i18n.language, open);
+  const view = brand.data?.brand ?? null;
+  const tone = view
+    ? [
+        ...view.tones.map((id) => brand.data?.tones.find((w) => w.id === id)?.label ?? id),
+        ...(view.tone ? [view.tone] : []),
+      ].join(", ")
+    : "";
+  const lines: [string, string][] = view
+    ? (
+        [
+          [t("places.settings.brandTone"), tone],
+          [t("places.settings.brandSite"), view.site ?? ""],
+          ["Instagram", view.instagram ?? ""],
+          [t("places.settings.brandAudience"), view.audience ?? ""],
+          [t("places.settings.brandFiles"), view.files.map((f) => f.title).join(", ")],
+        ] as [string, string][]
+      ).filter(([, v]) => v.trim())
+    : [];
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={view?.company || t("places.settings.brand")}
+      description={t("places.settings.brandSub")}
+      closeLabel={t("common.close")}
+      width={440}
+    >
+      <DialogBody>
+        {brand.isPending ? null : !view ? (
+          <p className="vd-brand__empty">{t("places.settings.brandEmpty")}</p>
+        ) : (
+          <>
+            <dl className="vd-brand">
+              {lines.map(([k, v]) => (
+                <div key={k} className="vd-brand__line">
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {brand.data?.skillId && (
+              <Link
+                to="/org/$orgId/settings/$section"
+                params={{ orgId: org.id, section: "skills" }}
+                search={{ skill: brand.data.skillId }}
+                className="ac-btn ac-btn--secondary ac-btn--sm vd-brand__open"
+                onClick={() => onOpenChange(false)}
+              >
+                {t("places.settings.brandOpen")}
+              </Link>
+            )}
+          </>
+        )}
+      </DialogBody>
+    </Dialog>
+  );
+}
+
+/** The mock's six rows: the company's three (who configures), then my approvals, the theme and my notifications. */
+function GeneralRows() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
   const theme = useTheme();
   const configures = can(org, "configure");
-  const dev = devModeOn(org);
-  // Modo Dev on (the mock's dev view, docs/adr/doug-0055-redesign-vidro.md): its switch first, the technical list
-  // under it, then the basics; off, the basics first and the switch at the end.
-  const devRows = DEV_ROWS.map((r) => ({
-    id: r.id,
-    title: t(`places.dev.${r.id}`),
-    sub: t(`places.dev.${r.id}Sub`),
-    ...("to" in r ? { to: r.to } : { section: r.section }),
-  }));
-  const basics = (
+  const settings = useSettings(org.id);
+  const notices = useNoticePrefs(org.id);
+  const [brandOpen, setBrandOpen] = useState(false);
+  const level = settings.data ? (settings.data.approvalsLevel ?? "risky") : null;
+  const noticesOn = notices.data ? notices.data.categories.some((c) => c.on) : null;
+  return (
     <>
       {configures && (
         <MenuCard
@@ -138,18 +251,13 @@ export function StartSection() {
               sub: t("places.settings.aboutSub"),
               value: t("places.settings.valueEdit"),
             },
-            { id: "media", section: "media", title: t("places.settings.media"), sub: t("places.settings.mediaSub") },
-            { id: "voice", section: "voice", title: t("places.settings.voice"), sub: t("places.settings.voiceSub") },
-            ...(server?.approvalPortalEmbedded === true && can(org, "assign_work")
-              ? [
-                  {
-                    id: "portal",
-                    section: "portal",
-                    title: t("places.settings.portal"),
-                    sub: t("places.settings.portalSub"),
-                  },
-                ]
-              : []),
+            {
+              id: "brand",
+              title: t("places.settings.brand"),
+              sub: t("places.settings.brandSub"),
+              value: t("places.settings.valueSee"),
+              onClick: () => setBrandOpen(true),
+            },
           ]}
         />
       )}
@@ -160,22 +268,26 @@ export function StartSection() {
             section: "approvals",
             title: t("places.settings.approvals"),
             sub: t("places.settings.approvalsSub"),
+            value: level ? t(`places.settings.approvalsLevel.${level}`) : undefined,
           },
           {
             id: "theme",
             title: t("shell.theme"),
-            control: (
-              <Segmented
-                size="sm"
-                label={t("shell.theme")}
-                value={theme.preference}
-                onValueChange={(v) => theme.setPreference(v as ThemePreference)}
-                options={[
-                  { value: "system", label: t("shell.themeSystem") },
-                  { value: "light", label: t("shell.themeLight") },
-                  { value: "dark", label: t("shell.themeDark") },
-                ]}
-              />
+            sub: t(`places.settings.themeSub.${theme.preference}`),
+            value: t(`places.settings.theme.${theme.preference}`),
+            // A small choice, as the mock's "Automático ›" opens: not a segmented control on the row.
+            menu: (row) => (
+              <Menu trigger={row} align="end" label={t("shell.theme")}>
+                <MenuRadioGroup
+                  label={t("shell.theme")}
+                  value={theme.preference}
+                  onValueChange={(v) => theme.setPreference(v as ThemePreference)}
+                  options={(["system", "light", "dark"] as const).map((v) => ({
+                    value: v,
+                    label: t(`places.settings.theme.${v}`),
+                  }))}
+                />
+              </Menu>
             ),
           },
           {
@@ -183,28 +295,75 @@ export function StartSection() {
             section: "notifications",
             title: t("places.settings.notifications"),
             sub: t("places.settings.notificationsSub"),
+            value:
+              noticesOn === null
+                ? undefined
+                : noticesOn
+                  ? t("places.settings.notificationsOn")
+                  : t("places.settings.notificationsOff"),
           },
-          { id: "start-page", title: t("home.start.label"), control: <StartChoice /> },
         ]}
       />
+      {configures && <BrandDialog open={brandOpen} onOpenChange={setBrandOpen} />}
     </>
   );
-  const devCard = (
+}
+
+/**
+ * The technical rows as the mock's dev view: two groups, each row with its count from the data (the MCP servers, the
+ * keys, the routines a webhook or an event starts, the computers, the skills), then the rest of Desenvolvedor.
+ */
+function DevRows() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const api = useApi();
+  const connections = useConnections(org.id);
+  const credentials = useCredentials(org.id, can(org, "configure"));
+  const routines = useQuery({ ...routinesQuery(api, org.id), retry: false });
+  const machines = useMachines(org.id);
+  const skills = useSkills(org.id);
+  const live = (connections.data ?? []).filter((c) => !c.revokedAt);
+  const names = [...new Set(live.map((c) => c.label || c.connector))];
+  const shownNames = names.length > 3 ? `${names.slice(0, 3).join(", ")}…` : names.join(", ");
+  const byEvent = routines.data?.filter((r) => r.trigger.type === "webhook" || r.trigger.type === "event");
+  const online = (machines.data ?? []).filter((m) => m.online).length;
+  const count = (n: number | undefined) => (n === undefined ? undefined : String(n));
+  const rows: Record<string, Partial<Row>> = {
+    mcp: {
+      value: count(connections.data ? live.length : undefined),
+      ...(live.length > 0 ? { sub: t("places.dev.mcpCount", { count: live.length, names: shownNames }) } : {}),
+    },
+    keys: { value: count(credentials.data?.length) },
+    webhooks: { value: count(byEvent?.length), sub: <span className="vd-mono">{t("places.dev.webhooksSub")}</span> },
+    computers: {
+      value: count(machines.data?.length),
+      ...(machines.data?.length ? { sub: t("places.dev.computersOnline", { count: online }) } : {}),
+    },
+    tools: { value: t("places.dev.valueOpen") },
+    history: { value: t("places.dev.valueOpen") },
+    skills: { value: count(skills.data?.length) },
+  };
+  const all: Row[] = DEV_ROWS.map((r) => ({
+    id: r.id,
+    title: t(`places.dev.${r.id}`),
+    sub: t(`places.dev.${r.id}Sub`),
+    ...("to" in r ? { to: r.to } : { section: r.section }),
+    ...rows[r.id],
+  }));
+  return (
     <>
-      {org.chatPrefs !== undefined && (
-        <MenuCard
-          rows={[
-            {
-              id: "dev",
-              title: t("places.settings.devMode"),
-              sub: dev ? t("places.settings.devModeOn") : t("places.settings.devModeOff"),
-              control: <DevModeSwitch />,
-            },
-          ]}
-        />
-      )}
+      <MenuCard rows={all.slice(0, 4)} />
+      <MenuCard rows={all.slice(4, 7)} />
+      <MenuCard rows={all.slice(7)} />
     </>
   );
+}
+
+/** Geral: the mock's six rows and Modo Dev; with Modo Dev on, its switch first and the technical groups under it. */
+export function StartSection() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dev = devModeOn(org);
   return (
     <div className="vd-settings">
       <header className="vd-settings__head">
@@ -213,23 +372,22 @@ export function StartSection() {
       </header>
       {dev ? (
         <>
-          {devCard}
+          <DevModeCard />
           <h3 className="vd-settings__group">{t("settings.section.developer")}</h3>
-          <MenuCard rows={devRows.slice(0, 4)} />
-          <MenuCard rows={devRows.slice(4)} />
-          {basics}
+          <DevRows />
+          <GeneralRows />
         </>
       ) : (
         <>
-          {basics}
-          {devCard}
+          <GeneralRows />
+          <DevModeCard />
         </>
       )}
     </div>
   );
 }
 
-/** Desenvolvedor: the technical settings, each a row to the section that holds it. */
+/** Desenvolvedor: the same switch and the technical groups, as Geral shows them with Modo Dev on. */
 export function DeveloperSection() {
   const { t } = useTranslation();
   return (
@@ -240,24 +398,8 @@ export function DeveloperSection() {
         </h2>
         <p>{t("settings.sectionText.developer")}</p>
       </header>
-      <MenuCard
-        rows={DEV_ROWS.map((r) => ({
-          id: r.id,
-          title: t(`places.dev.${r.id}`),
-          sub: t(`places.dev.${r.id}Sub`),
-          ...("to" in r ? { to: r.to } : { section: r.section }),
-        }))}
-      />
-      <MenuCard
-        rows={[
-          {
-            id: "dev",
-            title: t("places.settings.devMode"),
-            sub: t("places.settings.devModeOn"),
-            control: <DevModeSwitch />,
-          },
-        ]}
-      />
+      <DevModeCard />
+      <DevRows />
     </div>
   );
 }

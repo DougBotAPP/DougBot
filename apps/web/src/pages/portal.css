@@ -2042,7 +2042,8 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   padding-inline: 0;
 }
 .portal-plan .plan-board {
-  --cw: 290px;
+  /* Three weeks and "Adicionar lista" whole on a 1440 screen beside the sidebar. */
+  --cw: 284px;
 }
 .portal-plan .plan-col {
   border: 1.5px solid transparent;
@@ -2216,14 +2217,91 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   line-height: 16px;
 }
 
-/* A client's page: its name, the tabs and the actions on one row, as the mock's Cronograma header. */
+/* ── A client's page as the mock's Cronograma header (docs/adr/doug-0055-redesign-vidro.md) ──────────────────────
+   The client's logo, then its name (16 px) over the tab's name in lime; the two segmented pairs, the same height and
+   halves of equal width, Cronograma | Materiais after the name and Quadro | Calendário at the end before "+ Lista";
+   a hairline under it all. On a wide screen the way back is the sidebar's Portal, so the back arrow shows on a phone. */
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__text {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__titleline {
+  display: contents;
+}
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) :is(.portal-back, .portal-mark) {
+  grid-row: 1 / span 2;
+}
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-mark {
+  grid-column: 2;
+  border-radius: 11px;
+}
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__title {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: end;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 20px;
+}
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__meta {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: start;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--vd-accent);
+}
+[data-theme] .page.portal .portal-tabs .ac-seg {
+  height: 36px;
+}
+[data-theme] .page.portal .portal-tabs .ac-seg > .ac-seg__item {
+  flex: 1 1 0;
+  justify-content: center;
+}
+[data-theme] .page.portal .portal-tabs > .ac-seg:first-child {
+  width: 230px;
+}
+/* With the board by stage or Postados open, a third, chosen option: the pair grows to its words, nothing cut. */
+[data-theme] .page.portal .portal-tabs > .ac-seg:first-child:has(.ac-seg__item ~ .ac-seg__item ~ .ac-seg__item) {
+  width: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+[data-theme] .page.portal .portal-tabs > .portal-views {
+  width: 200px;
+}
+[data-theme] .page.portal .portal-newlist {
+  height: 36px;
+}
+@media (min-width: 761px) {
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-back {
+    display: none;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-mark {
+    grid-column: 1;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) :is(.ac-pagehead__title, .ac-pagehead__meta) {
+    grid-column: 2 / span 2;
+  }
+}
 @media (min-width: 1100px) {
   [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    column-gap: 16px;
-    margin-bottom: 14px;
+    column-gap: 24px;
+    margin: 0;
+    padding: 0 0 16px;
+    border-bottom: 1px solid var(--vd-hair);
   }
   [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) > .ac-pagehead__row {
     display: contents;
@@ -2236,31 +2314,223 @@ html:not([data-pointer]) .portal-tile:focus-visible {
     grid-column: 2;
     grid-row: 1;
     margin: 0;
+    min-width: 0;
   }
   [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__actions {
-    grid-column: 4;
+    grid-column: 3;
     grid-row: 1;
+    margin: 0;
   }
-  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__title {
-    font-size: 17px;
-    line-height: 22px;
-  }
-  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__meta {
-    font-size: 12px;
-    line-height: 16px;
-    color: var(--vd-accent);
-  }
-  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-colorbtn__name {
-    display: none;
-  }
-  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__actions .ac-btn {
-    height: 34px;
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-tabs {
+    gap: 8px;
   }
 }
+/* The "···" beside the tabs: the same glass pill as the segmented pairs. */
+[data-theme] .page.portal .portal-tabs__more {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+}
 
-/* The pan rail over the schedule shows on hover only (docs/adr/doug-0055-redesign-vidro.md: the mock's board has no
-   bar above its weeks); it still drags the board sideways. */
-[data-theme] .portal-plan .portal-rail:not(:hover, :focus-visible) {
-  background: transparent;
-  color: transparent;
+/* No rail and no canvas above or behind the lists (the mock's board starts right under the header, and its lists stand
+   on the page's own glass); the board still pans by its empty space. In the board by stage the columns are the same
+   glass panels as the schedule's lists. */
+[data-theme] .page.portal .portal-rail {
+  display: none;
+}
+[data-theme] .page.portal .portal-canvas {
+  background: none;
+  box-shadow: none;
+}
+[data-theme] .page.portal .portal-canvas > .issues-boardwrap {
+  padding: 0 0 12px;
+  scroll-padding-inline: 0;
+}
+[data-theme] .page.portal .portal-canvas .issues-col:not(.plan-col) {
+  border: 1.5px solid transparent;
+  border-radius: 20px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+[data-theme] .page.portal .portal-canvas .issue-card:not(.plan-card) {
+  background: var(--vd-card);
+  box-shadow:
+    0 0 0 1px var(--vd-hair),
+    0 8px 16px -10px rgba(0, 0, 0, 0.5);
+}
+
+/* Lists as tall as their cards (the mock's), not the board's height; the head's days, the round count. */
+[data-theme] .portal-plan .plan-board,
+[data-theme] .page.portal .portal-board {
+  align-items: flex-start;
+}
+@media (min-width: 721px) {
+  [data-theme] .portal-plan .plan-col,
+  [data-theme] .page.portal .portal-canvas .issues-col {
+    height: auto;
+    max-height: none;
+    align-self: flex-start;
+  }
+}
+[data-theme] .portal-plan .plan-col > .issues-col__head {
+  align-items: center;
+}
+.portal-col__sub {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--vd-ink-3, var(--muted));
+  white-space: nowrap;
+}
+[data-theme] .portal-plan .plan-col > .issues-col__head .tabular {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  min-width: 20px;
+  height: 18px;
+  line-height: 18px;
+}
+/* "Adicionar lista": a 200 px glass list of its own, whole. */
+[data-theme] .portal-plan .plan-add {
+  flex: none;
+  width: 190px;
+  min-width: 190px;
+  border: 1.5px solid transparent;
+  border-radius: 20px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
+[data-theme] .portal-plan .plan-add > .ac-btn {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--vd-ink-2);
+}
+
+/* The card's labels: the kind as the mock's (Reel lime, the others clear glass), the team's labels lime with no swatch
+   (their colours stay in the legend), the post's day a small plate with a clock, lime on the card that goes out
+   first. */
+[data-theme] .portal-plan .plan-card .portal-card__chips > .plan-card__kind:not([data-type="reel"]) {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+[data-theme] .portal-plan .plan-card .portal-card__chips > .portal-labelchip {
+  background: var(--vd-green);
+  box-shadow: var(--vd-green-shadow);
+  color: var(--vd-on-green);
+}
+[data-theme] .portal-plan .plan-card .portal-labelchip .portal-swatch {
+  display: none;
+}
+[data-theme] .portal-plan .plan-card .ac-factline {
+  gap: 9px;
+}
+[data-theme] .portal-plan .plan-card .ac-factline__fact {
+  gap: 3px;
+}
+[data-theme] .portal-plan .plan-card .ac-factline__fact .ac-icon {
+  width: 13px;
+  height: 13px;
+}
+[data-theme] .portal-plan .plan-card .ac-factline__fact[data-fact="post"] {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+[data-theme] .portal-plan .plan-card[data-soon] .ac-factline__fact[data-fact="post"] .ac-icon {
+  color: var(--vd-on-green);
+}
+[data-theme] .portal-plan .plan-card[data-soon] .ac-factline__fact[data-fact="post"] {
+  background: var(--vd-green);
+  box-shadow: var(--vd-green-shadow);
+  color: var(--vd-on-green);
+  font-weight: 700;
+}
+[data-theme] .portal-plan .plan-card .portal-card__who {
+  margin-left: auto;
+}
+
+/* A client's page on a phone as the phone mock's Cronograma (docs/adr/doug-0055-redesign-vidro.md): a pushed screen
+   with no brand bar and no tab bar; its small header (back, logo, name over the tab's name) with "···" as a round
+   glass button at its top right; both segmented pairs sharing one row; the lists from the page's edge. "+ Lista" is
+   the board's own "Adicionar lista" and "···" › "Nova lista" there. */
+@media (max-width: 760px) {
+  [data-theme] .shell:has(.page.portal .portal-tabs) :is(.shell__bar, .vd-tabbar) {
+    display: none;
+  }
+  [data-theme] .shell.shell:has(.page.portal .portal-tabs) :is(.shell__work, .shell__pages) {
+    padding-bottom: 0;
+  }
+  [data-theme] .page.portal:has(> .ac-pagehead .portal-tabs) {
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 16px;
+    gap: 14px;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__row {
+    padding-right: 52px;
+    min-height: 44px;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__actions {
+    display: none;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__text {
+    column-gap: 8px;
+  }
+  /* The back arrow keeps a 44 px hit area, drawn small. */
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-back {
+    width: 32px;
+    height: 44px;
+    margin-left: -8px;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__bar {
+    margin-top: 6px;
+  }
+  /* Each list as tall as its cards, as the phone mock's; the page scrolls down. */
+  [data-theme] .page.portal .portal-canvas .issues-col {
+    max-height: none;
+  }
+  [data-theme] .page.portal .portal-tabs {
+    gap: 8px;
+  }
+  [data-theme] .page.portal .portal-tabs > .ac-seg:first-child,
+  [data-theme] .page.portal .portal-tabs > .portal-views {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+  }
+  [data-theme] .page.portal .portal-tabs .ac-seg > .ac-seg__item {
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  [data-theme] .page.portal .portal-tabs > .ac-seg {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  [data-theme] .page.portal .portal-tabs__more {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    background: var(--vd-pill);
+    box-shadow: var(--vd-pill-shadow);
+  }
+  [data-theme] .portal-plan .plan-board,
+  [data-theme] .page.portal .portal-board {
+    --cw: calc(100cqw - 48px);
+  }
 }

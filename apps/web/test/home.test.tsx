@@ -177,9 +177,9 @@ describe("what opens when the app starts", () => {
     expect(screen().getByRole("dialog", { name: "Conectar uma IA" })).toBeTruthy();
   });
 
-  test("chosen in Ajustes › Geral (docs/adr/doug-0055-redesign-vidro.md), kept on the server for every device", async () => {
+  test("chosen in Ajustes › Sua conta (docs/adr/doug-0055-redesign-vidro.md), kept on the server for every device", async () => {
     const state = seedState();
-    await renderApp(`/org/${ORG_ID}/settings/start`, { api: backend(state) });
+    await renderApp(`/org/${ORG_ID}/settings/account`, { api: backend(state) });
     await settle(4);
     const choice = screen().getByRole("combobox", { name: "Ao abrir o app" });
     expect(choice.textContent).toBe("Início");
