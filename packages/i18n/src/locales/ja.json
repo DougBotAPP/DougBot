@@ -2601,12 +2601,19 @@
     "phone": "スマートフォン",
     "phoneText": "通知をポケットに。どこからでも返信できます。",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Apple のベータ版用アプリ TestFlight から入手します。",
+    "stepTestflight": "App Store から <0>TestFlight</0> をインストールします。",
+    "stepInvite": "iPhone で招待を開くか、TestFlight でコード <0>{{code}}</0> を入力して、DougBot をインストールします。",
+    "stepServer": "DougBot で「変更」をタップし、「自分のサーバーで」を選んで <0>{{host}}</0> と入力します。",
+    "openInvite": "招待を開く"
   },
   "openOnPhone": {
     "qr": "agentesアプリにログインするためのQRコード",
     "making": "コードを作成中…",
     "stepApp": "スマートフォンにagentesアプリをインストールしてください。",
+    "stepAppTestflight": "iPhone では TestFlight から DougBot をインストールします（コード {{code}}）。",
     "stepTailscale": "スマートフォンにTailscaleをインストールし、このサーバーと同じTailscaleアカウントでサインインしてください。",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -5269,6 +5276,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "DougBot を Mac、Windows PC、iPhone で使う",
+      "action": "アプリを見る"
+    },
     "greeting": {
       "morning": "おはようございます、{{name}}さん",
       "afternoon": "こんにちは、{{name}}さん",
@@ -5840,7 +5851,7 @@
     "noInstructions": "{{name}}にはまだ指示がありません。どのように働くか伝えましょう。",
     "noInstructions_female": "{{name}}にはまだ指示がありません。どのように働くか伝えましょう。",
     "savedToast": "{{name}}の変更を保存しました。",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "組み込みの権限",
     "connectHint": "サービスを接続",
     "subtitle": "{{role}} · オーナー: <b>{{owner}}</b> · {{model}} {{key}}",
@@ -20057,7 +20068,7 @@
       "browser": "ブラウザ",
       "screen": "コンピューターの画面",
       "terminal": "ターミナル",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "考え中",
       "inside": "{{program}} · {{detail}}"
     },

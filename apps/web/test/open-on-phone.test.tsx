@@ -137,3 +137,78 @@ describe("Abrir no celular", () => {
     expect(mints()).toBe(2);
   });
 });
+
+/** The iPhone app through TestFlight (docs/adr/doug-0055-plug-and-play-install.md). */
+describe("the iPhone app through TestFlight", () => {
+  const TESTFLIGHT = { url: "https://testflight.apple.com/join/AEMk4kub", code: "AEMk4kub" };
+
+  test("Parear celular offers the invitation and its code where it said Em breve", async () => {
+    const state = seedState();
+    state.instance = { testflight: TESTFLIGHT };
+    const dialog = await openPhoneDialog(state);
+    const app = within(dialog).getAllByRole("listitem")[0] as HTMLElement;
+    expect(app.textContent).toContain("No iPhone, instale o DougBot pelo TestFlight (código AEMk4kub).");
+    expect(
+      within(app)
+        .getByRole("link", { name: /Abrir o convite/ })
+        .getAttribute("href"),
+    ).toBe(TESTFLIGHT.url);
+    expect(within(app).queryAllByRole("button")).toEqual([]);
+  });
+
+  test("Apps do DougBot: the iPhone card, its three steps in the app's words, and the pairing QR code", async () => {
+    const state = seedState();
+    state.instance = { testflight: TESTFLIGHT, cloud: false, url: "https://time.example.com" };
+    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(state) });
+    await settle(6);
+    const card = screen().getByRole("region", { name: "iPhone" });
+    expect(
+      within(card)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "Instale o TestFlight pela App Store.",
+      "Abra o convite no iPhone, ou digite o código AEMk4kub no TestFlight, e instale o DougBot.",
+      "No DougBot, toque em Trocar, escolha No seu servidor e digite time.example.com.",
+    ]);
+    expect(
+      within(card)
+        .getByRole("link", { name: /Abrir o convite/ })
+        .getAttribute("href"),
+    ).toBe(TESTFLIGHT.url);
+    await click(within(card).getByRole("button", { name: "Parear celular" }));
+    await settle(4);
+    expect(screen().getByRole("dialog", { name: "Parear celular" })).toBeTruthy();
+  });
+
+  test("none on a server that turned it off, and no address to type on the Cloud", async () => {
+    const off = seedState();
+    off.instance = { testflight: null };
+    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(off) });
+    await settle(6);
+    expect(screen().queryByRole("region", { name: "iPhone" })).toBeNull();
+    cleanup();
+    const cloud = seedState();
+    cloud.instance = { testflight: TESTFLIGHT };
+    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(cloud) });
+    await settle(6);
+    expect(within(screen().getByRole("region", { name: "iPhone" })).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  test("Início: one line to the apps, gone for good once closed", async () => {
+    window.localStorage.clear();
+    const state = seedState();
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(6);
+    const line = screen().getByRole("region", { name: "Use o DougBot no Mac, no Windows e no iPhone" });
+    expect(within(line).getByRole("link", { name: "Ver os apps" }).getAttribute("href")).toBe(
+      `/org/${ORG_ID}/settings/download`,
+    );
+    await click(within(line).getByRole("button", { name: "Fechar" }));
+    expect(screen().queryByRole("region", { name: "Use o DougBot no Mac, no Windows e no iPhone" })).toBeNull();
+    cleanup();
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(6);
+    expect(screen().queryByRole("region", { name: "Use o DougBot no Mac, no Windows e no iPhone" })).toBeNull();
+  });
+});

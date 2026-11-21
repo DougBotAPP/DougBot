@@ -137,6 +137,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // A desktop app's or terminal install's server at its own computer's address (`phone.local_only`).
     "openOnPhone.localOnly",
     "openOnPhone.stepTailscale",
+    // The iPhone card's last step, the server's address typed in the app: only where it isn't the Cloud the app opens on
+    // (doug-0055).
+    "appsDownload.stepServer",
     "outage.dialog.none",
     "settings.platformAvailable",
     "settings.telemetry.",

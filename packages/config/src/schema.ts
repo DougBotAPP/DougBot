@@ -136,6 +136,12 @@ export const envVars = {
     section: "Server",
     example: "https://github.com/your-org/your-fork",
   },
+  IOS_TESTFLIGHT_URL: {
+    schema: z.union([z.literal("off"), z.url()]).default("https://testflight.apple.com/join/AEMk4kub"),
+    description:
+      "The public TestFlight link of DougBot's iPhone app (docs/adr/doug-0055-plug-and-play-install.md): Settings › DougBot apps shows it with its code (the link's last part) and the steps to link the phone to this server, and the setup's last screen names it. Default: DougBot's own beta. `off` hides it, for a build of your own or once the App Store lists the app.",
+    section: "Server",
+  },
   WEB_DIR: {
     schema: z.string().default("./public"),
     description:
@@ -1407,8 +1413,9 @@ export const envVars = {
     section: "Usage report",
   },
   TELEMETRY_URL: {
-    schema: z.url().default("https://dougbot.app/api/telemetry"),
-    description: "Where the usage report is sent (the report as JSON in a POST).",
+    schema: z.url().default("https://painel.dougbot.app/v1/report"),
+    description:
+      "Where the usage report is sent (the report as JSON in a POST). Default: DougBot's own panel (docs/adr/doug-0055-plug-and-play-install.md).",
     section: "Usage report",
   },
   INSTALL_MODE: {

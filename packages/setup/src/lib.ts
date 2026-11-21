@@ -17,6 +17,9 @@ export const COMPOSE_URL = `${INSTALL_URL}/docker-compose.yml`;
 /** `INSTALL_DOCS_URL` in @dougbot/i18n, as text: this MIT package bundles none of the AGPL workspace. */
 export const GUIDE_URL = "https://dougbot.app/docs/install-on-a-server";
 export const ISSUES_URL = "https://github.com/DougBotAPP/dougbot/issues";
+/** The desktop app for Mac and Windows, and the iPhone app's public TestFlight link (doug-0055). */
+export const DOWNLOAD_URL = "https://dougbot.app/download";
+export const TESTFLIGHT_URL = "https://testflight.apple.com/join/AEMk4kub";
 /** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
 export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
 /**
@@ -86,6 +89,10 @@ export interface Options {
   requirements?: Requirement[];
   telemetry?: OnOff;
   typesafeKey?: string;
+  /** `--owner-claim`: the SHA-256 of the owner link's token, as OWNER_CLAIM_SHA256 (doug-0055). */
+  ownerClaim?: string;
+  /** `--operator-port`: the host port the operator API is published on, 127.0.0.1 only (doug-0055). */
+  operatorPort?: string;
   start: boolean;
   tailscaleStatus?: string;
   timeout: number;
@@ -110,6 +117,8 @@ const OPTIONS = {
   requirements: { type: "string" },
   telemetry: { type: "string" },
   "typesafe-key": { type: "string" },
+  "owner-claim": { type: "string" },
+  "operator-port": { type: "string" },
   "no-start": { type: "boolean" },
   "tailscale-status": { type: "string" },
   timeout: { type: "string" },
@@ -169,6 +178,8 @@ export function parseOptions(
     ["email-api-url", text("email-api-url"), httpUrlProblem],
     ["email-from", text("email-from"), emailFromProblem],
     ["typesafe-key", text("typesafe-key"), jevKeyProblem],
+    ["owner-claim", text("owner-claim"), ownerClaimProblem],
+    ["operator-port", text("operator-port"), portProblem],
   ];
   for (const [name, value, problem] of checks) {
     const found = value === undefined ? null : problem(value);
@@ -192,6 +203,8 @@ export function parseOptions(
       ...(requirements ? { requirements } : {}),
       ...(telemetry ? { telemetry } : {}),
       ...optional("typesafeKey", text("typesafe-key")),
+      ...optional("ownerClaim", text("owner-claim")?.toLowerCase()),
+      ...optional("operatorPort", text("operator-port")),
       start: !flag("no-start"),
       ...optional("tailscaleStatus", text("tailscale-status")),
       timeout,
@@ -733,6 +746,61 @@ export function decideTelemetry(p: { flag?: OnOff; content: string | null; answe
   const now = telemetryOf(p.content);
   const value: OnOff = p.flag ?? now ?? (p.answer === false ? "off" : "on");
   return { ask: !p.flag && !now, value, kept: value === now, entries: value === now ? {} : { TELEMETRY: value } };
+}
+
+// ── Managed installs ────────────────────────────────────────────────────────
+// A server someone else provisions over SSH, without a terminal (docs/adr/doug-0055-plug-and-play-install.md): the
+// first account only through the owner link they hand over, and the operator API for their own panel on this machine.
+
+export const ownerClaimProblem = (value: string): string | null =>
+  /^[0-9a-f]{64}$/i.test(value) ? null : "the SHA-256 of the owner link's token, 64 hex characters.";
+
+export const portProblem = (value: string): string | null =>
+  /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : "a port, from 1 to 65535.";
+
+/**
+ * What the managed flags write into .env: OWNER_CLAIM_SHA256 when it differs, and an operator token only when .env has
+ * none, so a run again changes nothing and the panel's token stays the one it read.
+ */
+export function managedEntries(content: string | null, p: { ownerClaim?: string; operatorPort?: string }) {
+  return {
+    ...(p.ownerClaim && envValue(content, "OWNER_CLAIM_SHA256") !== p.ownerClaim
+      ? { OWNER_CLAIM_SHA256: p.ownerClaim }
+      : {}),
+    ...(p.operatorPort && !envValue(content, "OPERATOR_API_TOKEN")
+      ? { OPERATOR_API_TOKEN: randomBytes(48).toString("base64") }
+      : {}),
+  } as Record<string, string>;
+}
+
+/** The first line of the override `--operator-port` writes: a file without it is the person's own, never replaced. */
+export const OVERRIDE_MARK = "# Written by the DougBot setup (--operator-port).";
+
+/** Compose's override beside a compose file: `docker-compose.override.yml` beside `docker-compose.yml`. */
+export const overrideFileOf = (composeFile: string) => composeFile.replace(/\.(ya?ml)$/, ".override.$1");
+
+/** The operator API's listener (OPERATOR_API_PORT, 3001 by default) published on this machine's loopback only. */
+export function operatorOverride(hostPort: string, containerPort: string): string {
+  return `${OVERRIDE_MARK}
+# The operator API (OPERATOR_API_TOKEN in .env) for automation on this machine only. It reaches every workspace:
+# never publish it past 127.0.0.1 nor put it behind your reverse proxy (SELF_HOSTING.md, Operator API).
+services:
+  agentes:
+    ports:
+      - "127.0.0.1:${hostPort}:${containerPort}"
+`;
+}
+
+/** The iPhone app's TestFlight link the server offers (IOS_TESTFLIGHT_URL, DougBot's when unset) and its code. */
+export function testflightOf(content: string | null): { url: string; code: string } | null {
+  const url = envValue(content, "IOS_TESTFLIGHT_URL") || TESTFLIGHT_URL;
+  if (url === "off") return null;
+  try {
+    const code = new URL(url).pathname.split("/").filter(Boolean).pop();
+    return code ? { url, code } : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── Jev ─────────────────────────────────────────────────────────────────────
@@ -1406,8 +1474,12 @@ export function theEnd(p: {
   first?: string[];
   failed: Problem | null;
   ssh: SshTarget;
+  /** The iPhone app's TestFlight link and code (`testflightOf`); null: none to offer. */
+  testflight?: { url: string; code: string } | null;
+  claimed?: boolean;
 }) {
   const link = hasAppLink(p.url) ? appLink(p.url) : null;
+  const testflight = p.testflight ?? null;
   const steps = [
     ...(p.first ?? []),
     ...nextSteps({
@@ -1416,6 +1488,8 @@ export function theEnd(p: {
       firstRun: p.app?.firstRun ?? null,
       keyExpiry: p.keyExpiry,
       ssh: p.ssh,
+      testflight,
+      claimed: p.claimed ?? false,
     }),
   ];
   return {
@@ -1431,6 +1505,8 @@ export function theEnd(p: {
       ownerExists: p.app ? !p.app.firstRun : null,
       appLink: link,
       phoneLink: link,
+      desktopDownload: DOWNLOAD_URL,
+      testflight,
       ...p.choices,
       nextSteps: steps,
     },
@@ -1586,14 +1662,28 @@ export function nextSteps(p: {
   firstRun: boolean | null;
   keyExpiry: string | null;
   ssh: SshTarget;
+  testflight?: { url: string; code: string } | null;
+  /** OWNER_CLAIM_SHA256 is set: only the owner link makes the first account (doug-0055). */
+  claimed?: boolean;
 }): string[] {
   const steps: string[] = [];
-  const account = p.firstRun === false ? "sign in" : "create your account: the first one owns this instance";
+  const account =
+    p.firstRun === false
+      ? "sign in"
+      : p.claimed
+        ? "create the owner's account with the owner link (/owner#claim=…), the only way in until then"
+        : "create your account: the first one owns this instance";
+  // The iPhone app before the App Store lists it (doug-0055), then the desktop app opened on this server.
+  const phoneApp = p.testflight
+    ? `install the DougBot app (iPhone: install TestFlight from the App Store, then open ${p.testflight.url} on the iPhone or type the code ${p.testflight.code} in TestFlight)`
+    : "install the DougBot app";
+  const desktop = `Mac or Windows: install the DougBot app from ${DOWNLOAD_URL}, then open the App link above on that computer.`;
   if (p.network === "tailscale") {
     steps.push(`On a computer or phone signed in to your tailnet, open ${p.url} and ${account}.`);
     steps.push(
-      `Phone: install Tailscale (${TS.download}), sign in to your tailnet, and install the DougBot app. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
+      `Phone: install Tailscale (${TS.download}), sign in to your tailnet, and ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
     );
+    steps.push(desktop);
     steps.push(
       `People you invite need your tailnet too: invite them to it (${TS.users}, "Invite users"), or share this server with theirs (its … menu in ${TS.machines}, "Share").`,
     );
@@ -1606,8 +1696,9 @@ export function nextSteps(p: {
     steps.push(`Open ${p.url} and ${account}.`);
     if (hasAppLink(p.url)) {
       steps.push(
-        `Phone: point the camera at the QR code above, or on the DougBot app's sign-in screen ${SCAN_IN_APP}.`,
+        `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
       );
+      steps.push(desktop);
     }
   } else {
     const port = new URL(p.url).port || "80";
