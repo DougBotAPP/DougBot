@@ -2257,3 +2257,10 @@ html:not([data-pointer]) .portal-tile:focus-visible {
     height: 34px;
   }
 }
+
+/* The pan rail over the schedule shows on hover only (docs/adr/doug-0055-redesign-vidro.md: the mock's board has no
+   bar above its weeks); it still drags the board sideways. */
+[data-theme] .portal-plan .portal-rail:not(:hover, :focus-visible) {
+  background: transparent;
+  color: transparent;
+}
