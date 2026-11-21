@@ -459,6 +459,10 @@ export function chatRoutes(deps: AppDeps) {
                       running: z.boolean(),
                       since: z.number(),
                       failed: z.boolean().optional(),
+                      result: z.string().optional().openapi({
+                        description:
+                          "Once it ended: what it came to in a few words (the tool's own summary, else what it delivered), never its output.",
+                      }),
                     }),
                   )
                   .optional()

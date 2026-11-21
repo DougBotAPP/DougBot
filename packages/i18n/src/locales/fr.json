@@ -24866,7 +24866,9 @@
       "all": "Tout voir",
       "accept": "Accepter",
       "accepted": "Acceptée.",
-      "openTip": "Voir toute la proposition"
+      "openTip": "Voir toute la proposition",
+      "makeRoutine": "Créer la routine",
+      "routineMade": "Routine créée."
     },
     "history": "Ce qui a déjà été décidé"
   },

@@ -23570,7 +23570,9 @@
       "all": "查看全部",
       "accept": "接受",
       "accepted": "已接受。",
-      "openTip": "查看完整提议"
+      "openTip": "查看完整提议",
+      "makeRoutine": "创建例行任务",
+      "routineMade": "例行任务已创建。"
     },
     "history": "之前的决定"
   },

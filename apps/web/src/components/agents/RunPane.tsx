@@ -78,11 +78,12 @@ export function RunPane({
                 const last = i === items.length - 1;
                 if (item.kind !== "call") return null;
                 const state = item.line.state === "run" && !last ? "done" : item.line.state;
-                // The agent's own words for the step when they are a person's ("Li os posts da semana"), the app it
-                // used under them; else the step in doug-0046's lay phrase.
+                // The agent's own words for the step when they are a person's ("Li os posts da semana"), else the
+                // step in doug-0046's lay phrase. Under it, what it came to once it ended ("18 posts em 3 contas", the
+                // engine's `stepResult`), else the app it works in.
                 const call = calls.get(item.key);
                 const own = layWords(call?.detail);
-                const where = own ? (call?.service ?? null) : null;
+                const where = call?.result ?? (own ? (call?.service ?? null) : null);
                 return (
                   <li key={item.key} className="vd-timeline__step" data-state={state}>
                     <span className="vd-timeline__dot" aria-hidden="true">

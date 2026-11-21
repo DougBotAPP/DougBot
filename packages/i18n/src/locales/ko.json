@@ -23376,7 +23376,9 @@
       "all": "모두 보기",
       "accept": "수락",
       "accepted": "수락했어요.",
-      "openTip": "제안 전체 보기"
+      "openTip": "제안 전체 보기",
+      "makeRoutine": "루틴 만들기",
+      "routineMade": "루틴을 만들었습니다."
     },
     "history": "이미 결정된 것"
   },

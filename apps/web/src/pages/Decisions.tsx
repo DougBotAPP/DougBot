@@ -206,7 +206,8 @@ function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: str
     decide.mutate(
       { id: p.id, decision: "accept" },
       {
-        onSuccess: () => toast.show(t("decisionsPage.ideas.accepted")),
+        onSuccess: () =>
+          toast.show(p.routine ? t("decisionsPage.ideas.routineMade") : t("decisionsPage.ideas.accepted")),
         onError: (error) =>
           toast.show(
             error instanceof ApiError && error.status === 409
@@ -233,8 +234,9 @@ function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: str
           <small className="dc-row__meta">{meta}</small>
         </span>
       </Link>
+      {/* An idea that is a routine says what pressing it does, as the mock ("Criar rotina"): it makes the routine. */}
       <Button size="sm" className="dc-row__act" loading={decide.isPending} onClick={accept}>
-        {t("decisionsPage.ideas.accept")}
+        {p.routine ? t("decisionsPage.ideas.makeRoutine") : t("decisionsPage.ideas.accept")}
       </Button>
     </li>
   );

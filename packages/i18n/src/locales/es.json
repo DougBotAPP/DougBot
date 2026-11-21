@@ -24717,7 +24717,9 @@
       "all": "Ver todas",
       "accept": "Aceptar",
       "accepted": "Aceptada.",
-      "openTip": "Ver la propuesta completa"
+      "openTip": "Ver la propuesta completa",
+      "makeRoutine": "Crear rutina",
+      "routineMade": "Rutina creada."
     },
     "history": "Lo que ya se decidió"
   },

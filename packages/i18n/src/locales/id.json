@@ -23487,7 +23487,9 @@
       "all": "Lihat semua",
       "accept": "Terima",
       "accepted": "Diterima.",
-      "openTip": "Lihat usulan lengkapnya"
+      "openTip": "Lihat usulan lengkapnya",
+      "makeRoutine": "Buat rutinitas",
+      "routineMade": "Rutinitas dibuat."
     },
     "history": "Yang sudah diputuskan"
   },

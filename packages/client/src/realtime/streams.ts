@@ -214,6 +214,8 @@ export type LiveWork =
       ms?: number;
       /** The tool answered with an error (`agent.tool` end with `failed`). */
       failed?: boolean;
+      /** What it came to in a few words, once it ended (`agent.tool` end's `result`): the pane's line under it. */
+      result?: string;
       /** That error was its arguments refused: a later call may make it right (`toolItemsLive`). */
       slip?: boolean;
       /** It didn't run: it waits on a person (an approval, a question, a secret). */
@@ -303,6 +305,8 @@ export interface AgentToolEvent {
   toolUseId?: string;
   /** On the end (`tool: null`): the tool answered with an error. */
   failed?: boolean;
+  /** On an end that answered: what it came to in a few words ("18 posts em 3 contas"), never its output. */
+  result?: string | null;
   /** On a failed end: its arguments were refused, the tool never ran. */
   slip?: boolean;
   /** On the end: it didn't run, it waits on a person. */
@@ -537,12 +541,16 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       let work = current?.work ?? [];
       const end = (
         w: Extract<LiveWork, { kind: "call" }>,
-        how: Pick<AgentToolEvent, "failed" | "slip" | "held" | "why" | "refusal" | "requestId" | "autoApproved"> = {},
+        how: Pick<
+          AgentToolEvent,
+          "failed" | "slip" | "held" | "why" | "refusal" | "requestId" | "autoApproved" | "result"
+        > = {},
       ) => ({
         ...w,
         running: false,
         ...(w.since !== undefined ? { ms: Math.max(0, Date.now() - w.since) } : {}),
         ...(how.failed ? { failed: true } : {}),
+        ...(how.result ? { result: how.result } : {}),
         ...(how.slip ? { slip: true } : {}),
         ...(how.held ? { held: true } : {}),
         ...(how.why ? { why: how.why } : {}),
@@ -884,6 +892,7 @@ const liveWorkOf = (calls: NonNullable<ActiveRun["work"]>): LiveWork[] =>
     running: c.running,
     since: c.since,
     ...(c.failed ? { failed: true } : {}),
+    ...(c.result ? { result: c.result } : {}),
   }));
 
 /** Forget a failed run after the person has seen it. */

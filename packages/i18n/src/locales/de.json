@@ -24084,7 +24084,9 @@
       "all": "Alle ansehen",
       "accept": "Annehmen",
       "accepted": "Angenommen.",
-      "openTip": "Ganzen Vorschlag ansehen"
+      "openTip": "Ganzen Vorschlag ansehen",
+      "makeRoutine": "Routine erstellen",
+      "routineMade": "Routine erstellt."
     },
     "history": "Was schon entschieden wurde"
   },

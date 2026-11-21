@@ -541,11 +541,22 @@ export async function decideProposal(
     await checkPermissionText(options.judge, orgId, options.finalText);
   }
   const blobs = options.blobs && p.skillPath ? await pinBlobs(options.blobs, orgId) : options.blobs;
+  // An idea that is a routine (`routine`): accepting it makes the routine as the person, through the same path as the
+  // "Aprendi a fazer isso" offer (ADR 0120 addendum of 2026-11-20), and leaves the agent's text as it is. Made before
+  // the decision is written: a routine the person may not make (who manages, who talks to it) refuses the whole.
+  const makesRoutine = decision === "accept" && p.routine !== null && p.agentId !== null;
+  if (makesRoutine) {
+    if (!options.pubsub) throw new ValidationError("Making a routine needs the server's events");
+    const { acceptRoutineOffer } = await import("../learned-line");
+    await acceptRoutineOffer({ db, pubsub: options.pubsub }, actorId, orgId, { ...p.routine, agentId: p.agentId });
+  }
   const events = holdEvents(options.pubsub);
   const decided = await db.transaction(async (tx) => {
     const as = tx as unknown as Database;
     let status: Proposal["status"] = decision === "accept" ? "accepted" : "rejected";
-    if (decision === "accept" && p.target === "skill") {
+    if (makesRoutine) {
+      // Made above: nothing of the agent's changes.
+    } else if (decision === "accept" && p.target === "skill") {
       if (!(await appliedToSkill({ db: as, blobs }, p))) status = "stale";
     } else if (decision === "accept" && p.target === "org_context") {
       const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId)).for("update");
@@ -609,7 +620,7 @@ export async function decideProposal(
           ...(p.target === "agent_settings" ? { via: p.proposedByAgentId, settings: p.settings } : {}),
         },
       });
-    if (status === "accepted" && (p.target === "agent_instructions" || p.target === "org_context"))
+    if (status === "accepted" && !makesRoutine && (p.target === "agent_instructions" || p.target === "org_context"))
       await carryOpenRows(tx, p, finalText);
     // The lesson now lives in the instructions (or the org context): its memory item leaves memory,
     // or the prompt would carry it twice.
@@ -1216,6 +1227,11 @@ export async function proposeChange(
     requesterId: string;
     /** The run, when the person who asked may have what they decide applied now (`ownWords`). */
     atOnce?: ToolContext;
+    /**
+     * The idea is a routine to make (`context_proposals.routine`): the proposer's own row carries it, and accepting it
+     * makes the routine instead of changing the text.
+     */
+    routine?: schema.ProposedRoutine;
   },
 ): Promise<{ proposals: (Proposal & { canDecide: boolean })[]; applied: Proposal[]; skipped: string[] }> {
   const { db } = deps;
@@ -1254,7 +1270,8 @@ export async function proposeChange(
       const who = `@${agent.handle}`;
       if (instructed.includes(id)) {
         const text = textChange(agent.instructions, `${who}'s instructions`, TEXT_MAX.instructions);
-        if (text) rows.push({ ...base, target: "agent_instructions", agentId: id, ...text });
+        const routine = input.routine && id === input.agentId ? { routine: input.routine } : {};
+        if (text) rows.push({ ...base, target: "agent_instructions", agentId: id, ...text, ...routine });
       }
       const role = roles
         .filter((r) => r.agentId === id)

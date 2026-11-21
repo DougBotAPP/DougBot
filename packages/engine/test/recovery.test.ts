@@ -244,6 +244,23 @@ describe("server restarts", () => {
     expect(JSON.stringify(work)).not.toContain("never sent");
   });
 
+  test("an ended call carries what it came to (its tool's summary), the line under it in the pane; never its output", async () => {
+    const { run } = await interruptedRun();
+    await addRunStep(f.db, run, "tool_call", { toolUseId: "toolu_posts", name: "instagram_list_posts", input: {} });
+    await addRunStep(f.db, run, "tool_result", {
+      toolUseId: "toolu_posts",
+      name: "instagram_list_posts",
+      isError: false,
+      content: "raw output with a token abc123",
+      external: true,
+      data: { summary: "18 posts em 3 contas" },
+    });
+    const [listed] = await activeRunsIn(f.db, f.org.id, f.general.id);
+    const posts = (listed?.work ?? []).find((c) => c.id === "toolu_posts");
+    expect(posts).toMatchObject({ running: false, result: "18 posts em 3 contas" });
+    expect(JSON.stringify(listed?.work)).not.toContain("abc123");
+  });
+
   test("an interrupted run's secret card that is up closes with it and says why, with no click", async () => {
     const { run } = await interruptedRun();
     await orphan(run.id);

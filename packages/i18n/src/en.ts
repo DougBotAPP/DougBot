@@ -24905,6 +24905,9 @@ export const en = {
       all: "See all",
       accept: "Accept",
       accepted: "Accepted.",
+      /** An idea that is a routine to make: its button, and the toast once made. */
+      makeRoutine: "Create routine",
+      routineMade: "Routine created.",
       openTip: "See the whole proposal",
     },
   },

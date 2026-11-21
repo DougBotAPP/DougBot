@@ -3082,6 +3082,10 @@ html[data-theme] .ac-composer .ac-btn {
   background: color-mix(in srgb, #9cfa05 18%, transparent);
   color: var(--vd-accent);
 }
+/* In my own bubble a mention is the name alone, as the mock's "@Rosa"; everywhere else it keeps the face. */
+[data-theme] .ac-msg--own .ac-msg__text .ac-mention__face {
+  display: none;
+}
 
 /* The sidebar as the mock: a row's own buttons (add people, settings) only under the pointer or the keyboard's focus,
    the open one's too; the section head says only its name ("Time", no "1 trabalhando"); the line under a name is the

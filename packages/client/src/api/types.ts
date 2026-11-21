@@ -2009,6 +2009,8 @@ export interface ActiveRun {
     running: boolean;
     since: number;
     failed?: boolean;
+    /** Once it ended: what it came to in a few words, the line under the step in the agent's pane. */
+    result?: string;
   }[];
 }
 
@@ -2923,6 +2925,8 @@ export interface Proposal {
   requestedBy?: { userId: string; name: string } | null;
   /** When the person who asked sent it to whoever may decide it ("Pedir a um admin"). */
   askedAt?: string | null;
+  /** An idea that is a routine to make: accepting it makes this routine on the agent (its text stays as it is). */
+  routine?: { name: string } | null;
   /** `agent_settings` once applied: its receipt, for Desfazer (`agentActions.undo`). */
   undoActionId?: string | null;
   title: string;

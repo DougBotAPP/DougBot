@@ -21,3 +21,14 @@ export function shownNamesIn(text: string, names: readonly string[]): string {
   if (caps.size === 0) return text;
   return text.replace(/[\p{L}][\p{L}\p{M}'-]*/gu, (word) => (caps.has(word) ? shownName(word) : word));
 }
+
+/**
+ * A role as a message's author line shows it, beside the time (the mock's "Rosa · Design · 09:19"): its first part,
+ * whole words, up to the first " e " / " and " / " y " / " & " / "," / "·" / "/" / " - " ("Design e capas" → "Design").
+ * The profile and the lists keep the whole role.
+ */
+export function shortRole(role: string): string {
+  const whole = role.trim();
+  const first = whole.split(/\s+(?:e|and|y|&)\s+|\s*[,·/;]\s*|\s+[-–—]\s+/i)[0]?.trim() ?? "";
+  return first.length >= 2 ? first : whole;
+}
