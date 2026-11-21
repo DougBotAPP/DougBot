@@ -12,7 +12,9 @@ node apps/mobile/harness/shoot.mjs --out shots --theme dark home=http://localhos
 
 **Every screen, scored against the mockups.** `screens.mjs` lists each screen by name: its path, the mockup it is
 measured against (`mock`, the mockups' `phone.html?s=<key>`) or, with no mockup of its own, the mocked screen of its
-kind (`like`), and the step before the photo (the working line's "ver", words typed in Procurar).
+kind (`like`), and the step before the photo (the working line's "ver", words typed in Procurar, the card's description
+pressed open, the composer's live voice) or the finger held for it (`drag`: the board's `cronodrag` and `listdrag`, a
+hold then a move by a fixed offset, the finger still down for the photo; `shoot.mjs --drag`).
 
 ```sh
 cd apps/mobile
@@ -26,12 +28,14 @@ node harness/shoot-all.mjs --out shots --mocks mocks --only chat,grupo --themes 
 
 SSIM (`ssim.py`, numpy and Pillow) is a guide, not the score: the sample's words and pictures differ from the
 mockups' in places, so the rubric (layout 30, components 20, color and glass 20, type 15, spacing 15) is read from the
-side-by-side photos. Drag states (`cronodrag`, `listdrag`) take a held finger and are not photographed.
+side-by-side photos.
 
 - **Not in the app.** Only `DOUGBOT_HARNESS=1` on the web turns it on (`metro.config.js`): expo-router's
   `renderRootComponent` becomes `entry.tsx`, which loads Skia's CanvasKit before any screen module runs and draws the
   phone's status bar and home bar; the native-only modules become the stand-ins in `web/` (SecureStore over
-  `localStorage`, the browser's WebRTC, the iPhone's safe-area insets). A build never sets it.
+  `localStorage`, the browser's WebRTC, the iPhone's safe-area insets, and a call with an agent already live, 42
+  seconds in and listening, `web/phone-agent-call.ts`, for the `voz` mockup). A build never sets it. The stack's own
+  bar on the web is drawn at the iPhone's 44 under the status bar (`PushedHeader`), not the web's 64.
 - **The data** is `fixtures.ts`: the mockups' fictional studio (Estúdio Farol, Ana, Doug, Rosa, Sony, Kiara, Junin,
   Café Aurora, Vento Sul, Ipê). `server.ts` answers every route `@dougbot/client` calls: what `fixtures.ts` names,
   completed from the client's own types (`shapes.ts`), and every other route with an empty answer of the right shape

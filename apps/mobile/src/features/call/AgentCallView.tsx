@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -6,9 +5,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Rect, Path as SvgPath } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon, type IconName, Text, useTheme } from "@/ui";
+import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { Stage } from "@/ui/Stage";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
+import { WorkDots } from "../chat/HeaderPill";
 import { GlassDisc, useVoiceClock, VoiceOrb, VoiceWave } from "./VoiceOrb";
 import { orbLook, voiceState } from "./voice-look";
 
@@ -104,11 +105,12 @@ function ShareGlyph({ color }: { color: string }) {
 
 /**
  * Live voice with an agent (docs/adr/doug-0006-live-voice.md), drawn as the redesign's `voz` screen: the stage, the
- * agent at the top as in its conversation (its face, its name, what it is doing in green), its face large in a glass
- * orb with a soft lime glow (static gradients and rims, never a blur or a shadow per frame), the waveform following the
- * voice, the latest words as a caption, "Voz ao vivo · 0:48", and three round buttons: the microphone, showing the
- * screen and ending the call. The speaker stays one tap away at the top right (a phone starts on its earpiece). While
- * it rings, the earpiece is said aloud and only the speaker and Cancel show.
+ * agent at the top as in its conversation (the back chevron, its face, its name, what it is doing in green after the
+ * working dots), its face large in a glass orb with a soft lime glow (static gradients and rims, never a blur or a
+ * shadow per frame), the waveform following the voice, the latest words as a caption, "Voz ao vivo · 0:48", and three
+ * round buttons: the microphone, showing the screen and ending the call. The sound's route stays one tap away at the top
+ * right, in the conversation's glass pill (a phone starts on its earpiece). While it rings, the earpiece is said aloud
+ * and only Cancel shows.
  */
 export function AgentCallView({
   name,
@@ -176,38 +178,54 @@ export function AgentCallView({
         : state === "muted"
           ? w.muted
           : w.listening);
-  // The orb's canvas is as wide as the screen allows (its glow fades to nothing inside it), the sphere a fixed size.
+  // The orb's canvas is as wide as the screen allows (its glow fades to nothing inside it), the sphere a fixed size;
+  // only the sphere takes room in the column, the glow spreads behind what is around it.
   const canvas = Math.min(width - 32, 360);
+  const live = state === "speaking" || state === "listening";
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) + 20 }]}>
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
       <Stage />
       <View style={styles.top}>
-        <GlassDisc size={38} label={minimizeLabel} onPress={onMinimize}>
-          <Icon name="back" size={19} color={ink.ink} />
-        </GlassDisc>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={minimizeLabel}
+          onPress={onMinimize}
+          hitSlop={10}
+          style={({ pressed }) => [styles.back, pressed ? styles.pressed : null]}
+        >
+          <Icon name="back" size={22} color={ink.ink2} />
+        </Pressable>
         {face(32)}
         <View style={styles.topWords}>
           <Text variant="callout" numberOfLines={1} style={[styles.topName, { color: ink.ink }]}>
             {name}
           </Text>
-          <Text
-            variant="caption"
-            numberOfLines={1}
-            style={{ color: failed ? undefined : state === "speaking" || state === "listening" ? ink.green : ink.ink3 }}
-            tone={failed ? "danger" : undefined}
-          >
-            {status}
-          </Text>
+          <View style={styles.statusRow}>
+            {live && !failed ? <WorkDots color={ink.green} /> : null}
+            <Text
+              variant="caption"
+              numberOfLines={1}
+              style={[styles.status, { color: failed ? undefined : live ? ink.green : ink.ink3 }]}
+              tone={failed ? "danger" : undefined}
+            >
+              {status}
+            </Text>
+          </View>
         </View>
-        <RoutePill
-          speaker={speaker}
-          word={speaker ? speakerWords.speaker : speakerWords.earpiece}
-          label={speaker ? speakerWords.toEarpiece : speakerWords.toSpeaker}
-          onPress={onSpeaker}
-        />
+        <RoutePill speaker={speaker} words={speakerWords} onPress={onSpeaker} />
       </View>
       <View style={styles.middle}>
-        <VoiceOrb size={canvas} orb={ORB} look={look} lv={lv} t={clock} face={face(104)} />
+        <View style={styles.orbRoom}>
+          <View
+            pointerEvents="none"
+            style={[
+              styles.orbCanvas,
+              { width: canvas, height: canvas, left: (ORB - canvas) / 2, top: (ORB - canvas) / 2 },
+            ]}
+          >
+            <VoiceOrb size={canvas} orb={ORB} look={look} lv={lv} t={clock} face={face(FACE)} />
+          </View>
+        </View>
         <View style={styles.below}>
           <VoiceWave look={look} lv={lv} t={clock} />
           {connecting ? (
@@ -220,7 +238,7 @@ export function AgentCallView({
               textBreakStrategy="balanced"
               lineBreakStrategyIOS="standard"
               accessibilityLabel={`${caption.who === "me" ? w.you : w.captions}: ${caption.text}`}
-              style={[styles.caption, { color: ink.ink }]}
+              style={[styles.caption, { color: ink.ink, opacity: scheme === "dark" ? 0.88 : 1 }]}
             >
               {`\u201C${caption.text}\u201D`}
             </Text>
@@ -258,96 +276,87 @@ export function AgentCallView({
 }
 
 /**
- * The sound's route at the top right, a glass pill as the app's others (the conversation's pencil and "···"): the
- * speaker or the earpiece, in words, the chosen one brighter. One uniform rim and a lit top: nothing uneven.
+ * The sound's route at the top right, in the conversation's glass pill (`ChatTopPill`'s shape, the redesign's
+ * `.hpill`): the phone's earpiece and the speaker side by side, the one in use in the clear-glass cell. A press on the
+ * other moves the sound there.
  */
 function RoutePill({
   speaker,
-  word,
-  label,
+  words,
   onPress,
 }: {
   speaker: boolean;
-  word: string;
-  label: string;
+  words: { speaker: string; earpiece: string; toSpeaker: string; toEarpiece: string };
   onPress: () => void;
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const dark = scheme === "dark";
+  const cells: { key: string; icon: IconName; on: boolean; label: string }[] = [
+    { key: "earpiece", icon: "handset", on: !speaker, label: speaker ? words.toEarpiece : words.earpiece },
+    { key: "speaker", icon: "sound", on: speaker, label: speaker ? words.speaker : words.toSpeaker },
+  ];
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: speaker }}
-      onPress={() => {
-        haptics.light();
-        onPress();
-      }}
-      hitSlop={6}
-      style={({ pressed }) => [
-        styles.route,
-        {
-          borderColor: dark ? "rgba(255, 255, 255, 0.22)" : "rgba(13, 14, 12, 0.12)",
-          backgroundColor: speaker
-            ? dark
-              ? "rgba(255, 255, 255, 0.16)"
-              : "rgba(255, 255, 255, 0.95)"
-            : dark
-              ? "rgba(255, 255, 255, 0.06)"
-              : "rgba(255, 255, 255, 0.6)",
-        },
-        pressed ? styles.pressed : null,
-      ]}
-    >
-      <LinearGradient
-        pointerEvents="none"
-        colors={dark ? ["rgba(255, 255, 255, 0.14)", "rgba(255, 255, 255, 0)"] : ["#FFFFFF", "rgba(255, 255, 255, 0)"]}
-        style={styles.routeLight}
-      />
-      <Icon name="sound" size={16} color={speaker ? ink.ink : ink.ink2} />
-      <Text variant="caption" numberOfLines={1} style={[styles.routeWord, { color: speaker ? ink.ink : ink.ink2 }]}>
-        {word}
-      </Text>
-    </Pressable>
+    <GlassCard radius={22} style={styles.route}>
+      {cells.map((cell) => (
+        <Pressable
+          key={cell.key}
+          accessibilityRole="button"
+          accessibilityLabel={cell.label}
+          accessibilityState={{ selected: cell.on }}
+          onPress={() => {
+            if (cell.on) return;
+            haptics.light();
+            onPress();
+          }}
+          hitSlop={{ top: 4, bottom: 4 }}
+          style={({ pressed }) => [styles.routeCell, pressed ? styles.pressed : null]}
+        >
+          {cell.on ? (
+            <GlassCard kind="clear" radius={18} style={styles.routeFace}>
+              <Icon name={cell.icon} size={19} color={ink.ink} />
+            </GlassCard>
+          ) : (
+            <View style={styles.routeFace}>
+              <Icon name={cell.icon} size={19} color={ink.ink2} />
+            </View>
+          )}
+        </Pressable>
+      ))}
+    </GlassCard>
   );
 }
 
 const ACTION = 66;
-/** The sphere and the three buttons (equal, as the mock's `.lvctl`). */
-const ORB = 176;
-const BUTTON = 64;
+/** The sphere, the face in it and the three buttons (equal), as the mock's `.orbbig` and `.lvctl`. */
+const ORB = 190;
+const FACE = 118;
+const BUTTON = 62;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 16 },
   top: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
+  back: { width: 22, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -2 },
   topWords: { flex: 1, minWidth: 0 },
-  topName: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", letterSpacing: -0.3 },
-  route: {
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    overflow: "hidden",
-  },
-  routeLight: { position: "absolute", left: 0, right: 0, top: 0, height: 17 },
-  routeWord: { fontFamily: DB_FONTES.texto600 },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center" },
-  below: { alignItems: "center", gap: 14, marginTop: -18, paddingHorizontal: 12, maxWidth: 360, alignSelf: "stretch" },
+  topName: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", fontSize: 16, letterSpacing: -0.3 },
+  statusRow: { flexDirection: "row", alignItems: "center" },
+  status: { flexShrink: 1 },
+  route: { flexDirection: "row", alignItems: "center", gap: 2, padding: 3 },
+  routeCell: { width: 38, height: 36, borderRadius: 18 },
+  routeFace: { width: 38, height: 36, alignItems: "center", justifyContent: "center" },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22 },
+  orbRoom: { width: ORB, height: ORB, alignItems: "center", justifyContent: "center" },
+  orbCanvas: { position: "absolute" },
+  below: { alignItems: "center", gap: 22, paddingHorizontal: 18, maxWidth: 360, alignSelf: "stretch" },
   caption: {
-    marginTop: 6,
     textAlign: "center",
     fontFamily: DB_FONTES.texto400,
-    fontSize: 17,
-    lineHeight: 25,
+    fontSize: 16,
+    lineHeight: 24,
   },
-  since: { marginTop: -4 },
+  since: {},
   center: { textAlign: "center" },
   note: { marginTop: 8, paddingHorizontal: 12 },
-  actions: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 22 },
+  actions: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 18 },
   pressed: { opacity: 0.8 },
   down: { transform: [{ rotate: "135deg" }] },
   action: { alignItems: "center", gap: 8, width: 76 },

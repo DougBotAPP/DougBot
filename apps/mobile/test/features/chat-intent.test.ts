@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   agentIntro,
   composerSuggestions,
-  suggestionsAfter,
   firstAskKind,
   firstAsks,
   isNewAgent,
   mentionsCodeChange,
   personNamed,
   plainWhat,
+  suggestionsAfter,
 } from "../../src/features/chat/intent";
 import { agent, message } from "./fixtures";
 

@@ -28,7 +28,7 @@ describe("the live voice's state", () => {
     expect(voiceState({ ...at, micOn: false, captionWho: "agent", level: 0.4 })).toBe("speaking");
   });
 
-  test("speaking and listening look plainly different: lime and strong against silver and calm", () => {
+  test("speaking and listening look plainly different: bright and quick against soft and calm", () => {
     for (const scheme of ["dark", "light"] as const) {
       const speaking = orbLook("speaking", scheme);
       const listening = orbLook("listening", scheme);
@@ -58,7 +58,7 @@ describe("the live voice's state", () => {
 });
 
 describe("the waveform follows the voice", () => {
-  test("every bar stays between its floor and the row's height, tallest in the middle", () => {
+  test("every bar stays between its floor and the row's height, taller in the middle than at its ends", () => {
     for (const level of [0, 0.3, 1])
       for (let i = 0; i < WAVE_BARS; i++) {
         const h = barHeight(i, WAVE_BARS, level, 1234, 0.28, 0.72);

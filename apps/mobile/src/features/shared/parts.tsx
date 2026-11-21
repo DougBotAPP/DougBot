@@ -5,7 +5,8 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
 import {
   BarPressable,
   Button,
@@ -236,6 +237,10 @@ export function PushedHeader({
   const { colors } = useTheme();
   const scrollUnder = useScrollUnderPushedOptions();
   const barTone = grouped && Platform.OS === "android" ? colors.grouped : null;
+  // On the web (only the screen harness runs the app there, harness/README.md) the stack draws its own bar, 64 tall;
+  // it is drawn at the iPhone's 44 under the status bar, so the harness shows the phone's screen and not the web's.
+  const insets = useSafeAreaInsets();
+  const webBar = Platform.OS === "web" ? insets.top + IOS_NAV_BAR : null;
   const text = typeof title === "string" ? title : "";
   const titleNode = useHeaderSlot(typeof title === "string" ? null : title);
   const rightNode = useHeaderSlot(right);
@@ -256,6 +261,14 @@ export function PushedHeader({
     () => ({
       ...(glass ? glassBarOptions : plate ? coverBarOptions : solid ? {} : scrollUnder),
       ...(barTone && !plate ? { headerStyle: { backgroundColor: barTone } } : null),
+      ...(webBar !== null
+        ? {
+            headerStyle: {
+              ...((glass ? glassBarOptions : plate ? coverBarOptions : solid ? {} : scrollUnder).headerStyle as object),
+              height: webBar,
+            } as NativeStackNavigationOptions["headerStyle"],
+          }
+        : null),
       title: text,
       headerTitle: custom
         ? () => <HeaderTitle text={text} node={titleNode} subtitle={subtitle} beside={word !== null} />
@@ -299,6 +312,7 @@ export function PushedHeader({
       solid,
       scrollUnder,
       barTone,
+      webBar,
       text,
       custom,
       subtitle,
@@ -449,7 +463,8 @@ const styles = StyleSheet.create({
   mono: { fontFamily: MONO, fontSize: 13 },
   headerTitle: { alignItems: Platform.OS === "ios" ? "center" : "flex-start", minWidth: 0 },
   titleText: { fontWeight: "600" },
-  headerRight: { flexDirection: "row", alignItems: "center" },
+  // The web's bar (the harness) sets its right side at the edge; the phone's own bars hold their inset.
+  headerRight: { flexDirection: "row", alignItems: "center", ...(Platform.OS === "web" ? { marginRight: 14 } : null) },
   barEdge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
 });
 

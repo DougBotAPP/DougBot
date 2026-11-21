@@ -3,7 +3,6 @@ import {
   Circle,
   Group,
   LinearGradient,
-  Oval,
   Path,
   RadialGradient,
   rect,
@@ -52,8 +51,9 @@ function useBreath(t: SharedValue<number>, ms: number) {
 }
 
 /**
- * The live voice's orb, drawn as a rendered object (Skia), never boxes: a glow that fades to nothing inside its own
- * canvas (so no edge ever shows), a glass sphere with its rim and a specular highlight, the agent's face inside, all
+ * The live voice's orb, drawn as a rendered object (Skia), never boxes, as the redesign's `.orbbig`: a glow from the
+ * sphere's middle that fades to nothing inside its own canvas (so no edge ever shows), a thin ring of the state's color
+ * around it, a glass sphere lit from the top left with a hairline rim, the agent's face inside on its own shadow, all
  * breathing with the state and swelling with the voice. The glow is one gradient circle; the sphere moves as one view.
  */
 export function VoiceOrb({
@@ -88,6 +88,9 @@ export function VoiceOrb({
   const box = orb + 8;
   const r = orb / 2;
   const m = box / 2;
+  // The glow's stops from the sphere's size (the mock's: full in the middle, a third of it just past the sphere's edge,
+  // nothing at 1.7 of its radius), held inside the canvas.
+  const reach = (k: number) => Math.min(0.99, (r * k) / c);
   return (
     <View style={{ width: size, height: size }} pointerEvents="none">
       <Canvas style={StyleSheet.absoluteFill}>
@@ -96,49 +99,46 @@ export function VoiceOrb({
             <RadialGradient
               c={vec(c, c)}
               r={c - 1}
-              colors={[`rgba(${look.glow}, ${a1})`, `rgba(${look.glow}, ${a1 * 0.5})`, `rgba(${look.glow}, 0)`]}
-              positions={[orb / size, 0.62, 1]}
+              colors={[
+                `rgba(${look.glow}, ${a1})`,
+                `rgba(${look.glow}, ${a1 * 0.29})`,
+                `rgba(${look.glow}, 0)`,
+                `rgba(${look.glow}, 0)`,
+              ]}
+              positions={[0, reach(1.1), reach(1.72), 1]}
             />
           </Circle>
         </Group>
+        {/* The ring a little out from the sphere (`.orbbig:after`), in the state's color, faint. */}
+        <Circle cx={c} cy={c} r={r + 16} style="stroke" strokeWidth={1} color={`${look.ring}2E`} />
       </Canvas>
       <Animated.View style={[styles.sphere, { width: box, height: box, left: c - m, top: c - m }, swell]}>
         <Canvas style={StyleSheet.absoluteFill}>
-          {/* The glass body: lit from the top left, darker at its far edge. */}
+          {/* The glass body, lit from the top left (35%, 30%) and clear past the middle: the glow shows through. */}
           <Circle cx={m} cy={m} r={r}>
             <RadialGradient
-              c={vec(m - r * 0.35, m - r * 0.45)}
-              r={r * 1.55}
-              colors={
-                dark
-                  ? ["rgba(255, 255, 255, 0.17)", "rgba(255, 255, 255, 0.05)", "rgba(0, 0, 0, 0.32)"]
-                  : ["rgba(255, 255, 255, 0.96)", "rgba(255, 255, 255, 0.6)", "rgba(178, 186, 194, 0.55)"]
-              }
-              positions={[0, 0.5, 1]}
+              c={vec(m - r * 0.3, m - r * 0.4)}
+              r={r * 1.91}
+              colors={dark ? ["rgba(255, 255, 255, 0.18)", "rgba(255, 255, 255, 0.02)"] : ["#FFFFFF", "#E8EBEE"]}
+              positions={[0, 0.6]}
             />
           </Circle>
         </Canvas>
-        <View style={styles.face}>{face}</View>
+        <View style={[styles.faceShadow, { boxShadow: dark ? FACE_SHADOW_DARK : FACE_SHADOW_LIGHT }]}>
+          <View style={styles.face}>{face}</View>
+        </View>
         <Canvas style={StyleSheet.absoluteFill}>
-          {/* The specular highlight over the face and the rim, so the face sits inside the glass. */}
-          <Oval rect={rect(m - r * 0.62, m - r * 0.86, r * 0.95, r * 0.5)}>
-            <RadialGradient
-              c={vec(m - r * 0.15, m - r * 0.62)}
-              r={r * 0.55}
-              colors={["rgba(255, 255, 255, 0.34)", "rgba(255, 255, 255, 0)"]}
-            />
-          </Oval>
-          <Circle cx={m} cy={m} r={r - 0.75} style="stroke" strokeWidth={1.5}>
+          {/* The rim: a hairline all round, brighter along the top where the light falls. */}
+          <Circle cx={m} cy={m} r={r - 0.5} style="stroke" strokeWidth={1}>
             <LinearGradient
-              start={vec(m - r, m - r)}
-              end={vec(m + r, m + r)}
-              colors={[
-                "rgba(255, 255, 255, 0.8)",
-                `${look.ring}66`,
-                "rgba(255, 255, 255, 0.12)",
-                "rgba(255, 255, 255, 0.45)",
-              ]}
-              positions={[0, 0.35, 0.65, 1]}
+              start={vec(m, m - r)}
+              end={vec(m, m + r)}
+              colors={
+                dark
+                  ? ["rgba(255, 255, 255, 0.32)", "rgba(255, 255, 255, 0.1)", "rgba(255, 255, 255, 0.08)"]
+                  : ["rgba(255, 255, 255, 1)", "rgba(13, 14, 12, 0.08)", "rgba(13, 14, 12, 0.1)"]
+              }
+              positions={[0, 0.3, 1]}
             />
           </Circle>
         </Canvas>
@@ -152,7 +152,7 @@ export function VoiceOrb({
  * the middle, each swaying on its own phase while there is voice; still and low when there is none.
  */
 export function VoiceWave({ look, lv, t }: { look: OrbLook; lv: SharedValue<number>; t: SharedValue<number> }) {
-  const bar = 4;
+  const bar = 5;
   const gap = 4;
   const width = WAVE_BARS * (bar + gap) - gap;
   const height = WAVE_MAX + 4;
@@ -198,8 +198,11 @@ export function GlassDisc({
   const dark = scheme === "dark";
   const m = size / 2;
   const r = m - 1.5;
+  // The end button: chrome on the dark stage, the light theme's white glass on the light one (the mock's `.end`).
   const fill = chrome
-    ? ["#F7F9FA", "#D2D7DC", "#9AA1A9"]
+    ? dark
+      ? ["#F7F9FA", "#D2D7DC", "#9AA1A9"]
+      : ["#FFFFFF", "#E3E7EB", "#D3D8DD"]
     : on
       ? dark
         ? ["rgba(255, 255, 255, 0.3)", "rgba(255, 255, 255, 0.14)", "rgba(255, 255, 255, 0.2)"]
@@ -208,7 +211,9 @@ export function GlassDisc({
         ? ["rgba(255, 255, 255, 0.14)", "rgba(255, 255, 255, 0.04)", "rgba(255, 255, 255, 0.08)"]
         : ["rgba(255, 255, 255, 0.92)", "rgba(255, 255, 255, 0.55)", "rgba(240, 242, 244, 0.75)"];
   const rim = chrome
-    ? ["#FFFFFF", "#B9C0C7", "#7E858C"]
+    ? dark
+      ? ["#FFFFFF", "#B9C0C7", "#7E858C"]
+      : ["#FFFFFF", "rgba(13, 14, 12, 0.1)", "rgba(13, 14, 12, 0.18)"]
     : dark
       ? ["rgba(255, 255, 255, 0.7)", "rgba(255, 255, 255, 0.1)", "rgba(255, 255, 255, 0.35)"]
       : ["#FFFFFF", "rgba(13, 14, 12, 0.1)", "rgba(13, 14, 12, 0.18)"];
@@ -238,9 +243,14 @@ export function GlassDisc({
   );
 }
 
+/** The face's own shadow in the sphere (`.orbbig img`): it floats on the glass. */
+const FACE_SHADOW_DARK = "0px 20px 40px -14px rgba(0, 0, 0, 0.9)";
+const FACE_SHADOW_LIGHT = "0px 20px 40px -14px rgba(13, 14, 12, 0.35)";
+
 const styles = StyleSheet.create({
   sphere: { position: "absolute", alignItems: "center", justifyContent: "center" },
-  face: { borderRadius: 30, overflow: "hidden" },
+  faceShadow: { borderRadius: 34 },
+  face: { borderRadius: 34, overflow: "hidden" },
   discIcon: {
     position: "absolute",
     left: 0,

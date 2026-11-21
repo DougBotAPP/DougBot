@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { PortalColumn } from "@dougbot/client";
 import {
   approvedShare,
+  boxDay,
   contrast,
   dueSoon,
   glassBoardPaint,
@@ -79,6 +80,15 @@ describe("the redesign's portal board (docs/adr/doug-0056-redesign-vidro-celular
     expect(spanWords("pt-BR", "2026-12-01", "2026-12-07")).toBe("1–7 dez");
     expect(spanWords("pt-BR", "2026-11-28", "2026-12-04")).toBe("28 nov – 4 dez");
     expect(spanWords("pt-BR", "2026-12-03", "2026-12-03")).toBe("3 dez");
+  });
+
+  test("a card's editor says its days with the weekday and the hour as people say it", () => {
+    expect(boxDay("pt-BR", "2026-12-03T10:00")).toBe("qui 3 dez · 10h");
+    expect(boxDay("pt-BR", "2026-12-03T10:30")).toBe("qui 3 dez · 10h30");
+    expect(boxDay("pt-BR", "2026-12-01")).toBe("ter 1 dez");
+    expect(boxDay("en", "2026-12-03T15:30")).toBe("Thu Dec 3 · 3:30pm");
+    expect(boxDay("en", "2026-12-03T00:00")).toBe("Thu Dec 3 · 12am");
+    expect(boxDay("pt-BR", "semana que vem")).toBe("semana que vem");
   });
 
   test("a month's calendar is whole weeks from Monday", () => {

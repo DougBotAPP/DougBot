@@ -22,6 +22,9 @@ const width = Number(opt("w", "390"));
 const height = Number(opt("h", "844"));
 const scale = Number(opt("scale", "3"));
 const evalJs = opt("eval", "");
+// A held finger before the photo: JS that returns {x, y, dx, dy} (where to hold, how far to move), for the board's
+// drags (the mockups' cronodrag and listdrag). The finger stays down while the photo is taken.
+const dragJs = opt("drag", "");
 // Polled until true before the settle wait: the app drew something past its splash.
 const ready = opt("ready", "document.body.innerText.replace(/\\s+/g,' ').length > 40");
 const settle = Number(opt("settle", "1800"));
@@ -132,6 +135,26 @@ try {
         JSON.stringify(r.result?.value ?? r.exceptionDetails?.text ?? null).slice(0, 4000),
       );
       await sleep(600);
+    }
+    if (dragJs) {
+      const r = await s("Runtime.evaluate", { expression: dragJs, awaitPromise: true, returnByValue: true });
+      const d = r.result?.value;
+      if (d && typeof d.x === "number") {
+        const at = (x, y) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+        await s("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(d.x, d.y) });
+        // The board lifts after a hold, then follows the finger in small steps.
+        await sleep(700);
+        const steps = 12;
+        for (let i = 1; i <= steps; i++) {
+          await s("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: at(d.x + (d.dx * i) / steps, d.y + (d.dy * i) / steps),
+          });
+          await sleep(30);
+        }
+        await sleep(500);
+        console.log(`[${job.name}] drag: ${JSON.stringify(d)}`);
+      } else console.log(`[${job.name}] drag: nothing to hold (${JSON.stringify(d ?? null)})`);
     }
     const shot = await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     const file = join(out, `${job.name}.png`);

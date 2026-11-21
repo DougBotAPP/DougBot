@@ -5,7 +5,6 @@ import {
   usePortalBoard,
   usePortalComments,
   usePortalJob,
-  usePortalOverview,
   usePortalPlan,
   usePortalTasks,
   useSavePortalCard,
@@ -17,8 +16,6 @@ import {
   portalArticle,
   portalCardAddress,
   portalChecks,
-  portalClientColors,
-  portalClientLogos,
   portalClientName,
   portalDayOf,
   portalLink,
@@ -31,9 +28,22 @@ import {
   portalWriterName,
 } from "@dougbot/client/lib/portal";
 import * as Clipboard from "expo-clipboard";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  RefreshControl,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
 import { serverUrl } from "@/lib/server";
 import {
   Button,
@@ -41,26 +51,27 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  Icon,
   IconButton,
   Text,
   useFieldText,
   useTheme,
   useToast,
 } from "@/ui";
-import { router } from "@/ui/navigation";
+import { GlassCard } from "@/ui/GlassCard";
+import { glassInk, glassLook } from "@/ui/glass-look";
+import { router, useClearBarTop } from "@/ui/navigation";
 import { LinkPillText } from "../chat/LinkPillText";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { PromptForm } from "../shared/PromptForm";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { PushedHeader, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { DateSheet, LabelsSheet, MembersSheet, useAddCardFiles, useCardPatch } from "./CardEdit";
 import { usePortalFailed, usePortalRights, usePortalWords, useSendCard } from "./hooks";
 import {
   allPlanCards,
+  boxDay,
   cardLabels,
   commentsNewestFirst,
   fileKind,
@@ -70,9 +81,11 @@ import {
   listsFor,
   otherTeamColumn,
   sendProblemOf,
+  stageDot,
+  typeTag,
 } from "./model";
 import { openLink, PostPanel } from "./PostPanel";
-import { ClientMark, FileStrip, StagePill } from "./parts";
+import { FileStrip } from "./parts";
 import type { PortalWords } from "./words";
 
 /**
@@ -94,6 +107,11 @@ export function CardScreen({ client, cardId }: { client: string; cardId: string 
 function CardPage({ client, cardId }: { client: string; cardId: string }) {
   const w = usePortalWords();
   const c = useColors();
+  // The glass bar's room: the bar is transparent everywhere (`PushedHeader glass`), so the page starts under it by its
+  // own padding, the stack's reported height (on iOS never less than the status bar and a bar: `useClearBarTop`).
+  const reported = useHeaderHeight();
+  const iosTop = useClearBarTop();
+  const headerTop = Platform.OS === "ios" ? iosTop : reported;
   const orgId = useOrgId();
   const plan = usePortalPlan(orgId, client);
   const board = usePortalBoard(orgId, client);
@@ -116,32 +134,49 @@ function CardPage({ client, cardId }: { client: string; cardId: string }) {
     );
   }
   const post = card.item ? findItem(board.data, card.item) : null;
+  // Where the card lives, as the mockups' editor's small line over it: "SEMANA 1 · CRONOGRAMA".
+  const listName = plan.data.lists.find((l) => l.id === card.list)?.name ?? null;
+  const where = [listName, card.material ? w.tabs.materials : w.tabs.plan].filter(Boolean).join(" · ");
   return (
-    <PushedLargeTitle
-      title={card.title}
-      grouped
-      keyboard
-      right={<CardMenu w={w} card={card} />}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
-      <View style={styles.page}>
-        <CardHead w={w} client={client} card={card} />
-        <FileStrip files={card.files} />
+    <View style={styles.fill}>
+      <PushedHeader
+        glass
+        title={
+          <RNText numberOfLines={1} style={[styles.eyebrow, { color: c.muted }]}>
+            {where.toLocaleUpperCase()}
+          </RNText>
+        }
+        right={<CardMenu w={w} card={card} />}
+      />
+      <ScrollView
+        // The padding holds the bar's room; the system's own inset under a transparent bar would add it twice.
+        contentInsetAdjustmentBehavior="never"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+        contentContainerStyle={[styles.page, { paddingTop: headerTop + 6 }]}
+      >
         <View style={[styles.pad, styles.parts]}>
-          <Description w={w} card={card} />
-          <Facts w={w} card={card} plan={plan.data} />
+          {/* The editor's head as one block (the mockups' `.cdb`, 12 apart): title, tags, days and description. */}
+          <View style={styles.editorHead}>
+            <CardTop w={w} card={card} plan={plan.data} />
+            <Description w={w} card={card} />
+          </View>
+          <Checklist w={w} card={card} />
+          <Comments w={w} card={card} />
+          <FileStrip files={card.files} />
           {post ? (
             <PostPanel client={client} item={post.item} column={post.column} caption={!card.caption} />
           ) : (
             <Actions w={w} card={card} />
           )}
           <Words w={w} card={card} />
-          <Checklist w={w} card={card} />
           <Files w={w} card={card} />
-          <Comments w={w} card={card} />
+          <Facts w={w} card={card} plan={plan.data} />
         </View>
-      </View>
-    </PushedLargeTitle>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -150,7 +185,11 @@ function CardPage({ client, cardId }: { client: string; cardId: string }) {
  * team has it; the portal's once it was sent), list, type, the post's day and time, the production day, labels, task,
  * members and whether it is finished. Whoever can't change the board reads them.
  */
-function Facts({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: PortalPlan }) {
+/**
+ * Everything a card's facts change, for the compact top and the short list under it: its title, stage, list, type,
+ * dates, labels and members, each through the same sheets and patches as before.
+ */
+function useCardEdits(w: PortalWords, card: PlanCard, plan: PortalPlan) {
   const { i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
@@ -257,18 +296,40 @@ function Facts({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: Portal
       />,
     );
   const datesEditable = changes && !card.item;
+  const openLabels = () => sheet.open(<LabelsSheet client={card.client} cardId={card.id} />);
+  const openMembers = () => sheet.open(<MembersSheet client={card.client} cardId={card.id} />);
+  return {
+    changes,
+    teamStage,
+    datesEditable,
+    lists,
+    listName,
+    names,
+    labels,
+    picking,
+    setPicking,
+    moveTo,
+    produce,
+    postOn,
+    task,
+    patch,
+    pickStage,
+    pickType,
+    editTitle,
+    editPostDate,
+    editProduce,
+    openLabels,
+    openMembers,
+  };
+}
+
+/** The card's other facts, in a short list under its top: its list, members, task and whether it is finished. */
+function Facts({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: PortalPlan }) {
+  const e = useCardEdits(w, card, plan);
+  const { changes, lists, listName, names, picking, setPicking, moveTo, task, patch } = e;
   return (
     <View>
       <GroupedList>
-        {changes ? <GroupedRow label={w.edit.title} sub={card.title} subLines={3} chevron onPress={editTitle} /> : null}
-        {card.material ? null : (
-          <GroupedRow
-            label={w.stage}
-            value={w.columns[card.stage]}
-            {...(teamStage ? { menu: true, onPress: () => void pickStage() } : {})}
-            {...(!teamStage && card.item ? { sub: w.edit.stageAuto, subLines: 2 } : {})}
-          />
-        )}
         <GroupedRow
           label={w.list}
           value={listName}
@@ -287,50 +348,6 @@ function Facts({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: Portal
               />
             ))
           : null}
-        {card.material ? null : (
-          <GroupedRow
-            label={w.type}
-            value={w.types[card.type]}
-            {...(changes ? { menu: true, onPress: () => void pickType() } : {})}
-          />
-        )}
-        {card.material ? null : (
-          <GroupedRow
-            label={w.postOn}
-            value={postOn ?? w.noDate}
-            {...(datesEditable ? { chevron: true, onPress: editPostDate } : {})}
-          />
-        )}
-        {card.material ? null : (
-          <GroupedRow
-            label={w.produceOn}
-            value={produce ?? w.noDate}
-            {...(changes ? { chevron: true, onPress: editProduce } : {})}
-          />
-        )}
-        <GroupedRow
-          label={w.labels}
-          {...(labels.length === 0 ? { value: w.edit.labelsNone } : {})}
-          below={
-            labels.length > 0 ? (
-              <View style={styles.labelChips}>
-                {labels.map((l) => (
-                  <View key={l.id} style={[styles.labelChip, { backgroundColor: LABEL_COLOR[l.color] }]}>
-                    <Text variant="caption" style={[styles.labelText, { color: LABEL_INK[l.color] }]} numberOfLines={1}>
-                      {l.name || " "}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : undefined
-          }
-          {...(changes
-            ? {
-                chevron: true,
-                onPress: () => sheet.open(<LabelsSheet client={card.client} cardId={card.id} />),
-              }
-            : {})}
-        />
         <GroupedRow
           label={w.members}
           {...(names.length > 0
@@ -339,12 +356,7 @@ function Facts({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: Portal
                 subLines: 3,
               }
             : { value: w.edit.membersNone })}
-          {...(changes
-            ? {
-                chevron: true,
-                onPress: () => sheet.open(<MembersSheet client={card.client} cardId={card.id} />),
-              }
-            : {})}
+          {...(changes ? { chevron: true, onPress: e.openMembers } : {})}
         />
         {task !== undefined ? (
           <GroupedRow label={w.task(task)} chevron onPress={() => router.push(`/issues/${task}`)} />
@@ -359,6 +371,108 @@ function Facts({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: Portal
         )}
       </GroupedList>
     </View>
+  );
+}
+
+/**
+ * The card's top, the mockups' compact editor (`cardedit`): its title with the pencil, its kind as the first tag (Reel
+ * on the lime), its labels and "+ Etiqueta", its stage's dot and word, then the post's day and the production day in
+ * two glass boxes. Each opens the sheet it always opened; whoever can't change the board reads them.
+ */
+function CardTop({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: PortalPlan }) {
+  const { i18n } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const dark = scheme === "dark";
+  const e = useCardEdits(w, card, plan);
+  const kind = typeTag(card.type);
+  return (
+    <View style={styles.top}>
+      <View style={styles.titleRow}>
+        <RNText accessibilityRole="header" style={[styles.cardTitle, { color: ink.ink }]}>
+          {card.title}
+        </RNText>
+        {e.changes ? <IconButton icon="pen" small label={w.edit.renameTitle} onPress={e.editTitle} /> : null}
+      </View>
+      <View style={styles.tagRow}>
+        {card.material ? null : (
+          <Pressable
+            onPress={e.changes ? () => void e.pickType() : undefined}
+            disabled={!e.changes}
+            accessibilityRole="button"
+            accessibilityLabel={`${w.type}: ${w.types[card.type]}`}
+            style={[styles.tag, { backgroundColor: kind.fill }]}
+          >
+            <RNText style={[styles.tagWord, { color: kind.ink }]}>{w.types[card.type]}</RNText>
+          </Pressable>
+        )}
+        {e.labels.map((l) => (
+          <View key={l.id} style={[styles.tag, { backgroundColor: LABEL_COLOR[l.color] }]}>
+            <RNText style={[styles.tagWord, { color: LABEL_INK[l.color] }]}>{l.name || " "}</RNText>
+          </View>
+        ))}
+        {e.changes ? (
+          <Pressable
+            onPress={e.openLabels}
+            accessibilityRole="button"
+            accessibilityLabel={w.labels}
+            style={[styles.tag, styles.tagAdd, { borderColor: ink.hair }]}
+          >
+            <RNText style={[styles.tagWord, { color: ink.ink2 }]}>{`+ ${w.labelOne}`}</RNText>
+          </Pressable>
+        ) : null}
+        {card.material ? null : (
+          <Pressable
+            onPress={e.teamStage ? () => void e.pickStage() : undefined}
+            disabled={!e.teamStage}
+            accessibilityRole={e.teamStage ? "button" : "text"}
+            accessibilityLabel={`${w.stage}: ${w.columns[card.stage]}`}
+            style={styles.stage}
+          >
+            <View style={[styles.stageDot, { backgroundColor: stageDot(card.stage, dark) }]} />
+            <RNText style={[styles.stageWord, { color: ink.ink2 }]}>
+              {card.stage === "posted" ? w.status.published : w.columns[card.stage]}
+            </RNText>
+          </Pressable>
+        )}
+      </View>
+      {card.material ? null : (
+        <View style={styles.boxes}>
+          <DateBox
+            label={w.boxPost}
+            value={card.postOn ? boxDay(i18n.language, card.postOn) : w.noDate}
+            {...(e.datesEditable ? { onPress: e.editPostDate } : {})}
+          />
+          <DateBox
+            label={w.boxProduce}
+            value={card.produceOn ? boxDay(i18n.language, card.produceOn) : w.noDate}
+            {...(e.changes ? { onPress: e.editProduce } : {})}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** One of the card's two days (the mockups' `.dbox`): its label small over its value, in clear glass. */
+function DateBox({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "button" : "text"}
+      accessibilityLabel={`${label}: ${value}`}
+      style={({ pressed }) => [styles.boxPress, pressed ? styles.pressed : null]}
+    >
+      <GlassCard kind="clear" radius={16} style={styles.box}>
+        <RNText style={[styles.boxLabel, { color: ink.ink3 }]}>{label.toLocaleUpperCase()}</RNText>
+        <RNText numberOfLines={1} style={[styles.boxValue, { color: ink.ink }]}>
+          {value}
+        </RNText>
+      </GlassCard>
+    </Pressable>
   );
 }
 
@@ -400,43 +514,6 @@ function CardMenu({ w, card }: { w: PortalWords; card: PlanCard }) {
         ])
       }
     />
-  );
-}
-
-/**
- * Under the title, the board's own words for the card: the client's mark and name, the stage's pill (the Quadro's and
- * the Cronograma's), the type, finished.
- */
-function CardHead({ w, client, card }: { w: PortalWords; client: string; card: PlanCard }) {
-  const c = useColors();
-  const orgId = useOrgId();
-  const clients = usePortalOverview(orgId).data?.clients;
-  return (
-    <View style={[styles.pad, styles.head]}>
-      <View style={styles.headClient}>
-        <ClientMark
-          client={client}
-          logo={portalClientLogos(clients).get(client)}
-          color={portalClientColors(clients).get(client)}
-          size={20}
-        />
-        <Text variant="subhead" tone="muted" numberOfLines={1} style={styles.headName}>
-          {portalClientName(client)}
-        </Text>
-      </View>
-      <View style={styles.chips}>
-        {card.material ? null : <StagePill stage={card.stage} />}
-        <Chip label={w.types[card.type]} />
-        {card.done && !card.material ? (
-          <View style={styles.doneMark}>
-            <Icon name="check" size={13} color={c.greenText} />
-            <Text variant="caption" style={[styles.doneWord, { color: c.greenText }]}>
-              {w.done}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-    </View>
   );
 }
 
@@ -551,6 +628,7 @@ function SendState({
  */
 function Words({ w, card }: { w: PortalWords; card: PlanCard }) {
   const c = useColors();
+  const descGlass = glassLook(useTheme().scheme, "clear");
   const toast = useToast();
   const field = useFieldText("body");
   const { patch, pending } = useCardPatch(card.id);
@@ -595,7 +673,13 @@ function Words({ w, card }: { w: PortalWords; card: PlanCard }) {
           disabled={!edits}
           accessibilityRole={edits ? "button" : "text"}
           accessibilityLabel={card.caption || w.edit.captionPlaceholder}
-          style={({ pressed }) => [styles.descBox, { backgroundColor: c.raised }, pressed ? styles.pressed : null]}
+          // At rest, the text in clear glass (the mockups' `.ed`); a tap writes in it in place.
+          style={({ pressed }) => [
+            styles.descBox,
+            descGlass.rim,
+            { borderWidth: descGlass.rimWidth, backgroundColor: descGlass.fill[1] },
+            pressed ? styles.pressed : null,
+          ]}
         >
           <Text variant="body" tone={card.caption ? "ink" : "muted"}>
             {card.caption || w.edit.captionPlaceholder}
@@ -620,6 +704,7 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   const save = useSavePortalCard(orgId);
   const { changes } = usePortalRights();
   const [draft, setDraft] = useState<string | null>(null);
+  const descGlass = glassLook(dark ? "dark" : "light", "clear");
   const text = portalArticle(card.description);
   if (!text && !changes) return null;
   const done = () =>
@@ -635,7 +720,10 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
     );
   return (
     <View style={styles.say}>
-      <GroupedHeader>{w.description}</GroupedHeader>
+      {/* The small label over it (`.lbl`), as the days' boxes say theirs. */}
+      <RNText accessibilityRole="header" style={[styles.lbl, { color: glassInk(dark ? "dark" : "light").ink3 }]}>
+        {w.description.toLocaleUpperCase()}
+      </RNText>
       {draft !== null ? (
         <>
           <TextInput
@@ -654,7 +742,12 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
               styles.described,
               styles.editing,
               field,
-              { color: c.ink, backgroundColor: dark ? "rgba(0, 0, 0, 0.35)" : "#FFFFFF" },
+              {
+                color: c.ink,
+                backgroundColor: dark ? "rgba(0, 0, 0, 0.35)" : "#FFFFFF",
+                borderColor: dark ? "#9CFA05" : "#84E407",
+                boxShadow: dark ? EDIT_GLOW_DARK : EDIT_GLOW_LIGHT,
+              },
             ]}
           />
           <View style={styles.editActs}>
@@ -669,7 +762,12 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
           accessibilityRole={changes ? "button" : "text"}
           accessibilityLabel={text || w.addDescription}
           {...(changes ? { accessibilityHint: w.editDescription } : {})}
-          style={({ pressed }) => [styles.descBox, { backgroundColor: c.raised }, pressed ? styles.pressed : null]}
+          style={({ pressed }) => [
+            styles.descBox,
+            descGlass.rim,
+            { borderWidth: descGlass.rimWidth, backgroundColor: descGlass.fill[1] },
+            pressed ? styles.pressed : null,
+          ]}
         >
           <Text variant="body" tone={text ? "ink" : "muted"}>
             {text ? <Linked text={text} variant="body" /> : w.addDescription}
@@ -960,14 +1058,31 @@ function Linked({ text, variant = "subhead" }: { text: string; variant?: "subhea
   });
 }
 
+/** The field being written in (`.ed`): a lime glow on the dark stage, a lime halo on the light one. */
+const EDIT_GLOW_DARK = "0px 0px 14px -4px rgba(156, 250, 5, 0.6)";
+const EDIT_GLOW_LIGHT = "0px 0px 0px 4px rgba(156, 250, 5, 0.2)";
+
 const styles = StyleSheet.create({
+  // The mockups' card editor (`cardedit`): the small tracked line in the bar, the title in Manrope 800, the tags in a
+  // row, the two days side by side in clear glass.
+  eyebrow: { fontFamily: DB_FONTES.texto500, fontSize: 11, lineHeight: 14, letterSpacing: 1.5 },
+  top: { gap: 12 },
+  titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  cardTitle: { flex: 1, fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.5 },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  tag: { minHeight: 22, borderRadius: 6, paddingHorizontal: 7, justifyContent: "center" },
+  tagAdd: { borderWidth: 1, backgroundColor: "transparent" },
+  tagWord: { fontFamily: DB_FONTES.texto700, fontSize: 10.5, lineHeight: 14 },
+  stage: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22, paddingHorizontal: 2 },
+  stageDot: { width: 7, height: 7, borderRadius: 4 },
+  stageWord: { fontFamily: DB_FONTES.texto600, fontSize: 11.5, lineHeight: 15 },
+  boxes: { flexDirection: "row", gap: 10 },
+  boxPress: { flex: 1 },
+  box: { paddingHorizontal: 13, paddingVertical: 10, gap: 3 },
+  boxLabel: { fontFamily: DB_FONTES.texto500, fontSize: 10, lineHeight: 13, letterSpacing: 1.2 },
+  boxValue: { fontFamily: DB_FONTES.texto600, fontSize: 14, lineHeight: 19 },
   editing: { borderWidth: 1.5, borderColor: "#9CFA05" },
   editActs: { flexDirection: "row", justifyContent: "flex-end", gap: 6, marginTop: 6 },
-  head: { gap: 10 },
-  headClient: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headName: { flexShrink: 1 },
-  doneMark: { flexDirection: "row", alignItems: "center", gap: 4, height: 24 },
-  doneWord: { fontWeight: "600" },
   fill: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
   centerText: { textAlign: "center" },
@@ -980,11 +1095,13 @@ const styles = StyleSheet.create({
   sentBox: { gap: 8 },
   grow: { flex: 1, minWidth: 0 },
   comments: { gap: 8 },
-  say: { gap: 8 },
+  say: { gap: 6 },
+  editorHead: { gap: 12 },
+  lbl: { fontFamily: DB_FONTES.texto500, fontSize: 10.5, lineHeight: 14, letterSpacing: 1.5 },
   field: { minHeight: 64, maxHeight: 160, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   // The words stay where they were read (`descBox`'s insets) when the press opens them to edit.
-  described: { minHeight: 120, maxHeight: 320, textAlignVertical: "top", paddingHorizontal: 16, paddingVertical: 12 },
-  descBox: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 48 },
+  described: { minHeight: 64, maxHeight: 320, textAlignVertical: "top", paddingHorizontal: 12, paddingVertical: 10 },
+  descBox: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, minHeight: 48 },
   formActs: { flexDirection: "row", gap: 8 },
   pressed: { opacity: 0.7 },
   count: { paddingTop: 20, paddingBottom: 8, paddingRight: 0 },

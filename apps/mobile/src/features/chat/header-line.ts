@@ -58,6 +58,7 @@ export function agentHeaderLine(
   working: string,
 ): string | undefined {
   const now = doing?.trim();
-  if (now) return now.length <= DOING_MAX ? `${lowerFirst(now)}…` : working;
+  // No "…" after it: the working dots before the line already say it goes on (the mock's `.ctop small`).
+  if (now) return now.length <= DOING_MAX ? lowerFirst(now) : working;
   return shortRole(role);
 }

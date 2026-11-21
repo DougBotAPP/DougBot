@@ -46,8 +46,8 @@ type TeamColumn = "todo" | "doing";
 
 /** The held card's lift: one shadow, on the one card in the air (never on the cards in the lists). */
 const GHOST_SHADOW = "0px 18px 32px -12px rgba(0, 0, 0, 0.6)";
-/** The lists' first line on the board (`styles.lists`' top padding), and the ring around a list. */
-const LISTS_TOP = 12;
+/** The lists' first line on the board (`styles.lists`' top padding, as the schedule's), and the ring around a list. */
+const LISTS_TOP = 4;
 /** Room under the lists, over the dots: a list's foot is never cut. */
 const LISTS_BOTTOM = 12;
 const RING = 2;

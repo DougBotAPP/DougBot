@@ -324,9 +324,9 @@ function StatusLine({
   );
 }
 
-/** The three dots before the line while an agent works (`.dots`: 4 wide, the first two fainter). */
-const DOTS_W = 18;
-function WorkDots({ color }: { color: string }) {
+/** The three dots before the line while an agent works (`.dots`: 4 wide, the first two fainter), 6 before the words. */
+const DOTS_W = 24;
+export function WorkDots({ color }: { color: string }) {
   return (
     <View style={styles.dots}>
       {[0.4, 0.7, 1].map((o) => (

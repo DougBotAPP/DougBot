@@ -1781,8 +1781,11 @@ function Chat({
     dmDoing,
     dmAgentId ? subtitle : undefined,
   );
-  // An agent's header line: what it does while it works, else its role, short (no presence word).
-  const agentLine = agentHeaderLine(dmDoing, subtitle, t("mobile.vidro.chat.working"));
+  // An agent's header line: what it does while it works, else its role, short (no presence word). At work, its own line
+  // names the work ("Montando o relatório", its status, ADR 0084) when it has one: the row under its reply says the
+  // step it is on, so the two never repeat each other.
+  const ownLine = dmAgentId && dmDoing ? presence.agent(dmAgentId)?.line?.text : null;
+  const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"));
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
   const optionsLine = usePresenceWord(personDm ? { type: "person", id: personDm } : null) ?? subtitle;

@@ -86,8 +86,11 @@ const NO_LIST = "";
 /** The trash at the board's foot while a list is held: the finger this far above its own bottom is over it. */
 const TRASH_H = 48;
 const TRASH_REACH = 40;
-/** The lists' first line on the board (`styles.lists`' top padding): a list's cards box starts this far down plus its head. */
-const LISTS_TOP = 12;
+/**
+ * The lists' first line on the board (`styles.lists`' top padding): a list's cards box starts this far down plus its
+ * head. With the switches' own 10 above, the redesign's 14 from the switches to the lists.
+ */
+const LISTS_TOP = 4;
 /** A list's side to its cards (`styles.cards`), and a card's side to its words (`styles.card`), Trello's density. */
 const LIST_X = 8;
 const CARD_X = 12;

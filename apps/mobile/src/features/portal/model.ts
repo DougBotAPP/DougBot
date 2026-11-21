@@ -280,11 +280,11 @@ export const STATUS_LOOK: Record<PortalStatus, { icon: IconName; wait: boolean }
  */
 export const BOARD = {
   /** Space before the first list and after the last: the screen's own side margin. */
-  side: 16,
+  side: 14,
   /** Between two lists. */
-  gap: 8,
-  /** How much of the next list stays in sight past the gap. */
-  peek: 24,
+  gap: 10,
+  /** How much of the next list stays in sight past the gap: its head and the start of its cards, readable. */
+  peek: 66,
   /** A list never narrower than this (a small phone in landscape), nor wider (a tablet). */
   min: 260,
   max: 400,
@@ -421,6 +421,27 @@ export function shortDay(locale: string, date: string): string {
   const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
   const month = new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(y, m - 1, d)).replace(/\.$/, "");
   return locale.startsWith("en") ? `${month} ${d}` : `${d} ${month}`;
+}
+
+/**
+ * A card's day in its editor's box (the mockups' `.fld`): the weekday, then the day as the board says it, and the hour
+ * as people say it when the date has one ("qua 3 dez · 10h", "Wed Dec 3 · 10am"). A date the portal wrote in words
+ * stays as it was written.
+ */
+export function boxDay(locale: string, date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return date.trim();
+  const [y = 0, m = 1, d = 1] = date.slice(0, 10).split("-").map(Number);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" })
+    .format(new Date(y, m - 1, d))
+    .replace(/\.$/, "");
+  const day = `${weekday} ${shortDay(locale, date)}`;
+  const time = /T(\d{2}):(\d{2})/.exec(date);
+  if (!time) return day;
+  const hour = Number(time[1]);
+  const minute = time[2] ?? "00";
+  if (!locale.startsWith("en")) return `${day} · ${hour}h${minute === "00" ? "" : minute}`;
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${day} · ${h12}${minute === "00" ? "" : `:${minute}`}${hour < 12 ? "am" : "pm"}`;
 }
 
 /** A list's days for its head: "1–7 dez" in one month, "28 nov – 4 dez" across two, a single day alone. */

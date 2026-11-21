@@ -76,6 +76,21 @@ const TAKEOVER = {
 };
 
 export const PEOPLE_FIXTURES: Fixture[] = [
+  // Voice on in the workspace (the house voice): the composer's waveform calls the DM's agent.
+  get("/live-voice", { state: "ok", engine: "house", chosenEngine: null, gptLiveKey: false, editable: true }),
+  // Doug at work on the week's report, its own line naming it (the `chat` mockup's "montando o relatório").
+  get("/agent-status", {
+    agents: [
+      {
+        agentId: "a-doug",
+        presence: "online",
+        status: { by: "self", text: "Montando o relatório", kind: null, subject: null, emoji: null, until: null },
+        activeAt: new Date().toISOString(),
+        working: true,
+        work: null,
+      },
+    ],
+  }),
   get(`/agents/a-junin/desktop`, {
     available: true,
     reason: null,

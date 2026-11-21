@@ -12,9 +12,14 @@ import { BOARD } from "./model";
 export const DRAG_GAP = 8;
 /** How long a finger holds still on a card or a list's head before it lifts (Trello's is about this). */
 export const DRAG_HOLD_MS = 300;
-/** The lifted card's tilt and scale, as Trello's. */
+/**
+ * The lift, as the redesign draws it: a card tilts and comes a little smaller off its list (a tilt with the room to
+ * see where it lands beside it), a list tilts less at its own size.
+ */
 export const DRAG_TILT_DEG = 4;
-export const DRAG_SCALE = 1.04;
+export const DRAG_SCALE = 0.92;
+export const LIST_TILT_DEG = 3;
+export const LIST_SCALE = 1;
 /** How far the finger may wander, in all, for a hold released in place to count as a hold (it opens the card's menu). */
 export const DRAG_STILL = 10;
 

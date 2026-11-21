@@ -8,10 +8,22 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const STEPS = {
   // The working line's "ver" opens the steps sheet (the `passos` mockup): a finger's down and up on it, as a press.
   ver: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const v=[...document.querySelectorAll("div,span")].find(e=>e.children.length===0&&e.textContent.trim()==="ver");if(v){const r=v.getBoundingClientRect();const o={bubbles:true,cancelable:true,composed:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,pointerId:1,pointerType:"mouse",isPrimary:true,button:0,buttons:1};for(const [T,n] of [[PointerEvent,"pointerdown"],[MouseEvent,"mousedown"]])v.dispatchEvent(new T(n,o));await w(80);for(const [T,n] of [[PointerEvent,"pointerup"],[MouseEvent,"mouseup"],[MouseEvent,"click"]])v.dispatchEvent(new T(n,{...o,buttons:0}));await w(1600);return document.body.innerText.includes("Agora")?"steps open":"pressed"}await w(300)}return "no ver"})()`,
+  // The card's description pressed open to be written in (the `cardedit` mockup, its keyboard aside).
+  describe: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const v=[...document.querySelectorAll("[aria-label]")].find(e=>/^Reel de 15s/.test(e.getAttribute("aria-label")||""));if(v){const r=v.getBoundingClientRect();const o={bubbles:true,cancelable:true,composed:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,pointerId:1,pointerType:"mouse",isPrimary:true,button:0,buttons:1};for(const [T,n] of [[PointerEvent,"pointerdown"],[MouseEvent,"mousedown"]])v.dispatchEvent(new T(n,o));await w(80);for(const [T,n] of [[PointerEvent,"pointerup"],[MouseEvent,"mouseup"],[MouseEvent,"click"]])v.dispatchEvent(new T(n,{...o,buttons:0}));await w(900);const t=document.querySelector("textarea");if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}await w(300);return t?"editing":"pressed"}await w(300)}return "no description"})()`,
+  // The composer's waveform: a call with the DM's agent, live already in the harness (the `voz` mockup).
+  voice: `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let k=0;k<20;k++){const v=[...document.querySelectorAll("[aria-label]")].find(e=>/ao vivo com|live voice with/i.test(e.getAttribute("aria-label")||""));if(v){const r=v.getBoundingClientRect();const o={bubbles:true,cancelable:true,composed:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,pointerId:1,pointerType:"mouse",isPrimary:true,button:0,buttons:1};for(const [T,n] of [[PointerEvent,"pointerdown"],[MouseEvent,"mousedown"]])v.dispatchEvent(new T(n,o));await w(80);for(const [T,n] of [[PointerEvent,"pointerup"],[MouseEvent,"mouseup"],[MouseEvent,"click"]])v.dispatchEvent(new T(n,{...o,buttons:0}));await w(2200);return location.pathname}await w(300)}return "no voice button"})()`,
   // Procurar in place, with words typed (the owner's search in place).
   search: (words) =>
     `(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const i=[...document.querySelectorAll("input")].find(x=>x.placeholder==="Procurar");if(!i)return "no field";i.focus();await w(700);if(${JSON.stringify(words)}){const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(i,${JSON.stringify(words)});i.dispatchEvent(new Event("input",{bubbles:true}))}await w(1800);return "search"})()`,
 };
+
+/**
+ * Where a drag holds and how far it moves (shoot.mjs `--drag`): the middle of the words `words` on screen (a text of
+ * its own, even inside a text with more in it, as a list's name beside its dates), moved by (dx, dy). The finger stays
+ * down for the photo.
+ */
+export const dragAt = (words, dx, dy) =>
+  `(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode()){if(n.textContent.trim()!==${JSON.stringify(words)})continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(r.width>0&&r.x<innerWidth)return {x:Math.min(r.x+r.width/2,innerWidth-48),y:r.y+r.height/2,dx:${dx},dy:${dy}}}return null})()`;
 
 export const SCREENS = [
   // The mocked screens (the mockups' phone.html, both themes).
@@ -27,8 +39,18 @@ export const SCREENS = [
   { name: "agente", path: "/agent/a-rosa", mock: "agente" },
   { name: "conta", path: "/settings-sheet", mock: "conta" },
   { name: "wssheet", path: "/workspaces-sheet", mock: "wssheet" },
+  { name: "voz", path: `/chat/${id(101)}`, mock: "voz", step: "voice" },
   { name: "crono", path: "/portal/client/cafe-aurora", mock: "crono" },
-  { name: "cardedit", path: "/portal/card/pc-1?client=cafe-aurora", mock: "cardedit" },
+  // The board's drags, held for the photo as the mockups hold them: a card lifted within its week, the second week
+  // carried over the first.
+  {
+    name: "cronodrag",
+    path: "/portal/client/cafe-aurora",
+    mock: "cronodrag",
+    drag: dragAt("5 jeitos de pedir seu café", 90, 50),
+  },
+  { name: "listdrag", path: "/portal/client/cafe-aurora", mock: "listdrag", drag: dragAt("Semana 2", -270, 135) },
+  { name: "cardedit", path: "/portal/card/pc-1?client=cafe-aurora", mock: "cardedit", step: "describe" },
   // The owner's additions with no mockup of their own, measured against the screen they live on.
   { name: "busca", path: "/", like: "lista", step: "search", words: "ro" },
   { name: "busca-aberta", path: "/", like: "lista", step: "search", words: "" },

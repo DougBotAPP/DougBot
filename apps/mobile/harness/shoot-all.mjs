@@ -45,7 +45,8 @@ const shoot = (theme, jobs, extra = []) =>
       text += d;
     });
     child.on("close", () => {
-      for (const line of text.split("\n")) if (line.includes("eval:") || line.includes("errors(")) console.log(line);
+      for (const line of text.split("\n"))
+        if (line.includes("eval:") || line.includes("drag:") || line.includes("errors(")) console.log(line);
       done();
     });
   });
@@ -72,12 +73,14 @@ const chosen = SCREENS.filter((s) => only.length === 0 || only.includes(s.name))
 await shoot(themes[0], [`warm=${web}/`]);
 await Promise.all(
   themes.map(async (theme) => {
-    const plain = chosen.filter((s) => !s.step).map((s) => `${s.name}-${theme}=${web}${s.path}`);
+    const plain = chosen.filter((s) => !s.step && !s.drag).map((s) => `${s.name}-${theme}=${web}${s.path}`);
     if (plain.length) await shoot(theme, plain);
     for (const s of chosen.filter((x) => x.step)) {
       const step = s.step === "search" ? STEPS.search(s.words ?? "") : STEPS[s.step];
       await shoot(theme, [`${s.name}-${theme}=${web}${s.path}`], ["--eval", step]);
     }
+    for (const s of chosen.filter((x) => x.drag))
+      await shoot(theme, [`${s.name}-${theme}=${web}${s.path}`], ["--drag", s.drag]);
   }),
 );
 

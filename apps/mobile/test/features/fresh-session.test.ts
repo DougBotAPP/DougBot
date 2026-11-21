@@ -75,7 +75,7 @@ describe("no ready-made asks anywhere on the phone (the redesign's rule 1)", () 
 
 describe("the header's line under an agent's name (the mock's `.ctop`)", () => {
   test("while it works: what it does, short, else the plain word", () => {
-    expect(agentHeaderLine("Montando o relatório", "CEO", "trabalhando…")).toBe("montando o relatório…");
+    expect(agentHeaderLine("Montando o relatório", "CEO", "trabalhando…")).toBe("montando o relatório");
     expect(agentHeaderLine("Consultando a planilha de clientes da semana", "CEO", "trabalhando…")).toBe("trabalhando…");
   });
 

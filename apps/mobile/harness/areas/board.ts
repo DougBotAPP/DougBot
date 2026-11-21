@@ -15,7 +15,14 @@ const card = (
   type: "reel" | "carousel" | "story" | "image",
   stage: "todo" | "doing" | "approval" | "adjusting" | "scheduled",
   postOn: string,
-  extra: { members?: string[]; comments?: number; checks?: [number, number]; labels?: string[]; description?: string },
+  extra: {
+    members?: string[];
+    comments?: number;
+    checks?: [number, number];
+    labels?: string[];
+    description?: string;
+    produceOn?: string;
+  },
 ) => ({
   id,
   client: CLIENT,
@@ -28,7 +35,7 @@ const card = (
   owner: null,
   note: "",
   files: [],
-  produceOn: null,
+  produceOn: extra.produceOn ?? null,
   list,
   order,
   description: extra.description ?? "",
@@ -58,10 +65,12 @@ const card = (
 });
 
 const WEEK_1 = [
-  card("pc-1", "pl-1", 1, "Notas de cacau & canela", "reel", "approval", "2026-12-03", {
+  card("pc-1", "pl-1", 1, "Notas de cacau & canela", "reel", "approval", "2026-12-03T10:00", {
     members: ["a-rosa"],
     comments: 2,
     checks: [2, 3],
+    produceOn: "2026-12-01",
+    description: "Reel de 15s com as capas novas. Legenda puxando para o café de inverno, CTA para a loja 3",
   }),
   card("pc-2", "pl-1", 2, "5 jeitos de pedir seu café", "carousel", "doing", "2026-12-05", {
     members: ["a-rosa", "a-doug"],

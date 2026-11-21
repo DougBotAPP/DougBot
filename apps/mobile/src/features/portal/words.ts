@@ -240,6 +240,11 @@ const en = {
   back: "Back",
   cardActions: (title: string) => `“${title}”`,
   labels: "Labels",
+  /** "+ Label" on a card's top: one more label. */
+  labelOne: "Label",
+  /** The two days' boxes on a card's top, short as the mockups' editor says them. */
+  boxPost: "Post",
+  boxProduce: "Production",
   labelsTitle: "Put on or take off a label",
   onCard: "On the card",
   postDate: "Post date…",
@@ -540,6 +545,9 @@ const ptBR: PortalWords = {
   back: "Voltar",
   cardActions: (title: string) => `“${title}”`,
   labels: "Etiquetas",
+  labelOne: "Etiqueta",
+  boxPost: "Post",
+  boxProduce: "Produção",
   labelsTitle: "Pôr ou tirar uma etiqueta",
   onCard: "No cartão",
   postDate: "Data do post…",

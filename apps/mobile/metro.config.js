@@ -62,6 +62,15 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (harness && platform === "web" && HARNESS_WEB[moduleName] && !context.originModulePath.includes("/harness/")) {
     return { type: "sourceFile", filePath: path.join(projectRoot, HARNESS_WEB[moduleName]) };
   }
+  // The harness's call with an agent: live already, as the mockups' `voz` draws it (no microphone on the web).
+  if (
+    harness &&
+    platform === "web" &&
+    moduleName === "./phone-agent-call" &&
+    context.originModulePath.includes("/features/call/")
+  ) {
+    return { type: "sourceFile", filePath: path.join(projectRoot, "harness/web/phone-agent-call.ts") };
+  }
   // lib0's react-native build of its randomness imports a package it doesn't depend on, and the phone has no
   // global `crypto`: Yjs gets `getRandomValues` from expo-crypto instead (ADR 0196 §2).
   if (moduleName === "lib0/webcrypto") {

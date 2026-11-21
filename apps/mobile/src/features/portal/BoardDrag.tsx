@@ -34,6 +34,8 @@ import {
   DRAG_STILL,
   DRAG_TILT_DEG,
   type DragListGeo,
+  LIST_SCALE,
+  LIST_TILT_DEG,
   listEdge,
   listGrowth,
   PAGE_DWELL_MS,
@@ -647,11 +649,17 @@ export function useDragListBox(
   const forget = engine?.forgetList;
   const place = useRef({ height: 0, content: 0, scroll: 0 });
   const { top, left, padX, padTop } = at;
+  // Told and forgotten with the list itself: forgetting drops its cards' places too, which they hand only when they
+  // lay out, so a new place for the box (its head measured after its cards) is told on its own, never by forgetting
+  // and telling again. Doing both together left a list with no cards for the drag: a held card's slot went to the top.
   useEffect(() => {
     if (!active || !register || !forget) return;
-    register(L, { ...place.current, top, left, padX, padTop, ref });
+    register(L, { ...place.current, ref });
     return () => forget(L);
-  }, [active, register, forget, L, ref, top, left, padX, padTop]);
+  }, [active, register, forget, L, ref]);
+  useEffect(() => {
+    if (active) register?.(L, { top, left, padX, padTop });
+  }, [active, register, L, top, left, padX, padTop]);
   return useMemo(() => {
     const report = (patch: Partial<typeof place.current>) => {
       Object.assign(place.current, patch);
@@ -932,6 +940,7 @@ export function useOverTrash(): SharedValue<number> {
  */
 export function DragOverlay({ shadow, radius, children }: { shadow: string; radius: number; children: ReactNode }) {
   const { held, ox, oy, lift, ready, state, dims } = useEngine();
+  const list = held?.kind === "list";
   const style = useAnimatedStyle(() => {
     const k = dims.value.reduced ? 0 : lift.value;
     return {
@@ -939,8 +948,8 @@ export function DragOverlay({ shadow, radius, children }: { shadow: string; radi
       transform: [
         { translateX: ox.value },
         { translateY: oy.value },
-        { rotate: `${k * DRAG_TILT_DEG}deg` },
-        { scale: 1 + (DRAG_SCALE - 1) * k },
+        { rotate: `${k * (list ? LIST_TILT_DEG : DRAG_TILT_DEG)}deg` },
+        { scale: 1 + ((list ? LIST_SCALE : DRAG_SCALE) - 1) * k },
       ],
     };
   });
