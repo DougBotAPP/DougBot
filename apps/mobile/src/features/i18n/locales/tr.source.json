@@ -9704,6 +9704,21 @@
   "vidro.chat.approveAs.send": {
     "value": "Send it"
   },
+  "vidro.chat.pick.use": {
+    "value": "Use #{{n}}"
+  },
+  "vidro.chat.pick.change": {
+    "value": "Change something"
+  },
+  "vidro.chat.pick.useReply": {
+    "value": "Go with #{{n}}."
+  },
+  "vidro.chat.pick.saved": {
+    "value": "Saved all {{count}} to Files"
+  },
+  "vidro.chat.pick.savedOne": {
+    "value": "Saved to Files"
+  },
   "vidro.chat.planStep": {
     "value": "{{done}} of {{total}}"
   },

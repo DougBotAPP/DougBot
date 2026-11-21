@@ -3642,6 +3642,13 @@
         "publish": "投稿してOK",
         "send": "送信してOK"
       },
+      "pick": {
+        "use": "{{n}}番目を使う",
+        "change": "変更する",
+        "useReply": "{{n}}番目でお願い。",
+        "saved": "{{count}}件をファイルに保存しました",
+        "savedOne": "ファイルに保存しました"
+      },
       "planStep": "{{total}} 件中 {{done}} 件",
       "talkTo": "{{name}} に話しかける",
       "talkToAgent": "{{name}} に話しかける",

@@ -3799,6 +3799,13 @@
         "publish": "Mag geplaatst worden",
         "send": "Mag verstuurd worden"
       },
+      "pick": {
+        "use": "Nr. {{n}} gebruiken",
+        "change": "Iets aanpassen",
+        "useReply": "Gebruik nr. {{n}}.",
+        "saved": "Alle {{count}} opgeslagen in Bestanden",
+        "savedOne": "Opgeslagen in Bestanden"
+      },
       "planStep": "{{done}} van {{total}}",
       "talkTo": "Praat met {{name}}",
       "talkToAgent": "Praat met {{name}}",

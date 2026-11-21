@@ -1188,3 +1188,40 @@ export function arrivalOf(args: {
     alsoIn: args.channels.filter((c) => c.isMember && c.name !== "general").map((c) => `#${c.name}`),
   };
 }
+
+/**
+ * The conversation's open offer: the newest agent message with several files (options to pick from, the mockups'
+ * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
+ */
+export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
+  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const m = sorted[i] as (typeof sorted)[number];
+    if (m.author.type === "person") return null;
+    const files = Array.isArray(m.meta?.artifacts) ? m.meta.artifacts : [];
+    if (m.author.type === "agent" && files.length >= 2) return m.id;
+  }
+  return null;
+}
+
+/** The file an agent marked among its options (`meta.pick`, `suggest_file`); null: the apps take the first picture. */
+export function pickOf(meta: Message["meta"] | null | undefined): string | null {
+  const pick = meta?.pick as { artifactId?: unknown } | undefined;
+  return typeof pick?.artifactId === "string" ? pick.artifactId : null;
+}
+
+/**
+ * How many of a message's own files its proof says were saved in the Drive (docs/adr/doug-0040-proof-on-delivery.md,
+ * `meta.proof` files): the "Salvei as 3 em Arquivos" line under its pictures.
+ */
+export function savedFilesOf(meta: Message["meta"] | null | undefined): number {
+  const files = new Set(
+    (Array.isArray(meta?.artifacts) ? (meta.artifacts as { id?: unknown }[]) : []).flatMap((a) =>
+      typeof a?.id === "string" ? [a.id] : [],
+    ),
+  );
+  const proof = Array.isArray(meta?.proof) ? (meta.proof as { kind?: unknown; ref?: unknown }[]) : [];
+  return new Set(
+    proof.filter((p) => p?.kind === "file" && typeof p.ref === "string" && files.has(p.ref)).map((p) => p.ref),
+  ).size;
+}

@@ -64,7 +64,7 @@ import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/li
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { answerRefs } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -152,14 +152,17 @@ import {
   missionLinkOf,
   missionPlanOf,
   nameInk,
+  pickOf,
   questionOf,
   reactionPills,
   rowFrame,
+  savedFilesOf,
   workStepsOf,
 } from "./logic";
 import { lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
 import { MessageText } from "./MessageText";
 import { ProofLine } from "./ProofLine";
+import { PickContext } from "./pick-context";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
 import { ReachLines } from "./ReachLines";
 import { Receipts } from "./Receipts";
@@ -432,6 +435,8 @@ function RowBody({
   const setup = missionSetupOf(meta);
   const link = missionLinkOf(meta);
   const files = artifactsOf(meta);
+  // The conversation's open offer: its pick's two buttons go only on that message.
+  const offer = useContext(PickContext);
   const aboveReactions = useReactions(orgId, above?.id ?? "", false).data;
   const run = runAround(
     runAt,
@@ -1036,7 +1041,20 @@ function RowBody({
             {isAgent ? <ReachLines message={m} /> : null}
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
             {isAgent && m.longWork ? <MessageWorkLine message={m} threaded={Boolean(thread)} /> : null}
-            {files.length > 0 ? <MessageFiles files={files} /> : null}
+            {files.length > 0 ? (
+              <MessageFiles
+                files={files}
+                {...(isAgent
+                  ? {
+                      pick: pickOf(meta),
+                      saved: savedFilesOf(meta),
+                      ...(offer?.messageId === m.id
+                        ? { onUse: (n: number) => offer.use(m, n), onChange: () => offer.change(m) }
+                        : {}),
+                    }
+                  : {})}
+              />
+            ) : null}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
             {isAgent && !workFolded ? <ProofLine message={m} /> : null}

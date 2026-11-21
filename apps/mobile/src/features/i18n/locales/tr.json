@@ -3799,6 +3799,13 @@
         "publish": "Paylaşabilirsin",
         "send": "Gönderebilirsin"
       },
+      "pick": {
+        "use": "{{n}}. olanı kullan",
+        "change": "Bir şeyi değiştir",
+        "useReply": "{{n}}. olanı kullan.",
+        "saved": "{{count}} dosyanın hepsi Dosyalar'a kaydedildi",
+        "savedOne": "Dosyalar'a kaydedildi"
+      },
       "planStep": "{{done}}/{{total}}",
       "talkTo": "{{name}} ile konuş",
       "talkToAgent": "{{name}} ile konuş",

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ToolItem, ToolLine } from "@dougbot/client/lib/work";
 import { bubbleGlass } from "../../src/features/chat/bubble-glass";
 import { liveVoiceReady } from "../../src/features/chat/live-voice";
+import { openPickOf, pickOf, savedFilesOf } from "../../src/features/chat/logic";
 import {
   ALL_ID,
   afterSession,
@@ -131,5 +132,43 @@ describe("the steps sheet with a long work's plan (the passos mockup)", () => {
       { key: "plan-1", label: "Montando a planilha", hint: "Planilhas Google", state: "now" },
       { key: "plan-2", label: "Te mostrar antes de enviar", hint: null, state: "next" },
     ]);
+  });
+});
+
+describe("an agent's options (the grupo mockup's covers)", () => {
+  const files = { artifacts: [{ id: "a" }, { id: "b" }, { id: "c" }] };
+  const agent = (id: string, at: string, meta: Record<string, unknown> = {}) => ({
+    id,
+    author: { type: "agent" as const, id: "rosa", name: "Rosa" },
+    meta,
+    createdAt: at,
+  });
+  const person = (id: string, at: string) => ({
+    id,
+    author: { type: "person" as const, id: "ana", name: "Ana" },
+    meta: {},
+    createdAt: at,
+  });
+
+  test("the open offer is the newest agent message with several files nobody answered", () => {
+    expect(openPickOf([person("p1", "1"), agent("m1", "2", files), agent("m2", "3")])).toBe("m1");
+    // A person answered: the offer is closed.
+    expect(openPickOf([agent("m1", "2", files), person("p2", "4")])).toBeNull();
+    // One file is no offer.
+    expect(openPickOf([agent("m1", "2", { artifacts: [{ id: "a" }] })])).toBeNull();
+  });
+
+  test("the marked file, and how many of its files the proof saved in the Drive", () => {
+    expect(pickOf({ pick: { artifactId: "b" } })).toBe("b");
+    expect(pickOf({})).toBeNull();
+    const proof = [
+      { kind: "file", ref: "a" },
+      { kind: "file", ref: "b" },
+      { kind: "file", ref: "b" },
+      { kind: "file", ref: "elsewhere" },
+      { kind: "task", ref: "c" },
+    ];
+    expect(savedFilesOf({ ...files, proof })).toBe(2);
+    expect(savedFilesOf(files)).toBe(0);
   });
 });

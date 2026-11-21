@@ -137,6 +137,8 @@ export interface ToolSideEffects {
   toolOff?: { machineId: string; tool: string };
   /** The line it told them on the way (`say_now`, ADR 0207): never its reply, which it still owes. */
   saidNow?: SaidNow[];
+  /** The file it would use among the options its reply offers (`suggest_file`): the reply's `meta.pick`. */
+  pick?: string;
 }
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
@@ -290,6 +292,8 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   const said = data.saidNow as { text?: unknown; messageId?: unknown } | undefined;
   if (said && typeof said.text === "string" && typeof said.messageId === "string")
     t.saidNow = [...(t.saidNow ?? []), { text: said.text, messageId: said.messageId }];
+  const picked = data.pick as { artifactId?: unknown } | undefined;
+  if (picked && typeof picked.artifactId === "string") t.pick = picked.artifactId;
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;
@@ -313,6 +317,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.feedbackOffer) t.feedbackOffer = e.feedbackOffer;
   if (e.toolOff) t.toolOff = e.toolOff;
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
+  if (e.pick) t.pick = e.pick;
 }
 
 const hasEffects = (e: ToolSideEffects) =>
@@ -331,7 +336,8 @@ const hasEffects = (e: ToolSideEffects) =>
       e.tasks?.length ||
       e.feedbackOffer ||
       e.toolOff ||
-      e.saidNow?.length,
+      e.saidNow?.length ||
+      e.pick,
   );
 
 /** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */

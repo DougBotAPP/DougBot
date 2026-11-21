@@ -4,8 +4,10 @@ import { keepWhole } from "@dougbot/client/lib/format";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Icon, Text } from "@/ui";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
+import { Button, Icon, Text, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { ChoicesCard } from "../blocks/ChoicesCard";
 import { LiveBlockCard } from "../blocks/LiveBlock";
@@ -50,10 +52,33 @@ export interface MessageFile {
 
 /** Widest a picture block gets in a message. */
 const MAX_WIDTH = 300;
+/** A row of options (two or three pictures to pick from): the column's width, up to a tablet's reading width. */
+const ROW_MAX_WIDTH = 420;
 /** Between two tiles in a row. */
 const GAP = 8;
 
-export function MessageFiles({ files, align = "start" }: { files: MessageFile[]; align?: "start" | "end" }) {
+export function MessageFiles({
+  files,
+  align = "start",
+  pick,
+  saved = 0,
+  onUse,
+  onChange,
+}: {
+  files: MessageFile[];
+  align?: "start" | "end";
+  /**
+   * An agent's options (pictures side by side): the one it marked (`meta.pick`); undefined for a person's files. With
+   * no mark (null), the first picture is the one it offers.
+   */
+  pick?: string | null;
+  /** How many of these files its proof saved in the Drive: "Salvei as 3 em Arquivos" under them. */
+  saved?: number;
+  /** The conversation's open offer: "Usar a 1ª" answers with the pick, "Mudar algo" answers it in the field. */
+  onUse?: (n: number) => void;
+  onChange?: () => void;
+}) {
+  const { t } = useTranslation();
   const orgId = useOrgId();
   const live = files.filter((f) => !f.deleted);
   const queries = useArtifacts(
@@ -91,6 +116,8 @@ export function MessageFiles({ files, align = "start" }: { files: MessageFile[];
   });
   const removed = files.filter((f) => f.deleted);
   const blockWidth = Math.min(width || MAX_WIDTH, MAX_WIDTH);
+  // Options side by side take the words' whole column (the mockups' `.posts`), each tall as a post stands.
+  const rowWidth = width > 0 ? Math.min(width, ROW_MAX_WIDTH) : blockWidth;
   // Beside other attachments, pictures are tiles too: one grid, never a deck next to a file.
   const tiles =
     others.length > 0
@@ -104,6 +131,15 @@ export function MessageFiles({ files, align = "start" }: { files: MessageFile[];
   const halfWidth = Math.floor((blockWidth - GAP) / 2);
 
   const [only] = pictures;
+  // An agent's options: the picture it marked, else the first; a person's pictures are no offer.
+  const chosenAt =
+    pick === undefined || pictures.length < 2 || pictures.length > ROW_MAX
+      ? -1
+      : Math.max(
+          0,
+          pictures.findIndex((p) => p.file.id === pick),
+        );
+  const chosen = chosenAt >= 0 ? (pictures[chosenAt]?.file.id ?? null) : null;
   // A lone picture of known size: its own shape from the first frame (its file's details, else its ref).
   const onlyBox = only
     ? singleImageBox(
@@ -126,7 +162,24 @@ export function MessageFiles({ files, align = "start" }: { files: MessageFile[];
   return (
     <View onLayout={onWidth} style={[styles.wrap, align === "end" && styles.end]}>
       {/* Two or three pictures side by side (the redesign's `.posts`: options to pick from at a glance); more stack. */}
-      {pictures.length > 1 && pictures.length <= ROW_MAX ? <PictureRow pictures={pictures} width={blockWidth} /> : null}
+      {pictures.length > 1 && pictures.length <= ROW_MAX ? (
+        <PictureRow pictures={pictures} width={rowWidth} chosen={chosen} />
+      ) : null}
+      {chosenAt >= 0 && onUse && onChange ? (
+        // The offer's two answers, under the options (the mockups' `.pick`): the green one uses the checked picture.
+        <View style={[styles.pickActs, { width: rowWidth }]}>
+          <View style={styles.pickMain}>
+            <Button
+              variant="primary"
+              wide
+              label={t("mobile.vidro.chat.pick.use", { n: chosenAt + 1 })}
+              onPress={() => onUse(chosenAt + 1)}
+            />
+          </View>
+          <Button variant="secondary" label={t("mobile.vidro.chat.pick.change")} onPress={onChange} />
+        </View>
+      ) : null}
+      {saved > 0 && pictures.length > 1 ? <SavedLine count={saved} /> : null}
       {pictures.length > ROW_MAX ? <ImageStack images={pictures} width={blockWidth} /> : null}
       {only && onlyBox && pictures.length === 1 ? (
         <View style={{ width: onlyBox.width }}>
@@ -236,9 +289,12 @@ const ROW_RATIO = 1.44;
 function PictureRow({
   pictures,
   width,
+  chosen = null,
 }: {
   pictures: { file: MessageFile; detail: ArtifactDetail | undefined }[];
   width: number;
+  /** The option the agent offers: a lime rim and its check. */
+  chosen?: string | null;
 }) {
   const each = Math.floor((width - GAP * (pictures.length - 1)) / pictures.length);
   const list = encodeFileList(
@@ -253,6 +309,7 @@ function PictureRow({
           detail={p.detail}
           width={each}
           height={Math.round(Math.min(each * ROW_RATIO, 180))}
+          chosen={p.file.id === chosen}
           onPress={() => router.push({ pathname: "/images", params: { files: list, at: String(i) } })}
         />
       ))}
@@ -265,12 +322,14 @@ function RowPicture({
   detail,
   width,
   height,
+  chosen = false,
   onPress,
 }: {
   file: MessageFile;
   detail: ArtifactDetail | undefined;
   width: number;
   height: number;
+  chosen?: boolean;
   onPress: () => void;
 }) {
   const { t } = useTranslation();
@@ -287,6 +346,7 @@ function RowPicture({
       style={({ pressed }) => [
         styles.post,
         { width, height, backgroundColor: c.sunken, borderColor: c.line2 },
+        chosen && styles.chosen,
         pressed && styles.pressed,
       ]}
     >
@@ -306,7 +366,30 @@ function RowPicture({
           <Icon name="image" size={20} color={c.faint} />
         </View>
       ) : null}
+      {chosen ? (
+        <View style={styles.check}>
+          <Icon name="check" size={12} color="#0A0A0A" />
+        </View>
+      ) : null}
     </Pressable>
+  );
+}
+
+/** "Salvei as 3 em Arquivos": the files' proof (doug-0040), one quiet line with the lime check, under the options. */
+function SavedLine({ count }: { count: number }) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const lime = scheme === "dark" ? "#9CFA05" : "#3F8500";
+  return (
+    <View style={styles.saved}>
+      <View style={[styles.savedDot, { borderColor: lime }]}>
+        <Icon name="check" size={9} color={lime} />
+      </View>
+      <RNText style={[styles.savedText, { color: ink.ink3 }]}>
+        {count === 1 ? t("mobile.vidro.chat.pick.savedOne") : t("mobile.vidro.chat.pick.saved", { count })}
+      </RNText>
+    </View>
   );
 }
 
@@ -418,6 +501,31 @@ const styles = StyleSheet.create({
   shot: { borderRadius: 14, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: "row", gap: GAP },
   post: { borderRadius: 14, overflow: "hidden", borderWidth: 1 },
+  // The offered option: the lime rim (the mockups' `.post.pick`) and its check in the corner.
+  chosen: { borderColor: "#9CFA05", borderWidth: 2 },
+  check: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#9CFA05",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pickActs: { flexDirection: "row", gap: 8, marginTop: 10 },
+  pickMain: { flex: 1 },
+  saved: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  savedDot: {
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    borderWidth: 1.2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  savedText: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17 },
   center: {
     position: "absolute",
     top: 0,

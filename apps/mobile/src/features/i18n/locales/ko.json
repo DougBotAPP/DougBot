@@ -3642,6 +3642,13 @@
         "publish": "게시해도 돼요",
         "send": "보내도 돼요"
       },
+      "pick": {
+        "use": "{{n}}번 사용",
+        "change": "수정하기",
+        "useReply": "{{n}}번으로 해 주세요.",
+        "saved": "{{count}}개 모두 파일에 저장했어요",
+        "savedOne": "파일에 저장했어요"
+      },
       "planStep": "{{total}}개 중 {{done}}개",
       "talkTo": "{{name}}에게 말하기",
       "talkToAgent": "{{name}}에게 말하기",

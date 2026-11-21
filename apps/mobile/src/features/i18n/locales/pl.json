@@ -4113,6 +4113,13 @@
         "publish": "Można opublikować",
         "send": "Można wysłać"
       },
+      "pick": {
+        "use": "Użyj nr {{n}}",
+        "change": "Zmień coś",
+        "useReply": "Użyj nr {{n}}.",
+        "saved": "Zapisano wszystkie ({{count}}) w Plikach",
+        "savedOne": "Zapisano w Plikach"
+      },
       "planStep": "{{done}} z {{total}}",
       "talkTo": "Napisz do {{name}}",
       "talkToAgent": "Napisz do {{name}}",

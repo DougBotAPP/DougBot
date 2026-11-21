@@ -10,6 +10,14 @@ export const chatEn = {
     seeFirst: "See first",
     /** An approval's one button, by what it does (the mockups' "Pode postar"); anything else says Aprovar. */
     approveAs: { publish: "Post it", send: "Send it" },
+    /** An agent's options (pictures to pick from): the one it would use, checked, and what to do with it. */
+    pick: {
+      use: "Use #{{n}}",
+      change: "Change something",
+      useReply: "Go with #{{n}}.",
+      saved: "Saved all {{count}} to Files",
+      savedOne: "Saved to Files",
+    },
     /** Where a run's plan is, after its step on the working line. */
     planStep: "{{done}} of {{total}}",
     /** The composer's empty field in a conversation: who it goes to. */
@@ -75,6 +83,14 @@ export const chatPtBR = {
     seeFirst: "Ver antes",
     /** O botão de uma aprovação, pelo que ela faz (o "Pode postar" dos mockups); o resto diz Aprovar. */
     approveAs: { publish: "Pode postar", send: "Pode enviar" },
+    /** As opções de um agente (imagens para escolher): a que ele usaria, marcada, e o que fazer com ela. */
+    pick: {
+      use: "Usar a {{n}}ª",
+      change: "Mudar algo",
+      useReply: "Pode usar a {{n}}ª.",
+      saved: "Salvei as {{count}} em Arquivos",
+      savedOne: "Salvei em Arquivos",
+    },
     /** Onde está o plano de um trabalho, depois do passo na linha de trabalho. */
     planStep: "{{done}} de {{total}}",
     /** O campo vazio do composer numa conversa: para quem vai. */

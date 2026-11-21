@@ -3799,6 +3799,13 @@
         "publish": "Posten",
         "send": "Senden"
       },
+      "pick": {
+        "use": "Nr. {{n}} nehmen",
+        "change": "Etwas ändern",
+        "useReply": "Nimm Nr. {{n}}.",
+        "saved": "Alle {{count}} in Dateien gespeichert",
+        "savedOne": "In Dateien gespeichert"
+      },
       "planStep": "{{done}} von {{total}}",
       "talkTo": "Schreib {{name}}",
       "talkToAgent": "Schreib {{name}}",

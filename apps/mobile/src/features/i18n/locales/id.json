@@ -3642,6 +3642,13 @@
         "publish": "Boleh diposting",
         "send": "Boleh dikirim"
       },
+      "pick": {
+        "use": "Pakai no. {{n}}",
+        "change": "Ubah sesuatu",
+        "useReply": "Pakai no. {{n}} saja.",
+        "saved": "Semua {{count}} disimpan di File",
+        "savedOne": "Disimpan di File"
+      },
       "planStep": "{{done}} dari {{total}}",
       "talkTo": "Bicara dengan {{name}}",
       "talkToAgent": "Bicara dengan {{name}}",

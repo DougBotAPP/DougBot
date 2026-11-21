@@ -3941,6 +3941,13 @@
         "publish": "Tu peux publier",
         "send": "Tu peux envoyer"
       },
+      "pick": {
+        "use": "Prendre la n° {{n}}",
+        "change": "Changer quelque chose",
+        "useReply": "Tu peux prendre la n° {{n}}.",
+        "saved": "Les {{count}} sont dans Fichiers",
+        "savedOne": "Enregistré dans Fichiers"
+      },
       "planStep": "{{done}} sur {{total}}",
       "talkTo": "Parlez à {{name}}",
       "talkToAgent": "Parlez à {{name}}",

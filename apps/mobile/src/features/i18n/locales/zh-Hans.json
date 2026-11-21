@@ -3642,6 +3642,13 @@
         "publish": "可以发布",
         "send": "可以发送"
       },
+      "pick": {
+        "use": "用第 {{n}} 个",
+        "change": "改一下",
+        "useReply": "用第 {{n}} 个吧。",
+        "saved": "{{count}} 个都已存到文件",
+        "savedOne": "已存到文件"
+      },
       "planStep": "{{done}}/{{total}}",
       "talkTo": "和 {{name}} 说话",
       "talkToAgent": "和 {{name}} 说话",

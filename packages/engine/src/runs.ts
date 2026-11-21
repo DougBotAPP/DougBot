@@ -623,6 +623,7 @@ const TALK_TOOLS = [
   "ask_user",
   "ask_choices",
   "say_now",
+  "suggest_file",
   "post_update",
   "steer_work",
   "stop_work",

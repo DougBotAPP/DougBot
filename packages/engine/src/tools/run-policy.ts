@@ -189,6 +189,8 @@ const HERE = new Set([
   "ask_choices",
   // One short line before slow work, in this conversation (ADR 0207).
   "say_now",
+  // The option it would use among the files its reply offers (`meta.pick`).
+  "suggest_file",
   "share_artifact",
   "propose_mission",
   "browser_ask_person",

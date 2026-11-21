@@ -408,6 +408,13 @@ export const MESSAGES: Record<string, ReturnType<typeof msg>[]> = {
         { id: POST_CANELA, version: 1, title: "Cacau & canela.jpg", width: 1080, height: 1350 },
         { id: POST_INVERNO, version: 1, title: "O inverno tem cheiro.jpg", width: 1080, height: 1350 },
       ],
+      // The one Rosa would use (`suggest_file`) and what her run saved in the Drive (doug-0040's proof).
+      pick: { artifactId: POST_CACAU },
+      proof: [
+        { kind: "file", label: "Notas de cacau & canela.jpg", ref: POST_CACAU },
+        { kind: "file", label: "Cacau & canela.jpg", ref: POST_CANELA },
+        { kind: "file", label: "O inverno tem cheiro.jpg", ref: POST_INVERNO },
+      ],
     }),
     msg("m-au-3", AURORA, SONY, "Quer que eu faça um reels com elas?", at(9, 21)),
   ],
