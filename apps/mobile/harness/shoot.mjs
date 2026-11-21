@@ -1,0 +1,147 @@
+// Headless Chrome over CDP: shoot one or more URLs at 390x844 @3x, dark or light.
+// usage: node shoot.mjs --out dir --theme dark|light [--wait 4000] [--port 9333] name=url name2=url2 ...
+// Keeps one Chrome alive per call; prints console errors per page.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+const opt = (k, d) => {
+  const i = args.indexOf(`--${k}`);
+  if (i < 0) return d;
+  const v = args[i + 1];
+  args.splice(i, 2);
+  return v;
+};
+const out = opt("out", ".");
+const theme = opt("theme", "dark");
+const wait = Number(opt("wait", "5000"));
+const port = Number(opt("port", String(9300 + Math.floor(Math.random() * 400))));
+const width = Number(opt("w", "390"));
+const height = Number(opt("h", "844"));
+const scale = Number(opt("scale", "3"));
+const evalJs = opt("eval", "");
+// Polled until true before the settle wait: the app drew something past its splash.
+const ready = opt("ready", "document.body.innerText.replace(/\\s+/g,' ').length > 40");
+const settle = Number(opt("settle", "1800"));
+const jobs = args.map((a) => {
+  const i = a.indexOf("=");
+  return { name: a.slice(0, i), url: a.slice(i + 1) };
+});
+
+const prof = mkdtempSync(join(tmpdir(), "shoot-"));
+const chrome = spawn(
+  "google-chrome",
+  [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--hide-scrollbars",
+    "--lang=pt-BR",
+    `--user-data-dir=${prof}`,
+    `--remote-debugging-port=${port}`,
+    `--window-size=${width},${height}`,
+    "about:blank",
+  ],
+  { stdio: ["ignore", "ignore", "pipe"] },
+);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function json(path) {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}${path}`);
+      return await r.json();
+    } catch {
+      await sleep(100);
+    }
+  }
+  throw new Error("chrome did not start");
+}
+
+function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  let id = 0;
+  const pending = new Map();
+  const listeners = [];
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(JSON.stringify(msg.error)));
+      else resolve(msg.result);
+    } else if (msg.method) for (const l of listeners) l(msg);
+  };
+  const ready = new Promise((r) => (ws.onopen = r));
+  return {
+    ready,
+    send: (method, params = {}, sessionId) =>
+      new Promise((resolve, reject) => {
+        const mid = ++id;
+        pending.set(mid, { resolve, reject });
+        ws.send(JSON.stringify({ id: mid, method, params, ...(sessionId ? { sessionId } : {}) }));
+      }),
+    on: (f) => listeners.push(f),
+    close: () => ws.close(),
+  };
+}
+
+try {
+  const ver = await json("/json/version");
+  const cdp = connect(ver.webSocketDebuggerUrl);
+  await cdp.ready;
+  for (const job of jobs) {
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    const s = (m, p) => cdp.send(m, p, sessionId);
+    const errors = [];
+    cdp.on((msg) => {
+      if (msg.sessionId !== sessionId) return;
+      if (msg.method === "Runtime.consoleAPICalled" && (msg.params.type === "error" || msg.params.type === "warning")) {
+        const text = msg.params.args.map((a) => a.value ?? a.description ?? "").join(" ");
+        if (msg.params.type === "error") errors.push(text.slice(0, 400));
+      }
+      if (msg.method === "Runtime.exceptionThrown")
+        errors.push(
+          `EXC ${msg.params.exceptionDetails.exception?.description?.slice(0, 600) ?? msg.params.exceptionDetails.text}`,
+        );
+    });
+    await s("Runtime.enable");
+    await s("Page.enable");
+    await s("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: true });
+    await s("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+    await s("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await s("Page.navigate", { url: job.url });
+    const t0 = Date.now();
+    while (Date.now() - t0 < wait) {
+      const r = await s("Runtime.evaluate", { expression: `Boolean(${ready})`, returnByValue: true }).catch(() => null);
+      if (r?.result?.value === true) break;
+      await sleep(400);
+    }
+    await sleep(settle);
+    if (evalJs) {
+      const r = await s("Runtime.evaluate", { expression: evalJs, awaitPromise: true, returnByValue: true });
+      console.log(
+        `[${job.name}] eval:`,
+        JSON.stringify(r.result?.value ?? r.exceptionDetails?.text ?? null).slice(0, 4000),
+      );
+      await sleep(600);
+    }
+    const shot = await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    const file = join(out, `${job.name}.png`);
+    writeFileSync(file, Buffer.from(shot.data, "base64"));
+    console.log(
+      `[${job.name}] -> ${file}${errors.length ? `\n  errors(${errors.length}): ${errors.slice(0, 6).join("\n   | ")}` : ""}`,
+    );
+    await cdp.send("Target.closeTarget", { targetId });
+  }
+  cdp.close();
+} finally {
+  chrome.kill("SIGKILL");
+  await sleep(200);
+  try {
+    rmSync(prof, { recursive: true, force: true });
+  } catch {}
+}

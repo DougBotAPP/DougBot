@@ -1,0 +1,89 @@
+/**
+ * The screen harness's server (harness/README.md): answers the phone app's requests with the fixtures, so the real
+ * screens draw on the web with the mockups' sample data. `bun harness/server.ts [port]`. Nothing here talks to a real
+ * server; the session is a fixed one.
+ */
+import { join } from "node:path";
+import { readDefaults } from "./defaults";
+import { FIXTURES, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
+
+const port = Number(process.argv[2] ?? 8098);
+const repoRoot = join(import.meta.dir, "../../..");
+const { routes: defaults, fill } = readDefaults(repoRoot);
+const quiet = process.env.HARNESS_QUIET === "1";
+
+const cors = (req: Request): Record<string, string> => ({
+  "access-control-allow-origin": req.headers.get("origin") ?? "*",
+  "access-control-allow-credentials": "true",
+  "access-control-allow-headers": req.headers.get("access-control-request-headers") ?? "*",
+  "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+  "access-control-expose-headers": "set-auth-token, set-cookie",
+});
+
+const json = (req: Request, body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...cors(req) } });
+
+const seen = new Set<string>();
+const log = (line: string) => {
+  if (!quiet && !seen.has(line)) {
+    seen.add(line);
+    console.log(line);
+  }
+};
+
+Bun.serve({
+  port,
+  fetch(req, server) {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
+    if (path === "/api/ws" || path.startsWith("/api/ws")) {
+      if (server.upgrade(req)) return;
+      return new Response("no", { status: 400 });
+    }
+    if (path.startsWith("/img/")) {
+      const svg = IMAGES[path.slice(5).replace(/\.svg$/, "")];
+      if (!svg) return new Response("no", { status: 404, headers: cors(req) });
+      return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    // A file's bytes and its picture (`…/artifacts/{id}/file`, `…/picture`): the sample picture behind it.
+    const fileOf = path.match(/^\/api\/app\/organizations\/[^/]+\/artifacts\/([^/]+)\/(file|picture)$/);
+    if (fileOf) {
+      const svg = imageOfArtifact(fileOf[1] ?? "");
+      if (!svg) return new Response("no", { status: 404, headers: cors(req) });
+      return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    if (path === "/api/auth/get-session") return json(req, SESSION);
+    if (path.startsWith("/api/auth/")) return json(req, {});
+    if (path === "/api/app/me") return json(req, ME);
+    if (path === "/api/health") return json(req, { ok: true });
+    for (const f of FIXTURES) {
+      if (f.method !== req.method) continue;
+      const m = path.match(f.pattern);
+      if (!m) continue;
+      const given = typeof f.body === "function" ? f.body(m, url) : f.body;
+      // Completed from the client's own type for this route, so a fixture names only what matters.
+      const route = defaults.find((d) => d.method === req.method && d.pattern.test(path));
+      const body = route ? fill(route.type, given) : given;
+      log(`fixture ${req.method} ${path}`);
+      return json(req, body);
+    }
+    for (const d of defaults) {
+      if (d.method !== req.method || !d.pattern.test(path)) continue;
+      log(`empty   ${req.method} ${path}  (${d.template})`);
+      return json(req, d.body);
+    }
+    if (req.method !== "GET") {
+      log(`write   ${req.method} ${path}`);
+      return json(req, {});
+    }
+    log(`MISSING ${req.method} ${path}${url.search}`);
+    return json(req, { error: { code: "harness.missing", message: path } }, 404);
+  },
+  websocket: {
+    // Realtime stays quiet: the screens read what the fixtures answered.
+    message() {},
+  },
+});
+
+console.log(`harness server on http://localhost:${port} (${defaults.length} client routes known)`);

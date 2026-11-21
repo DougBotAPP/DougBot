@@ -1,0 +1,548 @@
+/**
+ * The screen harness's sample workspace (harness/README.md): the redesign mockups' own fictional studio, Estúdio Farol
+ * (Ana Ribeiro, the agents Doug, Rosa, Sony, Kiara and Junin, the clients Café Aurora, Vento Sul Imóveis and Ipê
+ * Investimentos), so a screenshot of a real screen compares with its mockup on the same content. Times are relative to
+ * now. Each answer names only what matters: the server completes the rest from the client's own types.
+ */
+import type { Me } from "@dougbot/client";
+
+/** Ids shaped like the server's (review links are read only with uuids). */
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+export const ORG = id(1);
+export const ME_ID = "u-ana";
+const now = Date.now();
+const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+const ahead = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+/** Today at h:m (the mockups' clock times), or yesterday when that is still ahead. */
+const at = (h: number, m: number, daysBack = 0) => {
+  const d = new Date(now);
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() > now) d.setDate(d.getDate() - 1);
+  d.setDate(d.getDate() - daysBack);
+  return d.toISOString();
+};
+
+export const SESSION = {
+  session: { id: "s1", userId: ME_ID, token: "harness", expiresAt: ahead(60 * 24) },
+  user: { id: ME_ID, name: "Ana Ribeiro", email: "ana@farol.example", image: null, emailVerified: true },
+};
+
+const ALL_PERMISSIONS = [
+  "administrator",
+  "post",
+  "create_channels",
+  "mention_everyone",
+  "manage_channels",
+  "talk_to_agents",
+  "view_all_agents",
+  "assign_work",
+  "manage_routines",
+  "approve_actions",
+  "create_agents",
+  "manage_agents",
+  "pair_computers",
+  "own_browsers",
+  "own_computers",
+  "control_browsers",
+  "control_computers",
+  "manage_connectors",
+  "manage_credentials",
+  "edit_wiki",
+  "upload_files",
+  "review_memory",
+  "invite_people",
+  "view_usage",
+  "view_audit",
+  "configure",
+  "manage_members",
+  "manage_roles",
+  "manage_billing",
+  "read",
+  "manage_owners",
+];
+
+export const ME: Me = {
+  user: {
+    id: ME_ID,
+    name: "Ana Ribeiro",
+    email: "ana@farol.example",
+    image: null,
+    hasPassword: true,
+    emailVerified: true,
+    locale: "pt-BR",
+    localeAuto: false,
+    workArea: "marketing",
+  },
+  organizations: [
+    {
+      id: ORG,
+      name: "Estúdio Farol",
+      role: "owner",
+      permissions: ALL_PERMISSIONS,
+      rank: 0,
+      logo: null,
+      createdAt: "2026-09-01T12:00:00.000Z",
+      standing: { state: "active", reason: null },
+      start: { page: "home", channelId: null },
+      showActivity: false,
+      agentStyle: "simple",
+      chatPrefs: {},
+      mode: "team",
+      hiddenTools: [],
+      portal: true,
+    },
+  ],
+  clientCode: null,
+};
+
+// ── People and agents ────────────────────────────────────────────────────────
+
+const agent = (key: string, name: string, role: string, extra: Record<string, unknown> = {}) => ({
+  id: `a-${key}`,
+  name,
+  handle: key,
+  role,
+  instructions: role,
+  model: "auto",
+  ownerUserId: ME_ID,
+  hasCredential: true,
+  createdAt: "2026-09-02T12:00:00.000Z",
+  canTalk: true,
+  canManage: true,
+  canEdit: true,
+  listed: true,
+  ...extra,
+});
+
+export const AGENTS = [
+  agent("doug", "Doug", "Seu braço direito: coordena o time", { builtin: "right_hand" }),
+  agent("rosa", "Rosa", "Faz as capas e posts do estúdio", { reportsToAgentId: "a-doug" }),
+  agent("sony", "Sony", "Edita os vídeos e reels", { reportsToAgentId: "a-doug" }),
+  agent("kiara", "Kiara", "Cuida das cobranças e do financeiro", { reportsToAgentId: "a-doug" }),
+  agent("junin", "Junin", "Cuida do site e das automações", { reportsToAgentId: "a-doug" }),
+];
+
+const person = (userId: string, name: string, handle: string, role: "owner" | "member" = "member") => ({
+  userId,
+  name,
+  email: `${handle}@farol.example`,
+  image: null,
+  role,
+  joinedAt: "2026-09-01T12:00:00.000Z",
+  handle,
+  timezone: "America/Sao_Paulo",
+  lastSeenAt: ago(3),
+  online: true,
+  presence: "online",
+  status: null,
+});
+
+export const PEOPLE = [
+  person(ME_ID, "Ana Ribeiro", "ana", "owner"),
+  person("u-leo", "Leo Martins", "leo"),
+  person("u-bia", "Bia Costa", "bia"),
+];
+
+// ── Conversations ────────────────────────────────────────────────────────────
+
+export const DM_DOUG = id(101);
+export const AURORA = id(201);
+export const VENTO = id(202);
+export const IPE = id(203);
+
+const last = (authorType: "person" | "agent", authorId: string, authorName: string, preview: string, when: string) => ({
+  id: `last-${authorId}-${when}`,
+  authorType,
+  authorId,
+  authorName,
+  preview,
+  createdAt: when,
+});
+
+const channel = (cid: string, name: string, displayName: string, extra: Record<string, unknown>) => ({
+  id: cid,
+  name,
+  displayName,
+  topic: "",
+  visibility: "private",
+  isMember: true,
+  createdAt: "2026-09-03T12:00:00.000Z",
+  createdByUserId: ME_ID,
+  can: { post: true, callAgents: true, manage: true },
+  ...extra,
+});
+
+export const CHANNELS = [
+  channel(AURORA, "cafe-aurora", "Café Aurora", {
+    unreadCount: 2,
+    lastReadAt: at(9, 13),
+    lastMessage: last("agent", "a-rosa", "Rosa", "Prontas. Qual delas vai?", at(9, 19)),
+  }),
+  channel(VENTO, "vento-sul", "Vento Sul Imóveis", {
+    unreadCount: 0,
+    lastReadAt: at(8, 51),
+    lastMessage: last("agent", "a-sony", "Sony", "Cortando o vídeo", at(8, 50)),
+  }),
+  channel(IPE, "ipe-investimentos", "Ipê Investimentos", {
+    unreadCount: 4,
+    lastReadAt: at(21, 4, 1),
+    lastMessage: last("agent", "a-rosa", "Rosa", "Mandei a capa nova do carrossel.", at(7, 40)),
+  }),
+];
+
+export const DMS = [
+  {
+    channelId: DM_DOUG,
+    with: { type: "agent", id: "a-doug", name: "Doug", handle: "doug" },
+    lastMessage: {
+      id: "m-dm-3",
+      body: "Deixa comigo. Te mostro antes de mandar.",
+      createdAt: at(9, 24),
+      authorType: "agent",
+    },
+    unread: 0,
+    lastReadAt: at(9, 24),
+    everRead: true,
+  },
+];
+
+const MEMBERS: Record<string, { type: "person" | "agent"; id: string }[]> = {
+  [DM_DOUG]: [
+    { type: "person", id: ME_ID },
+    { type: "agent", id: "a-doug" },
+  ],
+  [AURORA]: [
+    { type: "person", id: ME_ID },
+    { type: "agent", id: "a-rosa" },
+    { type: "agent", id: "a-sony" },
+    { type: "agent", id: "a-doug" },
+  ],
+  [VENTO]: [
+    { type: "person", id: ME_ID },
+    { type: "agent", id: "a-sony" },
+    { type: "agent", id: "a-doug" },
+  ],
+  [IPE]: [
+    { type: "person", id: ME_ID },
+    { type: "person", id: "u-leo" },
+    { type: "person", id: "u-bia" },
+    { type: "agent", id: "a-rosa" },
+    { type: "agent", id: "a-sony" },
+    { type: "agent", id: "a-kiara" },
+    { type: "agent", id: "a-junin" },
+    { type: "agent", id: "a-doug" },
+  ],
+};
+
+// ── Files, approvals and reviews ─────────────────────────────────────────────
+
+const PORTRAIT = { width: 1080, height: 1350 };
+const POST_CACAU = id(301);
+const POST_CANELA = id(302);
+const POST_INVERNO = id(303);
+const REEL_HTML = id(304);
+const CAPA_IPE = id(305);
+const VISTA_MAR = id(306);
+
+const file = (
+  artifactId: string,
+  title: string,
+  contentType: string,
+  size: number,
+  extra: { image?: string; channelId?: string; width?: number; height?: number } = {},
+) => ({
+  id: artifactId,
+  kind: "file",
+  title,
+  version: 1,
+  shownVersion: 1,
+  channelId: extra.channelId ?? AURORA,
+  threadId: null,
+  createdBy: { type: "agent", id: "a-rosa" },
+  updatedBy: { type: "agent", id: "a-rosa" },
+  createdAt: at(9, 19),
+  updatedAt: at(9, 19),
+  canEdit: true,
+  untrusted: false,
+  inDrive: true,
+  audience: { kind: "channel", name: "Café Aurora", private: true },
+  content: {
+    kind: "file",
+    name: title,
+    contentType,
+    size,
+    sha256: artifactId.replace(/-/g, ""),
+    ...(extra.width ? { width: extra.width, height: extra.height } : {}),
+  },
+  image: extra.image,
+});
+
+export const ARTIFACTS: Record<string, Record<string, unknown>> = {
+  [POST_CACAU]: file(POST_CACAU, "Notas de cacau & canela.jpg", "image/jpeg", 412_000, { image: "cacau", ...PORTRAIT }),
+  [POST_CANELA]: file(POST_CANELA, "Cacau & canela.jpg", "image/jpeg", 398_000, { image: "canela", ...PORTRAIT }),
+  [POST_INVERNO]: file(POST_INVERNO, "O inverno tem cheiro.jpg", "image/jpeg", 405_000, {
+    image: "inverno",
+    ...PORTRAIT,
+  }),
+  [REEL_HTML]: file(REEL_HTML, "reel-c-v2-emb.html", "text/html", 1_800_000, { channelId: IPE }),
+  [CAPA_IPE]: file(CAPA_IPE, "Capa do carrossel.jpg", "image/jpeg", 380_000, {
+    image: "carrossel",
+    channelId: IPE,
+    ...PORTRAIT,
+  }),
+  [VISTA_MAR]: file(VISTA_MAR, "Vista Mar v3.mp4", "video/mp4", 48_000_000, { image: "mar", channelId: VENTO }),
+};
+
+const APPROVAL_POST = id(401);
+export const APPROVALS = [
+  {
+    id: APPROVAL_POST,
+    runId: "r-rosa-1",
+    agentId: "a-doug",
+    channelId: DM_DOUG,
+    threadId: null,
+    messageId: "m-dm-1",
+    tool: "instagram_post",
+    scope: "instagram:publish",
+    title: "Post “Cacau e canela”",
+    detail: "Instagram · amanhã 10h",
+    params: { artifactId: POST_CACAU },
+    status: "pending",
+    expiresAt: ahead(60 * 20),
+    createdAt: at(7, 50),
+    decidedByUserId: null,
+    decidedAt: null,
+    reason: null,
+    canDecide: true,
+  },
+];
+
+const REVIEW_CAPA = id(501);
+const REVIEW_VISTA = id(502);
+export const REVIEWS = [
+  {
+    id: REVIEW_VISTA,
+    medium: "video",
+    title: "Vista Mar · versão 3",
+    client: "Vento Sul",
+    status: "in_review",
+    version: 3,
+    artifactId: VISTA_MAR,
+    cover: VISTA_MAR,
+    agent: { id: "a-sony", name: "Sony", handle: "sony" },
+    channelId: VENTO,
+    threadId: null,
+    openNotes: 2,
+    updatedAt: ago(40),
+    createdAt: ago(60 * 26),
+  },
+  {
+    id: REVIEW_CAPA,
+    medium: "design",
+    title: "Capa do carrossel · Conta de cem dólares",
+    client: "Ipê Investimentos",
+    status: "in_review",
+    version: 2,
+    artifactId: CAPA_IPE,
+    cover: CAPA_IPE,
+    agent: { id: "a-rosa", name: "Rosa", handle: "rosa" },
+    channelId: IPE,
+    threadId: null,
+    openNotes: 0,
+    updatedAt: ago(30),
+    createdAt: ago(60 * 5),
+  },
+];
+
+// ── Messages ─────────────────────────────────────────────────────────────────
+
+type Author = { type: "person" | "agent"; id: string };
+const msg = (
+  messageId: string,
+  channelId: string,
+  author: Author,
+  body: string,
+  createdAt: string,
+  meta: Record<string, unknown> = {},
+) => ({
+  id: messageId,
+  channelId,
+  threadId: null,
+  author,
+  body,
+  mentionedAgentIds: [] as string[],
+  agentRunId: author.type === "agent" ? `r-${messageId}` : null,
+  meta,
+  createdAt,
+});
+const DOUG: Author = { type: "agent", id: "a-doug" };
+const ROSA: Author = { type: "agent", id: "a-rosa" };
+const SONY: Author = { type: "agent", id: "a-sony" };
+const ANA: Author = { type: "person", id: ME_ID };
+const LEO: Author = { type: "person", id: "u-leo" };
+
+export const MESSAGES: Record<string, ReturnType<typeof msg>[]> = {
+  [DM_DOUG]: [
+    msg(
+      "m-dm-1",
+      DM_DOUG,
+      DOUG,
+      "Bom dia, Ana. Enquanto você dormia a Rosa fez as capas do Café Aurora. Só preciso de um ok seu:",
+      at(9, 20),
+      { approvalId: APPROVAL_POST, approval: { id: APPROVAL_POST } },
+    ),
+    msg("m-dm-2", DM_DOUG, ANA, "Pode. E monta o relatório da semana pros 3 clientes?", at(9, 22)),
+    msg("m-dm-3", DM_DOUG, DOUG, "Deixa comigo. Te mostro antes de mandar.", at(9, 24)),
+  ],
+  [AURORA]: [
+    msg("m-au-1", AURORA, ANA, "@Rosa 3 capas pro post de cacau e canela, estilo de outubro", at(9, 12)),
+    msg("m-au-2", AURORA, ROSA, "Prontas. Eu postaria a primeira.", at(9, 19), {
+      artifacts: [
+        { id: POST_CACAU, version: 1, title: "Notas de cacau & canela.jpg", width: 1080, height: 1350 },
+        { id: POST_CANELA, version: 1, title: "Cacau & canela.jpg", width: 1080, height: 1350 },
+        { id: POST_INVERNO, version: 1, title: "O inverno tem cheiro.jpg", width: 1080, height: 1350 },
+      ],
+    }),
+    msg("m-au-3", AURORA, SONY, "Quer que eu faça um reels com elas?", at(9, 21)),
+  ],
+  [IPE]: [
+    msg("m-ipe-1", IPE, LEO, "Rosa, a Mariana pediu a capa com o logo maior.", at(21, 30, 1)),
+    msg(
+      "m-ipe-2",
+      IPE,
+      ROSA,
+      `Fiz a versão 2 com o logo maior e mandei para revisão: https://dougbot.app/org/${ORG}/review/${REVIEW_CAPA}`,
+      at(7, 38),
+      {
+        artifacts: [
+          { id: CAPA_IPE, version: 1, title: "Capa do carrossel.jpg", width: 1080, height: 1350 },
+          { id: REEL_HTML, version: 1, title: "reel-c-v2-emb.html" },
+        ],
+      },
+    ),
+    msg("m-ipe-3", IPE, SONY, "Já deixo o reels pronto para quando aprovarem.", at(7, 39)),
+    msg("m-ipe-4", IPE, ROSA, "Mandei a capa nova do carrossel.", at(7, 40), { work: { steps: 4 } }),
+  ],
+};
+
+// ── Work in progress ─────────────────────────────────────────────────────────
+
+export const RUNS = [
+  {
+    runId: "r-doug-report",
+    agentId: "a-doug",
+    channelId: DM_DOUG,
+    channelKind: "dm",
+    channelName: null,
+    threadId: null,
+    status: "running",
+    startedAt: ago(6),
+    createdAt: ago(6),
+    label: "Lendo os posts da semana",
+    work: { id: "w-report", title: "Relatório da semana", plan: { done: 2, total: 4 }, since: ago(6) },
+  },
+  {
+    runId: "r-sony-cut",
+    agentId: "a-sony",
+    channelId: VENTO,
+    channelKind: "channel",
+    channelName: "vento-sul",
+    threadId: null,
+    status: "running",
+    startedAt: ago(12),
+    createdAt: ago(12),
+    label: "Cortando o vídeo",
+    work: null,
+  },
+];
+
+// ── Routes ───────────────────────────────────────────────────────────────────
+
+/** One answer: a method, a path pattern and the body (or a function of the match and the URL). */
+export interface Fixture {
+  method: string;
+  pattern: RegExp;
+  body: unknown | ((m: RegExpMatchArray, url: URL) => unknown);
+}
+
+const o = (path: string) => new RegExp(`^/api/app/organizations/[^/]+${path}$`);
+const get = (path: string, body: Fixture["body"]): Fixture => ({ method: "GET", pattern: o(path), body });
+const fixed = (method: string, path: string, body: Fixture["body"]): Fixture => ({
+  method,
+  pattern: new RegExp(`^${path}$`),
+  body,
+});
+const ID = "([^/]+)";
+const channelOf = (cid: string) => CHANNELS.find((c) => c.id === cid);
+
+export const FIXTURES: Fixture[] = [
+  fixed("GET", "/api/app/auth-config", {
+    socialProviders: { google: true, github: false, apple: true },
+    signupOpen: true,
+    firstRun: false,
+    passwordReset: true,
+    feedback: true,
+    approvalPortal: true,
+    approvalPortalEmbedded: true,
+    zimMedia: true,
+    mobileErrorReports: null,
+    errorReports: null,
+  }),
+  fixed("GET", "/api/instance", {
+    name: "DougBot",
+    version: "harness",
+    api: 99,
+    minApi: 1,
+    url: "http://localhost:8098",
+    signIn: { email: true, google: true, github: false, apple: true },
+    signup: "open",
+  }),
+  get("/agents", { agents: AGENTS }),
+  get(`/agents/${ID}`, (m: RegExpMatchArray) => AGENTS.find((a) => a.id === m[1]) ?? {}),
+  get("/members", { members: PEOPLE }),
+  get("/people", { people: PEOPLE }),
+  get("/channels", { channels: CHANNELS }),
+  get(`/channels/${ID}`, (m: RegExpMatchArray) => {
+    const dm = DMS.find((d) => d.channelId === m[1]);
+    if (dm)
+      return {
+        id: dm.channelId,
+        name: "dm",
+        topic: "",
+        visibility: "private",
+        isMember: true,
+        createdAt: "2026-09-02T12:00:00.000Z",
+        kind: "dm",
+      };
+    return channelOf(m[1] ?? "") ?? {};
+  }),
+  get(`/channels/${ID}/members`, (m: RegExpMatchArray) => ({ members: MEMBERS[m[1] ?? ""] ?? [] })),
+  get(`/channels/${ID}/messages`, (m: RegExpMatchArray) => ({ messages: MESSAGES[m[1] ?? ""] ?? [] })),
+  get(`/channels/${ID}/active-runs`, (m: RegExpMatchArray) => ({ runs: RUNS.filter((r) => r.channelId === m[1]) })),
+  get("/dms", { dms: DMS }),
+  get("/active-runs", { runs: RUNS }),
+  get("/approvals", { approvals: APPROVALS }),
+  get(`/approvals/${ID}`, (m: RegExpMatchArray) => APPROVALS.find((a) => a.id === m[1]) ?? {}),
+  get("/video-reviews", { reviews: REVIEWS }),
+  get(`/video-reviews/${ID}`, (m: RegExpMatchArray) => REVIEWS.find((r) => r.id === m[1]) ?? {}),
+  get(`/artifacts/${ID}`, (m: RegExpMatchArray) => ARTIFACTS[m[1] ?? ""] ?? {}),
+  get("/unread-threads", { count: 0 }),
+];
+
+/** Sample pictures as SVG (the mockups' warm photo stand-ins), served at `/img/<name>.svg`. */
+const photo = (a: string, b: string, c: string, glow: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750" viewBox="0 0 600 750"><defs><linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.6" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient><radialGradient id="r" cx="0.7" cy="0.3" r="0.45"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient></defs><rect width="600" height="750" fill="url(#g)"/><rect width="600" height="750" fill="url(#r)"/></svg>`;
+
+export const IMAGES: Record<string, string> = {
+  cacau: photo("#7a4a26", "#3a1e0b", "#1a0d05", "rgba(255,220,170,0.5)"),
+  canela: photo("#c9a27c", "#7a4f2d", "#3d2412", "rgba(255,240,220,0.5)"),
+  inverno: photo("#3a2a1f", "#1b130d", "#120c08", "rgba(255,200,150,0.3)"),
+  mar: photo("#3b3f43", "#1d1f21", "#141516", "rgba(255,230,200,0.25)"),
+  carrossel: photo("#2f4a44", "#1c2e2a", "#0f1a18", "rgba(220,230,210,0.25)"),
+};
+
+/** The picture behind an artifact's file, by artifact id (served for its `…/file` address). */
+export const imageOfArtifact = (artifactId: string) => {
+  const a = ARTIFACTS[artifactId];
+  return typeof a?.image === "string" ? IMAGES[a.image] : undefined;
+};
