@@ -997,11 +997,11 @@
         "steps": {
           "join": {
             "title": "加入名单",
-            "text": "说说你的生意。"
+            "text": "留下你的邮箱。"
           },
           "talk": {
-            "title": "我们聊聊",
-            "text": "我们会通过 WhatsApp 联系你。"
+            "title": "邀请送达",
+            "text": "通过邮件，一次一家公司。"
           },
           "install": {
             "title": "你的团队上线",
@@ -1015,9 +1015,16 @@
         "lead": "我们一次开放一家公司，会主动联系你。",
         "points": {
           "one": "无需绑卡，没有任何承诺",
-          "two": "通过 WhatsApp 回复",
-          "three": "你的信息只用于联系你"
-        }
+          "two": "通过邮件邀请",
+          "three": "邮箱只用于发送邀请"
+        },
+        "emailLabel": "你的邮箱",
+        "submit": "加入名单",
+        "privacy": "我们只用你的邮箱发送邀请。<link>隐私</link>",
+        "doneTitle": "你已加入名单。",
+        "doneLead": "请点我们刚发到你邮箱的链接确认，邀请也会发到那里。",
+        "confirmedTitle": "邮箱已确认。",
+        "confirmedLead": "你的位置已保留，邀请会发到你的邮箱。"
       },
       "foot": {
         "line": "你的得力助手，带着一支 AI 团队。"

@@ -1011,11 +1011,11 @@
         "steps": {
           "join": {
             "title": "Auf die Liste",
-            "text": "Erzähl uns von deinem Unternehmen."
+            "text": "Hinterlass deine E-Mail."
           },
           "talk": {
-            "title": "Wir reden",
-            "text": "Wir melden uns per WhatsApp."
+            "title": "Deine Einladung kommt",
+            "text": "Per E-Mail, ein Unternehmen nach dem anderen."
           },
           "install": {
             "title": "Dein Team legt los",
@@ -1029,9 +1029,16 @@
         "lead": "Wir öffnen ein Unternehmen nach dem anderen. Wir rufen dich an.",
         "points": {
           "one": "Keine Karte, keine Verpflichtung",
-          "two": "Wir antworten per WhatsApp",
-          "three": "Deine Daten nur, um dich zu erreichen"
-        }
+          "two": "Einladung per E-Mail",
+          "three": "Deine E-Mail nur für die Einladung"
+        },
+        "emailLabel": "Deine E-Mail",
+        "submit": "Auf die Liste",
+        "privacy": "Wir nutzen deine E-Mail nur für die Einladung. <link>Datenschutz</link>",
+        "doneTitle": "Du stehst auf der Liste.",
+        "doneLead": "Bestätige über den Link, den wir dir gerade geschickt haben. Die Einladung kommt dorthin.",
+        "confirmedTitle": "E-Mail bestätigt.",
+        "confirmedLead": "Dein Platz ist reserviert. Die Einladung kommt per E-Mail."
       },
       "foot": {
         "line": "Deine rechte Hand, mit einem KI-Team."
