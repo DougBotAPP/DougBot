@@ -346,7 +346,6 @@ function RowPicture({
       style={({ pressed }) => [
         styles.post,
         { width, height, backgroundColor: c.sunken, borderColor: c.line2 },
-        chosen && styles.chosen,
         pressed && styles.pressed,
       ]}
     >
@@ -366,6 +365,9 @@ function RowPicture({
           <Icon name="image" size={20} color={c.faint} />
         </View>
       ) : null}
+      {/* The pick's lime rim over the picture, never a change to the tile's own box: the picture under it keeps its
+          place and never draws again when the pick arrives. */}
+      {chosen ? <View pointerEvents="none" style={styles.chosen} /> : null}
       {chosen ? (
         <View style={styles.check}>
           <Icon name="check" size={12} color="#0A0A0A" />
@@ -502,7 +504,16 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: GAP },
   post: { borderRadius: 14, overflow: "hidden", borderWidth: 1 },
   // The offered option: the lime rim (the mockups' `.post.pick`) and its check in the corner.
-  chosen: { borderColor: "#9CFA05", borderWidth: 2 },
+  chosen: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 13,
+    borderColor: "#9CFA05",
+    borderWidth: 2,
+  },
   check: {
     position: "absolute",
     top: 8,
@@ -516,7 +527,8 @@ const styles = StyleSheet.create({
   },
   pickActs: { flexDirection: "row", gap: 8, marginTop: 10 },
   pickMain: { flex: 1 },
-  saved: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  // 11 under the buttons (the mockup's gap), their own touch room counted.
+  saved: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
   savedDot: {
     width: 15,
     height: 15,

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { conversationStart, introAtTop } from "../../src/features/chat/conversation-start";
-import { agentHeaderLine, shortRole } from "../../src/features/chat/header-line";
+import { agentHeaderLine, rightHandRole, shortRole } from "../../src/features/chat/header-line";
 import {
   type ChatSession,
   freshSession,
@@ -88,5 +88,16 @@ describe("the header's line under an agent's name (the mock's `.ctop`)", () => {
     expect(src("features/chat/ChatScreen.tsx")).toContain(
       "subtitle={dmAgentId ? agentLine : (dmLine ?? dmDoing ?? subtitle)}",
     );
+  });
+
+  test("the right hand has one role word: the one its workspace gave it, else the label's first clause", () => {
+    expect(rightHandRole("Braço direito", "CEO · braço direito")).toBe("Braço direito");
+    expect(rightHandRole("  ", "CEO · braço direito")).toBe("CEO");
+    expect(rightHandRole(null, "CEO · braço direito")).toBe("CEO");
+    // The header (and the "···" sheet, which reads the same line) and the profile ask the same helper.
+    expect(src("features/chat/ChatScreen.tsx")).toContain(
+      'rightHandRole(dir.agentById.get(dmAgentId)?.role, t("rightHand.label"))',
+    );
+    expect(src("features/agents/AgentProfileScreen.tsx")).toContain('rightHandRole(roleName, t("rightHand.label"))');
   });
 });

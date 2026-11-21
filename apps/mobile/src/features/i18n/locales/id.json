@@ -3665,7 +3665,10 @@
       "talkToAgent": "Bicara dengan {{name}}",
       "talkToAgent_female": "Bicara dengan {{name}}",
       "sessionsUnreadable": "Tidak bisa membaca sesi sekarang.",
-      "minimize": "Perkecil"
+      "minimize": "Perkecil",
+      "openFailed": "Percakapan ini tidak bisa dibuka sekarang.",
+      "openFailedHint": "Periksa koneksi lalu coba lagi.",
+      "conversation": "Percakapan"
     },
     "board": {
       "subtitle": {

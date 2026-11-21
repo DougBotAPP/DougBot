@@ -3964,7 +3964,10 @@
       "talkToAgent": "Parlez à {{name}}",
       "talkToAgent_female": "Parlez à {{name}}",
       "sessionsUnreadable": "Impossible de lire les sessions pour l'instant.",
-      "minimize": "Réduire"
+      "minimize": "Réduire",
+      "openFailed": "Impossible d'ouvrir cette conversation pour le moment.",
+      "openFailedHint": "Vérifie la connexion et réessaie.",
+      "conversation": "Discussion"
     },
     "board": {
       "subtitle": {

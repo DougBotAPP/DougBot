@@ -3822,7 +3822,10 @@
       "talkToAgent": "Praat met {{name}}",
       "talkToAgent_female": "Praat met {{name}}",
       "sessionsUnreadable": "De sessies konden nu niet worden gelezen.",
-      "minimize": "Minimaliseren"
+      "minimize": "Minimaliseren",
+      "openFailed": "Dit gesprek kon nu niet worden geopend.",
+      "openFailedHint": "Controleer de verbinding en probeer het opnieuw.",
+      "conversation": "Gesprek"
     },
     "board": {
       "subtitle": {

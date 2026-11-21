@@ -157,11 +157,11 @@ function MentionText({
   const agentTint = mentionTint(handle, agents, scheme);
   const person = all || agentTint ? undefined : memberByHandle.get(handle.toLowerCase());
   if (!all && !agentTint && !person) return <RNText>{text}</RNText>;
-  // The redesign's mention (the mockups' "@Rosa"): the name in semibold, in the words' own ink; one that calls me or
-  // everyone in the brand's lime. No pill in the agent's color and no face: only the brand's colors in a message.
+  // The redesign's mention (the mockups' "@Rosa 3 capas…"): written as the words around it, in their ink and weight;
+  // one that calls me or everyone in the brand's lime, semibold. No pill in the agent's color and no face.
   const mine = all || handle.toLowerCase() === myHandle;
   return (
-    <RNText style={[styles.bold, ink ? { color: ink } : mine ? { color: c.greenText } : { color: c.ink }]}>
+    <RNText style={ink ? { color: ink } : mine ? [styles.bold, { color: c.greenText }] : undefined}>
       {all ? `@${everyoneWord(i18n.language)}` : text}
     </RNText>
   );

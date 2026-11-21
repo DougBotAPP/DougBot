@@ -15,6 +15,7 @@ import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { simpleSections, visibleSections } from "../settings/logic";
 import { useAreaValues } from "../settings/WorkspaceScreen";
+import { firstName, genderOf } from "../shared/logic";
 import { useMyFace } from "../shared/tabHeader";
 import { devSectionShown, sheetSections } from "./settings-sheet";
 import { initialsOf } from "./TabScreen";
@@ -46,7 +47,11 @@ export function SettingsSheet() {
   const company = visibleSections(org).some((s) => s.id === "general");
   // "Pessoas e agentes" counts both, as its name says.
   const teamCount = overview ? String(overview.people + overview.agents) : values.members;
-  const role = org ? upperFirst(t(modeKey(org, `mobile.me.role.${org.role}`)), i18n.language) : "";
+  // The person's role in their own grammar ("Dona · Estúdio Farol" for Ana), as the words for agents are.
+  const female = genderOf(firstName(me.name)) === "F";
+  const role = org
+    ? upperFirst(t(modeKey(org, `mobile.me.role.${org.role}`), female ? { context: "female" } : {}), i18n.language)
+    : "";
   const sub = [role, org?.name].filter(Boolean).join(" · ");
   // Closes the sheet, then opens what was asked over the screen behind it.
   const open = (href: string) => {

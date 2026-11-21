@@ -1151,6 +1151,7 @@ export const featureKeysPtBR = {
     title: "Você",
     role: {
       owner: "dono",
+      owner_female: "dona",
       member: "membro",
       ownerPersonal: "seu workspace pessoal",
       memberPersonal: "um workspace pessoal compartilhado com você",

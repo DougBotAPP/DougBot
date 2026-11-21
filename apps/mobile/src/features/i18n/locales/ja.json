@@ -3665,7 +3665,10 @@
       "talkToAgent": "{{name}} に話しかける",
       "talkToAgent_female": "{{name}} に話しかける",
       "sessionsUnreadable": "今はセッションを読み込めませんでした。",
-      "minimize": "最小化"
+      "minimize": "最小化",
+      "openFailed": "今はこの会話を開けませんでした。",
+      "openFailedHint": "接続を確認して、もう一度お試しください。",
+      "conversation": "会話"
     },
     "board": {
       "subtitle": {

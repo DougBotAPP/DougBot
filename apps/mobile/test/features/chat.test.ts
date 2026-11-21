@@ -120,6 +120,24 @@ describe("timeline", () => {
     expect(shape).toEqual(["day", "1", "day", "2", "3+", "4", "5", "6"]);
   });
 
+  test("an approval's card with no words sits under its agent's words; nothing groups under the card", () => {
+    const agent = { type: "agent" as const, id: "doug" };
+    const rows = buildRows([
+      message({ id: "1", author: agent, body: "Só preciso de um ok seu:", createdAt: "2026-10-17T12:00:00.000Z" }),
+      message({ id: "2", author: agent, body: "", createdAt: "2026-10-17T12:00:30.000Z", meta: { approvalId: "a1" } }),
+      message({ id: "3", author: agent, body: "Depois disso", createdAt: "2026-10-17T12:01:00.000Z" }),
+      message({
+        id: "4",
+        author: agent,
+        body: "Com palavras",
+        createdAt: "2026-10-17T12:02:00.000Z",
+        meta: { approvalId: "a2" },
+      }),
+    ]);
+    const shape = rows.map((r) => (r.kind === "day" ? "day" : `${r.message.id}${r.grouped ? "+" : ""}`));
+    expect(shape).toEqual(["day", "1", "2+", "3", "4"]);
+  });
+
   test("a run of one author's rows: start, mid, end, and solo for one alone (my bubbles' corners and time)", () => {
     const rows = buildRows([
       message({ id: "1", createdAt: "2026-10-17T12:00:00.000Z" }),

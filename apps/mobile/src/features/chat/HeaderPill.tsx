@@ -141,8 +141,9 @@ export function HeaderPill({
   // A channel's faces show while the name keeps its least room beside them in the pill's room.
   const showTrailing = Boolean(trailing) && room - bare - faces >= MIN_WORDS;
   const chrome = bare + (showTrailing ? faces : 0);
-  // The line's width counts its work dots, or a line that fits slid under them.
-  const words = Math.max(nameWidth ?? 0, subtitle ? lineWidth + (working ? DOTS_W : 0) : 0);
+  // The line's width counts its work dots, or a line that fits slid under them; +2 as the name's: a line measured to a
+  // fraction ("Rosa, Sony, Doug e você", 141.1) lost its last letters to "…" in a box rounded to 141.
+  const words = Math.max(nameWidth ?? 0, subtitle ? lineWidth + 2 + (working ? DOTS_W : 0) : 0);
   // Closed, the pill is a circle around its lead (no lead to close around: it stays open): reading far up, or when the
   // bar's buttons leave it less than its least width.
   const closed = (collapsed || room < MIN_WIDTH) && Boolean(lead);

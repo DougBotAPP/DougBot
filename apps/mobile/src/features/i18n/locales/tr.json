@@ -3822,7 +3822,10 @@
       "talkToAgent": "{{name}} ile konuş",
       "talkToAgent_female": "{{name}} ile konuş",
       "sessionsUnreadable": "Oturumlar şu an okunamadı.",
-      "minimize": "Küçült"
+      "minimize": "Küçült",
+      "openFailed": "Bu sohbet şu anda açılamadı.",
+      "openFailedHint": "Bağlantıyı kontrol edip tekrar dene.",
+      "conversation": "Sohbet"
     },
     "board": {
       "subtitle": {

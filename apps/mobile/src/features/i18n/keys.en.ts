@@ -1177,6 +1177,8 @@ export const featureKeysEn = {
     title: "You",
     role: {
       owner: "owner",
+      /** A woman's account in the languages whose word changes ("dona"). */
+      owner_female: "owner",
       member: "member",
       /** Under a personal workspace's name (ADR 0159): whose it is, never a role. */
       ownerPersonal: "your personal workspace",

@@ -3665,7 +3665,10 @@
       "talkToAgent": "和 {{name}} 说话",
       "talkToAgent_female": "和 {{name}} 说话",
       "sessionsUnreadable": "现在无法读取会话。",
-      "minimize": "最小化"
+      "minimize": "最小化",
+      "openFailed": "暂时无法打开这个对话。",
+      "openFailedHint": "请检查网络连接后重试。",
+      "conversation": "对话"
     },
     "board": {
       "subtitle": {

@@ -382,7 +382,8 @@ export function WorkingLine({
             onPress={openSteps}
             accessibilityRole="button"
             accessibilityLabel={t("mobile.vidro.chat.seeSteps")}
-            hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+            // "ver" is 18 by 16: the slop makes it the 44 a finger needs, every way.
+            hitSlop={{ top: 14, bottom: 14, left: 13, right: 13 }}
             style={({ pressed }) => [styles.see, pressed && styles.pressed]}
           >
             <Text variant="caption" tone="faint" maxFontSizeMultiplier={CHROME_MAX_SCALE}>

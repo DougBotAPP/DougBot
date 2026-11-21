@@ -629,6 +629,8 @@ function RowBody({
         style={[
           bubbled ? lookRows.bubble : styles.bubble,
           styles.bubbleEnd,
+          // At most 280 wide (`.mine`): a long one wraps instead of running to the conversation's edge.
+          styles.mineMax,
           BUBBLE_RUN[run],
           // My bubble: the redesign's glass (`bubbleGlass`: neutral in dark, pale green in light), its rim a per-side
           // border; with Tom forte the brand's green itself (`ownBubble`).
@@ -648,6 +650,7 @@ function RowBody({
           <View style={bubbled ? styles.bubbleWords : undefined}>
             <ClippedMessage id={m.id} behind={[strongMine ? (look.fill ?? c.bubble) : myGlass.base]} ink={solidInk}>
               <MessageText
+                mine
                 body={body}
                 muted={m.local === "pending"}
                 selectable={false}
@@ -1584,6 +1587,7 @@ const styles = StyleSheet.create({
   // Never wider than the bubble's inside: the words wrap there (Yoga measures them so; the board's browser needs it).
   bubbleWords: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
   bubbleEnd: { alignSelf: "flex-end" },
+  mineMax: { maxWidth: 280 },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
   stamp: { flexDirection: "row", alignItems: "center", gap: 4, height: 16, marginLeft: "auto" },
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },

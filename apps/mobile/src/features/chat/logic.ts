@@ -217,6 +217,18 @@ export function standsAlone(m: Message) {
   );
 }
 
+/** An approval's card with no words of its own, right after its agent's own words (that agent, minutes apart). */
+export function cardUnderWords(prev: Message | null, m: Message): boolean {
+  return Boolean(
+    prev &&
+      m.meta?.approvalId &&
+      !(m.body ?? "").trim() &&
+      m.author.type === "agent" &&
+      !standsAlone(prev) &&
+      groupsWith(prev, m),
+  );
+}
+
 /**
  * Day dividers and messages, oldest first (the list draws them newest at the bottom). What a routine
  * found, told by its agent, stands alone with its own header; the report it answers folds into it, and a
@@ -246,10 +258,13 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
       prev = null;
     }
     // A fast reply while its task works keeps its header ("enquanto trabalha"), and a reply to a message starts its
-    // own block under its quote, as on the web.
+    // own block under its quote, as on the web. An approval's card with no words of its own, right after its agent's
+    // words, sits under them in their column (the mockups' card under "Só preciso de um ok seu:"); nothing groups under
+    // a card.
     const grouped =
       !replyOf(m.meta) &&
       (continuesReply(prev, m) ||
+        cardUnderWords(prev, m) ||
         (!standsAlone(m) && !(prev && standsAlone(prev)) && !isTalkerReply(m.meta) && groupsWith(prev, m)));
     const last = rows.at(-1);
     const above = grouped && last?.kind === "message" ? last : undefined;

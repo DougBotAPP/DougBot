@@ -35,6 +35,7 @@ import { openChangeAi } from "../ai/ChangeAiSheet";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { useCalls } from "../call/CallProvider";
+import { rightHandRole } from "../chat/header-line";
 import { LetMeTalkButton } from "../chat/ReachLines";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { useOpenDm } from "../new/useOpenDm";
@@ -126,8 +127,8 @@ function Profile({ id }: { id: string }) {
   const roleName = (agent?.role || detail.data?.role || "").trim();
   const plain = plainRole(agent?.instructions || detail.data?.instructions);
   // One line under the name (the mockup's "Faz as capas e posts do estúdio"): what it does in plain words, else its
-  // role's name; the right hand's one role name, as its row in Conversas and its conversation's header say it.
-  const role = rightHand ? t("rightHand.labelCapitalized") : plain || roleName || null;
+  // role's name; the right hand's one role word, as its conversation's header and its "···" sheet say it.
+  const role = rightHand ? (rightHandRole(roleName, t("rightHand.label")) ?? null) : plain || roleName || null;
 
   // "Este mês": on a plan its busiest window, else the budget (ADR 0063 §5); the usage page has the rest.
   const shown = usageShown(agent?.brain, detail.data?.budgetUsedPercent ?? 0);

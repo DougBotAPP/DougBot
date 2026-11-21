@@ -4136,7 +4136,10 @@
       "talkToAgent": "Напишите {{name}}",
       "talkToAgent_female": "Напишите {{name}}",
       "sessionsUnreadable": "Сейчас не удалось прочитать сессии.",
-      "minimize": "Свернуть"
+      "minimize": "Свернуть",
+      "openFailed": "Сейчас не удалось открыть этот разговор.",
+      "openFailedHint": "Проверьте подключение и попробуйте ещё раз.",
+      "conversation": "Разговор"
     },
     "board": {
       "subtitle": {

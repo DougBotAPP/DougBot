@@ -36,7 +36,7 @@ export const ChatTopPill = memo(function ChatTopPill({
           style={({ pressed }) => [styles.cell, (pressed || newBusy) && styles.pressed]}
         >
           <GlassCard kind="clear" radius={18} style={styles.cellFace}>
-            <Icon name="compose" size={19} color={ink} />
+            <Icon name="pen" size={19} color={ink} />
           </GlassCard>
         </Pressable>
       ) : null}

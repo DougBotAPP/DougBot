@@ -233,7 +233,11 @@ describe("Tamanho do texto on the phone", () => {
   test("the system's text size still grows the words and the name, up to twice", async () => {
     expect(CHAT_TEXT_MAX_SCALE).toBe(2);
     const words = await read("chat/MessageText.tsx");
-    expect(words).toContain("const sized = small ? null : look.text;");
+    expect(words).toContain("const base = small ? null : look.text;");
+    // The person's own bubble a point under it (`.mine`), on the same scale.
+    expect(words).toContain(
+      "const sized = base && mine ? { fontSize: base.fontSize - 1, lineHeight: base.lineHeight - 3 } : base;",
+    );
     expect(words).toContain("const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};");
     // Outside a conversation (a task's text, a document) the page's own body, as before.
     expect(words).toContain("(sized ?? styles.line)");

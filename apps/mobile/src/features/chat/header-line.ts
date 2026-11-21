@@ -28,6 +28,14 @@ export function shortRole(role: string | null | undefined): string | undefined {
   return kept.join(" ") || first.slice(0, ROLE_MAX);
 }
 
+/**
+ * The right hand's one role word on every screen (its conversation's header, the "···" sheet, its profile, the lists
+ * that show its stored role): the role its workspace gave it, else the product's label cut to its first clause.
+ */
+export function rightHandRole(own: string | null | undefined, label: string): string | undefined {
+  return shortRole(own?.trim() || label);
+}
+
 const JOINERS = new Set([
   "de",
   "da",

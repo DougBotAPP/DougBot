@@ -9781,5 +9781,14 @@
   },
   "vidro.chat.minimize": {
     "value": "Minimize"
+  },
+  "vidro.chat.openFailed": {
+    "value": "Couldn't open this conversation right now."
+  },
+  "vidro.chat.openFailedHint": {
+    "value": "Check the connection and try again."
+  },
+  "vidro.chat.conversation": {
+    "value": "Conversation"
   }
 }

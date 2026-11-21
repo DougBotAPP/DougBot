@@ -218,7 +218,7 @@ import { EventLine } from "./EventLine";
 import { FirstDay } from "./FirstDay";
 import { FreshSession } from "./FreshSession";
 import { HeaderPill } from "./HeaderPill";
-import { agentHeaderLine, shortRole } from "./header-line";
+import { agentHeaderLine, rightHandRole, shortRole } from "./header-line";
 import { composerSuggestions } from "./intent";
 import { IssueTakenLine } from "./issue-work";
 import { browsingRuns, WorkingLine } from "./LiveRows";
@@ -1758,7 +1758,9 @@ function Chat({
         : undefined
     : dmAgentId
       ? // The redesign's header (`.ctop`): the role alone, short; what it does replaces it while it works.
-        shortRole(rightHand ? t("rightHand.label") : dir.agentById.get(dmAgentId)?.role)
+        rightHand
+        ? rightHandRole(dir.agentById.get(dmAgentId)?.role, t("rightHand.label"))
+        : shortRole(dir.agentById.get(dmAgentId)?.role)
       : channel && roster.data
         ? // People and agents counted apart: "1 pessoa · 3 agentes", never "4 membros · 3 agentes".
           `${t("mobile.chat.people", { count: roster.data.length - agentsHere })} · ${t("mobile.chat.agentsHere", { count: agentsHere })}`
@@ -2165,6 +2167,8 @@ function Chat({
   const loading = isThread
     ? threadMessages.isLoading || (threadMessages.isPlaceholderData && (thread.data?.replyCount ?? 1) > 0)
     : top.isLoading;
+  // The messages couldn't be read and none are kept from before: the conversation says so (`OpenFailed`).
+  const openFailed = !isThread && top.isError && !top.data;
 
   // ── Asking for notifications where it makes sense ──
   // Right after an agent says it will take a while (a long work it is still on, ADR 0121), once, under that
@@ -2862,9 +2866,21 @@ function Chat({
                   </View>
                 </Animated.View>
                 {showList ? null : (
-                  // A conversation with nothing yet: the agent's first day or a quiet line, over the empty list.
+                  // A conversation with nothing yet: the agent's first day or a quiet line, over the empty list. One
+                  // whose messages couldn't be read says so, under its name, with "Tentar de novo": never a blank page.
                   <View style={StyleSheet.absoluteFill} {...tapAway}>
-                    {start === "fresh" ? (
+                    {openFailed ? (
+                      <OpenFailed
+                        title={dm?.with.name ?? channel?.name ?? null}
+                        topInset={headerHeight}
+                        bottomInset={composerHeight}
+                        retrying={top.isFetching}
+                        onRetry={() => {
+                          void top.refetch();
+                          void channels.refetch();
+                        }}
+                      />
+                    ) : start === "fresh" ? (
                       <FreshSession
                         doug={rightHand}
                         bottomInset={composerHeight}
@@ -3148,14 +3164,51 @@ function OlderRow({ loading, failed, onRetry }: { loading: boolean; failed: bool
 
 /** What the working line in the timeline says and does (`WorkRow`): apart from the list, so it redraws that row alone. */
 const WorkLineContext = createContext<ComponentProps<typeof WorkingLine> | null>(null);
+/** The working line's right margin: the conversation's own (the mockups' "ver" ends 15 from the edge). */
+const WORK_ROW_RIGHT = 15;
 
-/** The timeline's last row: the working line on the messages' words column (the redesign's `.inline-live`). */
+/**
+ * The timeline's last row: the working line on the messages' words column (the redesign's `.inline-live`), its "ver"
+ * at the conversation's right margin, never at the screen's edge.
+ */
 function WorkRow({ inset }: { inset: number }) {
   const line = useContext(WorkLineContext);
   if (!line) return null;
   return (
-    <View style={{ paddingLeft: inset }}>
+    <View style={{ paddingLeft: inset, paddingRight: WORK_ROW_RIGHT }}>
       <WorkingLine {...line} inline />
+    </View>
+  );
+}
+
+/** A conversation that couldn't be opened: its name (or "Conversa"), what happened in lay words, and "Tentar de novo". */
+function OpenFailed({
+  title,
+  topInset,
+  bottomInset,
+  retrying,
+  onRetry,
+}: {
+  title: string | null;
+  topInset: number;
+  bottomInset: number;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  return (
+    <View style={[styles.center, styles.failed, { paddingTop: topInset, paddingBottom: bottomInset }]}>
+      <Text variant="title" style={styles.failedTitle}>
+        {title ?? t("mobile.vidro.chat.conversation")}
+      </Text>
+      <Text variant="body" tone="muted" style={styles.failedLine}>
+        {t("mobile.vidro.chat.openFailed")}
+      </Text>
+      <Text variant="footnote" style={[styles.failedLine, { color: c.faint }]}>
+        {t("mobile.vidro.chat.openFailedHint")}
+      </Text>
+      <Button variant="secondary" label={t("mobile.common.retry")} onPress={onRetry} loading={retrying} />
     </View>
   );
 }
@@ -3225,6 +3278,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   grow: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  failed: { gap: 10 },
+  failedTitle: { textAlign: "center" },
+  failedLine: { textAlign: "center", maxWidth: 300 },
   pin: { paddingHorizontal: 12, paddingBottom: 10 },
   day: { alignSelf: "center", textAlign: "center", fontWeight: "600" },
   dayNone: { height: 4 },

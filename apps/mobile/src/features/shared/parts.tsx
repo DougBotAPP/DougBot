@@ -339,22 +339,18 @@ const glassBarOptions: NativeStackNavigationOptions = {
 /**
  * The glass behind a top bar: a real blur under the stage's tint where the platform blurs cheaply (iOS, the web), the
  * tint alone elsewhere (Android, reduced transparency), so what scrolls under the bar reads as frosted, never as words
- * through it.
+ * through it. No hairline at its foot (the mockups' bars end in the glass itself).
  */
 export function TopBarGlass() {
   const { scheme } = useTheme();
   return (
-    <Glass intensity={50} style={StyleSheet.absoluteFill} tint={topBarTint(scheme)} opaque={topBarOpaque(scheme)}>
-      <View pointerEvents="none" style={[styles.barEdge, { backgroundColor: topBarEdge(scheme) }]} />
-    </Glass>
+    <Glass intensity={50} style={StyleSheet.absoluteFill} tint={topBarTint(scheme)} opaque={topBarOpaque(scheme)} />
   );
 }
 
 const topBarTint = (scheme: "light" | "dark") =>
   scheme === "dark" ? "rgba(7, 8, 7, 0.72)" : "rgba(238, 240, 236, 0.74)";
 const topBarOpaque = (scheme: "light" | "dark") => (scheme === "dark" ? "#0B0C0B" : "#EEF0EC");
-const topBarEdge = (scheme: "light" | "dark") =>
-  scheme === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(13, 14, 12, 0.06)";
 
 /** A word on the right of a pushed screen's bar that saves (`PushedHeader`'s `action`). */
 export interface HeaderWordAction {
@@ -465,7 +461,6 @@ const styles = StyleSheet.create({
   titleText: { fontWeight: "600" },
   // The web's bar (the harness) sets its right side at the edge; the phone's own bars hold their inset.
   headerRight: { flexDirection: "row", alignItems: "center", ...(Platform.OS === "web" ? { marginRight: 14 } : null) },
-  barEdge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
 });
 
 /**

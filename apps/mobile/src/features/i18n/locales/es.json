@@ -3964,7 +3964,10 @@
       "talkToAgent": "Habla con {{name}}",
       "talkToAgent_female": "Habla con {{name}}",
       "sessionsUnreadable": "No se pudieron leer las sesiones ahora.",
-      "minimize": "Minimizar"
+      "minimize": "Minimizar",
+      "openFailed": "No se pudo abrir esta conversación ahora.",
+      "openFailedHint": "Revisa la conexión y vuelve a intentarlo.",
+      "conversation": "Conversación"
     },
     "board": {
       "subtitle": {
