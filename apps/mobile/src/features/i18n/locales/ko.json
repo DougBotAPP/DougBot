@@ -3826,6 +3826,10 @@
       },
       "nothingToday": "오늘은 일정이 없어요",
       "events_other": "개 일정"
+    },
+    "computer": {
+      "inControl": "내가 조작 중",
+      "asked": "{{name}}이(가) 도움을 요청했어요"
     }
   }
 }

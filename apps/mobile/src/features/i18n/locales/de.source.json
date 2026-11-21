@@ -9847,5 +9847,11 @@
   },
   "vidro.workspaces.otherAccount": {
     "value": "another account"
+  },
+  "vidro.computer.inControl": {
+    "value": "You're in control"
+  },
+  "vidro.computer.asked": {
+    "value": "{{name}} asked for your help"
   }
 }

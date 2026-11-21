@@ -4135,6 +4135,10 @@
       "events_one": "impegno",
       "events_many": "impegni",
       "events_other": "impegni"
+    },
+    "computer": {
+      "inControl": "Hai il controllo",
+      "asked": "{{name}} ha chiesto il tuo aiuto"
     }
   }
 }

@@ -4135,6 +4135,10 @@
       "events_one": "cita",
       "events_many": "citas",
       "events_other": "citas"
+    },
+    "computer": {
+      "inControl": "Tienes el control",
+      "asked": "{{name}} pidió tu ayuda"
     }
   }
 }

@@ -3826,6 +3826,10 @@
       },
       "nothingToday": "今日の予定はありません",
       "events_other": "件"
+    },
+    "computer": {
+      "inControl": "あなたが操作中",
+      "asked": "{{name}}があなたの手助けを求めました"
     }
   }
 }

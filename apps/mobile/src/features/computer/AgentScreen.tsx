@@ -356,8 +356,9 @@ export function AgentScreen({
   };
 
   const person = (id: string) => dir.nameOf({ type: "person", id }) || t("channel.unknownPerson");
+  // In control, the header's one line short enough to fit beside the face ("Você no controle", or who asked).
   const sub = inControl
-    ? t(ask ? "desktop.sub.controlAsked" : "desktop.sub.control", g)
+    ? t(ask ? "mobile.vidro.computer.asked" : "mobile.vidro.computer.inControl", g)
     : shown === "hidden"
       ? t("desktop.sub.hidden", { person: status?.controllerUserId ? person(status.controllerUserId) : "" })
       : live && f
@@ -893,7 +894,13 @@ export function AgentScreen({
               Keyboard.dismiss();
             }}
           />
-        ) : wide ? null : (
+        ) : wide ? null : page !== "live" ? (
+          // Until the screen shows, the pad's room stays empty (the cover above says it is opening): no glow and no
+          // finger's lesson on a pad that moves nothing yet.
+          <View style={[styles.control, { paddingBottom: insets.bottom + 12 }]}>
+            <View style={styles.padWait} />
+          </View>
+        ) : (
           <View style={[styles.control, { paddingBottom: insets.bottom + 12 }]}>
             <Trackpad
               camera={camera}
@@ -1571,6 +1578,7 @@ const styles = StyleSheet.create({
   // Take control, and Cancelar under it, as the web's stacked question (`.brw-dim__acts`).
   askActs: { alignItems: "center", gap: 4 },
   control: { paddingHorizontal: 12, paddingTop: 10, gap: 8 },
+  padWait: { height: PAD_HEIGHT },
   pad: {
     height: PAD_HEIGHT,
     borderRadius: 20,

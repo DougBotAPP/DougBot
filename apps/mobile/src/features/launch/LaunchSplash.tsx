@@ -8,11 +8,12 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
-import { svgDoBot } from "@/brand/bots";
+import { iconSvg } from "@/brand/doug-icons.js";
 import { DB_FONTES } from "@/brand/tokens";
 import { Text } from "@/ui";
+import { scopeSvgIds } from "@/ui/DougLogo";
 import { useReducedMotion, useTheme } from "@/ui/theme";
-import { LAUNCH, LOGO, NATIVE_IMAGE, waitLine } from "./logic";
+import { LAUNCH, LOGO, SPLASH_LOGO, waitLine } from "./logic";
 
 /** The agent's canvas: room around the body for the turn and the breath. */
 const BOX = Math.ceil(LOGO * 1.5);
@@ -62,7 +63,7 @@ export function LaunchSplash({
   dusk = false,
 }: LaunchSplashProps) {
   const { t } = useTranslation();
-  const { colors: c, scheme } = useTheme();
+  const { colors: c } = useTheme();
   const reduced = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -156,14 +157,14 @@ export function LaunchSplash({
     requestAnimationFrame(onShown);
   };
 
-  // The Doug, drawn by the identity's code (never an image): his eyes open at rest; leaving, they smile (he
-  // finished); with nothing happening (no network, nobody answers) they close. The same drawing as the native
-  // launch image.
-  const estado = leaving ? "terminou" : offline || eyesClosed ? "dormindo" : "ok";
+  // DougBot's official logo (rule 6 of the redesign: the lime piece with the Doug peeking from its corner), drawn by
+  // the identity's code (never an image): his eyes open at rest; leaving, they smile (he finished); with nothing
+  // happening (no network, nobody answers) they close. The same drawing as the native launch image.
+  const face = leaving ? "happy" : offline || eyesClosed ? "asleep" : "normal";
   const svgId = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const doug = useMemo(
-    () => svgDoBot({ bot: "doug", estado, tamanho: NATIVE_IMAGE, perto: false, brilho: scheme === "dark", id: svgId }),
-    [estado, scheme, svgId],
+    () => scopeSvgIds(iconSvg({ ground: "day", color: "green", face, pose: "peek" }), svgId),
+    [face, svgId],
   );
 
   const overlay = useAnimatedStyle(() => ({ opacity: shown.value }));
@@ -197,7 +198,9 @@ export function LaunchSplash({
         pointerEvents="none"
       >
         <View style={styles.agent}>
-          <SvgXml xml={doug} width={NATIVE_IMAGE} height={NATIVE_IMAGE} />
+          <View style={[styles.logo, { width: SPLASH_LOGO, height: SPLASH_LOGO, borderRadius: SPLASH_LOGO * 0.28 }]}>
+            <SvgXml xml={doug} width={SPLASH_LOGO} height={SPLASH_LOGO} />
+          </View>
         </View>
         {fontsReady ? (
           <Animated.View style={[styles.name, reduced ? styles.still : nameStyle]}>
@@ -233,6 +236,7 @@ export function LaunchSplash({
 const styles = StyleSheet.create({
   mark: { position: "absolute", width: BOX, height: BOX },
   agent: { width: BOX, height: BOX, alignItems: "center", justifyContent: "center" },
+  logo: { overflow: "hidden" },
   // Under the body (the canvas has room around it), centered on the agent.
   name: { position: "absolute", top: PAD + LOGO + 18, left: BOX / 2 - 160, width: 320, alignItems: "center" },
   word: { fontFamily: DB_FONTES.titulo500, fontWeight: "500", fontSize: 30, lineHeight: 38, letterSpacing: -1.05 },

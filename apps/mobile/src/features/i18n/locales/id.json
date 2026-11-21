@@ -3826,6 +3826,10 @@
       },
       "nothingToday": "Tidak ada agenda hari ini",
       "events_other": "acara"
+    },
+    "computer": {
+      "inControl": "Kamu yang mengendalikan",
+      "asked": "{{name}} minta bantuanmu"
     }
   }
 }

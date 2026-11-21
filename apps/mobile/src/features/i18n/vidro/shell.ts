@@ -70,6 +70,11 @@ export const shellEn = {
     portal: "your clients",
     search: "find anything",
   },
+  /** An agent's computer, in the header's one line while the person is in control. */
+  computer: {
+    inControl: "You're in control",
+    asked: "{{name}} asked for your help",
+  },
   /** Agenda (Ferramentas' tile, its screen and the home's widget): the workspace's calendar, today first. */
   agenda: {
     today: "Today",
@@ -144,6 +149,10 @@ export const shellPtBR = {
     review: "vídeos para revisar",
     portal: "seus clientes",
     search: "ache qualquer coisa",
+  },
+  computer: {
+    inControl: "Você no controle",
+    asked: "{{name}} pediu sua ajuda",
   },
   agenda: {
     today: "Hoje",

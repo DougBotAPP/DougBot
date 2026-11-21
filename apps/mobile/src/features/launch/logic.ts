@@ -29,6 +29,8 @@ export const LAUNCH = {
 
 /** The native launch image (assets/images/splash-icon.png, 512 px with the body at 56–456) is 120 pt wide. */
 export const NATIVE_IMAGE = 120;
+/** The official logo inside the launch image: 82% of it, centered, its corner the icon's (28%). */
+export const SPLASH_LOGO = Math.round(NATIVE_IMAGE * 0.82);
 /** So the agent's body there is this wide, centered on the screen: the splash starts exactly on it. */
 export const LOGO = (NATIVE_IMAGE * 400) / 512;
 /** The agent in the logo (the same as the app icon). */

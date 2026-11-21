@@ -4312,6 +4312,10 @@
       "events_few": "wydarzenia",
       "events_many": "wydarzeń",
       "events_other": "wydarzenia"
+    },
+    "computer": {
+      "inControl": "Masz kontrolę",
+      "asked": "{{name}} prosi o pomoc"
     }
   }
 }

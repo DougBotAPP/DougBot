@@ -3988,6 +3988,10 @@
       "nothingToday": "Bugün ajandada bir şey yok",
       "events_one": "etkinlik",
       "events_other": "etkinlik"
+    },
+    "computer": {
+      "inControl": "Kontrol sende",
+      "asked": "{{name}} yardımını istedi"
     }
   }
 }

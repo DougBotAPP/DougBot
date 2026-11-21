@@ -4135,6 +4135,10 @@
       "events_one": "rendez-vous",
       "events_many": "rendez-vous",
       "events_other": "rendez-vous"
+    },
+    "computer": {
+      "inControl": "Tu as le contrôle",
+      "asked": "{{name}} a demandé ton aide"
     }
   }
 }

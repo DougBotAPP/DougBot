@@ -4312,6 +4312,10 @@
       "events_few": "встречи",
       "events_many": "встреч",
       "events_other": "встречи"
+    },
+    "computer": {
+      "inControl": "Управляете вы",
+      "asked": "{{name}} просит вашей помощи"
     }
   }
 }

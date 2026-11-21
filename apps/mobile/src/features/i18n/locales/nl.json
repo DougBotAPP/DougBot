@@ -3988,6 +3988,10 @@
       "nothingToday": "Niets op de agenda vandaag",
       "events_one": "afspraak",
       "events_other": "afspraken"
+    },
+    "computer": {
+      "inControl": "Jij hebt de controle",
+      "asked": "{{name}} vroeg om je hulp"
     }
   }
 }

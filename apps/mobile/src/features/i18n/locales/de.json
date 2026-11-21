@@ -3988,6 +3988,10 @@
       "nothingToday": "Heute steht nichts an",
       "events_one": "Termin",
       "events_other": "Termine"
+    },
+    "computer": {
+      "inControl": "Du hast die Kontrolle",
+      "asked": "{{name}} hat dich um Hilfe gebeten"
     }
   }
 }
