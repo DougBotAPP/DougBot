@@ -309,7 +309,7 @@ describe("the account menu", () => {
     const card = nav.querySelector(".sidebar__me--rail") as HTMLElement;
     expect(
       [...card.querySelectorAll("a, button")].map((b) => b.getAttribute("aria-label")?.replace(/:.*/, "")),
-    ).toEqual(["Expandir barra lateral", "Ir para…", "Notificações", "Conta"]);
+    ).toEqual(["Agora", "Expandir barra lateral", "Ir para…", "Notificações", "Conta"]);
     await click(within(await openMenu()).getByRole("menuitem", { name: "Menu do workspace Acme" }));
     await settle(4);
     const sheet = screen().getByRole("dialog");

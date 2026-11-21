@@ -389,6 +389,42 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // The apps ask a light copy only of an uploaded picture (its tile and viewer): only an API client meets this.
+  "artifact.not_picture",
+  // Only an agent marks a file a draft, and only its own (docs/adr/doug-0036-drive-folders.md): its tool call reads it.
+  "drive.draft_forbidden",
+  // The companies' request form (`/empresas`) checks these fields before it sends, in Portuguese as the server says
+  // them, and the team's list offers only its own steps; the list words a client code refused itself
+  // (`companies.list.codeTaken`, `codeInvalid`).
+  "consent_required",
+  "invalid_company",
+  "invalid_interests",
+  "invalid_message",
+  "invalid_team_size",
+  "invalid_status",
+  "client_code_taken",
+  "invalid_client_code",
+  // The Mídia page always sends its reference in the `file` field: only an API client meets this.
+  "media.ref_file",
+  // The phone line's card is only its owner's, and its voice picker offers only the voices there are.
+  "phone.not_owner",
+  "phone.engine_unknown",
+  // Sending one's own work to review has no screen yet: only an API client meets these.
+  "video_review.no_place",
+  "video_review.no_title",
+  "video_review.one_video",
+  // The WhatsApp screens word these themselves (`components/whatsapp/words.ts`, the phone's
+  // `features/whatsapp/logic.ts`), and their pickers offer only members, the portal's clients and usable numbers; the
+  // portal's notice comes from the portal's webhook, never from a person.
+  "whatsapp.new_chats_limit",
+  "whatsapp.no_doug",
+  "whatsapp.voice_off",
+  "whatsapp.unheard",
+  "whatsapp.recording_long",
+  "whatsapp.not_member",
+  "whatsapp.not_client",
+  "whatsapp.number_not_found",
+  "whatsapp.portal_disconnected",
   // A card's button that already ran (docs/adr/doug-0020-doug-sector-cards.md): the button shows "Feito" from the
   // block's state, and a late second press gets the card's own "didn't go through".
   "block_act.done",

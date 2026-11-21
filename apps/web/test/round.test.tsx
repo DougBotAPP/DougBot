@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { modelChoices } from "@dougbot/client/lib/providers";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { channelNameError, toChannelName } from "@/components/NewChannelDialog";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState, withChatPrefs } from "./fake-api";
 import { proceed, startAs } from "./new-agent-flow";
 import { endExit, exitsLast, renderApp, screen, settle } from "./render";
 
@@ -33,7 +33,8 @@ const nav = () => screen().getByRole("navigation", { name: "Navegação do works
 
 describe("receipt on the right of the header line", () => {
   test("a person's message carries the check in the header aside", async () => {
-    await go(`c/${ENG_ID}`);
+    // Rows with a header line (DougBot draws bubbles unless the person picks another look; a bubble ends in its check).
+    await go(`c/${ENG_ID}`, withChatPrefs(seedState(), { channelStyle: "comfortable" }));
     const ask = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("o login está devolvendo 401")) as HTMLElement;

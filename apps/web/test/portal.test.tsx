@@ -663,7 +663,7 @@ describe("Portal in the sidebar", () => {
 
   test("only where the server has a portal: listed by default, and in Go to…", async () => {
     await go("portal", quiet(withPortal()));
-    expect(tools()).toEqual(["Início", "Portal", "Tarefas"]);
+    expect(tools()).toEqual(["Início", "Portal", "Tarefas", "Quadros"]);
     const row = within(nav()).getByRole("link", { name: "Portal" });
     expect(row.getAttribute("href")).toBe(`/org/${ORG_ID}/portal`);
     expect(row.getAttribute("data-status")).toBe("active");
@@ -671,7 +671,7 @@ describe("Portal in the sidebar", () => {
 
   test("without one nothing changes: not in the list, not in the grid, not in Personalizar", async () => {
     await go("issues", quiet(seedState()));
-    expect(tools()).toEqual(["Início", "Tarefas"]);
+    expect(tools()).toEqual(["Início", "Tarefas", "Quadros"]);
     const more = await openMore();
     expect(within(more).queryByRole("link", { name: /Portal/ })).toBeNull();
     await click(within(more).getByRole("button", { name: "Personalizar a barra lateral" }));
@@ -695,7 +695,7 @@ describe("Portal in the sidebar", () => {
         .getByRole("link", { name: /Esperando você/ })
         .getAttribute("href"),
     ).toBe(`/org/${ORG_ID}/waiting`);
-    expect(tools()).toEqual(["Início", "Esperando você", "Portal", "Tarefas"]);
+    expect(tools()).toEqual(["Início", "Esperando você", "Portal", "Tarefas", "Quadros"]);
   });
 
   test("a personal workspace's list draws rows: there the two are side by side on one row of their own", async () => {
@@ -715,7 +715,7 @@ describe("Portal in the sidebar", () => {
 
   test("moved to the grid, it leaves the list and the pair with it", async () => {
     await go("issues", quiet({ ...withPortal(), sidebarItems: { portal: "more" } }));
-    expect(tools()).toEqual(["Início", "Tarefas"]);
+    expect(tools()).toEqual(["Início", "Tarefas", "Quadros"]);
     expect(nav().querySelector(".sidebar__pair")).toBeNull();
     expect(
       within(await openMore())

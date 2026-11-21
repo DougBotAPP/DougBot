@@ -921,7 +921,7 @@ export const en = {
         whatsapp: {
           contact: "Client",
           online: "online",
-          ask: "Hi! Do you deliver tomorrow?",
+          ask: "Hi, do you deliver tomorrow?",
           answer: "We do, until 6 pm. Want me to book yours now?",
           via: "answered by the agent",
           agent: "Mark answers your number",
@@ -2826,12 +2826,25 @@ export const en = {
     phoneText: "Notifications in your pocket, to answer from anywhere.",
     appStore: "App Store",
     googlePlay: "Google Play",
+    /**
+     * The iPhone app through TestFlight, Apple's app for betas (doug-0055). The last step uses the phone app's own
+     * words: its sign-in's "Change" (mobile.auth.server.footSwitch) and "On your own server" (hosting.own.name).
+     */
+    iphone: "iPhone",
+    iphoneText: "Through TestFlight, Apple's app for betas.",
+    stepTestflight: "Install <0>TestFlight</0> from the App Store.",
+    stepInvite:
+      "Open the invitation on the iPhone, or type the code <0>{{code}}</0> in TestFlight, and install DougBot.",
+    stepServer: "In DougBot, tap Change, choose On your own server and type <0>{{host}}</0>.",
+    openInvite: "Open the invitation",
   },
   openOnPhone: {
     qr: "QR code to sign in to the DougBot app",
     making: "Making the code…",
     /** Followed by the App Store and Google Play, each marked Soon until the app is in it. */
     stepApp: "Install the DougBot app on your phone.",
+    /** The iPhone app through TestFlight (doug-0055): its invitation's code beside the link that opens it. */
+    stepAppTestflight: "On an iPhone, install DougBot through TestFlight (code {{code}}).",
     stepTailscale: "Install Tailscale on your phone and sign in with the same Tailscale account as this server.",
     /** The links to Tailscale in each store, after the step: the store's own name. */
     appStore: "App Store",
@@ -5868,6 +5881,11 @@ export const en = {
     },
   },
   home: {
+    /** Home's one line about the apps (doug-0055): closed or followed, it never comes back on that browser. */
+    apps: {
+      title: "Use DougBot on your Mac, Windows PC and iPhone",
+      action: "See the apps",
+    },
     greeting: {
       morning: "Good morning, {{name}}",
       afternoon: "Good afternoon, {{name}}",
@@ -6967,7 +6985,7 @@ export const en = {
         two: "Preferences",
         three: "Turn on Browser",
         done: "That's it. This page notices on its own, no reload needed.",
-        menuOpen: "Open agentes",
+        menuOpen: "Open DougBot",
         menuPrefs: "Preferences…",
         menuPause: "Pause",
         menuQuit: "Quit",
@@ -11679,7 +11697,7 @@ export const en = {
       antigravity: "Gemini",
       opencode: "OpenCode",
       needs: {
-        keys: "Update agentes on the computer to use a plan's key",
+        keys: "Update DougBot on the computer to use a plan's key",
       },
       noComputer: "AIs stay on the agent's computer. Connect one of yours first.",
       addComputer: "Connect a computer",
@@ -12235,7 +12253,7 @@ export const en = {
       gptLiveHint: "OpenAI's voice, on the calling service's own key.",
       qwenCredits:
         "Paid from this workspace's credits: {{perMinute}} credits a minute, by the second. Balance: {{balance}} credits, about {{minutes}} min.",
-      qwenNoWallet: "Paid in credits, which this server can't read now.",
+      qwenNoWallet: "Paid in credits, whose balance can't be read right now.",
       addCredits: "Add credits",
     },
     voices: {
@@ -16398,7 +16416,7 @@ export const en = {
       soleOwner:
         "You're the only owner of a workspace with other members. Make someone else an owner, or delete the workspace, first.",
       testFirst: "Test the connection with these settings before turning it on.",
-      providedOff: "This server doesn't offer a storage server anymore.",
+      providedOff: "The storage server isn't offered here anymore.",
       storageServer: "The storage server didn't answer. Try again in a moment.",
       voiceLength: "The recording is too long or too short.",
       sendAgain: "The file didn't arrive whole. Send it again.",
@@ -16487,6 +16505,17 @@ export const en = {
       notFound: "That GIF isn't available anymore. Pick another one.",
       gifsOff: "GIFs are off in this workspace.",
       gifsUnavailable: "GIF search didn't answer just now. Try again in a moment.",
+      refTooLarge: "That file is too large to use as a reference.",
+      refType: "Use a picture, a video or an audio file as a reference.",
+    },
+    /** The owner's phone line (docs/adr/doug-0035-phone-calls.md). */
+    phone: {
+      tokenInvalid: "The calling service refused this token.",
+      unreachable: "Couldn't reach the calling service at that address.",
+      noCredits: "The house voice is paid in credits, which aren't available here.",
+    },
+    review: {
+      noConversation: "The conversation this work came from was archived.",
     },
     role: {
       nameRequired: "A role needs a name.",
@@ -16774,6 +16803,8 @@ export const en = {
       linkRenamed: "Its link holds the skill {{name}} now.",
       noLink: "Only a skill installed from a link updates from it.",
       noPendingUpdate: "No update of this skill is waiting.",
+      fileTooLarge: "{{name}} is too large for a skill's .zip.",
+      notASkillFile: "{{name}} isn't a skill. Send the skill's folder as a .zip, or its SKILL.md.",
     },
     agentGroup: {
       notFound: "This department no longer exists.",
@@ -19472,6 +19503,11 @@ export const en = {
         testingOnPhone: "Tested on a phone",
         waitingForDevice: "Waited for a device",
         readingDashboards: "Looked at the dashboards",
+        creatingVideo: "Made a video",
+        readingWhatsApp: "Looked at WhatsApp",
+        sendingWhatsApp: "Sent a WhatsApp message",
+        readingBoards: "Looked at the boards",
+        updatingBoard: "Worked on a board",
         pushingBranch: "Asked to send code",
         deletingBranches: "Deleted branches",
         postingMessage: "Posted a message",
@@ -19597,6 +19633,11 @@ export const en = {
       testingOnPhone: "testing on a phone",
       waitingForDevice: "waiting for a device",
       readingDashboards: "looking at the dashboards",
+      creatingVideo: "making a video",
+      readingWhatsApp: "looking at WhatsApp",
+      sendingWhatsApp: "sending a WhatsApp message",
+      readingBoards: "looking at the boards",
+      updatingBoard: "working on a board",
       pushingBranch: "asking to send code",
       deletingBranches: "deleting branches",
       postingMessage: "posting a message",
@@ -19992,7 +20033,7 @@ export const en = {
     generate_image: {
       label: "Generate images",
       description:
-        "Makes images with the workspace's media credits; they land in the Drive, and on a live file when asked.",
+        "Makes images with the workspace's media credits. They land in the Drive, and on a live file when asked.",
     },
     list_issues: {
       label: "View tasks",
@@ -21227,7 +21268,7 @@ export const en = {
       /** The buttons that turn them on follow. */
       screensOffOne: "Screens are off on {{computer}}.",
       screensMissing: "{{computer}} can't show screens yet. On it:",
-      outdated: "Update agentes on {{computer}} to see {{name}}'s screen.",
+      outdated: "Update DougBot on {{computer}} to see {{name}}'s screen.",
       noScreen: "{{name}} has no screen to show here",
       noScreenHelp: "Allow the screen or the browser in Tools and access.",
       noComputer: "Choose a computer for {{name}}.",
@@ -22710,7 +22751,7 @@ export const en = {
     locale: "Told in {{language}}",
     localeLabel: "Language",
     localeHint:
-      "The language of the e-mails and messages this client's contacts get. Never guessed from a name; the team's own when it isn't picked here.",
+      "The language of the e-mails and messages this client's contacts get. Never guessed from a name: the team's own when it isn't picked here.",
     localeOwner: "The team's language",
     newLink: "New link",
     revoke: "Revoke link",

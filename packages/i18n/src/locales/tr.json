@@ -685,7 +685,7 @@
       "confirmYes": "Evet, uygulamada giriş yap",
       "confirmNo": "Bu ben değildim",
       "done": "Her şey hazır.",
-      "doneLead": "agentes uygulamasında giriş yaptınız. Bu sekmeyi kapatabilirsiniz.",
+      "doneLead": "DougBot uygulamasında giriş yaptınız. Bu sekmeyi kapatabilirsiniz.",
       "expired": "Bu isteğin süresi doldu.",
       "expiredLead": "Uygulamaya dönüp yeniden {{provider}} seçin.",
       "handover": "Diğer cihazdaki hesabınızla giriş yapılıyor…",
@@ -2673,12 +2673,19 @@
     "phone": "Telefon",
     "phoneText": "Bildirimler cebinizde, her yerden yanıt vermek için.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Apple'ın beta sürümler için uygulaması TestFlight ile.",
+    "stepTestflight": "App Store'dan <0>TestFlight</0>'ı yükleyin.",
+    "stepInvite": "Daveti iPhone'da açın veya TestFlight'a <0>{{code}}</0> kodunu yazın ve DougBot'u yükleyin.",
+    "stepServer": "DougBot'ta Değiştir'e dokunun, Kendi sunucunuzda'yı seçin ve <0>{{host}}</0> yazın.",
+    "openInvite": "Daveti aç"
   },
   "openOnPhone": {
-    "qr": "agentes uygulamasına giriş yapmak için QR kodu",
+    "qr": "DougBot uygulamasına giriş yapmak için QR kodu",
     "making": "Kod oluşturuluyor…",
-    "stepApp": "agentes uygulamasını telefonunuza yükleyin.",
+    "stepApp": "DougBot uygulamasını telefonunuza yükleyin.",
+    "stepAppTestflight": "iPhone'da DougBot'u TestFlight ile yükleyin (kod {{code}}).",
     "stepTailscale": "Telefonunuza Tailscale'i kurun ve bu sunucuyla aynı Tailscale hesabıyla giriş yapın.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -2958,6 +2965,8 @@
     "runFailed": "{{agent}} yanıt veremedi: {{reason}}",
     "runRefused": "{{agent}} yanıt vermedi. {{reason}}",
     "runFailedNoReason": "{{agent}} yanıt veremedi. Tekrar deneyin.",
+    "copyRunDetails": "Ayrıntıları kopyala",
+    "runDetailsCopied": "Ayrıntılar kopyalandı.",
     "runBusy": "{{agent}} yanıt veremedi: bilgisayar başka görevlerle meşgul kaldı. Birazdan tekrar deneyin.",
     "waitingApproval": "onay bekliyor",
     "notMemberTitle": "Bu kanalda değilsiniz",
@@ -3068,6 +3077,7 @@
     },
     "unreadDivider": "Yeni",
     "offline": "Bağlantı yok. Gönderdikleriniz bağlantı gelince kendiliğinden gider.",
+    "serverReconnecting": "DougBot'a yeniden bağlanılıyor. Gönderdiklerin bağlantı dönünce kendiliğinden gider.",
     "backOnline": "Yeniden bağlandı",
     "sendingOffline": "bağlantı gelince gönderilir",
     "endOfReply": "Yanıtın sonu",
@@ -5436,6 +5446,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "DougBot'u Mac, Windows PC ve iPhone'da kullanın",
+      "action": "Uygulamaları gör"
+    },
     "greeting": {
       "morning": "Günaydın, {{name}}",
       "afternoon": "İyi günler, {{name}}",
@@ -6040,7 +6054,7 @@
     "noInstructions": "{{name}} için henüz talimat yok. Nasıl çalışması gerektiğini yazın.",
     "noInstructions_female": "{{name}} için henüz talimat yok. Nasıl çalışması gerektiğini yazın.",
     "savedToast": "{{name}} için yapılan değişiklikler kaydedildi.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "yerleşik izinler",
     "connectHint": "Hizmetleri bağla",
     "subtitle": "{{role}} · sahibi <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6471,7 +6485,7 @@
         "two": "Tercihler",
         "three": "Tarayıcıyı açın",
         "done": "Hepsi bu. Bu sayfa bunu kendisi fark eder, yenilemeye gerek yok.",
-        "menuOpen": "agentes'i aç",
+        "menuOpen": "DougBot'i aç",
         "menuPrefs": "Tercihler…",
         "menuPause": "Duraklat",
         "menuQuit": "Çık",
@@ -6655,7 +6669,7 @@
       "setAll": "Tümünü değiştir",
       "connectors": "{{org}} bağlayıcıları",
       "connectorsPersonal": "Bağlayıcılarınız",
-      "builtin": "agentes içinde yerleşik",
+      "builtin": "DougBot içinde yerleşik",
       "noMatch": "“{{q}}” ile eşleşen bir şey yok",
       "noneHere": "Bu filtrede bir şey yok",
       "library": "Beceri kütüphanesi",
@@ -7771,6 +7785,7 @@
     "create": "{{name}} oluştur",
     "createBlank": "Ajan oluştur",
     "failed": "Oluşturulamadı: {{reason}}",
+    "stillCreating": "Hâlâ oluşturuluyor. Bu biraz daha sürebilir.",
     "level": {
       "read": "Okur",
       "write": "Okur ve yazar"
@@ -9475,7 +9490,7 @@
         "pr_opened": "GitHub'da PR açıldı"
       },
       "issue": {
-        "created": "agentes'te görev oluşturuldu"
+        "created": "DougBot'ta görev oluşturuldu"
       },
       "deploy": {
         "succeeded": "Dağıtım tamamlandı"
@@ -11236,14 +11251,13 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Plan anahtarı kullanmak için bilgisayardaki agentes uygulamasını güncelleyin"
+        "keys": "Plan anahtarı kullanmak için bilgisayardaki DougBot uygulamasını güncelleyin"
       },
       "noComputer": "Hesaplar bağlı bir bilgisayarda kalır. Önce kendi bilgisayarlarınızdan birini bağlayın.",
       "addComputer": "Bilgisayar bağla",
       "needsCloud": {
         "online": "{{computer}} yeniden başlıyor ya da yeniden bağlanıyor. Geri döndüğünde bu kendiliğinden değişir.",
         "installing": "{{program}}, {{computer}} üzerine kuruluyor. Bittiğinde bu kendiliğinden değişir.",
-        "updating": "{{program}}, {{computer}} üzerinde güncelleniyor. Bittiğinde bu kendiliğinden değişir.",
         "runnerOld": "{{computer}} üzerindeki DougBot programı eski ve güncelleme yolda. Bittiğinde bu kendiliğinden değişir.",
         "execOff": "{{computer}} henüz {{program}} çalıştıramıyor. İlgileniyoruz, bu kendiliğinden değişir.",
         "toolOff": "{{program}}, {{computer}} üzerinde henüz izinli değil. Bu bizim tarafımızda: daha sonra yeniden dene.",
@@ -11444,6 +11458,22 @@
     "note": "Düzenlemek, {{name}} ajanının talimatlarını, rolünü, becerilerini ve rutinlerini değiştirmek demektir. Uygulamalar, bütçe ve sahip, ajanları düzenleyenlerde kalır.",
     "summary": {
       "owner": "Yalnızca sorumlusu"
+    },
+    "change": "Değiştir",
+    "saved": "{{name}} ajanını kimlerin düzenleyebileceği kaydedildi",
+    "access": {
+      "text": "{{name}} ajanının nasıl çalıştığını başka kimlerin değiştirebileceğini seç: çalışma şekli, rolü, becerileri ve tekrarlanan görevleri.",
+      "base": "{{name}} ajanıyla kim ilgileniyor",
+      "baseDetail": "Sorumlusu, yöneticiler ve ajanları düzenleyip onunla konuşabilen herkes",
+      "level": "Düzenleyebilir",
+      "out": "Düzenlemez",
+      "roleDetail": "Bu role sahip herkes, şimdi ve sonra",
+      "roles": "Roller",
+      "people": "Kişiler",
+      "add": "Rol veya kişi ekle",
+      "addSearch": "Rol ve kişi ara",
+      "noMatch": "Kimse bulunamadı",
+      "levelOf": "{{name}} neler yapabilir"
     }
   },
   "composer": {
@@ -15137,6 +15167,16 @@
       "read_artifact": "Drive'daki dosyayı oku",
       "list_artifacts": "Drive dosyalarını listele",
       "share_artifact": "Dosyayı paylaş",
+      "read_spreadsheet": "E-tabloyu oku",
+      "edit_spreadsheet": "E-tabloyu düzenle",
+      "create_presentation": "Sunum oluştur",
+      "read_presentation": "Sunumu oku",
+      "edit_presentation": "Sunumu düzenle",
+      "create_canvas": "Tuval oluştur",
+      "read_canvas": "Tuvali oku",
+      "edit_canvas": "Tuvali düzenle",
+      "read_document": "Belgeyi oku",
+      "edit_document": "Belgeyi düzenle",
       "upload_file": "Dosya yükle",
       "import_file": "Dosyayı içe aktar",
       "export_file": "Dosyayı dışa aktar",
@@ -15150,6 +15190,8 @@
       "commit_co_author": "Commit'lerdeki ajan satırını aç veya kapat",
       "web_search": "Web'de ara",
       "web_fetch": "Web sayfasını oku",
+      "image_search": "Görsel ara",
+      "place_search": "Yer ara",
       "create_routine": "Rutin oluştur",
       "update_routine": "Rutini güncelle",
       "delete_routine": "Rutini sil",
@@ -15199,19 +15241,7 @@
       "ignore_usage_limit": "Kullanım sınırını yok say",
       "send_feedback": "Geri bildirim gönder",
       "offer_feedback": "Sorun bildirmeyi öner",
-      "contact_support": "Destekten yardım istemek",
-      "read_spreadsheet": "E-tabloyu oku",
-      "edit_spreadsheet": "E-tabloyu düzenle",
-      "create_presentation": "Sunum oluştur",
-      "read_presentation": "Sunumu oku",
-      "edit_presentation": "Sunumu düzenle",
-      "create_canvas": "Tuval oluştur",
-      "read_canvas": "Tuvali oku",
-      "edit_canvas": "Tuvali düzenle",
-      "read_document": "Belgeyi oku",
-      "edit_document": "Belgeyi düzenle",
-      "image_search": "Görsel ara",
-      "place_search": "Yer ara"
+      "contact_support": "Destekten yardım istemek"
     }
   },
   "toolReview": {
@@ -16119,7 +16149,17 @@
       "off": "Bu çalışma alanında GIF'ler ve çıkartmalar kapalı.",
       "notFound": "O GIF artık kullanılamıyor. Başka birini seçin.",
       "gifsOff": "Bu çalışma alanında GIF'ler kapalı.",
-      "gifsUnavailable": "GIF araması şu anda yanıt vermedi. Birazdan tekrar deneyin."
+      "gifsUnavailable": "GIF araması şu anda yanıt vermedi. Birazdan tekrar deneyin.",
+      "refTooLarge": "Bu dosya referans olarak kullanmak için çok büyük.",
+      "refType": "Referans olarak bir görsel, video ya da ses dosyası kullan."
+    },
+    "phone": {
+      "tokenInvalid": "Arama hizmeti bu tokenı reddetti.",
+      "unreachable": "O adresteki arama hizmetine ulaşılamadı.",
+      "noCredits": "Ev sesi kredilerle ödenir, krediler burada kullanılamıyor."
+    },
+    "review": {
+      "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
     "role": {
       "nameRequired": "Bir rolün adı olmalı.",
@@ -16310,6 +16350,29 @@
       "foldersFull": "Bu çalışma alanında zaten {{max}} klasör var.",
       "folderName": "Klasöre bir ad ver."
     },
+    "live": {
+      "readOnly": "Bu dosya artık salt okunur, bu yüzden değiştirilemez.",
+      "tooLarge": "Bu dosya boyut sınırına ulaştı. Önce içinden bir şey kaldırın.",
+      "assetTooLarge": "Görsel, görsel başına sınır olan {{max}} MB'ı aşıyor.",
+      "assetType": "Bu dosyaya yalnızca görsel eklenebilir: PNG, JPEG, WebP veya GIF.",
+      "liveOnly": "Bu dosya bulunduğu yerde düzenlenir, bu yüzden bütünüyle başkasıyla değiştirilemez."
+    },
+    "office": {
+      "unreadable": "Bu dosya burada açılamadı. Hasarlı olabilir. Kendi uygulamasında açmak için indirin.",
+      "tooLarge": "Bu dosya burada açılamayacak kadar büyük. Kendi uygulamasında görmek için indirin.",
+      "unsupported": "Bunun gibi dosyalar yalnızca indirilebilir.",
+      "encrypted": "Bu dosya şifreyle korunuyor, bu yüzden onu yalnızca kendi uygulaması açabilir.",
+      "tooLargeToEdit": "Bu dosya burada düzenlenemeyecek kadar büyük. Yine de görebilir ve indirebilirsiniz."
+    },
+    "images": {
+      "noModel": "Görsel oluşturmak için çalışma alanı ayarlarına bir OpenAI, Gemini veya OpenRouter anahtarı ekleyin.",
+      "modelUnavailable": "Bu görsel yapay zekası artık çalışma alanında kullanılamıyor. Başka birini seçin.",
+      "reference": "Başlangıç noktası olarak bu tuvalden en fazla 4 görsel seçin.",
+      "notCanvas": "Görseller yalnızca bir tuvalde oluşturulabilir.",
+      "rate": "Son bir saatte çok fazla görsel istediniz. Biraz sonra tekrar deneyin.",
+      "personLimit": "Bu ayki yapay zeka kullanım sınırınıza ulaştınız.",
+      "provider": "Yapay zeka bunu şu anda yapamadı. Biraz sonra tekrar deneyin."
+    },
     "device": {
       "notLinkMaker": "Bu bilgisayarı yalnızca bağlantıyı oluşturan kişi katılmaya izin verebilir.",
       "widenForbidden": "Yöneticiler birinin kendi cihazını kimin kullanabileceğini yalnızca daraltabilir.",
@@ -16360,7 +16423,9 @@
       "linkHoldsSeveral": "Bağlantısında artık birden fazla beceri var. Bunu kendi klasöründen yeniden yükleyin.",
       "linkRenamed": "Bağlantısında artık {{name}} becerisi var.",
       "noLink": "Yalnızca bağlantıdan yüklenen bir beceri oradan güncellenir.",
-      "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok."
+      "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok.",
+      "fileTooLarge": "{{name}}, bir becerinin .zip dosyası için çok büyük.",
+      "notASkillFile": "{{name}} bir beceri değil. Becerinin klasörünü .zip olarak ya da SKILL.md dosyasını gönder."
     },
     "agentGroup": {
       "notFound": "Bu departman artık yok.",
@@ -16438,29 +16503,6 @@
     "feedback": {
       "filesGone": "Eklediğiniz bir dosya artık yok. Yeniden ekleyin.",
       "filesPending": "Gönderilmeyi bekleyen çok fazla dosya var. Bazılarını gönderip ya da kaldırıp tekrar deneyin."
-    },
-    "live": {
-      "readOnly": "Bu dosya artık salt okunur, bu yüzden değiştirilemez.",
-      "tooLarge": "Bu dosya boyut sınırına ulaştı. Önce içinden bir şey kaldırın.",
-      "assetTooLarge": "Görsel, görsel başına sınır olan {{max}} MB'ı aşıyor.",
-      "assetType": "Bu dosyaya yalnızca görsel eklenebilir: PNG, JPEG, WebP veya GIF.",
-      "liveOnly": "Bu dosya bulunduğu yerde düzenlenir, bu yüzden bütünüyle başkasıyla değiştirilemez."
-    },
-    "office": {
-      "unreadable": "Bu dosya burada açılamadı. Hasarlı olabilir. Kendi uygulamasında açmak için indirin.",
-      "tooLarge": "Bu dosya burada açılamayacak kadar büyük. Kendi uygulamasında görmek için indirin.",
-      "unsupported": "Bunun gibi dosyalar yalnızca indirilebilir.",
-      "encrypted": "Bu dosya şifreyle korunuyor, bu yüzden onu yalnızca kendi uygulaması açabilir.",
-      "tooLargeToEdit": "Bu dosya burada düzenlenemeyecek kadar büyük. Yine de görebilir ve indirebilirsiniz."
-    },
-    "images": {
-      "noModel": "Görsel oluşturmak için çalışma alanı ayarlarına bir OpenAI, Gemini veya OpenRouter anahtarı ekleyin.",
-      "modelUnavailable": "Bu görsel yapay zekası artık çalışma alanında kullanılamıyor. Başka birini seçin.",
-      "reference": "Başlangıç noktası olarak bu tuvalden en fazla 4 görsel seçin.",
-      "notCanvas": "Görseller yalnızca bir tuvalde oluşturulabilir.",
-      "rate": "Son bir saatte çok fazla görsel istediniz. Biraz sonra tekrar deneyin.",
-      "personLimit": "Bu ayki yapay zeka kullanım sınırınıza ulaştınız.",
-      "provider": "Yapay zeka bunu şu anda yapamadı. Biraz sonra tekrar deneyin."
     }
   },
   "machines": {
@@ -17399,7 +17441,7 @@
     "reconnectDoneText": "{{name}}, {{org}} çalışma alanına geri döndü.",
     "deniedTitle": "Bağlanmadı",
     "denied": "Bilgisayar bağlanmadı. Onu açan siz değilseniz kimse erişim almadı.",
-    "home": "agentes'e git"
+    "home": "DougBot'a git"
   },
   "apps": {
     "connect": "Uygulama bağla",
@@ -17632,7 +17674,7 @@
       "done": "{{app}} uygulamasına geri dönebilirsiniz.",
       "cancelledTitle": "Bağlantı iptal edildi",
       "cancelled": "Hiçbir şey paylaşılmadı.",
-      "goHome": "DougBot'e git",
+      "goHome": "DougBot'a git",
       "language": "Dil",
       "error": {
         "app_desconhecido": "Bu uygulamayı tanımıyoruz",
@@ -18893,6 +18935,11 @@
         "testingOnPhone": "Telefonda test etti",
         "waitingForDevice": "Bir cihazı bekledi",
         "readingDashboards": "Panolara baktı",
+        "creatingVideo": "Bir video oluşturdu",
+        "readingWhatsApp": "WhatsApp’a baktı",
+        "sendingWhatsApp": "WhatsApp mesajı gönderdi",
+        "readingBoards": "Panolara baktı",
+        "updatingBoard": "Bir pano üzerinde çalıştı",
         "pushingBranch": "Kod göndermek için izin istedi",
         "deletingBranches": "Dalları sildi",
         "postingMessage": "Bir mesaj paylaştı",
@@ -19017,6 +19064,11 @@
       "testingOnPhone": "telefonda test ediyor",
       "waitingForDevice": "bir cihazı bekliyor",
       "readingDashboards": "panolara bakıyor",
+      "creatingVideo": "video oluşturuyor",
+      "readingWhatsApp": "WhatsApp’a bakıyor",
+      "sendingWhatsApp": "WhatsApp mesajı gönderiyor",
+      "readingBoards": "panolara bakıyor",
+      "updatingBoard": "bir pano üzerinde çalışıyor",
       "pushingBranch": "kod göndermek için izin istiyor",
       "deletingBranches": "dalları siliyor",
       "postingMessage": "bir mesaj paylaşıyor",
@@ -19312,6 +19364,54 @@
       "label": "Kendi dosyalarını temizle",
       "description": "Oluşturduğu ve kimsenin ihtiyaç duymadığı dosyaları çöp kutusuna taşır (geri yüklemek için 30 gün)."
     },
+    "read_spreadsheet": {
+      "label": "E-tabloyu oku",
+      "description": "Bir e-tablonun hücrelerini ve formüllerini okur."
+    },
+    "read_presentation": {
+      "label": "Sunumu oku",
+      "description": "Bir sunumun slaytlarını ve notlarını okur."
+    },
+    "read_canvas": {
+      "label": "Tuvali oku",
+      "description": "Bir tuvalde olanları okur: görseller, notlar ve metinler."
+    },
+    "create_spreadsheet": {
+      "label": "E-tablo oluştur",
+      "description": "İlk satırlarıyla birlikte bir e-tablo oluşturur."
+    },
+    "edit_spreadsheet": {
+      "label": "E-tabloyu düzenle",
+      "description": "Kişiler izlerken hücreleri, formülleri, biçimleri, satırları ve sayfaları değiştirir."
+    },
+    "create_presentation": {
+      "label": "Sunum oluştur",
+      "description": "Slaytlarıyla birlikte bir sunum oluşturur."
+    },
+    "edit_presentation": {
+      "label": "Sunumu düzenle",
+      "description": "Kişiler izlerken slaytları, metinlerini, görsellerini, grafiklerini ve notlarını değiştirir."
+    },
+    "create_canvas": {
+      "label": "Tuval oluştur",
+      "description": "Görseller, notlar ve fikirler için bir tuval oluşturur."
+    },
+    "edit_canvas": {
+      "label": "Tuvali düzenle",
+      "description": "Not, metin, görsel ve ok ekler ve taşır."
+    },
+    "read_document": {
+      "label": "Belgeyi oku",
+      "description": "Bir belgenin metnini blok blok okur."
+    },
+    "edit_document": {
+      "label": "Belgeyi düzenle",
+      "description": "Kişiler izlerken bir belgenin metnini yazar, yeniden yazar ve biçimlendirir."
+    },
+    "generate_image": {
+      "label": "Görsel oluştur",
+      "description": "Workspace'in medya kredileriyle görsel üretir. Görseller Drive'a, istenirse canlı bir dosyaya da gider."
+    },
     "list_issues": {
       "label": "Görevleri gör",
       "description": "Görevleri listeler ve açar."
@@ -19595,54 +19695,6 @@
     "desktop_screenshot": {
       "label": "Masaüstünün ekran görüntüsünü al",
       "description": "Ajanın masaüstünün görüntüsünü kendi klasörüne kaydeder."
-    },
-    "read_spreadsheet": {
-      "label": "E-tabloyu oku",
-      "description": "Bir e-tablonun hücrelerini ve formüllerini okur."
-    },
-    "read_presentation": {
-      "label": "Sunumu oku",
-      "description": "Bir sunumun slaytlarını ve notlarını okur."
-    },
-    "read_canvas": {
-      "label": "Tuvali oku",
-      "description": "Bir tuvalde olanları okur: görseller, notlar ve metinler."
-    },
-    "create_spreadsheet": {
-      "label": "E-tablo oluştur",
-      "description": "İlk satırlarıyla birlikte bir e-tablo oluşturur."
-    },
-    "edit_spreadsheet": {
-      "label": "E-tabloyu düzenle",
-      "description": "Kişiler izlerken hücreleri, formülleri, biçimleri, satırları ve sayfaları değiştirir."
-    },
-    "create_presentation": {
-      "label": "Sunum oluştur",
-      "description": "Slaytlarıyla birlikte bir sunum oluşturur."
-    },
-    "edit_presentation": {
-      "label": "Sunumu düzenle",
-      "description": "Kişiler izlerken slaytları, metinlerini, görsellerini, grafiklerini ve notlarını değiştirir."
-    },
-    "create_canvas": {
-      "label": "Tuval oluştur",
-      "description": "Görseller, notlar ve fikirler için bir tuval oluşturur."
-    },
-    "edit_canvas": {
-      "label": "Tuvali düzenle",
-      "description": "Not, metin, görsel ve ok ekler ve taşır."
-    },
-    "read_document": {
-      "label": "Belgeyi oku",
-      "description": "Bir belgenin metnini blok blok okur."
-    },
-    "edit_document": {
-      "label": "Belgeyi düzenle",
-      "description": "Kişiler izlerken bir belgenin metnini yazar, yeniden yazar ve biçimlendirir."
-    },
-    "generate_image": {
-      "label": "Görsel oluştur",
-      "description": "Çalışma alanının görsel yapay zekasıyla sohbette veya bir tuvalde görseller oluşturur. Ajanın bütçesinden ödenir."
     }
   },
   "browser": {
@@ -20498,7 +20550,7 @@
       "screensOff": "{{computer}} üzerinde ekranlar kapalı. Oradan açın:",
       "screensOffOne": "Ekranlar {{computer}} üzerinde kapalı.",
       "screensMissing": "{{computer}} henüz ekran gösteremiyor. İlgileniyoruz:",
-      "outdated": "{{name}} ajanının ekranını görmek için {{computer}} üzerindeki agentes uygulamasını güncelleyin.",
+      "outdated": "{{name}} ajanının ekranını görmek için {{computer}} üzerindeki DougBot uygulamasını güncelleyin.",
       "noScreen": "{{name}} ajanının burada gösterilecek bir ekranı yok",
       "noScreenHelp": "Araçlar ve erişim bölümünden ekrana veya tarayıcıya izin verin.",
       "noComputer": "{{name}} için bir bilgisayar seçin.",
@@ -20644,7 +20696,7 @@
       "browser": "Tarayıcı",
       "screen": "Bilgisayar ekranı",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Düşünüyor",
       "inside": "{{program}} · {{detail}}"
     },
@@ -21369,18 +21421,18 @@
     "savedEveryonePersonal": "Artık buradaki herkes dosyayı görüyor.",
     "savedPeople": "Artık seçtiğiniz kişiler dosyayı görüyor.",
     "savedConversation": "Artık dosyayı yalnızca sohbet görüyor.",
-    "undo": "Geri al",
-    "fileRef": "Dosya {{title}}",
-    "fileRefNone": "Erişim olmayan dosya",
-    "also": "{{text}}. {{who}} ile de paylaşıldı.",
-    "someOnlyHere": "Bu bağlantılardan bazılarını yalnızca dosyayı zaten görenler açabilir.",
     "onlyYou": "Yalnızca siz",
     "onlyMaker": "Yalnızca {{name}}",
     "onlyYouLink": "Bu bağlantıyı yalnızca siz açabilirsiniz.",
     "onlyMakerLink": "Bu bağlantıyı yalnızca {{name}} açabilir.",
     "readOnlyDrive": "Dosyayı kimin göreceğini yalnızca onu oluşturan kişi ve yöneticiler değiştirebilir.",
     "savedOnlyYou": "Dosyayı artık yalnızca siz görüyorsunuz.",
-    "savedOnlyMaker": "Dosyayı artık yalnızca {{name}} görüyor."
+    "savedOnlyMaker": "Dosyayı artık yalnızca {{name}} görüyor.",
+    "undo": "Geri al",
+    "fileRef": "Dosya {{title}}",
+    "fileRefNone": "Erişim olmayan dosya",
+    "also": "{{text}}. {{who}} ile de paylaşıldı.",
+    "someOnlyHere": "Bu bağlantılardan bazılarını yalnızca dosyayı zaten görenler açabilir."
   },
   "linkErrors": {
     "signIn": {
@@ -21724,6 +21776,8 @@
     "photosHint": "En fazla {{images}} fotoğraf ({{imageMb}} MB).",
     "photoType": "Yalnızca fotoğraf eklenebilir.",
     "photosTooMany": "Bir geri bildirime en fazla {{images}} fotoğraf eklenebilir.",
+    "device": "Cihaz ayrıntılarını ekle",
+    "deviceHint": "Tarayıcı, pencere boyutu, tema, saat dilimi ve son hatalar. Sorunu bulmaya yardımcı olur.",
     "send": "Gönder",
     "thanks": "Ulaştı. Teşekkürler.",
     "reply": "Hepsi okunur. Gerekirse yanıt {{email}} adresine gelir.",
@@ -21923,12 +21977,18 @@
     "noticesNoNumbers": "Henüz bağlı numara yok. Ayarlar › WhatsApp bölümünden bir tane bağlayın, oradan da haberdar edin.",
     "locale": "{{language}} bildirilir",
     "localeLabel": "Dil",
-    "localeHint": "Bu müşterinin kişilerine giden e-posta ve mesajların dili. Bir addan asla tahmin edilmez; burada seçilmezse ekibinizin dili kullanılır.",
+    "localeHint": "Bu müşterinin kişilerine giden e-posta ve mesajların dili. Bir addan asla tahmin edilmez: burada seçilmezse ekibinizin dili kullanılır.",
     "localeOwner": "Ekibinizin dili",
     "newLink": "Yeni bağlantı",
     "revoke": "Bağlantıyı iptal et"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Ekip onayladı",
+      "in_review": "Ekibin incelemesinde",
+      "changes": "Ekibin istediği değişiklikler",
+      "open": "İnceleme'de aç"
+    },
     "title": "Portal",
     "subtitle": "Müşterilerinizin onayladıkları, müşteri bazında",
     "overview": "Genel bakış",
@@ -22248,6 +22308,8 @@
       "status": {
         "late_one": "{{count}} gecikti",
         "late_other": "{{count}} gecikti",
+        "send_one": "Yüklenecek {{count}} öğe",
+        "send_other": "Yüklenecek {{count}} öğe",
         "schedule_one": "{{count}} planlanacak",
         "schedule_other": "{{count}} planlanacak",
         "client_one": "{{count}} müşteride",

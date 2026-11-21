@@ -478,7 +478,12 @@ describe("share_artifact", () => {
     await join(bob.id);
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, bob.id, f.org.id, f.general.id, { body: "@dev manda" });
     await drainOutbox(f.db, f.handlers);
-    const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.channelId, f.general.id));
+    // Bob's run is the last one started in #general (a select keeps no order of its own).
+    const runs = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(eq(schema.agentRuns.channelId, f.general.id))
+      .orderBy(schema.agentRuns.createdAt);
     const asked = runs.at(-1);
     if (!asked) throw new Error("no run");
     expect((await call(ctxOf(asked), "share_artifact", { artifact_id: id })).isError).toBe(true);

@@ -36,6 +36,19 @@ describe("DOUG_CLIENT_CODE (ADR doug-0032)", () => {
     expect(me).not.toHaveProperty("client");
   });
 
+  test("the iPhone app's TestFlight link and its code, DougBot's by default and off with `off` (doug-0055)", async () => {
+    t = await createTestServer();
+    expect(await instance()).toMatchObject({
+      testflight: { url: "https://testflight.apple.com/join/AEMk4kub", code: "AEMk4kub" },
+    });
+    await t.close();
+    t = await createTestServer({ env: { IOS_TESTFLIGHT_URL: "https://testflight.apple.com/join/Zz9/" } });
+    expect(await instance()).toMatchObject({ testflight: { code: "Zz9" } });
+    await t.close();
+    t = await createTestServer({ env: { IOS_TESTFLIGHT_URL: "off" } });
+    expect(await instance()).toMatchObject({ testflight: null });
+  });
+
   test("the example client's overrides reach the apps, in /api/instance and in /me", async () => {
     t = await createTestServer({ client: await exampleClient() });
     expect(await instance()).toMatchObject({

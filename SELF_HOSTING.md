@@ -303,6 +303,15 @@ curl -fsSL https://dougbot.app/install | AGENTES_SETUP_TAILSCALE_KEY='tskey-clie
 - An OAuth client with another tag: `--tailscale-tag tag:<name>` (default `tag:agentes`).
 - Without `--json` and without a terminal, answers are read from stdin, one per line; an empty line
   or the end of the input takes the default.
+- Setting it up for someone else (docs/adr/doug-0055-plug-and-play-install.md):
+  `--owner-claim <sha256>` writes `OWNER_CLAIM_SHA256` before the app's first start, so only the owner
+  link you hand over (`<url>/owner#claim=<token>`, Sign-up below) creates the first account, and
+  `--operator-port <port>` turns on the operator API for your own panel: an `OPERATOR_API_TOKEN` in
+  `.env`, made once and never printed (read it from `.env` over SSH), and a
+  `docker-compose.override.yml` (beside `compose.yaml`, `compose.override.yaml`) publishing it on
+  `127.0.0.1:<port>` only, the first line saying the setup wrote it. Both are safe to run again: the
+  token stays, the override is rewritten only when it changes, and an override of your own is left
+  alone (the run stops and says what to add).
 
 Done:
 
@@ -315,6 +324,8 @@ Done:
   "ownerExists": false,
   "appLink": "agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net",
   "phoneLink": "agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net",
+  "desktopDownload": "https://dougbot.app/download",
+  "testflight": { "url": "https://testflight.apple.com/join/AEMk4kub", "code": "AEMk4kub" },
   "computer": "on",
   "telemetry": "on",
   "nextSteps": ["On a computer or phone signed in to your tailnet, open https://agentes.tail1234.ts.net and create your account: the first one owns this instance.", "…"]
@@ -322,7 +333,9 @@ Done:
 ```
 
 Give the person `url`, `appLink` (it opens the DougBot phone or desktop app on this server;
-`null` for an http address, which the phone app doesn't open) and `nextSteps`: the first account,
+`null` for an http address, which the phone app doesn't open), `desktopDownload` (the Mac and Windows
+app), `testflight` (the iPhone app before the App Store lists it, `IOS_TESTFLIGHT_URL`; `null` when
+`off`) and `nextSteps`: the first account,
 created from a device in the tailnet, owns the instance. `computer` is `on` when this server is its
 agents' computer, `off` when answered no, and `skipped` where it can't be.
 A failure names the check, what happened and the fix:
@@ -851,7 +864,7 @@ they're signed in with that address confirmed. Approving lets in at once a confi
 that address when the code proved it or that account asked. Anyone else gets an email invitation
 (without email, the admin gets its link to send). Keep sign-up closed on an instance reachable from
 the internet. To keep the first account for its owner, set `OWNER_CLAIM_SHA256` to the SHA-256 (hex)
-of a one-time token (the setup doesn't make one yet); then only `<PUBLIC_URL>/owner#claim=<token>`
+of a one-time token (the setup writes one you made with `--owner-claim`); then only `<PUBLIC_URL>/owner#claim=<token>`
 creates it, with a password, and every other sign-up waits until it has. In the folder with `.env`:
 
 ```sh
@@ -1040,7 +1053,7 @@ for another day, `--org <workspace id>` for one workspace).
 agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive, never
 messages, files, names or sites. The first goes about an hour after the server first starts, then one a
 day at that time, restarts or not (one that came due while the server was off goes about 10 minutes
-after it starts again), as JSON in a POST to `TELEMETRY_URL` (`https://dougbot.app/api/telemetry`).
+after it starts again), as JSON in a POST to `TELEMETRY_URL` (`https://painel.dougbot.app/v1/report`).
 It passes through Cloudflare, which sits in front of DougBot and decrypts it on the way.
 A send that fails is tried again three times within about 2.5 hours, then dropped: the next day's
 report replaces it. These are all its fields:

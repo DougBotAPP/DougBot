@@ -99,7 +99,7 @@ describe("Configurações do workspace", () => {
       seedState({ telemetry: { enabled: true, envOff: false, report: { report: 1, people: { total: 3 } } } }),
     );
     const card = screen().getByRole("region", { name: "Estatísticas de uso" });
-    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao agentes.chat" });
+    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao DougBot" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     // What is counted is the ⓘ's; no line under the switch while it can be changed.
     expect(describedBy(toggle)).toEqual([
@@ -118,7 +118,7 @@ describe("Configurações do workspace", () => {
   test("usage statistics: with TELEMETRY=off the switch is off and the card says why; others never see it", async () => {
     await go(seedState({ telemetry: { enabled: true, envOff: true, report: { report: 1 } } }));
     const card = screen().getByRole("region", { name: "Estatísticas de uso" });
-    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao agentes.chat" });
+    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao DougBot" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(toggle.hasAttribute("disabled")).toBe(true);
     // Locked: one line says where it was turned off.
@@ -153,7 +153,7 @@ describe("Configurações do workspace", () => {
       await go(seedState({ telemetry: { enabled: true, envOff: true, report: { report: 1, install: "desktop" } } }));
       const here = screen().getByRole("region", { name: "Estatísticas de uso" });
       expect(here.querySelector(".settings-row__status")?.textContent).toBe(
-        "Desligado no app do agentes.chat deste computador.Abrir Servidores",
+        "Desligado no app do DougBot deste computador.Abrir Servidores",
       );
       await click(within(here).getByRole("button", { name: "Abrir Servidores" }));
       expect(asked).toContainEqual({ kind: "prefs", tab: "servers" });

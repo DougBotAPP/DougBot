@@ -206,10 +206,11 @@ describe("links to the help pages", () => {
 });
 
 describe("the install page", () => {
-  test("is a self-hosted page, at agentes.chat/docs in English for the CLI and the settings", () => {
+  test("is a self-hosted page, on this instance's site for the CLI and the settings", () => {
     expect(HELP_PAGES[INSTALL_PAGE]).toBe("selfhost");
-    expect(INSTALL_DOCS_URL).toBe("https://agentes.chat/docs/install-on-a-server");
-    expect(helpDocsUrl(INSTALL_PAGE, "pt-BR")).toBe("https://agentes.chat/pt/docs/install-on-a-server");
+    // This instance's docs are on its own site, which reads the reader's language (BRAND_SITE, docs.ts).
+    expect(INSTALL_DOCS_URL).toBe("https://dougbot.app/docs/install-on-a-server");
+    expect(helpDocsUrl(INSTALL_PAGE, "pt-BR")).toBe("https://dougbot.app/docs/install-on-a-server");
   });
 
   test("every self-hosted pointer outside this package says its URL, and none points at the repository's file", () => {
@@ -243,16 +244,17 @@ describe("help pages in every language", () => {
       expect({ code, missing: SLUGS.filter((slug) => !pages[slug]) }).toEqual({ code, missing: [] });
   });
 
-  test("an old address goes to its docs page, English where the language has none, the index where none exists", () => {
-    expect(helpDocsUrl("memory", "pt-BR")).toBe("https://agentes.chat/pt/docs/memory");
-    expect(helpDocsUrl("memory", "zh-Hans")).toBe("https://agentes.chat/zh/docs/memory");
-    expect(helpDocsUrl("memory", "ja")).toBe("https://agentes.chat/ja/docs/memory");
-    expect(helpDocsUrl(undefined, "de")).toBe("https://agentes.chat/de/docs");
-    expect(helpDocsUrl("nope", "en")).toBe("https://agentes.chat/docs");
+  test("an old address goes to its docs page on this instance's site, the index where none exists", () => {
+    // One address per page: the site reads the reader's language itself (BRAND_SITE, docs.ts).
+    expect(helpDocsUrl("memory", "pt-BR")).toBe("https://dougbot.app/docs/memory");
+    expect(helpDocsUrl("memory", "zh-Hans")).toBe("https://dougbot.app/docs/memory");
+    expect(helpDocsUrl("memory", "ja")).toBe("https://dougbot.app/docs/memory");
+    expect(helpDocsUrl(undefined, "de")).toBe("https://dougbot.app/docs");
+    expect(helpDocsUrl("nope", "en")).toBe("https://dougbot.app/docs");
     const ja = HELP.ja.memory;
     delete HELP.ja.memory;
     try {
-      expect(helpDocsUrl("memory", "ja")).toBe("https://agentes.chat/docs/memory");
+      expect(helpDocsUrl("memory", "ja")).toBe("https://dougbot.app/docs/memory");
     } finally {
       HELP.ja.memory = ja;
     }

@@ -671,7 +671,7 @@
       "confirmYes": "Ya, masukkan aplikasinya",
       "confirmNo": "Ini bukan aku",
       "done": "Beres.",
-      "doneLead": "Kamu sudah masuk di aplikasi agentes. Kamu bisa menutup tab ini.",
+      "doneLead": "Kamu sudah masuk di aplikasi DougBot. Kamu bisa menutup tab ini.",
       "expired": "Permintaan ini sudah kedaluwarsa.",
       "expiredLead": "Kembali ke aplikasi lalu pilih {{provider}} lagi.",
       "handover": "Masuk dengan akunmu dari perangkat lain…",
@@ -2605,12 +2605,19 @@
     "phone": "Ponsel",
     "phoneText": "Notifikasi di saku, untuk membalas dari mana saja.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Lewat TestFlight, aplikasi Apple untuk versi beta.",
+    "stepTestflight": "Pasang <0>TestFlight</0> dari App Store.",
+    "stepInvite": "Buka undangan di iPhone, atau ketik kode <0>{{code}}</0> di TestFlight, lalu pasang DougBot.",
+    "stepServer": "Di DougBot, ketuk Ganti, pilih Di server sendiri, lalu ketik <0>{{host}}</0>.",
+    "openInvite": "Buka undangan"
   },
   "openOnPhone": {
-    "qr": "Kode QR untuk masuk ke aplikasi agentes",
+    "qr": "Kode QR untuk masuk ke aplikasi DougBot",
     "making": "Membuat kode…",
-    "stepApp": "Pasang aplikasi agentes di ponselmu.",
+    "stepApp": "Pasang aplikasi DougBot di ponselmu.",
+    "stepAppTestflight": "Di iPhone, pasang DougBot lewat TestFlight (kode {{code}}).",
     "stepTailscale": "Pasang Tailscale di ponselmu dan masuk dengan akun Tailscale yang sama dengan server ini.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -2876,6 +2883,8 @@
     "runFailed": "{{agent}} tidak bisa menjawab: {{reason}}",
     "runRefused": "{{agent}} tidak menjawab. {{reason}}",
     "runFailedNoReason": "{{agent}} tidak bisa menjawab. Coba lagi.",
+    "copyRunDetails": "Salin detail",
+    "runDetailsCopied": "Detail disalin.",
     "runBusy": "{{agent}} tidak bisa menjawab: komputernya terus sibuk dengan tugas lain. Coba lagi sebentar lagi.",
     "waitingApproval": "menunggu persetujuan",
     "notMemberTitle": "Kamu tidak ada di kanal ini",
@@ -2983,6 +2992,7 @@
     },
     "unreadDivider": "Baru",
     "offline": "Tidak ada koneksi. Apa pun yang kamu kirim akan terkirim sendiri saat koneksi kembali.",
+    "serverReconnecting": "Menyambung ulang ke DougBot. Apa pun yang kamu kirim akan terkirim sendiri saat sudah tersambung.",
     "backOnline": "Terhubung lagi",
     "sendingOffline": "terkirim saat koneksi kembali",
     "endOfReply": "Akhir balasan",
@@ -5289,6 +5299,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Pakai DougBot di Mac, PC Windows, dan iPhone",
+      "action": "Lihat aplikasinya"
+    },
     "greeting": {
       "morning": "Selamat pagi, {{name}}",
       "afternoon": "Selamat siang, {{name}}",
@@ -5864,7 +5878,7 @@
     "noInstructions": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
     "noInstructions_female": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
     "savedToast": "Perubahan {{name}} tersimpan.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "izin bawaan",
     "connectHint": "Hubungkan layanan",
     "subtitle": "{{role}} · milik <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6283,7 +6297,7 @@
         "two": "Preferensi",
         "three": "Nyalakan Browser",
         "done": "Selesai. Halaman ini mendeteksinya sendiri, tidak perlu dimuat ulang.",
-        "menuOpen": "Buka agentes",
+        "menuOpen": "Buka DougBot",
         "menuPrefs": "Preferensi…",
         "menuPause": "Jeda",
         "menuQuit": "Keluar",
@@ -6456,7 +6470,7 @@
       "setAll": "Ubah semua",
       "connectors": "Konektor {{org}}",
       "connectorsPersonal": "Konektormu",
-      "builtin": "Bawaan agentes",
+      "builtin": "Bawaan DougBot",
       "noMatch": "Tidak ada yang cocok dengan “{{q}}”",
       "noneHere": "Tidak ada apa pun di filter ini",
       "library": "Pustaka skill",
@@ -7569,6 +7583,7 @@
     "create": "Buat {{name}}",
     "createBlank": "Buat agen",
     "failed": "Gagal membuat: {{reason}}",
+    "stillCreating": "Masih dibuat. Ini bisa sedikit lebih lama.",
     "level": {
       "read": "Membaca",
       "write": "Membaca dan menulis"
@@ -9236,7 +9251,7 @@
         "pr_opened": "PR dibuka di GitHub"
       },
       "issue": {
-        "created": "Tugas dibuat di agentes"
+        "created": "Tugas dibuat di DougBot"
       },
       "deploy": {
         "succeeded": "Deploy selesai"
@@ -10912,14 +10927,13 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Perbarui agentes di komputer untuk memakai kunci paket"
+        "keys": "Perbarui DougBot di komputer untuk memakai kunci paket"
       },
       "noComputer": "Akun disimpan di komputer yang terhubung. Hubungkan salah satu komputermu dulu.",
       "addComputer": "Hubungkan komputer",
       "needsCloud": {
         "online": "{{computer}} sedang memulai ulang atau menyambung lagi. Ini berubah sendiri begitu ia kembali.",
         "installing": "{{program}} sedang dipasang di {{computer}}. Ini berubah sendiri setelah selesai.",
-        "updating": "{{program}} sedang diperbarui di {{computer}}. Ini berubah sendiri setelah selesai.",
         "runnerOld": "Program DougBot di {{computer}} sudah usang dan pembaruannya sedang dalam perjalanan. Ini berubah sendiri setelah selesai.",
         "execOff": "{{computer}} belum bisa menjalankan {{program}}. Kami sedang menanganinya, dan ini berubah sendiri.",
         "toolOff": "{{program}} belum diizinkan di {{computer}}. Itu urusan kami: coba lagi nanti.",
@@ -11108,6 +11122,22 @@
     "note": "Mengedit berarti mengubah instruksi, peran, skill, dan rutinitas {{name}}. Aplikasi, anggaran, dan pemilik tetap di tangan yang mengedit agen.",
     "summary": {
       "owner": "Hanya yang mengurusnya"
+    },
+    "change": "Ubah",
+    "saved": "Disimpan siapa yang bisa mengedit {{name}}",
+    "access": {
+      "text": "Pilih siapa lagi yang bisa mengubah cara kerja {{name}}: cara kerjanya, peran, keterampilan, dan tugas berulangnya.",
+      "base": "Yang mengurus {{name}}",
+      "baseDetail": "Pemilik, admin, dan siapa pun yang mengedit agen dan bicara dengannya",
+      "level": "Bisa mengedit",
+      "out": "Tidak mengedit",
+      "roleDetail": "Semua dengan peran ini, sekarang dan nanti",
+      "roles": "Peran",
+      "people": "Orang",
+      "add": "Tambah peran atau orang",
+      "addSearch": "Cari peran dan orang",
+      "noMatch": "Tidak ada yang ditemukan",
+      "levelOf": "Yang bisa dilakukan {{name}}"
     }
   },
   "composer": {
@@ -14719,6 +14749,16 @@
       "read_artifact": "Baca file di Drive",
       "list_artifacts": "Daftar file Drive",
       "share_artifact": "Bagikan file",
+      "read_spreadsheet": "Baca spreadsheet",
+      "edit_spreadsheet": "Ubah spreadsheet",
+      "create_presentation": "Buat presentasi",
+      "read_presentation": "Baca presentasi",
+      "edit_presentation": "Ubah presentasi",
+      "create_canvas": "Buat kanvas",
+      "read_canvas": "Baca kanvas",
+      "edit_canvas": "Ubah kanvas",
+      "read_document": "Baca dokumen",
+      "edit_document": "Ubah dokumen",
       "upload_file": "Unggah file",
       "import_file": "Impor file",
       "export_file": "Ekspor file",
@@ -14732,6 +14772,8 @@
       "commit_co_author": "Aktifkan atau nonaktifkan baris agen di commit",
       "web_search": "Cari di web",
       "web_fetch": "Baca halaman web",
+      "image_search": "Cari gambar",
+      "place_search": "Cari tempat",
       "create_routine": "Buat rutinitas",
       "update_routine": "Ubah rutinitas",
       "delete_routine": "Hapus rutinitas",
@@ -14781,19 +14823,7 @@
       "ignore_usage_limit": "Abaikan batas penggunaan",
       "send_feedback": "Kirim masukan",
       "offer_feedback": "Tawarkan laporan masalah",
-      "contact_support": "Minta bantuan dukungan",
-      "read_spreadsheet": "Baca spreadsheet",
-      "edit_spreadsheet": "Ubah spreadsheet",
-      "create_presentation": "Buat presentasi",
-      "read_presentation": "Baca presentasi",
-      "edit_presentation": "Ubah presentasi",
-      "create_canvas": "Buat kanvas",
-      "read_canvas": "Baca kanvas",
-      "edit_canvas": "Ubah kanvas",
-      "read_document": "Baca dokumen",
-      "edit_document": "Ubah dokumen",
-      "image_search": "Cari gambar",
-      "place_search": "Cari tempat"
+      "contact_support": "Minta bantuan dukungan"
     }
   },
   "toolReview": {
@@ -15667,7 +15697,17 @@
       "off": "GIF dan stiker dinonaktifkan di ruang kerja ini.",
       "notFound": "GIF itu sudah tidak tersedia. Pilih yang lain.",
       "gifsOff": "GIF dinonaktifkan di ruang kerja ini.",
-      "gifsUnavailable": "Pencarian GIF tidak merespons barusan. Coba lagi sebentar lagi."
+      "gifsUnavailable": "Pencarian GIF tidak merespons barusan. Coba lagi sebentar lagi.",
+      "refTooLarge": "File itu terlalu besar untuk dipakai sebagai referensi.",
+      "refType": "Gunakan gambar, video, atau file audio sebagai referensi."
+    },
+    "phone": {
+      "tokenInvalid": "Layanan panggilan menolak token ini.",
+      "unreachable": "Tidak bisa menghubungi layanan panggilan di alamat itu.",
+      "noCredits": "Suara bawaan dibayar dengan kredit, yang tidak tersedia di sini."
+    },
+    "review": {
+      "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
     "role": {
       "nameRequired": "Peran harus punya nama.",
@@ -15858,6 +15898,29 @@
       "foldersFull": "Ruang kerja ini sudah punya {{max}} folder.",
       "folderName": "Beri nama folder."
     },
+    "live": {
+      "readOnly": "File ini sekarang hanya bisa dibaca, jadi tidak bisa diubah.",
+      "tooLarge": "File ini sudah mencapai batas ukurannya. Hapus sesuatu darinya dulu.",
+      "assetTooLarge": "Gambar ini lebih dari {{max}} MB, batas untuk setiap gambar.",
+      "assetType": "Hanya gambar yang bisa masuk ke file ini: PNG, JPEG, WebP, atau GIF.",
+      "liveOnly": "File ini diubah langsung di tempatnya, jadi tidak bisa diganti seluruhnya."
+    },
+    "office": {
+      "unreadable": "File ini tidak bisa dibuka di sini. Mungkin file ini rusak. Unduh untuk membukanya di aplikasinya sendiri.",
+      "tooLarge": "File ini terlalu besar untuk dibuka di sini. Unduh untuk melihatnya di aplikasinya sendiri.",
+      "unsupported": "File seperti ini hanya bisa diunduh.",
+      "encrypted": "File ini dilindungi kata sandi, jadi hanya bisa dibuka di aplikasinya sendiri.",
+      "tooLargeToEdit": "File ini terlalu besar untuk diubah di sini. Kamu tetap bisa melihat dan mengunduhnya."
+    },
+    "images": {
+      "noModel": "Untuk membuat gambar, tambahkan kunci OpenAI, Gemini, atau OpenRouter di pengaturan ruang kerja.",
+      "modelUnavailable": "AI gambar ini sudah tidak tersedia di ruang kerja. Pilih yang lain.",
+      "reference": "Pilih hingga 4 gambar di kanvas ini sebagai titik awal.",
+      "notCanvas": "Gambar hanya bisa dibuat di kanvas.",
+      "rate": "Kamu meminta banyak gambar dalam satu jam terakhir. Coba lagi sebentar lagi.",
+      "personLimit": "Kamu sudah mencapai batas pemakaian AI bulan ini.",
+      "provider": "AI tidak bisa melakukannya sekarang. Coba lagi sebentar lagi."
+    },
     "device": {
       "notLinkMaker": "Hanya orang yang membuat tautan ini yang bisa mengizinkan komputer ini bergabung.",
       "widenForbidden": "Admin hanya bisa mempersempit siapa yang boleh memakai perangkat milik seseorang.",
@@ -15907,7 +15970,9 @@
       "linkHoldsSeveral": "Tautannya sekarang berisi beberapa skill. Pasang skill ini lagi dari foldernya sendiri.",
       "linkRenamed": "Tautannya sekarang berisi skill {{name}}.",
       "noLink": "Hanya skill yang dipasang dari tautan yang diperbarui dari tautan itu.",
-      "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu."
+      "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu.",
+      "fileTooLarge": "{{name}} terlalu besar untuk .zip sebuah skill.",
+      "notASkillFile": "{{name}} bukan skill. Kirim folder skill sebagai .zip, atau SKILL.md-nya."
     },
     "agentGroup": {
       "notFound": "Departemen ini sudah tidak ada.",
@@ -15985,29 +16050,6 @@
     "feedback": {
       "filesGone": "File yang ditambahkan sudah hilang. Tambahkan lagi.",
       "filesPending": "Terlalu banyak file menunggu dikirim. Kirim atau hapus beberapa, lalu coba lagi."
-    },
-    "live": {
-      "readOnly": "File ini sekarang hanya bisa dibaca, jadi tidak bisa diubah.",
-      "tooLarge": "File ini sudah mencapai batas ukurannya. Hapus sesuatu darinya dulu.",
-      "assetTooLarge": "Gambar ini lebih dari {{max}} MB, batas untuk setiap gambar.",
-      "assetType": "Hanya gambar yang bisa masuk ke file ini: PNG, JPEG, WebP, atau GIF.",
-      "liveOnly": "File ini diubah langsung di tempatnya, jadi tidak bisa diganti seluruhnya."
-    },
-    "office": {
-      "unreadable": "File ini tidak bisa dibuka di sini. Mungkin file ini rusak. Unduh untuk membukanya di aplikasinya sendiri.",
-      "tooLarge": "File ini terlalu besar untuk dibuka di sini. Unduh untuk melihatnya di aplikasinya sendiri.",
-      "unsupported": "File seperti ini hanya bisa diunduh.",
-      "encrypted": "File ini dilindungi kata sandi, jadi hanya bisa dibuka di aplikasinya sendiri.",
-      "tooLargeToEdit": "File ini terlalu besar untuk diubah di sini. Kamu tetap bisa melihat dan mengunduhnya."
-    },
-    "images": {
-      "noModel": "Untuk membuat gambar, tambahkan kunci OpenAI, Gemini, atau OpenRouter di pengaturan ruang kerja.",
-      "modelUnavailable": "AI gambar ini sudah tidak tersedia di ruang kerja. Pilih yang lain.",
-      "reference": "Pilih hingga 4 gambar di kanvas ini sebagai titik awal.",
-      "notCanvas": "Gambar hanya bisa dibuat di kanvas.",
-      "rate": "Kamu meminta banyak gambar dalam satu jam terakhir. Coba lagi sebentar lagi.",
-      "personLimit": "Kamu sudah mencapai batas pemakaian AI bulan ini.",
-      "provider": "AI tidak bisa melakukannya sekarang. Coba lagi sebentar lagi."
     }
   },
   "machines": {
@@ -16933,7 +16975,7 @@
     "reconnectDoneText": "{{name}} kembali ke {{org}}.",
     "deniedTitle": "Tidak terhubung",
     "denied": "Komputer tidak dihubungkan. Kalau bukan kamu yang membukanya, tidak ada yang mendapat akses.",
-    "home": "Ke agentes"
+    "home": "Ke DougBot"
   },
   "apps": {
     "connect": "Hubungkan aplikasi",
@@ -18408,6 +18450,11 @@
         "testingOnPhone": "Menguji di ponsel",
         "waitingForDevice": "Menunggu perangkat",
         "readingDashboards": "Melihat dasbor",
+        "creatingVideo": "Membuat video",
+        "readingWhatsApp": "Melihat WhatsApp",
+        "sendingWhatsApp": "Mengirim pesan WhatsApp",
+        "readingBoards": "Melihat papan",
+        "updatingBoard": "Mengerjakan papan",
         "pushingBranch": "Meminta untuk mengirim kode",
         "deletingBranches": "Menghapus branch",
         "postingMessage": "Memposting pesan",
@@ -18532,6 +18579,11 @@
       "testingOnPhone": "menguji di ponsel",
       "waitingForDevice": "menunggu perangkat",
       "readingDashboards": "melihat dasbor",
+      "creatingVideo": "membuat video",
+      "readingWhatsApp": "melihat WhatsApp",
+      "sendingWhatsApp": "mengirim pesan WhatsApp",
+      "readingBoards": "melihat papan",
+      "updatingBoard": "mengerjakan papan",
       "pushingBranch": "meminta untuk mengirim kode",
       "deletingBranches": "menghapus branch",
       "postingMessage": "memposting pesan",
@@ -18823,6 +18875,54 @@
       "label": "Bersihkan file sendiri",
       "description": "Memindahkan file buatannya yang tidak dibutuhkan siapa pun ke sampah (30 hari untuk memulihkan)."
     },
+    "read_spreadsheet": {
+      "label": "Baca spreadsheet",
+      "description": "Membaca sel dan rumus di spreadsheet."
+    },
+    "read_presentation": {
+      "label": "Baca presentasi",
+      "description": "Membaca slide dan catatan di presentasi."
+    },
+    "read_canvas": {
+      "label": "Baca kanvas",
+      "description": "Membaca isi kanvas: gambar, catatan, dan teks."
+    },
+    "create_spreadsheet": {
+      "label": "Buat spreadsheet",
+      "description": "Membuat spreadsheet beserta baris-baris pertamanya."
+    },
+    "edit_spreadsheet": {
+      "label": "Ubah spreadsheet",
+      "description": "Mengubah sel, rumus, format, baris, dan lembar sambil dilihat orang lain."
+    },
+    "create_presentation": {
+      "label": "Buat presentasi",
+      "description": "Membuat presentasi beserta slide-nya."
+    },
+    "edit_presentation": {
+      "label": "Ubah presentasi",
+      "description": "Mengubah slide, teks, gambar, grafik, dan catatannya sambil dilihat orang lain."
+    },
+    "create_canvas": {
+      "label": "Buat kanvas",
+      "description": "Membuat kanvas untuk gambar, catatan, dan ide."
+    },
+    "edit_canvas": {
+      "label": "Ubah kanvas",
+      "description": "Menambah dan memindahkan catatan, teks, gambar, dan panah."
+    },
+    "read_document": {
+      "label": "Baca dokumen",
+      "description": "Membaca teks dokumen, blok demi blok."
+    },
+    "edit_document": {
+      "label": "Ubah dokumen",
+      "description": "Menulis, menulis ulang, dan memformat teks dokumen sambil dilihat orang lain."
+    },
+    "generate_image": {
+      "label": "Buat gambar",
+      "description": "Membuat gambar dengan kredit media workspace. Gambar masuk ke Drive, dan ke file langsung jika diminta."
+    },
     "list_issues": {
       "label": "Lihat tugas",
       "description": "Menampilkan daftar dan membuka tugas."
@@ -19106,54 +19206,6 @@
     "desktop_screenshot": {
       "label": "Ambil tangkapan layar desktop",
       "description": "Menyimpan gambar desktop agen di foldernya."
-    },
-    "read_spreadsheet": {
-      "label": "Baca spreadsheet",
-      "description": "Membaca sel dan rumus di spreadsheet."
-    },
-    "read_presentation": {
-      "label": "Baca presentasi",
-      "description": "Membaca slide dan catatan di presentasi."
-    },
-    "read_canvas": {
-      "label": "Baca kanvas",
-      "description": "Membaca isi kanvas: gambar, catatan, dan teks."
-    },
-    "create_spreadsheet": {
-      "label": "Buat spreadsheet",
-      "description": "Membuat spreadsheet beserta baris-baris pertamanya."
-    },
-    "edit_spreadsheet": {
-      "label": "Ubah spreadsheet",
-      "description": "Mengubah sel, rumus, format, baris, dan lembar sambil dilihat orang lain."
-    },
-    "create_presentation": {
-      "label": "Buat presentasi",
-      "description": "Membuat presentasi beserta slide-nya."
-    },
-    "edit_presentation": {
-      "label": "Ubah presentasi",
-      "description": "Mengubah slide, teks, gambar, grafik, dan catatannya sambil dilihat orang lain."
-    },
-    "create_canvas": {
-      "label": "Buat kanvas",
-      "description": "Membuat kanvas untuk gambar, catatan, dan ide."
-    },
-    "edit_canvas": {
-      "label": "Ubah kanvas",
-      "description": "Menambah dan memindahkan catatan, teks, gambar, dan panah."
-    },
-    "read_document": {
-      "label": "Baca dokumen",
-      "description": "Membaca teks dokumen, blok demi blok."
-    },
-    "edit_document": {
-      "label": "Ubah dokumen",
-      "description": "Menulis, menulis ulang, dan memformat teks dokumen sambil dilihat orang lain."
-    },
-    "generate_image": {
-      "label": "Buat gambar",
-      "description": "Membuat gambar dengan AI gambar ruang kerja, di percakapan atau di kanvas. Dibayar dari anggaran agen."
     }
   },
   "browser": {
@@ -20048,7 +20100,7 @@
       "screensOff": "Layar dimatikan di {{computer}}. Nyalakan di sana:",
       "screensOffOne": "Layar mati di {{computer}}.",
       "screensMissing": "{{computer}} belum bisa menampilkan layar. Di komputer itu:",
-      "outdated": "Perbarui agentes di {{computer}} untuk melihat layar {{name}}.",
+      "outdated": "Perbarui DougBot di {{computer}} untuk melihat layar {{name}}.",
       "noScreen": "{{name}} tidak punya layar untuk ditampilkan di sini",
       "noScreenHelp": "Izinkan layar atau browser di Alat dan akses.",
       "noComputer": "Pilih komputer untuk {{name}}.",
@@ -20183,7 +20235,7 @@
       "browser": "Browser",
       "screen": "Layar komputer",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Berpikir",
       "inside": "{{program}} · {{detail}}"
     },
@@ -20891,18 +20943,18 @@
     "savedEveryonePersonal": "Sekarang semua orang di sini bisa melihat file ini.",
     "savedPeople": "Sekarang orang yang kamu pilih bisa melihat file ini.",
     "savedConversation": "Sekarang hanya percakapan yang bisa melihat file ini.",
-    "undo": "Urungkan",
-    "fileRef": "File {{title}}",
-    "fileRefNone": "File tanpa akses",
-    "also": "{{text}}. Juga dibagikan dengan {{who}}.",
-    "someOnlyHere": "Beberapa tautan ini hanya bisa dibuka oleh orang yang sudah bisa melihat file-nya.",
     "onlyYou": "Hanya kamu",
     "onlyMaker": "Hanya {{name}}",
     "onlyYouLink": "Hanya kamu yang bisa membuka tautan ini.",
     "onlyMakerLink": "Hanya {{name}} yang bisa membuka tautan ini.",
     "readOnlyDrive": "Hanya pembuat file dan admin yang bisa mengubah siapa yang bisa melihatnya.",
     "savedOnlyYou": "Sekarang hanya kamu yang bisa melihat file ini.",
-    "savedOnlyMaker": "Sekarang hanya {{name}} yang bisa melihat file ini."
+    "savedOnlyMaker": "Sekarang hanya {{name}} yang bisa melihat file ini.",
+    "undo": "Urungkan",
+    "fileRef": "File {{title}}",
+    "fileRefNone": "File tanpa akses",
+    "also": "{{text}}. Juga dibagikan dengan {{who}}.",
+    "someOnlyHere": "Beberapa tautan ini hanya bisa dibuka oleh orang yang sudah bisa melihat file-nya."
   },
   "linkErrors": {
     "signIn": {
@@ -21246,6 +21298,8 @@
     "photosHint": "Hingga {{images}} foto berukuran {{imageMb}} MB.",
     "photoType": "Hanya foto yang bisa dilampirkan.",
     "photosTooMany": "Satu masukan memuat hingga {{images}} foto.",
+    "device": "Sertakan detail perangkat",
+    "deviceHint": "Browser, ukuran jendela, tema, zona waktu, dan error terbaru. Ini membantu menemukan masalahnya.",
     "send": "Kirim",
     "thanks": "Terkirim. Terima kasih.",
     "reply": "Semua dibaca. Balasan, kalau perlu, dikirim ke {{email}}.",
@@ -21437,12 +21491,18 @@
     "noticesNoNumbers": "Belum ada nomor yang tersambung. Sambungkan satu di Pengaturan › WhatsApp untuk memberi tahu di sana juga.",
     "locale": "Diberi tahu dalam {{language}}",
     "localeLabel": "Bahasa",
-    "localeHint": "Bahasa email dan pesan yang diterima kontak klien ini. Tidak pernah ditebak dari nama; tanpa pilihan di sini, bahasanya bahasa timmu.",
+    "localeHint": "Bahasa email dan pesan yang diterima kontak klien ini. Tidak pernah ditebak dari nama: tanpa pilihan di sini, bahasanya bahasa timmu.",
     "localeOwner": "Bahasa tim",
     "newLink": "Tautan baru",
     "revoke": "Cabut tautan"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Disetujui tim",
+      "in_review": "Dalam tinjauan tim",
+      "changes": "Perubahan diminta tim",
+      "open": "Buka di Tinjauan"
+    },
     "title": "Portal",
     "subtitle": "Yang disetujui klienmu, per klien",
     "overview": "Ringkasan",
@@ -21754,6 +21814,7 @@
       "clients": "Klien",
       "status": {
         "late_other": "{{count}} terlambat",
+        "send_other": "{{count}} untuk diunggah",
         "schedule_other": "{{count}} perlu dijadwalkan",
         "client_other": "{{count}} di klien",
         "clear": "Semua sesuai jadwal",

@@ -2673,12 +2673,19 @@
     "phone": "Telefoon",
     "phoneText": "Meldingen op zak, om overal te antwoorden.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Via TestFlight, de app van Apple voor bètaversies.",
+    "stepTestflight": "Installeer <0>TestFlight</0> uit de App Store.",
+    "stepInvite": "Open de uitnodiging op de iPhone, of typ de code <0>{{code}}</0> in TestFlight, en installeer DougBot.",
+    "stepServer": "Tik in DougBot op Wijzigen, kies Op je eigen server en typ <0>{{host}}</0>.",
+    "openInvite": "Uitnodiging openen"
   },
   "openOnPhone": {
     "qr": "QR-code om in te loggen in de agentes-app",
     "making": "Code maken…",
     "stepApp": "Installeer de agentes-app op je telefoon.",
+    "stepAppTestflight": "Installeer DougBot op een iPhone via TestFlight (code {{code}}).",
     "stepTailscale": "Installeer Tailscale op je telefoon en log in met hetzelfde Tailscale-account als deze server.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -2958,6 +2965,8 @@
     "runFailed": "{{agent}} kon niet antwoorden: {{reason}}",
     "runRefused": "{{agent}} antwoordde niet. {{reason}}",
     "runFailedNoReason": "{{agent}} kon niet antwoorden. Probeer het opnieuw.",
+    "copyRunDetails": "Details kopiëren",
+    "runDetailsCopied": "Details gekopieerd.",
     "runBusy": "{{agent}} kon niet antwoorden: de computer bleef bezig met andere taken. Probeer het zo opnieuw.",
     "waitingApproval": "wacht op goedkeuring",
     "notMemberTitle": "Je zit niet in dit kanaal",
@@ -3071,6 +3080,7 @@
     },
     "unreadDivider": "Nieuw",
     "offline": "Geen verbinding. Wat je verstuurt, gaat vanzelf weg zodra de verbinding terug is.",
+    "serverReconnecting": "Opnieuw verbinden met DougBot. Wat je verstuurt, gaat vanzelf weg zodra de verbinding terug is.",
     "backOnline": "Weer verbonden",
     "sendingOffline": "gaat weg zodra de verbinding terug is",
     "endOfReply": "Einde van het antwoord",
@@ -5453,6 +5463,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Gebruik DougBot op je Mac, Windows-pc en iPhone",
+      "action": "Apps bekijken"
+    },
     "greeting": {
       "morning": "Goedemorgen, {{name}}",
       "afternoon": "Goedemiddag, {{name}}",
@@ -6066,7 +6080,7 @@
     "noInstructions_female": "{{name}} heeft nog geen instructies. Vertel hoe zij moet werken.",
     "savedToast": "Wijzigingen van {{name}} opgeslagen.",
     "savedToast_female": "Wijzigingen van {{name}} opgeslagen.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "ingebouwde rechten",
     "connectHint": "Diensten koppelen",
     "subtitle": "{{role}} · eigendom van <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6515,7 +6529,7 @@
         "two": "Voorkeuren",
         "three": "Zet Browser aan",
         "done": "Dat was het. Deze pagina merkt het vanzelf op, opnieuw laden is niet nodig.",
-        "menuOpen": "agentes openen",
+        "menuOpen": "DougBot openen",
         "menuPrefs": "Voorkeuren…",
         "menuPause": "Pauzeren",
         "menuQuit": "Stoppen",
@@ -6705,7 +6719,7 @@
       "setAll": "Alles wijzigen",
       "connectors": "Connectors van {{org}}",
       "connectorsPersonal": "Je connectors",
-      "builtin": "Ingebouwd in agentes",
+      "builtin": "Ingebouwd in DougBot",
       "noMatch": "Niets gevonden voor “{{q}}”",
       "noneHere": "Niets in dit filter",
       "library": "Skillbibliotheek",
@@ -7850,6 +7864,7 @@
     "create": "{{name}} maken",
     "createBlank": "Agent maken",
     "failed": "Maken is niet gelukt: {{reason}}",
+    "stillCreating": "Nog bezig met maken. Dit kan iets langer duren.",
     "level": {
       "read": "Leest",
       "write": "Leest en schrijft"
@@ -9564,7 +9579,7 @@
         "pr_opened": "PR geopend op GitHub"
       },
       "issue": {
-        "created": "Taak gemaakt in agentes"
+        "created": "Taak gemaakt in DougBot"
       },
       "deploy": {
         "succeeded": "Deploy voltooid"
@@ -11345,14 +11360,13 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Werk agentes bij op de computer om de sleutel van een abonnement te gebruiken"
+        "keys": "Werk DougBot bij op de computer om de sleutel van een abonnement te gebruiken"
       },
       "noComputer": "Accounts blijven op een gekoppelde computer. Koppel eerst een van jouw computers.",
       "addComputer": "Computer koppelen",
       "needsCloud": {
         "online": "{{computer}} start opnieuw op of maakt opnieuw verbinding. Dit verandert vanzelf zodra hij terug is.",
         "installing": "{{program}} wordt geïnstalleerd op {{computer}}. Dit verandert vanzelf als het klaar is.",
-        "updating": "{{program}} wordt bijgewerkt op {{computer}}. Dit verandert vanzelf als het klaar is.",
         "runnerOld": "Het DougBot-programma op {{computer}} is verouderd en een update is onderweg. Dit verandert vanzelf als het klaar is.",
         "execOff": "{{computer}} kan {{program}} nog niet uitvoeren. We zijn ermee bezig, en dit verandert vanzelf.",
         "toolOff": "{{program}} is nog niet toegestaan op {{computer}}. Dat ligt aan ons: probeer het later opnieuw.",
@@ -11571,6 +11585,22 @@
     "summary": {
       "owner": "Alleen wie voor hem zorgt",
       "owner_female": "Alleen wie voor haar zorgt"
+    },
+    "change": "Wijzigen",
+    "saved": "Opgeslagen wie {{name}} mag bewerken",
+    "access": {
+      "text": "Kies wie nog meer mag veranderen hoe {{name}} werkt: de werkwijze, rol, vaardigheden en terugkerende taken.",
+      "base": "Wie voor {{name}} zorgt",
+      "baseDetail": "De eigenaar, beheerders en wie agents bewerkt en ermee praat",
+      "level": "Mag bewerken",
+      "out": "Bewerkt niet",
+      "roleDetail": "Iedereen met deze rol, nu en later",
+      "roles": "Rollen",
+      "people": "Mensen",
+      "add": "Een rol of persoon toevoegen",
+      "addSearch": "Rollen en mensen zoeken",
+      "noMatch": "Niemand gevonden",
+      "levelOf": "Wat {{name}} mag"
     }
   },
   "composer": {
@@ -15271,6 +15301,16 @@
       "read_artifact": "Bestand in Drive lezen",
       "list_artifacts": "Drive-bestanden weergeven",
       "share_artifact": "Bestand delen",
+      "read_spreadsheet": "Spreadsheet lezen",
+      "edit_spreadsheet": "Spreadsheet bewerken",
+      "create_presentation": "Presentatie maken",
+      "read_presentation": "Presentatie lezen",
+      "edit_presentation": "Presentatie bewerken",
+      "create_canvas": "Whiteboard maken",
+      "read_canvas": "Whiteboard lezen",
+      "edit_canvas": "Whiteboard bewerken",
+      "read_document": "Document lezen",
+      "edit_document": "Document bewerken",
       "upload_file": "Bestand uploaden",
       "import_file": "Bestand importeren",
       "export_file": "Bestand exporteren",
@@ -15284,6 +15324,8 @@
       "commit_co_author": "Regel van de agents bij commits aan- of uitzetten",
       "web_search": "Op het web zoeken",
       "web_fetch": "Webpagina lezen",
+      "image_search": "Afbeeldingen zoeken",
+      "place_search": "Plaatsen zoeken",
       "create_routine": "Routine maken",
       "update_routine": "Routine bijwerken",
       "delete_routine": "Routine verwijderen",
@@ -15333,19 +15375,7 @@
       "ignore_usage_limit": "Gebruikslimiet negeren",
       "send_feedback": "Feedback sturen",
       "offer_feedback": "Aanbieden om een probleem te melden",
-      "contact_support": "Support om hulp vragen",
-      "read_spreadsheet": "Spreadsheet lezen",
-      "edit_spreadsheet": "Spreadsheet bewerken",
-      "create_presentation": "Presentatie maken",
-      "read_presentation": "Presentatie lezen",
-      "edit_presentation": "Presentatie bewerken",
-      "create_canvas": "Whiteboard maken",
-      "read_canvas": "Whiteboard lezen",
-      "edit_canvas": "Whiteboard bewerken",
-      "read_document": "Document lezen",
-      "edit_document": "Document bewerken",
-      "image_search": "Afbeeldingen zoeken",
-      "place_search": "Plaatsen zoeken"
+      "contact_support": "Support om hulp vragen"
     }
   },
   "toolReview": {
@@ -16253,7 +16283,17 @@
       "off": "GIF's en stickers staan uit in deze werkruimte.",
       "notFound": "Die GIF is niet meer beschikbaar. Kies een andere.",
       "gifsOff": "GIF's staan uit in deze werkruimte.",
-      "gifsUnavailable": "Zoeken naar GIF's gaf net geen antwoord. Probeer het zo opnieuw."
+      "gifsUnavailable": "Zoeken naar GIF's gaf net geen antwoord. Probeer het zo opnieuw.",
+      "refTooLarge": "Dat bestand is te groot om als referentie te gebruiken.",
+      "refType": "Gebruik een afbeelding, een video of een audiobestand als referentie."
+    },
+    "phone": {
+      "tokenInvalid": "De beldienst heeft dit token geweigerd.",
+      "unreachable": "De beldienst was op dat adres niet bereikbaar.",
+      "noCredits": "De huisstem wordt betaald met credits, en die zijn hier niet beschikbaar."
+    },
+    "review": {
+      "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
     "role": {
       "nameRequired": "Een rol heeft een naam nodig.",
@@ -16444,6 +16484,29 @@
       "foldersFull": "Deze werkruimte heeft al {{max}} mappen.",
       "folderName": "Geef de map een naam."
     },
+    "live": {
+      "readOnly": "Dit bestand is nu alleen-lezen en kan dus niet worden gewijzigd.",
+      "tooLarge": "Dit bestand heeft de maximale grootte bereikt. Haal er eerst iets uit.",
+      "assetTooLarge": "De afbeelding is groter dan {{max}} MB, de limiet per afbeelding.",
+      "assetType": "In dit bestand passen alleen afbeeldingen: PNG, JPEG, WebP of GIF.",
+      "liveOnly": "Dit bestand wordt ter plekke gewijzigd en kan dus niet in zijn geheel worden vervangen."
+    },
+    "office": {
+      "unreadable": "Dit bestand kon hier niet worden geopend. Het is misschien beschadigd. Download het om het in de eigen app te openen.",
+      "tooLarge": "Dit bestand is te groot om hier te openen. Download het om het in de eigen app te bekijken.",
+      "unsupported": "Bestanden zoals dit kun je alleen downloaden.",
+      "encrypted": "Dit bestand is beveiligd met een wachtwoord, dus alleen de eigen app kan het openen.",
+      "tooLargeToEdit": "Dit bestand is te groot om hier te bewerken. Je kunt het nog wel bekijken en downloaden."
+    },
+    "images": {
+      "noModel": "Voeg in de instellingen van de werkruimte een sleutel van OpenAI, Gemini of OpenRouter toe om afbeeldingen te maken.",
+      "modelUnavailable": "Deze afbeeldings-AI is niet meer beschikbaar in de werkruimte. Kies een andere.",
+      "reference": "Kies maximaal 4 afbeeldingen op dit whiteboard om mee te beginnen.",
+      "notCanvas": "Afbeeldingen kunnen alleen op een whiteboard worden gemaakt.",
+      "rate": "Je hebt het afgelopen uur veel afbeeldingen gevraagd. Probeer het zo meteen opnieuw.",
+      "personLimit": "Je hebt je AI-gebruikslimiet voor deze maand bereikt.",
+      "provider": "De AI kon het nu niet doen. Probeer het zo meteen opnieuw."
+    },
     "device": {
       "notLinkMaker": "Alleen wie de link heeft gemaakt, kan deze computer laten deelnemen.",
       "widenForbidden": "Admins kunnen alleen beperken wie iemands eigen apparaat mag gebruiken.",
@@ -16494,7 +16557,9 @@
       "linkHoldsSeveral": "De link bevat nu meerdere skills. Installeer deze opnieuw vanuit de eigen map.",
       "linkRenamed": "De link bevat nu de skill {{name}}.",
       "noLink": "Alleen een skill die vanaf een link is geïnstalleerd, werkt daarvandaan bij.",
-      "noPendingUpdate": "Er wacht geen update van deze skill."
+      "noPendingUpdate": "Er wacht geen update van deze skill.",
+      "fileTooLarge": "{{name}} is te groot voor de .zip van een skill.",
+      "notASkillFile": "{{name}} is geen skill. Stuur de map van de skill als .zip, of de SKILL.md ervan."
     },
     "agentGroup": {
       "notFound": "Deze afdeling bestaat niet meer.",
@@ -16572,29 +16637,6 @@
     "feedback": {
       "filesGone": "Een bestand dat je hebt toegevoegd is weg. Voeg het opnieuw toe.",
       "filesPending": "Er wachten te veel bestanden om verstuurd te worden. Verstuur of verwijder er een paar en probeer het opnieuw."
-    },
-    "live": {
-      "readOnly": "Dit bestand is nu alleen-lezen en kan dus niet worden gewijzigd.",
-      "tooLarge": "Dit bestand heeft de maximale grootte bereikt. Haal er eerst iets uit.",
-      "assetTooLarge": "De afbeelding is groter dan {{max}} MB, de limiet per afbeelding.",
-      "assetType": "In dit bestand passen alleen afbeeldingen: PNG, JPEG, WebP of GIF.",
-      "liveOnly": "Dit bestand wordt ter plekke gewijzigd en kan dus niet in zijn geheel worden vervangen."
-    },
-    "office": {
-      "unreadable": "Dit bestand kon hier niet worden geopend. Het is misschien beschadigd. Download het om het in de eigen app te openen.",
-      "tooLarge": "Dit bestand is te groot om hier te openen. Download het om het in de eigen app te bekijken.",
-      "unsupported": "Bestanden zoals dit kun je alleen downloaden.",
-      "encrypted": "Dit bestand is beveiligd met een wachtwoord, dus alleen de eigen app kan het openen.",
-      "tooLargeToEdit": "Dit bestand is te groot om hier te bewerken. Je kunt het nog wel bekijken en downloaden."
-    },
-    "images": {
-      "noModel": "Voeg in de instellingen van de werkruimte een sleutel van OpenAI, Gemini of OpenRouter toe om afbeeldingen te maken.",
-      "modelUnavailable": "Deze afbeeldings-AI is niet meer beschikbaar in de werkruimte. Kies een andere.",
-      "reference": "Kies maximaal 4 afbeeldingen op dit whiteboard om mee te beginnen.",
-      "notCanvas": "Afbeeldingen kunnen alleen op een whiteboard worden gemaakt.",
-      "rate": "Je hebt het afgelopen uur veel afbeeldingen gevraagd. Probeer het zo meteen opnieuw.",
-      "personLimit": "Je hebt je AI-gebruikslimiet voor deze maand bereikt.",
-      "provider": "De AI kon het nu niet doen. Probeer het zo meteen opnieuw."
     }
   },
   "machines": {
@@ -17533,7 +17575,7 @@
     "reconnectDoneText": "{{name}} is terug in {{org}}.",
     "deniedTitle": "Niet gekoppeld",
     "denied": "De computer is niet gekoppeld. Als jij hem niet hebt geopend, heeft niemand toegang gekregen.",
-    "home": "Naar agentes"
+    "home": "Naar DougBot"
   },
   "apps": {
     "connect": "App koppelen",
@@ -19038,6 +19080,11 @@
         "testingOnPhone": "Op een telefoon getest",
         "waitingForDevice": "Op een apparaat gewacht",
         "readingDashboards": "De dashboards bekeken",
+        "creatingVideo": "Een video gemaakt",
+        "readingWhatsApp": "WhatsApp bekeken",
+        "sendingWhatsApp": "Een WhatsApp-bericht gestuurd",
+        "readingBoards": "De borden bekeken",
+        "updatingBoard": "Aan een bord gewerkt",
         "pushingBranch": "Gevraagd om code te versturen",
         "deletingBranches": "Branches verwijderd",
         "postingMessage": "Een bericht geplaatst",
@@ -19162,6 +19209,11 @@
       "testingOnPhone": "op een telefoon aan het testen",
       "waitingForDevice": "op een apparaat aan het wachten",
       "readingDashboards": "de dashboards aan het bekijken",
+      "creatingVideo": "een video aan het maken",
+      "readingWhatsApp": "WhatsApp aan het bekijken",
+      "sendingWhatsApp": "een WhatsApp-bericht aan het sturen",
+      "readingBoards": "de borden aan het bekijken",
+      "updatingBoard": "aan een bord aan het werken",
       "pushingBranch": "aan het vragen om code te versturen",
       "deletingBranches": "branches aan het verwijderen",
       "postingMessage": "een bericht aan het plaatsen",
@@ -19458,6 +19510,54 @@
       "label": "Eigen bestanden opruimen",
       "description": "Zet bestanden die hij heeft gemaakt en die niemand nodig heeft in de prullenbak (30 dagen om ze terug te zetten)."
     },
+    "read_spreadsheet": {
+      "label": "Spreadsheet lezen",
+      "description": "Leest de cellen en formules van een spreadsheet."
+    },
+    "read_presentation": {
+      "label": "Presentatie lezen",
+      "description": "Leest de dia's en notities van een presentatie."
+    },
+    "read_canvas": {
+      "label": "Whiteboard lezen",
+      "description": "Leest wat er op een whiteboard staat: afbeeldingen, notities en tekst."
+    },
+    "create_spreadsheet": {
+      "label": "Spreadsheet maken",
+      "description": "Maakt een spreadsheet, met de eerste rijen."
+    },
+    "edit_spreadsheet": {
+      "label": "Spreadsheet bewerken",
+      "description": "Wijzigt cellen, formules, opmaak, rijen en tabbladen terwijl mensen meekijken."
+    },
+    "create_presentation": {
+      "label": "Presentatie maken",
+      "description": "Maakt een presentatie met dia's."
+    },
+    "edit_presentation": {
+      "label": "Presentatie bewerken",
+      "description": "Wijzigt dia's, hun tekst, afbeeldingen, grafieken en notities terwijl mensen meekijken."
+    },
+    "create_canvas": {
+      "label": "Whiteboard maken",
+      "description": "Maakt een whiteboard voor afbeeldingen, notities en ideeën."
+    },
+    "edit_canvas": {
+      "label": "Whiteboard bewerken",
+      "description": "Voegt notities, tekst, afbeeldingen en pijlen toe en verplaatst ze."
+    },
+    "read_document": {
+      "label": "Document lezen",
+      "description": "Leest de tekst van een document, blok voor blok."
+    },
+    "edit_document": {
+      "label": "Document bewerken",
+      "description": "Schrijft, herschrijft en maakt de tekst van een document op terwijl mensen meekijken."
+    },
+    "generate_image": {
+      "label": "Afbeeldingen maken",
+      "description": "Maakt afbeeldingen met de mediacredits van de workspace. Ze komen in de Drive en, als daarom gevraagd wordt, in een live bestand."
+    },
     "list_issues": {
       "label": "Taken bekijken",
       "description": "Toont en opent taken."
@@ -19741,54 +19841,6 @@
     "desktop_screenshot": {
       "label": "Screenshot van het bureaublad maken",
       "description": "Bewaart een afbeelding van het bureaublad van de agent in diens map."
-    },
-    "read_spreadsheet": {
-      "label": "Spreadsheet lezen",
-      "description": "Leest de cellen en formules van een spreadsheet."
-    },
-    "read_presentation": {
-      "label": "Presentatie lezen",
-      "description": "Leest de dia's en notities van een presentatie."
-    },
-    "read_canvas": {
-      "label": "Whiteboard lezen",
-      "description": "Leest wat er op een whiteboard staat: afbeeldingen, notities en tekst."
-    },
-    "create_spreadsheet": {
-      "label": "Spreadsheet maken",
-      "description": "Maakt een spreadsheet, met de eerste rijen."
-    },
-    "edit_spreadsheet": {
-      "label": "Spreadsheet bewerken",
-      "description": "Wijzigt cellen, formules, opmaak, rijen en tabbladen terwijl mensen meekijken."
-    },
-    "create_presentation": {
-      "label": "Presentatie maken",
-      "description": "Maakt een presentatie met dia's."
-    },
-    "edit_presentation": {
-      "label": "Presentatie bewerken",
-      "description": "Wijzigt dia's, hun tekst, afbeeldingen, grafieken en notities terwijl mensen meekijken."
-    },
-    "create_canvas": {
-      "label": "Whiteboard maken",
-      "description": "Maakt een whiteboard voor afbeeldingen, notities en ideeën."
-    },
-    "edit_canvas": {
-      "label": "Whiteboard bewerken",
-      "description": "Voegt notities, tekst, afbeeldingen en pijlen toe en verplaatst ze."
-    },
-    "read_document": {
-      "label": "Document lezen",
-      "description": "Leest de tekst van een document, blok voor blok."
-    },
-    "edit_document": {
-      "label": "Document bewerken",
-      "description": "Schrijft, herschrijft en maakt de tekst van een document op terwijl mensen meekijken."
-    },
-    "generate_image": {
-      "label": "Afbeeldingen maken",
-      "description": "Maakt afbeeldingen met de afbeeldings-AI van de werkruimte, in het gesprek of op een whiteboard. Gaat van het budget van de agent af."
     }
   },
   "browser": {
@@ -20748,8 +20800,8 @@
       "screensOff": "Schermen staan uit op {{computer}}. Zet ze daar aan:",
       "screensOffOne": "De schermen staan uit op {{computer}}.",
       "screensMissing": "{{computer}} kan nog geen schermen tonen. Doe daar dit:",
-      "outdated": "Werk agentes bij op {{computer}} om het scherm van {{name}} te zien.",
-      "outdated_female": "Werk agentes bij op {{computer}} om het scherm van {{name}} te zien.",
+      "outdated": "Werk DougBot bij op {{computer}} om het scherm van {{name}} te zien.",
+      "outdated_female": "Werk DougBot bij op {{computer}} om het scherm van {{name}} te zien.",
       "noScreen": "{{name}} heeft hier geen scherm om te tonen",
       "noScreen_female": "{{name}} heeft hier geen scherm om te tonen",
       "noScreenHelp": "Sta het scherm of de browser toe bij Tools en toegang.",
@@ -20899,7 +20951,7 @@
       "browser": "Browser",
       "screen": "Computerscherm",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Denkt na",
       "inside": "{{program}} · {{detail}}"
     },
@@ -21624,18 +21676,18 @@
     "savedEveryonePersonal": "Nu ziet iedereen hier het bestand.",
     "savedPeople": "Nu zien de gekozen mensen het bestand.",
     "savedConversation": "Nu ziet alleen het gesprek het bestand.",
-    "undo": "Ongedaan maken",
-    "fileRef": "Bestand {{title}}",
-    "fileRefNone": "Bestand zonder toegang",
-    "also": "{{text}}. Ook gedeeld met {{who}}.",
-    "someOnlyHere": "Sommige van deze links gaan alleen open voor wie het bestand al ziet.",
     "onlyYou": "Alleen jij",
     "onlyMaker": "Alleen {{name}}",
     "onlyYouLink": "Alleen jij kunt deze link openen.",
     "onlyMakerLink": "Alleen {{name}} kan deze link openen.",
     "readOnlyDrive": "Alleen wie het bestand maakte en beheerders bepalen wie het ziet.",
     "savedOnlyYou": "Alleen jij ziet het bestand nu.",
-    "savedOnlyMaker": "Alleen {{name}} ziet het bestand nu."
+    "savedOnlyMaker": "Alleen {{name}} ziet het bestand nu.",
+    "undo": "Ongedaan maken",
+    "fileRef": "Bestand {{title}}",
+    "fileRefNone": "Bestand zonder toegang",
+    "also": "{{text}}. Ook gedeeld met {{who}}.",
+    "someOnlyHere": "Sommige van deze links gaan alleen open voor wie het bestand al ziet."
   },
   "linkErrors": {
     "signIn": {
@@ -21979,6 +22031,8 @@
     "photosHint": "Maximaal {{images}} foto's van {{imageMb}} MB.",
     "photoType": "Je kunt alleen foto's toevoegen.",
     "photosTooMany": "Eén feedback kan maximaal {{images}} foto's bevatten.",
+    "device": "Apparaatgegevens meesturen",
+    "deviceHint": "Browser, venstergrootte, thema, tijdzone en recente fouten. Het helpt het probleem te vinden.",
     "send": "Versturen",
     "thanks": "Afgeleverd. Bedankt.",
     "reply": "Alles wordt gelezen. Een antwoord, als dat nodig is, komt naar {{email}}.",
@@ -22178,12 +22232,18 @@
     "noticesNoNumbers": "Nog geen nummer verbonden. Verbind er een in Instellingen › WhatsApp om daar ook bericht te sturen.",
     "locale": "Bericht in {{language}}",
     "localeLabel": "Taal",
-    "localeHint": "De taal van de e-mails en berichten die de contacten van deze klant krijgen. Nooit geraden uit een naam; zonder keuze hier die van je team.",
+    "localeHint": "De taal van de e-mails en berichten die de contacten van deze klant krijgen. Nooit geraden uit een naam: zonder keuze hier die van je team.",
     "localeOwner": "De taal van het team",
     "newLink": "Nieuwe link",
     "revoke": "Link intrekken"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Goedgekeurd door het team",
+      "in_review": "In beoordeling bij het team",
+      "changes": "Wijzigingen gevraagd door het team",
+      "open": "Openen in Beoordeling"
+    },
     "title": "Portaal",
     "subtitle": "Wat je klanten goedkeuren, per klant",
     "overview": "Overzicht",
@@ -22503,6 +22563,8 @@
       "status": {
         "late_one": "{{count}} te laat",
         "late_other": "{{count}} te laat",
+        "send_one": "{{count}} om te uploaden",
+        "send_other": "{{count}} om te uploaden",
         "schedule_one": "{{count}} in te plannen",
         "schedule_other": "{{count}} in te plannen",
         "client_one": "{{count}} bij de klant",

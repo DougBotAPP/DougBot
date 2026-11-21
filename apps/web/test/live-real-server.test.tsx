@@ -199,8 +199,11 @@ const rowPresence = (name: string) =>
     ?.querySelector(".ac-presence")
     ?.getAttribute("data-presence");
 /** The badge on my face in the sidebar's account button. */
+/** My own face's presence: DougBot puts me on top of the sidebar (the head's button), the rail at its foot. */
 const footerPresence = () =>
-  document.querySelector(".sidebar__user .ac-presence")?.getAttribute("data-presence") ?? null;
+  document
+    .querySelector(".sidebar__org-button--me .ac-presence, .sidebar__user .ac-presence")
+    ?.getAttribute("data-presence") ?? null;
 const links = () => [...document.querySelectorAll<HTMLAnchorElement>("a.sidebar__item")];
 const label = (a: HTMLAnchorElement) => a.querySelector(".sidebar__item-label")?.textContent?.trim().replace(/^#/, "");
 const link = (name: string) => links().find((a) => label(a) === name);
@@ -445,7 +448,7 @@ describe("a conversation shown again after another page", () => {
     return document.querySelector("aside.thread-panel") as HTMLElement;
   };
 
-  test("a thread open, the approvals page, a reply meanwhile, back and the thread again: the reply, and its header counts it", async () => {
+  test("a thread open, Esperando você, a reply meanwhile, back and the thread again: the reply, and its header counts it", async () => {
     const w = await workspace();
     await click(link("general"));
     const root = (await (
@@ -455,7 +458,8 @@ describe("a conversation shown again after another page", () => {
     await burst();
     const first = await openThread(root.id);
     expect(first.textContent).toContain("primeira resposta");
-    await click(links().find((a) => a.getAttribute("href")?.endsWith("/approvals")));
+    // Esperando você, where the approvals wait (the sidebar has no Aprovações row of its own).
+    await click(links().find((a) => a.getAttribute("href")?.endsWith("/waiting")));
     await w.as.admin(`/channels/${w.general}/messages`, {
       json: { body: "resposta enquanto eu aprovava", threadId: root.id },
     });

@@ -370,6 +370,21 @@ const KNOWN = {
   "skill.link_renamed": "errors.skill.linkRenamed",
   "skill.no_link": "errors.skill.noLink",
   "skill.no_pending_update": "errors.skill.noPendingUpdate",
+  "skill.file_too_large": "errors.skill.fileTooLarge",
+  "skill.not_a_skill_file": "errors.skill.notASkillFile",
+  // The owner's phone line (docs/adr/doug-0035-phone-calls.md): an address or a token the calling service refused.
+  "phone.url_invalid": "errors.said.checkAddress",
+  "phone.token_invalid": "errors.phone.tokenInvalid",
+  "phone.unreachable": "errors.phone.unreachable",
+  "phone.no_credits": "errors.phone.noCredits",
+  // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
+  "media.ref_too_large": "errors.media.refTooLarge",
+  "media.ref_type": "errors.media.refType",
+  // Deciding on a review whose conversation was archived meanwhile (docs/adr/doug-0007-video-review.md).
+  "video_review.no_conversation": "errors.review.noConversation",
+  // A client's decision on the approval portal that came too late, or on a version they didn't see (doug-0031).
+  "portal.already_answered": "errors.said.alreadyDone",
+  "portal.version_changed": "errors.said.changed",
   "handle.invalid": "errors.handle.invalid",
   "handle.taken": "errors.handle.taken",
   "handle.taken_by_agent": "errors.handle.takenByAgent",
@@ -593,6 +608,7 @@ const KNOWN = {
   "mail.imap_disabled": "errors.said.offHere",
   "secret.computer_changed": "errors.said.offHere",
   "voice.unavailable": "errors.said.offHere",
+  "voice.no_engine": "errors.said.offHere",
   "reminder.agent_not_here": "errors.said.notInConversation",
   "reminder.person_not_here": "errors.said.notInConversation",
   "account.begin_failed": "errors.said.accountStart",

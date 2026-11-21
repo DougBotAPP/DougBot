@@ -1662,7 +1662,7 @@
     "value": "All set."
   },
   "auth.desktop.doneLead": {
-    "value": "You're signed in to the agentes app. You can close this tab."
+    "value": "You're signed in to the DougBot app. You can close this tab."
   },
   "auth.desktop.expired": {
     "value": "This request expired."
@@ -6494,14 +6494,35 @@
   "appsDownload.googlePlay": {
     "value": "Google Play"
   },
+  "appsDownload.iphone": {
+    "value": "iPhone"
+  },
+  "appsDownload.iphoneText": {
+    "value": "Through TestFlight, Apple's app for betas."
+  },
+  "appsDownload.stepTestflight": {
+    "value": "Install <0>TestFlight</0> from the App Store."
+  },
+  "appsDownload.stepInvite": {
+    "value": "Open the invitation on the iPhone, or type the code <0>{{code}}</0> in TestFlight, and install DougBot."
+  },
+  "appsDownload.stepServer": {
+    "value": "In DougBot, tap Change, choose On your own server and type <0>{{host}}</0>."
+  },
+  "appsDownload.openInvite": {
+    "value": "Open the invitation"
+  },
   "openOnPhone.qr": {
-    "value": "QR code to sign in to the agentes app"
+    "value": "QR code to sign in to the DougBot app"
   },
   "openOnPhone.making": {
     "value": "Making the code…"
   },
   "openOnPhone.stepApp": {
-    "value": "Install the agentes app on your phone."
+    "value": "Install the DougBot app on your phone."
+  },
+  "openOnPhone.stepAppTestflight": {
+    "value": "On an iPhone, install DougBot through TestFlight (code {{code}})."
   },
   "openOnPhone.stepTailscale": {
     "value": "Install Tailscale on your phone and sign in with the same Tailscale account as this server."
@@ -7178,6 +7199,12 @@
   "channel.runFailedNoReason": {
     "value": "{{agent}} couldn't answer. Try again."
   },
+  "channel.copyRunDetails": {
+    "value": "Copy details"
+  },
+  "channel.runDetailsCopied": {
+    "value": "Details copied."
+  },
   "channel.runBusy": {
     "value": "{{agent}} couldn't answer: the computer stayed busy with other tasks. Try again in a moment."
   },
@@ -7456,6 +7483,9 @@
   },
   "channel.offline": {
     "value": "No connection. Whatever you send goes out on its own when it's back."
+  },
+  "channel.serverReconnecting": {
+    "value": "Reconnecting to DougBot. Whatever you send goes out on its own when it's back."
   },
   "channel.backOnline": {
     "value": "Connected again"
@@ -14717,7 +14747,7 @@
     "value": "{{name}}'s changes saved."
   },
   "agent.builtinName": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "agent.builtinNote": {
     "value": "built-in permissions"
@@ -15795,7 +15825,7 @@
     "value": "That's it. This page notices on its own, no reload needed."
   },
   "agentPage.work.steps.menuOpen": {
-    "value": "Open agentes"
+    "value": "Open DougBot"
   },
   "agentPage.work.steps.menuPrefs": {
     "value": "Preferences…"
@@ -16247,7 +16277,7 @@
     "value": "Your connectors"
   },
   "agentPage.access.builtin": {
-    "value": "Built into agentes"
+    "value": "Built into DougBot"
   },
   "agentPage.access.noMatch": {
     "value": "Nothing matching “{{q}}”"
@@ -18902,6 +18932,9 @@
   },
   "newAgentCard.failed": {
     "value": "Couldn't create it: {{reason}}"
+  },
+  "newAgentCard.stillCreating": {
+    "value": "Still creating. This can take a little longer."
   },
   "newAgentCard.level.read": {
     "value": "Reads"
@@ -22889,7 +22922,7 @@
     "value": "PR opened on GitHub"
   },
   "routines.event.issue.created": {
-    "value": "Task created in agentes"
+    "value": "Task created in DougBot"
   },
   "routines.event.deploy.succeeded": {
     "value": "Deploy finished"
@@ -27270,7 +27303,7 @@
     "value": "OpenCode"
   },
   "aiAccounts.connect.needs.keys": {
-    "value": "Update agentes on the computer to use a plan's key"
+    "value": "Update DougBot on the computer to use a plan's key"
   },
   "aiAccounts.connect.noComputer": {
     "value": "Accounts stay on a connected computer. Connect one of yours first."
@@ -27776,6 +27809,48 @@
   },
   "editors.summary.owner": {
     "value": "Only who looks after it"
+  },
+  "editors.change": {
+    "value": "Change"
+  },
+  "editors.saved": {
+    "value": "Saved who can edit {{name}}"
+  },
+  "editors.access.text": {
+    "value": "Pick who else can change how {{name}} works: its way of working, role, skills and recurring tasks."
+  },
+  "editors.access.base": {
+    "value": "Who looks after {{name}}"
+  },
+  "editors.access.baseDetail": {
+    "value": "Its owner, admins and whoever edits agents and talks to it"
+  },
+  "editors.access.level": {
+    "value": "Can edit"
+  },
+  "editors.access.out": {
+    "value": "Can't edit"
+  },
+  "editors.access.roleDetail": {
+    "value": "Everyone with this role, now and later"
+  },
+  "editors.access.roles": {
+    "value": "Roles"
+  },
+  "editors.access.people": {
+    "value": "People"
+  },
+  "editors.access.add": {
+    "value": "Add a role or a person"
+  },
+  "editors.access.addSearch": {
+    "value": "Search roles and people"
+  },
+  "editors.access.noMatch": {
+    "value": "Nobody found"
+  },
+  "editors.access.levelOf": {
+    "value": "What {{name}} can do"
   },
   "composer.commands": {
     "value": "Commands"
@@ -39528,6 +39603,24 @@
   "errors.media.gifsUnavailable": {
     "value": "GIF search didn't answer just now. Try again in a moment."
   },
+  "errors.media.refTooLarge": {
+    "value": "That file is too large to use as a reference."
+  },
+  "errors.media.refType": {
+    "value": "Use a picture, a video or an audio file as a reference."
+  },
+  "errors.phone.tokenInvalid": {
+    "value": "The calling service refused this token."
+  },
+  "errors.phone.unreachable": {
+    "value": "Couldn't reach the calling service at that address."
+  },
+  "errors.phone.noCredits": {
+    "value": "The house voice is paid in credits, which aren't available here."
+  },
+  "errors.review.noConversation": {
+    "value": "The conversation this work came from was archived."
+  },
   "errors.role.nameRequired": {
     "value": "A role needs a name."
   },
@@ -40103,6 +40196,12 @@
   },
   "errors.skill.noPendingUpdate": {
     "value": "No update of this skill is waiting."
+  },
+  "errors.skill.fileTooLarge": {
+    "value": "{{name}} is too large for a skill's .zip."
+  },
+  "errors.skill.notASkillFile": {
+    "value": "{{name}} isn't a skill. Send the skill's folder as a .zip, or its SKILL.md."
   },
   "errors.agentGroup.notFound": {
     "value": "This department no longer exists."
@@ -42669,7 +42768,7 @@
     "value": "The computer wasn't connected. If it wasn't you who opened it, nobody got access."
   },
   "connect.home": {
-    "value": "Go to agentes"
+    "value": "Go to DougBot"
   },
   "apps.connect": {
     "value": "Connect an app"
@@ -46411,6 +46510,21 @@
   "chat.work.step.readingDashboards": {
     "value": "Looked at the dashboards"
   },
+  "chat.work.step.creatingVideo": {
+    "value": "Made a video"
+  },
+  "chat.work.step.readingWhatsApp": {
+    "value": "Looked at WhatsApp"
+  },
+  "chat.work.step.sendingWhatsApp": {
+    "value": "Sent a WhatsApp message"
+  },
+  "chat.work.step.readingBoards": {
+    "value": "Looked at the boards"
+  },
+  "chat.work.step.updatingBoard": {
+    "value": "Worked on a board"
+  },
   "chat.work.step.pushingBranch": {
     "value": "Asked to send code"
   },
@@ -46773,6 +46887,21 @@
   },
   "chat.activity.readingDashboards": {
     "value": "looking at the dashboards"
+  },
+  "chat.activity.creatingVideo": {
+    "value": "making a video"
+  },
+  "chat.activity.readingWhatsApp": {
+    "value": "looking at WhatsApp"
+  },
+  "chat.activity.sendingWhatsApp": {
+    "value": "sending a WhatsApp message"
+  },
+  "chat.activity.readingBoards": {
+    "value": "looking at the boards"
+  },
+  "chat.activity.updatingBoard": {
+    "value": "working on a board"
   },
   "chat.activity.pushingBranch": {
     "value": "asking to send code"
@@ -49984,7 +50113,7 @@
     "value": "{{computer}} can't show screens yet. On it:"
   },
   "agentComputer.state.outdated": {
-    "value": "Update agentes on {{computer}} to see {{name}}'s screen."
+    "value": "Update DougBot on {{computer}} to see {{name}}'s screen."
   },
   "agentComputer.state.noScreen": {
     "value": "{{name}} has no screen to show here"
@@ -50344,7 +50473,7 @@
     "value": "Terminal"
   },
   "taskManager.program.agentes": {
-    "value": "agentes"
+    "value": "DougBot"
   },
   "taskManager.program.thinking": {
     "value": "Thinking"
@@ -52782,6 +52911,12 @@
   "feedback.photosTooMany": {
     "value": "One feedback takes up to {{images}} photos."
   },
+  "feedback.device": {
+    "value": "Include device details"
+  },
+  "feedback.deviceHint": {
+    "value": "Browser, window size, theme, time zone and recent errors. It helps find the problem."
+  },
   "feedback.send": {
     "value": "Send"
   },
@@ -53272,7 +53407,7 @@
     "value": "Language"
   },
   "portalClients.localeHint": {
-    "value": "The language of the e-mails and messages this client's contacts get. Never guessed from a name; the team's own when it isn't picked here."
+    "value": "The language of the e-mails and messages this client's contacts get. Never guessed from a name: the team's own when it isn't picked here."
   },
   "portalClients.localeOwner": {
     "value": "The team's language"
@@ -53282,6 +53417,18 @@
   },
   "portalClients.revoke": {
     "value": "Revoke link"
+  },
+  "portal.teamReview.approved": {
+    "value": "Approved by the team"
+  },
+  "portal.teamReview.in_review": {
+    "value": "In the team's review"
+  },
+  "portal.teamReview.changes": {
+    "value": "Changes asked by the team"
+  },
+  "portal.teamReview.open": {
+    "value": "Open in Review"
   },
   "portal.title": {
     "value": "Portal"
@@ -54084,6 +54231,12 @@
       "other": "{{count}} late"
     }
   },
+  "portal.home.status.send": {
+    "value": {
+      "one": "{{count}} to send up",
+      "other": "{{count}} to send up"
+    }
+  },
   "portal.home.status.schedule": {
     "value": {
       "one": "{{count}} to schedule",
@@ -54583,7 +54736,7 @@
     "value": "Generate images"
   },
   "builtinTools.generate_image.description": {
-    "value": "Makes images with the workspace's image AI, in the conversation or on a canvas. Paid from its budget."
+    "value": "Makes images with the workspace's media credits. They land in the Drive, and on a live file when asked."
   },
   "share.onlyYou": {
     "value": "Only you"
@@ -59249,5 +59402,11 @@
   },
   "places.pick.savedOne": {
     "value": "Saved to Files"
+  },
+  "home.apps.title": {
+    "value": "Use DougBot on your Mac, Windows PC and iPhone"
+  },
+  "home.apps.action": {
+    "value": "See the apps"
   }
 }

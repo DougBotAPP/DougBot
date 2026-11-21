@@ -13018,6 +13018,9 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   overflow-x: auto;
   scrollbar-width: none;
 }
+.ac-answer-images::-webkit-scrollbar {
+  display: none;
+}
 /* Every picture gone: no empty room where the row was. */
 .ac-answer-images:empty {
   display: none;
@@ -13041,7 +13044,12 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   display: block;
   background: var(--sunken);
   border-radius: var(--radius-sm);
-  animation: ac-answer-ghost 1.4s ease-in-out infinite;
+}
+/* Its pulse only where motion is welcome (this block's rule: no animation outside it). */
+@media (prefers-reduced-motion: no-preference) {
+  .ac-answer-ghost {
+    animation: ac-answer-ghost 1.4s ease-in-out infinite;
+  }
 }
 .ac-answer-ghost--line {
   height: 14px;
@@ -13056,11 +13064,6 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
 @keyframes ac-answer-ghost {
   50% {
     opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ac-answer-ghost {
-    animation: none;
   }
 }
 

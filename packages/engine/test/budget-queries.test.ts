@@ -71,7 +71,7 @@ async function mentionRun(options: { askAgent?: boolean; sayNow?: boolean } = {}
   return { beforeModel, total: p.total.queries, runId: p.runId };
 }
 
-test("claim → model request stays within 18 statements; a whole mention run within 39", async () => {
+test("claim → model request stays within 19 statements; a whole mention run within 40", async () => {
   const run = await mentionRun();
   // 11 since every agent has a budget (ADR 0026): the call always reserves (one statement on the fast path).
   // 12 since the run stores the brain it runs with (ADR 0053 §10).
@@ -82,7 +82,9 @@ test("claim → model request stays within 18 statements; a whole mention run wi
   // that person, so its how-tos and their preferences (ADR 0120) cost no read of their own.
   // 17 since it lists the agent's background work in this conversation (ADR 0121; one statement, read beside them).
   // 18 since it says the person's app language (ADR 0122; one statement, read with the rest, no round trip of its own).
-  expect(run.beforeModel).toBeLessThanOrEqual(18);
+  // 19 since a thread a task holds is that task's conversation (ADR doug-0018): whether one holds this thread, one
+  // statement. A ronda's own model (ADR 9004 §5) reads who is behind the run only for a background run, none here.
+  expect(run.beforeModel).toBeLessThanOrEqual(19);
   // 22 since the reply carries how many tool calls the run made, so the apps leave "Ver o que ele fez" out at 0.
   // 23 with the open tasks, 24 with the work handed off, 25 with what other runs here hold.
   // 30 since every turn's end is decided and recorded (ADR 0097): the judgment through the gateway, its step, and
@@ -95,7 +97,8 @@ test("claim → model request stays within 18 statements; a whole mention run wi
   // calls and its how-tos (2), in the background after the reply; and the read before the model call above.
   // 38 with the background work read before the model call above.
   // 39 with the app language read before the model call above.
-  expect(run.total).toBeLessThanOrEqual(39);
+  // 40 with the task's thread read before the model call above.
+  expect(run.total).toBeLessThanOrEqual(40);
 });
 
 test("with tools, as every production run has them (find_agent among them): within 24 before the model call, 46 in all", async () => {

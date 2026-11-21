@@ -913,7 +913,7 @@ export const ptBR = {
         whatsapp: {
           contact: "Cliente",
           online: "online",
-          ask: "Oi! Vocês entregam amanhã?",
+          ask: "Oi, vocês entregam amanhã?",
           answer: "Entregamos sim, até as 18h. Quer que eu já reserve o seu?",
           via: "respondido pelo agente",
           agent: "Mark atende o seu número",
@@ -1011,7 +1011,7 @@ export const ptBR = {
         submit: "Entrar na lista",
         privacy: "Usamos seu e-mail só para mandar o convite. <link>Privacidade</link>",
         doneTitle: "Você está na lista.",
-        doneLead: "Confirme pelo link que mandamos no seu e-mail. O convite chega por lá.",
+        doneLead: "Confirme pelo link que acabamos de enviar para o seu e-mail. O convite chega por lá.",
         confirmedTitle: "E-mail confirmado.",
         confirmedLead: "Seu lugar está guardado. O convite chega no seu e-mail.",
       },
@@ -2726,11 +2726,18 @@ export const ptBR = {
     phoneText: "Os avisos no bolso, para responder de qualquer lugar.",
     appStore: "App Store",
     googlePlay: "Google Play",
+    iphone: "iPhone",
+    iphoneText: "Pelo TestFlight, o app da Apple para versões de teste.",
+    stepTestflight: "Instale o <0>TestFlight</0> pela App Store.",
+    stepInvite: "Abra o convite no iPhone, ou digite o código <0>{{code}}</0> no TestFlight, e instale o DougBot.",
+    stepServer: "No DougBot, toque em Trocar, escolha No seu servidor e digite <0>{{host}}</0>.",
+    openInvite: "Abrir o convite",
   },
   openOnPhone: {
     qr: "QR code para entrar no app DougBot",
     making: "Gerando o código…",
     stepApp: "Instale o app DougBot no celular.",
+    stepAppTestflight: "No iPhone, instale o DougBot pelo TestFlight (código {{code}}).",
     stepTailscale: "Instale o Tailscale no celular e entre com a mesma conta do Tailscale deste servidor.",
     appStore: "App Store",
     googlePlay: "Google Play",
@@ -5730,6 +5737,10 @@ export const ptBR = {
     },
   },
   home: {
+    apps: {
+      title: "Use o DougBot no Mac, no Windows e no iPhone",
+      action: "Ver os apps",
+    },
     greeting: {
       morning: "Bom dia, {{name}}",
       afternoon: "Boa tarde, {{name}}",
@@ -6854,7 +6865,7 @@ export const ptBR = {
         two: "Preferências",
         three: "Ligue o Navegador",
         done: "Pronto. Esta página percebe sozinha, não precisa recarregar.",
-        menuOpen: "Abrir agentes",
+        menuOpen: "Abrir DougBot",
         menuPrefs: "Preferências…",
         menuPause: "Pausar",
         menuQuit: "Sair",
@@ -11658,7 +11669,7 @@ export const ptBR = {
       antigravity: "Gemini",
       opencode: "OpenCode",
       needs: {
-        keys: "Atualize o agentes no computador para usar a chave de um plano",
+        keys: "Atualize o DougBot no computador para usar a chave de um plano",
       },
       noComputer: "As IAs ficam no computador do agente. Conecte um seu primeiro.",
       addComputer: "Conectar um computador",
@@ -12236,7 +12247,7 @@ export const ptBR = {
       gptLiveHint: "A voz da OpenAI, com a chave do próprio serviço de ligação.",
       qwenCredits:
         "Paga com os créditos deste workspace: {{perMinute}} créditos por minuto, cobrados por segundo. Saldo: {{balance}} créditos, uns {{minutes}} min.",
-      qwenNoWallet: "Paga em créditos, que este servidor não consegue ler agora.",
+      qwenNoWallet: "Paga em créditos, cujo saldo não dá para ler agora.",
       addCredits: "Comprar créditos",
     },
     voices: {
@@ -16355,7 +16366,7 @@ export const ptBR = {
       soleOwner:
         "Você é a única pessoa dona de um workspace com outros membros. Passe a posse a alguém, ou apague o workspace, antes.",
       testFirst: "Teste a conexão com estes dados antes de ligar.",
-      providedOff: "Este servidor não oferece mais um servidor de armazenamento.",
+      providedOff: "O servidor de armazenamento não é mais oferecido aqui.",
       storageServer: "O servidor de armazenamento não respondeu. Tente de novo daqui a pouco.",
       voiceLength: "A gravação está longa ou curta demais.",
       sendAgain: "O arquivo não chegou inteiro. Envie de novo.",
@@ -16438,6 +16449,17 @@ export const ptBR = {
       notFound: "Esse GIF não está mais disponível. Escolha outro.",
       gifsOff: "Os GIFs estão desligados neste workspace.",
       gifsUnavailable: "A busca de GIFs não respondeu agora. Tente de novo daqui a pouco.",
+      refTooLarge: "Esse arquivo é grande demais para usar como referência.",
+      refType: "Use uma imagem, um vídeo ou um áudio como referência.",
+    },
+    /** A linha de telefone do dono (docs/adr/doug-0035-phone-calls.md). */
+    phone: {
+      tokenInvalid: "O serviço de ligações recusou este token.",
+      unreachable: "Não deu para falar com o serviço de ligações nesse endereço.",
+      noCredits: "A voz da casa é paga em créditos, que não estão disponíveis aqui.",
+    },
+    review: {
+      noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
       nameRequired: "O cargo precisa de um nome.",
@@ -16720,6 +16742,8 @@ export const ptBR = {
       linkRenamed: "O link agora tem a habilidade {{name}}.",
       noLink: "Só uma habilidade instalada de um link se atualiza dele.",
       noPendingUpdate: "Nenhuma atualização desta habilidade está esperando.",
+      fileTooLarge: "{{name}} é grande demais para o .zip de uma habilidade.",
+      notASkillFile: "{{name}} não é uma habilidade. Envie a pasta da habilidade como .zip, ou o SKILL.md dela.",
     },
     agentGroup: {
       notFound: "Este setor não existe mais.",
@@ -19345,6 +19369,11 @@ export const ptBR = {
         testingOnPhone: "Testou num celular",
         waitingForDevice: "Esperou um dispositivo",
         readingDashboards: "Olhou os painéis",
+        creatingVideo: "Criou um vídeo",
+        readingWhatsApp: "Olhou o WhatsApp",
+        sendingWhatsApp: "Mandou uma mensagem no WhatsApp",
+        readingBoards: "Olhou os quadros",
+        updatingBoard: "Mexeu em um quadro",
         pushingBranch: "Pediu para enviar código",
         deletingBranches: "Apagou branches",
         postingMessage: "Postou uma mensagem",
@@ -19469,6 +19498,11 @@ export const ptBR = {
       testingOnPhone: "testando num celular",
       waitingForDevice: "esperando um dispositivo",
       readingDashboards: "olhando os painéis",
+      creatingVideo: "criando um vídeo",
+      readingWhatsApp: "olhando o WhatsApp",
+      sendingWhatsApp: "mandando uma mensagem no WhatsApp",
+      readingBoards: "olhando os quadros",
+      updatingBoard: "mexendo em um quadro",
       pushingBranch: "pedindo para enviar código",
       deletingBranches: "apagando branches",
       postingMessage: "postando uma mensagem",
@@ -19860,7 +19894,7 @@ export const ptBR = {
     generate_image: {
       label: "Gerar imagens",
       description:
-        "Cria imagens com os créditos de mídia do workspace; elas vão para o Drive e, se pedido, para um arquivo ao vivo.",
+        "Cria imagens com os créditos de mídia do workspace. Elas vão para o Drive e, se pedido, para um arquivo ao vivo.",
     },
     list_issues: {
       label: "Ver tarefas",
@@ -21197,7 +21231,7 @@ export const ptBR = {
       /** The buttons that turn them on follow. */
       screensOffOne: "As telas estão desligadas no {{computer}}.",
       screensMissing: "O {{computer}} ainda não mostra telas. Nele:",
-      outdated: "Atualize o agentes no {{computer}} para ver a tela do {{name}}.",
+      outdated: "Atualize o DougBot no {{computer}} para ver a tela do {{name}}.",
       outdated_female: "Atualize o agentes no {{computer}} para ver a tela da {{name}}.",
       noScreen: "O {{name}} não tem tela para mostrar aqui",
       noScreen_female: "A {{name}} não tem tela para mostrar aqui",
@@ -22620,7 +22654,7 @@ export const ptBR = {
     locale: "Avisado em {{language}}",
     localeLabel: "Idioma",
     localeHint:
-      "O idioma dos e-mails e das mensagens que os contatos deste cliente recebem. Nunca vem do nome de ninguém; sem escolha aqui, é o idioma da equipe.",
+      "O idioma dos e-mails e das mensagens que os contatos deste cliente recebem. Nunca vem do nome de ninguém: sem escolha aqui, é o idioma da equipe.",
     localeOwner: "O idioma da equipe",
     newLink: "Novo link",
     revoke: "Revogar link",
