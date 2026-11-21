@@ -191,6 +191,7 @@ import { PersonStatusCard } from "../status/StatusCard";
 import { retryVoice, type VoiceRefusal } from "../voice/outbox";
 import { useDictation } from "../voice/useDictation";
 import { AgentReceiptLine, EveryoneLine } from "./AgentReceipts";
+import type { ReplyAnswers } from "./Answers";
 import { AttachmentStrip, MAX_PENDING, type PendingFile } from "./AttachmentStrip";
 import { markRowId, receiptMessageId } from "./agent-receipts";
 import { AskStore } from "./ask-store";
@@ -221,6 +222,8 @@ import {
   buildRows,
   type ChatRow,
   dayInView,
+  draftMessageOf,
+  groupsWith,
   keepSameRows,
   mayStopRun,
   mergeTimeline,
@@ -291,6 +294,11 @@ type Row =
   | { kind: "browser"; key: string; run: null; handoff: BrowserHandoff }
   /** Where the picture an agent is making will show (`makingImage`), until its reply takes its place. */
   | { kind: "image"; key: string; run: LiveRun }
+  /**
+   * A reply being written (docs/adr/doug-0054-rich-answers.md): its words so far, drawn as the message they will be
+   * (`draftMessageOf`), with the cards its lines name, until the message takes its place.
+   */
+  | { kind: "draft"; key: string; message: Message; grouped: boolean; answers: ReplyAnswers }
   | { kind: "unseen"; key: string };
 
 const rowKey = (r: Row) => r.key;
@@ -698,15 +706,38 @@ function Chat({
     const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId);
     return buildRows(list, hidden);
   }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, t]);
-  // What agents do here now, after the messages: browser cards, a picture on its way, turns waiting for a computer.
+  // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
+  // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
+  const draftedRuns = useRef(new Set<string>());
+  const drafts = useMemo<Row[]>(() => {
+    const last = messageRows.findLast((r) => r.kind === "message");
+    const above = last?.kind === "message" ? last.message : null;
+    return runs.flatMap((run) => {
+      const message = draftMessageOf(run, isThread ? threadId : null);
+      if (!message) return [];
+      draftedRuns.current.add(run.runId);
+      return [
+        {
+          kind: "draft" as const,
+          key: `draft-${run.runId}`,
+          message,
+          grouped: groupsWith(above, message),
+          answers: { runId: run.runId, cards: run.cards ?? {} },
+        },
+      ];
+    });
+  }, [runs, messageRows, isThread, threadId]);
+  // What agents do here now, after the messages: replies being written, browser cards, a picture on its way, turns
+  // waiting for a computer.
   const liveRows = useMemo<Row[]>(
     () => [
+      ...drafts,
       ...browsing.map((run) => ({ kind: "browser" as const, key: `browser-${run.agentId}`, run })),
       ...held.map((h) => ({ kind: "browser" as const, key: `browser-${h.agentId}`, run: null, handoff: h })),
       ...making.map((run) => ({ kind: "image" as const, key: `image-${run.runId}`, run })),
       ...waits.map((wait) => ({ kind: "wait" as const, key: `wait-${wait.runId ?? wait.agentId}`, wait })),
     ],
-    [browsing, held, making, waits],
+    [drafts, browsing, held, making, waits],
   );
   const rows = useMemo(
     () => (liveRows.length > 0 ? [...messageRows, ...liveRows] : messageRows),
@@ -2121,6 +2152,19 @@ function Chat({
             </Animated.View>
           );
         }
+        case "draft":
+          return (
+            <Animated.View entering={isFresh(item.key) ? ENTER : undefined}>
+              <MessageRow
+                message={item.message}
+                grouped={item.grouped}
+                run={runPosition(item.grouped, false)}
+                meId={meId}
+                readOnly
+                answers={item.answers}
+              />
+            </Animated.View>
+          );
         case "image":
           return (
             <Animated.View
@@ -2145,9 +2189,12 @@ function Chat({
           if (issueTakenOf(item.message.meta))
             return <IssueTakenLine message={item.message} gap={item.afterLine ? rhythm.part : rhythm.turn} />;
           return (
-            // New, it rises in, an agent's reply too: it shows whole, once, with nothing drawn before it to replace.
+            // New, it rises in, an agent's reply too: it shows whole, once, with nothing drawn before it to replace. A
+            // reply whose words were drawn as they were written takes their place still.
             <Animated.View
-              entering={isFresh(item.key) ? ENTER : undefined}
+              entering={
+                isFresh(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "") ? ENTER : undefined
+              }
               style={item.message.id === flashId ? { backgroundColor: c.sunken } : undefined}
             >
               {/* Swipe right to answer it (a quote above the field); hold it for the system's menu (iOS) or the

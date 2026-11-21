@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
+import { AnswerBlock, type ReplyAnswers } from "./Answers";
 import { ChartCard } from "./ChartCard";
 import { CodeCard } from "./CodeCard";
 import { keepOpen, keptOpen } from "./kept-sizes";
@@ -25,6 +26,7 @@ export const MessageText = memo(function MessageText({
   everyone = false,
   ink,
   small = false,
+  answers,
 }: {
   body: string;
   muted?: boolean;
@@ -43,6 +45,11 @@ export const MessageText = memo(function MessageText({
   ink?: string;
   /** On a page, under a title: a step smaller than a conversation's words. */
   small?: boolean;
+  /**
+   * An agent's reply: the cards its `::card`, `::map` and `::images` lines draw (docs/adr/doug-0054-rich-answers.md).
+   * Without them such a line reads as written.
+   */
+  answers?: ReplyAnswers | undefined;
 }) {
   const c = useColors();
   const look = useRowLook();
@@ -60,6 +67,18 @@ export const MessageText = memo(function MessageText({
     <View style={styles.wrap}>
       {blocks.map((b, i) => {
         switch (b.kind) {
+          case "answer":
+            return answers ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+              <View key={i} style={ink ? [styles.cut, { backgroundColor: c.bg }] : undefined}>
+                <AnswerBlock directive={b.directive} answers={answers} />
+              </View>
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+              <Text key={i} variant={variant} tone={tone} style={[line, inked]} selectable={selectable} {...fit}>
+                {`::${b.directive.kind}[${b.directive.refs.join(",")}]`}
+              </Text>
+            );
           case "code":
             // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
             return <Fenced key={i} lang={b.lang} text={b.text} accent={accent} />;
@@ -94,7 +113,14 @@ export const MessageText = memo(function MessageText({
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <View key={i} style={ink ? [styles.cut, { backgroundColor: c.bg }] : undefined}>
-                <Details summary={b.summary} body={b.body} muted={muted} accent={accent} channelRefs={channelRefs} />
+                <Details
+                  summary={b.summary}
+                  body={b.body}
+                  muted={muted}
+                  accent={accent}
+                  channelRefs={channelRefs}
+                  answers={answers}
+                />
               </View>
             );
           case "quote":
@@ -134,12 +160,14 @@ function Details({
   muted,
   accent,
   channelRefs,
+  answers,
 }: {
   summary: Inline[];
   body: string;
   muted: boolean;
   accent?: AgentColorName;
   channelRefs?: Record<string, string>;
+  answers?: ReplyAnswers | undefined;
 }) {
   const c = useColors();
   const sized = useRowLook().text;
@@ -176,6 +204,7 @@ function Details({
           muted={muted}
           {...(accent ? { accent } : {})}
           {...(channelRefs ? { channelRefs } : {})}
+          answers={answers}
         />
       ) : null}
     </View>

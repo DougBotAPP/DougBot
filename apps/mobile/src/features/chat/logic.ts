@@ -11,7 +11,14 @@ import type {
   TypingWho,
 } from "@dougbot/client";
 import { agentProposalOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
-import { type ActivityEntry, barEntries, type barWords, markedPieces, markInk } from "@dougbot/client/lib/activity";
+import {
+  type ActivityEntry,
+  barEntries,
+  type barWords,
+  markedPieces,
+  markInk,
+  waitsForWords,
+} from "@dougbot/client/lib/activity";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
@@ -36,6 +43,7 @@ import { secretRequestOf } from "@dougbot/client/lib/secret-requests";
 import { usagePauseCardOf } from "@dougbot/client/lib/usage-pause";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@dougbot/ui/agent/engine";
+import { type AnswerDirective, parseAnswerDirective, shownWhileWriting } from "@dougbot/ui/answer/cards";
 import type { TFunction } from "i18next";
 import { agentLook, previewOf } from "../shared/logic";
 import { continuesReply } from "./media";
@@ -787,7 +795,9 @@ export type Block =
   | { kind: "code"; lang: string; text: string }
   | { kind: "table"; header: Inline[][]; rows: Inline[][][]; align: TableAlign[] }
   /** Closed until tapped (the shared `detailsAt`, ADR 0147): `body` is Markdown of its own. */
-  | { kind: "details"; summary: Inline[]; body: string };
+  | { kind: "details"; summary: Inline[]; body: string }
+  /** A line of its own `::card[…]`, `::map[…]` or `::images[…]` (docs/adr/doug-0054-rich-answers.md): what a search found. */
+  | { kind: "answer"; directive: AnswerDirective };
 
 /** Widest a table's column gets at the default text size: a longer cell wraps inside it, at its words. */
 export const TABLE_COL_MAX = 280;
@@ -1046,6 +1056,13 @@ function textBlocks(chunk: string, out: Block[]) {
   };
   const lines = chunk.split("\n");
   for (let n = 0; n < lines.length; n++) {
+    // A card's, map's or pictures' line stands alone, ending the paragraph above it (docs/adr/doug-0054-rich-answers.md).
+    const answer = parseAnswerDirective(lines[n] ?? "");
+    if (answer) {
+      flush();
+      out.push({ kind: "answer", directive: answer });
+      continue;
+    }
     const table = tableAt(lines, n);
     if (table) {
       flush();
@@ -1113,6 +1130,30 @@ export const readMark = (channelId: string, threadId: string | null | undefined)
  */
 export const messageRefWords = (t: TFunction, card: MessageCard) =>
   `${card.kind === "dm" ? `@${card.name}` : `#${card.name}`}${card.threadId ? ` › ${t("messageRefs.thread")}` : ""} › `;
+
+/**
+ * A reply being written (docs/adr/doug-0054-rich-answers.md): its live run's words so far as the message they will
+ * be, drawn where that message will land so nothing moves when it does. A card's line still being typed waits
+ * (`shownWhileWriting`). Null while there is nothing to read yet, or once the run is past writing. No run id: the row
+ * of a reply not posted yet has no reactions, tools or stop line of its own.
+ */
+export function draftMessageOf(run: LiveRun, threadId: string | null, now = Date.now()): Message | null {
+  const text = run.draft?.text ?? "";
+  if (!waitsForWords(run) || !text.trim()) return null;
+  const body = shownWhileWriting(text);
+  if (!body.trim()) return null;
+  return {
+    id: `live:${run.runId}`,
+    channelId: run.channelId,
+    threadId,
+    author: { type: "agent", id: run.agentId },
+    body,
+    mentionedAgentIds: [],
+    agentRunId: null,
+    meta: {},
+    createdAt: new Date(now).toISOString(),
+  };
+}
 
 /** Two taps this close on a message are its double tap (the thumbs up), on its words or on a receipt under them. */
 export const DOUBLE_TAP_MS = 300;

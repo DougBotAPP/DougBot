@@ -828,6 +828,8 @@ export const HAND_OVER_STEP =
 export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], personal = false): string[] {
   const out: string[] = [];
   if (names.has("web_search")) out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
+  if (names.has("place_search"))
+    out.push("places: `place_search` for shops, restaurants and the like in an area, with ratings, photos and a map");
   if (names.has("browser_open") || names.has("browser_do"))
     out.push(
       "your browser (`browser_*`): any website or web app, search engines included, used as a person would, signed in to their account with their help (a service with no connector but a web version)",

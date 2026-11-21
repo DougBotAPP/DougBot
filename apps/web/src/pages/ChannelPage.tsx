@@ -99,6 +99,7 @@ import {
 import type { AgentTab } from "@dougbot/client/lib/agent-edit";
 import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@dougbot/client/lib/agent-talk";
 import { returnsHere } from "@dougbot/client/lib/agent-work";
+import { answerCardsOf, answerSourcesOf } from "@dougbot/client/lib/answers";
 import { looksLikeApiKey } from "@dougbot/client/lib/api-key-text";
 import { approvalCardItems, asOfNow, cardDeadline } from "@dougbot/client/lib/approval-card";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
@@ -185,6 +186,7 @@ import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import { barStep, makingImage, showsActivity, splitCanceled, toolItemsLive } from "@dougbot/client/lib/work";
 import {
   AffixInput,
+  AnswerSources,
   Avatar,
   Button,
   Composer,
@@ -228,6 +230,7 @@ import {
   skeletonOnScreen,
   type VoiceNotice,
 } from "@dougbot/ui";
+import { answerRefs } from "@dougbot/ui/answer/cards";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -4542,6 +4545,16 @@ export const TimelineMessage = memo(function TimelineMessage({
   const choiceReply = Boolean(m.meta?.choiceReply);
   // My own message with a code block or a table: the bubble takes the row's whole width.
   const wide = useMemo(() => own && hasWideBlock(body), [own, body]);
+  // An agent's reply with search cards (docs/adr/doug-0054-rich-answers.md): its lines draw them, whole, and the sites
+  // it drew on show under it ("Fontes").
+  const answers = useMemo(
+    () =>
+      m.author.type === "agent" && m.agentRunId && answerRefs(body).length > 0
+        ? { runId: m.agentRunId, cards: answerCardsOf(m.meta) }
+        : null,
+    [m.author.type, m.agentRunId, m.meta, body],
+  );
+  const sources = useMemo(() => (m.author.type === "agent" ? answerSourcesOf(m.meta) : []), [m.author.type, m.meta]);
   // A long message from one agent to another (ADR 0034): its first paragraph and "Ver mais", which opens the rest in
   // place. In a thread view (no panel), where it is already read, it stays whole.
   const foldsTalk = !live && !m.local && !readOnly && Boolean(actions?.openThread);
@@ -4944,7 +4957,29 @@ export const TimelineMessage = memo(function TimelineMessage({
         }
         stacked={Boolean(card)}
       >
-        {live && waiting ? (
+        {live && waiting && live.draft?.text.trim() ? (
+          // Its reply as it is written (docs/adr/doug-0054-rich-answers.md): its message takes this place once posted.
+          <Parts resetKey={m}>
+            <MessageText key="body">
+              <ClippedBody whole={answerRefs(live.draft.text).length > 0}>
+                {(clip) => (
+                  <MessageBody
+                    className={clip}
+                    body={live.draft?.text ?? ""}
+                    resolveMention={dir.mentionName}
+                    mentionTone={dir.mentionTone}
+                    renderMention={renderMention}
+                    wikiLink={wikiLink}
+                    accent={chartColorOf(agent)}
+                    answers={{ runId: live.runId, cards: live.cards ?? {} }}
+                  />
+                )}
+              </ClippedBody>
+            </MessageText>
+            <RunBrowserCard run={live} name={name} />
+            <span className="ac-visually-hidden">{t("channel.writing")}</span>
+          </Parts>
+        ) : live && waiting ? (
           <Parts resetKey={m}>
             <LiveRunStatus run={live} />
             {makingImage(live) && <ImageMaking color={colorOf(agent)} />}
@@ -5032,7 +5067,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
                 {decided && <ReviewDecisionHead decision={decided} mention={renderMention} />}
                 {(!decided || body.trim()) && (
-                  <ClippedBody lead={talk?.lead}>
+                  <ClippedBody lead={talk?.lead} whole={Boolean(answers)}>
                     {(clip, lead) => (
                       <MessageBody
                         className={clip}
@@ -5043,6 +5078,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                         wikiLink={wikiLink}
                         channelRefs={channelRefsOf(m.meta)}
                         accent={chartColorOf(agent)}
+                        answers={answers}
                         pinFrom={
                           m.author.type === "agent" && m.author.id && !m.local && !readOnly
                             ? { messageId: m.id, agentId: m.author.id }
@@ -5053,6 +5089,9 @@ export const TimelineMessage = memo(function TimelineMessage({
                   </ClippedBody>
                 )}
               </MessageText>
+            )}
+            {sources.length > 0 && (
+              <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
             )}
             {choiceReply && (
               <p className="choice-reply">

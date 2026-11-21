@@ -1001,8 +1001,8 @@ export const en = {
         eyebrow: "How it works",
         title: "From request to a team at work.",
         steps: {
-          join: { title: "Join the list", text: "Tell us about your business." },
-          talk: { title: "We talk", text: "We reach you on WhatsApp." },
+          join: { title: "Join the list", text: "Leave your email." },
+          talk: { title: "Your invitation arrives", text: "By email, one company at a time." },
           install: { title: "Your team goes live", text: "Installed on a server that is yours alone." },
         },
       },
@@ -1012,9 +1012,16 @@ export const en = {
         lead: "We open one company at a time. We'll call you.",
         points: {
           one: "No card, no commitment",
-          two: "We reply on WhatsApp",
-          three: "Your details only to reach you",
+          two: "Invitation by email",
+          three: "Your email, only for the invitation",
         },
+        emailLabel: "Your email",
+        submit: "Join the list",
+        privacy: "We use your email only to send the invitation. <link>Privacy</link>",
+        doneTitle: "You're on the list.",
+        doneLead: "Confirm with the link we just emailed you. The invitation arrives there.",
+        confirmedTitle: "Email confirmed.",
+        confirmedLead: "Your spot is saved. The invitation arrives in your email.",
       },
       foot: {
         line: "Your right hand, with an AI team.",
@@ -3196,6 +3203,15 @@ export const en = {
     /** Under words folded to their start (a tall message, a long text, an email): opens them in place, for good. */
     long: {
       more: "See more",
+    },
+    answers: {
+      openNow: "Open now",
+      closedNow: "Closed now",
+      expandMap: "Expand the map",
+      mapTitle: "Map",
+      zoomIn: "Zoom in",
+      zoomOut: "Zoom out",
+      sources: "Sources",
     },
     retrySend: "Try again",
     thinking: "{{name}} is thinking…",
@@ -15525,6 +15541,7 @@ export const en = {
       web_search: "Search the web",
       web_fetch: "Read web page",
       image_search: "Search for pictures",
+      place_search: "Search for places",
       create_routine: "Create recurring task",
       update_routine: "Change recurring task",
       delete_routine: "Delete recurring task",

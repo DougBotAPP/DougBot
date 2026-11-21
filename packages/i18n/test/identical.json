@@ -728,6 +728,7 @@
       "live.shell.shortcuts.general"
     ],
     "fr": [
+      "channel.answers.sources",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",

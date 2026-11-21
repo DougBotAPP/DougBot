@@ -2,77 +2,75 @@ import { ApiError } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { withHumanCheck } from "@dougbot/client/lib/human-check";
 import { isStrictEmail } from "@dougbot/client/lib/text";
-import { Button, ChipField, type ChipFieldOption, Field, Input, Locked, Spinner, Textarea } from "@dougbot/ui";
+import { Button, Input, Locked, Spinner } from "@dougbot/ui";
 import { Link, useSearch } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AuthShell } from "@/components/AuthLayout";
 import { TYPED_VALUES } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
 import { useHumanCheck } from "@/lib/human-check";
-import { CompaniesLanding } from "./CompaniesLanding";
+import { CompaniesLanding, type JoinState } from "./CompaniesLanding";
 import "./companies.css";
-
-/** The six things the form asks a company what it wants to automate (`COMPANY_INTERESTS`, the server's list). */
-const INTERESTS = ["design", "video", "ads", "social", "code", "finance"] as const;
-/** The size bands, the server's own (`COMPANY_TEAM_SIZES`). */
-const TEAM_SIZES = ["1-5", "6-20", "21-50", "51-200", "200+"] as const;
-/** The free field's limit, the server's own (`COMPANY_MESSAGE_MAX`). */
-const MESSAGE_MAX = 2000;
-const PHONE = /^[\d\s()+.-]{8,40}$/;
-
-/** The form's fields, in the order the page asks them: which one the first error points at. */
-type FieldName = "name" | "company" | "email" | "whatsapp";
-const FIELD_ORDER: FieldName[] = ["name", "company", "email", "whatsapp"];
 
 type State =
   | { step: "form" }
-  | { step: "done" }
+  | { step: "joined" }
+  | { step: "confirmed" }
   | { step: "confirm" }
+  | { step: "lista" }
   | { step: "delete" }
   | { step: "deleted" }
   | { step: "deleteFailed" };
 
 /**
- * "Quero o DougBot na minha empresa" (`/empresas`): the public form a company fills to ask for DougBot, with a
- * consent to the Privacy Policy and the bot check a public form gets. Answers nowhere in the app; the server keeps
- * the request for the team once the address confirms itself, and the team reads each one. `?confirm=<token>`, the
- * link its email carries, confirms it here (POST from this page, so a scanner that only fetches the link never does);
- * `?delete=<token>` is the person's own erasure, which this page asks about and erases on a POST, never on the open.
+ * The landing (`/` signed out, and `/empresas`) with its waiting list: one email field, kept for the invitations.
+ * `?lista=<token>`, the link the list's email carries, confirms the address here (POST from this page, so a scanner
+ * that only fetches the link never does). The company requests the page took before keep their links:
+ * `?confirm=<token>` confirms one, `?delete=<token>` is the person's own erasure, which this page asks about and erases
+ * on a POST, never on the open.
  */
 export function CompaniesPage() {
   const { t } = useTranslation();
-  const { confirm, delete: deleteToken } = useSearch({ strict: false }) as { confirm?: string; delete?: string };
+  const {
+    confirm,
+    lista,
+    delete: deleteToken,
+  } = useSearch({ strict: false }) as { confirm?: string; lista?: string; delete?: string };
   useDocumentTitle(t("companies.landing.docTitle"));
   const [state, setState] = useState<State>(
-    confirm ? { step: "confirm" } : deleteToken ? { step: "delete" } : { step: "form" },
+    lista ? { step: "lista" } : confirm ? { step: "confirm" } : deleteToken ? { step: "delete" } : { step: "form" },
   );
 
   // The confirmation and delete links keep the calm column of the sign-in: one question, nothing else to read.
-  if (state.step === "form" || state.step === "done")
+  if (state.step === "form" || state.step === "joined" || state.step === "confirmed") {
+    const join: JoinState = state.step === "form" ? "open" : state.step;
     return (
       <CompaniesLanding
-        done={state.step === "done"}
-        form={
-          state.step === "done" ? (
-            <div className="companies__done">
-              <Button variant="primary" onClick={() => setState({ step: "form" })}>
-                {t("companies.page.again")}
-              </Button>
-            </div>
-          ) : (
-            <CompaniesForm onDone={() => setState({ step: "done" })} />
-          )
-        }
+        join={join}
+        form={join === "open" ? <WaitlistForm onDone={() => setState({ step: "joined" })} /> : null}
       />
     );
+  }
 
   return (
     <AuthShell languages={false}>
       <div className="companies">
-        {state.step === "confirm" && confirm ? (
-          <ConfirmRequest token={confirm} onDone={() => setState({ step: "done" })} />
+        {state.step === "lista" && lista ? (
+          <ConfirmRequest
+            token={lista}
+            path="/api/waitlist/confirm"
+            onDone={() => setState({ step: "confirmed" })}
+            onAgain={() => setState({ step: "form" })}
+          />
+        ) : state.step === "confirm" && confirm ? (
+          <ConfirmRequest
+            token={confirm}
+            path="/api/companies/confirm"
+            onDone={() => setState({ step: "confirmed" })}
+            onAgain={() => setState({ step: "form" })}
+          />
         ) : state.step === "delete" && deleteToken ? (
           <DeleteRequest
             token={deleteToken}
@@ -152,7 +150,17 @@ function DeleteOutcome({ failed, onAgain }: { failed: boolean; onAgain: () => vo
  * The confirmation link's page: it confirms the address on open (POST, so a scanner that only fetches the URL sends
  * nothing), then says it is with the team. An unknown or expired link says so, with a way back to the form.
  */
-function ConfirmRequest({ token, onDone }: { token: string; onDone: () => void }) {
+function ConfirmRequest({
+  token,
+  path,
+  onDone,
+  onAgain,
+}: {
+  token: string;
+  path: "/api/waitlist/confirm" | "/api/companies/confirm";
+  onDone: () => void;
+  onAgain: () => void;
+}) {
   const { t } = useTranslation();
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(true);
@@ -163,7 +171,7 @@ function ConfirmRequest({ token, onDone }: { token: string; onDone: () => void }
     let live = true;
     (async () => {
       try {
-        const res = await fetch("/api/companies/confirm", {
+        const res = await fetch(path, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ token }),
@@ -180,7 +188,7 @@ function ConfirmRequest({ token, onDone }: { token: string; onDone: () => void }
     return () => {
       live = false;
     };
-  }, [token]);
+  }, [token, path]);
 
   return (
     <>
@@ -192,7 +200,7 @@ function ConfirmRequest({ token, onDone }: { token: string; onDone: () => void }
       </header>
       {failed ? (
         <div className="companies__done">
-          <Button variant="primary" onClick={() => window.location.assign("/empresas")}>
+          <Button variant="primary" onClick={onAgain}>
             {t("companies.page.confirmAgain")}
           </Button>
         </div>
@@ -203,212 +211,89 @@ function ConfirmRequest({ token, onDone }: { token: string; onDone: () => void }
   );
 }
 
-/** The form's fields, in the order the page asks them, and what the request sends. */
-function CompaniesForm({ onDone }: { onDone: () => void }) {
+/**
+ * The waiting list's one field (`POST /api/waitlist`): the email alone, kept in `waitlist_entries` for the invitations
+ * (ADR 0078's waves), with the bot check a public form gets. The server emails a link that confirms the address; the
+ * answer is the same whether the address was there or not, so the list can't be probed.
+ */
+function WaitlistForm({ onDone }: { onDone: () => void }) {
   const { t, i18n } = useTranslation();
-  const id = useId();
-  const nameId = `${id}-name`;
-  const emailId = `${id}-email`;
-  const whatsappId = `${id}-whatsapp`;
-  const companyId = `${id}-company`;
-  const teamId = `${id}-team`;
-  const interestsId = `${id}-interests`;
-  const messageId = `${id}-message`;
-  const consentId = `${id}-consent`;
-
-  const [name, setName] = useState("");
+  const emailId = useId();
   const [email, setEmail] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
-  const [company, setCompany] = useState("");
-  const [teamSize, setTeamSize] = useState<string>(TEAM_SIZES[1]);
-  const [interests, setInterests] = useState<string[]>([]);
-  const [message, setMessage] = useState("");
-  const [consent, setConsent] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const human = useHumanCheck("waitlist");
-  const fields = {
-    name: useRef<HTMLInputElement>(null),
-    company: useRef<HTMLInputElement>(null),
-    email: useRef<HTMLInputElement>(null),
-    whatsapp: useRef<HTMLInputElement>(null),
-  };
-
-  const digits = whatsapp.replace(/\D/g, "").length;
-  const emailOk = isStrictEmail(email);
-  const whatsappOk = PHONE.test(whatsapp.trim()) && digits >= 8 && digits <= 15;
-  const ready =
-    name.trim().length > 0 && company.trim().length > 0 && emailOk && whatsappOk && message.length <= MESSAGE_MAX;
-
-  const interestOptions = useMemo<ChipFieldOption[]>(
-    () => INTERESTS.map((i) => ({ value: i, label: t(`companies.interests.${i}` as never) })),
-    [t],
-  );
-
-  /** The first field a refusal names, so the focus lands where the person has to act. */
-  const fieldFor = (code: string): FieldName | null => {
-    switch (code) {
-      case "invalid_name":
-        return "name";
-      case "invalid_company":
-        return "company";
-      case "invalid_email":
-        return "email";
-      case "invalid_whatsapp":
-        return "whatsapp";
-      default:
-        return null;
-    }
-  };
+  const field = useRef<HTMLInputElement>(null);
+  const ready = isStrictEmail(email);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!ready || pending || !consent) {
-      if (!consent) setError(t("companies.page.consentRequired"));
+    if (pending) return;
+    if (!ready) {
+      setError(t("companies.page.invalidEmail"));
+      field.current?.focus();
       return;
     }
     setPending(true);
     setError(null);
     try {
-      await withHumanCheck(human.check, (token) =>
-        postCompanyRequest(
-          {
-            name: name.trim(),
-            email: email.trim(),
-            whatsapp: whatsapp.trim(),
-            company: company.trim(),
-            teamSize,
-            interests,
-            message: message.trim(),
-            consent,
-            // The app's own resolved language, never the browser's raw tag (`en-US` is `en`, `es-MX` is `es`): the
-            // server reads `en` and `es` straight.
-            locale: i18n.language,
-          },
-          token,
-        ),
-      );
+      // The app's own resolved language, never the browser's raw tag: the invitation goes out in it.
+      await withHumanCheck(human.check, (token) => postWaitlist({ email: email.trim(), locale: i18n.language }, token));
       onDone();
     } catch (err) {
-      setError(companyErrorText(t, err));
-      const target = err instanceof ApiError ? fieldFor(err.code) : null;
-      (target ? fields[target] : fields[FIELD_ORDER[0] as FieldName]).current?.focus();
+      setError(waitlistErrorText(t, err));
+      field.current?.focus();
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <form className="ac-form companies__form" onSubmit={submit} noValidate>
+    <form className="companies__list" onSubmit={submit} noValidate>
       <Locked when={pending}>
-        <div className="companies__pair">
-          <Field label={t("companies.page.name")} example={t("companies.page.nameExample")} id={nameId}>
-            <Input ref={fields.name} value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label={t("companies.page.company")} example={t("companies.page.companyExample")} id={companyId}>
-            <Input
-              ref={fields.company}
-              value={company}
-              autoComplete="organization"
-              onChange={(e) => setCompany(e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field label={t("companies.page.email")} example={t("companies.page.emailExample")} id={emailId}>
+        <label className="ac-visually-hidden" htmlFor={emailId}>
+          {t("companies.landing.join.emailLabel")}
+        </label>
+        <div className="companies__row">
           <Input
-            ref={fields.email}
+            ref={field}
+            id={emailId}
             type="email"
             inputMode="email"
             value={email}
             autoComplete="email"
-            onChange={(e) => setEmail(e.target.value)}
+            placeholder={t("companies.page.emailExample")}
+            invalid={error ? true : undefined}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (error) setError(null);
+            }}
           />
-        </Field>
-        <Field label={t("companies.page.whatsapp")} example={t("companies.page.whatsappExample")} id={whatsappId}>
-          <Input
-            ref={fields.whatsapp}
-            type="tel"
-            inputMode="tel"
-            value={whatsapp}
-            autoComplete="tel"
-            onChange={(e) => setWhatsapp(e.target.value)}
-          />
-        </Field>
-        <Field label={t("companies.page.teamSize")} id={teamId} group>
-          <div className="companies__sizes" role="radiogroup" aria-labelledby={`${teamId}-label`}>
-            {TEAM_SIZES.map((size) => (
-              <label key={size} className="companies__size">
-                <input
-                  type="radio"
-                  name={teamId}
-                  value={size}
-                  checked={teamSize === size}
-                  onChange={() => setTeamSize(size)}
-                />
-                <span>{t(`companies.teamSizes.${size}` as never)}</span>
-              </label>
-            ))}
-          </div>
-        </Field>
-        <Field
-          label={t("companies.page.interests")}
-          hint={{ name: t("companies.page.interests"), text: t("companies.page.interestsHint") }}
-          id={interestsId}
-          group
-        >
-          <ChipField
-            tokens={interests.map((i) => ({ key: i, label: t(`companies.interests.${i}` as never) }))}
-            onRemove={(key) => setInterests((picked) => picked.filter((p) => p !== key))}
-            placeholder={t("companies.page.interests")}
-            options={interestOptions}
-            onPick={(o) => setInterests((picked) => (picked.includes(o.value) ? picked : [...picked, o.value]))}
-            listLabel={t("companies.page.interests")}
-            empty={() => null}
-          />
-        </Field>
-        <Field
-          label={t("companies.page.message")}
-          labelAside={<span className="small muted">{t("companies.page.messageOptional")}</span>}
-          error={message.length > MESSAGE_MAX ? t("companies.page.messageTooLong") : undefined}
-          id={messageId}
-        >
-          <Textarea
-            rows={3}
-            value={message}
-            maxLength={MESSAGE_MAX}
-            placeholder={t("companies.page.messageExample")}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-        </Field>
+          <Button type="submit" variant="primary" loading={pending}>
+            {t("companies.landing.join.submit")}
+          </Button>
+        </div>
         {human.slot}
-        <label className="companies__consent" htmlFor={consentId}>
-          <input id={consentId} type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-          <span>
-            <Trans
-              i18nKey="companies.page.consent"
-              components={{
-                link: <Link className="ac-link" to="/privacidade" target="_blank" rel="noreferrer" />,
-              }}
-              {...TYPED_VALUES}
-            />
-          </span>
-        </label>
         {error && (
           <p className="ac-field__error" role="alert">
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" size="lg" disabled={!ready} loading={pending}>
-          {pending ? t("companies.page.sending") : t("companies.page.submit")}
-        </Button>
+        <p className="companies__privacy">
+          <Trans
+            i18nKey="companies.landing.join.privacy"
+            components={{ link: <Link className="ac-link" to="/privacidade" target="_blank" rel="noreferrer" /> }}
+            {...TYPED_VALUES}
+          />
+        </p>
       </Locked>
     </form>
   );
 }
 
-/** Sends the request to the public route, with the bot check's token when the page made one. */
-async function postCompanyRequest(body: Record<string, unknown>, token: string | undefined) {
-  const res = await fetch("/api/companies", {
+/** Sends the address to the public route, with the bot check's token when the page made one. */
+async function postWaitlist(body: Record<string, unknown>, token: string | undefined) {
+  const res = await fetch("/api/waitlist", {
     method: "POST",
     headers: { "content-type": "application/json", ...(token ? { "x-captcha-response": token } : {}) },
     body: JSON.stringify(body),
@@ -419,23 +304,12 @@ async function postCompanyRequest(body: Record<string, unknown>, token: string |
   }
 }
 
-/**
- * The message under the form: the one field to fix where the server names it, the check where it refused, else the
- * page's own sentence.
- */
-function companyErrorText(t: TFunction, error: unknown): string {
+/** The line under the field: the address where the server refused it, the check where it refused, else the page's own. */
+function waitlistErrorText(t: TFunction, error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
-      case "consent_required":
-        return t("companies.page.consentRequired") as string;
-      case "invalid_name":
-      case "invalid_company":
-      case "invalid_whatsapp":
-        return t("companies.page.invalidField") as string;
       case "invalid_email":
         return t("companies.page.invalidEmail") as string;
-      case "invalid_message":
-        return t("companies.page.messageTooLong") as string;
       case "human_check":
       case "human_check_blocked":
       case "rate_limited":

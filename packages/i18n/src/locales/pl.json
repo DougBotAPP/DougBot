@@ -1039,11 +1039,11 @@
         "steps": {
           "join": {
             "title": "Zapisz się",
-            "text": "Opowiedz nam o swojej firmie."
+            "text": "Zostaw swój e-mail."
           },
           "talk": {
-            "title": "Rozmawiamy",
-            "text": "Odezwiemy się na WhatsAppie."
+            "title": "Przychodzi zaproszenie",
+            "text": "Mailem, jedna firma naraz."
           },
           "install": {
             "title": "Twój zespół rusza",
@@ -1057,9 +1057,16 @@
         "lead": "Otwieramy jedną firmę naraz. Zadzwonimy do ciebie.",
         "points": {
           "one": "Bez karty, bez zobowiązań",
-          "two": "Odpowiadamy na WhatsAppie",
-          "three": "Twoje dane tylko do kontaktu z tobą"
-        }
+          "two": "Zaproszenie mailem",
+          "three": "Twój e-mail tylko do zaproszenia"
+        },
+        "emailLabel": "Twój e-mail",
+        "submit": "Zapisz się",
+        "privacy": "Używamy Twojego e-maila tylko do wysłania zaproszenia. <link>Prywatność</link>",
+        "doneTitle": "Jesteś na liście.",
+        "doneLead": "Potwierdź linkiem, który właśnie wysłaliśmy. Zaproszenie przyjdzie tam.",
+        "confirmedTitle": "E-mail potwierdzony.",
+        "confirmedLead": "Twoje miejsce jest zapisane. Zaproszenie przyjdzie na e-mail."
       },
       "foot": {
         "line": "Twoja prawa ręka z zespołem AI."
@@ -3204,6 +3211,15 @@
     },
     "long": {
       "more": "Pokaż więcej"
+    },
+    "answers": {
+      "openNow": "Teraz otwarte",
+      "closedNow": "Teraz zamknięte",
+      "expandMap": "Powiększ mapę",
+      "mapTitle": "Mapa",
+      "zoomIn": "Przybliż",
+      "zoomOut": "Oddal",
+      "sources": "Źródła"
     },
     "retrySend": "Spróbuj ponownie",
     "thinking": "{{name}} myśli…",
@@ -16255,7 +16271,8 @@
       "edit_canvas": "Edytuj tablicę",
       "read_document": "Przeczytaj dokument",
       "edit_document": "Edytuj dokument",
-      "image_search": "Szukaj obrazów"
+      "image_search": "Szukaj obrazów",
+      "place_search": "Szukaj miejsc"
     }
   },
   "toolReview": {

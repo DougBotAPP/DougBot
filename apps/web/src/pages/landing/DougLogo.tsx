@@ -48,10 +48,23 @@ export const DougLogo = forwardRef<DougLogoHandle, { className?: string; face?: 
       if (!el || prefersLessMotion()) return;
       let raf = 0;
       let alive = true;
+      // Off screen it rests: its animations pause (`[data-off]` in the CSS), and it neither blinks nor follows the
+      // pointer, so a scroll never repaints an icon nobody sees.
+      let shown = true;
+      const seen =
+        typeof IntersectionObserver === "function"
+          ? new IntersectionObserver(([entry]) => {
+              shown = entry?.isIntersecting ?? true;
+              if (shown) delete el.dataset.off;
+              else el.dataset.off = "";
+            })
+          : null;
+      seen?.observe(el);
       const aim = { x: 0, y: 0 };
       const now = { x: 0, y: 0 };
       // The pointer anywhere on the page: the eyes look at it, the icon leans a little toward it.
       const onMove = (e: PointerEvent) => {
+        if (!shown) return;
         const r = el.getBoundingClientRect();
         const cx = r.left + r.width / 2;
         const cy = r.top + r.height / 2;
@@ -71,6 +84,10 @@ export const DougLogo = forwardRef<DougLogoHandle, { className?: string; face?: 
       let timer = 0;
       const blink = () => {
         if (!alive) return;
+        if (!shown) {
+          timer = window.setTimeout(blink, 2600);
+          return;
+        }
         el.dataset.blink = "";
         window.setTimeout(() => delete el.dataset.blink, 150);
         const twice = Math.random() < 0.25;
@@ -86,6 +103,7 @@ export const DougLogo = forwardRef<DougLogoHandle, { className?: string; face?: 
       window.addEventListener("pointermove", onMove, { passive: true });
       return () => {
         alive = false;
+        seen?.disconnect();
         window.clearTimeout(timer);
         if (raf) cancelAnimationFrame(raf);
         window.removeEventListener("pointermove", onMove);

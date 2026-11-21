@@ -24,6 +24,7 @@ import {
   awayRun,
   buildRows,
   consultationsOf,
+  draftMessageOf,
   eventLineOf,
   hangsUnder,
   hidesBody,
@@ -865,6 +866,41 @@ describe("markdown", () => {
     });
     expect(parseBlocks("Aqui:\n```cha")).toEqual([{ kind: "paragraph", inline: [{ kind: "text", text: "Aqui:" }] }]);
     expect(parseBlocks("use `npm` e pronto `x`").map((b) => b.kind)).toEqual(["paragraph"]);
+  });
+  test("blocks: a card, map or pictures line stands alone and ends its paragraph (doug-0054)", () => {
+    const blocks = parseBlocks("Achei três:\n::card[p1, P2]\n::map[p1,p2]\ndepois\n- item\n::images[i1]");
+    expect(blocks.map((b) => b.kind)).toEqual(["paragraph", "answer", "answer", "paragraph", "bullet", "answer"]);
+    expect(blocks[1]).toEqual({ kind: "answer", directive: { kind: "card", refs: ["p1", "p2"] } });
+    expect(blocks[2]).toEqual({ kind: "answer", directive: { kind: "map", refs: ["p1", "p2"] } });
+    expect(blocks[5]).toEqual({ kind: "answer", directive: { kind: "images", refs: ["i1"] } });
+    // Not a line of its own, no ids, or inside code: words as written.
+    expect(parseBlocks("veja ::card[p1] aqui").map((b) => b.kind)).toEqual(["paragraph"]);
+    expect(parseBlocks("::card[nada]").map((b) => b.kind)).toEqual(["paragraph"]);
+    expect(parseBlocks("```\n::card[p1]\n```").map((b) => b.kind)).toEqual(["code"]);
+  });
+  test("a reply being written is the message it will be, its half-typed card line held back (doug-0054)", () => {
+    const run = {
+      runId: "r1",
+      agentId: "a1",
+      channelId: "c1",
+      threadId: "t1",
+      status: "running",
+      draft: { key: "k", text: "Achei:\n::card[p1]\n::ma" },
+    } as LiveRun;
+    const m = draftMessageOf(run, null, Date.parse("2026-11-21T10:00:00Z"));
+    expect(m).toMatchObject({
+      id: "live:r1",
+      channelId: "c1",
+      threadId: null,
+      author: { type: "agent", id: "a1" },
+      body: "Achei:\n::card[p1]\n",
+      agentRunId: null,
+      createdAt: "2026-11-21T10:00:00.000Z",
+    });
+    expect(draftMessageOf({ ...run, draft: { key: "k", text: "  " } })).toBeNull();
+    expect(draftMessageOf({ ...run, draft: { key: "k", text: "::car" } })).toBeNull();
+    expect(draftMessageOf({ ...run, status: "failed" })).toBeNull();
+    expect(draftMessageOf({ ...run, draft: undefined })).toBeNull();
   });
   test("blocks: a table right under a sentence, with inline marks in cells and numbers aligned right", () => {
     const blocks = parseBlocks(

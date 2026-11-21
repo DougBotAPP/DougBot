@@ -4,8 +4,9 @@ import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
+import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
@@ -219,6 +220,11 @@ export interface MarkdownProps {
   wikiLink?: WikiLinkRenderer;
   /** Obsidian embeds (`![[file]]`); without it they show as a plain link. */
   embed?: EmbedRenderer;
+  /**
+   * An agent's reply's card lines (`::card[p1]`, `::map[…]`, `::images[…]`, docs/adr/doug-0054-rich-answers.md): drawn
+   * by it. Without it they are text.
+   */
+  answer?: (directive: AnswerDirective, key: string) => ReactNode;
   /** Internal ids in the words (what agents write: chat, tasks, the wiki); without it they stay text. */
   idRef?: IdRenderer;
   /** Skip a leading `# Title` equal to this (the page shows the title itself). */
@@ -253,12 +259,17 @@ export function Markdown({
   excerpt,
   className,
   bare,
+  answer,
 }: MarkdownProps) {
   const message = variant === "message";
   const inline = (text: string, k: string) =>
     renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
   // Parsed once per source (a streaming row re-renders every reveal frame); never mutated.
-  const all = useMemo(() => parseMarkdown(source, { breaks: message, details: true }), [source, message]);
+  const answers = Boolean(answer);
+  const all = useMemo(
+    () => parseMarkdown(source, { breaks: message, details: true, answers }),
+    [source, message, answers],
+  );
   const [first] = all;
   const parsed =
     title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim() ? all.slice(1) : all;
@@ -329,6 +340,8 @@ export function Markdown({
       }
       case "embed":
         return embed ? embed(b.target, k, true) : <p key={k}>{inline(`[[${b.target}]]`, k)}</p>;
+      case "answer":
+        return answer ? <Fragment key={k}>{answer({ kind: b.kind, refs: b.refs }, k)}</Fragment> : null;
       case "rule":
         return <hr key={k} />;
       case "details":
@@ -345,6 +358,7 @@ export function Markdown({
               embed={embed}
               idRef={idRef}
               excerpt={excerpt}
+              answer={answer}
               bare
             />
           </details>

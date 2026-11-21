@@ -16,9 +16,12 @@ import { useReveal } from "@/hooks/useReveal";
  */
 export function ClippedBody({
   lead,
+  whole = false,
   children,
 }: {
   lead?: string | undefined;
+  /** Shown whole: a reply with search cards (docs/adr/doug-0054-rich-answers.md) would fold them away. */
+  whole?: boolean;
   children: (className: string, lead?: string) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -31,7 +34,7 @@ export function ClippedBody({
     words.current = el instanceof HTMLElement ? el : null;
   }, []);
   const [open, setOpen] = useState(false);
-  const expanded = open || fullMessages;
+  const expanded = open || fullMessages || whole;
   const cut = useOverflows(words, !expanded, LONG_MESSAGE.over);
   const reveal = useReveal(words, open);
   const folded = !expanded && (cut || lead !== undefined);
