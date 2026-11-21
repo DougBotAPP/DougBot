@@ -1,4 +1,4 @@
-import { PORTAL_FOCI, type PortalFocus } from "@dougbot/client/lib/portal";
+import { PORTAL_CARD_ID, PORTAL_FOCI, type PortalFocus } from "@dougbot/client/lib/portal";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback } from "react";
 
@@ -57,7 +57,7 @@ export function portalSearch(search: Record<string, unknown>): PortalSearch {
     };
   }
   const tab = search.tab === "posted" || search.tab === "plan" || search.tab === "materials" ? search.tab : undefined;
-  const card = typeof search.card === "string" && /^c-[0-9a-f]{6,32}$/.test(search.card) ? search.card : undefined;
+  const card = typeof search.card === "string" && PORTAL_CARD_ID.test(search.card) ? search.card : undefined;
   return {
     client,
     ...(tab ? { tab } : {}),

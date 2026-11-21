@@ -541,6 +541,57 @@ describe("a card opened", () => {
     expect(within(dialog).getByRole("group", { name: "Checklist" }).textContent).toContain("1/2");
   });
 
+  test("a card of the server's own portal (its id a UUID) opens by its address, and every part of it edits", async () => {
+    const UUID = "5b7c1d2e-3f40-4a51-8b62-7c83d94ea5f6";
+    const { state } = await go(`${PLAN}&card=${UUID}`, withPortal(), (portal) => {
+      fill(portal);
+      const made = portal.cards.find((c) => c.id === "c-000001");
+      if (made) made.id = UUID;
+    });
+    const dialog = screen().getByRole("dialog", { name: "Reel do treino" });
+    const sent = () => calls(state, "portal.updateCard").map((c) => [c[1], c[2]]);
+
+    // The description.
+    const part = within(dialog).getByRole("region", { name: "Descrição" });
+    await click(within(part).getByRole("button", { name: "Editar descrição" }));
+    await act(async () =>
+      fireEvent.change(within(part).getByRole("textbox", { name: "Descrição" }), { target: { value: "No estúdio." } }),
+    );
+    await click(within(part).getByRole("button", { name: "Salvar" }));
+    expect(sent().at(-1)).toEqual([UUID, { description: "No estúdio." }]);
+
+    // A date: the day it is made, picked on the calendar.
+    const produce = within(dialog).getByText("Data de produção").closest(".ac-field") as HTMLElement;
+    await click(produce.querySelector(".ac-date__trigger") as HTMLElement);
+    const day = [...document.querySelectorAll<HTMLElement>(".ac-date__grid button[aria-label]")].find((b) =>
+      / 12 de /.test(b.getAttribute("aria-label") ?? ""),
+    );
+    await click(day as HTMLElement);
+    expect(sent().at(-1)).toEqual([UUID, { produceOn: thisMonth(12) }]);
+
+    // A label put on.
+    await click(
+      within(within(dialog).getByRole("group", { name: "Etiquetas" })).getByRole("button", { name: "Etiquetas" }),
+    );
+    await click(screen().getByRole("checkbox", { name: "legenda ok" }));
+    expect(sent().at(-1)).toEqual([UUID, { labels: ["e-000001", "e-000002"] }]);
+
+    // An item added to the checklist.
+    const add = within(dialog).getByRole("textbox", { name: "Adicionar item" });
+    await act(async () => fireEvent.change(add, { target: { value: "Edição" } }));
+    await act(async () => fireEvent.keyDown(add, { key: "Enter" }));
+    await settle(4);
+    const checklist = (sent().at(-1)?.[1] as { checklist: { text: string }[] }).checklist;
+    expect(checklist.map((c) => c.text)).toEqual(["Roteiro", "Gravação", "Edição"]);
+
+    // A member: an agent joins the card.
+    await click(
+      within(within(dialog).getByRole("group", { name: "Membros" })).getByRole("button", { name: "Membros" }),
+    );
+    await click(screen().getByRole("checkbox", { name: /Ada/ }));
+    expect(sent().at(-1)).toEqual([UUID, { members: [ME, ADA_ID] }]);
+  });
+
   test("the card is a task too: Tarefa #N beside its stage opens the task", async () => {
     const { dialog } = await open();
     // No task known for it: nothing to open.

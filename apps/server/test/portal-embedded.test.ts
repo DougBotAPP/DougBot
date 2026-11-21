@@ -155,6 +155,42 @@ test("a client's file is read only through its own link", async () => {
   expect((await t.app.request(`/p/api/not-a-real-token-at-all-0000/files/${fileId}`)).status).toBe(404);
 });
 
+test("the portal's screens name a client by what was typed in Clientes do portal, accents and all", async () => {
+  const { api } = await start();
+  expect((await api("/portal-clients/ipe", { method: "PUT", json: { name: "Ipê Investimentos" } })).status).toBe(200);
+  const made = await api("/portal/cards", { method: "POST", json: { client: "ipe", title: "Carrossel" } });
+  expect(made.status).toBe(200);
+  const overview = (await (await api("/portal")).json()) as { clients: { client: string; name: string | null }[] };
+  expect(overview.clients.find((c) => c.client === "ipe")?.name).toBe("Ipê Investimentos");
+});
+
+test("a new card goes to the end of its week, at the order the board sends or after the last one", async () => {
+  const { api } = await start();
+  expect((await api("/portal-clients/aurora", { method: "PUT", json: { name: "Café Aurora" } })).status).toBe(200);
+  const res = await api("/portal/clients/aurora/lists", { method: "POST", json: { name: "Semana 1" } });
+  const week = ((await res.json()) as { list: { id: string } }).list;
+  const add = async (title: string, order?: number) => {
+    const made = await api("/portal/cards", {
+      method: "POST",
+      json: { client: "aurora", title, list: week.id, ...(order !== undefined ? { order } : {}) },
+    });
+    expect(made.status).toBe(200);
+  };
+  await add("Primeiro");
+  await add("Segundo");
+  await add("Terceiro", 4097);
+  await add("Quarto");
+  const plan = (await (await api("/portal/clients/aurora/plan")).json()) as {
+    lists: { id: string; cards: { title: string }[] }[];
+  };
+  expect(plan.lists.find((l) => l.id === week.id)?.cards.map((c) => c.title)).toEqual([
+    "Primeiro",
+    "Segundo",
+    "Terceiro",
+    "Quarto",
+  ]);
+});
+
 test("the Cronograma on the server's own portal: lists and cards are added, renamed, reordered, edited and moved", async () => {
   // The embedded portal mints UUIDs (the bridge's ids are `c-…`, `l-…`): every route that names a card, a list, a label
   // or a comment takes both shapes, or nothing on the board could change on a server's own portal.

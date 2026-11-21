@@ -24366,6 +24366,11 @@
       "agent_female": "Sprich mit {{name}}",
       "person": "Sprich mit {{name}}",
       "channel": "Sprich mit {{name}}"
+    },
+    "accountSheet": {
+      "title": "Dein Konto und der Workspace",
+      "company": "Unternehmen",
+      "switch": "Wechseln"
     }
   }
 }

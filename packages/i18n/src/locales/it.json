@@ -25166,6 +25166,11 @@
       "agent_female": "Parla con {{name}}",
       "person": "Parla con {{name}}",
       "channel": "Parla con {{name}}"
+    },
+    "accountSheet": {
+      "title": "Il tuo account e il workspace",
+      "company": "Azienda",
+      "switch": "Cambia"
     }
   }
 }

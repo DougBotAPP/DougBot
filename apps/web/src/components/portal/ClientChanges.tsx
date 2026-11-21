@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client/lib/decisions";
 import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
-import { portalClientColors, portalClientLogos, portalClientName } from "@dougbot/client/lib/portal";
+import { PORTAL_CARD_ID, portalClientColors, portalClientLogos, portalClientName } from "@dougbot/client/lib/portal";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -23,9 +23,6 @@ import { type PortalWho, usePortalPeople } from "./members";
 // The client's mark is drawn by the portal's styles; the rows by Decisões' own.
 import "@/pages/portal.css";
 import "@/pages/decisions.css";
-
-/** A card's id as the portal's address takes it (`?card=`): a post with no card opens its client's board. */
-const CARD_ID = /^c-[0-9a-f]{6,32}$/;
 
 /**
  * Decisões' "Pedidos de alteração dos clientes" (docs/adr/doug-0055-redesign-vidro.md §9): one row per piece of work a
@@ -117,7 +114,7 @@ function ChangeRow({
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const name = to ? shownName(to.name) : "";
   const note = entry.note?.trim() ?? "";
-  const search = { client: entry.client, ...(CARD_ID.test(entry.id) ? { card: entry.id } : {}) };
+  const search = { client: entry.client, ...(PORTAL_CARD_ID.test(entry.id) ? { card: entry.id } : {}) };
   const pass = async () => {
     if (!to || state !== "idle") return;
     setState("sending");

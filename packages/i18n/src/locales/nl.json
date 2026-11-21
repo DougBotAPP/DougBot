@@ -24550,6 +24550,11 @@
       "agent_female": "Praat met {{name}}",
       "person": "Praat met {{name}}",
       "channel": "Praat met {{name}}"
+    },
+    "accountSheet": {
+      "title": "Je account en de workspace",
+      "company": "Bedrijf",
+      "switch": "Wisselen"
     }
   }
 }

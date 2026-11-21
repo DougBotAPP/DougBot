@@ -25806,6 +25806,11 @@
       "agent_female": "Napisz do: {{name}}",
       "person": "Napisz do: {{name}}",
       "channel": "Napisz do: {{name}}"
+    },
+    "accountSheet": {
+      "title": "Twoje konto i workspace",
+      "company": "Firma",
+      "switch": "Zmień"
     }
   }
 }

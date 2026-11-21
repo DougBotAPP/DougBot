@@ -59471,5 +59471,14 @@
   },
   "portal.soon.when": {
     "value": "Coming soon"
+  },
+  "places.accountSheet.title": {
+    "value": "Your account and workspace"
+  },
+  "places.accountSheet.company": {
+    "value": "Company"
+  },
+  "places.accountSheet.switch": {
+    "value": "Switch"
   }
 }

@@ -1,7 +1,7 @@
 /**
  * Draws the desktop app's icons. DougBot: the tray glyphs are the official logo, the peek icon (the tile with the Doug's
- * head leaning in from its bottom right corner, docs/adr/doug-0055-redesign-vidro.md) in one color: the head is cut
- * out of the tile and its eyes stay (the head and eyes are the identity's drawer's,
+ * head leaning in from its bottom right corner, docs/adr/doug-0055-redesign-vidro.md) in one color: the tile's outline
+ * and the head solid in it, its eyes as holes (the head and eyes are the identity's drawer's,
  * apps/mobile/src/brand/dougbot-avatar.js); the app icon
  * is the Doug's own drawing (apps/mobile/src/brand/bots.ts, the identity's code) rendered with resvg. Run by CI
  * before `tauri build` (`bun apps/desktop/scripts/icons.ts`), then `tauri icon` makes the .icns, .ico and PNG sizes
@@ -93,6 +93,8 @@ const TB = { x: 3, y: 3, s: 30 };
 const SS = 4; // supersampling per axis
 /** Where the head is in the peek icon (doug-icons.js `PEEK`): bigger than the tile, low and right, leaning left. */
 const PEEK = { scale: 1.3, x: 0.64, y: 0.68, degrees: -18 };
+/** The tray's: the same head, raised a little and toward the middle, so both eyes sit inside the tile at 16 px. */
+const PEEK_TRAY = { scale: 1.3, x: 0.62, y: 0.63, degrees: -18 };
 /** The tile's corners, a share of its side (the icon's rounded square at menu bar size). */
 const TILE_R = 0.25;
 
@@ -108,7 +110,7 @@ const LOOK: Record<TrayState, string> = {
 };
 
 /** The head in one flat color with its eyes cut out (the drawer's `chapado`), placed as the peek icon's. */
-function peekHead(look: string, color: string, id: string): string {
+function peekHead(look: string, color: string, id: string, at: typeof PEEK = PEEK): string {
   const inner = DougAvatar.avatar({
     bot: "doug",
     tamanho: 120,
@@ -123,17 +125,22 @@ function peekHead(look: string, color: string, id: string): string {
     .replace(/^<svg[^>]*>/, "")
     .replace(/<\/svg>$/, "")
     .replace(/<title>[^<]*<\/title>/, "");
-  const k = (SIDE * PEEK.scale) / 120;
-  return `<g transform="translate(${SIDE * PEEK.x} ${SIDE * PEEK.y}) rotate(${PEEK.degrees}) scale(${k}) translate(-60 -60)">${inner}</g>`;
+  const k = (SIDE * at.scale) / 120;
+  return `<g transform="translate(${SIDE * at.x} ${SIDE * at.y}) rotate(${at.degrees}) scale(${k}) translate(-60 -60)">${inner}</g>`;
 }
 
+/** The tile's outline in the template glyph, in the 36 px canvas's pixels (1.1 pt at 18 pt): it holds at 16 px. */
+const TRAY_RING = 2.4;
+
 /**
- * The glyph's alpha, 0..1 per pixel: the tile filled, the head cut out of it with the eyes left standing in the cut
- * (the head's eyes are holes, so the tile shows through them). Offline: the same, faint.
+ * The glyph's alpha, 0..1 per pixel, read as the color icon reads: the tile's outline, the head solid inside it and
+ * its eyes as holes (the head's own, `chapado`), so the Doug is the shape and not the gap around it; the head raised
+ * a little (`PEEK_TRAY`) so the eyes stay two clear marks at 16 px. Offline: the same, faint.
  */
 function trayAlpha(state: TrayState): Float32Array {
   const k = TB.s / SIDE;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TRAY_PX * SS}" height="${TRAY_PX * SS}" viewBox="0 0 ${TRAY_PX} ${TRAY_PX}"><defs><clipPath id="t"><rect width="${SIDE}" height="${SIDE}" rx="${SIDE * TILE_R}"/></clipPath><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${SIDE}" height="${SIDE}"><rect width="${SIDE}" height="${SIDE}" rx="${SIDE * TILE_R}" fill="#fff"/>${peekHead(LOOK[state], "#000", "p")}</mask></defs><g transform="translate(${TB.x} ${TB.y}) scale(${k})"><g clip-path="url(#t)"><rect width="${SIDE}" height="${SIDE}" fill="#000" mask="url(#m)"/></g></g></svg>`;
+  const ring = TRAY_RING / k;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TRAY_PX * SS}" height="${TRAY_PX * SS}" viewBox="0 0 ${TRAY_PX} ${TRAY_PX}"><defs><clipPath id="t"><rect width="${SIDE}" height="${SIDE}" rx="${SIDE * TILE_R}"/></clipPath></defs><g transform="translate(${TB.x} ${TB.y}) scale(${k})"><g clip-path="url(#t)"><rect x="${ring / 2}" y="${ring / 2}" width="${SIDE - ring}" height="${SIDE - ring}" rx="${SIDE * TILE_R - ring / 2}" fill="none" stroke="#000" stroke-width="${ring}"/>${peekHead(LOOK[state], "#000", "p", PEEK_TRAY)}</g></g></svg>`;
   const big = new Resvg(svg, { font: { loadSystemFonts: false } }).render();
   const px = big.pixels;
   const W = TRAY_PX * SS;

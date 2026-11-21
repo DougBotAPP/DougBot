@@ -23652,6 +23652,11 @@
       "agent_female": "{{name}} と話す",
       "person": "{{name}} と話す",
       "channel": "{{name}} と話す"
+    },
+    "accountSheet": {
+      "title": "アカウントとワークスペース",
+      "company": "会社",
+      "switch": "切り替え"
     }
   }
 }

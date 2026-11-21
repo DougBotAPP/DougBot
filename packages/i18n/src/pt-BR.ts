@@ -24698,6 +24698,12 @@ export const ptBR = {
   // vidro:start
   // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
   places: {
+    /** The phone's account sheet (phone.html's `conta`): the person's face in the narrow top bar opens it. */
+    accountSheet: {
+      title: "Sua conta e o workspace",
+      company: "Empresa",
+      switch: "Trocar",
+    },
     nav: "Lugares",
     /** O título dos ajustes num time (a página da engrenagem). */
     settingsTitle: "Ajustes",

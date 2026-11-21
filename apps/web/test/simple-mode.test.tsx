@@ -88,14 +88,12 @@ describe("an agent's page", () => {
 });
 
 describe("the settings", () => {
-  test("Conta, Equipe, Apps conectados and Uso e plano, then Avançado; with no section named, the first", async () => {
+  test("the five entries (docs/adr/doug-0055-redesign-vidro.md), no Avançado; with no section named, Geral", async () => {
     const { router } = await go("settings", simple(seedState({ authConfig: { cloud: false } })));
-    expect(rows()).toEqual(["Conta", "Equipe", "Apps conectados", "Uso e plano", "Avançado"]);
-    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Conta");
+    expect(rows()).toEqual(["Geral", "Pessoas e agentes", "Apps conectados", "IA e plano", "Sua conta"]);
+    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Geral");
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings`);
-    await click(within(nav()).getByRole("button", { name: "Avançado" }));
-    expect(rows()).toContain("Workspace");
-    expect(rows()).toContain("Histórico");
+    expect(within(nav()).queryByRole("button", { name: "Avançado" })).toBeNull();
   });
 
   test("Pessoas e agentes holds the people, the invitations and the roles", async () => {
@@ -104,11 +102,10 @@ describe("the settings", () => {
     expect(tabs()).toEqual(["Membros", "GIFs e figurinhas", "Convites", "Cargos"]);
   });
 
-  test("a section under Avançado opens by its address, with Avançado open", async () => {
+  test("a technical section none of the five lists still opens by its address, under Geral", async () => {
     await go("settings/audit");
-    const advanced = within(nav()).getByRole("button", { name: "Avançado" });
-    expect(advanced.getAttribute("aria-expanded")).toBe("true");
-    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Histórico");
+    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Geral");
+    expect(screen().getByRole("heading", { level: 2, name: "Histórico" })).toBeTruthy();
   });
 
   test("Modo Dev in Geral (doug-0045's choice, renamed: docs/adr/doug-0055-redesign-vidro.md) saves it and adds Desenvolvedor", async () => {

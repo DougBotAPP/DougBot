@@ -23755,6 +23755,11 @@
       "agent_female": "Bicara dengan {{name}}",
       "person": "Bicara dengan {{name}}",
       "channel": "Bicara dengan {{name}}"
+    },
+    "accountSheet": {
+      "title": "Akunmu dan workspace",
+      "company": "Perusahaan",
+      "switch": "Ganti"
     }
   }
 }

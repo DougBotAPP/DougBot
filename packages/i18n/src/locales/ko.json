@@ -23644,6 +23644,11 @@
       "agent_female": "{{name}}에게 말하기",
       "person": "{{name}}에게 말하기",
       "channel": "{{name}}에게 말하기"
+    },
+    "accountSheet": {
+      "title": "내 계정과 워크스페이스",
+      "company": "회사",
+      "switch": "전환"
     }
   }
 }

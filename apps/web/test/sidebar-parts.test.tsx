@@ -239,8 +239,8 @@ describe("the sidebar's own menu, on its empty space", () => {
     expect(labels(appMenu())).not.toContain("Personalizar a barra lateral");
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
-    // Any tool's row (Threads is none since ADR doug-0018: Tarefas holds the work).
-    const tool = within(nav()).getByRole("link", { name: /^Tarefas/ });
+    // A place's link (the tools are Ferramentas' tiles since docs/adr/doug-0055-redesign-vidro.md).
+    const tool = within(nav()).getByRole("link", { name: /^Ferramentas/ });
     const event = await rightClick(tool);
     expect(event.defaultPrevented).toBe(false);
     await act(async () => fireEvent.keyDown(tool, { key: "F10", shiftKey: true }));

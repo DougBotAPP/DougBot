@@ -11,12 +11,14 @@ import { useOrg } from "./org-context";
  * conversa". The Doug's own message after it says what came of the call.
  */
 export function PhoneCallCardView({ card }: { card: PhoneCallCard }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const call = usePhoneCall(org.id, card.call.id).data;
   const [open, setOpen] = useState(false);
   const status = call?.status ?? "calling";
   const who = card.call.target === "me" ? t("places.call.you") : (card.call.name ?? card.call.to);
+  // As a speaker in the transcript, a name: "Você", never the "você" of "Ligando para você".
+  const speaker = who.charAt(0).toLocaleUpperCase(i18n.language) + who.slice(1);
   const minutes = call?.seconds ? Math.max(1, Math.round(call.seconds / 60)) : null;
   return (
     <div className="vd-callcard vd-card" data-status={status}>
@@ -46,7 +48,7 @@ export function PhoneCallCardView({ card }: { card: PhoneCallCard }) {
               {call.lines.map((l, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: the call's lines, in order, never reordered
                 <li key={i} data-who={l.who}>
-                  <b>{l.who === "agent" ? "Doug" : who}</b> {l.text}
+                  <b>{l.who === "agent" ? "Doug" : speaker}</b> {l.text}
                 </li>
               ))}
             </ol>

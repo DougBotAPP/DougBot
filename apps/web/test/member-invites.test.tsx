@@ -570,7 +570,8 @@ describe("People › Convites", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Membros", "Convites 1", "Cargos"]);
+      // GIFs e figurinhas is a part of Pessoas e agentes (docs/adr/doug-0055-redesign-vidro.md: Geral is six rows).
+    ).toEqual(["Membros", "GIFs e figurinhas", "Convites 1", "Cargos"]);
     expect(screen().queryByRole("region", { name: "Esperando você" })).toBeNull();
     expect(text()).toContain("Walter");
     cleanup();

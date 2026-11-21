@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { AccountSheet } from "./AccountSheet";
 import { useOrg } from "./org-context";
 import { MyFace, OrgMark } from "./ProfilePhoto";
 import { openPalette } from "./shell-events"; // Doug: not CommandMenu.tsx, see shell-events.ts
@@ -253,17 +254,17 @@ export function ShellBar() {
   const { org, me } = useOrg();
   const drawer = useNavDrawer();
   const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
+  const [account, setAccount] = useState(false);
   if (!drawer?.compact) return null;
   // A team's narrow bar is the phone's (docs/adr/doug-0055-redesign-vidro.md): the workspace switcher, then "+" and the
-  // person's face, which opens the sidebar (its roster and the rest); the five places are the tab bar at the foot
-  // (`PlacesTabBar`).
+  // person's face, which opens their account sheet (phone.html's `conta`); the five places are the tab bar at the foot
+  // (`PlacesTabBar`), the roster is Conversas.
   if (!isPersonal(org))
     return (
       <header className="shell__bar shell__bar--brand">
         {/* The approved v6 phone header: the workspace's name with its chevron opens the workspace list. */}
         <WorkspaceSwitcher brand={brand} phone />
-        {/* The phone's two (phone.html): "+" asks or finds anything (⌘K's palette), the face opens the sidebar, where
-            the person's menu is. */}
+        {/* The phone's two (phone.html): "+" asks or finds anything (⌘K's palette), the face opens the account sheet. */}
         <span className="shell__bar-acts">
           <Button
             variant="ghost"
@@ -276,15 +277,23 @@ export function ShellBar() {
           <button
             type="button"
             className="shell__bar-round shell__bar-me"
-            aria-label={t("shell.openNav")}
+            aria-label={t("places.accountSheet.title")}
             title={me.user.name}
-            aria-controls={NAV_ID}
-            aria-expanded={drawer.open}
-            onClick={drawer.toggle}
+            aria-haspopup="dialog"
+            aria-expanded={account}
+            onClick={() => setAccount(true)}
           >
             <MyFace size="sm" />
           </button>
         </span>
+        <AccountSheet
+          open={account}
+          onOpenChange={setAccount}
+          // "Trocar": the switcher's own list, once the sheet has let go of the focus.
+          onSwitch={() =>
+            window.setTimeout(() => document.querySelector<HTMLElement>(".shell__bar .vd-wspill--phone")?.click(), 0)
+          }
+        />
       </header>
     );
   return (

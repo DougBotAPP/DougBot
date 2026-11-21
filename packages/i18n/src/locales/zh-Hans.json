@@ -23838,6 +23838,11 @@
       "agent_female": "和 {{name}} 聊聊",
       "person": "和 {{name}} 聊聊",
       "channel": "和 {{name}} 聊聊"
+    },
+    "accountSheet": {
+      "title": "你的账号与工作区",
+      "company": "公司",
+      "switch": "切换"
     }
   }
 }

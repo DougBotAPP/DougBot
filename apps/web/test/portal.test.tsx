@@ -651,62 +651,35 @@ describe("Agendar post", () => {
 });
 
 describe("Portal in the sidebar", () => {
-  const tools = () =>
-    // The tools in the list: not Configurações, and not the grid's copies of the ones it holds (shown only when open).
-    [
-      ...nav().querySelectorAll<HTMLElement>(
-        ".sidebar__tools a.sidebar__item:not(.sidebar__dock-settings, .sidebar__nav-settings)",
-      ),
-    ]
-      .filter((a) => !a.closest(".sidebar__more-active"))
-      .map((a) => a.querySelector(".sidebar__item-label") as HTMLElement)
-      .map((l) => l.textContent);
-  // DougBot's grid of every tool, beside Go to….
-  const openMore = async () => {
-    await click(within(nav()).getByRole("button", { name: "Ferramentas" }));
-    return screen().getByRole("dialog", { name: "Ferramentas" });
-  };
+  // One of the five places (docs/adr/doug-0055-redesign-vidro.md): Conversas, Portal, Decisões, Revisão, Ferramentas.
+  const places = () => [...nav().querySelectorAll<HTMLElement>(".places a.places__item")].map((a) => a.dataset.place);
+  const portalPlace = () => nav().querySelector<HTMLElement>('.places a[data-place="portal"]');
   const quiet = (state: State) => {
     for (const a of state.approvals) a.status = "approved";
     for (const p of state.proposals) p.status = "accepted";
     return state;
   };
 
-  test("only where the server has a portal: listed by default, and in Go to…", async () => {
+  test("a place of its own, marked while its page is open", async () => {
     await go("portal", quiet(withPortal()));
-    expect(tools()).toEqual(["Início", "Portal", "Tarefas", "Quadros"]);
-    const row = within(nav()).getByRole("link", { name: "Portal" });
-    expect(row.getAttribute("href")).toBe(`/org/${ORG_ID}/portal`);
-    expect(row.getAttribute("data-status")).toBe("active");
+    expect(places()).toContain("portal");
+    expect(portalPlace()?.getAttribute("href")).toBe(`/org/${ORG_ID}/portal`);
+    expect(portalPlace()?.getAttribute("aria-current")).toBe("page");
   });
 
-  test("without one nothing changes: not in the list, not in the grid, not in Personalizar", async () => {
+  test("a server with no portal keeps the place, with no dot: it opens Em breve", async () => {
     await go("issues", quiet(seedState()));
-    expect(tools()).toEqual(["Início", "Tarefas", "Quadros"]);
-    const more = await openMore();
-    expect(within(more).queryByRole("link", { name: /Portal/ })).toBeNull();
-    await click(within(more).getByRole("button", { name: "Personalizar a barra lateral" }));
-    const setup = screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
-    expect(within(setup).queryByRole("radiogroup", { name: "Portal" })).toBeNull();
-    expect(within(setup).getByRole("radiogroup", { name: "Esperando você" })).toBeTruthy();
+    expect(places()).toContain("portal");
+    expect(portalPlace()?.querySelector(".places__dot, .places__count")).toBeNull();
   });
 
-  test("with something waiting on me, Esperando você and Portal share one row, each its own link", async () => {
+  test("with something waiting on me, Decisões counts it and Portal stays its own place", async () => {
     await go(
       "drive",
       quiet(withPortal({ notifications: [notification({ id: "w1", kind: "mention", waiting: true })] })),
     );
-    const pair = nav().querySelector(".sidebar__pair") as HTMLElement;
-    expect([...pair.querySelectorAll("a .sidebar__item-label")].map((l) => l.textContent)).toEqual([
-      "Esperando você",
-      "Portal",
-    ]);
-    expect(
-      within(pair)
-        .getByRole("link", { name: /Esperando você/ })
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/waiting`);
-    expect(tools()).toEqual(["Início", "Esperando você", "Portal", "Tarefas", "Quadros"]);
+    expect(places().slice(0, 3)).toEqual(["conversations", "portal", "decisions"]);
+    expect(nav().querySelector('.places a[data-place="decisions"] .places__count')?.textContent).toBe("1");
   });
 
   test("a personal workspace's list draws rows: there the two are side by side on one row of their own", async () => {
@@ -724,15 +697,12 @@ describe("Portal in the sidebar", () => {
     expect(pair.querySelector(".ac-count")?.textContent).toBe("1");
   });
 
-  test("moved to the grid, it leaves the list and the pair with it", async () => {
-    await go("issues", quiet({ ...withPortal(), sidebarItems: { portal: "more" } }));
-    expect(tools()).toEqual(["Início", "Tarefas", "Quadros"]);
-    expect(nav().querySelector(".sidebar__pair")).toBeNull();
-    expect(
-      within(await openMore())
-        .getByRole("link", { name: /Portal/ })
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/portal`);
+  test("an admin who takes Portal out of the sidebar for everyone takes the place away", async () => {
+    const state = quiet(withPortal());
+    const org = state.me?.organizations[0];
+    if (org) org.hiddenTools = ["portal"];
+    await go("issues", state);
+    expect(places()).not.toContain("portal");
   });
 });
 

@@ -48,27 +48,26 @@ const open = async (path: string, prepare?: (fake: FakeDashboards) => void, stat
 const section = (name: string) => screen().getByRole("region", { name });
 
 describe("Dashboards: in the sidebar, and the list (ADR 0135 §14)", () => {
-  test("Painéis is one of the sidebar's tool rows: it opens the list and stays marked on a board's page", async () => {
-    // DougBot's team sidebar lists the tools as named rows under Ir para… (the rest in Ferramentas' grid), so Painéis
-    // is a row of its own, not behind a More.
-    const { router } = await open(`/org/${ORG_ID}/home`, (fake) => {
+  test("Painéis is a tile of Ferramentas: it opens the list, and Ferramentas stays marked on a board's page", async () => {
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): every tool that had a sidebar row is a tile of Ferramentas,
+    // and the place that holds it stays marked while one of its pages is open.
+    const { router } = await open(`/org/${ORG_ID}/tools`, (fake) => {
       fake.addBoard({ id: "dash-m", title: "Metas", audience: "workspace" });
     });
-    const tools = () => nav().querySelector(".sidebar__tools") as HTMLElement;
-    const row = () => within(tools()).getByRole("link", { name: /^Painéis/ });
-    expect(row().getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
-    expect(row().dataset.status).toBeUndefined();
-    await click(row());
+    const tools = () => nav().querySelector('.places a[data-place="tools"]') as HTMLElement;
+    const tile = document.querySelector<HTMLElement>('.tools-tile[data-tool="dashboards"]') as HTMLElement;
+    expect(tile.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
+    await click(tile);
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dashboards`);
     expect(screen().getByRole("heading", { name: "Painéis", level: 1 })).toBeTruthy();
-    expect(row().dataset.status).toBe("active");
+    expect(tools().getAttribute("aria-current")).toBe("page");
     await act(() =>
       router.navigate({ to: "/org/$orgId/dashboards/$dashboardId", params: { orgId: ORG_ID, dashboardId: "dash-m" } }),
     );
     await settle(6);
     expect(screen().getByRole("heading", { name: "Metas", level: 1 })).toBeTruthy();
-    expect(row().dataset.status).toBe("active");
+    expect(tools().getAttribute("aria-current")).toBe("page");
   });
 
   test("My Home first, then the workspace's, the roles' and only mine, each card with who made it", async () => {

@@ -24911,6 +24911,12 @@ export const en = {
   // vidro:start
   // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
   places: {
+    /** The phone's account sheet (phone.html's `conta`): the person's face in the narrow top bar opens it. */
+    accountSheet: {
+      title: "Your account and workspace",
+      company: "Company",
+      switch: "Switch",
+    },
     nav: "Places",
     /** The settings' title in a team (the gear's page). */
     settingsTitle: "Settings",

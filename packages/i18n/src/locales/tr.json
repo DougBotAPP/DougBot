@@ -24294,6 +24294,11 @@
       "agent_female": "{{name}} ile konuşun",
       "person": "{{name}} ile konuşun",
       "channel": "{{name}} ile konuşun"
+    },
+    "accountSheet": {
+      "title": "Hesabınız ve çalışma alanı",
+      "company": "Şirket",
+      "switch": "Değiştir"
     }
   }
 }
