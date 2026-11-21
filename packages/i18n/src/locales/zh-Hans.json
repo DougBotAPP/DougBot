@@ -23431,7 +23431,9 @@
       "notificationsSub": "发送到你设备上的内容",
       "devMode": "开发模式",
       "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
-      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
+      "devModeOn": "仅对你开启。其他成员仍使用简单模式。",
+      "valueChange": "更改",
+      "valueEdit": "编辑"
     },
     "dev": {
       "mcp": "MCP 连接器",
@@ -23535,6 +23537,7 @@
       "open": "打开",
       "line_other": "{{name}} · 使用 {{count}} 次",
       "agentLine_other": "{{count}} 条记忆"
-    }
+    },
+    "settingsTitle": "设置"
   }
 }

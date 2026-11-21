@@ -24696,6 +24696,8 @@ export const en = {
   // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
   places: {
     nav: "Places",
+    /** The settings' title in a team (the gear's page). */
+    settingsTitle: "Settings",
     conversations: "Conversations",
     portal: "Portal",
     decisions: "Decisions",
@@ -24769,6 +24771,9 @@ export const en = {
       hideTranscript: "Hide the conversation",
     },
     settings: {
+      /** A row's word on its right, as the mock: what a tap does. */
+      valueChange: "Change",
+      valueEdit: "Edit",
       entry: {
         start: "General",
         members: "People and agents",

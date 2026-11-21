@@ -23871,7 +23871,9 @@
       "notificationsSub": "Cihazlarınıza ulaşanlar",
       "devMode": "Geliştirici modu",
       "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, günlükler",
-      "devModeOn": "Sizin için açık. Diğer üyeler basit modda kalır."
+      "devModeOn": "Sizin için açık. Diğer üyeler basit modda kalır.",
+      "valueChange": "Değiştir",
+      "valueEdit": "Düzenle"
     },
     "dev": {
       "mcp": "MCP bağlayıcıları",
@@ -23980,6 +23982,7 @@
       "line_other": "{{name}} · {{count}} kez kullanıldı",
       "agentLine_one": "{{count}} anı",
       "agentLine_other": "{{count}} anı"
-    }
+    },
+    "settingsTitle": "Ayarlar"
   }
 }

@@ -23245,7 +23245,9 @@
       "notificationsSub": "デバイスに届くもの",
       "devMode": "開発モード",
       "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
-      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
+      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。",
+      "valueChange": "変更",
+      "valueEdit": "編集"
     },
     "dev": {
       "mcp": "MCP コネクタ",
@@ -23349,6 +23351,7 @@
       "open": "開く",
       "line_other": "{{name}} · {{count}} 回使用",
       "agentLine_other": "{{count}} 件の記憶"
-    }
+    },
+    "settingsTitle": "設定"
   }
 }

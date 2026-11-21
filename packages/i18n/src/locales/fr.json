@@ -24724,7 +24724,9 @@
       "notificationsSub": "Ce qui arrive sur vos appareils",
       "devMode": "Mode dév",
       "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
-      "devModeOn": "Activé pour vous. Les autres membres gardent le mode simple."
+      "devModeOn": "Activé pour vous. Les autres membres gardent le mode simple.",
+      "valueChange": "Changer",
+      "valueEdit": "Modifier"
     },
     "dev": {
       "mcp": "Connecteurs MCP",
@@ -24838,6 +24840,7 @@
       "agentLine_one": "{{count}} souvenir",
       "agentLine_many": "{{count}} souvenirs",
       "agentLine_other": "{{count}} souvenirs"
-    }
+    },
+    "settingsTitle": "Paramètres"
   }
 }

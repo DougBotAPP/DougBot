@@ -23348,7 +23348,9 @@
       "notificationsSub": "Yang sampai ke perangkat kamu",
       "devMode": "Mode dev",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
-      "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana."
+      "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana.",
+      "valueChange": "Ubah",
+      "valueEdit": "Edit"
     },
     "dev": {
       "mcp": "Konektor MCP",
@@ -23452,6 +23454,7 @@
       "open": "Buka",
       "line_other": "{{name}} · dipakai {{count}} kali",
       "agentLine_other": "{{count}} ingatan"
-    }
+    },
+    "settingsTitle": "Pengaturan"
   }
 }

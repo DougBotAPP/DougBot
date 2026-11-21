@@ -23943,7 +23943,9 @@
       "notificationsSub": "Was auf deinen Geräten ankommt",
       "devMode": "Dev-Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
-      "devModeOn": "Für dich an. Die anderen Mitglieder behalten den einfachen Modus."
+      "devModeOn": "Für dich an. Die anderen Mitglieder behalten den einfachen Modus.",
+      "valueChange": "Ändern",
+      "valueEdit": "Bearbeiten"
     },
     "dev": {
       "mcp": "MCP-Konnektoren",
@@ -24052,6 +24054,7 @@
       "line_other": "{{name}} · {{count}}-mal genutzt",
       "agentLine_one": "{{count}} Erinnerung",
       "agentLine_other": "{{count}} Erinnerungen"
-    }
+    },
+    "settingsTitle": "Einstellungen"
   }
 }

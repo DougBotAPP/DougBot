@@ -24127,7 +24127,9 @@
       "notificationsSub": "Wat er op je apparaten binnenkomt",
       "devMode": "Dev-modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
-      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus."
+      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus.",
+      "valueChange": "Wijzigen",
+      "valueEdit": "Bewerken"
     },
     "dev": {
       "mcp": "MCP-connectors",
@@ -24236,6 +24238,7 @@
       "line_other": "{{name}} · {{count}} keer gebruikt",
       "agentLine_one": "{{count}} herinnering",
       "agentLine_other": "{{count}} herinneringen"
-    }
+    },
+    "settingsTitle": "Instellingen"
   }
 }

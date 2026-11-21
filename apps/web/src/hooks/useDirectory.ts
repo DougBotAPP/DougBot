@@ -49,7 +49,10 @@ export function useDirectory(orgId: string) {
     const agentInitials = (agentId: string) => initials.get(agentId);
     /** `@ada` → "Ada", `@joao` → "João"; unknown handles stay as typed. */
     const mentionName = (handle: string) =>
-      agentByHandle.get(handle.toLowerCase())?.name ?? memberByHandle.get(handle.toLowerCase())?.name ?? null;
+      (agentByHandle.get(handle.toLowerCase())?.name &&
+        shownName(agentByHandle.get(handle.toLowerCase())?.name ?? "")) ??
+      memberByHandle.get(handle.toLowerCase())?.name ??
+      null;
     /** The workspace member a handle names (with their photo); undefined for an agent or an unknown handle. */
     const mentionPerson = (handle: string) => {
       const key = handle.toLowerCase();

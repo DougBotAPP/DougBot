@@ -481,6 +481,14 @@
   color: var(--vd-ink-3);
   filter: grayscale(1);
 }
+[data-theme] .sidebar__agora {
+  filter: grayscale(1) opacity(0.75);
+}
+/* Names in display case (docs/adr/doug-0055-redesign-vidro.md §13): the agent's pane says "Doug", not "DOUG". */
+[data-theme] .dm-side__name {
+  text-transform: none;
+  letter-spacing: -0.02em;
+}
 
 /* ════ The conversation (the mock's chat and grupo) ════ */
 /* The header: no pills around the name; the actions are quiet icons, then the glass pill (pencil and "···"). */
@@ -792,7 +800,12 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 720px;
+  /* The mock's lists: about 500 wide, whatever the window. */
+  max-width: 500px;
+}
+/* Whose settings is the sidebar's to say: the title stands alone, as in the mock. */
+[data-theme] .settings__head .settings__org {
+  display: none;
 }
 .vd-settings__head h2 {
   margin: 0;
@@ -1291,6 +1304,55 @@ a.vd-menu__row:focus-visible {
   }
 }
 
+/* With the pane docked, the conversation and the pane are two panels side by side, as the mock draws them: the page's
+   own glass steps back, the conversation's glass is drawn once behind its header and messages (a grid item of its own,
+   so it costs no extra DOM), and the pane takes the full height beside it. */
+@media (min-width: 761px) {
+  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .dm-side:not(.dm-side--float)) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
+    content: "";
+    grid-column: 1;
+    grid-row: 1 / -1;
+    border: 1.5px solid transparent;
+    border-radius: 24px;
+    background:
+      var(--vd-glass) padding-box,
+      linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+      var(--vd-rim) border-box;
+    box-shadow: var(--vd-shadow);
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > * {
+    grid-column: 1;
+    position: relative;
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > .channel__header {
+    grid-row: 1;
+  }
+  [data-theme] .shell__main--chat > .channel__body:has(> .dm-side:not(.dm-side--float)) {
+    display: contents;
+  }
+  [data-theme] .shell__main--chat > .channel__body > .channel__col {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+  }
+  [data-theme] .shell__main--chat > .channel__body > .dm-side:not(.dm-side--float) {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    width: 300px;
+    min-height: 0;
+  }
+}
+
 /* ════ Decisões ════ */
 [data-theme] .tabs-bar .ac-tabs__list,
 [data-theme] .tabs-bar [role="tablist"] {
@@ -1463,4 +1525,115 @@ html[data-theme] .ac-composer .ac-btn {
 .sidebar__pair-second .ac-avatar {
   width: 16px;
   height: 16px;
+}
+[data-theme] :is(.db-linha-bot__nome, .team-table__row .team-who__text > b) {
+  text-transform: none;
+}
+
+/* The parts' heads read as the mock's small titles: the chevron and the + show on hover or focus (and always on touch
+   screens, where nothing hovers). */
+@media (hover: hover) {
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__section--part
+    > .sidebar__section-head
+    :is(.sidebar__section-chevron, .sidebar__section-add) {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__section--part
+    > .sidebar__section-head:is(:hover, :focus-within)
+    :is(.sidebar__section-chevron, .sidebar__section-add) {
+    opacity: 1;
+  }
+}
+
+/* Decisões: the title and its tabs on one row, as the mock's title and chips; the rest under them. */
+@media (min-width: 761px) {
+  [data-theme] .page.nt:has(> .tabs-bar) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    column-gap: 18px;
+  }
+  [data-theme] .page.nt:has(> .tabs-bar) > * {
+    grid-column: 1 / -1;
+  }
+  [data-theme] .page.nt:has(> .tabs-bar) > .ac-pagehead {
+    grid-column: 1;
+    margin-bottom: 0;
+  }
+  [data-theme] .page.nt:has(> .tabs-bar) > .ac-pagehead .ac-pagehead__meta {
+    display: none;
+  }
+  [data-theme] .page.nt > .tabs-bar {
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+  }
+}
+
+/* The conversation reads in a centered column, as the mock: the messages and the composer about 720 wide, the rest of
+   the panel left as glass. Padding, not a max-width on each message, so the scroller still fills the panel. */
+@media (min-width: 1100px) {
+  [data-theme] .shell__main--chat .channel__col > .channel__messages {
+    padding-inline: max(16px, calc((100% - 720px) / 2));
+  }
+  [data-theme] .shell__main--chat .channel__col > .channel__composer {
+    padding-inline: max(16px, calc((100% - 720px) / 2));
+  }
+}
+
+/* A group's header (docs/adr/doug-0055-redesign-vidro.md): two faces, the name, who is in it under the name. */
+[data-theme] .channel__head-text:has(> .channel__faces) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  row-gap: 0;
+  align-items: center;
+}
+[data-theme] .channel__faces {
+  grid-row: 1 / span 2;
+  position: relative;
+  width: 34px;
+  height: 30px;
+}
+[data-theme] .channel__faces > .ac-avatar {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+}
+[data-theme] .channel__faces > .ac-avatar:first-child {
+  top: 0;
+  left: 0;
+}
+[data-theme] .channel__faces > .ac-avatar:nth-child(2) {
+  right: 0;
+  bottom: 0;
+  box-shadow: 0 0 0 2px var(--vd-base);
+  border-radius: 7px;
+}
+[data-theme] .channel__head-text:has(> .channel__faces) .channel__title {
+  padding: 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+[data-theme] .channel__head-text:has(> .channel__faces) .channel__who {
+  grid-column: 2;
+  height: auto;
+  contain: none;
+}
+[data-theme] .channel__head-text:has(> .channel__faces) .channel__who::before {
+  display: none;
+}
+[data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
+  line-height: 16px;
+  font-size: 12px;
+  color: var(--vd-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }

@@ -25351,7 +25351,9 @@
       "notificationsSub": "Co trafia na twoje urządzenia",
       "devMode": "Tryb dev",
       "devModeOff": "Pokazuje ustawienia techniczne: konektory MCP, klucze, webhooki, komputery, logi",
-      "devModeOn": "Włączony dla ciebie. Pozostali członkowie zostają w trybie prostym."
+      "devModeOn": "Włączony dla ciebie. Pozostali członkowie zostają w trybie prostym.",
+      "valueChange": "Zmień",
+      "valueEdit": "Edytuj"
     },
     "dev": {
       "mcp": "Konektory MCP",
@@ -25470,6 +25472,7 @@
       "agentLine_few": "{{count}} wspomnienia",
       "agentLine_many": "{{count}} wspomnień",
       "agentLine_other": "{{count}} wspomnienia"
-    }
+    },
+    "settingsTitle": "Ustawienia"
   }
 }

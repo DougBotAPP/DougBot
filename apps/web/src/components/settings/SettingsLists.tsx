@@ -125,8 +125,15 @@ export function StartSection() {
               section: "general",
               title: t("places.settings.company"),
               sub: t("places.settings.companySub", { name: org.name }),
+              value: t("places.settings.valueChange"),
             },
-            { id: "about", section: "general", title: t("places.settings.about"), sub: t("places.settings.aboutSub") },
+            {
+              id: "about",
+              section: "general",
+              title: t("places.settings.about"),
+              sub: t("places.settings.aboutSub"),
+              value: t("places.settings.valueEdit"),
+            },
             { id: "media", section: "media", title: t("places.settings.media"), sub: t("places.settings.mediaSub") },
             { id: "voice", section: "voice", title: t("places.settings.voice"), sub: t("places.settings.voiceSub") },
             ...(server?.approvalPortalEmbedded === true && can(org, "assign_work")

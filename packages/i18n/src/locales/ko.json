@@ -23237,7 +23237,9 @@
       "notificationsSub": "내 기기에 오는 것",
       "devMode": "개발자 모드",
       "devModeOff": "기술 설정을 보여줘요: MCP 커넥터, 키, 웹훅, 컴퓨터, 로그",
-      "devModeOn": "나에게만 켜져 있어요. 다른 멤버는 간단 모드를 유지해요."
+      "devModeOn": "나에게만 켜져 있어요. 다른 멤버는 간단 모드를 유지해요.",
+      "valueChange": "변경",
+      "valueEdit": "편집"
     },
     "dev": {
       "mcp": "MCP 커넥터",
@@ -23341,6 +23343,7 @@
       "open": "열기",
       "line_other": "{{name}} · {{count}}회 사용",
       "agentLine_other": "기억 {{count}}개"
-    }
+    },
+    "settingsTitle": "설정"
   }
 }

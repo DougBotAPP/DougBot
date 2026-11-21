@@ -29,6 +29,7 @@ import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { siteHost } from "@dougbot/client/lib/secret-requests";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, ComputerPortrait, GroupHeading, Icon, InfoHint, PresenceBadge, Switch } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -199,7 +200,7 @@ function AgentHead({ agent }: { agent: Agent }) {
           <AgentAvatar agentId={agent.id} name={agent.name} size="lg" />
         </OpensAgent>
       </span>
-      <h2 className="dm-side__name">{agent.name}</h2>
+      <h2 className="dm-side__name">{shownName(agent.name)}</h2>
       <p className="dm-side__role">{role}</p>
       {line ? (
         <StatusLine {...line} className="dm-side__status" />

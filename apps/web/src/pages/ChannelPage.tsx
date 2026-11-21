@@ -176,6 +176,7 @@ import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import { contextMarks, hiddenByThreads, rangeCandidates, threadStartOf } from "@dougbot/client/lib/threads";
@@ -4602,7 +4603,7 @@ export const TimelineMessage = memo(function TimelineMessage({
     if (!a && !p) return `@${handle}`;
     const isMe = !!p && p.userId === me.user.id;
     const actor = a ? { type: "agent" as const, id: a.id } : { type: "person" as const, id: p?.userId ?? "" };
-    const shown = a?.name ?? p?.name ?? handle;
+    const shown = a ? shownName(a.name) : (p?.name ?? handle);
     return (
       <ProfileTrigger
         key={key}

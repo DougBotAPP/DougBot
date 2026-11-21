@@ -365,7 +365,7 @@ function Settings({
     <div className="settings page-split">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         <div className="settings__head">
-          <h1 className="settings__title">{t("settings.title")}</h1>
+          <h1 className="settings__title">{t(personal ? "settings.title" : "places.settingsTitle")}</h1>
           {/* Whose settings: the workspace's, by its mark and name; a personal workspace's are the person's own and
               name no workspace (ADR 0159). */}
           {!personal && (

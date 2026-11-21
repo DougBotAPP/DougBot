@@ -42,30 +42,38 @@ const row = (within: HTMLElement, name: string) =>
     (r) => r.querySelector(".members-side__label")?.textContent === name,
   ) ?? null;
 
-const open = async (state: FakeState = seedState()) => {
+/**
+ * The channel, with its members column opened before (it starts closed since the redesign,
+ * docs/adr/doug-0055-redesign-vidro.md); `fresh`: as a person who never chose.
+ */
+const open = async (state: FakeState = seedState(), fresh = false) => {
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) (ada as { appearance?: unknown }).appearance = { color: "amber", accessory: "hat" };
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state), freshColumns: fresh });
   await settle(6);
   await act(async () => r.sockets.last().open());
   return { state, sockets: r.sockets };
 };
 
 describe("the members column", () => {
-  test("open by default on a desktop; the toggle closes it and the choice outlives a remount", async () => {
+  test("closed until I open it (docs/adr/doug-0055-redesign-vidro.md); the toggle opens it and the choice outlives a remount", async () => {
     widthIs(DESKTOP_QUERY);
-    await open();
-    expect(column()).toBeTruthy();
-    expect(toggle().getAttribute("aria-pressed")).toBe("true");
-    expect(toggle().getAttribute("title")).toBe("Esconder membros");
-    expect(toggle().querySelectorAll(".ac-avatar")).toHaveLength(0);
-    await act(async () => fireEvent.click(toggle()));
-    expect(column()).toBeNull();
-    expect(localStorage.getItem(COLUMN_KEY)).toBe("0");
-    cleanup();
-    await open();
+    await open(seedState(), true);
     expect(column()).toBeNull();
     expect(toggle().getAttribute("aria-pressed")).toBe("false");
+    expect(toggle().querySelectorAll(".ac-avatar")).toHaveLength(0);
+    await act(async () => fireEvent.click(toggle()));
+    expect(column()).toBeTruthy();
+    expect(toggle().getAttribute("title")).toBe("Esconder membros");
+    expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
+    cleanup();
+    await open(seedState(), true);
+    expect(column()).toBeTruthy();
+    await act(async () => fireEvent.click(toggle()));
+    expect(localStorage.getItem(COLUMN_KEY)).toBe("0");
+    cleanup();
+    await open(seedState(), true);
+    expect(column()).toBeNull();
   });
 
   test("under the channel's header: the header spans the chat and the column, which starts below it", async () => {
@@ -94,20 +102,20 @@ describe("the members column", () => {
     // The toggle and the column by their count and the channel's name: a personal workspace may word them its way.
     const button = () => screen().getByRole("button", { name: /\(4\)/ });
     const side = () => screen().queryByRole("complementary", { name: /eng/ });
-    await open(personal());
+    await open(personal(), true);
     expect(side()).toBeNull();
     expect(button().getAttribute("aria-pressed")).toBe("false");
     await act(async () => fireEvent.click(button()));
     expect(side()).toBeTruthy();
     expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
     cleanup();
-    await open(personal());
+    await open(personal(), true);
     expect(side()).toBeTruthy();
   });
 
   test("closed by default on a tablet, where the toggle opens it beside the chat", async () => {
     widthIs(TABLET_QUERY);
-    await open();
+    await open(seedState(), true);
     expect(column()).toBeNull();
     await act(async () => fireEvent.click(toggle()));
     expect(column()).toBeTruthy();

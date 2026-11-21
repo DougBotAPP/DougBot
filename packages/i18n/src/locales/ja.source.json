@@ -58745,5 +58745,14 @@
       "one": "{{count}} memory",
       "other": "{{count}} memories"
     }
+  },
+  "places.settingsTitle": {
+    "value": "Settings"
+  },
+  "places.settings.valueChange": {
+    "value": "Change"
+  },
+  "places.settings.valueEdit": {
+    "value": "Edit"
   }
 }

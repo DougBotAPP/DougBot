@@ -24491,6 +24491,8 @@ export const ptBR = {
   // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
   places: {
     nav: "Lugares",
+    /** O título dos ajustes num time (a página da engrenagem). */
+    settingsTitle: "Ajustes",
     conversations: "Conversas",
     portal: "Portal",
     decisions: "Decisões",
@@ -24564,6 +24566,9 @@ export const ptBR = {
       hideTranscript: "Esconder a conversa",
     },
     settings: {
+      /** A palavra à direita de uma linha, como no mock: o que o toque faz. */
+      valueChange: "Mudar",
+      valueEdit: "Editar",
       entry: {
         start: "Geral",
         members: "Pessoas e agentes",
