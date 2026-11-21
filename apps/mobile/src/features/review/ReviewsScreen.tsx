@@ -162,12 +162,14 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
     ).filter((r) => chip === "open" || r.status === chip);
     const featured = chip === "open" ? chosen[0] : undefined;
     const rest = featured ? chosen.slice(1) : chosen;
-    // Equipe's people and Vídeos or Peças stay a row of their own; the status is the chips'.
-    const narrow = filters.items.filter((x) => !x.key.startsWith("status:"));
+    // Equipe's people and Vídeos or Peças stay a row of their own, only where the list is long enough to need them (the
+    // mockups' Revisão has the status chips alone); the status is the chips'.
+    const narrow =
+      (reviews.data?.length ?? 0) > NARROW_AFTER ? filters.items.filter((x) => !x.key.startsWith("status:")) : [];
     const narrowValue = filters.value.filter((x) => !x.startsWith("status:"));
     const below = (
       <View>
-        {tabs.length > 1 ? (
+        {tabs.length > 1 && tabs.some((x) => x.key !== "agents" && x.waiting > 0) ? (
           <View style={styles.who}>
             <GlassSegment
               value={shownWho}
@@ -325,6 +327,9 @@ function ReviewRow({ review: r, mine }: { review: VideoReviewSummary; mine: bool
     />
   );
 }
+
+/** Past this many pieces the list offers its narrower filters (who sent it, videos or pieces). */
+const NARROW_AFTER = 6;
 
 const styles = StyleSheet.create({
   // The pills reach the screen's edges (they scroll sideways), past the list's side margin.

@@ -498,7 +498,36 @@ export const FIXTURES: Fixture[] = [
   get("/approvals", { approvals: APPROVALS }),
   get(`/approvals/${ID}`, (m: RegExpMatchArray) => APPROVALS.find((a) => a.id === m[1]) ?? {}),
   get("/video-reviews", { reviews: REVIEWS }),
-  get(`/video-reviews/${ID}`, (m: RegExpMatchArray) => REVIEWS.find((r) => r.id === m[1]) ?? {}),
+  get(`/video-reviews/${ID}`, (m: RegExpMatchArray) => {
+    const r = REVIEWS.find((x) => x.id === m[1]);
+    if (!r) return {};
+    // The mockups' two notes on the timeline: one the editor solved, one from the client through the portal.
+    const notes =
+      r.medium === "video"
+        ? [
+            {
+              id: "note-1",
+              version: 3,
+              atMs: 11_000,
+              body: "Logo maior no começo",
+              author: { id: ME_ID, name: "Ana Ribeiro" },
+              sent: true,
+              createdAt: ago(60 * 20),
+            },
+            {
+              id: "note-2",
+              version: 3,
+              atMs: 31_000,
+              body: "Trocar a música",
+              author: { id: "c-mariana", name: "Mariana" },
+              fromClient: true,
+              sent: true,
+              createdAt: ago(60 * 3),
+            },
+          ]
+        : [];
+    return { ...r, versions: [{ version: r.version, artifactId: r.artifactId, createdAt: r.updatedAt }], notes };
+  }),
   get(`/artifacts/${ID}`, (m: RegExpMatchArray) => ARTIFACTS[m[1] ?? ""] ?? {}),
   // A file's short-lived link: this server's own `…/file` (the sample picture behind it).
   get(`/artifacts/${ID}/download`, (m: RegExpMatchArray) => ({

@@ -1,4 +1,127 @@
-/** The screen harness's fixtures for Decisões, Portal, Revisão and Ferramentas (the tabs besides Conversas) (harness/README.md). */
-import type { Fixture } from "../kit";
+/**
+ * The screen harness's fixtures for Decisões, Portal, Revisão and Ferramentas (harness/README.md): the mockups' own
+ * sample (the "Cacau e canela" post to approve, Gmail to connect, R$ 40 of ads, the team's idea; Café Aurora, Vento Sul
+ * and Ipê in the portal).
+ */
+import { ago, ahead, type Fixture, get, ID, id } from "../kit";
 
-export const TABS_FIXTURES: Fixture[] = [];
+const AURORA = id(201);
+const IPE = id(203);
+const POST_CACAU = id(301);
+const APPROVAL_POST = id(401);
+const APPROVAL_ADS = id(402);
+
+const notice = (
+  nid: string,
+  kind: string,
+  agent: string,
+  latest: Record<string, unknown>,
+  source: Record<string, unknown>,
+  minutes: number,
+) => ({
+  id: nid,
+  kind,
+  waiting: true,
+  actors: [{ type: "agent", id: agent }],
+  count: 1,
+  source,
+  latest,
+  readAt: null,
+  doneAt: null,
+  snoozedUntil: null,
+  createdAt: ago(minutes),
+  updatedAt: ago(minutes),
+});
+
+const NOTIFICATIONS = [
+  notice(
+    "n-post",
+    "approval",
+    "a-rosa",
+    { title: "Post “Cacau e canela”", detail: "Café Aurora · amanhã 10h", expiresAt: ahead(60 * 20) },
+    { approvalId: APPROVAL_POST, channelId: AURORA, artifactId: POST_CACAU },
+    30,
+  ),
+  notice(
+    "n-gmail",
+    "admin_ask",
+    "a-kiara",
+    { title: "Conectar Gmail", detail: "6 cobranças esperando", reason: "connector" },
+    { action: "connector", agentId: "a-kiara" },
+    50,
+  ),
+  notice(
+    "n-ads",
+    "approval",
+    "a-junin",
+    { title: "R$ 40 em anúncio", detail: "Ipê · teste de 3 dias", expiresAt: ahead(60 * 30) },
+    { approvalId: APPROVAL_ADS, channelId: IPE },
+    70,
+  ),
+  notice(
+    "n-idea",
+    "proposal_waiting",
+    "a-doug",
+    { title: "Relatório toda sexta", detail: "já fez 3 vezes à mão" },
+    { proposalId: "p-friday", agentId: "a-doug" },
+    90,
+  ),
+];
+
+const client = (slug: string, name: string, counts: Record<string, number>, next: string | null) => ({
+  client: slug,
+  name,
+  counts: { todo: 0, doing: 0, approval: 0, adjusting: 0, approved: 0, scheduled: 0, posted: 0, ...counts },
+  open: (counts.approval ?? 0) + (counts.adjusting ?? 0),
+  next,
+});
+
+export const TABS_FIXTURES: Fixture[] = [
+  get("/notifications", { items: NOTIFICATIONS, counts: { waiting: NOTIFICATIONS.length }, nextCursor: null }),
+  get("/notifications/count", { unread: 2, waiting: NOTIFICATIONS.length }),
+  get(`/approvals/${ID}`, (m: RegExpMatchArray) =>
+    m[1] === APPROVAL_ADS
+      ? {
+          id: APPROVAL_ADS,
+          agentId: "a-junin",
+          channelId: IPE,
+          tool: "ads_spend",
+          scope: "ads:spend",
+          title: "R$ 40 em anúncio",
+          detail: "Ipê · teste de 3 dias",
+          params: {},
+          status: "pending",
+          expiresAt: ahead(60 * 30),
+          createdAt: ago(70),
+          canDecide: true,
+        }
+      : undefined,
+  ),
+  get("/portal", {
+    clients: [
+      client("cafe-aurora", "Café Aurora", { approved: 4, approval: 1 }, ahead(60 * 20)),
+      client("vento-sul", "Vento Sul Imóveis", { approved: 3, approval: 2 }, null),
+      client("ipe-investimentos", "Ipê Investimentos", { approved: 4, adjusting: 1 }, null),
+    ],
+  }),
+  get("/portal/pipeline", {
+    day: new Date().toISOString().slice(0, 10),
+    entries: [
+      {
+        client: "ipe-investimentos",
+        kind: "post",
+        id: "pp-1",
+        title: "Pode ser num verde mais claro?",
+        type: "carousel",
+        stage: "adjusting",
+        members: [],
+        produceOn: null,
+        postOn: null,
+        late: false,
+        note: "Pode ser num verde mais claro?",
+        link: null,
+        updatedAt: Date.now() - 3600_000,
+      },
+    ],
+  }),
+];

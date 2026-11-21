@@ -77,6 +77,8 @@ Bun.serve({
       const m = path.match(f.pattern);
       if (!m) continue;
       const given = typeof f.body === "function" ? f.body(m, url) : f.body;
+      // An answer of `undefined` passes the request on to the next fixture that matches.
+      if (given === undefined) continue;
       // Completed from the client's own type for this route, so a fixture names only what matters.
       const route = defaults.find((d) => d.method === req.method && d.pattern.test(path));
       const body = route ? fill(route.type, given) : given;
