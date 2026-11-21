@@ -2,7 +2,7 @@ import type { Agent, Channel, Member, PortalClientSummary } from "@dougbot/clien
 import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Icon, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { Icon, MenuCheckboxItem, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -167,10 +167,16 @@ export function ChannelHeader({
                     {t("channel.header.pins")}
                   </MenuItem>
                   {total > 0 && (
-                    // After the menu closes and gives the focus back to "···": the sheet then returns it there.
-                    <MenuItem icon="members" onSelect={() => setTimeout(onMembers, 0)}>
-                      {t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
-                    </MenuItem>
+                    // Its count as the icon had it, checked while the column shows; after the menu closes and gives
+                    // the focus back to "···", so the phone's sheet returns it there.
+                    <MenuCheckboxItem
+                      icon="members"
+                      checked={membersOpen}
+                      closes
+                      onCheckedChange={() => setTimeout(onMembers, 0)}
+                    >
+                      {t("channel.membersButton", { count: total })}
+                    </MenuCheckboxItem>
                   )}
                   <MenuItem icon="cog" onSelect={() => setTimeout(onDetails, 0)}>
                     {settings}

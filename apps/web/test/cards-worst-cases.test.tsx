@@ -267,7 +267,7 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     expect(acts.lastElementChild?.previousElementSibling?.matches(".dm-side-toggle")).toBe(true);
   });
 
-  test("a channel: the # and its name, then threads, pins, settings, members and the search", async () => {
+  test("a channel: its name, then the glass pill (docs/adr/doug-0055-redesign-vidro.md: the rest is in its ···)", async () => {
     const state = seedState();
     const eng = state.channels.find((c) => c.id === ENG_ID);
     if (!eng) throw new Error("no #eng");
@@ -277,6 +277,7 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     const { header, line, acts } = lineOf();
     expect(line.firstElementChild?.matches(".channel__head-text")).toBe(true);
     expect(within(header).getByRole("heading", { level: 1, name: LONG_CHANNEL })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Configurações do grupo" })).toBeTruthy();
+    expect(within(acts).getByRole("button", { name: "Mais" })).toBeTruthy();
+    expect(within(acts).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
   });
 });

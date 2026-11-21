@@ -5,6 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -49,9 +50,10 @@ const until = (at: number) => act(() => new Promise((r) => setTimeout(r, Math.ma
 describe("Grupo", () => {
   test("header, messages with agent replies inline, neutral mentions and code", async () => {
     await open();
-    expect(screen().getByRole("heading", { name: "eng" })).toBeTruthy();
-    // The topic beside the name; who answers here is the members list's to say.
-    expect(screen().getByText("Código, erros e deploys")).toBeTruthy();
+    const heading = screen().getByRole("heading", { name: "eng" });
+    // The mock's header (docs/adr/doug-0055-redesign-vidro.md): who is in it under the name, the topic in its tip.
+    expect(heading.getAttribute("title")).toContain("Código, erros e deploys");
+    expect(document.querySelector(".channel__who")?.textContent).toContain("Ada");
     expect(screen().queryByText(/respondem aqui/)).toBeNull();
     const log = screen().getByRole("region", { name: "Mensagens" });
     const articles = within(log).getAllByRole("article");
@@ -75,7 +77,7 @@ describe("Grupo", () => {
   test("the composer posts with Enter and the message appears once (HTTP + event)", async () => {
     const { socket, state } = await open();
     const box = screen().getByRole("combobox", { name: "Mensagem para #eng" });
-    expect(box.getAttribute("placeholder")).toBe("Mensagem · @ chama um agente");
+    expect(box.getAttribute("placeholder")).toBe("Fale com eng");
     await act(async () => fireEvent.change(box, { target: { value: "@atlas acompanha o deploy?" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     await settle(4);
@@ -571,9 +573,7 @@ describe("Grupo", () => {
 
   test("channel details: agents and people in groups, no search on a short list", async () => {
     await open();
-    await act(async () =>
-      fireEvent.click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" })),
-    );
+    await fromHeader("Configurações do grupo");
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });
     // Who manages it lands on Visão geral (ADR 0134): its people and agents are under Membros.
@@ -659,9 +659,7 @@ describe("Grupo", () => {
 
   test("admins edit the channel topic from the details", async () => {
     const { state } = await open();
-    await act(async () =>
-      fireEvent.click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" })),
-    );
+    await fromHeader("Configurações do grupo");
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });
     await act(async () =>

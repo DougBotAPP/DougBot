@@ -5,6 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -18,7 +19,7 @@ const go = async (edit?: (state: ReturnType<typeof seedState>) => void) => {
   return state;
 };
 const openSettings = async () => {
-  await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
+  await fromHeader("Configurações do grupo");
   await settle(3);
   return screen().getByRole("dialog", { name: "#eng" });
 };

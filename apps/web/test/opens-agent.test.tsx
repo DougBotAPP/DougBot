@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
+import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -136,7 +137,7 @@ describe("the picture on an agent's card", () => {
 describe("the picture in a channel's details", () => {
   test("opens the panel, and the dialog closes with what it was saving", async () => {
     await go(seedState());
-    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
+    await fromHeader("Configurações do grupo");
     const dialog = () => screen().queryByRole("dialog", { name: "#eng" });
     await click(within(dialog() as HTMLElement).getByRole("button", { name: "Membros" }));
     await click(within(dialog() as HTMLElement).getByRole("button", PICTURE));

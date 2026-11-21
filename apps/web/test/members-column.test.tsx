@@ -45,7 +45,9 @@ const membersItem = async () => {
     fireEvent.keyUp(more(), { key: "Enter" });
   });
   await settle(2);
-  return within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitem", { name: /membros$/ });
+  return within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitemcheckbox", {
+    name: /^Membros do grupo/,
+  });
 };
 /** Shows or hides the members from "···". */
 const toggleMembers = async () => {
@@ -79,12 +81,12 @@ describe("the members column", () => {
     widthIs(DESKTOP_QUERY);
     await open(seedState(), true);
     expect(column()).toBeNull();
-    expect((await membersItem()).textContent).toBe("Mostrar membros");
+    expect((await membersItem()).getAttribute("aria-checked")).toBe("false");
     await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
     await settle(1);
     await toggleMembers();
     expect(column()).toBeTruthy();
-    expect((await membersItem()).textContent).toBe("Esconder membros");
+    expect((await membersItem()).getAttribute("aria-checked")).toBe("true");
     await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
     await settle(1);
     expect(localStorage.getItem(COLUMN_KEY)).toBe("1");

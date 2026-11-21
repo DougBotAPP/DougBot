@@ -181,7 +181,19 @@ describe("Criar grupo", () => {
 
 describe("Detalhes do grupo: membros", () => {
   const openDetails = async () => {
-    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
+    // From the header's "···" (docs/adr/doug-0055-redesign-vidro.md: the cog moved there).
+    const more = within(screen().getByRole("main").querySelector(".channel__header") as HTMLElement).getByRole(
+      "button",
+      { name: "Mais" },
+    );
+    await act(async () => {
+      fireEvent.keyDown(more, { key: "Enter" });
+      fireEvent.keyUp(more, { key: "Enter" });
+    });
+    await settle(2);
+    await click(
+      within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitem", { name: "Configurações do grupo" }),
+    );
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });
     // Who manages it lands on Visão geral (ADR 0134); a member sees the members alone.
@@ -828,14 +840,14 @@ describe("flat DM replies", () => {
 });
 
 describe("DM composer", () => {
-  test("names the person or agent without '#'; channels keep '#nome'", async () => {
+  test("says who it goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md): the agent with its article, the group by name", async () => {
     await go(`dm/agent/${ADA_ID}`);
     await settle(4);
     const box = screen().getByRole("combobox", { name: "Mensagem para Ada" });
-    expect(box.getAttribute("placeholder")).toBe("Mensagem");
+    expect(box.getAttribute("placeholder")).toBe("Fale com a Ada");
     cleanup();
     await go(`c/${ENG_ID}`);
     const channel = screen().getByRole("combobox", { name: "Mensagem para #eng" });
-    expect(channel.getAttribute("placeholder")).toBe("Mensagem · @ chama um agente");
+    expect(channel.getAttribute("placeholder")).toBe("Fale com eng");
   });
 });

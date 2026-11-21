@@ -48,14 +48,9 @@ describe("the channel header, as Discord's", () => {
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
     ).toEqual(
-      expect.arrayContaining([
-        "Buscar nesta conversa",
-        "Threads",
-        "Mensagens fixadas",
-        expect.stringMatching(/^(Mostrar|Esconder) membros$/),
-        "Configurações do grupo",
-      ]),
+      expect.arrayContaining(["Buscar nesta conversa", "Threads", "Mensagens fixadas", "Configurações do grupo"]),
     );
+    expect(within(menu).getByRole("menuitemcheckbox", { name: "Membros do grupo (4)" })).toBeTruthy();
   });
 
   test("from ···, the settings open the channel's details; the pins list the pins, or say there are none", async () => {

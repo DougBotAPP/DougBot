@@ -19,6 +19,7 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
+import { fromHeader } from "./header-menu";
 import { hintOf } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -517,7 +518,7 @@ describe("the invite dialog, one screen", () => {
     const state = seedState();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);
-    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
+    await fromHeader("Configurações do grupo");
     await settle(3);
     const details = screen().getByRole("dialog", { name: "#eng" });
     await click(within(details).getByRole("button", { name: "Membros" }));

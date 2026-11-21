@@ -244,7 +244,28 @@ export function ShellBar() {
           <DougLogoImage size={26} label="" />
           <b>{brand}</b>
         </button>
-        <Button variant="ghost" iconOnly icon="search" aria-label={t("palette.jump")} onClick={openPalette} />
+        {/* The phone's two (phone.html): "+" asks or finds anything (⌘K's palette), the face opens the sidebar, where
+            the person's menu is. */}
+        <span className="shell__bar-acts">
+          <Button
+            variant="ghost"
+            iconOnly
+            icon="plus"
+            className="shell__bar-round"
+            aria-label={t("palette.jump")}
+            onClick={openPalette}
+          />
+          <button
+            type="button"
+            className="shell__bar-round shell__bar-me"
+            aria-label={me.user.name}
+            aria-controls={NAV_ID}
+            aria-expanded={drawer.open}
+            onClick={drawer.toggle}
+          >
+            <MyFace size="sm" />
+          </button>
+        </span>
       </header>
     );
   return (
