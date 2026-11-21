@@ -268,7 +268,10 @@ export const sheetFill = (scheme: Scheme): readonly [string, string] =>
 export const pendingDot = (scheme: Scheme) =>
   scheme === "dark" ? { color: "#9CFA05", edge: "rgba(156, 250, 5, 0.45)" } : { color: "#7FD800", edge: "#FFFFFF" };
 
-/** The quiet words' colors of the redesign (`--t2`, `--t3`), and the green that reads as words (`--accT`). */
+/**
+ * The quiet words' colors of the redesign (`--t2`, `--t3`), and the green that reads as words (`--accT`). On the light
+ * stage a step darker than the mockups' tokens, so small words keep 4.5:1 (AA) on the stage and on white glass.
+ */
 export const glassInk = (scheme: Scheme) =>
   scheme === "dark"
     ? {
@@ -281,7 +284,7 @@ export const glassInk = (scheme: Scheme) =>
     : {
         ink: "#0D0E0C",
         ink2: "rgba(13, 14, 12, 0.64)",
-        ink3: "rgba(13, 14, 12, 0.58)",
-        green: "#3F8500",
+        ink3: "rgba(13, 14, 12, 0.62)",
+        green: "#336B00",
         hair: "rgba(13, 14, 12, 0.08)",
       };

@@ -32,7 +32,7 @@ export const ChatTopPill = memo(function ChatTopPill({
           accessibilityRole="button"
           accessibilityLabel={t("mobile.vidro.chat.newSession")}
           accessibilityState={{ busy: newBusy }}
-          hitSlop={{ top: 4, bottom: 4 }}
+          hitSlop={{ top: 4, bottom: 4, left: 3, right: 3 }}
           style={({ pressed }) => [styles.cell, (pressed || newBusy) && styles.pressed]}
         >
           <GlassCard kind="clear" radius={18} style={styles.cellFace}>
@@ -44,7 +44,7 @@ export const ChatTopPill = memo(function ChatTopPill({
         onPress={onMore}
         accessibilityRole="button"
         accessibilityLabel={t("mobile.chat.options")}
-        hitSlop={{ top: 4, bottom: 4 }}
+        hitSlop={{ top: 4, bottom: 4, left: 3, right: 3 }}
         style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
       >
         <View style={styles.cellFace}>

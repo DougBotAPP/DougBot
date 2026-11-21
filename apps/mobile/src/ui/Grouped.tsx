@@ -384,7 +384,10 @@ function Row({
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            <Icon name={icon} size={16} color={danger ? c.danger : c.ink} />
+            {/* Over the gradient in every renderer: the web paints an absolute layer over a static one after it. */}
+            <View style={styles.tileIcon}>
+              <Icon name={icon} size={16} color={danger ? c.danger : c.ink} />
+            </View>
           </View>
         </View>
       ) : null}
@@ -786,6 +789,7 @@ const styles = StyleSheet.create({
   mediaHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   // A control taller than the label's line (the 28-point switch) is centred on it rather than pushed below it.
   onLine: { justifyContent: "center" },
+  tileIcon: { zIndex: 1 },
   tile: {
     width: TILE,
     height: TILE,

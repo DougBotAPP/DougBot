@@ -288,7 +288,7 @@ function RoutePill({
             haptics.light();
             onPress();
           }}
-          hitSlop={{ top: 4, bottom: 4 }}
+          hitSlop={{ top: 4, bottom: 4, left: 3, right: 3 }}
           style={({ pressed }) => [styles.routeCell, pressed ? styles.pressed : null]}
         >
           {cell.on ? (

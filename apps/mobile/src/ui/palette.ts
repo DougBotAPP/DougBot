@@ -177,7 +177,8 @@ const GLASS_INKS: Record<Scheme, Partial<AppColors>> = {
     ink2: "#1A1B19",
     muted: "#5E605C",
     inkMuted: "#5E605C",
-    faint: "#6C6D6A",
+    // Times and the quietest words: 4.5:1 on the light stage's gray too (AA), a step under the mockups' token.
+    faint: "#626360",
     line: "rgba(13, 14, 12, 0.08)",
     line2: "rgba(13, 14, 12, 0.12)",
     lineStrong: "rgba(13, 14, 12, 0.2)",

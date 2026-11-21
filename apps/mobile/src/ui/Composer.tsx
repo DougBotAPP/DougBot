@@ -556,8 +556,8 @@ export function Composer({
                   onPress={() => format(kind)}
                   accessibilityRole="button"
                   accessibilityLabel={t(`composer.format.${kind}`)}
-                  // 36 wide and tall: the slop reaches 44 up and down without pushing the field.
-                  hitSlop={{ top: 4, bottom: 4 }}
+                  // 36 wide and tall: the slop reaches 44 every way without pushing the field.
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                   style={styles.formatButton}
                 >
                   <View style={styles.center}>

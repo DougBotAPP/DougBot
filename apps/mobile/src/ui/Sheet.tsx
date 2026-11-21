@@ -14,7 +14,6 @@ import {
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { concentricRadius, displayCornerRadius } from "./display-corner";
 import { Glass } from "./Glass";
 import { hintBackOr } from "./hints";
 import { useTheme } from "./theme";
@@ -43,29 +42,23 @@ const GONE_MS = 80;
 
 /** How far the grabber must be dragged down to close (points), as on the web. */
 const CLOSE_DRAG = 90;
-/** How far the sheet floats from the screen's edges. */
-const INSET = 8;
-/** The sheet's top corners (and the least for its bottom ones). */
-const RADIUS = 34;
+/** The sheet's top corners (the mockups' `.sheet`: edge to edge, only its top rounded). */
+const RADIUS = 32;
 /** The sheet's width with the phone sideways: a form as wide as the phone is hard to read. */
 const WIDE_WIDTH = 560;
 
 /**
- * The bottom sheet (no dialogs on the phone): floats 8 points from the edges, its bottom corners following
- * the screen's curve, glass on iOS and an opaque surface on Android, a grabber to drag down, a scrim to tap
- * away. Keyboard-aware for forms: with the keyboard up it fits the room above it and scrolls.
+ * The bottom sheet (no dialogs on the phone), as the redesign draws it (`.sheet`, `.veil`): edge to edge from the
+ * bottom, only its top corners rounded, glass on iOS and an opaque surface on Android, a grabber to drag down, over a
+ * dark veil that blurs what is behind it a little (one blurred layer, the sheet's own: never one per row), tapped to
+ * close. Keyboard-aware for forms: with the keyboard up it fits the room above it and scrolls.
  */
 export function Sheet({ open, onClose, children, solid = false, onGone, header }: SheetProps) {
-  const { colors, shadows, reducedMotion, motion } = useTheme();
+  const { colors, shadows, reducedMotion, motion, scheme } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const bottomRadius = concentricRadius(
-    displayCornerRadius(Platform.OS === "ios" ? "ios" : "android", width, height, insets.bottom),
-    INSET,
-    RADIUS,
-  );
-  const corners = { borderBottomLeftRadius: bottomRadius, borderBottomRightRadius: bottomRadius };
+  const veil = scheme === "dark" ? VEIL_DARK : VEIL_LIGHT;
   const room = width - 2 * Math.max(insets.left, insets.right);
   const wide = width > height ? { width: Math.min(WIDE_WIDTH, room), alignSelf: "center" as const } : null;
   const [mounted, setMounted] = useState(open);
@@ -157,19 +150,29 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header }
       supportedOrientations={["portrait", "landscape"]}
       onRequestClose={hintBackOr(onClose)}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t("mobile.a11y.closeSheet")} />
+      <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
+        <Glass intensity={16} tint={veil} opaque={veil} style={StyleSheet.absoluteFill}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityLabel={t("mobile.a11y.closeSheet")}
+          />
+        </Glass>
       </Animated.View>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={[styles.dock, { paddingTop: insets.top + INSET }]}
+        style={[styles.dock, { paddingTop: insets.top + 8 }]}
         pointerEvents="box-none"
       >
         <Animated.View
           accessibilityViewIsModal
-          style={[styles.sheet, corners, wide, { maxHeight: height * 0.86, boxShadow: shadows.e3 }, sheetStyle]}
+          style={[styles.sheet, wide, { maxHeight: height * 0.86, boxShadow: shadows.e3 }, sheetStyle]}
         >
-          <Glass solid={solid} intensity={70} style={[styles.surface, corners]}>
+          <Glass
+            solid={solid}
+            intensity={70}
+            style={[styles.surface, { borderTopColor: scheme === "dark" ? EDGE_DARK : EDGE_LIGHT }]}
+          >
             <View
               {...pan.panHandlers}
               style={styles.grab}
@@ -182,7 +185,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header }
             <ScrollView
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 + Math.max(0, insets.bottom - INSET) }}
+              contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 + insets.bottom }}
             >
               {children}
             </ScrollView>
@@ -193,14 +196,26 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header }
   );
 }
 
+/** The veil over the screen (`.veil`): the dark stage's 55% black, the light one's soft green-gray. */
+const VEIL_DARK = "rgba(0, 0, 0, 0.55)";
+const VEIL_LIGHT = "rgba(20, 24, 16, 0.25)";
+/** The sheet's lit top edge (`.sheet`'s inset highlight). */
+const EDGE_DARK = "rgba(255, 255, 255, 0.22)";
+const EDGE_LIGHT = "rgba(255, 255, 255, 0.95)";
+
 const styles = StyleSheet.create({
   dock: { flex: 1, justifyContent: "flex-end" },
   // Shrinks to the room above the keyboard (its content scrolls), never past the status bar.
-  sheet: { marginHorizontal: INSET, marginBottom: INSET, borderRadius: RADIUS, flexShrink: 1 },
-  surface: { borderRadius: RADIUS, overflow: "hidden", flexShrink: 1 },
+  sheet: { borderTopLeftRadius: RADIUS, borderTopRightRadius: RADIUS, flexShrink: 1 },
+  surface: {
+    borderTopLeftRadius: RADIUS,
+    borderTopRightRadius: RADIUS,
+    borderTopWidth: 1,
+    overflow: "hidden",
+    flexShrink: 1,
+  },
   // The whole strip over the content drags, its top edge included (the surface's own padding didn't).
-  grab: { alignItems: "center", paddingTop: 12, paddingBottom: 10 },
-  // The system's own grabber (as `SheetSurface` draws it): 36 × 5, round ends; the hairline's tone was too faint on
-  // the glass.
-  grabBar: { width: 36, height: 5, borderRadius: 2.5 },
+  grab: { alignItems: "center", paddingTop: 10, paddingBottom: 10 },
+  // The redesign's grabber (`.grab`): 40 × 5, round ends.
+  grabBar: { width: 40, height: 5, borderRadius: 3 },
 });

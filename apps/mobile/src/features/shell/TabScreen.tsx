@@ -3,6 +3,7 @@ import { useIsFocused, useScrollToTop } from "expo-router";
 import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Platform,
   Pressable,
   type RefreshControlProps,
   Text as RNText,
@@ -31,13 +32,16 @@ import { GlassCard } from "@/ui/GlassCard";
 import { barTint, glassInk, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
-import { SCREEN_X } from "@/ui/rhythm";
+import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { useMyFace } from "../shared/tabHeader";
 
-/** The fixed top bar's row (logo, DougBot, "+" and the person's face), under the status bar. */
-export const TOP_ROW = 48;
+/**
+ * The fixed top bar's row (logo, DougBot, "+" and the person's face), under the status bar: the mockups' `.brand`
+ * (2 over a 38 row), so the page's title starts 14 under it (`.ttl`), at the mock's line.
+ */
+export const TOP_ROW = 40;
 
 /**
  * The top of every tab root (rule 5): the small official logo and "DougBot", "+" (new) and the person's face, which
@@ -254,10 +258,10 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
   useEffect(() => {
     progress.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) });
   }, [open, reduced, progress]);
-  const full = Math.max(SEARCH_W, rowWidth - 2 * SCREEN_X - cancelWidth - CANCEL_GAP);
+  const full = Math.max(SEARCH_W, rowWidth - 2 * PAGE_X - cancelWidth - CANCEL_GAP);
   const fieldStyle = useAnimatedStyle(() => ({
     width: SEARCH_W + progress.value * (full - SEARCH_W),
-    right: SCREEN_X + progress.value * (cancelWidth + CANCEL_GAP),
+    right: PAGE_X + progress.value * (cancelWidth + CANCEL_GAP),
   }));
   const titleStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
   const cancelStyle = useAnimatedStyle(() => ({
@@ -446,7 +450,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
-  row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: SCREEN_X },
+  row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },
   logo: { borderRadius: 8, overflow: "hidden" },
   brand: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 16, lineHeight: 18, letterSpacing: -0.32 },
   switcherPress: { flexShrink: 1, minWidth: 0 },
@@ -462,7 +466,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: SCREEN_X,
+    paddingHorizontal: PAGE_X,
     paddingTop: 14,
     paddingBottom: 10,
   },
@@ -483,10 +487,15 @@ const styles = StyleSheet.create({
   // The row's 14 on top, the 32 well centered on the 32 of the title's line.
   searchOver: { position: "absolute", top: 14, marginLeft: 0 },
   titleWords: { flex: 1, minWidth: 0, minHeight: 32, flexDirection: "row", alignItems: "center", gap: 10 },
-  cancel: { position: "absolute", right: SCREEN_X, top: 14, height: 32, justifyContent: "center" },
+  cancel: { position: "absolute", right: PAGE_X, top: 14, height: 32, justifyContent: "center" },
   cancelText: { fontFamily: DB_FONTES.texto500, fontSize: 14, lineHeight: 20 },
   chips: { paddingBottom: 8 },
   // `minWidth: 0`: a field's own width never squeezes the magnifier beside it out of the pill.
   searchText: { flex: 1, minWidth: 0, fontFamily: DB_FONTES.texto400, fontSize: 12.5 },
-  searchInput: { paddingVertical: 0, height: 30 },
+  // The field's own look is the pill's: no focus outline of the web's over it.
+  searchInput: {
+    paddingVertical: 0,
+    height: 30,
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null),
+  },
 });
