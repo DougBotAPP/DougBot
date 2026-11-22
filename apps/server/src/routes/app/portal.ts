@@ -40,6 +40,7 @@ import {
   portalQueueOf,
   portalTaskRefs,
   portalToSchedule,
+  realDay,
   recordAudit,
   removePortalClient,
   removePortalClientLogo,
@@ -244,7 +245,14 @@ const CardFields = {
   type: z.enum(PORTAL_TYPES),
   state: z.enum(PORTAL_CARD_STATES),
   caption: z.string().max(5000),
-  date: z.string().max(40).nullable(),
+  // Free text ("semana que vem" too), but a day written as one must exist: never "2027-02-30".
+  date: z
+    .string()
+    .max(40)
+    .nullable()
+    .refine((v) => v === null || !/^\d{4}-\d{2}-\d{2}/.test(v) || realDay(v) !== null, {
+      message: "That day doesn't exist",
+    }),
   editor: z.string().max(40).nullable(),
   owner: z.string().max(120).nullable(),
   note: z.string().max(2000),
@@ -252,6 +260,7 @@ const CardFields = {
   produceOn: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((v) => realDay(v) !== null, { message: "That day doesn't exist" })
     .nullable(),
   list: ListId.nullable(),
   order: z.number().finite(),

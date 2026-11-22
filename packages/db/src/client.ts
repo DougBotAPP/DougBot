@@ -666,15 +666,10 @@ export const EXTRA_COLUMNS = [
   // A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22).
   `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "starts_on" text`,
   `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "ends_on" text`,
-  // A list made before it had one takes it once from its own cards' days, the ones not sent to the client (whose date
-  // is the portal's), when they fall within a week; from then on the week is the list's, never its cards'.
-  `UPDATE "portal_lists" l SET "starts_on" = s.f, "ends_on" = s.t FROM (
-    SELECT c."list" AS list, min(substr(c."date", 1, 10)) AS f, max(substr(c."date", 1, 10)) AS t
-    FROM "portal_cards" c
-    WHERE c."list" IS NOT NULL AND c."item" IS NULL AND c."date" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-    GROUP BY c."list"
-  ) s
-  WHERE l."id" = s.list AND l."kind" = 'plan' AND l."starts_on" IS NULL AND s.t::date - s.f::date <= 6`,
+  // Whether the workers' one pass gave a list made before weeks existed its week (`backfillListWeeks`, never at boot:
+  // a card's date is tenant data). Null: not yet; lists made from now on are born marked.
+  `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "week_backfilled" boolean`,
+  `ALTER TABLE "portal_lists" ALTER COLUMN "week_backfilled" SET DEFAULT true`,
   `CREATE TABLE IF NOT EXISTS "portal_labels" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

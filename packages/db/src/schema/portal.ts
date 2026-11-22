@@ -246,6 +246,8 @@ export const portalLists = pgTable(
      */
     startsOn: text(),
     endsOn: text(),
+    /** The workers' one pass took its week from its cards (`backfillListWeeks`); null: not yet. */
+    weekBackfilled: boolean().default(true),
     position: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

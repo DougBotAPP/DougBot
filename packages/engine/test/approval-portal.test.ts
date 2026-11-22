@@ -392,6 +392,29 @@ describe("a member's work and a plan written by an agent", () => {
     expect(plan.loose.map((i) => i.id)).toEqual(["up-2"]);
   });
 
+  test("an impossible day on a card is refused in the agent's words, so it can send it again", async () => {
+    const portal = createFakeApprovalPortal();
+    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tool = tools.find((t) => t.name === PORTAL_CARD_TOOL);
+    const run = (input: Record<string, unknown>) =>
+      tool?.execute(input, ctx({ runId: undefined as unknown as string }));
+    const bad = await run({ action: "create", client: "acme", title: "Reel", date: "2027-02-30T10:00" });
+    expect(bad?.isError).toBe(true);
+    expect(bad?.content).toContain("isn't a day that exists");
+    expect(bad?.content).toContain("2027-02-28T10:00");
+    const badMake = await run({ action: "create", client: "acme", title: "Reel", produce_on: "2027-13-01" });
+    expect(badMake?.isError).toBe(true);
+    expect(badMake?.content).toContain("isn't one");
+    expect(await portal.cards("acme")).toEqual([]);
+    // A real day, and words, go through.
+    expect(
+      (await run({ action: "create", client: "acme", title: "Reel", date: "2027-02-28T10:00" }))?.isError,
+    ).toBeFalsy();
+    expect(
+      (await run({ action: "create", client: "acme", title: "Story", date: "semana que vem" }))?.isError,
+    ).toBeFalsy();
+  });
+
   test("an agent makes a card in a client's list, moves it to another list and in its list, changes its stage, deletes it", async () => {
     const portal = createFakeApprovalPortal();
     const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());

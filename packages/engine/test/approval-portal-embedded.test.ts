@@ -3,6 +3,7 @@ import { createFakeEmailSender, createMemoryBlobStore } from "@dougbot/adapters"
 import { and, EXTRA_COLUMNS, eq, schema, sql } from "@dougbot/db";
 import {
   announcePortalPost,
+  backfillListWeeks,
   clientDecision,
   clientPortalFile,
   clientPortalPage,
@@ -11,6 +12,7 @@ import {
   makeClientLink,
   PORTAL_NOTIFY_JOB,
   portalClientOfToken,
+  realDay,
   revokeClientLink,
   upsertPortalClient,
 } from "../src";
@@ -329,16 +331,49 @@ test("a schedule list's own week: kept on the list, changed or cleared, and take
   });
   expect((await portal.setListWeek(one.id, null)).week).toBeNull();
 
-  // A list made before weeks existed: the boot's backfill reads its own unsent cards once.
+  // Cleared by a person: it stays cleared (the list is marked, the workers' pass never fills it again).
+  await backfillListWeeks(f.db);
+  expect((await portal.lists("padaria-aurora")).find((l) => l.id === one.id)?.week).toBeNull();
+});
+
+test("the workers' one pass gives an older list its week, skips impossible dates, and boot never reads a card", async () => {
+  await makeClient();
+  // A list made before weeks existed (not yet marked), with an impossible date among its cards.
   const two = await portal.createList("padaria-aurora", "Semana 2");
-  expect(two.week).toBeNull();
+  await f.db.update(schema.portalLists).set({ weekBackfilled: null }).where(eq(schema.portalLists.id, two.id));
   await portal.createCard("padaria-aurora", { title: "Enquete", list: two.id, date: "2026-12-12T10:00" });
   await portal.createCard("padaria-aurora", { title: "Receita", list: two.id, date: "2026-12-14" });
+  await f.db.insert(schema.portalCards).values({
+    orgId: f.org.id,
+    client: "padaria-aurora",
+    title: "Data impossível",
+    list: two.id,
+    date: "2027-02-30",
+    order: 9,
+  });
   await portal.createCard("padaria-aurora", { title: "Natal", list: two.id, date: "2026-12-01", item: "post-1" });
-  const backfill = EXTRA_COLUMNS.find((s) => s.startsWith('UPDATE "portal_lists"'));
-  if (!backfill) throw new Error("no backfill");
-  await f.db.execute(sql.raw(backfill));
-  const after = (await portal.lists("padaria-aurora")).find((l) => l.id === two.id);
-  // The sent card's date (the portal's) doesn't count.
-  expect(after?.week).toEqual({ from: "2026-12-12", to: "2026-12-14" });
+  // What boot runs: nothing in it reads a card's date any more, so it goes through whatever the cards say.
+  for (const statement of EXTRA_COLUMNS) await f.db.execute(sql.raw(statement));
+  expect((await portal.lists("padaria-aurora")).find((l) => l.id === two.id)?.week).toBeNull();
+  // The workers' pass: the impossible date and the sent card don't count.
+  expect(await backfillListWeeks(f.db)).toBeGreaterThan(0);
+  expect((await portal.lists("padaria-aurora")).find((l) => l.id === two.id)?.week).toEqual({
+    from: "2026-12-12",
+    to: "2026-12-14",
+  });
+  // Once: the list is marked, a second pass reads nothing.
+  expect(await backfillListWeeks(f.db)).toBe(0);
+  // A list made now without a week stays without one.
+  const three = await portal.createList("padaria-aurora", "Semana 3");
+  await portal.createCard("padaria-aurora", { title: "Presentes", list: three.id, date: "2026-12-17" });
+  await backfillListWeeks(f.db);
+  expect((await portal.lists("padaria-aurora")).find((l) => l.id === three.id)?.week).toBeNull();
+});
+
+test("a real day: only YYYY-MM-DD dates that exist", () => {
+  expect(realDay("2027-02-28")).toBe("2027-02-28");
+  expect(realDay("2026-12-05T10:00")).toBe("2026-12-05");
+  expect(realDay("2028-02-29")).toBe("2028-02-29");
+  for (const bad of ["2027-02-30", "2027-13-01", "2027-00-10", "semana que vem", "05/12/2026", "", null])
+    expect(realDay(bad)).toBeNull();
 });

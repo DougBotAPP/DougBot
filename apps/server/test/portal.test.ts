@@ -378,6 +378,13 @@ test("the strategic schedule: lists the team names, cards with labels and member
   });
   expect(made.status).toBe(200);
   const card = ((await made.json()) as { card: { id: string } }).card.id;
+  // A day written as one must exist; words are kept as they are.
+  expect((await api("/portal/cards", { json: { client: "acme", title: "x", date: "2027-02-30T10:00" } })).status).toBe(
+    400,
+  );
+  expect((await api("/portal/cards", { json: { client: "acme", title: "x", produceOn: "2027-02-30" } })).status).toBe(
+    400,
+  );
   expect((await api("/portal/cards", { json: { client: "acme", title: "x", produceOn: "saturday" } })).status).toBe(
     400,
   );
