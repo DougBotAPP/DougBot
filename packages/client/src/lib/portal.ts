@@ -711,6 +711,28 @@ const plainName = (text: string) =>
     .replace(/[^a-z0-9]/g, "");
 
 /**
+ * Whether a team workspace's groups read as its clients' rooms ("Clientes") or as its groups ("Grupos"), the web's
+ * sidebar and the phone's home alike (docs/adr/doug-0055-redesign-vidro.md): "Clientes" only where the workspace has
+ * the approval portal (`portalHere`) and one of its groups is a portal client's room (`clientRoomOf`). `clients`: the
+ * portal's clients, undefined while they load (then nothing moves: as clients); `failed`: their read failed (none).
+ */
+export function groupsAreClients(
+  channels: readonly { name: string; displayName?: string | null }[],
+  at: {
+    team: boolean;
+    portalOn: boolean;
+    clients: readonly { client: string; name?: string | null }[] | undefined;
+    failed: boolean;
+  },
+): boolean {
+  if (!at.team) return false;
+  const known = !at.portalOn || at.clients !== undefined || at.failed;
+  if (!known) return true;
+  const clients = at.clients;
+  return Boolean(clients && channels.some((c) => clientRoomOf(c, clients)));
+}
+
+/**
  * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so the client
  * whose key or name the group's name or shown name holds ("Café Aurora" in #cafe-aurora); null for any other group
  * (#general, a team's HQ). The sidebar's "Clientes" and the conversation header's portal pills read it.

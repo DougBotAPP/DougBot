@@ -10,6 +10,7 @@ import {
   widgetPages,
 } from "../src/lib/home-widgets";
 import { PLACES, placeOfPath, TOOL_TILES, toolTilesHere } from "../src/lib/places";
+import { groupsAreClients } from "../src/lib/portal";
 
 /** The redesign's pure rules (docs/adr/doug-0055-redesign-vidro.md, docs/adr/doug-0056-conversation-sessions.md). */
 
@@ -123,5 +124,20 @@ describe("a name as the screens show it", () => {
     expect(shownNamesIn("Relatório PDF para o MAX", names)).toBe("Relatório PDF para o Max");
     expect(shownNamesIn("Junin fecha a semana", names)).toBe("Junin fecha a semana");
     expect(shownNamesIn("ROSAS no jardim", names)).toBe("ROSAS no jardim");
+  });
+});
+
+describe("Clientes or Grupos: the groups' title on the web and the phone", () => {
+  const rooms = [{ name: "general" }, { name: "cafe-aurora", displayName: "Café Aurora" }];
+  const clients = [{ client: "cafe-aurora", name: "Café Aurora" }];
+  test("Clientes only with the portal and a client's room among the groups", () => {
+    expect(groupsAreClients(rooms, { team: true, portalOn: true, clients, failed: false })).toBe(true);
+    // No portal here, a portal with no client's room, a personal workspace, a failed read: Grupos.
+    expect(groupsAreClients(rooms, { team: true, portalOn: false, clients: undefined, failed: false })).toBe(false);
+    expect(groupsAreClients([{ name: "general" }], { team: true, portalOn: true, clients, failed: false })).toBe(false);
+    expect(groupsAreClients(rooms, { team: false, portalOn: true, clients, failed: false })).toBe(false);
+    expect(groupsAreClients(rooms, { team: true, portalOn: true, clients: undefined, failed: true })).toBe(false);
+    // While the clients load nothing moves.
+    expect(groupsAreClients(rooms, { team: true, portalOn: true, clients: undefined, failed: false })).toBe(true);
   });
 });

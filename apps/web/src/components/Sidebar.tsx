@@ -64,7 +64,7 @@ import { previewBody } from "@dougbot/client/lib/message-body";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
-import { clientRoomOf } from "@dougbot/client/lib/portal";
+import { clientRoomOf, groupsAreClients } from "@dougbot/client/lib/portal";
 import {
   AVAILABILITIES,
   agentFaceWord,
@@ -1576,7 +1576,7 @@ function SidebarChannels({
   // is off) brings the clients; the bar never stays.
   const clientsKnown = !team || !portalOn || clients !== undefined || overview.isError;
   const isClientRoom = (c: Channel) => Boolean(clients && clientRoomOf(c, clients));
-  const hasClients = team && (!clientsKnown || channels.some(isClientRoom));
+  const hasClients = groupsAreClients(channels, { team, portalOn, clients, failed: overview.isError });
   const looseClients = clientsKnown && hasClients ? loose.filter(isClientRoom) : loose;
   const looseGroups = clientsKnown && hasClients ? loose.filter((c) => !isClientRoom(c)) : [];
   const inCategory = (id: string) => unpinned.filter((c) => categoryOf(c) === id);

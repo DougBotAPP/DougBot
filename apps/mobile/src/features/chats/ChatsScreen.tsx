@@ -1,6 +1,14 @@
-import { keys, useArchivedChannels, useChannelCategories, useChannels, useMuteChannel } from "@dougbot/client";
+import {
+  keys,
+  useArchivedChannels,
+  useChannelCategories,
+  useChannels,
+  useMuteChannel,
+  usePortalOverview,
+} from "@dougbot/client";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
+import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -21,6 +29,7 @@ import { useOpenStart } from "../me/useStart";
 import { useOpenDm } from "../new/useOpenDm";
 import { OutageNotices } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
+import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
@@ -118,7 +127,17 @@ function Home() {
   const { collapsed, toggle } = useHomeCollapsed();
   const categories = useChannelCategories(orgId);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
-  const others = (useChannels(orgId).data ?? []).filter((c) => c.seenAsAdmin);
+  const allChannels = useChannels(orgId).data;
+  const others = (allChannels ?? []).filter((c) => c.seenAsAdmin);
+  // "Clientes" or "Grupos": the web's rule (`groupsAreClients`), a group matched to one of the portal's clients.
+  const portalOn = usePortalOn();
+  const portal = usePortalOverview(orgId, !personal && portalOn);
+  const clientsHere = groupsAreClients(allChannels ?? [], {
+    team: !personal,
+    portalOn,
+    clients: portal.data?.clients,
+    failed: portal.isError,
+  });
   const archived = useArchivedChannels(orgId).data?.length ?? 0;
   const menus = useCategoryMenus();
   const mute = useMuteChannel(orgId);
@@ -168,7 +187,9 @@ function Home() {
       : personal && b.key === "channels"
         ? t("shell.channelsPersonal")
         : b.key === "channels"
-          ? t("mobile.vidro.home.clients")
+          ? clientsHere
+            ? t("mobile.vidro.home.clients")
+            : t("shell.channels")
           : b.key === "agents"
             ? t("mobile.vidro.home.team")
             : t(`mobile.chats.section.${b.key as ListKind}`);
