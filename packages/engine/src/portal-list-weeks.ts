@@ -17,6 +17,23 @@ export function realDay(value: string | null | undefined): string | null {
     : null;
 }
 
+/**
+ * Why an agent's card day is refused, in words it can act on (the `portal_card` and `portal_plan` tools), or null.
+ * `produce_on` is a day that exists; a `post_on`/`date` written as a day (`YYYY-MM-DD…`) must exist too, while words
+ * ("semana que vem") pass.
+ */
+export function cardDayRefusal(field: string, value: string | null | undefined, kind: "day" | "date"): string | null {
+  if (!value) return null;
+  if (kind === "day") {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) && realDay(value)
+      ? null
+      : `\`${field}\` is a day that exists, YYYY-MM-DD: "${value}" isn't one. Send it again with a real day.`;
+  }
+  return /^\d{4}-\d{2}-\d{2}/.test(value) && !realDay(value)
+    ? `\`${field}\` "${value}" isn't a day that exists. Send it again with a real day, YYYY-MM-DDTHH:MM (for example 2027-02-28T10:00).`
+    : null;
+}
+
 /** How many lists one pass looks at. */
 const BACKFILL_BATCH = 200;
 

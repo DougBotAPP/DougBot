@@ -415,6 +415,34 @@ describe("a member's work and a plan written by an agent", () => {
     ).toBeFalsy();
   });
 
+  test("a plan's impossible day is refused the same way, with nothing written", async () => {
+    const portal = createFakeApprovalPortal();
+    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tool = tools.find((t) => t.name === PORTAL_PLAN_TOOL);
+    const run = (post: Record<string, unknown>) =>
+      tool?.execute(
+        { client: "acme", lists: [{ name: "Semana QA", posts: [{ title: "Reel", ...post }] }] },
+        ctx({ runId: undefined as unknown as string }),
+      );
+    const bad = await run({ post_on: "2027-02-30T10:00" });
+    expect(bad?.isError).toBe(true);
+    expect(bad?.content).toContain(
+      '`post_on` "2027-02-30T10:00" isn\'t a day that exists. Send it again with a real day',
+    );
+    const badMake = await run({ produce_on: "2027-13-01" });
+    expect(badMake?.isError).toBe(true);
+    expect(badMake?.content).toContain('`produce_on` is a day that exists, YYYY-MM-DD: "2027-13-01" isn\'t one');
+    expect(await portal.cards("acme")).toEqual([]);
+    expect(await portal.lists("acme")).toEqual([]);
+    // Real days, a leap day and words go through.
+    expect((await run({ post_on: "2028-02-29T10:00", produce_on: "2028-02-28" }))?.isError).toBeFalsy();
+    expect((await run({ post_on: "semana que vem" }))?.isError).toBeFalsy();
+    expect((await portal.cards("acme")).map((c) => [c.date, c.produceOn])).toEqual([
+      ["2028-02-29T10:00", "2028-02-28"],
+      ["semana que vem", null],
+    ]);
+  });
+
   test("an agent makes a card in a client's list, moves it to another list and in its list, changes its stage, deletes it", async () => {
     const portal = createFakeApprovalPortal();
     const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());

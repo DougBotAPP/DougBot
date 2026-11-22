@@ -14,6 +14,7 @@ import { type PortalColumn, portalColumnOf } from "./approval-portal";
 import type { CardReview } from "./approval-portal-reviews";
 import { ValidationError } from "./errors";
 import { listMembers } from "./organizations";
+import { cardDayRefusal } from "./portal-list-weeks";
 import { personBehindCall } from "./requester";
 import type { ToolDefinition, ToolOutput } from "./tools/types";
 
@@ -258,7 +259,6 @@ export const PORTAL_PLAN_TOOL = "portal_plan";
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 const names = (value: unknown) => (Array.isArray(value) ? value.map(String).filter(Boolean) : []);
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A plan takes this many posts in one call: a month of a client's weeks. */
 export const PORTAL_PLAN_POSTS = 60;
@@ -325,9 +325,11 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
         const resolved = [];
         for (const list of lists) {
           for (const p of list.posts) {
-            if (p.produce_on !== undefined && !DAY.test(str(p.produce_on))) {
-              throw new ValidationError("`produce_on` is YYYY-MM-DD");
-            }
+            // The same days the card tool takes: a day written as one exists ("2027-02-30" doesn't).
+            const refusal =
+              cardDayRefusal("produce_on", str(p.produce_on), "day") ??
+              cardDayRefusal("post_on", str(p.post_on), "date");
+            if (refusal) throw new ValidationError(refusal);
             resolved.push({
               list: list.name,
               post: p,

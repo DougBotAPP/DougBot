@@ -29,7 +29,7 @@ import { portalHere } from "./approval-portal-tasks";
 import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
 import { ValidationError } from "./errors";
 import { can, getMembership, type Membership } from "./organizations";
-import { realDay } from "./portal-list-weeks";
+import { cardDayRefusal } from "./portal-list-weeks";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
@@ -768,17 +768,10 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
             ? { members: await memberIdsByName(ctx.db as Database, ctx.orgId, (input.members as string[]) ?? []) }
             : {}),
         };
-        if (fields.produceOn && (!/^\d{4}-\d{2}-\d{2}$/.test(fields.produceOn) || !realDay(fields.produceOn))) {
-          throw new ValidationError(
-            `\`produce_on\` is a day that exists, YYYY-MM-DD: "${fields.produceOn}" isn't one. Send it again with a real day.`,
-          );
-        }
         // A day written as one must exist ("2027-02-30" doesn't): the board, the calendar and the weeks read it.
-        if (fields.date && /^\d{4}-\d{2}-\d{2}/.test(fields.date) && !realDay(fields.date)) {
-          throw new ValidationError(
-            `\`date\` "${fields.date}" isn't a day that exists. Send it again with a real day, YYYY-MM-DDTHH:MM (for example 2027-02-28T10:00).`,
-          );
-        }
+        const refusal =
+          cardDayRefusal("produce_on", fields.produceOn, "day") ?? cardDayRefusal("date", fields.date, "date");
+        if (refusal) throw new ValidationError(refusal);
         // The work asked for goes on the card itself: a card made from a conversation that holds it never carries
         // only a line about it (the task made from the card is what the person reads next).
         const from = str(input.description_from)
