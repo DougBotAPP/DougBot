@@ -24110,7 +24110,9 @@
       "decided": "Kararlaştırılan",
       "stillOpen": "Hâlâ açık",
       "files": "Dosyalar",
-      "messagesTitle": "Mesajlar"
+      "messagesTitle": "Mesajlar",
+      "lateReply": "{{name}} önceki oturumda yanıt verdi",
+      "lateReplyOpen": "Gör"
     },
     "call": {
       "me": "Beni ara",

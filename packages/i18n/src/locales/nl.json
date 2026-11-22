@@ -24366,7 +24366,9 @@
       "decided": "Besloten",
       "stillOpen": "Nog open",
       "files": "Bestanden",
-      "messagesTitle": "Berichten"
+      "messagesTitle": "Berichten",
+      "lateReply": "{{name}} heeft in de vorige sessie geantwoord",
+      "lateReplyOpen": "Bekijken"
     },
     "call": {
       "me": "Bel mij",

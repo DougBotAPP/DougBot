@@ -25516,7 +25516,9 @@
       "decided": "Решено",
       "stillOpen": "Ещё открыто",
       "files": "Файлы",
-      "messagesTitle": "Сообщения"
+      "messagesTitle": "Сообщения",
+      "lateReply": "{{name}} ответил(а) в предыдущей сессии",
+      "lateReplyOpen": "Открыть"
     },
     "call": {
       "me": "Позвонить мне",

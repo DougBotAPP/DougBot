@@ -242,3 +242,91 @@ describe("a message after the pencil never joins the session before's run", () =
     expect(everything).not.toContain("MARK-OLD");
   });
 });
+
+/**
+ * A message a run made belongs to the session that run started in, whenever it is posted (docs/adr/doug-0056, addendum
+ * 2026-11-22): a run still working when the pencil is pressed answers in the session before, which shows it, counts it
+ * and folds it into its summary once written; the new session's list and its model never see it.
+ */
+describe("a late reply of the session before", () => {
+  test("shows in the session it was asked in, never in the new one, and joins its written summary", async () => {
+    let dmId = "";
+    const slow: ToolSource = {
+      name: "slow",
+      tools: async () => [
+        {
+          name: "research",
+          description: "Research the supplier",
+          scope: "",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          async execute() {
+            await startSession(f.db, f.owner.id, f.org.id, dmId);
+            await tick();
+            // The closed session's summary is already written when the reply lands.
+            await f.db
+              .update(schema.sessionSummaries)
+              .set({ status: "done", summary: "Pediu a pesquisa do fornecedor 77." })
+              .where(eq(schema.sessionSummaries.channelId, dmId));
+            await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dmId, {
+              body: "MARK-NEW outra coisa agora",
+            });
+            return { content: "pesquisa ok" };
+          },
+        },
+      ],
+    };
+    f = await setup({
+      toolSources: [slow],
+      reply: (req: ModelRequest) => {
+        const all = JSON.stringify(req.messages);
+        if (all.includes("MARK-NEW")) return { chunks: ["Resposta nova."] };
+        if (all.includes("pesquisa ok")) return { chunks: ["LATE-REPLY fornecedor 77 custa 40."] };
+        return { chunks: ["Pesquisando."], toolUses: [{ name: "research", input: {} }] };
+      },
+    });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    dmId = dm.id;
+    const before = await say(dm.id, "MARK-OLD pesquisa o fornecedor 77");
+    await drainOutbox(f.db, f.handlers);
+    await drainOutbox(f.db, f.handlers);
+
+    const [late] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.agentRunId, before.run.id)));
+    const lateReplies = (
+      await f.db.select().from(schema.messages).where(eq(schema.messages.agentRunId, before.run.id))
+    ).filter((m) => m.body.includes("LATE-REPLY"));
+    expect(lateReplies).toHaveLength(1);
+    expect(late).toBeTruthy();
+    const sessions = await listSessions(f.db, f.owner.id, f.org.id, dm.id);
+    const [current, first] = sessions;
+    // Posted after the pencil, by a run of the first session: that session's.
+    expect(lateReplies[0] && current && lateReplies[0].createdAt >= new Date(current.startedAt)).toBe(true);
+    const earlier = await sessionMessages(f.db, f.owner.id, f.org.id, dm.id, null);
+    expect(earlier.map((m) => m.body)).toContain("LATE-REPLY fornecedor 77 custa 40.");
+    expect(first?.messages).toBe(earlier.length);
+    // The current session's own list (no 500 on an open session) and its run's model never have it.
+    const now = await sessionMessages(f.db, f.owner.id, f.org.id, dm.id, current?.id ?? null);
+    expect(now.map((m) => m.body).join("|")).not.toContain("LATE-REPLY");
+    expect(now.map((m) => m.body)).toContain("MARK-NEW outra coisa agora");
+    const [fresh] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.orgId, f.org.id), eq(schema.agentRuns.agentId, f.agent.id)))
+      .orderBy(schema.agentRuns.createdAt);
+    const newRun = (await f.db.select().from(schema.agentRuns)).find((r) => r.id !== before.run.id);
+    expect(fresh?.id).toBe(before.run.id);
+    if (!newRun) throw new Error("no new run");
+    // Its history never has it; only its session's summary, the one way the new session knows the one before.
+    const built = await buildRunContext(f.db, newRun, f.agent, { maxMessages: 30 });
+    expect(JSON.stringify(built.messages)).not.toContain("LATE-REPLY");
+    // The first session's written summary took the late reply as one more line.
+    const [summary] = await f.db
+      .select()
+      .from(schema.sessionSummaries)
+      .where(eq(schema.sessionSummaries.channelId, dm.id));
+    expect(summary?.summary).toContain("Pediu a pesquisa do fornecedor 77.");
+    expect(summary?.summary).toContain("LATE-REPLY fornecedor 77 custa 40.");
+  });
+});

@@ -23468,7 +23468,9 @@
       "decided": "결정된 것",
       "stillOpen": "아직 남은 것",
       "files": "파일",
-      "messagesTitle": "메시지"
+      "messagesTitle": "메시지",
+      "lateReply": "{{name}}이(가) 이전 세션에서 답했어요",
+      "lateReplyOpen": "보기"
     },
     "call": {
       "me": "나에게 전화",

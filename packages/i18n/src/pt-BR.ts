@@ -24847,6 +24847,8 @@ export const ptBR = {
       stillOpen: "Em aberto",
       files: "Arquivos",
       messagesTitle: "Mensagens",
+      lateReply: "{{name}} respondeu na sessão anterior",
+      lateReplyOpen: "Ver",
     },
     call: {
       me: "Me ligue",

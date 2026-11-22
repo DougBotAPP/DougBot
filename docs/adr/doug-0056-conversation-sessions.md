@@ -101,3 +101,22 @@ sessão atual, a anterior é compactada e serve como knowledge, memória".
    and what their runs delivered included (`inSessionSql`, `inCurrentSession`). A reopen holds only the runs at work
    that belong to the session it closes, never the reopened session's own (runs made inside what it carries), so a
    run still waiting there goes on reporting in it.
+
+## Addendum 2026-11-22: a run's messages belong to the session it started in
+
+A run still working when the pencil is pressed keeps its session (`held_run_ids`), and so do its messages, whenever
+they are posted:
+
+- **Where messages are read.** An earlier session's view (`sessionMessages`), its count in "Sessões anteriores"
+  (`listSessions`) and its compaction (`session-compaction.ts`) all take the late messages of its own runs: the next
+  session's held runs, minus those held into it from further back. Its own stretch leaves out what runs held from the
+  session before posted in it. The current session's view has an open end, never a far-away date.
+- **The new session.** It never shows those messages and its model never reads them (`inCurrentSession` on the apps,
+  `inSessionSql` for the context). One quiet line per run says "<Agente> respondeu na sessão anterior · Ver", where
+  its first late message landed (`lateRepliesIn`, `packages/client/src/conversation/types.ts`). "Ver" opens the session
+  the run started in (`sessionOfRun`) at that message, on the web and on the phone.
+- **A summary already written.** It takes the late reply as one more line (`foldLateReply`, called from the
+  executor's `post`), appended instead of written again: what it distilled was saved to memory once. A summary still
+  pending reads the reply with the rest, as before.
+- **Which runs take a new message.** A message after the pencil never joins a run of the session before
+  (`inCurrentSession` in `run-scope.ts`), and a run reads only its own session's other runs (`inSessionOf`).

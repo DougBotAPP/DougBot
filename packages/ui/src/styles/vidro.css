@@ -867,6 +867,33 @@
   font-weight: 600;
   color: var(--vd-ink-2);
 }
+/* A late reply of the session before (one per run): a quieter line, its "Ver" the accent's link. */
+.vd-sessionline--late {
+  margin-block: 8px;
+}
+.vd-sessionline--late .vd-sessionline__who {
+  font-weight: 500;
+  color: var(--vd-ink-3);
+}
+.vd-sessionline__open {
+  all: unset;
+  color: var(--vd-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+html:not([data-pointer]) .vd-sessionline__open:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* The message a late reply's "Ver" opened at. */
+.vd-sessionview__msg[data-focus] {
+  margin-inline: -8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
 .vd-setup {
   display: flex;
   gap: 12px;

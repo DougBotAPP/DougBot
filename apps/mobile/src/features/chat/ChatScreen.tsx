@@ -7,7 +7,9 @@ import {
   heldTakeoversHere,
   inMainTimeline,
   keys,
+  type LateReply,
   type LiveRun,
+  lateRepliesIn,
   MESSAGES_PAGE,
   type Message,
   type MessageMedia,
@@ -221,6 +223,7 @@ import { HeaderPill } from "./HeaderPill";
 import { agentHeaderLine, rightHandRole, shortRole } from "./header-line";
 import { composerSuggestions } from "./intent";
 import { IssueTakenLine } from "./issue-work";
+import { LateReplyRow } from "./LateReply";
 import { browsingRuns, WorkingLine } from "./LiveRows";
 import { useChatLive } from "./live";
 import {
@@ -294,6 +297,8 @@ type Row =
       newTurn?: boolean;
     })
   | { kind: "marker"; key: string; text: string }
+  /** A run of the session before answered after the pencil: one quiet line per run (`lateRepliesIn`). */
+  | { kind: "late"; key: string; late: LateReply }
   /** A run in line for its computer (`conversationWaits`): no live row of its own, this one for all its messages. */
   | { kind: "wait"; key: string; wait: ConversationWait }
   /** The working line, the last row: what the agents here do now, in words (`WorkRow`). */
@@ -785,10 +790,33 @@ function Chat({
     ],
     [drafts, browsing, held, making, waits],
   );
-  const rows = useMemo(
-    () => (liveRows.length > 0 ? [...messageRows, ...liveRows] : messageRows),
-    [messageRows, liveRows],
+  // What a run of the session before answered after the pencil (the web's rule, `lateRepliesIn`): its line goes before
+  // the first message after it, or after the last.
+  const lateRows = useMemo<Row[]>(
+    () =>
+      isThread
+        ? []
+        : lateRepliesIn([...older, ...(top.data ?? [])], session.current).map((late) => ({
+            kind: "late" as const,
+            key: `late-${late.runId}`,
+            late,
+          })),
+    [isThread, older, top.data, session.current],
   );
+  const rows = useMemo(() => {
+    let withLate: Row[] = messageRows;
+    if (lateRows.length > 0) {
+      withLate = [];
+      const waiting = [...lateRows];
+      for (const r of messageRows) {
+        while (waiting[0]?.kind === "late" && r.kind === "message" && waiting[0].late.createdAt <= r.message.createdAt)
+          withLate.push(waiting.shift() as Row);
+        withLate.push(r);
+      }
+      withLate.push(...waiting);
+    }
+    return liveRows.length > 0 ? [...withLate, ...liveRows] : withLate;
+  }, [messageRows, lateRows, liveRows]);
   // From the messages' rows alone (the live rows hold none): what is built on them keeps through run events.
   const shownMessages = useMemo(
     () => messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : [])),
@@ -2258,6 +2286,8 @@ function Chat({
           );
         case "wait":
           return <QueueWaitRow channelId={channelId} wait={item.wait} />;
+        case "late":
+          return <LateReplyRow channelId={channelId} late={item.late} />;
         case "work":
           return <WorkRow inset={quiet} />;
         case "unseen":

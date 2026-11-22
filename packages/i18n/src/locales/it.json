@@ -24974,7 +24974,9 @@
       "decided": "Deciso",
       "stillOpen": "Ancora aperto",
       "files": "File",
-      "messagesTitle": "Messaggi"
+      "messagesTitle": "Messaggi",
+      "lateReply": "{{name}} ha risposto nella sessione precedente",
+      "lateReplyOpen": "Vedi"
     },
     "call": {
       "me": "Chiamami",

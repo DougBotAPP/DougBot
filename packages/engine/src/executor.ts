@@ -380,6 +380,7 @@ import {
 import { SANDBOX_SCOPE, truncateOutput } from "./sandbox";
 import { isSayNow, linesSaid, SAY_NOW_TOOL, type SaidNow, sayNowApplies, sayNowText, withoutSaidNow } from "./say-now";
 import { secretResult } from "./secrets";
+import { foldLateReply } from "./session-compaction";
 import { enabledSkills } from "./skills";
 import {
   type AccountMove,
@@ -2433,6 +2434,8 @@ async function executeRunInner(
     postedAt = new Date();
     // Act with undo (ADR 0037 round 2): the changes the run made so far become this message's receipts.
     if ((await linkRunActions(tx, run.orgId, run.id, m.id)) > 0) withReceipts.push(m.id);
+    // A run of a closed session answering after the pencil: its session's written summary takes the reply too.
+    if (!note && !run.background) await foldLateReply(tx, run, m);
     if (!note && transcript) {
       transcript.lastPosted = body.trim();
       if (proof) transcript.proof = { ...proof.mark, calls };

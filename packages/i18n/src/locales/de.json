@@ -24182,7 +24182,9 @@
       "decided": "Entschieden",
       "stillOpen": "Noch offen",
       "files": "Dateien",
-      "messagesTitle": "Nachrichten"
+      "messagesTitle": "Nachrichten",
+      "lateReply": "{{name}} hat in der vorherigen Sitzung geantwortet",
+      "lateReplyOpen": "Ansehen"
     },
     "call": {
       "me": "Ruf mich an",

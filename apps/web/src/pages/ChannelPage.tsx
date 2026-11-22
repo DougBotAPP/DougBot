@@ -35,6 +35,7 @@ import {
   isScreenTool,
   keys,
   type LiveRun,
+  lateRepliesIn,
   MESSAGES_PAGE,
   messageLiveRef,
   OPEN_THREAD,
@@ -328,7 +329,7 @@ import {
   useConsultGroups,
   useReplyConsults,
 } from "@/components/ConsultGroup";
-import { SessionStartLine } from "@/components/ConversationPill";
+import { LateReplyLine, SessionStartLine } from "@/components/ConversationPill";
 import { CorrectionAsk } from "@/components/CorrectionAsk";
 import { type ChannelActions, ChannelActionsContext, useChannelActions } from "@/components/channel-actions";
 import { DatePill, type DatePillHandle } from "@/components/DatePill";
@@ -1410,8 +1411,19 @@ function ChannelView({
     const hidden = hiddenByThreads(threadList, top);
     // My replies from the panel wait in the channel's page until sent: they belong to the thread.
     const visible = top.filter((m) => !m.threadId && !hidden(m) && inCurrentSession(m, session));
-    return { visible, lines: threadLines };
+    // What a run of the session before answered after the pencil: one quiet line per run where it landed.
+    const late = lateRepliesIn(top, session);
+    return { visible, lines: threadLines, late };
   }, [thread, older, channelMessages.data, threadList, threadLines, session]);
+  const lateLines = useMemo(
+    () =>
+      (channelList?.late ?? []).map((late) => ({
+        at: late.createdAt,
+        key: `late-${late.runId}`,
+        line: <LateReplyLine channelId={channel.id} late={late} />,
+      })),
+    [channelList?.late, channel.id],
+  );
   // The channel's threads as the timeline draws them (none in a thread view). Every row reads this context, so it
   // must not change with the messages: a new message or an older page would draw every row again.
   const threadsView = useMemo<ChannelThreadsView | null>(() => {
@@ -2959,6 +2971,7 @@ function ChannelView({
                                   marks={contextMarkIds}
                                   progressive={opensAtEnd}
                                   sessionStart={sessionStart}
+                                  lateLines={lateLines}
                                 />
                                 {/* Under the last message: the quiet line of what an agent is doing (ActivityBar). */}
                                 <div className="vd-inl-slot" ref={setInlineSlot} />
@@ -3474,6 +3487,7 @@ const Timeline = memo(function Timeline({
   marks,
   progressive = false,
   sessionStart,
+  lateLines,
 }: {
   items: ReturnType<typeof buildTimeline>;
   /** The first page loaded: rows from then on slide in. */
@@ -3500,6 +3514,11 @@ const Timeline = memo(function Timeline({
    * where messages of this view are drawn above it (a session that continued an earlier one's), never on top.
    */
   sessionStart?: { at: string; line: ReactNode };
+  /**
+   * A run of the session before answered after the pencil: its line goes where its reply landed, before the first
+   * message after it (or at the end), once per run (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-22).
+   */
+  lateLines?: readonly { at: string; key: string; line: ReactNode }[];
   /** It opens at its end: the last rows are drawn first, the ones above them right after (`FIRST_ROWS`). */
   progressive?: boolean;
 }) {
@@ -3638,6 +3657,7 @@ const Timeline = memo(function Timeline({
     );
   };
   let sessionPlaced = false;
+  let lateAt = 0;
   for (const [at, item] of items.entries()) {
     if (at < from) continue;
     const grouped = item.kind === "message" && item.grouped && !afterUnshown();
@@ -3663,6 +3683,11 @@ const Timeline = memo(function Timeline({
     }
     if (item.kind !== "message") continue;
     const m = item.message;
+    while (lateAt < (lateLines?.length ?? 0) && (lateLines?.[lateAt]?.at ?? "") <= m.createdAt) {
+      const late = lateLines?.[lateAt];
+      if (late) rows.push(<Fragment key={late.key}>{late.line}</Fragment>);
+      lateAt++;
+    }
     if (sessionStart && !sessionPlaced && m.createdAt >= sessionStart.at) {
       sessionPlaced = true;
       if (rows.some((r) => r.props.message)) rows.push(<Fragment key="session-start">{sessionStart.line}</Fragment>);
@@ -3707,6 +3732,8 @@ const Timeline = memo(function Timeline({
       ),
     );
   }
+  // The late replies' lines after every message drawn (they landed last).
+  for (const late of lateLines?.slice(lateAt) ?? []) rows.push(<Fragment key={late.key}>{late.line}</Fragment>);
   rows.push(<QueueWaitTurns key="queue-waits" channelId={channelId} messages={shownMessages} />);
   for (const slot of drawn) rows.push(blockRow(slot));
   for (const place of held) rows.push(<HeldBrowserRow key={`held-${place.runId}`} place={place} />);

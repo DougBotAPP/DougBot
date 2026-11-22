@@ -23662,7 +23662,9 @@
       "decided": "已决定",
       "stillOpen": "待处理",
       "files": "文件",
-      "messagesTitle": "消息"
+      "messagesTitle": "消息",
+      "lateReply": "{{name}} 在上一个会话里回复了",
+      "lateReplyOpen": "查看"
     },
     "call": {
       "me": "给我打电话",

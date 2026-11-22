@@ -115,6 +115,16 @@ async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<R
 }
 
 /**
+ * Whether a "Nova sessão" started in the conversation after `at` (a run's start): the run's session is closed. Read
+ * from the per-process copy of the conversation's sessions (`caches.sessions`), so a run in the current session pays
+ * nothing.
+ */
+export async function sessionClosedSince(db: Executor, orgId: string, channelId: string, at: Date): Promise<boolean> {
+  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  return rows.some((r) => r.startedAt.getTime() > at.getTime());
+}
+
+/**
  * The window of the session that was current at `at` (a run's creation), or null when the conversation never had a
  * boundary then: everything is in its context, as before sessions existed.
  */
@@ -282,15 +292,50 @@ async function openSession(
   return (await listSessions(db, input.userId, input.orgId, input.channelId)).find((s) => s.id === row.id) ?? null;
 }
 
-/** The first thing a person said in a stretch, and how many top-level messages it has. */
-async function stretchFacts(db: Executor, orgId: string, channelId: string, from: Date | null, until: Date | null) {
+const uuidList = (ids: readonly string[]) =>
+  sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+
+/**
+ * The messages a session owns in its own stretch (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-22):
+ * a message a run made belongs to the session that run started in, whenever it is posted. So the stretch from `from`
+ * to `until` (open: the current session) leaves out what runs held from the session before posted in it (`own`, the
+ * session's `held_run_ids`), and takes what its own runs posted after it closed (`late`: the next session's held runs
+ * that aren't its own held ones).
+ */
+function ownedSql(from: Date | null, until: Date | null, own: readonly string[], late: readonly string[]): SQL {
+  const stretch = and(
+    from ? gte(messages.createdAt, from) : undefined,
+    until ? lt(messages.createdAt, until) : undefined,
+    own.length > 0
+      ? sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${uuidList(own)}))`
+      : undefined,
+  ) as SQL;
+  if (late.length === 0 || !until) return stretch;
+  return or(stretch, and(gte(messages.createdAt, until), sql`${messages.agentRunId} in (${uuidList(late)})`)) as SQL;
+}
+
+/** The runs a session closed with still at work: the next session's held runs that weren't held into it already. */
+const lateRunsOf = (own: readonly string[], next: readonly string[] | undefined) =>
+  (next ?? []).filter((id) => !own.includes(id));
+
+/** The first thing a person said in a session's own stretch, and how many top-level messages it owns. */
+async function stretchFacts(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  from: Date | null,
+  until: Date | null,
+  held: { own: readonly string[]; late: readonly string[] } = { own: [], late: [] },
+) {
   const bounds = [
     eq(messages.orgId, orgId),
     eq(messages.channelId, channelId),
     isNull(messages.threadId),
     isNull(messages.deletedAt),
-    ...(from ? [gte(messages.createdAt, from)] : []),
-    ...(until ? [lt(messages.createdAt, until)] : []),
+    ownedSql(from, until, held.own, held.late),
   ];
   const [first] = await db
     .select({ body: messages.body, meta: messages.meta, at: messages.createdAt })
@@ -333,7 +378,10 @@ export async function listSessions(
   // The first session: everything before the first boundary, while it has anything.
   const firstRow = rows[0];
   if (firstRow) {
-    const facts = await stretchFacts(db, orgId, channelId, null, firstRow.startedAt);
+    const facts = await stretchFacts(db, orgId, channelId, null, firstRow.startedAt, {
+      own: [],
+      late: firstRow.heldRunIds,
+    });
     if (facts.messages > 0)
       out.push({
         id: null,
@@ -351,7 +399,10 @@ export async function listSessions(
   }
   for (const [i, row] of rows.entries()) {
     const next = rows[i + 1];
-    const facts = await stretchFacts(db, orgId, channelId, row.startedAt, next?.startedAt ?? null);
+    const facts = await stretchFacts(db, orgId, channelId, row.startedAt, next?.startedAt ?? null, {
+      own: row.heldRunIds,
+      late: lateRunsOf(row.heldRunIds, next?.heldRunIds),
+    });
     // A reopened session with nothing new yet is named after the one it carries.
     const carried =
       !facts.title && row.spans[0]
@@ -385,11 +436,6 @@ function summaryView(row: typeof sessionSummaries.$inferSelect): SessionSummaryV
   };
 }
 
-/** The stretches a session holds: its own and the ones it carries, oldest first. The current one's has no end. */
-function stretchesOf(session: ConversationSession): { from: string; until: string | null }[] {
-  return [...session.spans, { from: session.startedAt, until: session.endedAt }];
-}
-
 /** The top-level messages of one session, oldest first (an earlier session's view, "Sessões anteriores"). */
 export async function sessionMessages(
   db: Database,
@@ -401,8 +447,18 @@ export async function sessionMessages(
   const sessions = await listSessions(db, userId, orgId, channelId);
   const session = sessions.find((s) => s.id === sessionId);
   if (!session) throw new NotFoundError("Session not found");
-  const stretches =
-    session.id === null ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? "" }] : stretchesOf(session);
+  // The session that closed it (the list is newest first): its held runs that aren't this one's are this one's own.
+  const next = session.endedAt ? sessions.find((s) => s.startedAt === session.endedAt) : undefined;
+  const own = ownedSql(
+    session.id === null ? null : new Date(session.startedAt),
+    session.endedAt ? new Date(session.endedAt) : null,
+    session.heldRunIds,
+    lateRunsOf(session.heldRunIds, next?.heldRunIds),
+  );
+  // What a reopened session carries comes back whole.
+  const carried = session.spans.map((s) =>
+    and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))),
+  );
   const rows = await db
     .select()
     .from(messages)
@@ -412,20 +468,17 @@ export async function sessionMessages(
         eq(messages.channelId, channelId),
         isNull(messages.threadId),
         isNull(messages.deletedAt),
-        or(
-          // An open stretch (the current session) has no upper bound: never a far-away date Postgres refuses.
-          ...stretches.map((s) =>
-            and(
-              gte(messages.createdAt, new Date(s.from)),
-              s.until ? lt(messages.createdAt, new Date(s.until)) : undefined,
-            ),
-          ),
-        ),
+        or(own, ...carried),
       ),
     )
     .orderBy(asc(messages.createdAt))
     .limit(VIEW_MAX);
   return withReceipts(db, orgId, rows);
+}
+
+/** The stretches an earlier session holds: its own and the ones it carries, oldest first (it has an end). */
+function stretchesOf(session: ConversationSession): SessionSpan[] {
+  return [...session.spans, { from: session.startedAt, until: session.endedAt ?? new Date().toISOString() }];
 }
 
 /**
@@ -447,6 +500,6 @@ export async function reopenSession(
   const spans =
     session.id === null
       ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? new Date().toISOString() }]
-      : stretchesOf(session).map((s) => ({ from: s.from, until: s.until ?? new Date().toISOString() }));
+      : stretchesOf(session);
   return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans }, pubsub: options.pubsub });
 }

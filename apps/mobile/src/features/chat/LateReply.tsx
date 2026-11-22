@@ -1,0 +1,89 @@
+import { type LateReply, sessionOfRun, useSessionMessages, useSessions } from "@dougbot/client";
+import { serverBody } from "@dougbot/client/lib/message-body";
+import { useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { Text } from "@/ui";
+import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { SheetTitle } from "../shared/PromptForm";
+import { useSheet } from "../shared/SheetHost";
+
+/**
+ * A run that stayed in the session before answered after the pencil (docs/adr/doug-0056-conversation-sessions.md,
+ * addendum 2026-11-22), as the web says it (`lateRepliesIn`): one quiet line per run where its reply landed, and "Ver"
+ * opens that session's messages at the reply.
+ */
+export function LateReplyRow({ channelId, late }: { channelId: string; late: LateReply }) {
+  const { t } = useTranslation();
+  const dir = useDirectory();
+  const sheet = useSheet();
+  const c = useColors();
+  const name = dir.nameOf({ type: "agent", id: late.agentId });
+  return (
+    <View style={styles.line} accessibilityRole="text">
+      <Text variant="footnote" tone="faint" style={styles.words}>
+        {t("places.session.lateReply", { name })}
+        {" · "}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        hitSlop={14}
+        onPress={() => sheet.open(<LateReplySheet channelId={channelId} late={late} />)}
+      >
+        <Text variant="footnote" style={[styles.open, { color: c.agent }]}>
+          {t("places.session.lateReplyOpen")}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** The session the run started in, read only, scrolled to its reply (`sessionOfRun`, `…/sessions/{id}/messages`). */
+function LateReplySheet({ channelId, late }: { channelId: string; late: LateReply }) {
+  const { t, i18n } = useTranslation();
+  const orgId = useOrgId();
+  const c = useColors();
+  const dir = useDirectory();
+  const sessions = useSessions(orgId, channelId);
+  const home = sessions.data ? sessionOfRun(sessions.data, late.runId) : null;
+  const messages = useSessionMessages(orgId, channelId, home ? (home.id ?? "first") : "first", Boolean(home));
+  const scroll = useRef<ScrollViewInstance>(null);
+  return (
+    <>
+      <SheetTitle title={t("places.session.earlier")} />
+      {!messages.data ? (
+        <ActivityIndicator color={c.muted} />
+      ) : (
+        <ScrollView ref={scroll} style={styles.list}>
+          {messages.data.map((m) => (
+            <View
+              key={m.id}
+              style={[styles.msg, m.id === late.messageId && { backgroundColor: c.sunken }]}
+              onLayout={
+                m.id === late.messageId
+                  ? (e) => scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 80), animated: false })
+                  : undefined
+              }
+            >
+              <Text variant="footnote" style={styles.who}>
+                {dir.nameOf(m.author)}
+              </Text>
+              <Text variant="body" tone="ink2">
+                {serverBody(t, m.body, m.meta, i18n.language)}
+              </Text>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { flexDirection: "row", alignSelf: "center", alignItems: "center", flexWrap: "wrap", marginTop: 8 },
+  words: { textAlign: "center" },
+  open: { fontWeight: "600" },
+  list: { maxHeight: 520 },
+  msg: { gap: 2, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 10 },
+  who: { fontWeight: "700" },
+});

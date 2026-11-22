@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { inCurrentSession, phoneCallOf } from "../src/conversation/types";
+import { inCurrentSession, lateRepliesIn, phoneCallOf, sessionOfRun } from "../src/conversation/types";
 import { actionCardOf } from "../src/lib/action-cards";
 import {
   DEFAULT_HOME_WIDGETS,
@@ -139,5 +139,50 @@ describe("Clientes or Grupos: the groups' title on the web and the phone", () =>
     expect(groupsAreClients(rooms, { team: true, portalOn: true, clients: undefined, failed: true })).toBe(false);
     // While the clients load nothing moves.
     expect(groupsAreClients(rooms, { team: true, portalOn: true, clients: undefined, failed: false })).toBe(true);
+  });
+});
+
+describe("a late reply of the session before (docs/adr/doug-0056, addendum 2026-11-22)", () => {
+  const first = { id: null, startedAt: "2026-11-22T09:00:00Z", heldRunIds: [] as string[] };
+  const current = {
+    id: "s2",
+    startedAt: "2026-11-22T10:00:00Z",
+    endedAt: null,
+    current: true,
+    title: null,
+    messages: 0,
+    spans: [],
+    heldRunIds: ["run-old"],
+    continuesId: null,
+  };
+  const msg = (id: string, createdAt: string, runId: string | null, threadId: string | null = null) => ({
+    id,
+    createdAt,
+    threadId,
+    agentRunId: runId,
+    author: runId ? { type: "agent" as const, id: "ag-junin" } : { type: "person" as const, id: "u-ana" },
+  });
+  test("one line per held run that answered after the pencil, at its first reply; nothing for the current session's", () => {
+    const late = lateRepliesIn(
+      [
+        msg("m0", "2026-11-22T09:59:00Z", "run-old"),
+        msg("m1", "2026-11-22T10:00:05Z", null),
+        msg("m2", "2026-11-22T10:00:20Z", "run-old"),
+        msg("m3", "2026-11-22T10:00:30Z", "run-old"),
+        msg("m4", "2026-11-22T10:00:40Z", "run-new"),
+        msg("m5", "2026-11-22T10:00:50Z", "run-old", "t1"),
+      ],
+      current,
+    );
+    expect(late).toEqual([
+      { runId: "run-old", agentId: "ag-junin", messageId: "m2", createdAt: "2026-11-22T10:00:20Z" },
+    ]);
+    expect(lateRepliesIn([msg("m2", "2026-11-22T10:00:20Z", "run-old")], null)).toEqual([]);
+  });
+  test("the session a held run belongs to: the one before the first that holds it", () => {
+    expect(sessionOfRun([current, first], "run-old")?.id).toBeNull();
+    const third = { id: "s3", startedAt: "2026-11-22T11:00:00Z", heldRunIds: ["run-old"] };
+    expect(sessionOfRun([third, current, first], "run-old")?.id).toBeNull();
+    expect(sessionOfRun([third, current, first], "run-x")).toBeNull();
   });
 });

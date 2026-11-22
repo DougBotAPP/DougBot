@@ -1,5 +1,6 @@
-import type { ConversationSession, Message } from "@dougbot/client";
+import type { ConversationSession, LateReply, Message } from "@dougbot/client";
 import {
+  sessionOfRun,
   sessionTitle,
   useCurrentSession,
   useMessages,
@@ -107,13 +108,27 @@ export function ConversationPill({ channelId, more }: { channelId: string; more?
 const when = (iso: string, locale: string) =>
   new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** "Sessões anteriores": each with its title and date; one opens read-only, with "Continuar esta sessão". */
-function SessionsDialog({ channelId, onClose }: { channelId: string; onClose: () => void }) {
+/**
+ * "Sessões anteriores": each with its title and date; one opens read-only, with "Continuar esta sessão". `open`: a
+ * late reply's line opens the session its run started in, at that reply (`sessionOfRun`).
+ */
+export function SessionsDialog({
+  channelId,
+  onClose,
+  open,
+}: {
+  channelId: string;
+  onClose: () => void;
+  open?: { runId: string; messageId: string };
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const sessions = useSessions(org.id, channelId);
   const earlier = (sessions.data ?? []).filter((s) => !s.current);
-  const [picked, setPicked] = useState<ConversationSession | null>(null);
+  const [chosen, setPicked] = useState<ConversationSession | null>(null);
+  const home = open ? sessionOfRun(sessions.data ?? [], open.runId) : null;
+  const opened = home ? (earlier.find((s) => s.id === home.id) ?? null) : null;
+  const picked = chosen ?? opened;
   return (
     <Dialog
       open
@@ -123,7 +138,13 @@ function SessionsDialog({ channelId, onClose }: { channelId: string; onClose: ()
       width={520}
     >
       {picked ? (
-        <SessionView channelId={channelId} session={picked} onBack={() => setPicked(null)} onDone={onClose} />
+        <SessionView
+          channelId={channelId}
+          session={picked}
+          focusId={picked === opened ? open?.messageId : undefined}
+          onBack={() => (picked === opened && !chosen ? onClose() : setPicked(null))}
+          onDone={onClose}
+        />
       ) : (
         <DialogBody>
           {sessions.isLoading ? null : earlier.length === 0 ? (
@@ -154,11 +175,14 @@ function SessionsDialog({ channelId, onClose }: { channelId: string; onClose: ()
 function SessionView({
   channelId,
   session,
+  focusId,
   onBack,
   onDone,
 }: {
   channelId: string;
   session: ConversationSession;
+  /** A message to open at (a late reply's "Ver"), marked while it is in view. */
+  focusId?: string;
   onBack: () => void;
   onDone: () => void;
 }) {
@@ -178,7 +202,12 @@ function SessionView({
         )}
         <ol className="vd-sessionview">
           {(messages.data ?? []).map((m) => (
-            <li key={m.id} className="vd-sessionview__msg">
+            <li
+              key={m.id}
+              className="vd-sessionview__msg"
+              data-focus={m.id === focusId || undefined}
+              ref={m.id === focusId ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}
+            >
               <b>{who(m)}</b>
               <span>{serverBody(t, m.body, m.meta, i18n.language)}</span>
             </li>
@@ -240,6 +269,37 @@ export function SessionSummaryCard({ session }: { session: ConversationSession }
             </ul>
           </div>
         ) : null,
+      )}
+    </div>
+  );
+}
+
+/**
+ * A run that stayed in the session before answered after the pencil (docs/adr/doug-0056-conversation-sessions.md,
+ * addendum 2026-11-22): its reply is that session's, so here one quiet line says so, once per run, and "Ver" opens that
+ * session at the reply.
+ */
+export function LateReplyLine({ channelId, late }: { channelId: string; late: LateReply }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const [open, setOpen] = useState(false);
+  const name = dir.authorName({ type: "agent", id: late.agentId });
+  return (
+    <div className="vd-sessionline vd-sessionline--late" role="note">
+      <span className="vd-sessionline__who">
+        {t("places.session.lateReply", { name })}
+        {" · "}
+        <button type="button" className="vd-sessionline__open" onClick={() => setOpen(true)}>
+          {t("places.session.lateReplyOpen")}
+        </button>
+      </span>
+      {open && (
+        <SessionsDialog
+          channelId={channelId}
+          open={{ runId: late.runId, messageId: late.messageId }}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );

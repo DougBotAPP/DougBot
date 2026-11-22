@@ -108,3 +108,56 @@ export function inCurrentSession(
   if (at < current.startedAt) return false;
   return !(message.agentRunId && current.heldRunIds.includes(message.agentRunId));
 }
+
+/** A run that stayed in an earlier session and answered after the pencil: where the current session says so. */
+export interface LateReply {
+  runId: string;
+  /** The agent that answered (the message's author). */
+  agentId: string | null;
+  /** Its first message after the pencil: "Ver" opens the session there. */
+  messageId: string;
+  createdAt: string;
+}
+
+/**
+ * The runs held in the session before that answered after the pencil (docs/adr/doug-0056-conversation-sessions.md,
+ * addendum 2026-11-22): their messages are that session's, so the current one leaves them out (`inCurrentSession`) and
+ * says once per run, where its first one landed, "<Agente> respondeu na sessão anterior · Ver". Oldest first.
+ */
+export function lateRepliesIn(
+  messages: readonly (Pick<Message, "id" | "createdAt" | "threadId" | "author"> & {
+    agentRunId?: string | null;
+    meta?: Record<string, unknown>;
+  })[],
+  current: ConversationSession | null | undefined,
+): LateReply[] {
+  if (!current || current.heldRunIds.length === 0) return [];
+  const seen = new Set<string>();
+  const out: LateReply[] = [];
+  for (const m of [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const runId = m.agentRunId;
+    if (!runId || m.threadId || seen.has(runId) || m.author.type !== "agent") continue;
+    if (m.meta?.notice || m.meta?.ack) continue;
+    if (m.createdAt < current.startedAt || !current.heldRunIds.includes(runId) || inCurrentSession(m, current))
+      continue;
+    seen.add(runId);
+    out.push({ runId, agentId: m.author.id, messageId: m.id, createdAt: m.createdAt });
+  }
+  return out;
+}
+
+/**
+ * The session a held run belongs to (the one it started in): the earliest session that doesn't hold it while the one
+ * after it does. Null when none of the list says (the run is the current session's own).
+ */
+export function sessionOfRun(
+  sessions: readonly Pick<ConversationSession, "id" | "startedAt" | "heldRunIds">[],
+  runId: string,
+): Pick<ConversationSession, "id" | "startedAt" | "heldRunIds"> | null {
+  const ordered = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  for (const [i, s] of ordered.entries()) {
+    const next = ordered[i + 1];
+    if (next?.heldRunIds.includes(runId) && !s.heldRunIds.includes(runId)) return s;
+  }
+  return null;
+}

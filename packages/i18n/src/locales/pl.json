@@ -25606,7 +25606,9 @@
       "decided": "Ustalone",
       "stillOpen": "Do zrobienia",
       "files": "Pliki",
-      "messagesTitle": "Wiadomości"
+      "messagesTitle": "Wiadomości",
+      "lateReply": "{{name}} odpowiedział(a) w poprzedniej sesji",
+      "lateReplyOpen": "Zobacz"
     },
     "call": {
       "me": "Zadzwoń do mnie",

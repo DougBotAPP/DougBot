@@ -48,12 +48,12 @@ export function useCurrentSession(orgId: string, channelId: string | null | unde
 }
 
 /** One earlier session's messages (its read-only view). `first`: the conversation's first. */
-export function useSessionMessages(orgId: string, channelId: string, sessionId: string | null) {
+export function useSessionMessages(orgId: string, channelId: string, sessionId: string | null, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: sessionKeys.messages(orgId, channelId, sessionId ?? ""),
     queryFn: async () => (await sessionsOf(api).messages(orgId, channelId, sessionId ?? "first")).messages,
-    enabled: Boolean(orgId && channelId && sessionId !== undefined && api.sessions),
+    enabled: enabled && Boolean(orgId && channelId && sessionId !== undefined && api.sessions),
   });
 }
 

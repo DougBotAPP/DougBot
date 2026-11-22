@@ -4,6 +4,7 @@ import {
   asc,
   type Database,
   desc,
+  type Executor,
   eq,
   gte,
   inArray,
@@ -25,12 +26,14 @@ import {
   looksLikeSecret,
 } from "./context/items";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
+import { sessionClosedSince } from "./conversation-sessions";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import type { MachineCaller } from "./machine-hub";
 import { readableBody } from "./message-preview";
 import type { Message } from "./messages";
 import { smallModelFor } from "./router";
+import type { AgentRun } from "./runs";
 import { neutralizeUntrusted } from "./untrusted";
 import { thinkOnce } from "./whatsapp/agent";
 import { isPersonalWorkspace } from "./workspace-mode";
@@ -159,6 +162,40 @@ export function parseCompactOutput(text: string): CompactOutput | null {
   }
 }
 
+/** How long a late reply's line in a written summary is, at most. */
+const LATE_LINE_CHARS = 300;
+
+/**
+ * A run of a closed session answered after the pencil (docs/adr/doug-0056-conversation-sessions.md, addendum
+ * 2026-11-22): its message is that session's, so a summary already written takes it as one more line (appended, never
+ * written again: its knowledge was saved once). A summary still pending reads it with the rest (`sessionMessagesOf`).
+ * Nothing for a run of the current session, a thread's message or a summary not written yet.
+ */
+export async function foldLateReply(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "channelId" | "agentId" | "createdAt" | "threadRootId" | "triggerMessageId">,
+  message: Pick<Message, "body" | "meta" | "threadId">,
+): Promise<boolean> {
+  if (message.threadId || run.threadRootId !== run.triggerMessageId) return false;
+  const meta = message.meta as Record<string, unknown> | null;
+  if (meta?.notice || meta?.ack) return false;
+  if (!(await sessionClosedSince(db, run.orgId, run.channelId, run.createdAt))) return false;
+  const text = readableBody(message.body, meta).trim();
+  if (!text) return false;
+  const [agent] = await db.select({ name: agents.name }).from(agents).where(eq(agents.id, run.agentId));
+  const line = `${agent?.name ?? "agent"}: ${cutText(text, LATE_LINE_CHARS)}`;
+  const folded = await db.execute(sql`update ${sessionSummaries} s
+    set summary = coalesce(s.summary, '') || ${`
+${line}`}, updated_at = now()
+    from ${conversationSessions} c
+    where s.org_id = ${run.orgId}::uuid and s.channel_id = ${run.channelId}::uuid and s.closed_by = c.id
+      and s.status = 'done' and jsonb_exists(c.held_run_ids, ${run.id})
+      and not exists (select 1 from ${conversationSessions} o
+        where o.id = s.session_id and jsonb_exists(o.held_run_ids, ${run.id}))
+    returning s.id`);
+  return (Array.isArray(folded) ? folded : ((folded as { rows?: unknown[] }).rows ?? [])).length > 0;
+}
+
 export type CompactResult =
   | { status: "missing" | "done" | "empty" }
   /** A run held in the closed session still works: come back later (its report belongs to the session). */
@@ -182,8 +219,9 @@ async function sessionMessagesOf(db: Database, row: typeof sessionSummaries.$inf
           .where(and(eq(conversationSessions.orgId, row.orgId), eq(conversationSessions.id, row.sessionId)))
       : Promise.resolve([]),
   ]);
-  const heldHere = closing[0]?.held ?? [];
   const heldBefore = own[0]?.held ?? [];
+  // Its own runs that kept working past its end: a run held into it from before belongs to the session before.
+  const heldHere = (closing[0]?.held ?? []).filter((id) => !heldBefore.includes(id));
   const stretch = and(
     row.fromAt ? gte(messages.createdAt, row.fromAt) : undefined,
     lt(messages.createdAt, row.untilAt),

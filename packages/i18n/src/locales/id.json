@@ -23579,7 +23579,9 @@
       "decided": "Diputuskan",
       "stillOpen": "Masih terbuka",
       "files": "File",
-      "messagesTitle": "Pesan"
+      "messagesTitle": "Pesan",
+      "lateReply": "{{name}} menjawab di sesi sebelumnya",
+      "lateReplyOpen": "Lihat"
     },
     "call": {
       "me": "Telepon saya",

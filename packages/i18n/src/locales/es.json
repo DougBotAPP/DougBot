@@ -24816,7 +24816,9 @@
       "decided": "Decidido",
       "stillOpen": "Pendiente",
       "files": "Archivos",
-      "messagesTitle": "Mensajes"
+      "messagesTitle": "Mensajes",
+      "lateReply": "{{name}} respondió en la sesión anterior",
+      "lateReplyOpen": "Ver"
     },
     "call": {
       "me": "Llámame",

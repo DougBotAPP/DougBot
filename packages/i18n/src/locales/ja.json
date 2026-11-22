@@ -23476,7 +23476,9 @@
       "decided": "決まったこと",
       "stillOpen": "未完了",
       "files": "ファイル",
-      "messagesTitle": "メッセージ"
+      "messagesTitle": "メッセージ",
+      "lateReply": "{{name}} が前のセッションで答えました",
+      "lateReplyOpen": "見る"
     },
     "call": {
       "me": "自分に電話",

@@ -25062,6 +25062,8 @@ export const en = {
       stillOpen: "Still open",
       files: "Files",
       messagesTitle: "Messages",
+      lateReply: "{{name}} answered in the previous session",
+      lateReplyOpen: "View",
     },
     call: {
       me: "Call me",

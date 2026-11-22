@@ -58515,6 +58515,12 @@
   "places.session.messagesTitle": {
     "value": "Messages"
   },
+  "places.session.lateReply": {
+    "value": "{{name}} answered in the previous session"
+  },
+  "places.session.lateReplyOpen": {
+    "value": "View"
+  },
   "places.call.me": {
     "value": "Call me"
   },
