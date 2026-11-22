@@ -14,8 +14,11 @@ export const WIDGETS_PER_PAGE = 2;
 /** A person who never chose: the decisions that wait on them and the clients' change requests first. */
 export const DEFAULT_HOME_WIDGETS: readonly HomeWidget[] = ["decisions", "changes", "working", "agenda"];
 
-/** The widgets that read the approval portal: none where the workspace has none (`portalHere`, lib/sidebar-items.ts). */
-export const PORTAL_WIDGETS: readonly HomeWidget[] = ["changes", "portal", "deliveries"];
+/**
+ * The widgets that read the approval portal: none where the workspace has none (`portalHere`, lib/sidebar-items.ts).
+ * "Entregas da semana" reads the Drive (what the agents made this week, `weekBars`), so it shows everywhere.
+ */
+export const PORTAL_WIDGETS: readonly HomeWidget[] = ["changes", "portal"];
 
 /** The defaults where the workspace has no portal: who works now takes the clients' changes' place, tasks close the row. */
 export const DEFAULT_HOME_WIDGETS_NO_PORTAL: readonly HomeWidget[] = ["decisions", "working", "agenda", "tasks"];
@@ -71,3 +74,22 @@ export const WIDGET_ICONS: Readonly<Record<HomeWidget, string>> = {
   tasks: "issues",
   routines: "routines",
 };
+
+/**
+ * "Entregas da semana": how many things the agents delivered on each of the last seven days (oldest first), from the
+ * Drive's files they made. `now` is the day it is read.
+ */
+export function weekBars(dates: readonly (string | null | undefined)[], now: Date): number[] {
+  const bars = [0, 0, 0, 0, 0, 0, 0];
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const DAY = 86_400_000;
+  for (const d of dates) {
+    if (!d) continue;
+    const t = new Date(d);
+    if (Number.isNaN(t.getTime())) continue;
+    const day = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+    const ago = Math.round((today - day) / DAY);
+    if (ago >= 0 && ago < 7) bars[6 - ago] = (bars[6 - ago] ?? 0) + 1;
+  }
+  return bars;
+}

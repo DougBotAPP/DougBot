@@ -1,6 +1,7 @@
 import {
   MISSIONS_WAITING_COUNT,
   useApprovals,
+  useArtifacts,
   useCalendar,
   useMissionList,
   usePortalOverview,
@@ -19,6 +20,7 @@ import {
   moveWidget,
   toggleWidget,
   WIDGET_ICONS,
+  weekBars,
   widgetChoices,
   widgetPages,
 } from "@dougbot/client/lib/home-widgets";
@@ -50,7 +52,7 @@ const LINKS: Record<HomeWidget, string> = {
   agenda: "/org/$orgId/calendar",
   portal: "/org/$orgId/portal",
   review: "/org/$orgId/review",
-  deliveries: "/org/$orgId/portal",
+  deliveries: "/org/$orgId/drive",
   aiUsage: "/org/$orgId/settings/usage",
   whatsapp: "/org/$orgId/whatsapp",
   tasks: "/org/$orgId/issues",
@@ -95,11 +97,12 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
   // The same count as Decisões in the sidebar, on its page and in the phone's tab bar.
   const waitingCount = useDecisionsCount();
   const portalOn = usePortalOn();
-  const portalQuery = usePortalOverview(org.id, portalOn && (has("changes") || has("portal") || has("deliveries")));
+  const portalQuery = usePortalOverview(org.id, portalOn && (has("changes") || has("portal")));
   // The clients' latest words for Alterações ("“Verde claro?”", "Ipê · há 1 h"), from the same read as Decisões'.
   const asked = clientChangeRequests(usePortalPipeline(org.id, portalOn && has("changes")).data?.entries)[0];
   const portal = portalQuery.data;
   const workingQuery = useWorkingRuns(org.id, has("working"));
+  const deliveredQuery = useArtifacts(org.id, { who: "agents" }, has("deliveries"));
   const working = workingQuery.data;
   const reviewsQuery = useVideoReviews(org.id);
   const routinesQuery = useRoutines(org.id);
@@ -174,7 +177,15 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
       line: inReview[0]?.title ?? null,
     },
     deliveries: {
-      number: portalCount(() => totals.counts.posted + totals.counts.scheduled),
+      // What the agents made this week in the Drive, the phone's count (`weekBars`), with or without the portal.
+      number: deliveredQuery.artifacts
+        ? weekBars(
+            deliveredQuery.artifacts.map((f) => f.createdAt),
+            new Date(),
+          ).reduce((a, b) => a + b, 0)
+        : deliveredQuery.isLoading && has("deliveries")
+          ? null
+          : 0,
       word: t("places.widgets.delivered"),
       line: null,
     },

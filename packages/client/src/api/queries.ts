@@ -4619,9 +4619,10 @@ export function useStartMigration(orgId: string) {
  * The Drive's files for `filters`, a page of 100 at a time (`fetchNextPage` while `hasNextPage`): `artifacts` is what
  * loaded so far, `counts` how many each kind has for these filters (kinds left out), from the first page.
  */
-export function useArtifacts(orgId: string, filters: ArtifactFilters) {
+export function useArtifacts(orgId: string, filters: ArtifactFilters, enabled = true) {
   const api = useApi();
   const query = useInfiniteQuery({
+    enabled,
     queryKey: keys.artifactList(orgId, filters),
     queryFn: ({ pageParam }) => api.artifacts.page(orgId, filters, pageParam || undefined),
     initialPageParam: "",

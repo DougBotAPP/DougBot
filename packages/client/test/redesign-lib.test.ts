@@ -44,8 +44,14 @@ describe("the home's widgets", () => {
 
   test("where the workspace has no portal: other defaults, and no widget of the portal even when chosen", () => {
     expect(homeWidgetsOf(undefined, false)).toEqual(["decisions", "working", "agenda", "tasks"]);
-    expect(homeWidgetsOf({ homeWidgets: ["changes", "review", "portal", "deliveries"] }, false)).toEqual(["review"]);
+    expect(homeWidgetsOf({ homeWidgets: ["changes", "review", "portal", "deliveries"] }, false)).toEqual([
+      "review",
+      "deliveries",
+    ]);
     expect(widgetChoices(false)).not.toContain("changes");
+    expect(widgetChoices(false)).not.toContain("portal");
+    // "Entregas da semana" reads the Drive, not the portal: offered everywhere.
+    expect(widgetChoices(false)).toContain("deliveries");
     expect(widgetChoices(true)).toContain("changes");
   });
 
