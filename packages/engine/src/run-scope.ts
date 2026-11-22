@@ -22,6 +22,18 @@ export const inCurrentSession = (r: SQL) =>
     where cs.org_id = ${r}.org_id and cs.channel_id = ${r}.channel_id and cs.started_at > ${r}.created_at))`;
 
 /**
+ * SQL: the run `r` is in the session that was current at `at` (another run's start): no "Nova sessão" lies between
+ * them. A run reading its siblings at work (`othersHere`: parallel work, what waits on a decision) reads only its own
+ * session's, so a new session's run never hears of the one before's task. Same exception as `inCurrentSession`: a
+ * thread's run is its thread's.
+ */
+export const inSessionOf = (r: SQL, at: Date) =>
+  sql`(not ${inChannelRun(r)} or not exists (select 1 from conversation_sessions cs
+    where cs.org_id = ${r}.org_id and cs.channel_id = ${r}.channel_id
+      and cs.started_at > least(${r}.created_at, ${at.toISOString()}::timestamptz)
+      and cs.started_at <= greatest(${r}.created_at, ${at.toISOString()}::timestamptz)))`;
+
+/**
  * SQL: the run `r` may take a new message where it is. Background work (ADR 0121) stepped out of the conversation it
  * was asked in: only a work with its own thread (the anchor's) still takes replies there; one asked inside a thread
  * leaves that thread to the agent's other runs.

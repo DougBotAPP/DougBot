@@ -226,4 +226,19 @@ describe("a message after the pencil never joins the session before's run", () =
     const [still] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, before.run.id));
     expect(still?.status).toBe("waiting_input");
   });
+
+  test("the new session's run never hears of the one before's task still at work beside it", async () => {
+    f = await setup();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const before = await say(dm.id, "MARK-OLD pesquisa o fornecedor 77");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, before.run.id));
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    const after = await say(dm.id, "MARK-NEW outra coisa agora");
+    expect(after.run.id).not.toBe(before.run.id);
+    const [built] = [await buildRunContext(f.db, after.run, f.agent, { maxMessages: 30 })];
+    const everything = JSON.stringify(built);
+    expect(everything).toContain("MARK-NEW");
+    expect(everything).not.toContain("MARK-OLD");
+  });
 });

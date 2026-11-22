@@ -9,7 +9,7 @@ import { cutText } from "./format";
 import type { Message } from "./messages";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
-import { inChannelRun, inCurrentSession } from "./run-scope";
+import { inChannelRun, inCurrentSession, inSessionOf } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 
 const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approvals, channels, messages, users } =
@@ -373,7 +373,9 @@ export async function heldHere(
  */
 export async function othersHere(
   db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId"> & {
+    createdAt?: Date;
+  },
 ): Promise<{ held: string | null; runs: AgentRun[] }> {
   const rows = await db
     .select({ run: agentRuns, title: approvals.title, params: approvals.params, status: approvals.status })
@@ -403,6 +405,8 @@ export async function othersHere(
           eq(agentRuns.threadRootId, run.threadRootId),
           replyThreadOf(run) ? undefined : inChannelRun(sql`${agentRuns}`),
         ),
+        // Only its own session's: a run from before a "Nova sessão" (or after it) is another conversation's work.
+        run.createdAt ? inSessionOf(sql`${agentRuns}`, run.createdAt) : undefined,
       ),
     )
     .orderBy(sql`${approvals.createdAt} asc nulls last`, asc(agentRuns.createdAt))
