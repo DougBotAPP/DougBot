@@ -693,7 +693,8 @@
       "handoverFailedLead": "Melde dich mit deiner E-Mail an oder lass dir auf dem anderen Gerät einen neuen Code zeigen.",
       "connecting": "Verbindung wird abgeschlossen…",
       "refused": "Die Anmeldung wurde nicht abgeschlossen.",
-      "refusedLead": "Geh zurück zur App, um es noch einmal zu versuchen."
+      "refusedLead": "Geh zurück zur App, um es noch einmal zu versuchen.",
+      "backToApp": "Zurück zur DougBot-App"
     },
     "refused": {
       "cancelled": "Die Anmeldung wurde abgebrochen.",
@@ -16232,7 +16233,14 @@
     "phone": {
       "tokenInvalid": "Der Telefondienst hat dieses Token abgelehnt.",
       "unreachable": "Der Telefondienst war unter dieser Adresse nicht erreichbar.",
-      "noCredits": "Die Hausstimme wird mit Credits bezahlt, und die sind hier nicht verfügbar."
+      "noCredits": "Die Hausstimme wird mit Credits bezahlt, und die sind hier nicht verfügbar.",
+      "aboutLong": "Das ist zu lang. Sag in wenigen Worten, wofür der Anruf ist.",
+      "aboutNeeded": "Sag, wofür der Anruf ist.",
+      "noDoug": "Dieser Workspace hat keinen Doug, der anrufen kann.",
+      "noLine": "Dieser Workspace hat noch keine Telefonleitung verbunden.",
+      "notAllowed": "Nur die Inhaber und Admins des Workspace können Anrufe anfordern.",
+      "numberInvalid": "Schreib die Nummer mit Ländervorwahl, z. B. +49 151 23456789.",
+      "numberNeeded": "Deine Nummer wird einmal gebraucht, mit Ländervorwahl."
     },
     "review": {
       "noConversation": "Die Unterhaltung, aus der diese Arbeit stammt, wurde archiviert."
@@ -22432,6 +22440,12 @@
     "soon": {
       "line": "Hier gibst du Posts und Videos mit deinen Kunden frei, über einen Link nur für sie.",
       "when": "Bald verfügbar"
+    },
+    "typesLower": {
+      "reel": "Reel",
+      "carousel": "Karussell",
+      "image": "Bild",
+      "story": "Story"
     }
   },
   "dougTeam": {
@@ -24245,7 +24259,8 @@
         "dark": "Immer dunkel"
       },
       "notificationsOn": "An",
-      "notificationsOff": "Aus"
+      "notificationsOff": "Aus",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "MCP-Konnektoren",
@@ -24338,7 +24353,34 @@
       "noFiles": "In dieser Unterhaltung ist noch nichts entstanden.",
       "noScreen": "Hier kein eigener Computer.",
       "since_one": "vor {{count}} Min. gestartet",
-      "since_other": "vor {{count}} Min. gestartet"
+      "since_other": "vor {{count}} Min. gestartet",
+      "outcome": {
+        "cards_created_one": "1 Karte erstellt",
+        "cards_created_other": "{{count}} Karten erstellt",
+        "cards_updated_one": "1 Karte aktualisiert",
+        "cards_updated_other": "{{count}} Karten aktualisiert",
+        "cards_moved_one": "1 Karte verschoben",
+        "cards_moved_other": "{{count}} Karten verschoben",
+        "cards_deleted_one": "1 Karte gelöscht",
+        "cards_deleted_other": "{{count}} Karten gelöscht",
+        "posts_read_one": "1 Post gelesen",
+        "posts_read_other": "{{count}} Posts gelesen",
+        "posts_in_client_one": "1 Post bei 1 Kunden",
+        "posts_in_client_other": "{{count}} Posts bei 1 Kunden",
+        "posts_in_clients_one": "1 Post bei {{of}} Kunden",
+        "posts_in_clients_other": "{{count}} Posts bei {{of}} Kunden",
+        "posts_sent_one": "1 Post zur Freigabe gesendet",
+        "posts_sent_other": "{{count}} Posts zur Freigabe gesendet",
+        "files_saved_one": "1 Datei gespeichert",
+        "files_saved_other": "{{count}} Dateien gespeichert",
+        "task_created": "Aufgabe #{{n}} erstellt",
+        "task_updated": "Aufgabe #{{n}} aktualisiert",
+        "messages_sent_one": "Nachricht gesendet",
+        "messages_sent_other": "{{count}} Nachrichten gesendet",
+        "results_found_one": "1 Ergebnis",
+        "results_found_other": "{{count}} Ergebnisse"
+      },
+      "planAt": "{{at}} von {{of}}"
     },
     "reviewWaiting_one": "{{count}} Video zu prüfen",
     "reviewWaiting_other": "{{count}} Videos zu prüfen",
@@ -24383,6 +24425,7 @@
       "title": "Dein Konto und der Workspace",
       "company": "Unternehmen",
       "switch": "Wechseln"
-    }
+    },
+    "searchShort": "Suchen"
   }
 }

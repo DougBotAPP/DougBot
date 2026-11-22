@@ -475,9 +475,9 @@ export function Popover() {
       <MenuRow
         icon="settings"
         onClick={() => openPrefs(update.state.available ? "updates" : undefined)}
+        // One shortcut per row, as a Mac menu's: the update has a row of its own above (`updateRow`).
         trailing={
           <>
-            {update.state.available && <Icon name="download" size={14} />}
             <Kbd>{mod}</Kbd>
             <Kbd>,</Kbd>
           </>
@@ -486,6 +486,17 @@ export function Popover() {
         {t("desktop.tray.prefs")}
       </MenuRow>
     </>
+  );
+  // A version waiting: a row as the menu's others (its words, "Ver novidades" at its end), never a lime button inside
+  // the popover's glass; it opens Preferences › Updates.
+  const updateRow = (version: string) => (
+    <MenuRow
+      icon="download"
+      onClick={() => openPrefs("updates")}
+      trailing={<span className="dk-mi__hint">{t("desktop.tray.updateSee")}</span>}
+    >
+      {t("desktop.tray.updateTitle", { version })}
+    </MenuRow>
   );
   const quitRow = (
     <section className="dk-psec">
@@ -571,15 +582,7 @@ export function Popover() {
               </header>
             )}
             {!update.state.required && update.state.available && update.state.latest && (
-              <Banner
-                icon="download"
-                title={t("desktop.tray.updateTitle", { version: update.state.latest.version })}
-                actions={
-                  <Button size="sm" variant="primary" onClick={() => openPrefs("updates")}>
-                    {t("desktop.tray.updateSee")}
-                  </Button>
-                }
-              />
+              <section className="dk-psec dk-psec--update">{updateRow(update.state.latest.version)}</section>
             )}
             <span className="dk-pop__end" ref={bodyEnd} />
           </div>
@@ -709,15 +712,7 @@ export function Popover() {
             </Banner>
           )}
           {!update.state.required && update.state.available && update.state.latest && (
-            <Banner
-              icon="download"
-              title={t("desktop.tray.updateTitle", { version: update.state.latest.version })}
-              actions={
-                <Button size="sm" variant="primary" onClick={() => openPrefs("updates")}>
-                  {t("desktop.tray.updateSee")}
-                </Button>
-              }
-            />
+            <section className="dk-psec dk-psec--update">{updateRow(update.state.latest.version)}</section>
           )}
 
           {homes.map((h) => h.allowed && <AllowedBanner key={h.homeId} home={h} />)}

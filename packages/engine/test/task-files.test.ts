@@ -96,6 +96,10 @@ describe("a task an agent makes or changes takes the files it's about", () => {
     const ctx = await askWith(f.general.id, "coloca no backlog: um widget para usar durante a navegação", [print.id]);
     const out = await call(ctx, "create_issue", { title: "Widget flutuante", description: "Ideia de um widget." });
     expect(out.isError).toBeFalsy();
+    // What it did, as counts for the line under its step (`stepOutcome`): "Tarefa #1 criada".
+    expect(out.data?.outcome).toEqual({ code: "task_created", count: 1, n: 1 });
+    const changed = await call(ctx, "update_issue", { issue: "#1", priority: "high" });
+    expect(changed.data?.outcome).toEqual({ code: "task_updated", count: 1, n: 1 });
     expect(out.content).toContain('Attached "print.png"');
     expect(out.content).toContain("never its id");
     const made = await task(1);

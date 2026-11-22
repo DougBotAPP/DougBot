@@ -461,14 +461,33 @@ export function chatRoutes(deps: AppDeps) {
                       failed: z.boolean().optional(),
                       result: z.string().optional().openapi({
                         description:
-                          "Once it ended: what it came to in a few words (the tool's own summary, else what it delivered), never its output.",
+                          "Once it ended: what it delivered in a few words (a file's title, a task's number), never its output.",
                       }),
+                      outcome: z
+                        .object({
+                          code: z.string(),
+                          count: z.number().int(),
+                          of: z.number().int().optional(),
+                          n: z.number().int().optional(),
+                        })
+                        .optional()
+                        .openapi({
+                          description:
+                            'Once a call that did work ended: its counts, which the apps put in words (`places.run.outcome.<code>`: "3 cartões movidos").',
+                        }),
                     }),
                   )
                   .optional()
                   .openapi({
                     description:
                       "A running run's latest calls (the fields the task manager's steps show, never a tool's input or output), so its steps show again after a reload.",
+                  }),
+                plan: z
+                  .array(z.object({ text: z.string(), state: z.enum(["done", "now", "next"]) }))
+                  .optional()
+                  .openapi({
+                    description:
+                      "A running run's plan as its computer brain last said it (Claude Code's TodoWrite, Codex's plan), the same as `agent.plan`: each step's words (the model's, plain, one line) and whether it is done, under way now or still to come. Absent on the API, whose runs keep none.",
                   }),
               }),
             ),

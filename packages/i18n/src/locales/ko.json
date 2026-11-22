@@ -679,7 +679,8 @@
       "handoverFailedLead": "이메일로 로그인하거나 다른 기기에서 새 코드를 표시하세요.",
       "connecting": "연결을 마무리하는 중…",
       "refused": "로그인이 완료되지 않았어요.",
-      "refusedLead": "앱으로 돌아가 다시 시도하세요."
+      "refusedLead": "앱으로 돌아가 다시 시도하세요.",
+      "backToApp": "DougBot 앱으로 돌아가기"
     },
     "refused": {
       "cancelled": "로그인을 취소했어요.",
@@ -15654,7 +15655,14 @@
     "phone": {
       "tokenInvalid": "통화 서비스가 이 토큰을 거부했어요.",
       "unreachable": "그 주소의 통화 서비스에 연결하지 못했어요.",
-      "noCredits": "하우스 보이스는 크레딧으로 결제하는데, 여기서는 크레딧을 쓸 수 없어요."
+      "noCredits": "하우스 보이스는 크레딧으로 결제하는데, 여기서는 크레딧을 쓸 수 없어요.",
+      "aboutLong": "너무 깁니다. 통화 목적을 짧게 적어 주세요.",
+      "aboutNeeded": "통화 목적을 적어 주세요.",
+      "noDoug": "이 워크스페이스에는 전화를 걸 Doug가 없습니다.",
+      "noLine": "이 워크스페이스에는 아직 연결된 전화 회선이 없습니다.",
+      "notAllowed": "워크스페이스 소유자와 관리자만 통화를 요청할 수 있습니다.",
+      "numberInvalid": "국가 번호를 포함해 번호를 적어 주세요. 예: +82 10 1234 5678",
+      "numberNeeded": "내 번호가 한 번 필요합니다. 국가 번호를 포함해 주세요."
     },
     "review": {
       "noConversation": "이 작업이 시작된 대화가 보관되었어요."
@@ -21752,6 +21760,12 @@
     "soon": {
       "line": "여기서 고객 전용 링크로 게시물과 영상을 고객과 함께 승인하게 됩니다.",
       "when": "곧 제공"
+    },
+    "typesLower": {
+      "reel": "릴스",
+      "carousel": "캐러셀",
+      "image": "이미지",
+      "story": "스토리"
     }
   },
   "dougTeam": {
@@ -23530,7 +23544,8 @@
         "dark": "항상 다크"
       },
       "notificationsOn": "켜짐",
-      "notificationsOff": "꺼짐"
+      "notificationsOff": "꺼짐",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "MCP 커넥터",
@@ -23620,7 +23635,23 @@
       "idea": "아이디어 주기",
       "noFiles": "이 대화에서 아직 만든 것이 없어요.",
       "noScreen": "여기에는 전용 컴퓨터가 없어요.",
-      "since_other": "{{count}}분 전에 시작"
+      "since_other": "{{count}}분 전에 시작",
+      "outcome": {
+        "cards_created_other": "카드 {{count}}개 생성",
+        "cards_updated_other": "카드 {{count}}개 업데이트",
+        "cards_moved_other": "카드 {{count}}개 이동",
+        "cards_deleted_other": "카드 {{count}}개 삭제",
+        "posts_read_other": "게시물 {{count}}개 확인",
+        "posts_in_client_other": "고객 1곳의 게시물 {{count}}개",
+        "posts_in_clients_other": "고객 {{of}}곳의 게시물 {{count}}개",
+        "posts_sent_other": "게시물 {{count}}개 승인 요청",
+        "files_saved_other": "파일 {{count}}개 저장",
+        "task_created": "작업 #{{n}} 생성",
+        "task_updated": "작업 #{{n}} 업데이트",
+        "messages_sent_other": "메시지 {{count}}개 전송",
+        "results_found_other": "결과 {{count}}개"
+      },
+      "planAt": "{{at}}/{{of}}"
     },
     "reviewWaiting_other": "검토할 동영상 {{count}}개",
     "portalRing": "{{pct}}% 승인됨",
@@ -23661,6 +23692,7 @@
       "title": "내 계정과 워크스페이스",
       "company": "회사",
       "switch": "전환"
-    }
+    },
+    "searchShort": "검색"
   }
 }

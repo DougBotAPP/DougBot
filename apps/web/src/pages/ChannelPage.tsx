@@ -174,6 +174,7 @@ import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
+import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
@@ -4559,6 +4560,8 @@ function InlineWorkLine({
   // The simple screens' phrase; technical screens (doug-0045) keep the agent's own words for a long step.
   const said = runStepWords(t, run, i18n.language, now, simpleScreens(org));
   const step = said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
+  // How far it is in its own plan, when its computer brain keeps one ("3 de 4", `agent.plan`).
+  const position = planPosition(run.plan);
   return (
     <div className="vd-inl" role="status">
       <span className="vd-inl__ring" aria-hidden="true" />
@@ -4566,6 +4569,7 @@ function InlineWorkLine({
         {name && <b>{name}</b>}
         {name && " · "}
         {step}
+        {position && ` · ${t("places.run.planAt", position)}`}
       </span>
       {onSee && (
         <>

@@ -106,7 +106,7 @@ import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
 import { ApiCard, PlanUsageCards } from "@/components/PlanUsage";
-import { MyFace, OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
+import { OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
 import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/components/ProviderKey";
 import { PortalClientsSection } from "@/components/portal/PortalClientsSection";
 import { RolesSection } from "@/components/roles/RolesSection";
@@ -272,11 +272,12 @@ function Settings({
         // Support's draft names the page the person came from: the one they left for it, its own excluded.
         onClick={s.id === "support" && current !== "support" ? () => setSupportCameFrom(pathname) : undefined}
       >
-        {s.id === "account" ? <MyFace size="xs" /> : <Icon name={s.icon} size={18} />}
+        {/* Every entry draws its own icon, Sua conta too (no face beside the others' icons). */}
+        <Icon name={s.icon} size={18} />
         {/* Before the name in the DOM (the name stays the link's last words), drawn at the row's end. */}
         {s.id === "developer" && (
           <span className="vd-devtag" aria-hidden="true">
-            DEV
+            {t("places.settings.devTag")}
           </span>
         )}
         {entryName(s.id)}

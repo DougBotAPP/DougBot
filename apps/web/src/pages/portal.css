@@ -2266,11 +2266,13 @@ html:not([data-pointer]) .portal-tile:focus-visible {
 [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__titleline {
   display: contents;
 }
-[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) :is(.portal-back, .portal-mark) {
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) :is(.portal-back, .portal-mark, .portal-head-who) {
   grid-row: 1 / span 2;
 }
-[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-mark {
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) :is(.portal-mark, .portal-head-who) {
   grid-column: 2;
+}
+[data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-mark {
   border-radius: 11px;
 }
 [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .ac-pagehead__title {
@@ -2321,7 +2323,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-back {
     display: none;
   }
-  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) .portal-mark {
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) :is(.portal-mark, .portal-head-who) {
     grid-column: 1;
   }
   [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) :is(.ac-pagehead__title, .ac-pagehead__meta) {
@@ -2360,11 +2362,42 @@ html:not([data-pointer]) .portal-tile:focus-visible {
     gap: 8px;
   }
 }
-/* The "···" beside the tabs: the same glass pill as the segmented pairs. */
+/* The "···" beside the tabs: the same glass pill as the segmented pairs. On a phone only (the mock's top right): at a
+   desk's width the client's face opens the same menu, and the row is the mock's tabs alone. */
 [data-theme] .page.portal .portal-tabs__more {
   width: 36px;
   height: 36px;
   border-radius: 999px;
+}
+.portal-head-who {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+html:not([data-pointer]) .portal-head-who:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+@media (min-width: 761px) {
+  [data-theme] .page.portal .portal-tabs__more {
+    display: none;
+  }
+}
+/* The mock's Cronograma head at a desk's width: the lists start about 20 px higher (less above the name, less under
+   the hairline). */
+@media (min-width: 1100px) {
+  [data-theme] .page.portal:has(> .ac-pagehead .portal-tabs) {
+    padding-top: max(8px, calc(var(--page-top) - 12px));
+    gap: 10px;
+  }
+  [data-theme] .page.portal > .ac-pagehead:has(.portal-tabs) {
+    padding-bottom: 10px;
+  }
 }
 
 /* No rail and no canvas above or behind the lists (the mock's board starts right under the header, and its lists stand
@@ -2617,5 +2650,31 @@ html:not([data-pointer]) .portal-tile:focus-visible {
 @media (max-width: 760px) {
   .portal-soon__card {
     max-width: none;
+  }
+}
+
+/* The client's mark in the Cronograma's head: the group's faces on a wide screen, the letter tile on a phone. */
+.portal-head-mark {
+  display: none;
+}
+/*
+ * The Cronograma on a phone, as phone.html?s=crono: the client's letter tile in the head, no row of dots under the
+ * weeks (they scroll sideways under the finger), and a card's own buttons out of the way of a tap (its dialog has them,
+ * the "···" in its head too).
+ */
+@media (max-width: 760px) {
+  .page.portal .portal-head-faces {
+    display: none;
+  }
+  .page.portal .portal-head-mark {
+    display: inline-flex;
+  }
+  .portal-plan .portal-dots {
+    display: none;
+  }
+}
+@media (max-width: 760px) and (hover: none) {
+  .portal-plan .plan-card .portal-card__head > .ac-btn {
+    display: none;
   }
 }

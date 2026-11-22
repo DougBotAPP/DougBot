@@ -16,6 +16,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent } from "./events";
@@ -123,33 +124,21 @@ export async function sessionWindowAt(
   channelId: string,
   at: Date,
 ): Promise<SessionWindow | null> {
-  const rows = await db
-    .select()
-    .from(conversationSessions)
-    .where(
-      and(
-        eq(conversationSessions.orgId, orgId),
-        eq(conversationSessions.channelId, channelId),
-        sql`${conversationSessions.startedAt} <= ${at.toISOString()}::timestamptz`,
-      ),
-    )
-    .orderBy(desc(conversationSessions.startedAt))
-    .limit(1);
-  const row = rows[0];
+  // Every boundary of the conversation in one read, kept per process (`caches.sessions`, dropped by `openSession`):
+  // a run reads it on every turn, and a conversation has few.
+  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  // The last that began by `at` (rows are in start order).
+  let row: Row | undefined;
+  for (const r of rows) if (r.startedAt.getTime() <= at.getTime()) row = r;
   if (!row) return null;
-  const [next] = await db
-    .select({ at: conversationSessions.startedAt })
-    .from(conversationSessions)
-    .where(
-      and(
-        eq(conversationSessions.orgId, orgId),
-        eq(conversationSessions.channelId, channelId),
-        sql`${conversationSessions.startedAt} > ${row.startedAt.toISOString()}::timestamptz`,
-      ),
-    )
-    .orderBy(asc(conversationSessions.startedAt))
-    .limit(1);
-  return { sessionId: row.id, from: row.startedAt, until: next?.at ?? null, spans: row.spans, held: row.heldRunIds };
+  const next = rows.find((r) => r.startedAt.getTime() > row.startedAt.getTime());
+  return {
+    sessionId: row.id,
+    from: row.startedAt,
+    until: next?.startedAt ?? null,
+    spans: row.spans,
+    held: row.heldRunIds,
+  };
 }
 
 /**
@@ -281,6 +270,8 @@ async function openSession(
     });
     return inserted;
   });
+  // The conversation's sessions as each run reads them (`sessionWindowAt`) are read again after this boundary.
+  caches.sessions.delete(`${input.orgId}:${input.channelId}`);
   await publishChannelEvent(input.pubsub, {
     type: "conversation.session",
     channelId: input.channelId,

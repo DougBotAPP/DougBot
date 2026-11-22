@@ -8,7 +8,9 @@ import { type CommandProfile, shellWords } from "@dougbot/adapters/command-polic
 import {
   type AgentScope,
   type BrainEffort,
+  type BrainPlanItem,
   type BrainSpeed,
+  brainPlanItems,
   isAccountId,
   isBrainEffort,
   isContextTokens,
@@ -121,7 +123,36 @@ export type CodexBrainEvent =
   | { type: "steer_read"; uuids: string[] }
   | { type: "speed_fallback"; message: string }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
-  | { type: "file"; path: string };
+  | { type: "file"; path: string }
+  /** Its plan (`codex exec`'s to-do list, the app-server's plan), whole each time it changes. */
+  | { type: "plan"; items: BrainPlanItem[] };
+
+/**
+ * `codex exec`'s to-do list (`todo_list` item: `items: [{text, completed}]`) as the run's plan: the first one not
+ * completed is the step under way. Null when it holds none.
+ */
+export function codexTodoPlan(item: Record<string, unknown>): BrainPlanItem[] | null {
+  const list = Array.isArray(item.items) ? (item.items as Record<string, unknown>[]) : [];
+  const now = list.findIndex((t) => t?.completed !== true);
+  return brainPlanItems(
+    list.map((t, i) => ({
+      text: typeof t?.text === "string" ? t.text : "",
+      status: t?.completed === true ? "completed" : i === now ? "in_progress" : "pending",
+    })),
+  );
+}
+
+/** The app-server's plan (`turn/plan/updated`: `plan: [{step, status}]`, status `pending`/`inProgress`/`completed`). */
+export function codexAppPlan(plan: unknown): BrainPlanItem[] | null {
+  if (!Array.isArray(plan)) return null;
+  const status = (s: unknown) => (s === "completed" ? "completed" : s === "inProgress" ? "in_progress" : "pending");
+  return brainPlanItems(
+    (plan as Record<string, unknown>[]).map((p) => ({
+      text: typeof p?.step === "string" ? p.step : "",
+      status: status(p?.status),
+    })),
+  );
+}
 
 /** `brain.turn` with `kind: "codex"` (contract: "Runner"). */
 export interface CodexBrainTurnRequest {
@@ -707,6 +738,14 @@ export class CodexEventMapper {
       case "error":
         this.lastError = this.clean(str(ev.message) || "error");
         return [];
+      case "item.started":
+      case "item.updated": {
+        // Its to-do list as it changes; any other item says what it did once completed.
+        const item = (ev.item ?? {}) as Record<string, unknown>;
+        if (item.type !== "todo_list") return [];
+        const items = codexTodoPlan(item);
+        return items ? [{ type: "plan", items }] : [];
+      }
       case "item.completed": {
         const item = (ev.item ?? {}) as Record<string, unknown>;
         const id = str(item.id) || `codex-${Math.random().toString(36).slice(2)}`;
@@ -717,6 +756,10 @@ export class CodexEventMapper {
             const t = str(item.text);
             if (t.trim()) this.answer = this.clean(t);
             return [];
+          }
+          case "todo_list": {
+            const items = codexTodoPlan(item);
+            return items ? [{ type: "plan", items }] : [];
           }
           case "command_execution":
             return [

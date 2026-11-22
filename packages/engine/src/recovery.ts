@@ -12,6 +12,7 @@ import { getMessage, insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
 import { closeRoutineRun } from "./routine-ledger";
 import { releaseInbox } from "./run-inbox";
+import { type RunPlanItem, runPlanFromStep } from "./run-plan";
 import { stepResult } from "./run-proof";
 import { revokeRunToolTokens } from "./run-tool-tokens";
 import {
@@ -25,6 +26,7 @@ import {
 } from "./runs";
 import { linesSaid, withoutSaidNow } from "./say-now";
 import { cancelSecretRequests, publishSecret, syncSecretMessage } from "./secrets";
+import { type StepOutcome, stepOutcome } from "./step-outcome";
 import { USAGE_WAIT_CODES } from "./usage-pause";
 import { endWork } from "./works";
 
@@ -412,7 +414,7 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
   );
   const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
   const now = Date.now();
-  const work = await activeRunWork(
+  const { work, plans } = await activeRunWork(
     db,
     rows.filter((r) => r.status === "running").map((r) => r.id),
   );
@@ -437,6 +439,8 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
     // The calls it made so far, so the steps show again after a reload (docs/adr/doug-0055-redesign-vidro.md: the
     // conversation's "Agora" pane); a running run only.
     ...(work.has(r.id) ? { work: work.get(r.id) } : {}),
+    // Its computer brain's plan as it last said it (`run-plan.ts`): the steps still to come and how far it is.
+    ...(plans.has(r.id) ? { plan: plans.get(r.id) } : {}),
   }));
 }
 
@@ -456,15 +460,22 @@ export interface ActiveRunCall {
   failed?: boolean;
   /** What it came to in a few words (`stepResult`), once it ended. */
   result?: string;
+  /** Its counts, once it ended (`stepOutcome`): the apps put them in words. */
+  outcome?: StepOutcome;
 }
 
 /**
  * The latest calls of each running run (`ACTIVE_RUN_WORK_MAX`), from its steps: the same fields the task manager's
- * "Ver passos" shows (ADR 0128), never a tool's input or output.
+ * "Ver passos" shows (ADR 0128), never a tool's input or output. In the same read, its latest plan (`context` steps
+ * with `plan`).
  */
-async function activeRunWork(db: Database, runIds: string[]): Promise<Map<string, ActiveRunCall[]>> {
+async function activeRunWork(
+  db: Database,
+  runIds: string[],
+): Promise<{ work: Map<string, ActiveRunCall[]>; plans: Map<string, RunPlanItem[]> }> {
   const out = new Map<string, ActiveRunCall[]>();
-  if (runIds.length === 0) return out;
+  const plans = new Map<string, RunPlanItem[]>();
+  if (runIds.length === 0) return { work: out, plans };
   const steps = rowsOf<{
     run_id: string;
     kind: string;
@@ -475,12 +486,18 @@ async function activeRunWork(db: Database, runIds: string[]): Promise<Map<string
       where s.run_id in (${sql.join(
         runIds.map((id) => sql`${id}::uuid`),
         sql`, `,
-      )}) and s.kind in ('tool_call', 'tool_result')
+      )}) and (s.kind in ('tool_call', 'tool_result') or (s.kind = 'context' and s.data ? 'plan'))
       order by s.run_id, s.seq`),
   );
   const text = (v: unknown) => (typeof v === "string" && v ? v : null);
   for (const step of steps) {
     const data = typeof step.data === "string" ? (JSON.parse(step.data) as Record<string, unknown>) : step.data;
+    if (step.kind === "context") {
+      // The latest wins (steps in order).
+      const plan = runPlanFromStep(data);
+      if (plan) plans.set(step.run_id, plan);
+      continue;
+    }
     const id = text(data.toolUseId);
     if (!id) continue;
     const calls = out.get(step.run_id) ?? [];
@@ -509,11 +526,16 @@ async function activeRunWork(db: Database, runIds: string[]): Promise<Map<string
           data: data.data && typeof data.data === "object" ? (data.data as Record<string, unknown>) : null,
         });
         if (result) call.result = result;
+        const outcome = stepOutcome({
+          isError: data.isError === true,
+          data: data.data && typeof data.data === "object" ? (data.data as Record<string, unknown>) : null,
+        });
+        if (outcome) call.outcome = outcome;
       }
     }
   }
   for (const [runId, calls] of out) out.set(runId, calls.slice(-ACTIVE_RUN_WORK_MAX));
-  return out;
+  return { work: out, plans };
 }
 
 /** `array_to_json(uuid[])`: parsed by the driver, or still text. */

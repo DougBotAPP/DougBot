@@ -1,6 +1,7 @@
 import type { Agent, Channel, Member, PortalClientSummary } from "@dougbot/client";
 import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, MenuCheckboxItem, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -61,9 +62,11 @@ export function ChannelHeader({
   const channelEntries = useChannelMenu();
   // The mock's header (docs/adr/doug-0055-redesign-vidro.md): two of its agents' faces, and who is in it under the
   // name ("Rosa, Sony, Doug, você e Bruno"), the agents first; the topic is the name's tooltip and the details'.
-  const faces = channel.icon ? [] : agents.slice(0, 2);
+  // The team's agents first, the Doug after them (the mock's "Rosa, Sony, Doug…" and its two faces, Rosa's and Sony's).
+  const team = [...agents.filter((a) => !isRightHand(a)), ...agents.filter((a) => isRightHand(a))];
+  const faces = channel.icon ? [] : team.slice(0, 2);
   const names = [
-    ...agents.map((a) => shownName(a.name)),
+    ...team.map((a) => shownName(a.name)),
     ...people.map((p) => (p.userId === me.user.id ? t("common.you") : p.name)),
   ];
   const shownNames = names.length > 5 ? [...names.slice(0, 4), `+${names.length - 4}`] : names;

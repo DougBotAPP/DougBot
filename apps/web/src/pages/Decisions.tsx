@@ -5,8 +5,8 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { isOpen, proposalTitle, proposalWhy, proposerOf, sortProposals } from "@dougbot/client/lib/proposals";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, Icon, type IconName, Menu, MenuItem, SearchField } from "@dougbot/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Button, Icon, type IconName, SearchField } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -18,8 +18,8 @@ import "./decisions.css";
 /**
  * Decisões' head (docs/adr/doug-0055-redesign-vidro.md §9): the title, the chips that sort what waits by what it asks
  * (Tudo with its count, Aprovar, Conectar, Gastos: the mock's four, nothing more), a small search at the right that
- * filters every row on the page by its words, and a "···" that opens the two pages keeping each kind's history (Pedidos
- * de autorização and Propostas de melhoria). `tools`: anything the page adds at the end (the keys' menu).
+ * filters every row on the page by its words, as the mock: nothing else. What was decided before is the page's last line
+ * (`DecidedLinks`). `tools`: anything the page adds at the end (the keys' menu).
  */
 export function DecisionsHead({
   title,
@@ -40,8 +40,6 @@ export function DecisionsHead({
   tools?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const go = useNavigate();
   return (
     <header className="dc-head">
       <h1 className="dc-head__title">{title}</h1>
@@ -66,32 +64,32 @@ export function DecisionsHead({
           placeholder={t("decisionsPage.search")}
           aria-label={t("decisionsPage.search")}
         />
-        {/* Each kind's own page, with what was decided before: folded here, so the chips are the mock's four. */}
-        <Menu
-          align="end"
-          label={t("decisionsPage.history")}
-          trigger={
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="more"
-              className="dc-more"
-              aria-label={t("decisionsPage.history")}
-              title={t("decisionsPage.history")}
-            />
-          }
-        >
-          <MenuItem icon="waiting" onSelect={() => void go({ to: "/org/$orgId/approvals", params: { orgId: org.id } })}>
-            {t("decisionsPage.requests")}
-          </MenuItem>
-          <MenuItem icon="bulb" onSelect={() => void go({ to: "/org/$orgId/proposals", params: { orgId: org.id } })}>
-            {t("decisionsPage.proposals")}
-          </MenuItem>
-        </Menu>
         {tools}
       </div>
     </header>
+  );
+}
+
+/**
+ * The page's last line, under everything that waits: the two pages that keep each kind's history (Pedidos de
+ * autorização, Propostas de melhoria), out of the head so it reads as the mock's.
+ */
+export function DecidedLinks({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  return (
+    <div className="dc-decided">
+      <nav aria-label={t("decisionsPage.history")}>
+        <span>{t("decisionsPage.history")}</span>
+        <Link to="/org/$orgId/approvals" params={{ orgId: org.id }}>
+          {t("decisionsPage.requests")}
+        </Link>
+        <Link to="/org/$orgId/proposals" params={{ orgId: org.id }}>
+          {t("decisionsPage.proposals")}
+        </Link>
+      </nav>
+      {children}
+    </div>
   );
 }
 

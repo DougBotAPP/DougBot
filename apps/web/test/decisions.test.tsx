@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -15,6 +15,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
+  setSystemTime();
 });
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -163,6 +164,10 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
   });
 
   test("the clients' change requests: one row per request that opens the piece, Passar p/ the agent that made it first", async () => {
+    // Mid-afternoon, so "an hour ago" is today at any hour the suite runs ("ontem" just after midnight).
+    const afternoon = new Date();
+    afternoon.setHours(15, 0, 0, 0);
+    setSystemTime(afternoon);
     const seeded = state([]);
     // Vento Sul's group, with its agent: the request nobody holds on the card goes to that agent.
     const VENTO_ID = "00000000-0000-4000-8000-00000000ve01";
@@ -268,7 +273,7 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(within(section).queryByRole("button", { name: "Criar rotina" })).toBeNull();
   });
 
-  test("the chips are the mock's four; the old views keep their addresses behind the head's ···", async () => {
+  test("the chips are the mock's four; the old views keep their addresses on the page's last line", async () => {
     const { router } = await go();
     const chips = screen().getByRole("group", { name: "Mostrar" });
     expect(within(chips).queryAllByRole("link")).toHaveLength(0);
@@ -277,16 +282,15 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual([tudo().textContent, "Aprovar", "Conectar", "Gastos"]);
-    const more = screen().getByRole("button", { name: "O que já foi decidido" });
-    more.focus();
-    await act(async () => {
-      fireEvent.keyDown(more, { key: "Enter" });
-      fireEvent.keyUp(more, { key: "Enter" });
-    });
-    await settle(2);
-    const menu = within(screen().getByRole("menu"));
-    expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Pedidos", "Propostas"]);
-    await click(menu.getByRole("menuitem", { name: "Pedidos" }));
+    // The head holds the title, the chips and the search only (the mock): no "···".
+    expect(screen().queryByRole("button", { name: "O que já foi decidido" })).toBeNull();
+    const decided = screen().getByRole("navigation", { name: "O que já foi decidido" });
+    expect(
+      within(decided)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["Pedidos", "Propostas"]);
+    await click(within(decided).getByRole("link", { name: "Pedidos" }));
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
   });
 });

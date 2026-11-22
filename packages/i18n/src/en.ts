@@ -726,6 +726,8 @@ export const en = {
       connecting: "Finishing the connection…",
       refused: "Sign-in didn't finish.",
       refusedLead: "Go back to the app to try again.",
+      /** The expired page's way back: opens the app (`dougbot://open`), on its window. */
+      backToApp: "Back to the DougBot app",
     },
     refused: {
       cancelled: "Sign-in was cancelled.",
@@ -16526,6 +16528,13 @@ export const en = {
       tokenInvalid: "The calling service refused this token.",
       unreachable: "Couldn't reach the calling service at that address.",
       noCredits: "The house voice is paid in credits, which aren't available here.",
+      aboutLong: "That's too long. Say what the call is for in a few words.",
+      aboutNeeded: "Say what the call is for.",
+      noDoug: "This workspace has no Doug to make the call.",
+      noLine: "This workspace has no phone line connected yet.",
+      notAllowed: "Only the workspace's owners and admins can ask for calls.",
+      numberInvalid: "Write the number with its country code, like +1 415 555 0100.",
+      numberNeeded: "Your number is needed once, with its country code.",
     },
     review: {
       noConversation: "The conversation this work came from was archived.",
@@ -22811,6 +22820,8 @@ export const en = {
       posted: "Posted",
     },
     types: { reel: "Reel", carousel: "Carousel", image: "Image", story: "Story" },
+    /** The same kinds inside a sentence ("Ipê · carrossel · há 1 h"): each language writes its own case. */
+    typesLower: { reel: "reel", carousel: "carousel", image: "image", story: "story" },
     status: {
       sent: "Sent",
       seen: "Seen",
@@ -24954,6 +24965,8 @@ export const en = {
     reviewWaiting_one: "{{count}} video to review",
     reviewWaiting_other: "{{count}} videos to review",
     search: "Search or ask",
+    /** The phone's small search pill beside a place's title (phone.html: "Procurar"). */
+    searchShort: "Search",
     fixed: "Pinned",
     clients: "Clients",
     team: "Team",
@@ -25071,6 +25084,8 @@ export const en = {
       /** A row's word on its right, as the mock: what a tap does. */
       valueChange: "Change",
       valueEdit: "Edit",
+      /** The tag after Desenvolvedor in the settings list (Modo Dev on). */
+      devTag: "DEV",
       entry: {
         start: "General",
         members: "People and agents",
@@ -25204,6 +25219,35 @@ export const en = {
       open: "Open",
     },
     run: {
+      /** How far the agent is in its own plan, on the working line ("Montando a planilha · 3 de 4"). */
+      planAt: "{{at}} of {{of}}",
+      /** A finished call's counts (the engine's `stepOutcome`), the line under its step in the agent's pane. */
+      outcome: {
+        cards_created_one: "1 card created",
+        cards_created_other: "{{count}} cards created",
+        cards_updated_one: "1 card updated",
+        cards_updated_other: "{{count}} cards updated",
+        cards_moved_one: "1 card moved",
+        cards_moved_other: "{{count}} cards moved",
+        cards_deleted_one: "1 card deleted",
+        cards_deleted_other: "{{count}} cards deleted",
+        posts_read_one: "1 post read",
+        posts_read_other: "{{count}} posts read",
+        posts_in_client_one: "1 post in 1 client",
+        posts_in_client_other: "{{count}} posts in 1 client",
+        posts_in_clients_one: "1 post in {{of}} clients",
+        posts_in_clients_other: "{{count}} posts in {{of}} clients",
+        posts_sent_one: "1 post sent for approval",
+        posts_sent_other: "{{count}} posts sent for approval",
+        files_saved_one: "1 file saved",
+        files_saved_other: "{{count}} files saved",
+        task_created: "Task #{{n}} created",
+        task_updated: "Task #{{n}} updated",
+        messages_sent_one: "Message sent",
+        messages_sent_other: "{{count}} messages sent",
+        results_found_one: "1 result",
+        results_found_other: "{{count}} results",
+      },
       tabs: "What the agent is doing",
       now: "Now",
       screen: "Screen",

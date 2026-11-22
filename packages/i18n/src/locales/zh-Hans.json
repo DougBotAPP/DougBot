@@ -679,7 +679,8 @@
       "handoverFailedLead": "请用邮箱登录，或在另一台设备上显示新代码。",
       "connecting": "正在完成连接…",
       "refused": "登录未完成。",
-      "refusedLead": "请返回应用重试。"
+      "refusedLead": "请返回应用重试。",
+      "backToApp": "返回 DougBot 应用"
     },
     "refused": {
       "cancelled": "登录已取消。",
@@ -15730,7 +15731,14 @@
     "phone": {
       "tokenInvalid": "通话服务拒绝了这个令牌。",
       "unreachable": "无法连接到该地址的通话服务。",
-      "noCredits": "内置语音用点数支付，但这里没有可用的点数。"
+      "noCredits": "内置语音用点数支付，但这里没有可用的点数。",
+      "aboutLong": "太长了。请用几句话说明通话目的。",
+      "aboutNeeded": "请说明通话目的。",
+      "noDoug": "这个工作区没有可以打电话的 Doug。",
+      "noLine": "这个工作区还没有连接电话线路。",
+      "notAllowed": "只有工作区的所有者和管理员可以请求通话。",
+      "numberInvalid": "请带国家代码填写号码，例如 +86 138 0013 8000。",
+      "numberNeeded": "需要你的号码一次，请带国家代码。"
     },
     "review": {
       "noConversation": "这项工作所来自的对话已归档。"
@@ -21945,6 +21953,12 @@
     "soon": {
       "line": "你将在这里通过客户专属的链接，与客户一起审批帖子和视频。",
       "when": "即将推出"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "轮播",
+      "image": "图片",
+      "story": "快拍"
     }
   },
   "dougTeam": {
@@ -23724,7 +23738,8 @@
         "dark": "始终深色"
       },
       "notificationsOn": "已开启",
-      "notificationsOff": "已关闭"
+      "notificationsOff": "已关闭",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "MCP 连接器",
@@ -23814,7 +23829,23 @@
       "idea": "提个想法",
       "noFiles": "此对话中还没有产出任何内容。",
       "noScreen": "这里没有它自己的计算机。",
-      "since_other": "{{count}} 分钟前开始"
+      "since_other": "{{count}} 分钟前开始",
+      "outcome": {
+        "cards_created_other": "已创建 {{count}} 张卡片",
+        "cards_updated_other": "已更新 {{count}} 张卡片",
+        "cards_moved_other": "已移动 {{count}} 张卡片",
+        "cards_deleted_other": "已删除 {{count}} 张卡片",
+        "posts_read_other": "已查看 {{count}} 篇帖子",
+        "posts_in_client_other": "1 位客户的 {{count}} 篇帖子",
+        "posts_in_clients_other": "{{of}} 位客户的 {{count}} 篇帖子",
+        "posts_sent_other": "已送审 {{count}} 篇帖子",
+        "files_saved_other": "已保存 {{count}} 个文件",
+        "task_created": "已创建任务 #{{n}}",
+        "task_updated": "已更新任务 #{{n}}",
+        "messages_sent_other": "已发送 {{count}} 条消息",
+        "results_found_other": "{{count}} 条结果"
+      },
+      "planAt": "{{at}}/{{of}}"
     },
     "reviewWaiting_other": "{{count}} 个视频待审核",
     "portalRing": "已批准 {{pct}}%",
@@ -23855,6 +23886,7 @@
       "title": "你的账号与工作区",
       "company": "公司",
       "switch": "切换"
-    }
+    },
+    "searchShort": "搜索"
   }
 }

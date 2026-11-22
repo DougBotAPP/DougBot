@@ -284,3 +284,12 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
     right: 16px;
   }
 }
+/* A phone: a client's facts take a second line before one is cut ("· 6 em produção" whole, never "6 e…"). */
+@media (max-width: 760px) {
+  .ph .ph-client__line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}

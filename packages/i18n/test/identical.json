@@ -397,7 +397,10 @@
       "places.widgets.kind.portal",
       "places.widgets.kind.whatsapp",
       "places.widgets.title",
-      "places.workspaces.line"
+      "places.workspaces.line",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.story"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -745,7 +748,9 @@
       "places.widgets.kind.whatsapp",
       "places.widgets.title",
       "places.widgets.what.review",
-      "settings.section.start"
+      "settings.section.start",
+      "places.settings.devTag",
+      "portal.typesLower.reel"
     ],
     "fr": [
       "channel.answers.sources",
@@ -1334,7 +1339,11 @@
       "portalHome.chips.clients",
       "portalHome.clients",
       "places.tiles.routines",
-      "places.tiles.agents"
+      "places.tiles.agents",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.image",
+      "portal.typesLower.story"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",
@@ -1899,7 +1908,8 @@
       "places.widgets.kind.whatsapp",
       "places.widgets.title",
       "places.widgets.what.review",
-      "places.tiles.team"
+      "places.tiles.team",
+      "places.settings.devTag"
     ],
     "it": [
       "liveVoice.phoneLine.gptLive",
@@ -2363,7 +2373,10 @@
       "places.dev.webhooksSub",
       "places.widgets.add",
       "places.widgets.kind.whatsapp",
-      "places.tiles.team"
+      "places.tiles.team",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.story"
     ],
     "nl": [
       "liveVoice.phoneLine.gptLive",
@@ -3103,7 +3116,10 @@
       "places.widgets.title",
       "places.tiles.routines",
       "places.tiles.team",
-      "places.tiles.agents"
+      "places.tiles.agents",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.story"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -3338,7 +3354,8 @@
       "live.sheet.args.x",
       "live.slides.link.placeholder",
       "places.dev.webhooksSub",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag"
     ],
     "ko": [
       "liveVoice.phoneLine.gptLive",
@@ -3567,7 +3584,8 @@
       "live.sheet.args.x",
       "live.slides.link.placeholder",
       "places.dev.webhooksSub",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag"
     ],
     "zh-Hans": [
       "liveVoice.phoneLine.gptLive",
@@ -3784,7 +3802,9 @@
       "kanban.templates.content.labels.reel",
       "kanban.templates.content.labels.story",
       "places.dev.webhooksSub",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag",
+      "portal.typesLower.reel"
     ],
     "id": [
       "liveVoice.phoneLine.gptLive",
@@ -4179,7 +4199,11 @@
       "places.portal",
       "places.widgets.add",
       "places.widgets.kind.portal",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.carousel",
+      "portal.typesLower.story"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
@@ -4448,7 +4472,10 @@
       "places.portal",
       "places.widgets.add",
       "places.widgets.kind.portal",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.carousel"
     ],
     "pl": [
       "liveVoice.phoneLine.gptLive",
@@ -4836,7 +4863,8 @@
       "places.portal",
       "places.widgets.kind.portal",
       "places.widgets.kind.whatsapp",
-      "places.tiles.agents"
+      "places.tiles.agents",
+      "places.settings.devTag"
     ],
     "ru": [
       "liveVoice.phoneLine.gptLive",
@@ -5066,7 +5094,8 @@
       "live.shell.formats.docx",
       "live.shell.formats.md",
       "places.dev.webhooksSub",
-      "places.widgets.kind.whatsapp"
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag"
     ]
   },
   "mobile-base": {

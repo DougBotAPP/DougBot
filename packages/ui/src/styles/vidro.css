@@ -510,8 +510,9 @@
     transition: none;
   }
 }
-/* A touch screen has no hover: they stay in sight there. */
-@media (hover: none) {
+/* A touch screen has no hover: they stay in sight there. Only a real finger's (`pointer: coarse`): a window with no
+   pointing device at all (a kiosk, a headless browser) keeps the mock's foot, the person and the gear. */
+@media (hover: none) and (pointer: coarse) {
   [data-theme] .sidebar__me-acts > :is(.sidebar__agora, .sidebar__bell) {
     opacity: 1;
   }
@@ -1486,6 +1487,10 @@ button.vd-menu__row:focus-visible {
   box-shadow:
     0 0 0 1.5px #9cfa05,
     0 0 14px rgba(156, 250, 5, 0.5);
+}
+/* A step of its plan still to come (`agent.plan`): the empty dot, its words quiet. */
+.vd-timeline__step[data-state="next"] {
+  color: var(--vd-ink-3);
 }
 .vd-timeline__step[data-state="run"] .vd-timeline__dot::after {
   content: "";
@@ -3361,5 +3366,204 @@ html[data-theme] .ac-composer .ac-btn {
   /* Portal's overview at a phone's width has the title alone, as phone.html?s=portal (the counts are on the cards). */
   .page.portal:has(.ph) .ac-pagehead__meta {
     display: none;
+  }
+}
+
+/*
+ * Conversas at a phone's width, as phone.html?s=lista: the next page of widgets peeks at the edge, each widget's foot
+ * fits its piece (the title on up to two lines, who and when on one), the dots sit close to the roster, a row's time
+ * on its name's line, and the small search reads "Procurar".
+ */
+@media (max-width: 760px) {
+  [data-theme] .vd-widgets__page {
+    flex-basis: calc(100% - 22px);
+    gap: 10px;
+  }
+  [data-theme] .vd-widget__inner {
+    padding: 12px 12px 12px 14px;
+  }
+  [data-theme] .vd-widget__item {
+    align-items: flex-start;
+    gap: 7px;
+    padding-top: 8px;
+  }
+  [data-theme] .vd-widget__pic {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  [data-theme] .vd-widget__item .vd-widget__line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 13px;
+    line-height: 16px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-theme] .vd-widget__sub {
+    font-size: 11px;
+  }
+  [data-theme] .vd-widgets__foot {
+    margin-top: 6px;
+  }
+  [data-theme] .vd-roster {
+    gap: 10px;
+    margin-top: 2px;
+  }
+  [data-theme] .vd-roster__end {
+    align-self: flex-start;
+    padding-top: 2px;
+  }
+  [data-theme] .vd-home-search {
+    max-width: 120px;
+  }
+}
+
+/*
+ * A conversation at a phone's width, as phone.html's chat and grupo: what decides is a wide lime button ("Pode
+ * postar", "Usar a 1ª") with the other choice beside it, the working line's "ver" at the row's right end, an agent's
+ * reply with no clock row of its own under it (its time stays in its details and for screen readers), and the covers
+ * keep their left edge, where the words are.
+ */
+@media (max-width: 760px) {
+  [data-theme] .vd-apc__acts {
+    display: flex;
+    gap: 8px;
+  }
+  [data-theme] .vd-apc__acts > .ac-btn {
+    height: 44px;
+    border-radius: 999px;
+  }
+  [data-theme] .vd-apc__acts > .ac-btn:not(.vd-apc__see) {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  [data-theme] .pick-acts .ac-btn {
+    height: 44px;
+  }
+  [data-theme] .pick-acts__use.ac-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  [data-theme] .vd-inl > .vd-inl__see {
+    margin-left: auto;
+  }
+  [data-theme] .vd-inl > [aria-hidden="true"]:has(+ .vd-inl__see) {
+    display: none;
+  }
+  [data-theme] .ac-msg:not(.ac-msg--own) .ac-msg__stamp {
+    display: none;
+  }
+  [data-theme] .artifact-cards[data-options] .artifact-tile img {
+    object-position: left center;
+  }
+}
+
+/*
+ * More 44 px tap targets at a phone's width (WCAG 2.5.5): each keeps its drawing and gets a 44 px box. A pill draws in
+ * its ::before inside the box (Revisão's chips, Ajustes' sections); a dot, a pin, a link, the segmented tabs and a
+ * switch grow a box around the drawing with negative margins, so nothing around them moves.
+ */
+@media (max-width: 760px) {
+  /* Revisão's chips and Ajustes' sections: the 30–32 px pill inside a 44 px box. */
+  [data-theme] .rh__chip.rh__chip:is(*, [aria-pressed]),
+  [data-theme] .settings__nav .settings__link.settings__link:is(*, [aria-current], :hover) {
+    position: relative;
+    isolation: isolate;
+    height: 44px;
+    min-height: 44px;
+    background: none;
+    box-shadow: none;
+  }
+  [data-theme] :is(.rh__chip, .settings__nav .settings__link)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 7px 0;
+    border-radius: 999px;
+    background: var(--vd-pill);
+    box-shadow: var(--vd-pill-shadow);
+  }
+  [data-theme] .settings__nav .settings__link::before {
+    inset: 6px 0;
+    border-radius: 12px;
+    background: none;
+    box-shadow: none;
+  }
+  [data-theme] .settings__nav .settings__link[aria-current="page"]::before {
+    background: var(--vd-chosen);
+    box-shadow: var(--vd-pill-shadow);
+  }
+  [data-theme] .rh__chip[aria-pressed="true"]::before {
+    background: var(--vd-green);
+    box-shadow: var(--vd-green-shadow);
+  }
+  [data-theme="light"] .rh__chip[aria-pressed="true"]::before {
+    background: var(--vd-chosen);
+    box-shadow: var(--vd-pill-shadow);
+  }
+  /* Revisão's timeline pins: the 22 px numbered circle centred in a 44 px box. */
+  [data-theme] .rh-tl__pins li {
+    top: -7px;
+    margin-inline-start: -22px;
+  }
+  [data-theme] .rh-pin.rh-pin {
+    position: relative;
+    isolation: isolate;
+    width: 44px;
+    height: 44px;
+    background: none;
+    box-shadow: none;
+  }
+  [data-theme] .rh-pin::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 11px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #f4f6f8, #8d949c);
+    box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.7);
+  }
+  [data-theme="light"] .rh-pin::before {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.95),
+      rgba(255, 255, 255, 0.6) 55%,
+      rgba(236, 239, 242, 0.9)
+    );
+    box-shadow: var(--vd-pill-shadow);
+  }
+  /* Cronograma's tabs (Cronograma | Materiais, Quadro | Calendário): the chosen plate is the track's own, so the 32 px
+     options become 44 px boxes that overflow the 36 px track evenly. */
+  [data-theme] .page.portal .portal-tabs .ac-seg > .ac-seg__item {
+    height: 44px;
+    margin-block: -6px;
+  }
+  /* The lists' week dots: the dot in a 44 px box, the boxes overlapping so the dots stay close. */
+  [data-theme] .portal-dots__dot {
+    width: 44px;
+    height: 44px;
+    margin: -10px;
+  }
+  /* Conversas' "Editar" and the working line's "ver": words in a 44 px box. */
+  [data-theme] .vd-widgets__edit {
+    min-height: 44px;
+    margin-block: -10px;
+  }
+  [data-theme] .vd-inl__see {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -11px -12px;
+  }
+  /* A switch on Ajustes' rows (Modo Dev's): the 36×20 track drawn in its content box, a 44 px box around it. */
+  [data-theme] .vd-menu__row .ac-switch:not(:disabled) {
+    box-sizing: content-box;
+    padding: 12px 4px;
+    margin: -12px -4px;
+    background-clip: content-box;
   }
 }

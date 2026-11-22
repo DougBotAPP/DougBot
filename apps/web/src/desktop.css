@@ -28,10 +28,10 @@ html[data-desktop-renderer="cpu"] *::after {
   /* biome-ignore lint/complexity/noImportantStyles: painting on the CPU must beat every component's own loop */
   animation-iteration-count: 1 !important;
 }
-/* Full screen: the Mac's buttons hide, so does their room. Windows has no frame (the bar draws its buttons at the
-   right end, DesktopWindow.tsx) and Linux keeps the system's own title bar: nothing floats over the left end. */
+/* Full screen: the Mac's buttons hide, so does their room. Linux keeps the system's own title bar: nothing floats over
+   the left end. Windows has no frame (the bar draws its buttons at the right end, DesktopWindow.tsx) but starts at the
+   Mac's inset, so the nav and workspace pills sit at the same place on both (that room is the window's drag handle). */
 html[data-fullscreen],
-html[data-desktop="windows"],
 html[data-desktop="linux"] {
   --titlebar-lights: 12px;
 }
@@ -39,8 +39,8 @@ html[data-desktop="linux"] {
 /*
  * The bar (docs/adr/doug-0055-redesign-vidro.md): the page's own ground, no hairline, glass pills on it. Three columns:
  * the sidebar toggle, back and forward in one pill and the workspace pill on the left; "Search or ask" centred on the
- * window (the sides take the same room, so the middle is the window's middle while they fit); Agora at the end, and
- * on Windows the window's buttons after it, full height at the edge.
+ * window (the sides take the same room, so the middle is the window's middle while they fit); on Windows the window's
+ * buttons at the end, full height at the edge. Agora is the nav pill's last button: no lone round button at the end.
  */
 .titlebar {
   position: relative;
@@ -162,17 +162,18 @@ html:not([data-pointer]) .titlebar__search:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
 }
-/* Agora at the bar's end, a round glass button as the conversation's pill buttons. */
-.titlebar__agora.ac-btn {
+/* Agora, the nav pill's last button: as round and quiet as back and forward beside it. */
+.titlebar__nav .titlebar__agora.ac-btn {
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
   border-radius: 999px;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
+  background: none;
+  box-shadow: none;
   color: var(--vd-ink-2);
 }
-.titlebar__agora.ac-btn:hover {
+.titlebar__nav .titlebar__agora.ac-btn:hover {
   background: var(--vd-chosen);
   color: var(--vd-ink);
 }
@@ -320,12 +321,14 @@ html[data-desktop]
   filter: grayscale(1);
 }
 /*
- * The right-click menu's quick reactions (`MenuAt`): quiet silver faces at rest, so the menu stays in the brand's black,
- * silver and lime as the app's own menus do; the one under the pointer or the keys shows its own colors.
+ * The right-click menu's quick reactions (`MenuAt`): quiet faces at rest, so the menu stays in the brand's black, silver
+ * and lime as the app's own menus do; the one under the pointer or the keys shows its own colors. Mostly grey with a
+ * trace of each one's own color: the flat heart then reads as the same kind of glyph as the shaded others, never as a
+ * grey icon among emoji.
  */
 html[data-desktop] .ac-menu__reaction:not(.ac-menu__reaction--more) {
-  filter: grayscale(1) contrast(1.05);
-  opacity: 0.85;
+  filter: grayscale(0.72) contrast(1.06);
+  opacity: 0.9;
   transition:
     filter 0.12s var(--out),
     opacity 0.12s var(--out);
@@ -338,4 +341,42 @@ html[data-desktop] .ac-menu__reaction[data-highlighted] {
   html[data-desktop] .ac-menu__reaction {
     transition: none;
   }
+}
+
+/* The title bar's workspace list (WorkspaceSwitcher.tsx `bar`): wide enough that its last row says what it does on one
+   line ("Adicionar workspace ou entrar em outra conta"), the open workspace's logo rounded as the pill's. */
+html[data-desktop] .vd-wsmenu {
+  width: 404px;
+}
+html[data-desktop] .vd-wsmenu__add .vd-wsmenu__text b {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vd-wsmenu__logo {
+  flex: none;
+  border-radius: 9px;
+}
+
+/* The last cell, every emoji: one face the size of the emoji beside it, its "+" small at its corner, in the menu's ink. */
+html[data-desktop] .ac-menu__reaction.ac-menu__reaction--more {
+  position: relative;
+  width: 32px;
+  padding-inline: 0;
+  color: var(--vd-ink-2);
+}
+html[data-desktop] .ac-menu__reaction--more > .ac-icon:first-child {
+  width: 18px;
+  height: 18px;
+  margin-inline-end: 3px;
+}
+html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
+  position: absolute;
+  top: 4px;
+  right: 1px;
+  width: 9px;
+  height: 9px;
+  stroke-width: 3.2;
 }

@@ -100,7 +100,17 @@
   color: var(--vd-ink);
 }
 html:not([data-pointer])
-  :is(.rh__chip, .rh__send, .rh__row, .rh__all, .rh-tc, .rh-pin, .rh-more__link, .rh-player__play):focus-visible,
+  :is(
+    .rh__chip,
+    .rh__send,
+    .rh__row,
+    .rh__all,
+    .rh-tc,
+    .rh-pin,
+    .rh-more__link,
+    .rh-player__play,
+    .rh-player__title
+  ):focus-visible,
 html:not([data-pointer]) .rh-tl__bar:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
@@ -201,7 +211,9 @@ html:not([data-pointer]) .rh-tl__bar:focus-visible {
   pointer-events: none;
   transition: opacity var(--dur-fast, 0.15s) ease;
 }
-.rh-player__caption b {
+.rh-player__caption :is(b, .rh-player__title) {
+  color: inherit;
+  text-decoration: none;
   font-size: 15px;
   font-weight: 700;
   line-height: 20px;
@@ -520,5 +532,22 @@ button.rh-tc {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: rgba(30, 32, 34, 0.9);
+  }
+}
+
+/*
+ * A phone, as phone.html?s=rev: the chips the mock has (the full list stays a tap away from the title and from
+ * "Também para ver"), no link under the actions (the title opens the full review), and a reel in a frame of its shape.
+ */
+@media (max-width: 760px) {
+  .rh__chip--all,
+  .rh-more__link {
+    display: none;
+  }
+  .rh-player[data-portrait] {
+    align-self: center;
+    width: auto;
+    height: min(56vh, 440px);
+    aspect-ratio: 9 / 16;
   }
 }

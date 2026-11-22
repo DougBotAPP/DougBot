@@ -241,9 +241,13 @@ html:not([data-pointer]) .wa-chat:focus-visible {
   overflow-wrap: anywhere;
   font-size: var(--text-lg);
 }
+/* The number (or who answers) on one line, cut at its end when the header is narrow (a phone). */
 .wa-conv__phone {
+  overflow: hidden;
   color: var(--muted);
   font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wa-conv__phone[data-agent="on"] {
   color: var(--agent);
@@ -652,6 +656,15 @@ a.wa-bubble__file {
   }
   .wa-conv__back {
     display: inline-flex;
+  }
+  /* The contact's name and number keep one line each and give way to the buttons beside them. */
+  .wa-conv__who {
+    flex: 1 1 0;
+  }
+  .wa-conv__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .wa-bubble {
     max-width: 86%;

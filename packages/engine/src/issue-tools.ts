@@ -29,6 +29,7 @@ import { can, getMembership, listMembers } from "./organizations";
 import { chosenAudience, personBehindCall, visibleToField } from "./requester";
 import { isRightHand, rightHandAway, rightHandReader } from "./right-hand";
 import { replyThreadOf } from "./runs";
+import { stepOutcomeOf } from "./step-outcome";
 import { type Audience, audienceOfConversation } from "./task-access";
 import { ensureTaskConversation } from "./task-conversation";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -602,6 +603,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
             }`,
             data: {
               issue: { id: i.id, number: i.number },
+              outcome: stepOutcomeOf("task_created", 1, { n: i.number }),
               ...(handed && !(handed instanceof Error) ? { handedTask: handed } : {}),
             },
           };
@@ -713,7 +715,10 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
           const added = newAssignees(latest.assignees, snapshotAssignees(before));
           return {
             content: `Updated ${await lineOf(deps, ctx, latest)}${filesNote(latest, files)}${await handOverLine(deps, ctx, latest, added)}`,
-            data: { issue: { id: latest.id, number: latest.number } },
+            data: {
+              issue: { id: latest.id, number: latest.number },
+              outcome: stepOutcomeOf("task_updated", 1, { n: latest.number }),
+            },
           };
         } catch (error) {
           return failed(error);

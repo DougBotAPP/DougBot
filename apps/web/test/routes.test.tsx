@@ -174,8 +174,8 @@ describe("route guards", () => {
     expect(nav.textContent).toContain("Acme");
     // Two approvals and the two proposals waiting, on Decisões, the one place for what waits on me.
     expect(screen().getByLabelText("4 coisas esperando você").textContent).toBe("4");
-    // The groups under Clientes, the agents and people (DMs) under Time.
-    for (const name of ["Clientes", "eng", "general", "Time", "Ada", "Atlas", "João"]) {
+    // The groups under Grupos (no client rooms here), the agents and people (DMs) under Time.
+    for (const name of ["Grupos", "eng", "general", "Time", "Ada", "Atlas", "João"]) {
       expect(nav.textContent).toContain(name);
     }
     // Money never shows in the sidebar (US$ 15,40 of US$ 60); the budget's use is the account menu's.

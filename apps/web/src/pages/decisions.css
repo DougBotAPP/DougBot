@@ -318,17 +318,60 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  /* At most two lines a row (the round-4 QA): the title, then who · where · when on one line, cut at its end. */
   .dc-row__meta {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) {
     height: 44px;
-    padding-inline: 14px;
+    padding-inline: 12px;
+    font-size: 12.5px;
+  }
+  /* The head's "···": the glyph alone, as quiet as the mock's corner, its 44 px box kept. */
+  .dc-head .dc-more.ac-btn {
+    background: none;
+    box-shadow: none;
+    color: var(--vd-ink-3);
   }
   .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
     display: none;
+  }
+}
+
+/* What was decided before: the page's last line, quiet (the mock's head has nothing beyond the search). */
+.dc-decided {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 6px 0;
+  color: var(--vd-ink-3);
+  font-size: 12.5px;
+}
+.dc-decided > nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.dc-decided > nav > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--vd-ink-2);
+  text-decoration: none;
+}
+.dc-decided > nav > a:hover {
+  color: var(--vd-ink);
+}
+/* The mock's rhythm at a desk's width: the first rows close under the head, each label close over its rows. */
+@media (min-width: 761px) {
+  .page.dc .dc-head {
+    margin-bottom: 0;
+  }
+  .page.dc .dc-section__label {
+    margin-top: 12px;
   }
 }

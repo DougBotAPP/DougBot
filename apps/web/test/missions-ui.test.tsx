@@ -29,8 +29,13 @@ describe("Missões", () => {
       "Uma missão é um trabalho longo de um agente, com plano, decisões e etapas.",
     );
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    // Missões is a view of Tarefas: one sidebar item, and Threads is none (a channel's header opens its threads).
-    expect(within(nav).getByRole("link", { name: /^Tarefas/ })).toBeTruthy();
+    // Missões is a view of Tarefas, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md): the sidebar marks
+    // Ferramentas, and has no Threads (a channel's header opens its threads) nor Missões of its own.
+    expect(
+      within(nav)
+        .getByRole("link", { name: /^Ferramentas/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
     expect(within(nav).queryByRole("link", { name: /^Threads/ })).toBeNull();
     expect(within(nav).queryByRole("link", { name: /^Missões/ })).toBeNull();
   });

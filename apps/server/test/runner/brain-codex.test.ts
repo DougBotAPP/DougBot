@@ -10,6 +10,7 @@ import {
   CodexEventMapper,
   CodexThreads,
   chatFolder,
+  codexAppPlan,
   codexBridgeOverrides,
   codexChatBreach,
   codexContextOverride,
@@ -19,6 +20,7 @@ import {
   codexRulesNear,
   codexThreadKey,
   codexThreadsFile,
+  codexTodoPlan,
   codexTurnArgs,
   handleCodexBrainTurn,
   runCodexTurn,
@@ -298,6 +300,64 @@ test("events: commands and edits are executed tool calls, our bridge's calls are
       '{"type":"item.completed","item":{"id":"c","type":"command_execution","command":"git push","aggregated_output":"","exit_code":null,"status":"declined"}}',
     ),
   ).toMatchObject([{ executed: { content: "Not allowed by Codex's sandbox.", isError: true } }]);
+});
+
+test("the to-do list and the app's plan become the run's plan", () => {
+  const m = new CodexEventMapper({ cwd: "/w" });
+  const todo = (type: string, done: boolean[]) =>
+    m.line(
+      JSON.stringify({
+        type,
+        item: {
+          id: "todo",
+          type: "todo_list",
+          items: done.map((completed, i) => ({ text: `Step ${i + 1}`, completed })),
+        },
+      }),
+    );
+  expect(todo("item.started", [false, false, false])).toEqual([
+    {
+      type: "plan",
+      items: [
+        { text: "Step 1", status: "in_progress" },
+        { text: "Step 2", status: "pending" },
+        { text: "Step 3", status: "pending" },
+      ],
+    },
+  ]);
+  expect(todo("item.updated", [true, true, false])).toEqual([
+    {
+      type: "plan",
+      items: [
+        { text: "Step 1", status: "completed" },
+        { text: "Step 2", status: "completed" },
+        { text: "Step 3", status: "in_progress" },
+      ],
+    },
+  ]);
+  expect(todo("item.completed", [true, true, true])[0]).toMatchObject({ type: "plan" });
+  // Another item started or updated says nothing new.
+  expect(m.line('{"type":"item.updated","item":{"id":"r","type":"reasoning","text":"x"}}')).toEqual([]);
+  expect(codexTodoPlan({ items: [] })).toBeNull();
+  expect(
+    codexAppPlan([
+      { step: "Ler", status: "completed" },
+      { step: "Montar", status: "inProgress" },
+      { step: "Mostrar", status: "pending" },
+      { step: 7, status: "pending" },
+    ]),
+  ).toEqual([
+    { text: "Ler", status: "completed" },
+    { text: "Montar", status: "in_progress" },
+    { text: "Mostrar", status: "pending" },
+  ]);
+  expect(codexAppPlan("x")).toBeNull();
+  // The wire keeps it.
+  expect(parseBrainEvent({ type: "plan", items: [{ text: "Ler", status: "completed" }] })).toEqual({
+    type: "plan",
+    items: [{ text: "Ler", status: "completed" }],
+  });
+  expect(parseBrainEvent({ type: "plan", items: [{ text: "Ler", status: "done" }] })).toBeNull();
 });
 
 test("turn end: failed turns, usage limits, a stream error with a bad exit, last.txt as the fallback answer", () => {

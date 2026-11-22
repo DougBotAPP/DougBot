@@ -244,7 +244,7 @@ describe("server restarts", () => {
     expect(JSON.stringify(work)).not.toContain("never sent");
   });
 
-  test("an ended call carries what it came to (its tool's summary), the line under it in the pane; never its output", async () => {
+  test("an ended call carries what it came to (its tool's counts), the line under it in the pane; never its output", async () => {
     const { run } = await interruptedRun();
     await addRunStep(f.db, run, "tool_call", { toolUseId: "toolu_posts", name: "instagram_list_posts", input: {} });
     await addRunStep(f.db, run, "tool_result", {
@@ -253,11 +253,12 @@ describe("server restarts", () => {
       isError: false,
       content: "raw output with a token abc123",
       external: true,
-      data: { summary: "18 posts em 3 contas" },
+      data: { outcome: { code: "posts_read", count: 18, of: 3 } },
     });
     const [listed] = await activeRunsIn(f.db, f.org.id, f.general.id);
     const posts = (listed?.work ?? []).find((c) => c.id === "toolu_posts");
-    expect(posts).toMatchObject({ running: false, result: "18 posts em 3 contas" });
+    expect(posts).toMatchObject({ running: false, outcome: { code: "posts_read", count: 18, of: 3 } });
+    expect(posts?.result).toBeUndefined();
     expect(JSON.stringify(listed?.work)).not.toContain("abc123");
   });
 

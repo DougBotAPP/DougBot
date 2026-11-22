@@ -1,6 +1,7 @@
-import { useChannels } from "@dougbot/client";
+import { useChannels, usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { previewBody } from "@dougbot/client/lib/message-body";
+import { clientRoomOf } from "@dougbot/client/lib/portal";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
@@ -11,6 +12,7 @@ import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ClientFaces } from "@/components/Sidebar";
+import { usePortalOn } from "@/components/SidebarSetup";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
 
@@ -31,11 +33,17 @@ export function HomeRoster() {
   const doug = dir.agents.find((a) => isRightHand(a));
   // Lime only while it works (the mock's "··· Montando o relatório semanal"); otherwise its role, muted.
   const working = useAgentPresence(doug?.id)?.work?.state === "working";
+  // Clientes holds the clients' rooms (a group matched to one of this workspace's portal clients, `clientRoomOf`); the
+  // other groups (#general, a team's HQs) are Grupos, as the sidebar's.
+  const portalOn = usePortalOn();
+  const portalClients = usePortalOverview(org.id, portalOn && Boolean(drawer?.compact)).data?.clients;
   if (!drawer?.compact) return null;
-  const clients = channels
+  const recent = channels
     .filter((c) => c.isMember && c.lastMessage)
-    .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""))
-    .slice(0, CLIENTS);
+    .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""));
+  const isClientRoom = (c: (typeof recent)[number]) => Boolean(portalClients && clientRoomOf(c, portalClients));
+  const clients = recent.filter(isClientRoom).slice(0, CLIENTS);
+  const groups = recent.filter((c) => !isClientRoom(c)).slice(0, CLIENTS);
   const time = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
   return (
@@ -56,40 +64,46 @@ export function HomeRoster() {
           </Link>
         </section>
       )}
-      {clients.length > 0 && (
-        <section aria-label={t("places.clients")}>
-          <h2 className="vd-roster__title">{t("places.clients")}</h2>
-          {clients.map((c) => {
-            const last = c.lastMessage;
-            if (!last) return null;
-            const body = previewBody(t, last.preview, last.meta ?? null, last.mediaKind);
-            const unread = looksUnread(c) ? (c.unreadCount ?? 0) : 0;
-            return (
-              <Link
-                key={c.id}
-                to="/org/$orgId/c/$channelId"
-                params={{ orgId: org.id, channelId: c.id }}
-                className="vd-roster__row"
-              >
-                <ClientFaces last={last} rightHandId={doug?.id ?? null} />
-                <span className="vd-roster__text">
-                  <b>{channelTitle(c)}</b>
-                  <small>
-                    {last.authorType === "person" && last.authorId === me.user.id
-                      ? `${t("shell.you")}: ${body}`
-                      : last.authorName
-                        ? `${shownName(last.authorName)}: ${body}`
-                        : body}
-                  </small>
-                </span>
-                <span className="vd-roster__end">
-                  <small>{time(last.createdAt)}</small>
-                  {unread > 0 && <span className="vd-roster__count">{badgeCount(unread)}</span>}
-                </span>
-              </Link>
-            );
-          })}
-        </section>
+      {[
+        { key: "clients", title: t("places.clients"), list: clients },
+        { key: "groups", title: t("shell.channels"), list: groups },
+      ].map(
+        ({ key, title, list }) =>
+          list.length > 0 && (
+            <section key={key} aria-label={title}>
+              <h2 className="vd-roster__title">{title}</h2>
+              {list.map((c) => {
+                const last = c.lastMessage;
+                if (!last) return null;
+                const body = previewBody(t, last.preview, last.meta ?? null, last.mediaKind);
+                const unread = looksUnread(c) ? (c.unreadCount ?? 0) : 0;
+                return (
+                  <Link
+                    key={c.id}
+                    to="/org/$orgId/c/$channelId"
+                    params={{ orgId: org.id, channelId: c.id }}
+                    className="vd-roster__row"
+                  >
+                    <ClientFaces last={last} rightHandId={doug?.id ?? null} />
+                    <span className="vd-roster__text">
+                      <b>{channelTitle(c)}</b>
+                      <small>
+                        {last.authorType === "person" && last.authorId === me.user.id
+                          ? `${t("shell.you")}: ${body}`
+                          : last.authorName
+                            ? `${shownName(last.authorName)}: ${body}`
+                            : body}
+                      </small>
+                    </span>
+                    <span className="vd-roster__end">
+                      <small>{time(last.createdAt)}</small>
+                      {unread > 0 && <span className="vd-roster__count">{badgeCount(unread)}</span>}
+                    </span>
+                  </Link>
+                );
+              })}
+            </section>
+          ),
       )}
     </div>
   );

@@ -133,3 +133,8 @@ html:not([data-pointer]) .tools-tile:focus-visible {
     line-height: 18px;
   }
 }
+
+/* "Mais": the tools after the mock's eight tiles, under their own small label, past the first screen. */
+.tools-more {
+  margin: 22px 0 0;
+}

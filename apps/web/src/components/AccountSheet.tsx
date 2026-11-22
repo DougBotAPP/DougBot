@@ -1,4 +1,5 @@
-import { useAiAccounts, useConnections } from "@dougbot/client";
+import { useAiAccounts, useCatalog, useConnections, useCustomServers } from "@dougbot/client";
+import { connectedItems } from "@dougbot/client/lib/connected";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, Icon, type IconName } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -34,7 +35,12 @@ export function AccountSheet({
   // The mock's counts beside the workspace's rows: who is in it, the apps connected, how much of the AI's plan is used
   // (its fullest window), each only once it is known. Read only while the sheet is open.
   const dir = useDirectory(org.id);
+  // What Apps conectados lists: the catalog's connections and the servers connected by address (a preset like
+  // Instagram or Canva is one of those), the same `connectedItems` its page and an agent's "Pode usar" read.
   const connections = useConnections(org.id, open).data;
+  const servers = useCustomServers(org.id, open).data;
+  const catalog = useCatalog().data?.connectors;
+  const apps = connections && servers ? connectedItems(connections, servers, catalog ?? []).length : null;
   const accounts = useAiAccounts(org.id, open).data?.accounts;
   const people = dir.members.length + dir.agents.length;
   const fullest = Math.max(-1, ...(accounts ?? []).flatMap((a) => (a.usage?.windows ?? []).map((w) => w.usedPercent)));
@@ -58,7 +64,7 @@ export function AccountSheet({
       section: "connectors",
       icon: "link",
       label: t("places.settings.entry.connectors"),
-      count: connections ? String(connections.length) : null,
+      count: apps === null ? null : String(apps),
     },
     {
       section: "usage",

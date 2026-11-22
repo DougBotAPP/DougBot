@@ -693,7 +693,8 @@
       "handoverFailedLead": "Log in met je e-mailadres, of toon een nieuwe code op het andere apparaat.",
       "connecting": "Verbinding afronden…",
       "refused": "Inloggen is niet afgerond.",
-      "refusedLead": "Ga terug naar de app om het opnieuw te proberen."
+      "refusedLead": "Ga terug naar de app om het opnieuw te proberen.",
+      "backToApp": "Terug naar de DougBot-app"
     },
     "refused": {
       "cancelled": "Inloggen is geannuleerd.",
@@ -16301,7 +16302,14 @@
     "phone": {
       "tokenInvalid": "De beldienst heeft dit token geweigerd.",
       "unreachable": "De beldienst was op dat adres niet bereikbaar.",
-      "noCredits": "De huisstem wordt betaald met credits, en die zijn hier niet beschikbaar."
+      "noCredits": "De huisstem wordt betaald met credits, en die zijn hier niet beschikbaar.",
+      "aboutLong": "Dat is te lang. Zeg in een paar woorden waar het gesprek over gaat.",
+      "aboutNeeded": "Zeg waar het gesprek over gaat.",
+      "noDoug": "Deze workspace heeft geen Doug om te bellen.",
+      "noLine": "Deze workspace heeft nog geen telefoonlijn gekoppeld.",
+      "notAllowed": "Alleen eigenaren en beheerders van de workspace kunnen om gesprekken vragen.",
+      "numberInvalid": "Schrijf het nummer met de landcode, zoals +31 6 12345678.",
+      "numberNeeded": "Je nummer is één keer nodig, met de landcode."
     },
     "review": {
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
@@ -22616,6 +22624,12 @@
     "soon": {
       "line": "Hier keur je posts en video's goed met je klanten, via een link die alleen van hen is.",
       "when": "Binnenkort"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carrousel",
+      "image": "afbeelding",
+      "story": "story"
     }
   },
   "dougTeam": {
@@ -24429,7 +24443,8 @@
         "dark": "Altijd donker"
       },
       "notificationsOn": "Aan",
-      "notificationsOff": "Uit"
+      "notificationsOff": "Uit",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "MCP-connectors",
@@ -24522,7 +24537,34 @@
       "noFiles": "Nog niets gemaakt in dit gesprek.",
       "noScreen": "Hier geen eigen computer.",
       "since_one": "{{count}} min geleden begonnen",
-      "since_other": "{{count}} min geleden begonnen"
+      "since_other": "{{count}} min geleden begonnen",
+      "outcome": {
+        "cards_created_one": "1 kaart gemaakt",
+        "cards_created_other": "{{count}} kaarten gemaakt",
+        "cards_updated_one": "1 kaart bijgewerkt",
+        "cards_updated_other": "{{count}} kaarten bijgewerkt",
+        "cards_moved_one": "1 kaart verplaatst",
+        "cards_moved_other": "{{count}} kaarten verplaatst",
+        "cards_deleted_one": "1 kaart verwijderd",
+        "cards_deleted_other": "{{count}} kaarten verwijderd",
+        "posts_read_one": "1 post gelezen",
+        "posts_read_other": "{{count}} posts gelezen",
+        "posts_in_client_one": "1 post bij 1 klant",
+        "posts_in_client_other": "{{count}} posts bij 1 klant",
+        "posts_in_clients_one": "1 post bij {{of}} klanten",
+        "posts_in_clients_other": "{{count}} posts bij {{of}} klanten",
+        "posts_sent_one": "1 post ter goedkeuring verstuurd",
+        "posts_sent_other": "{{count}} posts ter goedkeuring verstuurd",
+        "files_saved_one": "1 bestand opgeslagen",
+        "files_saved_other": "{{count}} bestanden opgeslagen",
+        "task_created": "Taak #{{n}} aangemaakt",
+        "task_updated": "Taak #{{n}} bijgewerkt",
+        "messages_sent_one": "Bericht verstuurd",
+        "messages_sent_other": "{{count}} berichten verstuurd",
+        "results_found_one": "1 resultaat",
+        "results_found_other": "{{count}} resultaten"
+      },
+      "planAt": "{{at}} van {{of}}"
     },
     "reviewWaiting_one": "{{count}} video om te beoordelen",
     "reviewWaiting_other": "{{count}} video's om te beoordelen",
@@ -24567,6 +24609,7 @@
       "title": "Je account en de workspace",
       "company": "Bedrijf",
       "switch": "Wisselen"
-    }
+    },
+    "searchShort": "Zoeken"
   }
 }

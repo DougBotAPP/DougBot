@@ -721,7 +721,8 @@
       "handoverFailedLead": "Войдите через почту или покажите новый код на другом устройстве.",
       "connecting": "Завершаем подключение…",
       "refused": "Вход не завершён.",
-      "refusedLead": "Вернитесь в приложение, чтобы попробовать снова."
+      "refusedLead": "Вернитесь в приложение, чтобы попробовать снова.",
+      "backToApp": "Вернуться в приложение DougBot"
     },
     "refused": {
       "cancelled": "Вход отменён.",
@@ -17259,7 +17260,14 @@
     "phone": {
       "tokenInvalid": "Сервис звонков отклонил этот токен.",
       "unreachable": "Не удалось связаться с сервисом звонков по этому адресу.",
-      "noCredits": "Встроенный голос оплачивается кредитами, а они здесь недоступны."
+      "noCredits": "Встроенный голос оплачивается кредитами, а они здесь недоступны.",
+      "aboutLong": "Слишком длинно. Опишите в нескольких словах, зачем звонок.",
+      "aboutNeeded": "Напишите, зачем звонок.",
+      "noDoug": "В этом рабочем пространстве нет Doug, чтобы позвонить.",
+      "noLine": "В этом рабочем пространстве ещё нет подключённой телефонной линии.",
+      "notAllowed": "Запрашивать звонки могут только владельцы и администраторы рабочего пространства.",
+      "numberInvalid": "Укажите номер с кодом страны, например +7 912 345-67-89.",
+      "numberNeeded": "Ваш номер нужен один раз, с кодом страны."
     },
     "review": {
       "noConversation": "Разговор, из которого пришла эта работа, архивирован."
@@ -23701,6 +23709,12 @@
     "soon": {
       "line": "Здесь вы будете согласовывать посты и видео с клиентами по ссылке, созданной только для них.",
       "when": "Скоро"
+    },
+    "typesLower": {
+      "reel": "рилс",
+      "carousel": "карусель",
+      "image": "изображение",
+      "story": "сторис"
     }
   },
   "dougTeam": {
@@ -25581,7 +25595,8 @@
         "dark": "Всегда тёмная"
       },
       "notificationsOn": "Включены",
-      "notificationsOff": "Выключены"
+      "notificationsOff": "Выключены",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "Коннекторы MCP",
@@ -25680,7 +25695,56 @@
       "since_one": "начато {{count}} мин назад",
       "since_few": "начато {{count}} мин назад",
       "since_many": "начато {{count}} мин назад",
-      "since_other": "начато {{count}} мин назад"
+      "since_other": "начато {{count}} мин назад",
+      "outcome": {
+        "cards_created_one": "{{count}} карточка создана",
+        "cards_created_few": "{{count}} карточки созданы",
+        "cards_created_many": "{{count}} карточек создано",
+        "cards_created_other": "{{count}} карточки создано",
+        "cards_updated_one": "{{count}} карточка обновлена",
+        "cards_updated_few": "{{count}} карточки обновлены",
+        "cards_updated_many": "{{count}} карточек обновлено",
+        "cards_updated_other": "{{count}} карточки обновлено",
+        "cards_moved_one": "{{count}} карточка перемещена",
+        "cards_moved_few": "{{count}} карточки перемещены",
+        "cards_moved_many": "{{count}} карточек перемещено",
+        "cards_moved_other": "{{count}} карточки перемещено",
+        "cards_deleted_one": "{{count}} карточка удалена",
+        "cards_deleted_few": "{{count}} карточки удалены",
+        "cards_deleted_many": "{{count}} карточек удалено",
+        "cards_deleted_other": "{{count}} карточки удалено",
+        "posts_read_one": "{{count}} пост просмотрен",
+        "posts_read_few": "{{count}} поста просмотрены",
+        "posts_read_many": "{{count}} постов просмотрено",
+        "posts_read_other": "{{count}} поста просмотрено",
+        "posts_in_client_one": "{{count}} пост у 1 клиента",
+        "posts_in_client_few": "{{count}} поста у 1 клиента",
+        "posts_in_client_many": "{{count}} постов у 1 клиента",
+        "posts_in_client_other": "{{count}} поста у 1 клиента",
+        "posts_in_clients_one": "{{count}} пост у {{of}} клиентов",
+        "posts_in_clients_few": "{{count}} поста у {{of}} клиентов",
+        "posts_in_clients_many": "{{count}} постов у {{of}} клиентов",
+        "posts_in_clients_other": "{{count}} поста у {{of}} клиентов",
+        "posts_sent_one": "{{count}} пост отправлен на согласование",
+        "posts_sent_few": "{{count}} поста отправлены на согласование",
+        "posts_sent_many": "{{count}} постов отправлено на согласование",
+        "posts_sent_other": "{{count}} поста отправлено на согласование",
+        "files_saved_one": "{{count}} файл сохранён",
+        "files_saved_few": "{{count}} файла сохранены",
+        "files_saved_many": "{{count}} файлов сохранено",
+        "files_saved_other": "{{count}} файла сохранено",
+        "task_created": "Задача #{{n}} создана",
+        "task_updated": "Задача #{{n}} обновлена",
+        "messages_sent_one": "{{count}} сообщение отправлено",
+        "messages_sent_few": "{{count}} сообщения отправлены",
+        "messages_sent_many": "{{count}} сообщений отправлено",
+        "messages_sent_other": "{{count}} сообщения отправлено",
+        "results_found_one": "{{count}} результат",
+        "results_found_few": "{{count}} результата",
+        "results_found_many": "{{count}} результатов",
+        "results_found_other": "{{count}} результата"
+      },
+      "planAt": "{{at}} из {{of}}"
     },
     "reviewWaiting_one": "{{count}} видео на проверку",
     "reviewWaiting_few": "{{count}} видео на проверку",
@@ -25733,6 +25797,7 @@
       "title": "Ваш аккаунт и рабочее пространство",
       "company": "Компания",
       "switch": "Сменить"
-    }
+    },
+    "searchShort": "Поиск"
   }
 }

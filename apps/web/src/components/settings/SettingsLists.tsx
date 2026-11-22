@@ -359,7 +359,10 @@ function DevRows() {
   );
 }
 
-/** Geral: the mock's six rows and Modo Dev; with Modo Dev on, its switch first and the technical groups under it. */
+/**
+ * Geral: the mock's six rows and Modo Dev; with Modo Dev on, the page ends with its switch and the technical groups
+ * under it, as the mock's (the business rows stay reachable above them).
+ */
 export function StartSection() {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -372,10 +375,10 @@ export function StartSection() {
       </header>
       {dev ? (
         <>
+          <GeneralRows />
           <DevModeCard />
           <h3 className="vd-settings__group">{t("settings.section.developer")}</h3>
           <DevRows />
-          <GeneralRows />
         </>
       ) : (
         <>
@@ -394,7 +397,7 @@ export function DeveloperSection() {
     <div className="vd-settings">
       <header className="vd-settings__head">
         <h2>
-          {t("settings.section.developer")} <span className="vd-devtag">DEV</span>
+          {t("settings.section.developer")} <span className="vd-devtag">{t("places.settings.devTag")}</span>
         </h2>
         <p>{t("settings.sectionText.developer")}</p>
       </header>

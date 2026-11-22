@@ -449,7 +449,7 @@ describe("the tools on top", () => {
 });
 
 describe("the sidebar's parts", () => {
-  test("space, no lines, between Fixado, Clientes and Time; Clientes and Time aren't categories", async () => {
+  test("space, no lines, between Fixado, the groups and Time; neither part is a category", async () => {
     const state = seedState();
     state.channelCategories = [{ id: "00000000-0000-4000-8000-0000000000f1", name: "Engenharia", position: 0 }];
     for (const c of state.channels) if (c.id === ENG_ID) c.categoryId = "00000000-0000-4000-8000-0000000000f1";
@@ -461,13 +461,14 @@ describe("the sidebar's parts", () => {
       within(nav()).getByRole("button", { name }).closest(".sidebar__section") as HTMLElement;
     expect(nav().querySelectorAll(".sidebar__divider")).toHaveLength(0);
     // The redesign (docs/adr/doug-0055-redesign-vidro.md): the places are on top, out of the list; Fixado opens it,
-    // then the groups (Clientes) and the people and agents (Time).
-    const clients = section("Clientes").closest(".sidebar__block");
+    // then the groups and the people and agents (Time). With no portal client among them, the groups' part is "Grupos"
+    // (only a client's room is under "Clientes", sidebar-clients.test.tsx).
+    const clients = section("Grupos").closest(".sidebar__block");
     // Clientes comes before Time (Fixado, above them, is no block of the order).
     const order = [...nav().querySelectorAll<HTMLElement>(".sidebar__block")].map((b) => b.dataset.section);
     expect(order.indexOf("channels")).toBeLessThan(order.indexOf("agents"));
     expect((clients as HTMLElement | null)?.dataset.section).toBe("channels");
-    for (const part of ["Clientes", "Time"]) {
+    for (const part of ["Grupos", "Time"]) {
       expect(section(part).classList.contains("sidebar__section--part")).toBe(true);
     }
     // The categories follow their part's channels, in its block.

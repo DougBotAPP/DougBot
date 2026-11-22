@@ -1,4 +1,5 @@
 import type { LiveRun } from "@dougbot/client";
+import { lowerFirst } from "@dougbot/client/lib/format";
 import { layWords } from "@dougbot/client/lib/lay-words";
 import { barStep } from "@dougbot/client/lib/work";
 import type { TFunction } from "i18next";
@@ -17,6 +18,6 @@ export function runStepWords(
 ) {
   const call = (run.work ?? []).findLast((w) => w.kind === "call");
   const own = call?.kind === "call" && call.running ? layWords(call.detail) : null;
-  if (own) return own.charAt(0).toLocaleLowerCase(locale) + own.slice(1);
+  if (own) return lowerFirst(own, locale);
   return barStep(t, run, locale, now, simple).replace(/…$/, "");
 }

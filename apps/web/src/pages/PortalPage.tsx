@@ -15,7 +15,7 @@ import {
   PageHeader,
   Segmented,
 } from "@dougbot/ui";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -157,6 +157,22 @@ function PortalHere() {
       title={t("places.session.more")}
     />
   );
+  // The client's face as the header draws it: its group's (who spoke last, the Doug over its corner), else its mark.
+  const who =
+    client &&
+    (group?.lastMessage && !logo ? (
+      // The group's faces on a wide screen (desk.html); the client's letter tile on a phone (phone.html?s=crono).
+      <>
+        <span className="portal-head-faces">
+          <ClientFaces last={group.lastMessage} rightHandId={rightHand?.id ?? null} />
+        </span>
+        <span className="portal-head-mark">
+          <ClientMark client={client} logo={logo} color={color} size={36} />
+        </span>
+      </>
+    ) : (
+      <ClientMark client={client} logo={logo} color={color} size={36} />
+    ));
   const moreItems = client && board.data && (
     <>
       <MenuItem icon="grid" onSelect={() => go({ client }, true)}>
@@ -170,6 +186,25 @@ function PortalHere() {
       </MenuItem>
     </>
   );
+  // The client page's menu: the board by stage, what was posted and the stages' legend; for who may change the board
+  // also a new list, sending, and how the client is known (its colour, logo and name).
+  const clientMenu = (trigger: ReactElement) =>
+    client && changes ? (
+      <ClientColorMenu client={client} onHidden={() => go({})} trigger={trigger}>
+        {moreItems}
+        <MenuSeparator />
+        <MenuItem icon="plus" onSelect={() => setNewList(true)}>
+          {t("portal.plan.newList")}
+        </MenuItem>
+        <MenuItem icon="send" onSelect={() => setSending({ card: null })}>
+          {t("portal.send")}
+        </MenuItem>
+      </ClientColorMenu>
+    ) : (
+      <Menu align="end" label={t("places.session.more")} trigger={trigger}>
+        {moreItems}
+      </Menu>
+    );
   return (
     <div className="page page--list portal">
       <PageHeader
@@ -201,13 +236,19 @@ function PortalHere() {
                 title={t("portal.allClients")}
                 onClick={() => go({})}
               />
-              {group?.lastMessage && !logo ? (
-                <span className="portal-head-faces">
-                  <ClientFaces last={group.lastMessage} rightHandId={rightHand?.id ?? null} />
-                </span>
-              ) : (
-                <ClientMark client={client} logo={logo} color={color} size={36} />
-              )}
+              {board.data
+                ? clientMenu(
+                    <button
+                      type="button"
+                      className="portal-head-who"
+                      // Named for its client: "Mais" is the phone's "···" beside the tabs.
+                      aria-label={`${summary?.name || portalClientName(client)} · ${t("places.session.more")}`}
+                      title={t("places.session.more")}
+                    >
+                      {who}
+                    </button>,
+                  )
+                : who}
             </>
           )
         }
@@ -249,25 +290,9 @@ function PortalHere() {
                   : []),
               ]}
             />
-            {/* "···": the board by stage, what was posted and the stages' legend; for who may change the board also
-                a new list, sending, and how the client is known (its colour, logo and name). On a phone it sits at
-                the header's top right, as the mock. */}
-            {changes ? (
-              <ClientColorMenu client={client} onHidden={() => go({})} trigger={moreButton}>
-                {moreItems}
-                <MenuSeparator />
-                <MenuItem icon="plus" onSelect={() => setNewList(true)}>
-                  {t("portal.plan.newList")}
-                </MenuItem>
-                <MenuItem icon="send" onSelect={() => setSending({ card: null })}>
-                  {t("portal.send")}
-                </MenuItem>
-              </ClientColorMenu>
-            ) : (
-              <Menu align="end" label={t("places.session.more")} trigger={moreButton}>
-                {moreItems}
-              </Menu>
-            )}
+            {/* "···" on a phone, at the header's top right as the mock; at a desk's width the client's face opens
+                the same menu (the mock's row has no "···"). */}
+            {clientMenu(moreButton)}
             {/* The schedule's two views, at the end of its tabs' row: its lists, or a calendar. */}
             {tab === "plan" && (
               <Segmented

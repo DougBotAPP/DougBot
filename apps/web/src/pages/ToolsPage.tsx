@@ -6,7 +6,9 @@ import {
   useOverview,
   useRoutines,
   useTaskManager,
+  useTasksUnread,
   useWhatsApp,
+  useWhatsAppChats,
 } from "@dougbot/client";
 import { type ToolTile, toolTilesHere } from "@dougbot/client/lib/places";
 import { badgeCount } from "@dougbot/client/lib/unread";
@@ -28,6 +30,8 @@ const TILE_TO = {
   memory: "/org/$orgId/memory",
 } as Record<ToolTile, string>;
 
+/** After the mock's eight, under "Mais": the tools the mock's Ferramentas doesn't show on its first screen. */
+const MORE = new Set<ToolTile>(["kanban", "wiki", "taskManager", "proposals", "notifications", "memory"]);
 /** The mock's names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
 const MOCK_NAMES = new Set<ToolTile>(["routines", "drive", "calendar", "team"]);
 /** How often the tiles' live lines ask again while the page is open (the task manager's own pace is 3 s). */
@@ -60,7 +64,17 @@ export function ToolsPage() {
   const overview = useOverview(org.id).data;
   const proposals = overview?.proposalsWaitingForMe ?? 0;
   const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT).data?.counts.waitingYou ?? 0;
-  const counts: Partial<Record<ToolTile, number>> = { notifications: unread, proposals, issues: missions };
+  // Tarefas counts what waits on me there (missions for my ok, tasks with something I haven't read); WhatsApp, its
+  // conversations with messages nobody read yet (the number this person sees first), as the mock's tiles ("9", "4").
+  const tasksNew = useTasksUnread(org.id).unread;
+  const firstNumber = whatsappOn ? (whatsapp?.accounts[0]?.id ?? null) : null;
+  const chats = useWhatsAppChats(org.id, firstNumber).data?.pages.flatMap((p) => p.chats) ?? [];
+  const counts: Partial<Record<ToolTile, number>> = {
+    notifications: unread,
+    proposals,
+    issues: missions + tasksNew,
+    whatsapp: chats.filter((c) => c.unread > 0).length,
+  };
   const tasks = useTaskManager(org.id, { pollMs: LIVE_MS });
   const working = tasks.data?.tasks.length ?? 0;
   const routines = useRoutines(org.id);
@@ -99,6 +113,21 @@ export function ToolsPage() {
   };
   const icon = (id: Exclude<ToolTile, "whatsapp">) =>
     id === "notifications" ? "bell" : id === "memory" ? "star" : SIDEBAR_TOOLS[id].icon;
+  const tile = (id: ToolTile) => {
+    const count = counts[id] ?? 0;
+    return (
+      <li key={id}>
+        <Link to={TILE_TO[id]} params={{ orgId: org.id }} className="tools-tile vd-card" data-tool={id}>
+          <span className="tools-tile__icon">
+            {id === "whatsapp" ? <WhatsAppMark size={18} /> : <Icon name={icon(id)} size={18} />}
+          </span>
+          {count > 0 && <span className="tools-tile__count">{badgeCount(count)}</span>}
+          <span className="tools-tile__name">{label(id)}</span>
+          <span className="tools-tile__hint">{hint(id)}</span>
+        </Link>
+      </li>
+    );
+  };
   return (
     <div className="page tools-page">
       <PageHeader
@@ -106,29 +135,24 @@ export function ToolsPage() {
         meta={t("places.toolsLead")}
         actions={
           // The phone's small search beside the title (phone.html); hidden on a wide window (vidro.css).
-          <button type="button" className="vd-home-search vd-pill" onClick={openPalette}>
+          <button
+            type="button"
+            className="vd-home-search vd-pill"
+            aria-label={t("places.search")}
+            onClick={openPalette}
+          >
             <Icon name="search" size={14} />
-            <span>{t("places.search")}</span>
+            <span>{t("places.searchShort")}</span>
           </button>
         }
       />
-      <ul className="tools-grid">
-        {tiles.map((id) => {
-          const count = counts[id] ?? 0;
-          return (
-            <li key={id}>
-              <Link to={TILE_TO[id]} params={{ orgId: org.id }} className="tools-tile vd-card" data-tool={id}>
-                <span className="tools-tile__icon">
-                  {id === "whatsapp" ? <WhatsAppMark size={18} /> : <Icon name={icon(id)} size={18} />}
-                </span>
-                {count > 0 && <span className="tools-tile__count">{badgeCount(count)}</span>}
-                <span className="tools-tile__name">{label(id)}</span>
-                <span className="tools-tile__hint">{hint(id)}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      <ul className="tools-grid">{tiles.filter((id) => !MORE.has(id)).map(tile)}</ul>
+      {tiles.some((id) => MORE.has(id)) && (
+        <>
+          <h2 className="vd-label tools-more">{t("shell.more")}</h2>
+          <ul className="tools-grid">{tiles.filter((id) => MORE.has(id)).map(tile)}</ul>
+        </>
+      )}
     </div>
   );
 }

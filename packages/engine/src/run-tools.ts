@@ -33,6 +33,7 @@ import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
+import { type StepOutcome, stepOutcome } from "./step-outcome";
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
 import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
@@ -455,6 +456,7 @@ export interface RunToolScope {
 type ChipEnd = {
   failed?: boolean;
   result?: string | null;
+  outcome?: StepOutcome | null;
   slip?: boolean;
   held?: boolean;
   why?: string;
@@ -467,6 +469,7 @@ type ChipEnd = {
 const endFields = (end: ChipEnd) => ({
   ...(end.failed ? { failed: true } : {}),
   ...(end.result ? { result: end.result } : {}),
+  ...(end.outcome ? { outcome: end.outcome } : {}),
   ...(end.slip ? { slip: true } : {}),
   ...(end.held ? { held: true } : {}),
   ...(end.why ? { why: end.why } : {}),
@@ -603,6 +606,7 @@ export async function invokeWithChip(
                   content: outcome.output.content,
                   data: outcome.output.data ?? null,
                 }),
+                outcome: stepOutcome({ isError: outcome.output.isError === true, data: outcome.output.data ?? null }),
                 slip: outcome.output.isError === true && codeOf(outcome.output.content) === "tool.invalid_input",
                 ...gatewayRefusal(outcome.output),
                 autoApproved: outcome.autoApproved,

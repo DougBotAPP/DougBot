@@ -91,6 +91,29 @@ body {
   background: color-mix(in srgb, var(--vd-ink) 5%, transparent);
   color: var(--vd-ink-2);
 }
+/* The request card fits the popover's middle down to its buttons (it's the one thing there that waits on a person):
+   the path on one line, "Liberar para" on the switch's own line, the parts closer. */
+.dk-req {
+  gap: 8px;
+  padding: 10px 12px;
+}
+.dk-req__quote {
+  padding-block: 6px;
+}
+.dk-req__fold {
+  padding-block: 6px;
+}
+.dk-req__foldtext .dk-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dk-req__for {
+  column-gap: 6px;
+  row-gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 
 /* The menu's rows: the web's sidebar places (hover and focus a pill, icons silver). */
 .dk-mi,
@@ -137,6 +160,17 @@ body {
 }
 .dk-mi__end > .ac-icon + .ac-kbd {
   margin-left: 6px;
+}
+/* A row's quiet action words at its end ("Ver novidades"), in the shortcuts' silver; the update's row shows the brand's
+   lime dot at its icon so a version waiting still catches the eye without a lime button. */
+.dk-mi__hint {
+  color: var(--vd-ink-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dk-psec--update .dk-mi > .ac-icon {
+  color: var(--vd-accent);
 }
 .dk-psec + .dk-psec,
 .dk-pop__foot--ruled > .dk-psec:first-child {
@@ -219,6 +253,20 @@ body {
 }
 .dk-crow {
   border-top-color: var(--vd-hair);
+}
+/* The card's last row keeps room under it inside the rim, as the web's settings groups do. */
+.dk-card {
+  padding-bottom: 4px;
+}
+/* Preferences' title over its sections, as the web's Ajustes: Manrope at the sections' left edge. */
+.dk-pnav__title {
+  margin: 4px 0 10px;
+  padding: 0 10px;
+  font-family: var(--db-f-titulo);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--vd-ink);
 }
 .dk-crow__text small {
   color: var(--vd-ink-3);
@@ -405,18 +453,14 @@ body[data-window="popover"] .dk-dev {
     0 12px 28px -14px rgba(0, 0, 0, 0.55);
 }
 .dk-choose__where {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 0 14px 0 12px;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
   animation: dk-fade-up 0.25s var(--out) both;
 }
 .dk-choose__list .ac-optrow {

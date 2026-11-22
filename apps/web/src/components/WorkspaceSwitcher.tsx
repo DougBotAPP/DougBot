@@ -140,6 +140,14 @@ function WorkspaceSwitcherList({ onDone }: { onDone: () => void }) {
       <ul className="vd-wsmenu__list">
         {rows.map((r) => {
           const shown = look({ id: r.id, name: r.name, logo: r.logo }, "md", 32);
+          // The open workspace with no logo of its own wears the pill's (the official logo), so the list opens on the
+          // same mark that opened it; the others keep their letter, which tells them apart.
+          const leading =
+            r.current && !r.logo && !shown.personal ? (
+              <DougLogoImage size={32} className="vd-wsmenu__logo" label="" />
+            ) : (
+              shown.leading
+            );
           const who = r.group && !r.group.here ? (r.group.account?.email ?? r.group.name) : null;
           return (
             <li key={`${r.group?.server ?? ""}:${r.group?.account?.userId ?? ""}:${r.id}`}>
@@ -153,7 +161,7 @@ function WorkspaceSwitcherList({ onDone }: { onDone: () => void }) {
                   else if (!r.current) void navigate({ to: "/org/$orgId", params: { orgId: r.id } });
                 }}
               >
-                {shown.leading}
+                {leading}
                 <span className="vd-wsmenu__text">
                   <b>{shown.name}</b>
                   {who && <small>{who}</small>}

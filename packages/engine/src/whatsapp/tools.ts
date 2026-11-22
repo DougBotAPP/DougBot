@@ -2,6 +2,7 @@ import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, inArray, isNotNull, lt, or, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { runPerson } from "../authority";
+import { stepOutcomeOf } from "../step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import { accountToken, publishWhatsAppChanged, type WhatsAppAccountRow, type WhatsAppDeps } from "./accounts";
@@ -394,7 +395,7 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
           await publishWhatsAppChanged(deps, account, { chatId: chat.id });
           return {
             content: `Sent the file (as ${sent.kind === "audio" ? "a voice message" : `a ${sent.kind}`}) to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
-            data: { whatsappChatId: chat.id, whatsappMessageId: sent.id },
+            data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
           };
         }
         const sent = await gateway.sendText(await accountToken(deps, account), { to: chat.jid, text });
@@ -415,7 +416,7 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
         await publishWhatsAppChanged(deps, account, { chatId: chat.id });
         return {
           content: `Sent to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
-          data: { whatsappChatId: chat.id, whatsappMessageId: sent.id },
+          data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
         };
       } catch (error) {
         return failed(error);

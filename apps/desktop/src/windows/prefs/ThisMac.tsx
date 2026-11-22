@@ -23,9 +23,9 @@ import {
   type IconName,
   Input,
   Menu,
+  MenuCheckboxItem,
   MenuItem,
   Select,
-  Switch,
 } from "@dougbot/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -190,7 +190,6 @@ export function ThisMacCards({
         {top}
         {homes.map((h, i) => {
           const org = orgName(h);
-          const id = `mac-agents-${h.homeId}`;
           const agents = h.status?.agents ?? [];
           const server = homeServer(h);
           const orgId = h.status?.org?.id;
@@ -199,7 +198,6 @@ export function ThisMacCards({
             <PrefRow
               key={h.homeId}
               lead={<OrgTile logo={h.logo} size="lg" />}
-              htmlFor={id}
               title={org}
               hint={hint(org)}
               chip={<ConnectionChip status={h.status} running={h.running} />}
@@ -222,49 +220,50 @@ export function ThisMacCards({
                     .join(" · ")}
                 </>
               }
+              // One control at the row's end, as the glass rows elsewhere: its "···" holds whether the agents work here
+              // (the chip says "Pausado" when they don't), opening it, who may use it and leaving.
               end={
-                <>
-                  <Switch
-                    id={id}
-                    aria-describedby={`${id}-hint`}
+                <Menu
+                  align="end"
+                  label={t("desktop.prefs.thisMac.more", { org })}
+                  trigger={
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      icon="more"
+                      aria-label={t("desktop.prefs.thisMac.more", { org })}
+                    />
+                  }
+                >
+                  <MenuCheckboxItem
                     checked={h.status?.paused?.paused !== true}
                     disabled={pending !== null}
                     onCheckedChange={(on) => void setAgents(h, on)}
-                  />
-                  <Menu
-                    align="end"
-                    label={t("desktop.prefs.thisMac.more", { org })}
-                    trigger={
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        iconOnly
-                        icon="more"
-                        aria-label={t("desktop.prefs.thisMac.more", { org })}
-                      />
-                    }
+                    description={t("desktop.prefs.thisMac.letAgentsDesc")}
                   >
-                    {server && orgId && (
-                      <MenuItem
-                        icon="external"
-                        onSelect={() => void host.openExternal(`${server}/org/${encodeURIComponent(orgId)}`)}
-                      >
-                        {t("desktop.common.open")}
-                      </MenuItem>
-                    )}
-                    {targets[i]?.server && targets[i]?.orgId && (
-                      <MenuItem icon="audienceEveryone" onSelect={() => setWho(h.homeId)}>
-                        {t("desktop.prefs.thisMac.who")}
-                      </MenuItem>
-                    )}
-                    {/* The server here's own organizations work here by its rule (its computer, ADR 0060). */}
-                    {!here && onLeave && (
-                      <MenuItem icon="arrowRight" danger onSelect={() => onLeave(h)}>
-                        {t("desktop.prefs.general.leave")}
-                      </MenuItem>
-                    )}
-                  </Menu>
-                </>
+                    {t("desktop.prefs.thisMac.agents")}
+                  </MenuCheckboxItem>
+                  {server && orgId && (
+                    <MenuItem
+                      icon="external"
+                      onSelect={() => void host.openExternal(`${server}/org/${encodeURIComponent(orgId)}`)}
+                    >
+                      {t("desktop.common.open")}
+                    </MenuItem>
+                  )}
+                  {targets[i]?.server && targets[i]?.orgId && (
+                    <MenuItem icon="audienceEveryone" onSelect={() => setWho(h.homeId)}>
+                      {t("desktop.prefs.thisMac.who")}
+                    </MenuItem>
+                  )}
+                  {/* The server here's own organizations work here by its rule (its computer, ADR 0060). */}
+                  {!here && onLeave && (
+                    <MenuItem icon="arrowRight" danger onSelect={() => onLeave(h)}>
+                      {t("desktop.prefs.general.leave")}
+                    </MenuItem>
+                  )}
+                </Menu>
               }
             />
           );
