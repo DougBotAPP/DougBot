@@ -4,8 +4,10 @@ import { keepWhole } from "@dougbot/client/lib/format";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Icon, Text } from "@/ui";
+import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
+import { Button, Icon, Text, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { ChoicesCard } from "../blocks/ChoicesCard";
 import { LiveBlockCard } from "../blocks/LiveBlock";
@@ -27,7 +29,7 @@ import {
   VIDEO_EXT,
   videoHeight,
 } from "./logic";
-import { useArtifacts, useRemoteFile } from "./source";
+import { thumbSource, useArtifacts, useRemoteFile } from "./source";
 import { VideoPlayer } from "./VideoPlayer";
 
 /**
@@ -50,10 +52,38 @@ export interface MessageFile {
 
 /** Widest a picture block gets in a message. */
 const MAX_WIDTH = 300;
+/** A row of options (two or three pictures to pick from): the column's width, up to a tablet's reading width. */
+const ROW_MAX_WIDTH = 420;
 /** Between two tiles in a row. */
 const GAP = 8;
+/**
+ * A picture's fade in as it comes: on the phones only. On the web (the screen harness) expo-image's fade matches its
+ * pictures by identity, which a second run of its effect breaks, and a loaded picture stayed at no opacity, black.
+ */
+const FADE_MS = Platform.OS === "web" ? 0 : 160;
 
-export function MessageFiles({ files, align = "start" }: { files: MessageFile[]; align?: "start" | "end" }) {
+export function MessageFiles({
+  files,
+  align = "start",
+  pick,
+  saved = 0,
+  onUse,
+  onChange,
+}: {
+  files: MessageFile[];
+  align?: "start" | "end";
+  /**
+   * An agent's options (pictures side by side): the one it marked (`meta.pick`); undefined for a person's files. With
+   * no mark (null), the first picture is the one it offers.
+   */
+  pick?: string | null;
+  /** How many of these files its proof saved in the Drive: "Salvei as 3 em Arquivos" under them. */
+  saved?: number;
+  /** The conversation's open offer: "Usar a 1ª" answers with the pick, "Mudar algo" answers it in the field. */
+  onUse?: (n: number) => void;
+  onChange?: () => void;
+}) {
+  const { t } = useTranslation();
   const orgId = useOrgId();
   const live = files.filter((f) => !f.deleted);
   const queries = useArtifacts(
@@ -91,6 +121,8 @@ export function MessageFiles({ files, align = "start" }: { files: MessageFile[];
   });
   const removed = files.filter((f) => f.deleted);
   const blockWidth = Math.min(width || MAX_WIDTH, MAX_WIDTH);
+  // Options side by side take the words' whole column (the mockups' `.posts`), each tall as a post stands.
+  const rowWidth = width > 0 ? Math.min(width, ROW_MAX_WIDTH) : blockWidth;
   // Beside other attachments, pictures are tiles too: one grid, never a deck next to a file.
   const tiles =
     others.length > 0
@@ -104,6 +136,15 @@ export function MessageFiles({ files, align = "start" }: { files: MessageFile[];
   const halfWidth = Math.floor((blockWidth - GAP) / 2);
 
   const [only] = pictures;
+  // An agent's options: the picture it marked, else the first; a person's pictures are no offer.
+  const chosenAt =
+    pick === undefined || pictures.length < 2 || pictures.length > ROW_MAX
+      ? -1
+      : Math.max(
+          0,
+          pictures.findIndex((p) => p.file.id === pick),
+        );
+  const chosen = chosenAt >= 0 ? (pictures[chosenAt]?.file.id ?? null) : null;
   // A lone picture of known size: its own shape from the first frame (its file's details, else its ref).
   const onlyBox = only
     ? singleImageBox(
@@ -125,7 +166,26 @@ export function MessageFiles({ files, align = "start" }: { files: MessageFile[];
 
   return (
     <View onLayout={onWidth} style={[styles.wrap, align === "end" && styles.end]}>
-      {pictures.length > 1 ? <ImageStack images={pictures} width={blockWidth} /> : null}
+      {/* Two or three pictures side by side (the redesign's `.posts`: options to pick from at a glance); more stack. */}
+      {pictures.length > 1 && pictures.length <= ROW_MAX ? (
+        <PictureRow pictures={pictures} width={rowWidth} chosen={chosen} />
+      ) : null}
+      {chosenAt >= 0 && onUse && onChange ? (
+        // The offer's two answers, under the options (the mockups' `.pick`): the green one uses the checked picture.
+        <View style={[styles.pickActs, { width: rowWidth }]}>
+          <View style={styles.pickMain}>
+            <Button
+              variant="primary"
+              wide
+              label={t("mobile.vidro.chat.pick.use", { n: chosenAt + 1 })}
+              onPress={() => onUse(chosenAt + 1)}
+            />
+          </View>
+          <Button variant="secondary" label={t("mobile.vidro.chat.pick.change")} onPress={onChange} />
+        </View>
+      ) : null}
+      {saved > 0 && pictures.length > 1 ? <SavedLine count={saved} /> : null}
+      {pictures.length > ROW_MAX ? <ImageStack images={pictures} width={blockWidth} /> : null}
       {only && onlyBox && pictures.length === 1 ? (
         <View style={{ width: onlyBox.width }}>
           <InlineImage
@@ -191,8 +251,7 @@ function InlineImage({
   const orgId = useOrgId();
   const c = useColors();
   const version = detail?.shownVersion ?? file.version;
-  const link = useRemoteFile(orgId, file.id, version);
-  const [failed, setFailed] = useState(false);
+  const picture = usePictureSource(orgId, file.id, version);
   return (
     <Pressable
       onPress={onPress}
@@ -205,23 +264,171 @@ function InlineImage({
         pressed && styles.pressed,
       ]}
     >
-      {link.data && !failed ? (
-        <Image
-          source={{ uri: link.data.uri, headers: link.data.headers, cacheKey: `${file.id}@${version ?? "latest"}` }}
-          recyclingKey={`${file.id}@${version ?? "latest"}`}
-          contentFit="contain"
-          transition={160}
-          style={StyleSheet.absoluteFill}
-          onError={() => setFailed(true)}
-          accessible={false}
+      <PictureUnder shown={picture.shown} size={22} />
+      <Image
+        source={picture.source}
+        placeholder={picture.placeholder}
+        placeholderContentFit="contain"
+        recyclingKey={picture.key}
+        contentFit="contain"
+        transition={FADE_MS}
+        style={StyleSheet.absoluteFill}
+        onDisplay={picture.onDisplay}
+        onError={picture.onError}
+        accessible={false}
+      />
+    </Pressable>
+  );
+}
+
+/**
+ * How a picture of a message draws: its small copy at once (`thumbSource`), the full file once its link comes, back to
+ * the small copy if the full one fails; `shown` once either is on screen (the glyph under it leaves then).
+ */
+function usePictureSource(orgId: string, id: string, version: number | undefined) {
+  const link = useRemoteFile(orgId, id, version);
+  const [fullFailed, setFullFailed] = useState(false);
+  const [shown, setShown] = useState(false);
+  const thumb = useMemo(() => thumbSource(orgId, id), [orgId, id]);
+  const key = `${id}@${version ?? "latest"}`;
+  const full = link.data ? { uri: link.data.uri, headers: link.data.headers, cacheKey: key } : null;
+  const source = full && !fullFailed ? full : thumb;
+  return {
+    source,
+    // The small copy stands in while the full picture comes, never while it is the picture itself: the same address
+    // as both left the web's image (one animation key for the two) at no opacity, a black tile.
+    placeholder: source === full ? thumb : undefined,
+    key,
+    shown,
+    onDisplay: () => setShown(true),
+    // Only the full file's failure counts: a server with no small copy still shows the picture once its link comes.
+    onError: () => {
+      if (full && source === full) setFullFailed(true);
+    },
+  };
+}
+
+/** The image glyph under a picture: what shows while it comes or when it can't (offline), never a black tile. */
+function PictureUnder({ shown, size }: { shown: boolean; size: number }) {
+  const c = useColors();
+  if (shown) return null;
+  return (
+    <View style={styles.center} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon name="image" size={size} color={c.faint} />
+    </View>
+  );
+}
+
+/** The most pictures drawn side by side; past it they stack (`ImageStack`). */
+const ROW_MAX = 3;
+/** A picture in the row stands (the mockups' `.post`: 150 tall at about 104 wide). */
+const ROW_RATIO = 1.44;
+
+/** Two or three pictures in one row, each as tall as a post stands, tapping one opens the viewer at it. */
+function PictureRow({
+  pictures,
+  width,
+  chosen = null,
+}: {
+  pictures: { file: MessageFile; detail: ArtifactDetail | undefined }[];
+  width: number;
+  /** The option the agent offers: a lime rim and its check. */
+  chosen?: string | null;
+}) {
+  const each = Math.floor((width - GAP * (pictures.length - 1)) / pictures.length);
+  const list = encodeFileList(
+    pictures.map((p) => ({ id: p.file.id, version: p.detail?.shownVersion ?? p.file.version })),
+  );
+  return (
+    <View style={[styles.row, { width }]}>
+      {pictures.map((p, i) => (
+        <RowPicture
+          key={p.file.id}
+          file={p.file}
+          detail={p.detail}
+          width={each}
+          height={Math.round(Math.min(each * ROW_RATIO, 180))}
+          chosen={p.file.id === chosen}
+          onPress={() => router.push({ pathname: "/images", params: { files: list, at: String(i) } })}
         />
-      ) : null}
-      {failed || link.isError ? (
-        <View style={styles.center}>
-          <Icon name="image" size={22} color={c.faint} />
+      ))}
+    </View>
+  );
+}
+
+function RowPicture({
+  file,
+  detail,
+  width,
+  height,
+  chosen = false,
+  onPress,
+}: {
+  file: MessageFile;
+  detail: ArtifactDetail | undefined;
+  width: number;
+  height: number;
+  chosen?: boolean;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const c = useColors();
+  const version = detail?.shownVersion ?? file.version;
+  // Every option draws its small copy at once, the agent's pick included (it shared its file with a decision's
+  // thumbnail and used to come last, black on the way).
+  const picture = usePictureSource(orgId, file.id, version);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={detail?.title || file.title || t("mobile.files.openImage")}
+      style={({ pressed }) => [
+        styles.post,
+        { width, height, backgroundColor: c.sunken, borderColor: c.line2 },
+        pressed && styles.pressed,
+      ]}
+    >
+      <PictureUnder shown={picture.shown} size={20} />
+      <Image
+        source={picture.source}
+        placeholder={picture.placeholder}
+        placeholderContentFit="cover"
+        recyclingKey={picture.key}
+        contentFit="cover"
+        transition={FADE_MS}
+        style={StyleSheet.absoluteFill}
+        onDisplay={picture.onDisplay}
+        onError={picture.onError}
+        accessible={false}
+      />
+      {/* The pick's lime rim over the picture, never a change to the tile's own box: the picture under it keeps its
+          place and never draws again when the pick arrives. */}
+      {chosen ? <View pointerEvents="none" style={styles.chosen} /> : null}
+      {chosen ? (
+        <View style={styles.check}>
+          <Icon name="check" size={12} color="#0A0A0A" />
         </View>
       ) : null}
     </Pressable>
+  );
+}
+
+/** "Salvei as 3 em Arquivos": the files' proof (doug-0040), one quiet line with the lime check, under the options. */
+function SavedLine({ count }: { count: number }) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const lime = scheme === "dark" ? "#9CFA05" : "#3F8500";
+  return (
+    <View style={styles.saved}>
+      <View style={[styles.savedDot, { borderColor: lime }]}>
+        <Icon name="check" size={9} color={lime} />
+      </View>
+      <RNText style={[styles.savedText, { color: ink.ink3 }]}>
+        {count === 1 ? t("mobile.vidro.chat.pick.savedOne") : t("mobile.vidro.chat.pick.saved", { count })}
+      </RNText>
+    </View>
   );
 }
 
@@ -331,6 +538,43 @@ const styles = StyleSheet.create({
   gridEnd: { justifyContent: "flex-end" },
   end: { alignItems: "flex-end" },
   shot: { borderRadius: 14, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: "row", gap: GAP },
+  post: { borderRadius: 14, overflow: "hidden", borderWidth: 1 },
+  // The offered option: the lime rim (the mockups' `.post.pick`) and its check in the corner.
+  chosen: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 13,
+    borderColor: "#9CFA05",
+    borderWidth: 2,
+  },
+  check: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#9CFA05",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pickActs: { flexDirection: "row", gap: 8, marginTop: 10 },
+  pickMain: { flex: 1 },
+  // 11 under the buttons (the mockup's gap), their own touch room counted.
+  saved: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  savedDot: {
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    borderWidth: 1.2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  savedText: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17 },
   center: {
     position: "absolute",
     top: 0,

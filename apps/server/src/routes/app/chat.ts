@@ -165,10 +165,24 @@ export function chatRoutes(deps: AppDeps) {
                       id: z.uuid(),
                       title: z.string(),
                       plan: z.object({ done: z.number().int(), total: z.number().int() }).nullable(),
+                      steps: z
+                        .array(
+                          z.object({
+                            text: z.string(),
+                            state: z.enum(["todo", "doing", "done"]),
+                            detail: z.string().nullable(),
+                          }),
+                        )
+                        .openapi({
+                          description:
+                            "Its plan's steps in the agent's own words, each with what it found or uses (`detail`).",
+                        }),
                       since: z.string(),
                     })
                     .nullable()
-                    .openapi({ description: "Long work in the background (ADR 0121): its title, plan and start." }),
+                    .openapi({
+                      description: "Long work in the background (ADR 0121): its title, plan, steps and start.",
+                    }),
                   forAgentId: z.uuid().nullable().openapi({
                     description:
                       "Work another agent handed it: that agent. It is listed where it was handed off (`channelId`, `threadId`), never in the two agents' DM.",
@@ -447,6 +461,48 @@ export function chatRoutes(deps: AppDeps) {
                   description:
                     "Work in the background (a routine's, or long work, ADR 0121): not the conversation's working row.",
                 }),
+                work: z
+                  .array(
+                    z.object({
+                      id: z.string(),
+                      tool: z.string(),
+                      connector: z.string().nullable(),
+                      service: z.string().nullable().optional(),
+                      serviceIcon: z.string().nullable().optional(),
+                      detail: z.string().nullable(),
+                      running: z.boolean(),
+                      since: z.number(),
+                      failed: z.boolean().optional(),
+                      result: z.string().optional().openapi({
+                        description:
+                          "Once it ended: what it delivered in a few words (a file's title, a task's number), never its output.",
+                      }),
+                      outcome: z
+                        .object({
+                          code: z.string(),
+                          count: z.number().int(),
+                          of: z.number().int().optional(),
+                          n: z.number().int().optional(),
+                        })
+                        .optional()
+                        .openapi({
+                          description:
+                            'Once a call that did work ended: its counts, which the apps put in words (`places.run.outcome.<code>`: "3 cartões movidos").',
+                        }),
+                    }),
+                  )
+                  .optional()
+                  .openapi({
+                    description:
+                      "A running run's latest calls (the fields the task manager's steps show, never a tool's input or output), so its steps show again after a reload.",
+                  }),
+                plan: z
+                  .array(z.object({ text: z.string(), state: z.enum(["done", "now", "next"]) }))
+                  .optional()
+                  .openapi({
+                    description:
+                      "A running run's plan as its computer brain last said it (Claude Code's TodoWrite, Codex's plan), the same as `agent.plan`: each step's words (the model's, plain, one line) and whether it is done, under way now or still to come. Absent on the API, whose runs keep none.",
+                  }),
               }),
             ),
             consults: z

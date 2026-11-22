@@ -159,7 +159,12 @@ test("an agent of the workspace reads and fills a board with its tools; nothing 
     checklist: [{ text: "Roteiro" }, { text: "Gravação", done: true }],
   });
   const cardId = (added.data as { cardId: string }).cardId;
-  await call("save_board_card", { card_id: cardId, list_id: w2?.id, done: true });
+  // What each call did, as counts for the line under its step (`stepOutcome`): made, moved, changed.
+  expect(added.data?.outcome).toEqual({ code: "cards_created", count: 1 });
+  const moved = await call("save_board_card", { card_id: cardId, list_id: w2?.id, done: true });
+  expect(moved.data?.outcome).toEqual({ code: "cards_moved", count: 1 });
+  const renamed = await call("save_board_card", { card_id: cardId, title: "Gravar reels" });
+  expect(renamed.data?.outcome).toEqual({ code: "cards_updated", count: 1 });
   await call("comment_board_card", { card_id: cardId, text: "Pronto." });
   const read = await call("read_board", { board_id: boardId });
   expect(read.content).toContain("## Semana 2");

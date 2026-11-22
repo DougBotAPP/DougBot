@@ -218,7 +218,11 @@ export const agentRuns = pgTable(
 );
 
 /** One step of a long work's plan, as the agent wrote it (ADR 0121 §4). */
-export type WorkPlanItem = { id: string; text: string; state: "todo" | "doing" | "done" };
+/**
+ * A long work's plan step (ADR 0121): plain text, its state, and what it found or uses in a few words ("18 posts em 3
+ * contas", "Planilhas Google"), which the apps show under the step. Rows from before `detail` have none.
+ */
+export type WorkPlanItem = { id: string; text: string; state: "todo" | "doing" | "done"; detail?: string };
 
 /**
  * Long work (ADR 0121): a run that stepped out of its conversation to keep working in the background, with its

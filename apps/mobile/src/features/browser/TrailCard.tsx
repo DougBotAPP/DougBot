@@ -18,7 +18,8 @@ import { formatDuration } from "@dougbot/client/lib/work";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { Icon, Text } from "@/ui";
 import { keepOpen, keptOpen } from "../chat/kept-sizes";
 import { useCardTop } from "../chat/look";
@@ -188,7 +189,7 @@ export function TrailCard({
                   ) : null}
                   {href ? (
                     <Pressable
-                      onPress={() => void Linking.openURL(href).catch(() => undefined)}
+                      onPress={() => openLink(href)}
                       accessibilityRole="link"
                       accessibilityLabel={tt("after.openSite", { site: p.site })}
                       hitSlop={8}

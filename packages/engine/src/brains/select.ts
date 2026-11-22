@@ -1009,6 +1009,11 @@ async function sessionFor(
             where r3.org_id = "agent_runs"."org_id" and r3.brain_session_id = "agent_runs"."brain_session_id"
               and r3.id <> ${run.id}
               and (r3.work_id is not null or r3.status in ('queued', 'running', 'waiting_input', 'waiting_approval')))`,
+          // Never one from before "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the new session starts a
+          // new computer session too.
+          sql`"agent_runs"."created_at" >= coalesce((select max(cs.started_at) from ${schema.conversationSessions} cs
+            where cs.org_id = ${run.orgId}::uuid and cs.channel_id = ${run.channelId}::uuid
+              and cs.started_at <= ${run.createdAt.toISOString()}::timestamptz), '-infinity'::timestamptz)`,
           // Never one that thought on another computer (spill-over): its files are on that computer's disk.
           sql`not exists (select 1 from ${usageRecords} u4 where u4.org_id = "agent_runs"."org_id"
             and u4.run_id = "agent_runs"."id" and u4.provider = ${kind} and u4.machine_id is not null

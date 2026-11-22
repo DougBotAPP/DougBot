@@ -13,7 +13,7 @@ export interface ChipProps {
   leading?: ReactNode;
   /** Words after the label that never shrink (a state): a long label wraps first. */
   trailing?: string;
-  /** `wait`: it waits on a person (amber words on an amber tint, the one color for that). */
+  /** `wait`: it waits on a person (the brand's lime: lime words on a lime tint in dark, green glass in light). */
   tone?: "neutral" | "wait";
 }
 
@@ -22,14 +22,16 @@ const LINE = LABEL.lineHeight ?? 16;
 const HEIGHT = 24;
 
 /**
- * A small neutral tag: a light gray pill, muted text. A label wider than its row wraps inside the chip instead of
- * ending in "…", its icon staying on the first line; on one line it is the 24 pill.
+ * A small tag (the mockups' `.stg`): a round pill, a faint plate and quiet words, or the brand's lime for what waits on
+ * a person (never amber: only the brand's colors). A label wider than its row wraps inside the chip instead of ending
+ * in "…", its icon staying on the first line; on one line it is the 24 pill.
  */
 export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   // The label's line as the system's text size draws it (chrome stops growing at CHROME_MAX_SCALE).
   const line = LINE * Math.min(useWindowDimensions().fontScale, CHROME_MAX_SCALE);
-  const ink = tone === "wait" ? colors.amberInk : colors.muted;
+  const wait = tone === "wait";
+  const ink = wait ? (scheme === "dark" ? "#C5FF52" : "#1F4A00") : colors.muted;
   return (
     <View
       style={{
@@ -39,9 +41,21 @@ export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipP
         minHeight: HEIGHT,
         paddingHorizontal: 10,
         paddingVertical: (HEIGHT - LINE) / 2,
-        // A small item: radius 8 (DougBot: no pills).
-        borderRadius: 8,
-        backgroundColor: tone === "wait" ? `${colors.amber}22` : colors.chip,
+        // A pill, as the redesign's tags; its rim a plain border.
+        borderRadius: HEIGHT / 2,
+        borderWidth: 1,
+        borderColor: wait
+          ? scheme === "dark"
+            ? "rgba(156, 250, 5, 0.3)"
+            : "rgba(255, 255, 255, 0.85)"
+          : scheme === "dark"
+            ? "rgba(255, 255, 255, 0.1)"
+            : "rgba(13, 14, 12, 0.06)",
+        backgroundColor: wait
+          ? scheme === "dark"
+            ? "rgba(156, 250, 5, 0.14)"
+            : "rgba(156, 250, 5, 0.38)"
+          : colors.chip,
         alignSelf: "flex-start",
         maxWidth: "100%",
       }}

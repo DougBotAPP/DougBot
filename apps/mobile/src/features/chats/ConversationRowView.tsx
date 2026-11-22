@@ -1,25 +1,31 @@
-import { usePrefetchMessages } from "@dougbot/client";
+import { usePrefetchMessages, useRoster } from "@dougbot/client";
 import { threadWorkState, threadWorkTone, threadWorkWord, workTime } from "@dougbot/client/lib/agent-work";
+import { formatInt } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
+import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, Text as RNText, StyleSheet, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
 import { GroupPhoto } from "@/features/shared/GroupPhoto";
 import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
-import { COMPACT_AVATAR, Count, LIST_AVATAR, LIST_PREVIEW, LineIcon, ListRow, PixelOrbit, Text } from "@/ui";
+import { COMPACT_AVATAR, LIST_AVATAR, LIST_PREVIEW, LineIcon, ListRow, PixelOrbit, Text } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { useTheme } from "@/ui/theme";
+import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { workTitle } from "../agents/work";
 import type { RowAction } from "../categories/menus";
 import { agentIntro } from "../chat/intent";
 import { WaitMark } from "../chat/WaitMark";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
-import { useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
+import { useColors, useDirectory, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
+import { agentLook, displayCase } from "../shared/logic";
 import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
 import { type ConversationRow, type LastLine, rowBadge, threadRowLines } from "./logic";
 import type { AgentRowState } from "./now";
@@ -84,6 +90,9 @@ export const ConversationRowView = memo(function ConversationRowView({
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const c = useColors();
+  // The redesign (rule 12): work under way reads in the brand's green, as words.
+  const { scheme } = useTheme();
+  const liveInk = glassInk(scheme).green;
   const when = useWhen();
   const presenceOf = usePresenceOf();
   const { org } = useOrg();
@@ -143,14 +152,20 @@ export const ConversationRowView = memo(function ConversationRowView({
     ) : r.kind === "thread" || r.kind === "mission" ? (
       <Face who={r.face} size={r.face.type === "agent" ? avatar - 2 : avatar} live={live} />
     ) : (
-      <GroupPhoto icon={r.kind === "channel" ? r.icon : null} size={avatar} />
+      <ChannelFace
+        channelId={r.kind === "channel" ? r.channelId : null}
+        icon={r.kind === "channel" ? r.icon : null}
+        size={avatar}
+      />
     );
   // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
   const name =
     r.kind === "channel"
       ? (r.displayName ?? r.name)
       : r.kind === "dm"
-        ? r.with.name
+        ? r.with.type === "agent"
+          ? displayCase(r.with.name)
+          : r.with.name
         : r.title || t("mobile.chat.thread");
   // Whose orbit: the DM's agent, or the mission's.
   const orbitAgent = r.kind === "dm" ? r.with.id : r.kind === "mission" ? r.mission?.agentId : null;
@@ -190,7 +205,11 @@ export const ConversationRowView = memo(function ConversationRowView({
           <Text
             variant="small"
             tone={tone === "working" ? "ink2" : "muted"}
-            style={[LIST_PREVIEW, styles.em, tone === "you" ? { color: c.amber } : null]}
+            style={[
+              LIST_PREVIEW,
+              styles.em,
+              tone === "you" ? { color: c.amber } : tone === "working" ? { color: liveInk } : null,
+            ]}
           >
             {word}
           </Text>
@@ -233,7 +252,11 @@ export const ConversationRowView = memo(function ConversationRowView({
           <Text
             variant="small"
             tone={work.tone === "working" ? "ink2" : "muted"}
-            style={[LIST_PREVIEW, styles.em, work.tone === "you" ? { color: c.amber } : null]}
+            style={[
+              LIST_PREVIEW,
+              styles.em,
+              work.tone === "you" ? { color: c.amber } : work.tone === "working" ? { color: liveInk } : null,
+            ]}
           >
             {work.text}
           </Text>
@@ -282,7 +305,12 @@ export const ConversationRowView = memo(function ConversationRowView({
     line = (
       <View style={styles.work}>
         <PixelOrbit color={orbitColor} size={ORBIT} />
-        <Text variant="small" tone="ink2" numberOfLines={1} style={[LIST_PREVIEW, styles.em, styles.shrink]}>
+        <Text
+          variant="small"
+          tone="ink2"
+          numberOfLines={1}
+          style={[LIST_PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
+        >
           {doing || t("mobile.chats.working")}
         </Text>
       </View>
@@ -365,6 +393,7 @@ export const ConversationRowView = memo(function ConversationRowView({
       accessibilityLabel={a11y}
       divider={divider}
       compact={compact}
+      smallTime
       unread={r.unread > 0}
       leading={leading}
       title={name}
@@ -380,16 +409,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         ) : null
       }
       sub={line}
-      trailing={
-        badge > 0 ? (
-          <Count
-            value={badge}
-            max={99}
-            inverted
-            {...(mention ? { fill: TAB_BADGE.background, color: TAB_BADGE.text } : {})}
-          />
-        ) : null
-      }
+      trailing={badge > 0 ? <UnreadPill value={badge} mention={mention} /> : null}
     />
   );
   if (!peeks || !peekHref) return row(open);
@@ -447,4 +467,87 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   work: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   em: { fontWeight: "500" },
+});
+
+/**
+ * A group's face on its row (the redesign's `.pair`): its photo, else two of its agents (then people), read from the
+ * group's roster; the "#" tile while that loads or for a group nobody in it has a face for. Also the search's results.
+ */
+export function ChannelFace({
+  channelId,
+  icon,
+  size,
+}: {
+  channelId: string | null;
+  icon: string | null | undefined;
+  size: number;
+}) {
+  const orgId = useOrgId();
+  const meId = useMeId();
+  const roster = useRoster(orgId, channelId ?? "", Boolean(channelId) && !icon);
+  const faces = useMemo(
+    () =>
+      [...(roster.data ?? [])]
+        .filter((m) => !(m.type === "person" && m.id === meId))
+        .sort((a, b) => (a.type === b.type ? 0 : a.type === "agent" ? -1 : 1)),
+    [roster.data, meId],
+  );
+  return <GroupPhoto icon={icon} size={size} faces={faces} />;
+}
+
+/**
+ * How many are unread, the redesign's pill (`.n`): Inter 11 bold in a 19-point pill, the lime with near-black figures on
+ * the dark stage, green glass with deep green figures on the light one; a mention keeps the red. Up to 99, then "99+".
+ */
+function UnreadPill({ value, mention }: { value: number; mention: boolean }) {
+  const { scheme } = useTheme();
+  const { i18n } = useTranslation();
+  const label = value > 99 ? `${formatInt(i18n.language, 99)}+` : formatInt(i18n.language, value);
+  const light = scheme === "light" && !mention;
+  return (
+    <View
+      style={[
+        pillStyles.pill,
+        mention
+          ? { backgroundColor: TAB_BADGE.background }
+          : light
+            ? pillStyles.lightRim
+            : { backgroundColor: "#9CFA05" },
+      ]}
+    >
+      {light ? (
+        <LinearGradient
+          pointerEvents="none"
+          colors={LIGHT_PILL}
+          locations={[0, 0.55, 1]}
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.9, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+      <RNText
+        maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        style={[pillStyles.figure, { color: mention ? TAB_BADGE.text : light ? "#1F4A00" : "#0A0A0A" }]}
+      >
+        {label}
+      </RNText>
+    </View>
+  );
+}
+
+/** The light pill's green glass (`body.light .n`). */
+const LIGHT_PILL = ["rgba(214, 255, 120, 0.62)", "rgba(156, 250, 5, 0.32)", "rgba(190, 255, 80, 0.5)"] as const;
+
+const pillStyles = StyleSheet.create({
+  pill: {
+    minWidth: 19,
+    height: 19,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  lightRim: { borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.7)" },
+  figure: { fontFamily: DB_FONTES.texto700, fontSize: 11, lineHeight: 13, fontVariant: ["tabular-nums"] },
 });

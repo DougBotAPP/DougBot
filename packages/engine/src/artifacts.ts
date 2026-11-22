@@ -2302,6 +2302,58 @@ export async function countArtifacts(
   return Object.fromEntries(rows.map((r) => [r.kind, r.n]));
 }
 
+/** The zone names Postgres knows (`pg_timezone_names`), read once per process. */
+let zoneNames: Promise<Set<string>> | null = null;
+
+/**
+ * Whether `tz` is a time zone name Postgres knows: every IANA name and its legacy aliases (`EST5EDT`, `GMT`, `Japan`),
+ * never an offset like `+05:30`, which Postgres would read the POSIX way, inverted. Read from `pg_timezone_names`
+ * once and kept.
+ */
+export async function knownTimeZone(db: Database, tz: string): Promise<boolean> {
+  if (!tz || tz.length > 64) return false;
+  zoneNames ??= db
+    .execute(sql`select name from pg_timezone_names`)
+    .then((r) => new Set(rowsOf<{ name: string }>(r).map((x) => x.name)))
+    .catch((error) => {
+      zoneNames = null;
+      throw error;
+    });
+  return (await zoneNames).has(tz);
+}
+
+/** How many days "Entregas da semana" counts: today and the six before. */
+export const WEEK_DAYS = 7;
+
+/**
+ * "Entregas da semana" (docs/adr/doug-0055-redesign-vidro.md): how many files a person sees were made on each of the
+ * last seven days in `timeZone` (oldest first, today last), by agents or people (`who`). One grouped count, never the
+ * files themselves, so a busy week is counted whole.
+ */
+export async function artifactsMadeByDay(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "person" }>,
+  orgId: string,
+  options: { who?: "agents" | "people"; timeZone: string },
+): Promise<number[]> {
+  const { where } = await artifactScope(db, actor, orgId, { who: options.who });
+  const tz = options.timeZone;
+  // Days ago in the person's own calendar: 0 is today there.
+  const ago = sql<number>`((now() at time zone ${tz})::date - (${artifacts.createdAt} at time zone ${tz})::date)`;
+  const rows = await db
+    .select({ ago, n: sql<number>`count(*)::int` })
+    .from(artifacts)
+    .where(and(where, gte(artifacts.createdAt, sql`now() - interval '8 days'`)))
+    // By the first column: the same expression bound twice would be two parameters, never the same group.
+    .groupBy(sql`1`);
+  const days = Array.from({ length: WEEK_DAYS }, () => 0);
+  for (const r of rows) {
+    const back = Number(r.ago);
+    if (back >= 0 && back < WEEK_DAYS) days[WEEK_DAYS - 1 - back] = r.n;
+  }
+  return days;
+}
+
 /**
  * Conversations (channels and DMs, not archived) where both the agent and
  * this person are members: what the agent may look at on that person's
@@ -3861,6 +3913,40 @@ export async function artifactPicture(
   const original = { body: object.body, contentType };
   if (!picturesRedraw(contentType)) return { ...original, filename };
   return { ...((await makePicture(key, original, options.size)) ?? original), filename };
+}
+
+/** A file's kind for a thumbnail: a picture is redrawn, a video gives its first frame, anything else none. */
+export const thumbKindOf = (contentType: string): "picture" | "video" | null => {
+  const base = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (picturesRedraw(base)) return "picture";
+  return base.startsWith("video/") ? "video" : null;
+};
+
+/**
+ * A file's thumbnail for a list (a decision row's 52-point square, `picture.ts` `thumb`): a picture's light copy, or a
+ * video's first frame (`ArtifactDeps.glance`, ffmpeg). Read only by whoever reads the file, as its full copy is
+ * (`readable`); null when the file is neither or its frame can't be taken. Kept by version, so it is made once.
+ */
+export async function artifactThumbnail(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+): Promise<{ body: Uint8Array; contentType: string } | null> {
+  const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
+  if (a.kind !== "file") return null;
+  const v = await versionRow(deps.db, a, undefined);
+  const contentType = fileContentType(v.fileName ?? fileName(a, v.version, "bin"), v.contentType);
+  const kind = thumbKindOf(contentType);
+  if (!kind) return null;
+  const key = `${a.id}:${v.version}:thumb`;
+  const hit = cachedPicture(key);
+  if (hit) return hit;
+  const object = await readVersion(deps, a, v);
+  if (kind === "picture") return makePicture(key, { body: object.body, contentType }, "thumb");
+  const glance = await deps.glance?.(object.body, { frames: 1 }).catch(() => null);
+  const frame = glance?.frames[0];
+  return frame ? makePicture(key, { body: frame, contentType: "image/jpeg" }, "thumb") : null;
 }
 
 /**

@@ -41,6 +41,12 @@ pub fn accept(url: &Url) -> bool {
     is_ours(url.scheme()) && url.as_str().len() <= MAX_LINK
 }
 
+/// "Voltar ao app" on a page the browser shows for the app (an expired sign-in, DesktopSignInPage.tsx): the app's
+/// window comes to the front; nothing else is read from the link.
+fn is_open_app(url: &Url) -> bool {
+    url.host_str() == Some("open") && matches!(url.path(), "" | "/")
+}
+
 /// A connector's sign-in that the browser handed back (apps/server connectors.ts `oauth/callback`).
 fn is_connector_return(url: &Url) -> bool {
     url.host_str() == Some("desktop") && url.path() == "/connectors/oauth"
@@ -103,6 +109,14 @@ fn pair_url(pair: &PairLink) -> String {
 
 fn receive(app: &AppHandle, urls: Vec<Url>) {
     let Some(url) = urls.into_iter().find(accept) else { return };
+    if is_open_app(&url) {
+        let app = app.clone();
+        // Not from inside the link's event: the window may have to be made first.
+        std::thread::spawn(move || {
+            let _ = crate::main_window::open(&app, None);
+        });
+        return;
+    }
     // On the server open now, where the window is signed in: its state is that person's there.
     if is_connector_return(&url) {
         if let Some(page) = crate::main_window::site(app).and_then(|site| connector_page(&url, &site)) {
@@ -243,6 +257,9 @@ mod tests {
         assert!(in_args(&["/usr/bin/agentes".into(), "agenteschat://connect?server=x".into()]));
         assert!(in_args(&["/usr/bin/agentes".into(), "dougbot://pair?server=x".into()]));
         assert!(!in_args(&["/usr/bin/agentes".into(), "--autostart".into()]));
+        assert!(is_open_app(&"dougbot://open".parse().unwrap()));
+        assert!(!is_open_app(&"dougbot://open/x".parse().unwrap()));
+        assert!(!is_open_app(&"dougbot://pair?server=x".parse().unwrap()));
     }
 
     #[test]

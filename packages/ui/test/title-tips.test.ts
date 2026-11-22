@@ -264,6 +264,19 @@ describe("what carries a tip", () => {
     return text;
   };
 
+  test("a titled trigger says nothing while its menu or popover is open, and a tip still waiting stays shut", async () => {
+    const agora = page(`<button title="2 agentes trabalhando" aria-expanded="true" data-state="open">${ICON}</button>`);
+    await over(agora);
+    await tick(TITLE_TIP_OPEN_MS);
+    expect(tip()).toBeNull();
+    // Waiting when its popover opens (a press with no pointerdown: the keys, a script): it never shows.
+    const later = page(`<button title="2 agentes trabalhando" aria-expanded="false">${ICON}</button>`);
+    await over(later);
+    later.setAttribute("aria-expanded", "true");
+    await tick(TITLE_TIP_OPEN_MS);
+    expect(tip()).toBeNull();
+  });
+
   test("an icon-only control says its label; one with words, a hover card or an open menu does not", async () => {
     expect(await shows(page(`<button aria-label="Reagir">${ICON}</button>`))).toBe("Reagir");
     expect(await shows(page(`<a href="/x" aria-label="Abrir">${ICON}</a>`))).toBe("Abrir");

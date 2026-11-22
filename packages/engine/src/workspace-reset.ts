@@ -164,6 +164,10 @@ export const RESET_ERASES = [
   "channel_permission_overrides",
   "channel_reads",
   "messages",
+  // A conversation's sessions and their summaries (docs/adr/doug-0056-conversation-sessions.md) go with its messages,
+  // before its channel.
+  "session_summaries",
+  "conversation_sessions",
   "channels",
   "choice_answers",
   "context_items",
@@ -262,6 +266,10 @@ export const RESET_ERASES = [
   "video_reviews",
   "whatsapp_messages",
   "whatsapp_chats",
+  // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md): work like its tasks and wiki, cards first.
+  "kanban_cards",
+  "kanban_lists",
+  "kanban_boards",
 ] as const;
 
 /**

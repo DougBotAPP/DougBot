@@ -74,3 +74,22 @@ describe("launch splash", () => {
     expect(launchSkyTones("#ffffff", false).length).toBeLessThanOrEqual(8);
   });
 });
+
+describe("the native launch image (docs/adr/doug-0060-animations.md)", () => {
+  test("is the empty green tile at the size the launch's pop starts from, so the first frame is the image", async () => {
+    const script = await Bun.file(new URL("../../scripts/brand-assets.ts", import.meta.url).pathname).text();
+    const part = script.slice(
+      script.indexOf("// The native launch image"),
+      script.indexOf("// Android's notification glyph"),
+    );
+    expect(part).toContain("const TILE = 400 * NATIVE_TILE_SCALE;");
+    expect(part).toContain(".ground");
+    expect(part).not.toContain("figure");
+    const { launchFrame, NATIVE_TILE_SCALE } = await import("@dougbot/ui/motion/launch");
+    const from = { x: 0, y: 0, size: LOGO };
+    const first = launchFrame(0, null, from, null, false);
+    expect(first.scale * LOGO).toBeCloseTo(LOGO * NATIVE_TILE_SCALE, 5);
+    // The Doug is out of sight under the tile until the pop has started.
+    expect(first.head).toBeGreaterThan(0.85);
+  });
+});

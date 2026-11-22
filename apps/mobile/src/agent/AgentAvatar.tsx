@@ -1,14 +1,17 @@
 import { bodyTones, drawAccessory, drawAgent, drawSleep, type Expression, EYE_COLOR } from "@dougbot/ui/agent/engine";
+import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@dougbot/ui/sky/avatar";
 import { memo, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { botDoAgente, estadoDoModo, svgDoBot } from "@/brand/bots";
+import { botDoAgente, corDoBot, estadoDoModo, type IconColor, iconColorOf } from "@/brand/bots";
+import { iconSvg } from "@/brand/doug-icons.js";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
-import { useTheme } from "@/ui/theme";
+import { DougLogo, scopeSvgIds } from "@/ui/DougLogo";
+import { DougFace } from "@/ui/motion/DougFace";
 import type { AgentLookInput } from "./looks";
 import { type AgentMode, agentLayout, framedLayout, poseFor, STILL_T } from "./poses";
 import { asCtx, compile, RecordingContext } from "./recorder";
@@ -102,6 +105,34 @@ export function agentFrame(
   return compile(rec.commands);
 }
 
+/** Each color's face drawn once (the icon family's code is long): by color and whether it sleeps. */
+const FACE_XML = new Map<string, string>();
+function faceIconXml(color: IconColor, asleep: boolean): string {
+  const key = `${color}:${asleep}`;
+  let xml = FACE_XML.get(key);
+  if (!xml) {
+    xml = iconSvg({ ground: "night", color, face: asleep ? "asleep" : "normal", pose: "front" }, "favicon");
+    FACE_XML.set(key, xml);
+  }
+  return xml;
+}
+
+/**
+ * Whether this agent's face is the Doug's official logo (no photo of its own): its head peeks into the tile's bottom
+ * right, so a corner mark (presence) goes to the corner above instead of onto its eyes.
+ */
+export function wearsDougLogo(agent: AgentLookInput): boolean {
+  if (agent.photo) return false;
+  const bot = botDoAgente({
+    name: agent.name,
+    handle: agent.handle,
+    role: agent.role,
+    id: agent.id ?? agent.color,
+    look: agent.shape ? { shape: agent.shape, color: agent.color, eyes: agent.eyes, accessory: agent.accessory } : null,
+  });
+  return "bot" in bot && bot.bot === "doug";
+}
+
 /**
  * An agent: its real photo when the person gave it one (`agent.photo`, ADR-less fork feature: the same contract as the
  * web), else its DougBot drawn by code (`dougbot-avatar.js`, IDENTIDADE.md §8) as SVG, never an image file. The form
@@ -111,9 +142,7 @@ export function agentFrame(
  * drawing.
  */
 function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyless = false, radius }: AgentAvatarProps) {
-  const { scheme } = useTheme();
   const { t: tr } = useTranslation();
-  const dark = scheme === "dark";
   // Ids inside the SVG are per drawing: two bots on a web page never share a gradient (native scopes them anyway).
   const id = `b${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const bot = useMemo(
@@ -130,9 +159,11 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
     [agent.name, name, agent.handle, agent.role, agent.id, agent.color, agent.shape, agent.eyes, agent.accessory],
   );
   const estado = bodyless ? "dormindo" : estadoDoModo(mode, expression);
+  // The redesign's face (docs/adr/doug-0057-redesign-vidro-celular.md, rule 6): the brand's head in the agent's color on
+  // the night's glass, the mockups' own drawing (`iconSvg`, its favicon crop); asleep when the agent rests.
   const xml = useMemo(
-    () => svgDoBot({ ...bot, estado, tamanho: size, brilho: dark && size >= 44, id }),
-    [bot, estado, size, dark, id],
+    () => scopeSvgIds(faceIconXml(iconColorOf(corDoBot(bot)), estado === "dormindo"), id),
+    [bot, estado, id],
   );
   const photo = useMemo(() => photoSource(agent.photo ?? null, serverUrl(), appHeaders(lastCookie())), [agent.photo]);
   const [failed, setFailed] = useState(false);
@@ -143,6 +174,7 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
     ? tr(estado === "trabalhando" ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
     : tr("mobile.a11y.agentPlain");
   const inset = Math.round(size * PHOTO_INSET);
+  const isDoug = "bot" in bot && bot.bot === "doug";
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
       {photo && !failed ? (
@@ -163,6 +195,12 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
             },
           ]}
         />
+      ) : isDoug && size >= LIVE_DOUG ? (
+        // Doug's face everywhere is DougBot's official logo (the redesign's rule 6); the other agents keep theirs. Big
+        // enough to see, it lives (docs/adr/doug-0060-animations.md): he blinks now and then, thinks while he works.
+        <DougFace size={size} face={dougFaceOfMode(mode)} alive={!bodyless} />
+      ) : isDoug ? (
+        <DougLogo size={size} />
       ) : (
         <SvgXml xml={xml} width={size} height={size} />
       )}
@@ -171,6 +209,19 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
 }
 
 const styles = StyleSheet.create({ photo: { position: "absolute" } });
+
+/**
+ * From this size the Doug's face moves (a header, a profile, a list's row); smaller (a message's 24, a chip) he stays
+ * the still logo: a Skia canvas per message would cost a scrolling chat frames for a blink nobody sees.
+ */
+const LIVE_DOUG = 32;
+
+/** The Doug's face for an agent's mode: thinking while he works, asleep at rest, else idle (his own blinks). */
+function dougFaceOfMode(mode: AgentMode): DougFaceName {
+  if (mode === "run" || mode === "think") return "thinking";
+  if (mode === "sleep") return "sleeping";
+  return "idle";
+}
 
 /** An agent's face: its photo or its DougBot (see `AgentAvatarView`). */
 export const AgentAvatar = memo(

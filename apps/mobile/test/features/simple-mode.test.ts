@@ -19,23 +19,14 @@ const ids = (entries: readonly { id: string }[]) => entries.map((s) => s.id);
 const flat = (file: string) => readFileSync(join(import.meta.dir, "..", "..", file), "utf8").replace(/\s+/g, " ");
 
 describe("a team's settings in simple mode", () => {
-  test("Team, Connected apps, Usage and plan; Team holds invitations and roles; the rest under Advanced", () => {
+  test("Team, Connected apps, Usage and plan; Team holds what the shared rule gives it; the rest under Advanced", () => {
     const org = as("owner", [...ALL, "manage_roles"]);
     const { main, team, advanced } = simpleSections(org);
     expect(ids(main)).toEqual(["members", "connectors", "usage"]);
-    expect(ids(team)).toEqual(["invites", "roles"]);
-    expect(ids(advanced)).toEqual([
-      "general",
-      "media",
-      "skills",
-      "vault",
-      "access",
-      "apps",
-      "computers",
-      "storage",
-      "import",
-      "audit",
-    ]);
+    // The shared rule (`SIMPLE_SETTINGS_PARTS`, docs/adr/doug-0055-redesign-vidro.md): what agents send and bringing
+    // agents in or out go with the team.
+    expect(ids(team)).toEqual(["media", "invites", "roles", "import"]);
+    expect(ids(advanced)).toEqual(["general", "skills", "vault", "access", "apps", "computers", "storage", "audit"]);
     // Each section this person opens is listed once, in one place or another.
     expect(main.length + team.length + advanced.length).toBe(visibleSections(org).length);
   });
@@ -48,44 +39,62 @@ describe("a team's settings in simple mode", () => {
     expect(ids(advanced)).not.toContain("audit");
   });
 
-  test("the list follows the choice, a personal workspace keeps its own, and Advanced lists what's left", () => {
+  test("the five sections in both modes (rule 4), Desenvolvedor while Modo Dev is on, a personal workspace its own", () => {
     const screen = flat("src/features/settings/WorkspaceScreen.tsx");
     expect(screen).toContain("if (personal) return <PersonalSettingsList others={others} />;");
-    expect(screen).toContain("return showsAdvanced(org) ? <TeamSettingsList /> : <SimpleSettingsList />;");
+    expect(screen).toContain("return <TeamSettingsList />;");
     expect(screen).toContain('router.push("/me/account")');
-    expect(screen).toContain("simpleMode.settings.");
+    expect(screen).toContain('router.push("/settings/general")');
+    expect(screen).toContain("sheetSections(main).map(");
+    expect(screen).toContain("{devSectionShown(org) ? (");
     const advanced = flat("src/features/settings/AdvancedScreen.tsx");
     expect(advanced).toContain("if (!personal) return <TeamAdvanced />;");
-    expect(advanced).toContain("simpleSections(org).advanced");
-    // Members shows Convites and Cargos only in a team's simple mode (with every option shown, they are rows of the list).
+    expect(advanced).toContain('simpleSections(org).advanced.filter((s) => s.id !== "general")');
+    expect(advanced).toContain('t("mobile.vidro.sheet.developer")');
+    // Convites and Cargos stay rows of Pessoas e agentes in both modes.
     expect(flat("src/features/members/MembersPage.tsx")).toContain(
-      "const team = isPersonal(org) || showsAdvanced(org) ? [] : simpleSections(org).team;",
+      "const team = isPersonal(org) ? [] : simpleSections(org).team;",
     );
   });
 });
 
-describe("the switch in Conta", () => {
+describe("Modo Dev (doug-0045's choice, renamed and moved to Geral)", () => {
   test("the same preference as the web's, saved as it flips, only where the server keeps it", () => {
-    const page = flat("src/features/me/AccountPage.tsx");
-    expect(page).toContain("<AdvancedSwitch />");
-    expect(page).toContain("if (org?.chatPrefs === undefined) return null;");
-    expect(page).toContain("const on = showsAdvanced(org);");
-    expect(page).toContain("{ advanced: !on }");
-    expect(page).toContain('t("simpleMode.toggle.label")');
+    const sw = flat("src/features/settings/DevModeSwitch.tsx");
+    expect(sw).toContain("if (org?.chatPrefs === undefined) return null;");
+    expect(sw).toContain("const on = showsAdvanced(org);");
+    expect(sw).toContain("{ advanced: !on }");
+    expect(sw).toContain('t("mobile.vidro.sheet.devMode")');
+    // In Geral for whoever opens it; in Sua conta only for who can't (one place for each person).
+    expect(flat("src/features/settings/GeneralScreen.tsx")).toContain("<DevModeSwitch />");
+    expect(flat("src/features/me/AccountPage.tsx")).toContain("{opensGeneral ? null : <DevModeSwitch />}");
+  });
+
+  test("its words: Modo Dev, what it shows, and that it is the person's own", async () => {
+    const t = await translator("pt-BR");
+    expect(t("mobile.vidro.sheet.devMode")).toBe("Modo Dev");
+    expect(t("mobile.vidro.sheet.devModeOn")).toBe("Ligado para você. Os outros membros continuam no modo simples.");
   });
 });
 
 describe("an agent's page in simple mode", () => {
-  test("four blocks, the rest under Advanced, each action only for who may take it", () => {
+  test("the mock's parts by default, the rest only with Modo Dev, each action only for who may take it", () => {
     const screen = flat("src/features/agents/AgentProfileScreen.tsx");
     expect(screen).toContain("const simpleMode = !showsAdvanced(org);");
     expect(screen).toContain("onEdit: () => openAgentInstructions(id)");
     expect(screen).toContain("onConnect: () => openAgentAccess(id)");
     expect(screen).toContain("onChange: () => openChangeAi(id)");
     expect(screen).toContain("exactAiLine(");
+    // The mock's profile (face, name, what it does, Conversar and Ligar, Pode usar, Como trabalha) is all there is in
+    // simple mode: no "Avançado" under it and no "···" over it; Modo Dev shows the rest of the page.
     const view = flat("src/features/agents/ProfileView.tsx");
-    expect(view).toContain("<SimpleBlocks blocks={p.simple}> <Rest p={p} simple /> </SimpleBlocks>");
-    expect(view).toContain("{open ? children : null}");
+    expect(view).toContain("{p.simple ? null : (");
+    expect(view).not.toContain("SimpleBlocks");
+    expect(screen).toContain("{...(details && !rightHand && !simpleMode ? {");
+    // Each app's second line says what it reaches there: its account, and "só lê" when it only reads.
+    expect(screen).toContain(
+      "const account = connections?.find((x) => x.id === r.connectionId)?.accountLabel?.trim() || null;",
+    );
   });
 
   test("addresses still open what they name: the instructions' screen and one agent's access", () => {

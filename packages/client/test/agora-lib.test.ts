@@ -102,7 +102,7 @@ describe("Agora (ADR 0128 addendum)", () => {
     }).working;
     if (!routine) throw new Error("no row");
     expect(agoraPhrase(t, "pt-BR", routine, undefined, NOW)).toBe("numa tarefa que se repete");
-    expect(agoraContext(t, routine)).toBe("Repetição «Backups»");
+    expect(agoraContext(t, routine)).toBe("Rotina «Backups»");
   });
 
   test("the button: at rest, the longest-running agent's orbit, amber over it once something waits on you", () => {

@@ -10,7 +10,8 @@ import {
 } from "@dougbot/client/lib/support";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Linking, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { useOpenDm } from "../new/useOpenDm";
@@ -79,7 +80,7 @@ export function SupportScreen() {
             icon="mail"
             label={t("settings.support.email")}
             value={email}
-            onPress={() => void Linking.openURL(`mailto:${email}`).catch(() => undefined)}
+            onPress={() => openLink(`mailto:${email}`)}
           />
         ) : null}
         {whatsapp ? (
@@ -87,7 +88,7 @@ export function SupportScreen() {
             icon="message"
             label={t("settings.support.whatsapp")}
             value={whatsapp}
-            onPress={() => void Linking.openURL(whatsAppHref(whatsapp)).catch(() => undefined)}
+            onPress={() => openLink(whatsAppHref(whatsapp))}
           />
         ) : null}
         {clientCode ? <GroupedRow icon="hash" label={t("settings.support.client")} value={clientCode} /> : null}

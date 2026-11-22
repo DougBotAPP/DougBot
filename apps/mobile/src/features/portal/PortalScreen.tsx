@@ -1,50 +1,51 @@
-import type { PortalClientColor, PortalPipelineEntry } from "@dougbot/client";
+import type { PortalClientSummary, PortalPipelineEntry } from "@dougbot/client";
 import { isPortalOff, usePortalOverview, usePortalPipeline } from "@dougbot/client";
+import { lowerFirst } from "@dougbot/client/lib/format";
 import {
-  PORTAL_FOCI,
   type PortalClientStatus,
   pipelineClients,
   pipelineNextPost,
-  pipelineTiles,
-  portalClientColors,
-  portalClientLogos,
+  portalClientInitials,
   portalClientName,
   portalStatusWaits,
   portalWhen,
   sortPortalClients,
 } from "@dougbot/client/lib/portal";
+import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import {
-  EmptyState,
-  GroupedHeader,
-  Icon,
-  IconButton,
-  LargeTitleScreen,
-  PULL_TINT,
-  PullOrbit,
-  SkeletonList,
-  Text,
-  useTheme,
-} from "@/ui";
+import { Pressable, RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
+import { Button, EmptyState, Icon, PULL_TINT, PullOrbit, SkeletonList, useTheme } from "@/ui";
+import { DougLogo } from "@/ui/DougLogo";
+import { GlassCard } from "@/ui/GlassCard";
+import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
-import { weights } from "@/ui/type-scale";
-import { useOrgId, usePullRefresh } from "../shared/hooks";
+import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { matches } from "../search/logic";
+import { useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { usePersonPhoto } from "../shared/photo";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
+import { TabScreen } from "../shell/TabScreen";
 import { ClientEditSheet } from "./ClientEditSheet";
+import { GlassChips, GlassLabel, ProgressRing } from "./glass-parts";
 import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
-import { clientCounts, STAGE_COLOR, statusLine, summaryStatus } from "./model";
-import { ClientMark, CountChips, HeaderCount, openClient, PortalNotice } from "./parts";
+import { approvedShare, latestAnswers, statusLine, summaryStatus } from "./model";
+import { openCard, openClient, openPost, PortalNotice } from "./parts";
+import { shortWhen } from "./short-when";
+
+type View3 = "clients" | "answers" | "scheduled";
 
 /**
- * Portal (ADR 9001) as a tab: every client at a glance, as the web's overview. On top what waits on the team now (four
- * numbers across every client), then a card per client with its mark, its one most pressing line (in the waiting tone
- * when it waits on the team), its counts and its next post; who waits on the team first. A row opens the
- * client's board; for who may change the portal, a long press or the card's "…" opens the client's own sheet (its name,
- * picture, colour and removal, `ClientEditSheet`). Off where the server has no portal or the workspace turned it off.
+ * Portal (ADR 9001) as a tab, in the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 15): chips for the clients,
+ * the answers the clients sent and what is scheduled; a glass card per client with its approved share as a ring, its
+ * one most pressing line and a green count while something of theirs waits on the team, who waits first; then the
+ * last client answer with "Responder". A card opens the client's board; for who may change the portal, a long press
+ * (or a screen reader's action) opens the client's own sheet (`ClientEditSheet`). Where the approval portal isn't this
+ * workspace's (the server has none, or keeps it for another workspace: `portalHere`), "Em breve" (`PortalSoon`).
  */
 export function PortalScreen() {
   return (
@@ -56,7 +57,8 @@ export function PortalScreen() {
 
 function Clients() {
   const w = usePortalWords();
-  const { i18n } = useTranslation();
+  const header = useTabHeader();
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const on = usePortalOn();
   const known = usePortalKnown();
@@ -65,10 +67,9 @@ function Clients() {
   const pull = usePullRefresh(() => Promise.all([overview.refetch(), pipeline.refetch()]));
   const off = (known && !on) || isPortalOff(overview.error);
   const clients = overview.data?.clients ?? [];
-  const colors = portalClientColors(clients);
-  const logos = portalClientLogos(clients);
   const summaries = new Map(clients.map((c) => [c.client, c]));
   const entries = pipeline.data?.entries;
+  const [view, setView] = useState<View3>("clients");
   // Início's "Alterações" with several clients asking: only them, until "Ver todos".
   const { alteracoes } = useLocalSearchParams<{ alteracoes?: string }>();
   const { changes } = usePortalRights();
@@ -84,104 +85,182 @@ function Clients() {
         entries,
       ).map((r) => ({ client: r.client, status: r.status, own: r.entries as PortalPipelineEntry[] }))
     : sortPortalClients(clients).map((c) => ({ client: c.client, status: summaryStatus(c), own: null }));
-  const shown = onlyAsking ? rows.filter((r) => asking(r.client)) : rows;
+  // Procurar in place: the clients whose name holds what is typed, and the posts whose title does.
+  const [query, setQuery] = useState("");
+  const named = (client: string) => matches(query, summaries.get(client)?.name, client);
+  const shown = (onlyAsking ? rows.filter((r) => asking(r.client)) : rows).filter((r) => named(r.client));
+  const allAnswers = useMemo(() => latestAnswers(entries ?? []), [entries]);
+  const allScheduled = useMemo(() => (entries ?? []).filter((e) => e.stage === "scheduled"), [entries]);
+  const told = (e: PortalPipelineEntry) => named(e.client) || matches(query, e.title, e.note);
+  const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
+  const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
+  if (off) return <PortalSoon title={w.title} />;
+  const ready = !off && known && !overview.isLoading && Boolean(overview.data) && clients.length > 0;
+  const chips = (
+    <GlassChips
+      value={view}
+      onChange={(k) => setView(k as View3)}
+      items={[
+        { key: "clients", label: t("mobile.vidro.board.portal.clients"), count: shown.length },
+        { key: "answers", label: t("mobile.vidro.board.portal.answers"), count: answers.length },
+        { key: "scheduled", label: t("mobile.vidro.board.portal.scheduled") },
+      ]}
+    />
+  );
   return (
-    <LargeTitleScreen
+    <TabScreen
       title={w.title}
-      {...useTabHeader()}
-      grouped
+      {...header}
+      find={{ query, onQuery: setQuery }}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
+      below={ready ? chips : null}
     >
       <View style={styles.in}>
-        {off ? (
-          <EmptyState size="page" icon="check" title={w.off} subtitle={w.offText} />
-        ) : !known || overview.isLoading ? (
+        {!known || overview.isLoading ? (
           <SkeletonList rows={5} />
         ) : !overview.data ? (
           <RetryLine onRetry={() => void overview.refetch()} />
         ) : clients.length === 0 ? (
           <EmptyState size="page" agent title={w.noClients} subtitle={w.noClientsText} />
+        ) : view === "answers" ? (
+          <>
+            <PortalNotice state={overview.data.state} />
+            {answers.length === 0 ? (
+              <EmptyLine text={t("mobile.vidro.board.portal.noAnswers")} />
+            ) : (
+              answers.map((e) => <AnswerCard key={`${e.kind}:${e.id}`} entry={e} />)
+            )}
+          </>
+        ) : view === "scheduled" ? (
+          <>
+            <PortalNotice state={overview.data.state} />
+            {scheduled.length === 0 ? (
+              <EmptyLine text={t("mobile.vidro.board.portal.noScheduled")} />
+            ) : (
+              scheduled.map((e) => (
+                <EntryCard key={`${e.kind}:${e.id}`} entry={e} when={portalWhen(i18n.language, e.postOn)} />
+              ))
+            )}
+          </>
         ) : (
           <>
             <PortalNotice state={overview.data.state} />
-            {entries && <Tiles entries={entries} />}
-            <View>
-              {/* Narrowed to who asked: the way back to every client is the header's right, where the count was. */}
-              <GroupedHeader
-                aside={
-                  onlyAsking ? (
-                    <Pressable
-                      onPress={() => router.setParams({ alteracoes: undefined })}
-                      accessibilityRole="button"
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      style={({ pressed }) => [styles.seeAll, pressed ? styles.seeAllPressed : null]}
-                    >
-                      <Text variant="footnote" tone="muted" style={styles.seeAllWords}>
-                        {w.seeAllClients}
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <HeaderCount count={shown.length} />
-                  )
-                }
+            {/* Narrowed to who asked: the way back to every client, as the chip row's last word. */}
+            {onlyAsking ? (
+              <Pressable
+                onPress={() => router.setParams({ alteracoes: undefined })}
+                accessibilityRole="button"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={({ pressed }) => [styles.seeAll, pressed ? styles.pressed : null]}
               >
-                {onlyAsking ? w.asked : w.clients}
-              </GroupedHeader>
-              <View style={styles.cards}>
-                {shown.map(({ client, status, own }) => {
-                  const summary = summaries.get(client);
-                  const next =
-                    own && pipeline.data ? pipelineNextPost(own, pipeline.data.day) : (summary?.next ?? null);
-                  return (
-                    <ClientCard
-                      key={client}
-                      client={client}
-                      status={status}
-                      counts={clientCounts(summary)}
-                      next={portalWhen(i18n.language, next)}
-                      logo={logos.get(client)}
-                      color={colors.get(client)}
-                      onEdit={edit}
-                    />
-                  );
-                })}
+                <SeeAll text={w.seeAllClients} />
+              </Pressable>
+            ) : null}
+            {shown.length === 0 && query.trim() ? (
+              <EmptyLine text={t("mobile.find.nothing", { q: query.trim() })} />
+            ) : null}
+            {shown.map(({ client, status, own }) => {
+              const summary = summaries.get(client);
+              const next = own && pipeline.data ? pipelineNextPost(own, pipeline.data.day) : (summary?.next ?? null);
+              return (
+                <ClientCard
+                  key={client}
+                  client={client}
+                  status={status}
+                  summary={summary}
+                  next={next ? shortWhen(i18n.language, next) : null}
+                  onEdit={edit}
+                />
+              );
+            })}
+            {answers[0] ? (
+              <View>
+                <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
+                <AnswerCard entry={answers[0]} />
               </View>
-            </View>
+            ) : null}
           </>
         )}
       </View>
-    </LargeTitleScreen>
+    </TabScreen>
+  );
+}
+
+function SeeAll({ text }: { text: string }) {
+  const { scheme } = useTheme();
+  return <RNText style={[styles.seeAllWords, { color: glassInk(scheme).ink2 }]}>{text}</RNText>;
+}
+
+function EmptyLine({ text }: { text: string }) {
+  const { scheme } = useTheme();
+  return <RNText style={[styles.empty, { color: glassInk(scheme).ink3 }]}>{text}</RNText>;
+}
+
+/** "Em breve"'s pill: the lime tint under the green that reads as words (5:1 and more in both themes). */
+const SOON_TINT = { dark: "rgba(156, 250, 5, 0.14)", light: "rgba(127, 216, 0, 0.16)" } as const;
+
+/**
+ * Portal where the approval portal isn't this workspace's (the server keeps it for one workspace, ADR 9001 §18): what
+ * it will be, in one glass card with the Doug, then "Em breve". No data and nothing to press, so no search either, and
+ * the tab carries no dot (`placeItems`). The owner's decision, the same on the web through the shared `portalHere`.
+ */
+function PortalSoon({ title }: { title: string }) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const line = t("mobile.vidro.board.portal.soonLine");
+  const soon = t("mobile.vidro.board.portal.soon");
+  return (
+    <TabScreen title={title} noSearch>
+      <View style={styles.in}>
+        <GlassCard radius={24} style={styles.soonCard}>
+          <View accessible accessibilityLabel={`${line} ${soon}`} style={styles.soonBody}>
+            <DougLogo size={56} />
+            <RNText maxFontSizeMultiplier={1.4} style={[styles.soonLine, { color: ink.ink }]}>
+              {line}
+            </RNText>
+            <View style={[styles.soonTag, { backgroundColor: SOON_TINT[scheme === "dark" ? "dark" : "light"] }]}>
+              <RNText maxFontSizeMultiplier={1.3} style={[styles.soonWord, { color: ink.green }]}>
+                {soon}
+              </RNText>
+            </View>
+          </View>
+        </GlassCard>
+      </View>
+    </TabScreen>
   );
 }
 
 /**
- * A client on the Portal tab, as a card: its mark, its name and its one most pressing line (in the waiting tone when
- * it waits on the team), then its counts as chips and its next post. A quiet client fades back. A press opens its board.
+ * A client on the Portal tab (`.cl`): its approved share as a ring, its name and its one most pressing line (with its
+ * next post), and a green count while what it sent back waits on the team. A quiet client fades back. A press opens
+ * its board, a long press its own sheet.
  */
-function ClientCard({
+const ClientCard = memo(function ClientCard({
   client,
   status,
-  counts,
+  summary,
   next,
-  logo,
-  color,
   onEdit,
 }: {
   client: string;
   status: PortalClientStatus;
-  counts: ReturnType<typeof clientCounts>;
+  summary: PortalClientSummary | undefined;
   next: string | null;
-  logo: string | undefined;
-  color: PortalClientColor | undefined;
   /** Opens the client's own sheet; absent for who may not change the portal. */
   onEdit: ((client: string) => void) | undefined;
 }) {
   const w = usePortalWords();
-  const { colors: c } = useTheme();
-  const name = portalClientName(client);
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const name = summary?.name || portalClientName(client);
   const waits = portalStatusWaits(status);
-  const line = statusLine(w, status);
+  // One short line (the owner's call): "3 com o cliente · próximo 21/11 10h".
+  const line = [statusLine(w, status), next ? w.nextShort(next) : null].filter(Boolean).join(" · ");
+  const share = approvedShare(summary);
+  const asked = summary?.counts.adjusting ?? 0;
   return (
     <Pressable
       onPress={() => openClient(client)}
@@ -191,130 +270,169 @@ function ClientCard({
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "edit") onEdit?.(client);
       }}
-      accessibilityLabel={[name, line, ...counts.map((k) => String(k.count)), next ? w.next(next) : null]
+      accessibilityLabel={[
+        name,
+        t("mobile.vidro.board.portal.approved", { percent: Math.round(share * 100) }),
+        line,
+        asked > 0 ? String(asked) : null,
+      ]
         .filter(Boolean)
         .join(", ")}
       accessibilityHint={w.clientCard(name)}
-      style={({ pressed }) => [
-        styles.card,
-        { backgroundColor: c.raised, borderColor: waits ? `${c.amber}55` : c.line },
-        status.kind === "idle" ? styles.idle : null,
-        pressed ? styles.pressed : null,
-      ]}
+      style={({ pressed }) => [status.kind === "idle" ? styles.idle : null, pressed ? styles.pressed : null]}
     >
-      <View style={styles.cardHead}>
-        <ClientMark client={client} logo={logo} color={color} size={44} />
+      <GlassCard radius={22} style={styles.card}>
+        {/* The client's logo in a glass tile (its initial without one), the approved share as a small ring at the end. */}
+        <ClientTile client={client} logo={summary?.logo ?? null} />
         <View style={styles.cardWords}>
-          <Text variant="body" style={styles.cardName}>
+          <RNText numberOfLines={1} style={[styles.cardName, { color: ink.ink }]}>
             {name}
-          </Text>
-          <View style={styles.statusLine}>
-            {waits ? <View style={[styles.waitDot, { backgroundColor: c.amber }]} /> : null}
-            <Text variant="footnote" style={{ color: waits ? c.amberInk : c.muted }}>
-              {line}
-            </Text>
-          </View>
+          </RNText>
+          <RNText numberOfLines={1} style={[styles.cardLine, { color: waits ? ink.ink : ink.ink2 }]}>
+            {line}
+          </RNText>
         </View>
-        {onEdit ? (
-          <IconButton icon="more" small label={w.clientEdit.more(name)} onPress={() => onEdit(client)} />
-        ) : (
-          <Icon name="right" size={18} color={c.faint} />
-        )}
-      </View>
-      {counts.length > 0 || next ? (
-        <View style={[styles.cardFoot, { borderTopColor: c.line }]}>
-          {counts.length > 0 ? <CountChips w={w} counts={counts} /> : null}
-          {next ? (
-            <View style={styles.next}>
-              <Icon name="calendar" size={13} color={c.muted} />
-              <Text variant="caption" tone="muted">
-                {w.next(next)}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
+        {asked > 0 ? <GreenCount count={asked} /> : null}
+        <ProgressRing share={share} />
+      </GlassCard>
     </Pressable>
   );
-}
+});
 
-/**
- * "Agora": four numbers across every client, two by two: what needs the team (an adjustment asked or work past its
- * production day), what is being made, what is with the client, what is approved and waits for a date. Only "Needs
- * you" takes the waiting tone, and only while it counts something.
- */
-function Tiles({ entries }: { entries: PortalPipelineEntry[] }) {
-  const w = usePortalWords();
-  const { colors: c } = useTheme();
-  const n = pipelineTiles(entries);
+/** A client's logo in a 46 glass tile, or its initial in clear glass when it has none or it fails to load. */
+const ClientTile = memo(function ClientTile({ client, logo }: { client: string; logo: string | null }) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const source = usePersonPhoto(logo);
+  const [failed, setFailed] = useState(false);
   return (
-    <View>
-      <GroupedHeader>{w.now}</GroupedHeader>
-      <View style={styles.tiles}>
-        {PORTAL_FOCI.map((key) => {
-          const attention = key === "you" && n.you > 0;
-          return (
-            <View
-              key={key}
-              accessible
-              accessibilityLabel={`${w.tiles[key]}: ${n[key]}`}
-              // Filled and edged, no shadow: four boxes side by side would be four offscreen layers on iOS.
-              style={[styles.tile, { backgroundColor: c.raised, borderColor: attention ? `${c.amber}66` : c.line }]}
-            >
-              <View style={styles.tileTop}>
-                <View style={[styles.tileDot, { backgroundColor: attention ? c.amber : TILE_DOT[key] }]} />
-                <Text variant="title2" style={[styles.num, attention ? { color: c.amber } : null]}>
-                  {String(n[key])}
-                </Text>
-              </View>
-              <Text variant="footnote" tone="muted" numberOfLines={2}>
-                {w.tiles[key]}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
+    <GlassCard kind="clear" radius={14} style={styles.logoTile}>
+      {source && !failed ? (
+        <Image
+          source={source}
+          recyclingKey={logo ?? client}
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={() => setFailed(true)}
+          accessibilityIgnoresInvertColors
+          style={styles.logoImage}
+        />
+      ) : (
+        <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.logoInitial, { color: ink.ink }]}>
+          {portalClientInitials(client).slice(0, 1)}
+        </RNText>
+      )}
+    </GlassCard>
+  );
+});
+
+/** The small green count of what waits (`.n`): solid lime in dark, green glass in light. */
+export function GreenCount({ count }: { count: number }) {
+  const { scheme } = useTheme();
+  return (
+    <View style={[styles.n, scheme === "dark" ? styles.nDark : styles.nLight]}>
+      <RNText
+        maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        style={[styles.nWord, { color: scheme === "dark" ? "#0A0A0A" : "#1F4A00" }]}
+      >
+        {count > 99 ? "99+" : String(count)}
+      </RNText>
     </View>
   );
 }
 
-/** Each number's dot, in the stage it counts (the board's colors). */
-const TILE_DOT: Record<(typeof PORTAL_FOCI)[number], string> = {
-  you: STAGE_COLOR.adjusting,
-  making: STAGE_COLOR.doing,
-  client: STAGE_COLOR.approval,
-  schedule: STAGE_COLOR.approved,
-};
+/** A client's answer (`.row2` with Responder): its words quoted, whose and when, and the way to answer it. */
+const AnswerCard = memo(function AnswerCard({ entry }: { entry: PortalPipelineEntry }) {
+  const { t, i18n } = useTranslation();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const when = useWhen();
+  const open = () => (entry.kind === "card" ? openCard(entry.client, entry.id) : openPost(entry.client, entry.id));
+  // Who, what kind of post and when (the mockups' "Ipê · carrossel · há 1 h"): the quote above is the client's words.
+  const w = usePortalWords();
+  const kind = w.types[entry.type as keyof typeof w.types];
+  const sub = [
+    portalClientName(entry.client),
+    kind ? lowerFirst(kind, i18n.language) : null,
+    when.short(new Date(entry.updatedAt).toISOString()),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <GlassCard radius={22} style={styles.answer}>
+      <GlassCard kind="clear" radius={14} style={styles.thumb}>
+        <Icon name="comment" size={20} color={ink.ink2} />
+      </GlassCard>
+      <View style={styles.cardWords}>
+        <RNText numberOfLines={3} style={[styles.quote, { color: ink.ink }]}>{`“${entry.note ?? ""}”`}</RNText>
+        <RNText numberOfLines={1} style={[styles.cardLine, { color: ink.ink3 }]}>
+          {sub}
+        </RNText>
+      </View>
+      <Button variant="secondary" size="sm" label={t("mobile.vidro.board.portal.answer")} onPress={open} />
+    </GlassCard>
+  );
+});
+
+/** A scheduled post: its title, client and day; a press opens it. */
+const EntryCard = memo(function EntryCard({ entry, when }: { entry: PortalPipelineEntry; when: string | null }) {
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const open = () => (entry.kind === "card" ? openCard(entry.client, entry.id) : openPost(entry.client, entry.id));
+  const sub = [portalClientName(entry.client), when].filter(Boolean).join(" · ");
+  return (
+    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${entry.title}, ${sub}`}>
+      <GlassCard radius={22} style={styles.answer}>
+        <GlassCard kind="clear" radius={14} style={styles.thumb}>
+          <Icon name="calendar" size={20} color={ink.ink2} />
+        </GlassCard>
+        <View style={styles.cardWords}>
+          <RNText numberOfLines={2} style={[styles.cardName, { color: ink.ink }]}>
+            {entry.title}
+          </RNText>
+          <RNText numberOfLines={1} style={[styles.cardLine, { color: ink.ink3 }]}>
+            {sub}
+          </RNText>
+        </View>
+        <Icon name="right" size={16} color={ink.ink3} />
+      </GlassCard>
+    </Pressable>
+  );
+});
 
 const styles = StyleSheet.create({
-  // The header count's line (`HeaderCount`): 20 above, 8 under, the words semibold so they read as a way on.
-  seeAll: { paddingTop: 20, paddingBottom: 8 },
-  seeAllWords: { fontWeight: weights.semibold },
-  seeAllPressed: { opacity: 0.6 },
-  in: { paddingHorizontal: 16, gap: 16 },
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: {
-    flexBasis: "48%",
-    flexGrow: 1,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 2,
-  },
-  tileTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  tileDot: { width: 8, height: 8, borderRadius: 4 },
-  num: { fontVariant: ["tabular-nums"] },
-  cards: { gap: 8 },
-  // A client as a card: 16 inside, 16 round, its edge amber while it waits on the team.
-  card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 12 },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  in: { paddingHorizontal: 16, gap: 10 },
+  seeAll: { alignSelf: "flex-start", paddingHorizontal: 6, paddingBottom: 2 },
+  seeAllWords: { fontFamily: DB_FONTES.texto600, fontSize: 13 },
+  empty: { fontFamily: DB_FONTES.texto400, fontSize: 14, textAlign: "center", paddingVertical: 32 },
+  // A client as the mockup's `.cl`: 14 inside, the ring, the words, the count.
+  card: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
   cardWords: { flex: 1, minWidth: 0, gap: 2 },
-  cardName: { fontWeight: "700" },
-  statusLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  waitDot: { width: 6, height: 6, borderRadius: 3 },
-  cardFoot: { gap: 8, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  next: { flexDirection: "row", alignItems: "center", gap: 6 },
+  logoTile: { width: 46, height: 46, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  logoImage: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
+  logoInitial: { fontFamily: DB_FONTES.texto600, fontSize: 18 },
+  cardName: { fontFamily: DB_FONTES.texto500, fontSize: 15, lineHeight: 20 },
+  cardLine: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17 },
+  n: {
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nDark: { backgroundColor: "#B4F53A" },
+  nLight: { backgroundColor: "rgba(156, 250, 5, 0.55)", borderWidth: 1, borderColor: "#FFFFFF" },
+  nWord: { fontFamily: DB_FONTES.texto700, fontSize: 11 },
+  answer: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12 },
+  thumb: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
+  quote: { fontFamily: DB_FONTES.texto600, fontSize: 15, lineHeight: 20 },
   idle: { opacity: 0.6 },
   pressed: { opacity: 0.7 },
+  // "Em breve" (`PortalSoon`): 24 inside the card, its logo, line and pill 16 apart, centered as one thing.
+  soonCard: { padding: 24 },
+  soonBody: { alignItems: "center", gap: 16 },
+  soonLine: { fontFamily: DB_FONTES.texto500, fontSize: 15, lineHeight: 22, textAlign: "center" },
+  soonTag: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
+  soonWord: { fontFamily: DB_FONTES.texto600, fontSize: 12.5, lineHeight: 17, letterSpacing: 0.2 },
 });

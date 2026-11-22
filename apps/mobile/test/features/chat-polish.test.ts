@@ -142,12 +142,31 @@ describe("my message's clock from the moment it is sent", () => {
 });
 
 describe("a conversation with a pinned message", () => {
-  test("no header fade over the first messages: the list starts below the pinned bar, whose hairline is the edge", () => {
+  test("no header glass over the first messages: the list starts below the pinned bar, whose hairline is the edge", () => {
     const screen = src("features/chat/ChatScreen.tsx");
-    const fade = screen.indexOf("styles.topFade, { height: headerHeight + 28 }");
+    const fade = screen.indexOf("styles.topFade, { height: headerHeight + TOP_FADE }");
     expect(fade).toBeGreaterThan(0);
-    expect(screen.lastIndexOf("{!hasPin ? (", fade)).toBeGreaterThan(screen.lastIndexOf("<KeyboardGestureArea", fade));
+    expect(screen.lastIndexOf("{!hasPin && headerHeight > 0 ? (", fade)).toBeGreaterThan(
+      screen.lastIndexOf("<KeyboardGestureArea", fade),
+    );
     expect(src("features/chat/PinsSheet.tsx")).not.toMatch(/boxShadow|shadowOpacity|elevation/);
+  });
+
+  test("no presence dot on a header's face (its line says it); the Doug's dot goes outside his logo's top corner", () => {
+    const screen = src("features/chat/ChatScreen.tsx");
+    const lead = screen.indexOf("<AgentFace\n              agentId={dmAgentId}");
+    expect(lead).toBeGreaterThan(0);
+    expect(screen.slice(lead, screen.indexOf("/>", lead))).toContain("dot={false}");
+    expect(screen).toContain("<Face who={{ type: dm.with.type, id: dm.with.id }} size={32} live={false} />");
+    expect(src("features/shared/Face.tsx")).toContain('corner={wearsDougLogo(look) ? "top" : "bottom"}');
+  });
+
+  test("the header is a real glass layer: words scrolling under it never read through", () => {
+    const screen = src("features/chat/ChatScreen.tsx");
+    const fade = screen.indexOf("styles.topFade, { height: headerHeight + TOP_FADE }");
+    // The glass fills the header's whole height (blur on iOS, the opaque tint on Android); the fade starts below it.
+    expect(screen.indexOf("<TopBarGlass />", fade)).toBeGreaterThan(fade);
+    expect(screen.slice(fade, screen.indexOf("<TopBarGlass />", fade))).toContain("{ height: headerHeight }");
   });
 });
 

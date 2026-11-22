@@ -34,6 +34,8 @@ import {
   DRAG_STILL,
   DRAG_TILT_DEG,
   type DragListGeo,
+  LIST_SCALE,
+  LIST_TILT_DEG,
   listEdge,
   listGrowth,
   PAGE_DWELL_MS,
@@ -81,8 +83,21 @@ type DragState = {
   H: number;
   /** A held list over the trash. */
   trash: boolean;
+  /** A held list come down near the trash: the trash shows. */
+  near: boolean;
 };
-const idle: DragState = { phase: IDLE, kind: CARD, id: "", fromL: -1, fromI: -1, toL: -1, toI: -1, H: 0, trash: false };
+const idle: DragState = {
+  phase: IDLE,
+  kind: CARD,
+  id: "",
+  fromL: -1,
+  fromI: -1,
+  toL: -1,
+  toI: -1,
+  H: 0,
+  trash: false,
+  near: false,
+};
 
 type Dims = {
   step: number;
@@ -386,10 +401,13 @@ export function useBoardDrag(o: BoardDragOptions) {
       } else {
         const slot = listSlotAt(now.b - d.lists0 * d.step, now.f.x, d.step, d.listCount);
         const trash = d.trashZone > 0 && now.f.y > d.height - d.trashZone;
+        // The trash shows only once the list comes down into the board's lower half: a list carried along the row,
+        // to another place, has nothing under it (the redesign's drag), one pulled down finds it there.
+        const near = trash || (d.trashZone > 0 && now.f.y > d.height / 2);
         if (trash) ex = 0;
-        if (slot !== s.toI || trash !== s.trash) {
+        if (slot !== s.toI || trash !== s.trash || near !== s.near) {
           if (trash && !s.trash) scheduleOnRN(overTrash);
-          state.value = { ...s, toI: slot, trash };
+          state.value = { ...s, toI: slot, trash, near };
         }
       }
       const e = edge.value;
@@ -422,7 +440,18 @@ export function useBoardDrag(o: BoardDragOptions) {
       grab.value = { x: fx - ox.value, y: fy - oy.value, sx: fx, sy: fy };
       moved.value = 0;
       ready.value = 0;
-      state.value = { phase: HELD, kind, id, fromL: L, fromI: I, toL: L, toI: I, H: m.height + DRAG_GAP, trash: false };
+      state.value = {
+        phase: HELD,
+        kind,
+        id,
+        fromL: L,
+        fromI: I,
+        toL: L,
+        toI: I,
+        H: m.height + DRAG_GAP,
+        trash: false,
+        near: false,
+      };
       finger.value = { x: fx, y: fy };
       lift.value = withTiming(1, { duration: dims.value.reduced ? 0 : LIFT_MS });
       scheduleOnRN(onLift, {
@@ -647,11 +676,17 @@ export function useDragListBox(
   const forget = engine?.forgetList;
   const place = useRef({ height: 0, content: 0, scroll: 0 });
   const { top, left, padX, padTop } = at;
+  // Told and forgotten with the list itself: forgetting drops its cards' places too, which they hand only when they
+  // lay out, so a new place for the box (its head measured after its cards) is told on its own, never by forgetting
+  // and telling again. Doing both together left a list with no cards for the drag: a held card's slot went to the top.
   useEffect(() => {
     if (!active || !register || !forget) return;
-    register(L, { ...place.current, top, left, padX, padTop, ref });
+    register(L, { ...place.current, ref });
     return () => forget(L);
-  }, [active, register, forget, L, ref, top, left, padX, padTop]);
+  }, [active, register, forget, L, ref]);
+  useEffect(() => {
+    if (active) register?.(L, { top, left, padX, padTop });
+  }, [active, register, L, top, left, padX, padTop]);
   return useMemo(() => {
     const report = (patch: Partial<typeof place.current>) => {
       Object.assign(place.current, patch);
@@ -790,7 +825,18 @@ export function DragCard({
  * The end of a list's cards, inside its scrolling content: the placeholder where a held card would land, and the room
  * the list gains (or gives back) while one is held over it.
  */
-export function DragListEnd({ L, color, radius = 12 }: { L: number; color: string; radius?: number }) {
+export function DragListEnd({
+  L,
+  color,
+  radius = 12,
+  edge,
+}: {
+  L: number;
+  color: string;
+  radius?: number;
+  /** The slot's ring (the redesign's ghost, `.ghost`): where the held card lands, outlined. */
+  edge?: string;
+}) {
   const { state, geo, held, dims } = useEngine();
   const room = useAnimatedStyle(() => {
     const s = state.value;
@@ -812,7 +858,12 @@ export function DragListEnd({ L, color, radius = 12 }: { L: number; color: strin
     <>
       <Animated.View
         pointerEvents="none"
-        style={[styles.slot, { width, height, backgroundColor: color, borderRadius: radius }, slot]}
+        style={[
+          styles.slot,
+          { width, height, backgroundColor: color, borderRadius: radius },
+          edge ? { borderWidth: 1.5, borderColor: edge } : null,
+          slot,
+        ]}
       />
       <Animated.View pointerEvents="none" style={[styles.room, room]} />
     </>
@@ -897,14 +948,38 @@ export function useDropOver(L: number): SharedValue<number> {
   return over;
 }
 
-/** 1 while the held list is over the trash, for the trash's look. */
+/** Where the held list is from the trash, for the trash's look: 0 away (hidden), 1 come down near it, 2 over it. */
 export function useOverTrash(): SharedValue<number> {
   const { state } = useEngine();
   const over = useSharedValue(0);
   useAnimatedReaction(
-    () => (state.value.phase === HELD && state.value.kind === LIST && state.value.trash ? 1 : 0),
+    () => {
+      const s = state.value;
+      if (s.phase !== HELD || s.kind !== LIST) return 0;
+      return s.trash ? 2 : s.near ? 1 : 0;
+    },
     (v) => {
       over.value = v;
+    },
+  );
+  return over;
+}
+
+/**
+ * The list a held card would land in now (its column; -1 while no card is held), as state for what the lifted copy
+ * says there (the day it would take in another week). Told only when the list changes, and kept through the flight
+ * into place, so the card lands saying what it said.
+ */
+export function useHeldCardOver(): number {
+  const { state } = useEngine();
+  const [over, setOver] = useState(-1);
+  useAnimatedReaction(
+    () => {
+      const s = state.value;
+      return (s.phase === HELD || s.phase === DROPPING) && s.kind === CARD ? s.toL : -1;
+    },
+    (now, before) => {
+      if (now !== before) scheduleOnRN(setOver, now);
     },
   );
   return over;
@@ -916,6 +991,7 @@ export function useOverTrash(): SharedValue<number> {
  */
 export function DragOverlay({ shadow, radius, children }: { shadow: string; radius: number; children: ReactNode }) {
   const { held, ox, oy, lift, ready, state, dims } = useEngine();
+  const list = held?.kind === "list";
   const style = useAnimatedStyle(() => {
     const k = dims.value.reduced ? 0 : lift.value;
     return {
@@ -923,8 +999,8 @@ export function DragOverlay({ shadow, radius, children }: { shadow: string; radi
       transform: [
         { translateX: ox.value },
         { translateY: oy.value },
-        { rotate: `${k * DRAG_TILT_DEG}deg` },
-        { scale: 1 + (DRAG_SCALE - 1) * k },
+        { rotate: `${k * (list ? LIST_TILT_DEG : DRAG_TILT_DEG)}deg` },
+        { scale: 1 + ((list ? LIST_SCALE : DRAG_SCALE) - 1) * k },
       ],
     };
   });

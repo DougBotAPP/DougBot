@@ -707,7 +707,8 @@
       "handoverFailedLead": "Connectez-vous avec votre e-mail, ou affichez un nouveau code sur l'autre appareil.",
       "connecting": "Finalisation de la connexion…",
       "refused": "La connexion n'a pas abouti.",
-      "refusedLead": "Retournez dans l'app pour réessayer."
+      "refusedLead": "Retournez dans l'app pour réessayer.",
+      "backToApp": "Revenir à l'app DougBot"
     },
     "refused": {
       "cancelled": "La connexion a été annulée.",
@@ -2461,7 +2462,11 @@
     "otherChannelsPersonal": "Autres conversations de groupe",
     "titleBar": {
       "back": "Retour",
-      "forward": "Suivant"
+      "forward": "Suivant",
+      "minimize": "Réduire",
+      "maximize": "Agrandir",
+      "restore": "Restaurer",
+      "close": "Fermer"
     },
     "unshown": "Affichage impossible",
     "more": "Plus",
@@ -2719,7 +2724,8 @@
     "talksOnlyMore_other": "ne parle qu’à {{name}} et {{count}} autres",
     "changeGroup": "Déplacer vers un service",
     "newGroupWith": "Nouveau service avec {{name}}",
-    "dmsEmpty": "Vos conversations avec des personnes apparaissent ici."
+    "dmsEmpty": "Vos conversations avec des personnes apparaissent ici.",
+    "noAi": "sans IA"
   },
   "sidebarPins": {
     "pin": "Épingler en haut",
@@ -3046,6 +3052,8 @@
     "runFailed": "{{agent}} n'a pas pu répondre : {{reason}}",
     "runRefused": "{{agent}} n'a pas répondu. {{reason}}",
     "runFailedNoReason": "{{agent}} n'a pas pu répondre. Réessayez.",
+    "copyRunDetails": "Copier les détails",
+    "runDetailsCopied": "Détails copiés.",
     "runBusy": "{{agent}} n'a pas pu répondre : l'ordinateur est resté occupé par d'autres tâches. Réessayez dans un instant.",
     "waitingApproval": "en attente d'approbation",
     "notMemberTitle": "Vous ne faites pas partie de ce canal",
@@ -3162,6 +3170,7 @@
     },
     "unreadDivider": "Nouveau",
     "offline": "Pas de connexion. Ce que vous envoyez partira tout seul au retour de la connexion.",
+    "serverReconnecting": "Reconnexion à DougBot. Ce que vous envoyez partira tout seul à son retour.",
     "backOnline": "De nouveau connecté",
     "sendingOffline": "partira au retour de la connexion",
     "endOfReply": "Fin de la réponse",
@@ -3967,7 +3976,8 @@
       "ready": "L'ordinateur est prêt.",
       "useKey": "Utiliser une clé API maintenant",
       "connecting": "L'ordinateur de ce serveur se connecte en moins d'une minute. Vous vous connectez ici dès que c'est fait.",
-      "computerLater": "Les comptes ont besoin d'un ordinateur, et cet espace de travail n'en a pas encore. Vous pourrez en ajouter un dès que l'espace de travail sera ouvert."
+      "computerLater": "Les comptes ont besoin d'un ordinateur, et cet espace de travail n'en a pas encore. Vous pourrez en ajouter un dès que l'espace de travail sera ouvert.",
+      "computerNow": "L'IA tourne sur un de vos ordinateurs, et cet espace de travail n'en a pas encore. Connectez-en un maintenant : dès qu'il apparaît, cette étape continue toute seule."
     },
     "theComputer": "ordinateur",
     "own": {
@@ -5442,6 +5452,11 @@
     "askPlainOther": "J'ai besoin d'un accord pour continuer :",
     "seeEmail": "Voir l'e-mail",
     "seeDetails": "Voir les détails",
+    "go": {
+      "post": "Publier",
+      "send": "Envoyer"
+    },
+    "seeFirst": "Voir avant",
     "notNow": "Pas maintenant",
     "askMany_one": "J'ai besoin de votre accord pour continuer ceci :",
     "askMany_many": "J'ai besoin de votre accord pour continuer ces {{count}} actions :",
@@ -6328,6 +6343,17 @@
     "going": "en cours",
     "failed": "n'a pas abouti"
   },
+  "agentProfile": {
+    "works": "Comment il travaille",
+    "asks": "Demande ton accord",
+    "knows": "Ce qu'il sait déjà",
+    "knowsCount_one": "{{count}} chose",
+    "knowsCount_other": "{{count}} choses",
+    "uses": "{{name}} peut utiliser {{app}}",
+    "revokeTitle": "Retirer {{app}} à {{name}} ?",
+    "revokeText": "{{name}} n'utilise plus {{app}} à partir de maintenant. Tu peux le lui rendre quand tu veux.",
+    "revoke": "Retirer"
+  },
   "teamNow": {
     "title": "Votre équipe maintenant",
     "coordinates_one": "{{name}} coordonne {{count}} agent",
@@ -6336,9 +6362,9 @@
     "working_one": "{{count}} au travail",
     "working_many": "{{count}} au travail",
     "working_other": "{{count}} au travail",
-    "waiting_one": "{{count}} vous attend",
-    "waiting_many": "{{count}} vous attendent",
-    "waiting_other": "{{count}} vous attendent",
+    "waiting_one": "{{count}} agent vous attend",
+    "waiting_many": "{{count}} agents vous attendent",
+    "waiting_other": "{{count}} agents vous attendent",
     "waitingButton_one": "{{count}} en attente de vous",
     "waitingButton_many": "{{count}} en attente de vous",
     "waitingButton_other": "{{count}} en attente de vous"
@@ -8074,6 +8100,7 @@
     "create": "Créer {{name}}",
     "createBlank": "Créer l'agent",
     "failed": "Impossible de le créer : {{reason}}",
+    "stillCreating": "Création en cours. Cela peut prendre encore un peu.",
     "level": {
       "read": "Lit",
       "write": "Lit et écrit"
@@ -11710,7 +11737,6 @@
       "needsCloud": {
         "online": "{{computer}} redémarre ou se reconnecte. Ceci change tout seul dès son retour.",
         "installing": "{{program}} est en cours d'installation sur {{computer}}. Ceci change tout seul une fois terminé.",
-        "updating": "{{program}} est en cours de mise à jour sur {{computer}}. Ceci change tout seul une fois terminé.",
         "runnerOld": "Le programme DougBot sur {{computer}} n'est pas à jour et la mise à jour est en route. Ceci change tout seul une fois terminé.",
         "execOff": "{{computer}} ne peut pas encore lancer {{program}}. On s'en occupe, et ceci change tout seul.",
         "toolOff": "{{program}} n'est pas encore autorisé sur {{computer}}. Cela vient de nous : réessayez plus tard.",
@@ -11941,9 +11967,34 @@
     "summary": {
       "owner": "Seulement la personne qui s'occupe de lui",
       "owner_female": "Seulement la personne qui s'occupe d'elle"
+    },
+    "change": "Modifier",
+    "saved": "Les personnes qui peuvent modifier {{name}} sont enregistrées",
+    "access": {
+      "text": "Choisissez qui d'autre peut changer la façon dont {{name}} travaille : sa manière de travailler, son rôle, ses compétences et ses tâches récurrentes.",
+      "base": "Qui s'occupe de {{name}}",
+      "baseDetail": "Son responsable, les admins et les personnes qui modifient les agents et lui parlent",
+      "level": "Peut modifier",
+      "out": "Ne modifie pas",
+      "roleDetail": "Toutes les personnes avec ce rôle, maintenant et plus tard",
+      "roles": "Rôles",
+      "people": "Personnes",
+      "add": "Ajouter un rôle ou une personne",
+      "addSearch": "Rechercher des rôles et des personnes",
+      "noMatch": "Aucune personne trouvée",
+      "levelOf": "Ce que {{name}} peut faire"
     }
   },
   "composer": {
+    "plus": "Joindre et plus",
+    "dictation": {
+      "start": "Dicter",
+      "stop": "Arrêter et écrire",
+      "working": "J'écris ce que vous avez dit…",
+      "blocked": "Le micro est bloqué pour ce site. Autorisez-le dans le navigateur pour dicter.",
+      "nothing": "Rien n'a été entendu. Réessayez plus près du micro.",
+      "failed": "Impossible de transformer ce que vous avez dit en texte. Réessayez."
+    },
     "commands": "Commandes",
     "report": "/rapport",
     "reportText": "{{name}} rédige un document",
@@ -12102,7 +12153,7 @@
       "startWith_other": "Appeler avec {{count}} agents",
       "peopleOnly": "Appeler sans agents",
       "callAgent": "Appeler {{name}}",
-      "keyWhere": "Pour appeler des agents, cet espace de travail a besoin d'une clé GPT-Live dans Paramètres › Voix.",
+      "keyWhere": "Pour appeler des agents, cet espace de travail a besoin d'une clé GPT-Live dans Paramètres › IA et forfait › Voix.",
       "keyOpen": "Ajouter la clé",
       "keyAsk": "Demandez à la personne qui gère l'espace de travail de l'ajouter.",
       "needsKeyTitle": "Appeler {{name}} demande une clé GPT-Live"
@@ -12248,7 +12299,7 @@
     },
     "errors": {
       "badAudio": "Impossible de lire cet audio. Réessayez.",
-      "off": "Cet espace de travail n'a pas de clé GPT-Live. Ajoutez-en une dans Paramètres › Voix.",
+      "off": "Cet espace de travail n'a pas de clé GPT-Live. Ajoutez-en une dans Paramètres › IA et forfait › Voix.",
       "keyInvalid": "OpenAI a refusé cette clé.",
       "noAccess": "Le projet OpenAI de cette clé n'a pas accès à GPT-Live.",
       "unchecked": "Impossible de vérifier la clé auprès d'OpenAI. Réessayez.",
@@ -12261,7 +12312,7 @@
       "ended": "Cet appel est terminé.",
       "notIn": "Vous n'êtes plus dans cet appel.",
       "noCredits": "Pas assez de crédits pour une minute d’appel. Achetez des crédits sur la page Médias.",
-      "monthLimit": "Les appels ont atteint la limite de crédits du mois. La personne qui configure l’espace peut l’augmenter dans Paramètres › Voix.",
+      "monthLimit": "Les appels ont atteint la limite de crédits du mois. La personne qui configure l’espace peut l’augmenter dans Paramètres › IA et forfait › Voix.",
       "updateApp": "Les appels ici utilisent la voix maison. Mettez l’app à jour pour appeler.",
       "noHouse": "La voix maison n’est pas disponible ici.",
       "badLimit": "Une limite est un nombre entier de crédits."
@@ -15701,6 +15752,16 @@
       "read_artifact": "Lire un fichier dans Drive",
       "list_artifacts": "Lister les fichiers Drive",
       "share_artifact": "Partager un fichier",
+      "read_spreadsheet": "Lire une feuille de calcul",
+      "edit_spreadsheet": "Modifier une feuille de calcul",
+      "create_presentation": "Créer une présentation",
+      "read_presentation": "Lire une présentation",
+      "edit_presentation": "Modifier une présentation",
+      "create_canvas": "Créer un tableau blanc",
+      "read_canvas": "Lire un tableau blanc",
+      "edit_canvas": "Modifier un tableau blanc",
+      "read_document": "Lire un document",
+      "edit_document": "Modifier un document",
       "upload_file": "Importer un fichier",
       "import_file": "Importer un fichier",
       "export_file": "Exporter un fichier",
@@ -15714,6 +15775,8 @@
       "commit_co_author": "Activer ou désactiver la ligne des agents dans les commits",
       "web_search": "Rechercher sur le web",
       "web_fetch": "Lire une page web",
+      "image_search": "Rechercher des images",
+      "place_search": "Rechercher des lieux",
       "create_routine": "Créer une routine",
       "update_routine": "Modifier une routine",
       "delete_routine": "Supprimer une routine",
@@ -15763,19 +15826,7 @@
       "ignore_usage_limit": "Ignorer la limite d'utilisation",
       "send_feedback": "Envoyer un retour",
       "offer_feedback": "Proposer de signaler un problème",
-      "contact_support": "Demander de l’aide au support",
-      "read_spreadsheet": "Lire une feuille de calcul",
-      "edit_spreadsheet": "Modifier une feuille de calcul",
-      "create_presentation": "Créer une présentation",
-      "read_presentation": "Lire une présentation",
-      "edit_presentation": "Modifier une présentation",
-      "create_canvas": "Créer un tableau blanc",
-      "read_canvas": "Lire un tableau blanc",
-      "edit_canvas": "Modifier un tableau blanc",
-      "read_document": "Lire un document",
-      "edit_document": "Modifier un document",
-      "image_search": "Rechercher des images",
-      "place_search": "Rechercher des lieux"
+      "contact_support": "Demander de l’aide au support"
     }
   },
   "toolReview": {
@@ -16715,7 +16766,24 @@
       "off": "Les GIF et les stickers sont désactivés dans cet espace de travail.",
       "notFound": "Ce GIF n'est plus disponible. Choisissez-en un autre.",
       "gifsOff": "Les GIF sont désactivés dans cet espace de travail.",
-      "gifsUnavailable": "La recherche de GIF n'a pas répondu. Réessayez dans un instant."
+      "gifsUnavailable": "La recherche de GIF n'a pas répondu. Réessayez dans un instant.",
+      "refTooLarge": "Ce fichier est trop volumineux pour servir de référence.",
+      "refType": "Utilisez une image, une vidéo ou un fichier audio comme référence."
+    },
+    "phone": {
+      "tokenInvalid": "Le service d’appels a refusé ce jeton.",
+      "unreachable": "Impossible de joindre le service d’appels à cette adresse.",
+      "noCredits": "La voix maison se paie en crédits, qui ne sont pas disponibles ici.",
+      "aboutLong": "C’est trop long. Dites en quelques mots à quoi sert l’appel.",
+      "aboutNeeded": "Dites à quoi sert l’appel.",
+      "noDoug": "Ce workspace n’a pas de Doug pour passer l’appel.",
+      "noLine": "Ce workspace n’a pas encore de ligne téléphonique connectée.",
+      "notAllowed": "Seuls les propriétaires et administrateurs du workspace peuvent demander des appels.",
+      "numberInvalid": "Écrivez le numéro avec l’indicatif du pays, par exemple +33 6 12 34 56 78.",
+      "numberNeeded": "Votre numéro est nécessaire une fois, avec l’indicatif du pays."
+    },
+    "review": {
+      "noConversation": "La conversation d’où vient ce travail a été archivée."
     },
     "role": {
       "nameRequired": "Un rôle doit avoir un nom.",
@@ -16906,6 +16974,29 @@
       "foldersFull": "Cet espace de travail compte déjà {{max}} dossiers.",
       "folderName": "Donnez un nom au dossier."
     },
+    "live": {
+      "readOnly": "Ce fichier est en lecture seule pour le moment, il ne peut donc pas être modifié.",
+      "tooLarge": "Ce fichier a atteint sa taille maximale. Retirez-en quelque chose d'abord.",
+      "assetTooLarge": "L'image dépasse {{max}} Mo, la limite par image.",
+      "assetType": "Ce fichier n'accepte que des images : PNG, JPEG, WebP ou GIF.",
+      "liveOnly": "Ce fichier se modifie là où il est, il ne peut donc pas être remplacé en entier."
+    },
+    "office": {
+      "unreadable": "Impossible d'ouvrir ce fichier ici. Il est peut-être endommagé. Téléchargez-le pour l'ouvrir dans son application.",
+      "tooLarge": "Ce fichier est trop volumineux pour être ouvert ici. Téléchargez-le pour le voir dans son application.",
+      "unsupported": "Les fichiers comme celui-ci peuvent seulement être téléchargés.",
+      "encrypted": "Ce fichier est protégé par un mot de passe, seule son application peut donc l'ouvrir.",
+      "tooLargeToEdit": "Ce fichier est trop volumineux pour être modifié ici. Vous pouvez toujours le voir et le télécharger."
+    },
+    "images": {
+      "noModel": "Pour créer des images, ajoutez une clé OpenAI, Gemini ou OpenRouter dans les paramètres de l'espace de travail.",
+      "modelUnavailable": "Cette IA d'images n'est plus disponible dans l'espace de travail. Choisissez-en une autre.",
+      "reference": "Choisissez jusqu'à 4 images de ce tableau blanc comme point de départ.",
+      "notCanvas": "Les images ne peuvent être créées que sur un tableau blanc.",
+      "rate": "Vous avez demandé beaucoup d'images dans la dernière heure. Réessayez dans un moment.",
+      "personLimit": "Vous avez atteint votre limite d'utilisation de l'IA pour ce mois.",
+      "provider": "L'IA n'a pas pu le faire pour le moment. Réessayez dans un moment."
+    },
     "device": {
       "notLinkMaker": "Seule la personne qui a créé le lien peut laisser cet ordinateur rejoindre.",
       "widenForbidden": "Les admins peuvent seulement restreindre qui utilise l'appareil personnel de quelqu'un.",
@@ -16957,7 +17048,9 @@
       "linkHoldsSeveral": "Son lien contient maintenant plusieurs compétences. Installez celle-ci à nouveau depuis son propre dossier.",
       "linkRenamed": "Son lien contient maintenant la compétence {{name}}.",
       "noLink": "Seule une compétence installée depuis un lien se met à jour depuis celui-ci.",
-      "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente."
+      "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente.",
+      "fileTooLarge": "{{name}} est trop volumineux pour le .zip d’une compétence.",
+      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md."
     },
     "agentGroup": {
       "notFound": "Ce service n'existe plus.",
@@ -17035,29 +17128,6 @@
     "feedback": {
       "filesGone": "Un fichier que vous avez ajouté n'est plus là. Ajoutez-le de nouveau.",
       "filesPending": "Trop de fichiers attendent d'être envoyés. Envoyez-en ou retirez-en quelques-uns, puis réessayez."
-    },
-    "live": {
-      "readOnly": "Ce fichier est en lecture seule pour le moment, il ne peut donc pas être modifié.",
-      "tooLarge": "Ce fichier a atteint sa taille maximale. Retirez-en quelque chose d'abord.",
-      "assetTooLarge": "L'image dépasse {{max}} Mo, la limite par image.",
-      "assetType": "Ce fichier n'accepte que des images : PNG, JPEG, WebP ou GIF.",
-      "liveOnly": "Ce fichier se modifie là où il est, il ne peut donc pas être remplacé en entier."
-    },
-    "office": {
-      "unreadable": "Impossible d'ouvrir ce fichier ici. Il est peut-être endommagé. Téléchargez-le pour l'ouvrir dans son application.",
-      "tooLarge": "Ce fichier est trop volumineux pour être ouvert ici. Téléchargez-le pour le voir dans son application.",
-      "unsupported": "Les fichiers comme celui-ci peuvent seulement être téléchargés.",
-      "encrypted": "Ce fichier est protégé par un mot de passe, seule son application peut donc l'ouvrir.",
-      "tooLargeToEdit": "Ce fichier est trop volumineux pour être modifié ici. Vous pouvez toujours le voir et le télécharger."
-    },
-    "images": {
-      "noModel": "Pour créer des images, ajoutez une clé OpenAI, Gemini ou OpenRouter dans les paramètres de l'espace de travail.",
-      "modelUnavailable": "Cette IA d'images n'est plus disponible dans l'espace de travail. Choisissez-en une autre.",
-      "reference": "Choisissez jusqu'à 4 images de ce tableau blanc comme point de départ.",
-      "notCanvas": "Les images ne peuvent être créées que sur un tableau blanc.",
-      "rate": "Vous avez demandé beaucoup d'images dans la dernière heure. Réessayez dans un moment.",
-      "personLimit": "Vous avez atteint votre limite d'utilisation de l'IA pour ce mois.",
-      "provider": "L'IA n'a pas pu le faire pour le moment. Réessayez dans un moment."
     }
   },
   "machines": {
@@ -18514,7 +18584,9 @@
       "about": "À propos d’DougBot",
       "generalPersonal": "À propos de vous",
       "keysPersonal": "IA et applications",
-      "membersPersonal": "Personnes"
+      "membersPersonal": "Personnes",
+      "start": "Général",
+      "developer": "Développeur"
     },
     "advanced": "Avancé",
     "tab": {
@@ -18550,7 +18622,9 @@
       "usagePersonal": "Combien d'IA vos agents utilisent, et votre abonnement.",
       "connectorsPersonal": "Vos applications et serveurs MCP, connectés une fois pour vos agents.",
       "membersPersonal": "Qui est ici avec vous.",
-      "rolesPersonal": "Ce que chaque personne ici peut faire. Les propriétaires peuvent tout faire."
+      "rolesPersonal": "Ce que chaque personne ici peut faire. Les propriétaires peuvent tout faire.",
+      "start": "L'essentiel de l'entreprise. Demandez le reste à Doug.",
+      "developer": "Les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, outils par agent et l'historique technique."
     },
     "support": {
       "title": "Contacter le support",
@@ -19541,6 +19615,11 @@
         "testingOnPhone": "A testé sur un téléphone",
         "waitingForDevice": "A attendu un appareil",
         "readingDashboards": "A regardé les tableaux de bord",
+        "creatingVideo": "A créé une vidéo",
+        "readingWhatsApp": "A consulté WhatsApp",
+        "sendingWhatsApp": "A envoyé un message WhatsApp",
+        "readingBoards": "A consulté les tableaux",
+        "updatingBoard": "A travaillé sur un tableau",
         "pushingBranch": "A demandé à envoyer du code",
         "deletingBranches": "A supprimé des branches",
         "postingMessage": "A publié un message",
@@ -19665,6 +19744,11 @@
       "testingOnPhone": "test sur un téléphone",
       "waitingForDevice": "attente d'un appareil",
       "readingDashboards": "consultation des tableaux de bord",
+      "creatingVideo": "création d’une vidéo",
+      "readingWhatsApp": "consultation de WhatsApp",
+      "sendingWhatsApp": "envoi d’un message WhatsApp",
+      "readingBoards": "consultation des tableaux",
+      "updatingBoard": "travail sur un tableau",
       "pushingBranch": "demande d'envoi de code",
       "deletingBranches": "suppression de branches",
       "postingMessage": "publication d'un message",
@@ -19871,7 +19955,9 @@
       },
       "interrupted": "Interrompu par un redémarrage du serveur. Redemandez pour continuer.",
       "step_limit": "Je n'avais plus d'étapes avant de terminer.",
-      "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer."
+      "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer.",
+      "phone_call_self": "Appel vers vous au {{to}}",
+      "phone_call_someone": "Appel vers {{name}}"
     }
   },
   "builtinTools": {
@@ -19962,6 +20048,54 @@
     "trash_artifacts": {
       "label": "Nettoyer ses fichiers",
       "description": "Met à la corbeille les fichiers qu’il a créés et dont personne n’a besoin (30 jours pour les restaurer)."
+    },
+    "read_spreadsheet": {
+      "label": "Lire une feuille de calcul",
+      "description": "Lit les cellules et les formules d'une feuille de calcul."
+    },
+    "read_presentation": {
+      "label": "Lire une présentation",
+      "description": "Lit les diapositives et les notes d'une présentation."
+    },
+    "read_canvas": {
+      "label": "Lire un tableau blanc",
+      "description": "Lit ce qu'il y a sur un tableau blanc : images, notes et textes."
+    },
+    "create_spreadsheet": {
+      "label": "Créer une feuille de calcul",
+      "description": "Crée une feuille de calcul avec ses premières lignes."
+    },
+    "edit_spreadsheet": {
+      "label": "Modifier une feuille de calcul",
+      "description": "Modifie les cellules, formules, formats, lignes et feuilles pendant que les personnes regardent."
+    },
+    "create_presentation": {
+      "label": "Créer une présentation",
+      "description": "Crée une présentation avec ses diapositives."
+    },
+    "edit_presentation": {
+      "label": "Modifier une présentation",
+      "description": "Modifie les diapositives, leurs textes, images, graphiques et notes pendant que les personnes regardent."
+    },
+    "create_canvas": {
+      "label": "Créer un tableau blanc",
+      "description": "Crée un tableau blanc pour les images, les notes et les idées."
+    },
+    "edit_canvas": {
+      "label": "Modifier un tableau blanc",
+      "description": "Ajoute et déplace des notes, des textes, des images et des flèches."
+    },
+    "read_document": {
+      "label": "Lire un document",
+      "description": "Lit le texte d'un document, bloc par bloc."
+    },
+    "edit_document": {
+      "label": "Modifier un document",
+      "description": "Écrit, réécrit et met en forme le texte d'un document pendant que les personnes regardent."
+    },
+    "generate_image": {
+      "label": "Créer des images",
+      "description": "Crée des images avec les crédits médias de l'espace de travail. Elles arrivent dans le Drive et, sur demande, dans un fichier en direct."
     },
     "list_issues": {
       "label": "Voir les tâches",
@@ -20246,54 +20380,6 @@
     "desktop_screenshot": {
       "label": "Prendre une capture du bureau",
       "description": "Enregistre une image du bureau de l'agent dans son dossier."
-    },
-    "read_spreadsheet": {
-      "label": "Lire une feuille de calcul",
-      "description": "Lit les cellules et les formules d'une feuille de calcul."
-    },
-    "read_presentation": {
-      "label": "Lire une présentation",
-      "description": "Lit les diapositives et les notes d'une présentation."
-    },
-    "read_canvas": {
-      "label": "Lire un tableau blanc",
-      "description": "Lit ce qu'il y a sur un tableau blanc : images, notes et textes."
-    },
-    "create_spreadsheet": {
-      "label": "Créer une feuille de calcul",
-      "description": "Crée une feuille de calcul avec ses premières lignes."
-    },
-    "edit_spreadsheet": {
-      "label": "Modifier une feuille de calcul",
-      "description": "Modifie les cellules, formules, formats, lignes et feuilles pendant que les personnes regardent."
-    },
-    "create_presentation": {
-      "label": "Créer une présentation",
-      "description": "Crée une présentation avec ses diapositives."
-    },
-    "edit_presentation": {
-      "label": "Modifier une présentation",
-      "description": "Modifie les diapositives, leurs textes, images, graphiques et notes pendant que les personnes regardent."
-    },
-    "create_canvas": {
-      "label": "Créer un tableau blanc",
-      "description": "Crée un tableau blanc pour les images, les notes et les idées."
-    },
-    "edit_canvas": {
-      "label": "Modifier un tableau blanc",
-      "description": "Ajoute et déplace des notes, des textes, des images et des flèches."
-    },
-    "read_document": {
-      "label": "Lire un document",
-      "description": "Lit le texte d'un document, bloc par bloc."
-    },
-    "edit_document": {
-      "label": "Modifier un document",
-      "description": "Écrit, réécrit et met en forme le texte d'un document pendant que les personnes regardent."
-    },
-    "generate_image": {
-      "label": "Créer des images",
-      "description": "Crée des images avec l'IA d'images de l'espace de travail, dans la conversation ou sur un tableau blanc. Payé sur le budget de l'agent."
     }
   },
   "browser": {
@@ -22163,18 +22249,18 @@
     "savedEveryonePersonal": "Tout le monde ici voit maintenant le fichier.",
     "savedPeople": "Les personnes choisies voient maintenant le fichier.",
     "savedConversation": "Seule la conversation voit maintenant le fichier.",
-    "undo": "Annuler",
-    "fileRef": "Fichier {{title}}",
-    "fileRefNone": "Fichier sans accès",
-    "also": "{{text}}. Partagé aussi avec {{who}}.",
-    "someOnlyHere": "Certains de ces liens ne s'ouvrent que pour les personnes qui voient déjà le fichier.",
     "onlyYou": "Seulement vous",
     "onlyMaker": "Seulement {{name}}",
     "onlyYouLink": "Ce lien ne s'ouvre que pour vous.",
     "onlyMakerLink": "Ce lien ne s'ouvre que pour {{name}}.",
     "readOnlyDrive": "Seuls la personne qui a créé le fichier et les administrateurs peuvent changer qui le voit.",
     "savedOnlyYou": "Désormais, le fichier n'est visible que par vous.",
-    "savedOnlyMaker": "Désormais, le fichier n'est visible que par {{name}}."
+    "savedOnlyMaker": "Désormais, le fichier n'est visible que par {{name}}.",
+    "undo": "Annuler",
+    "fileRef": "Fichier {{title}}",
+    "fileRefNone": "Fichier sans accès",
+    "also": "{{text}}. Partagé aussi avec {{who}}.",
+    "someOnlyHere": "Certains de ces liens ne s'ouvrent que pour les personnes qui voient déjà le fichier."
   },
   "linkErrors": {
     "signIn": {
@@ -22518,6 +22604,8 @@
     "photosHint": "Jusqu'à {{images}} photos de {{imageMb}} Mo.",
     "photoType": "Seules les photos peuvent être jointes.",
     "photosTooMany": "Un retour accepte jusqu'à {{images}} photos.",
+    "device": "Inclure les détails de l'appareil",
+    "deviceHint": "Navigateur, taille de la fenêtre, thème, fuseau horaire et erreurs récentes. Cela aide à trouver le problème.",
     "send": "Envoyer",
     "thanks": "C'est remis. Merci.",
     "reply": "Tout est lu. La réponse, s'il en faut une, arrive à {{email}}.",
@@ -22690,6 +22778,10 @@
       "askAboveHint": "Une génération plus chère devient une demande d'approbation dans le chat. Vide : il ne demande jamais.",
       "never": "Ne demande jamais",
       "spent": "{{spent}} sur {{monthly}} crédits utilisés ce mois-ci"
+    },
+    "off": {
+      "title": "Les médias ne sont pas configurés ici",
+      "text": "Créer des images et des vidéos demande le service de médias, qui n'est pas encore configuré."
     }
   },
   "portalClients": {
@@ -22725,12 +22817,18 @@
     "noticesNoNumbers": "Aucun numéro connecté pour l’instant. Connectez-en un dans Réglages › WhatsApp pour prévenir aussi par là.",
     "locale": "Prévenu en {{language}}",
     "localeLabel": "Langue",
-    "localeHint": "La langue des e-mails et des messages que reçoivent les contacts de ce client. Jamais devinée d’après un nom ; sans choix ici, c’est celle de l’équipe.",
+    "localeHint": "La langue des e-mails et des messages que reçoivent les contacts de ce client. Jamais devinée d’après un nom : sans choix ici, c’est celle de l’équipe.",
     "localeOwner": "La langue de l’équipe",
     "newLink": "Nouveau lien",
     "revoke": "Révoquer le lien"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Approuvé par l'équipe",
+      "in_review": "En révision par l'équipe",
+      "changes": "Modifications demandées par l'équipe",
+      "open": "Ouvrir dans Révision"
+    },
     "title": "Portail",
     "subtitle": "Ce que vos clients approuvent, par client",
     "overview": "Vue d'ensemble",
@@ -22939,6 +23037,13 @@
       "lists": "Listes",
       "goToList": "Aller à {{name}}",
       "rename": "Renommer",
+      "week": "Semaine de la liste",
+      "weekHint": "Une carte déplacée dans cette liste sort le même jour de la semaine, dans cette semaine-là.",
+      "weekFrom": "Commence le",
+      "weekTo": "Finit le",
+      "weekInvalid": "Une semaine va vers l'avant et dure 7 jours au plus.",
+      "weekUnsupported": "Le portail de validation connecté ne garde pas la semaine des listes. En changeant de liste, les cartes gardent leur date.",
+      "outsideWeek": "hors de la semaine",
       "moveLeft": "Déplacer à gauche",
       "moveRight": "Déplacer à droite",
       "deleteList": "Supprimer la liste",
@@ -22965,7 +23070,10 @@
         "picked": "{{title}} saisie.",
         "moved": "{{title}} : {{group}}, {{position}} sur {{total}}.",
         "dropped": "{{title}} déposée dans {{group}}.",
-        "canceled": "{{title}} est revenue à sa place."
+        "canceled": "{{title}} est revenue à sa place.",
+        "dateMoved": "Date déplacée au {{day}}",
+        "undo": "Annuler",
+        "kept": "Déjà chez le client: la date reste le {{day}}"
       }
     },
     "calendar": {
@@ -23058,6 +23166,9 @@
         "late_one": "{{count}} en retard",
         "late_many": "{{count}} en retard",
         "late_other": "{{count}} en retard",
+        "send_one": "{{count}} à envoyer",
+        "send_many": "{{count}} à envoyer",
+        "send_other": "{{count}} à envoyer",
         "schedule_one": "{{count}} à programmer",
         "schedule_many": "{{count}} à programmer",
         "schedule_other": "{{count}} à programmer",
@@ -23093,6 +23204,16 @@
       "add_one": "Ajouter {{count}} fichier",
       "add_many": "Ajouter {{count}} fichiers",
       "add_other": "Ajouter {{count}} fichiers"
+    },
+    "soon": {
+      "line": "Ici, vous validerez les posts et les vidéos avec vos clients, grâce à un lien rien qu'à eux.",
+      "when": "Bientôt"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carrousel",
+      "image": "image",
+      "story": "story"
     }
   },
   "dougTeam": {
@@ -24662,5 +24783,469 @@
         "YEARFRAC": "La fraction d'année entre deux dates"
       }
     }
+  },
+  "reviewHome": {
+    "chipsLabel": "Afficher",
+    "todo": "À voir",
+    "todoCount": "À voir · {{count}}",
+    "changes": "En retouche",
+    "approved": "Approuvés",
+    "all": "Tous",
+    "version": "version {{n}}",
+    "pins": "Commentaires sur la vidéo",
+    "pin": "Commentaire {{n}} à {{time}}",
+    "comments": "Commentaires",
+    "noComments": "Aucun commentaire sur cette version. Mettez en pause là où quelque chose doit changer et choisissez Commenter la vidéo.",
+    "noCommentsClosed": "Aucun commentaire sur cette version.",
+    "you": "Vous",
+    "resolvedBy": "résolu par {{name}} ✓",
+    "resolvedBy_female": "résolu par {{name}} ✓",
+    "sentTo": "envoyé à {{name}}",
+    "sentTo_female": "envoyé à {{name}}",
+    "slide": "Diapo {{n}}",
+    "comment": "Commenter la vidéo",
+    "commentAt": "Commentaire à {{time}}",
+    "commentPlaceholder": "Qu'est-ce qui change ici ?",
+    "askChanges": "Demander des retouches · {{count}}",
+    "openFull": "Ouvrir la révision complète",
+    "openPiece": "Voir la pièce",
+    "others": "Aussi à voir",
+    "more": "Autres",
+    "seeAll": "Tout voir",
+    "backToReview": "Retour à Révision",
+    "emptyTodo": "Rien à voir pour l'instant",
+    "emptyTodoText": "Quand un agent ou quelqu'un de l'équipe envoie une vidéo ou une pièce en révision, elle apparaît ici.",
+    "emptyChanges": "Rien en retouche",
+    "emptyChangesText": "Ce qui a reçu une demande de retouches attend ici sa prochaine version.",
+    "emptyApproved": "Rien d'approuvé pour l'instant",
+    "emptyApprovedText": "Ce que l'équipe approuve apparaît ici.",
+    "moreActions": "Plus d’actions"
+  },
+  "portalHome": {
+    "views": "Afficher",
+    "chips": {
+      "clients": "Clients · {{count}}",
+      "replies": "Réponses · {{count}}",
+      "scheduled": "Programmés · {{count}}",
+      "full": "Vue complète"
+    },
+    "search": "Rechercher",
+    "clearSearch": "Effacer la recherche",
+    "clients": "Clients",
+    "replies": "Réponses des clients",
+    "scheduled": "Programmés",
+    "approved_one": "{{count}} approuvé",
+    "approved_many": "{{count}} approuvés",
+    "approved_other": "{{count}} approuvés",
+    "waiting": "{{count}} en attente",
+    "adjusting": "{{count}} en retouche",
+    "making": "{{count}} en production",
+    "visited": "dernière visite {{when}}",
+    "nothingOpen": "Aucun travail en cours",
+    "waits_one": "{{count}} attend l'équipe",
+    "waits_many": "{{count}} attendent l'équipe",
+    "waits_other": "{{count}} attendent l'équipe",
+    "lastReply": "Dernière réponse",
+    "reply": "Répondre",
+    "replyTo": "Répondre : {{title}}",
+    "goesOut": "publié {{when}}",
+    "noReplies": "Aucune réponse des clients",
+    "noRepliesText": "Quand un client demande des retouches via le portail, la demande apparaît ici.",
+    "noScheduled": "Rien de programmé",
+    "noScheduledText": "Les publications programmées apparaissent ici, avec leur jour de sortie.",
+    "noMatch": "Rien trouvé pour « {{query}} »"
+  },
+  "decisionsPage": {
+    "filters": "Afficher",
+    "filter": {
+      "all": "Tout",
+      "allCount": "Tout · {{count}}",
+      "approve": "Approuver",
+      "connect": "Connecter",
+      "spend": "Dépenses"
+    },
+    "requests": "Demandes",
+    "proposals": "Propositions",
+    "search": "Rechercher",
+    "clearSearch": "Effacer la recherche",
+    "showAll": "Tout afficher",
+    "noneHere": "Rien ici.",
+    "seeTip": "Voir les détails",
+    "open": "Ouvrir",
+    "act": {
+      "connect": "Connecter",
+      "see": "Voir",
+      "fold": "Fermer",
+      "portal": "Envoyer au portail"
+    },
+    "changes": {
+      "title": "Demandes de retouches des clients",
+      "quote": "« {{note}} »",
+      "pass": "Confier à {{name}}",
+      "sent": "Confié à {{name}}",
+      "passed": "Confié à {{name}}",
+      "openConversation": "Ouvrir la conversation",
+      "openTip": "Ouvrir dans le portail",
+      "message": "Le client {{client}} a demandé une modification sur « {{title}} » :\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Idées de l'équipe",
+      "all": "Tout voir",
+      "accept": "Accepter",
+      "accepted": "Acceptée.",
+      "openTip": "Voir toute la proposition",
+      "makeRoutine": "Créer la routine",
+      "routineMade": "Routine créée."
+    },
+    "history": "Ce qui a déjà été décidé"
+  },
+  "places": {
+    "nav": "Lieux",
+    "conversations": "Conversations",
+    "portal": "Portail",
+    "decisions": "Décisions",
+    "review": "Révision",
+    "tools": "Outils",
+    "portalWaiting": "Quelque chose attend l'équipe dans le portail",
+    "search": "Chercher ou demander",
+    "fixed": "Épinglé",
+    "clients": "Clients",
+    "team": "Équipe",
+    "toolsLead": "Tout ce que l'équipe utilise, au même endroit.",
+    "toolHint": {
+      "whatsapp": "Les conversations de vos numéros",
+      "notifications": "Tout ce qui s'est passé, dans l'ordre",
+      "memory": "Ce que les agents ont appris de l'équipe"
+    },
+    "pick": {
+      "use": "Prendre la n° {{n}}",
+      "change": "Changer quelque chose",
+      "useReply": "Tu peux prendre la n° {{n}}.",
+      "saved": "Les {{count}} sont dans Fichiers",
+      "savedOne": "Enregistré dans Fichiers"
+    },
+    "tiles": {
+      "routines": "Routines",
+      "drive": "Fichiers",
+      "calendar": "Agenda",
+      "team": "Équipe",
+      "driveHint": "tout ce que l'équipe a fait",
+      "dashboardsHint": "les chiffres de la semaine",
+      "mediaHint": "images et vidéos",
+      "issuesIdle": "rien en cours",
+      "routinesIdle": "aucune activée",
+      "calendarIdle": "rien aujourd'hui",
+      "whatsappHint": "les discussions de vos numéros",
+      "kanbanHint": "plannings et tableaux",
+      "wikiHint": "ce que l'équipe sait",
+      "taskManagerHint": "ce que fait chaque agent",
+      "proposalsHint": "idées à approuver",
+      "notificationsHint": "tout ce qui s'est passé",
+      "memoryHint": "ce que les agents ont appris",
+      "doing_one": "{{count}} en cours",
+      "doing_other": "{{count}} en cours",
+      "auto_one": "{{count}} automatique",
+      "auto_other": "{{count}} automatiques",
+      "today_one": "{{count}} aujourd'hui",
+      "today_other": "{{count}} aujourd'hui",
+      "agents_one": "{{count}} agent",
+      "agents_other": "{{count}} agents",
+      "people_one": "{{count}} personne",
+      "people_other": "{{count}} personnes",
+      "approvalsHint": "ce qui a été décidé"
+    },
+    "session": {
+      "new": "Nouvelle session",
+      "started": "Nouvelle session. L'agent repart de zéro, et sa mémoire reste.",
+      "more": "Plus",
+      "earlier": "Sessions précédentes",
+      "none": "Pas encore de session précédente. Le crayon en démarre une nouvelle.",
+      "untitled": "Session sans titre",
+      "continue": "Reprendre cette session",
+      "reopened": "Session rouverte",
+      "messages_one": "{{count}} message",
+      "messages_many": "{{count}} messages",
+      "messages_other": "{{count}} messages",
+      "startedBy": "{{name}} a commencé une nouvelle session",
+      "startedByYou": "Vous avez commencé une nouvelle session",
+      "startedNote": "Les agents repartent de zéro ici. Ce qui comptait avant reste dans leur mémoire.",
+      "notAllowed": "Seules les personnes qui peuvent écrire dans cette conversation peuvent y commencer une nouvelle session.",
+      "summarizing": "Rédaction du résumé de cette session…",
+      "summaryFailed": "Le résumé de cette session n'a pas pu être rédigé. Tous les messages sont ici.",
+      "decided": "Décidé",
+      "stillOpen": "Encore ouvert",
+      "files": "Fichiers",
+      "messagesTitle": "Les messages",
+      "lateReply": "{{name}} a répondu dans la session précédente",
+      "lateReplyOpen": "Voir"
+    },
+    "call": {
+      "me": "Appelez-moi",
+      "other": "Appeler quelqu'un",
+      "you": "vous",
+      "noLineTitle": "Doug n'a pas encore de ligne téléphonique",
+      "noLineOwner": "Connectez votre service d'appels une fois dans Paramètres › IA et forfait › Voix et Doug pourra appeler.",
+      "noLineMember": "Un propriétaire de l'espace de travail connecte la ligne téléphonique. Demandez-lui.",
+      "notAllowed": "Seuls les propriétaires et les administrateurs demandent des appels à Doug.",
+      "toMine": "Doug vous appelle au {{number}}.",
+      "myNumber": "Votre numéro",
+      "myNumberHint": "Avec l'indicatif du pays. Gardé pour la prochaine fois.",
+      "number": "Numéro",
+      "name": "Qui",
+      "aboutMine": "À quel sujet ? (facultatif)",
+      "about": "L'objet de l'appel",
+      "setUp": "Connecter la ligne",
+      "go": "Appeler maintenant",
+      "cardTitle": "Appel à {{who}}",
+      "calling": "Appel du {{number}} en cours…",
+      "failed": "Personne n'a répondu",
+      "showTranscript": "Voir la conversation",
+      "hideTranscript": "Masquer la conversation",
+      "ended_one": "Terminé · {{count}} min",
+      "ended_many": "Terminé · {{count}} min",
+      "ended_other": "Terminé · {{count}} min"
+    },
+    "settings": {
+      "entry": {
+        "start": "Général",
+        "members": "Personnes et agents",
+        "connectors": "Apps connectées",
+        "usage": "IA et forfait",
+        "account": "Votre compte",
+        "developer": "Développeur"
+      },
+      "devOnLead": "Mode dév activé : les réglages techniques sont dans Développeur, avec le même aspect.",
+      "company": "Entreprise",
+      "companySub": "{{name}} · logo, nom et fuseau horaire",
+      "about": "À propos de l'entreprise",
+      "aboutSub": "Ce que chaque agent sait avant de travailler",
+      "media": "GIFs et autocollants",
+      "mediaSub": "Ce que les agents envoient dans le chat",
+      "voice": "Voix et appels",
+      "voiceSub": "Voix en direct et la ligne téléphonique de Doug",
+      "portal": "Portail clients",
+      "portalSub": "Vos clients et leurs liens",
+      "approvals": "Demander mon approbation",
+      "approvalsSub": "Avant de publier, d'envoyer ou de dépenser",
+      "notifications": "Notifications",
+      "notificationsSub": "Décisions et demandes des clients",
+      "devMode": "Mode dév",
+      "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
+      "devModeOn": "Activé pour vous. Les autres membres gardent le mode simple.",
+      "valueChange": "Changer",
+      "valueEdit": "Modifier",
+      "valueSee": "Voir",
+      "brand": "Marque",
+      "brandSub": "Couleurs, ton et guide",
+      "brandEmpty": "Pas encore de marque. Doug la demande dans votre conversation.",
+      "brandTone": "Ton",
+      "brandSite": "Site web",
+      "brandAudience": "Pour qui",
+      "brandFiles": "Fichiers",
+      "brandOpen": "Ouvrir le guide",
+      "approvalsLevel": {
+        "always": "Tout",
+        "risky": "L'essentiel seulement",
+        "never": "Jamais"
+      },
+      "theme": {
+        "system": "Automatique",
+        "light": "Clair",
+        "dark": "Sombre"
+      },
+      "themeSub": {
+        "system": "Suit l'ordinateur",
+        "light": "Toujours clair",
+        "dark": "Toujours sombre"
+      },
+      "notificationsOn": "Activées",
+      "notificationsOff": "Désactivées",
+      "devTag": "DEV"
+    },
+    "dev": {
+      "mcp": "Connecteurs MCP",
+      "mcpSub": "Les serveurs que vos agents atteignent, et comment",
+      "keys": "Clés d'API et identifiants",
+      "keysSub": "Gardés chiffrés, jamais affichés",
+      "webhooks": "Webhooks et routines par événement",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "Ordinateurs",
+      "computersSub": "Les bureaux et terminaux des agents",
+      "tools": "Outils par agent",
+      "toolsSub": "Les portées de chaque agent dans chaque connecteur",
+      "history": "Historique technique",
+      "historySub": "Appels d'outils, coûts et erreurs",
+      "skills": "Compétences (skills)",
+      "skillsSub": "Les fichiers SKILL.md de l'équipe",
+      "vault": "Coffre-fort",
+      "vaultSub": "Identifiants, clés et contacts",
+      "storage": "Stockage",
+      "storageSub": "Où les fichiers sont gardés",
+      "import": "Importer et exporter",
+      "importSub": "Apporter ou emporter les données de l'espace de travail",
+      "computersOnline": "{{count}} en ligne · bureau et terminal des agents",
+      "mcpCount_one": "{{count}} serveur · {{names}}",
+      "mcpCount_many": "{{count}} serveurs · {{names}}",
+      "mcpCount_other": "{{count}} serveurs · {{names}}",
+      "valueOpen": "Ouvrir"
+    },
+    "widgets": {
+      "title": "Widgets",
+      "add": "+ Widget",
+      "dragHint": "Faites glisser pour réordonner",
+      "done": "Terminé",
+      "edit": "Modifier",
+      "remove": "Retirer {{name}}",
+      "pages": "Pages de widgets",
+      "page": "Page {{n}} sur {{count}}",
+      "addTitle": "Ajouter un widget",
+      "addHint": "Touchez pour ajouter ou retirer.",
+      "waiting": "en attente",
+      "fromClients": "de clients",
+      "working": "au travail",
+      "today": "aujourd'hui",
+      "open": "ouvertes",
+      "toReview": "à revoir",
+      "delivered": "livrées",
+      "new": "nouvelles",
+      "automatic": "automatiques",
+      "kind": {
+        "decisions": "Décisions",
+        "changes": "Modifications",
+        "working": "Équipe en ce moment",
+        "agenda": "Agenda du jour",
+        "portal": "Portail",
+        "review": "Révision",
+        "deliveries": "Livraisons de la semaine",
+        "aiUsage": "Usage de l'IA",
+        "whatsapp": "WhatsApp",
+        "tasks": "Tâches",
+        "routines": "Routines"
+      },
+      "what": {
+        "decisions": "Décisions importantes",
+        "changes": "Demandes de modification des clients",
+        "working": "Qui travaille",
+        "agenda": "Votre agenda",
+        "portal": "Approbations",
+        "review": "Vidéos",
+        "deliveries": "Fichiers des agents dans le Drive",
+        "aiUsage": "Du forfait",
+        "whatsapp": "Nouvelles conversations",
+        "tasks": "Ce qui vous attend",
+        "routines": "Tournent seules"
+      }
+    },
+    "decisionsPage": {
+      "changes": "Demandes de modification des clients",
+      "open": "Ouvrir",
+      "adjusting_one": "{{count}} modification demandée dans le portail",
+      "adjusting_many": "{{count}} modifications demandées dans le portail",
+      "adjusting_other": "{{count}} modifications demandées dans le portail"
+    },
+    "run": {
+      "tabs": "Ce que fait l'agent",
+      "now": "Maintenant",
+      "screen": "Écran",
+      "files": "Fichiers",
+      "working": "au travail",
+      "thinking": "Réflexion",
+      "stop": "Arrêter",
+      "idea": "Suggérer une idée",
+      "noFiles": "Rien de fait dans cette conversation pour l'instant.",
+      "noScreen": "Pas d'ordinateur à lui ici.",
+      "since_one": "commencé il y a {{count}} min",
+      "since_many": "commencé il y a {{count}} min",
+      "since_other": "commencé il y a {{count}} min",
+      "outcome": {
+        "cards_created_one": "1 carte créée",
+        "cards_created_many": "{{count}} cartes créées",
+        "cards_created_other": "{{count}} cartes créées",
+        "cards_updated_one": "1 carte mise à jour",
+        "cards_updated_many": "{{count}} cartes mises à jour",
+        "cards_updated_other": "{{count}} cartes mises à jour",
+        "cards_moved_one": "1 carte déplacée",
+        "cards_moved_many": "{{count}} cartes déplacées",
+        "cards_moved_other": "{{count}} cartes déplacées",
+        "cards_deleted_one": "1 carte supprimée",
+        "cards_deleted_many": "{{count}} cartes supprimées",
+        "cards_deleted_other": "{{count}} cartes supprimées",
+        "posts_read_one": "1 publication lue",
+        "posts_read_many": "{{count}} publications lues",
+        "posts_read_other": "{{count}} publications lues",
+        "posts_in_client_one": "1 publication chez 1 client",
+        "posts_in_client_many": "{{count}} publications chez 1 client",
+        "posts_in_client_other": "{{count}} publications chez 1 client",
+        "posts_in_clients_one": "1 publication chez {{of}} clients",
+        "posts_in_clients_many": "{{count}} publications chez {{of}} clients",
+        "posts_in_clients_other": "{{count}} publications chez {{of}} clients",
+        "posts_sent_one": "1 publication envoyée pour validation",
+        "posts_sent_many": "{{count}} publications envoyées pour validation",
+        "posts_sent_other": "{{count}} publications envoyées pour validation",
+        "files_saved_one": "1 fichier enregistré",
+        "files_saved_many": "{{count}} fichiers enregistrés",
+        "files_saved_other": "{{count}} fichiers enregistrés",
+        "task_created": "Tâche #{{n}} créée",
+        "task_updated": "Tâche #{{n}} mise à jour",
+        "messages_sent_one": "Message envoyé",
+        "messages_sent_many": "{{count}} messages envoyés",
+        "messages_sent_other": "{{count}} messages envoyés",
+        "results_found_one": "1 résultat",
+        "results_found_many": "{{count}} résultats",
+        "results_found_other": "{{count}} résultats"
+      },
+      "planAt": "{{at}} sur {{of}}"
+    },
+    "reviewWaiting_one": "{{count}} vidéo à revoir",
+    "reviewWaiting_many": "{{count}} vidéos à revoir",
+    "reviewWaiting_other": "{{count}} vidéos à revoir",
+    "portalRing": "{{pct}} % approuvé",
+    "memory": {
+      "title": "Mémoire",
+      "search": "Chercher dans les souvenirs",
+      "all": "Tout",
+      "sky": "Constellation",
+      "skyLabel": "Chaque agent avec ce qu'il a appris. Vert : utilisé aujourd'hui.",
+      "recent": "Appris à l'instant",
+      "mostUsed": "Les plus utilisés",
+      "noMatch": "Aucun souvenir avec ça.",
+      "empty": "Rien d'appris pour l'instant. Ce que vous apprenez aux agents dans une conversation apparaît ici.",
+      "open": "Ouvrir",
+      "line_one": "{{name}} · utilisé {{count}} fois",
+      "line_many": "{{name}} · utilisé {{count}} fois",
+      "line_other": "{{name}} · utilisé {{count}} fois",
+      "agentLine_one": "{{count}} souvenir",
+      "agentLine_many": "{{count}} souvenirs",
+      "agentLine_other": "{{count}} souvenirs"
+    },
+    "settingsTitle": "Paramètres",
+    "workspaces": {
+      "title": "Vos espaces de travail",
+      "line_one": "{{brand}} · {{n}} espace de travail",
+      "line_many": "{{brand}} · {{n}} espaces de travail",
+      "line_other": "{{brand}} · {{n}} espaces de travail",
+      "add": "Ajouter un espace de travail ou se connecter à un autre compte"
+    },
+    "header": {
+      "portal": "Portail client",
+      "plan": "Planning",
+      "search": "Rechercher dans cette conversation",
+      "materials": "Supports",
+      "stages": "Par étape"
+    },
+    "composer": {
+      "agent": "Parler à {{name}}",
+      "agent_female": "Parler à {{name}}",
+      "person": "Parler à {{name}}",
+      "channel": "Parler à {{name}}",
+      "group": "Parler au groupe"
+    },
+    "accountSheet": {
+      "title": "Votre compte et le workspace",
+      "company": "Entreprise",
+      "switch": "Changer"
+    },
+    "searchShort": "Rechercher",
+    "yourTeam": "Votre équipe"
   }
 }

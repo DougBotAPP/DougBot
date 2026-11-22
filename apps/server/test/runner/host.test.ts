@@ -343,7 +343,8 @@ test("its service updated with --when-idle (ADR doug-0005): a running unit is as
       args,
       uid: 0,
       platform: "linux",
-      unitPath: path.join(state, "agentes-runner.service"),
+      // Under an /etc of its own: the drop-ins and tmpfiles.d go beside it, two levels up (`agentTmpCleanupPath`).
+      unitPath: path.join(state, "etc/systemd/system/agentes-runner.service"),
       booted: true,
       whenIdle: true,
     });

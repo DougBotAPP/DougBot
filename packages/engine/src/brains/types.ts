@@ -1,5 +1,6 @@
 import type {
   BrainEffort,
+  BrainPlanItem,
   BrainSpeed,
   BrainStallPhase,
   BrainTurnRequest,
@@ -244,7 +245,9 @@ export type BrainEvent =
    * The computer stopped the brain's CLI for its silence (where it was, the tool that ran and on what, how long): the
    * turn goes on in a resumed session (`resumed`), or ends (`brain_stalled`). Kept on the run's trail.
    */
-  | { type: "stalled"; phase: BrainStallPhase; tool?: string; label?: string; silentMs: number; resumed: boolean };
+  | { type: "stalled"; phase: BrainStallPhase; tool?: string; label?: string; silentMs: number; resumed: boolean }
+  /** A computer brain's plan as it keeps it (Claude Code's TodoWrite, Codex's plan), whole each time it changes. */
+  | { type: "plan"; items: BrainPlanItem[] };
 
 export interface Brain {
   kind: BrainKind;

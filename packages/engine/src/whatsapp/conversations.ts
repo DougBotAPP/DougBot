@@ -1,10 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   bareJid,
   isGroupJid,
   WhatsAppGatewayError,
   type WhatsAppMessage,
-  whatsappFileKind,
   whatsappFileMessage,
   whatsappMediaOf,
   whatsappWaveOf,
@@ -18,10 +20,13 @@ import {
   requireWhatsAppUse,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
+  whatsappFiles,
   whatsappGateway,
+  whatsappMedia,
 } from "./accounts";
 import { type WhatsAppAgentState, whatsappAgentState } from "./agent";
-import { storeWhatsAppMessage } from "./inbound";
+import { setWhatsAppReaction, storeWhatsAppMessage } from "./inbound";
+import { bareType, planWhatsAppSend, prepareWhatsAppFile, renamed, WHATSAPP_SEND_FILE_MAX_BYTES } from "./media";
 
 export const WHATSAPP_PAGE = 50;
 export const WHATSAPP_PAGE_MAX = 100;
@@ -83,6 +88,36 @@ export interface WhatsAppMessageView {
   /** The agent that wrote it. */
   sentByAgentId: string | null;
   at: string;
+  /** The message it answers, as the bubble quotes it; null when it answers none, or one not kept here. */
+  quote: WhatsAppQuoteView | null;
+  /** Reactions on it, each emoji once with how many gave it and whether the number did (`mine`). */
+  reactions: { emoji: string; count: number; mine: boolean }[];
+  /** A photo's or a video's size as WhatsApp told it, to draw its box before it loads; null: unknown. */
+  size: { width: number; height: number } | null;
+  /** A picture for it before it loads (`whatsappMessageThumb`): a video's first frame. */
+  thumb: boolean;
+}
+
+export interface WhatsAppQuoteView {
+  id: string;
+  fromMe: boolean;
+  senderName: string;
+  senderPhone: string | null;
+  kind: string;
+  /** Outside text. */
+  body: string;
+}
+
+/** Reactions as a bubble shows them: each emoji once, the most given first. */
+export function reactionsView(reactions: Record<string, string> | null): WhatsAppMessageView["reactions"] {
+  const by = new Map<string, { emoji: string; count: number; mine: boolean }>();
+  for (const [who, emoji] of Object.entries(reactions ?? {})) {
+    const entry = by.get(emoji) ?? { emoji, count: 0, mine: false };
+    entry.count += 1;
+    if (who === "me") entry.mine = true;
+    by.set(emoji, entry);
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count);
 }
 
 const phoneOf = (jid: string) => /^(\d{6,20})@s\.whatsapp\.net$/.exec(jid)?.[1] ?? null;
@@ -159,15 +194,17 @@ export async function whatsappChatPhoto(
   const http = deps.fetch ?? fetch;
   const ask = async () => {
     if (account.status !== "connected") return null;
+    // A token this server can't open (its key wrapper gone, a copied database) asks nothing: the conversation draws
+    // its initials (404), never an error page for each photo in a list. Not remembered, so a fixed key asks again.
+    const token = await accountToken(deps, account).catch(() => null);
+    if (!token) return undefined;
     const gateway = whatsappGateway(deps);
     // A photo WhatsApp never answers for (its own `0@s.whatsapp.net`, which the gateway waits 75 s on) counts as
     // none for the day, so the list doesn't ask for it again each time it opens.
-    const url = await gateway
-      .profilePhoto(await accountToken(deps, account), { jid: chat.jid })
-      .catch((error: unknown) => {
-        if (error instanceof WhatsAppGatewayError && /timed? ?out/i.test(error.message)) return null;
-        throw error;
-      });
+    const url = await gateway.profilePhoto(token, { jid: chat.jid }).catch((error: unknown) => {
+      if (error instanceof WhatsAppGatewayError && /timed? ?out/i.test(error.message)) return null;
+      throw error;
+    });
     const photoUrl = url && whatsappPhotoAddress(url) ? url : null;
     await deps.db
       .update(schema.whatsappChats)
@@ -281,11 +318,31 @@ export async function listWhatsAppMessages(
   const replies = [...new Set(shown.flatMap((row) => (row.replyToWaId ? [row.replyToWaId] : [])))];
   const answered = replies.length
     ? await deps.db
-        .select({ id: messages.id, waId: messages.waId })
+        .select({
+          id: messages.id,
+          waId: messages.waId,
+          fromMe: messages.fromMe,
+          senderName: messages.senderName,
+          senderJid: messages.senderJid,
+          kind: messages.kind,
+          body: messages.body,
+        })
         .from(messages)
         .where(and(eq(messages.accountId, accountId), inArray(messages.waId, replies)))
     : [];
-  const idOf = new Map(answered.map((row) => [row.waId, row.id]));
+  const quoteOf = new Map(
+    answered.map((row): [string, WhatsAppQuoteView] => [
+      row.waId,
+      {
+        id: row.id,
+        fromMe: row.fromMe,
+        senderName: row.senderName,
+        senderPhone: phoneOf(row.senderJid),
+        kind: row.kind,
+        body: row.body.slice(0, 300),
+      },
+    ]),
+  );
   return {
     chat: chatView(chat, account),
     messages: shown.map(
@@ -297,7 +354,7 @@ export async function listWhatsAppMessages(
         senderPhone: phoneOf(row.senderJid),
         kind: row.kind,
         body: row.body,
-        replyToId: row.replyToWaId ? (idOf.get(row.replyToWaId) ?? null) : null,
+        replyToId: row.replyToWaId ? (quoteOf.get(row.replyToWaId)?.id ?? null) : null,
         media: row.media ? fileMedia(row.media, row.raw) : null,
         wave: row.kind === "audio" ? whatsappWaveOf(row.raw) : null,
         file: row.media !== null && whatsappFileMessage(row.raw) !== null,
@@ -305,6 +362,10 @@ export async function listWhatsAppMessages(
         sentByUserId: row.sentByUserId,
         sentByAgentId: row.sentByAgentId,
         at: row.at.toISOString(),
+        quote: row.replyToWaId ? (quoteOf.get(row.replyToWaId) ?? null) : null,
+        reactions: reactionsView(row.reactions),
+        size: row.kind === "image" || row.kind === "video" ? whatsappMediaSize(row.raw) : null,
+        thumb: row.kind === "video" && whatsappFileMessage(row.raw) !== null,
       }),
     ),
     next: rows.length > limit ? (shown.at(-1)?.at.toISOString() ?? null) : null,
@@ -402,70 +463,124 @@ export async function sendWhatsAppText(
   return { chatId: stored.chatId };
 }
 
-/** The largest file sent from the app: above what phones send each other day to day, within what a form may carry. */
-export const WHATSAPP_SEND_FILE_MAX_BYTES = 32 * 1024 * 1024;
-
 /**
- * Sends a file into a conversation, as the person: a picture, a video, a voice message (`voice`: a recording made
- * in the app) or a document, by its type (`whatsappFileKind`). `caption` goes with it where WhatsApp shows one.
+ * Sends a file into a conversation, as the person (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21): a
+ * photo as a photo, a video as a video, a recording as a voice message (`voice`), anything else as a document, by
+ * what the file is (`planWhatsAppSend`), made into what WhatsApp takes first where it needs to be
+ * (`prepareWhatsAppFile`). `document`: the person chose to send it as a document. The file is on disk (`path`, as an
+ * upload arrives) or bytes; either way it goes to the gateway read from disk, never whole in memory twice. Answers
+ * what it went as, and why a photo or a video went as a document (`why`).
  */
 export async function sendWhatsAppFile(
   deps: WhatsAppDeps,
   userId: string,
   orgId: string,
   accountId: string,
-  input: { chatId: string; bytes: Uint8Array; mimeType: string; fileName: string; caption?: string; voice?: boolean },
+  input: {
+    chatId: string;
+    mimeType: string;
+    fileName: string;
+    caption?: string;
+    voice?: boolean;
+    document?: boolean;
+    replyToId?: string | null;
+  } & ({ bytes: Uint8Array } | { path: string; size: number }),
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   const gateway = whatsappGateway(deps);
   if (account.status !== "connected") throw new ValidationError("This number isn't connected");
-  if (input.bytes.byteLength === 0) throw new ValidationError("The file is empty");
-  if (input.bytes.byteLength > WHATSAPP_SEND_FILE_MAX_BYTES) throw new ValidationError("The file is too large to send");
+  const size = "bytes" in input ? input.bytes.byteLength : input.size;
+  if (size === 0) throw new ValidationError("The file is empty");
+  if (size > WHATSAPP_SEND_FILE_MAX_BYTES) throw new ValidationError("The file is too large to send");
   const chat = await chatOf(deps, accountId, input.chatId);
-  const mimeType = input.mimeType || "application/octet-stream";
-  const kind = whatsappFileKind(mimeType, input.voice);
-  const fileName = input.fileName.replace(/[\\/\r\n]/g, "_").slice(0, 200) || "file";
-  // A voice message carries no words, and a caption is at most a message long.
-  const caption = kind === "audio" ? "" : (input.caption ?? "").trim().slice(0, WHATSAPP_TEXT_MAX);
-  const sent = await gateway.sendFile(await accountToken(deps, account), {
-    to: chat.jid,
-    kind,
-    bytes: input.bytes,
-    mimeType,
-    fileName,
-    caption,
-  });
-  const message: WhatsAppMessage = {
-    id: sent.id,
-    chat: bareJid(chat.jid),
-    sender: account.jid ?? "",
-    senderName: account.pushName,
-    fromMe: true,
-    group: isGroupJid(chat.jid),
-    groupName: "",
-    at: sent.at,
-    kind,
-    text: caption,
-    replyTo: null,
-    // What WhatsApp says the file is now: the gateway turns a recording into Ogg Opus, and a voice message labeled
-    // with the type it was handed would play as nothing.
-    media: sentMedia(sent.message, mimeType, kind === "document" ? fileName : null),
-    // What the gateway sent, kept to open the file here later.
-    raw: sent.message,
-  };
-  const stored = await storeWhatsAppMessage(deps.db, account, message, { userId });
-  if (!stored.fresh) {
-    await deps.db
-      .update(schema.whatsappMessages)
-      .set({ sentByUserId: userId })
-      .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
+  const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId) : null;
+  const tools = whatsappMedia(deps);
+  const mimeType = bareType(input.mimeType) || "application/octet-stream";
+  const plan = planWhatsAppSend({ mimeType, size, voice: input.voice, document: input.document, canPrep: !!tools });
+  // Bytes go to disk first: what is prepared and what is kept to play here are files.
+  const scratch = "bytes" in input ? await mkdtemp(join(tmpdir(), "wa-out-")) : null;
+  try {
+    const source = scratch ? join(scratch, "file") : (input as { path: string }).path;
+    if (scratch) await writeFile(source, (input as { bytes: Uint8Array }).bytes);
+    const ready = await prepareWhatsAppFile(tools, { path: source, mimeType, size }, plan);
+    try {
+      const { kind, why } = ready;
+      const fileName = renamed(input.fileName.replace(/[\\/\r\n]/g, "_").slice(0, 200) || "file", ready.ext);
+      // A voice message carries no words, and a caption is at most a message long.
+      const caption = kind === "audio" ? "" : (input.caption ?? "").trim().slice(0, WHATSAPP_TEXT_MAX);
+      const sent = await gateway.sendFile(await accountToken(deps, account), {
+        to: chat.jid,
+        kind,
+        bytes: Bun.file(ready.path),
+        mimeType: ready.mimeType,
+        fileName,
+        caption,
+        replyTo,
+        ...(ready.gif ? { gif: true } : {}),
+      });
+      const message: WhatsAppMessage = {
+        id: sent.id,
+        chat: bareJid(chat.jid),
+        sender: account.jid ?? "",
+        senderName: account.pushName,
+        fromMe: true,
+        group: isGroupJid(chat.jid),
+        groupName: "",
+        at: sent.at,
+        kind,
+        text: caption,
+        replyTo,
+        // What WhatsApp says the file is now: the gateway turns a recording into Ogg Opus, and a voice message labeled
+        // with the type it was handed would play as nothing.
+        media: sentMedia(sent.message, ready.mimeType, kind === "document" ? fileName : null),
+        // What the gateway sent, kept to open the file here later.
+        raw: sent.message,
+      };
+      const stored = await storeWhatsAppMessage(deps.db, account, message, { userId });
+      if (!stored.fresh) {
+        await deps.db
+          .update(schema.whatsappMessages)
+          .set({ sentByUserId: userId })
+          .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
+      }
+      // What went is kept here as it went, so it plays at once (a voice message is Ogg Opus once sent: fetched later).
+      const messageId = stored.messageId ?? (await idOfWa(deps, accountId, sent.id));
+      if (messageId && kind !== "audio") {
+        await whatsappFiles(deps)
+          .put(messageId, { path: ready.path })
+          .catch(() => undefined);
+      }
+      await deps.db
+        .update(schema.whatsappChats)
+        .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+        .where(eq(schema.whatsappChats.id, stored.chatId));
+      await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
+      return { chatId: stored.chatId, kind, why, messageId: messageId ?? null };
+    } finally {
+      await ready.done();
+    }
+  } finally {
+    if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
   }
-  await deps.db
-    .update(schema.whatsappChats)
-    .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
-    .where(eq(schema.whatsappChats.id, stored.chatId));
-  await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
-  return { chatId: stored.chatId, kind };
+}
+
+/** WhatsApp's id of one of this number's messages (by this API's id), for a reply; refused when it isn't here. */
+async function waIdOf(deps: WhatsAppDeps, accountId: string, messageId: string) {
+  const [row] = await deps.db
+    .select({ waId: schema.whatsappMessages.waId })
+    .from(schema.whatsappMessages)
+    .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.id, messageId)));
+  if (!row) throw new ValidationError("That message isn't in this number's conversations");
+  return row.waId;
+}
+
+/** This API's id of a message by WhatsApp's. */
+async function idOfWa(deps: WhatsAppDeps, accountId: string, waId: string) {
+  const [row] = await deps.db
+    .select({ id: schema.whatsappMessages.id })
+    .from(schema.whatsappMessages)
+    .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, waId)));
+  return row?.id ?? null;
 }
 
 /** A file we sent as WhatsApp describes it, or as it was handed to the gateway when the gateway said nothing. */
@@ -632,8 +747,11 @@ export async function requestWhatsAppHistory(
   return { asked: WHATSAPP_HISTORY_COUNT };
 }
 
-/** The largest file served: WhatsApp's own limit for a document is far above what a browser tab should hold. */
-export const WHATSAPP_FILE_MAX_BYTES = 64 * 1024 * 1024;
+/**
+ * The largest file fetched back from WhatsApp to open or play here: the gateway answers it as base64 in one piece,
+ * held in memory once. A larger document opens on the phone. (A video sent as one is at most 100 MB.)
+ */
+export const WHATSAPP_FILE_MAX_BYTES = 160 * 1024 * 1024;
 
 /**
  * A message's file, for the number's people: fetched from WhatsApp by the gateway each time (nothing of it is
@@ -678,6 +796,262 @@ function fileMedia(media: NonNullable<WhatsAppMessage["media"]>, raw: unknown): 
   return { ...media, mimeType: toldType ?? media.mimeType, seconds: media.seconds ?? told.seconds };
 }
 
+/** Audio every phone's player opens as it is; anything else (WhatsApp's Ogg Opus) is made an M4A for `as: "m4a"`. */
+const PLAYS_ANYWHERE = new Set([
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/aac",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+]);
+
+/** A stored message of this number (by this API's id) with its conversation's address; refused when it isn't here. */
+async function messageOf(deps: WhatsAppDeps, accountId: string, messageId: string) {
+  const messages = schema.whatsappMessages;
+  const [row] = await deps.db
+    .select({ message: messages, jid: schema.whatsappChats.jid, group: schema.whatsappChats.group })
+    .from(messages)
+    .innerJoin(schema.whatsappChats, eq(schema.whatsappChats.id, messages.chatId))
+    .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
+  if (!row) throw new NotFoundError("Message not found");
+  return row;
+}
+
+/**
+ * A message's file on this server's disk (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21): fetched from
+ * WhatsApp once and kept (`whatsappFiles`), so a player reads it in pieces (`Range`) without the gateway fetching the
+ * whole file for each. `as: "m4a"`: a voice message as AAC, which an iPhone plays (WhatsApp's are Ogg Opus, which it
+ * can't); where ffmpeg is missing or fails, the file as it is.
+ */
+export async function whatsappMessageFileOnDisk(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+  options: { as?: "m4a" } = {},
+) {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const { message: row } = await messageOf(deps, accountId, messageId);
+  const message = whatsappFileMessage(row.raw);
+  if (!message) throw new NotFoundError("This message has no file");
+  const files = whatsappFiles(deps);
+  const original = await files.through(row.id, async () => {
+    if (account.status !== "connected") throw new ValidationError("This number isn't connected");
+    const file = await whatsappGateway(deps).downloadMedia(await accountToken(deps, account), { message });
+    if (file.bytes.byteLength > WHATSAPP_FILE_MAX_BYTES) {
+      throw new ValidationError("This file is too large to open here");
+    }
+    return file.bytes;
+  });
+  if (!original) throw new NotFoundError("This message has no file");
+  const mimeType = (row.media ? fileMedia(row.media, row.raw).mimeType : "") || "application/octet-stream";
+  const about = { fileName: row.media?.fileName ?? null, kind: row.kind };
+  const type = bareType(mimeType);
+  const tools = whatsappMedia(deps);
+  if (
+    options.as === "m4a" &&
+    tools &&
+    (row.kind === "audio" || type.startsWith("audio/")) &&
+    !PLAYS_ANYWHERE.has(type)
+  ) {
+    const made = await files
+      .through(`${row.id}.m4a`, async () => {
+        const dir = await mkdtemp(join(tmpdir(), "wa-voice-"));
+        try {
+          const out = join(dir, "voice.m4a");
+          return (await tools.voice(original.path, out)) ? new Uint8Array(await Bun.file(out).arrayBuffer()) : null;
+        } finally {
+          await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      })
+      .catch(() => null);
+    if (made) return { ...made, mimeType: "audio/mp4", ...about };
+  }
+  return { ...original, mimeType, ...about };
+}
+
+/** The picture WhatsApp sends inside a photo's or a video's message (`JPEGThumbnail`): small, there with no fetch. */
+function inlineThumb(raw: unknown): Uint8Array | null {
+  const part = Object.values(whatsappFileMessage(raw) ?? {})[0] as Record<string, unknown> | undefined;
+  const coded = part?.JPEGThumbnail ?? part?.jpegThumbnail;
+  if (typeof coded !== "string" || coded.length < 100) return null;
+  const bytes = new Uint8Array(Buffer.from(coded, "base64"));
+  return bytes[0] === 0xff && bytes[1] === 0xd8 ? bytes : null;
+}
+
+/** A photo's or a video's size as WhatsApp tells it (`width`, `height`); null when it doesn't. */
+export function whatsappMediaSize(raw: unknown): { width: number; height: number } | null {
+  const part = Object.values(whatsappFileMessage(raw) ?? {})[0] as Record<string, unknown> | undefined;
+  const width = Number(part?.width ?? part?.Width);
+  const height = Number(part?.height ?? part?.Height);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+/**
+ * The picture a video shows before it plays: its first frame from the copy kept here (sent from the app, or played
+ * once), else the small one WhatsApp sent with it, else its first frame once fetched. Null: none (not a video, or
+ * nothing could be made).
+ */
+export async function whatsappMessageThumb(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+): Promise<{ path: string; size: number } | { bytes: Uint8Array } | null> {
+  await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const { message: row } = await messageOf(deps, accountId, messageId);
+  if (row.kind !== "video" && row.kind !== "image") return null;
+  const files = whatsappFiles(deps);
+  const tools = whatsappMedia(deps);
+  const poster = (from: { path: string }) =>
+    files
+      .through(`${row.id}.jpg`, async () => {
+        if (!tools) return null;
+        const dir = await mkdtemp(join(tmpdir(), "wa-poster-"));
+        try {
+          const out = join(dir, "poster.jpg");
+          return (await tools.poster(from.path, out)) ? new Uint8Array(await Bun.file(out).arrayBuffer()) : null;
+        } finally {
+          await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      })
+      .catch(() => null);
+  const kept = await files.get(`${row.id}.jpg`);
+  if (kept) return kept;
+  const original = row.kind === "video" ? await files.get(row.id) : null;
+  if (original) {
+    const made = await poster(original);
+    if (made) return made;
+  }
+  const small = inlineThumb(row.raw);
+  if (small) return { bytes: small };
+  if (row.kind !== "video" || !tools) return null;
+  const fetched = await whatsappMessageFileOnDisk(deps, userId, orgId, accountId, messageId).catch(() => null);
+  return fetched ? poster(fetched) : null;
+}
+
+/**
+ * Reacts to a message as the number, as WhatsApp's own apps do: one emoji per person, an empty one takes it back.
+ * The other side sees it at once; here it is kept on the message (`reactions`, `me`).
+ */
+export async function reactToWhatsAppMessage(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+  emoji: string,
+) {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  if (account.status !== "connected") throw new ValidationError("This number isn't connected");
+  const said = emoji.trim();
+  if ([...said].length > 8) throw new ValidationError("A reaction is one emoji");
+  const { message: row, jid, group } = await messageOf(deps, accountId, messageId);
+  if (row.kind === "deleted") throw new ValidationError("This message was deleted");
+  await whatsappGateway(deps).react(await accountToken(deps, account), {
+    chat: jid,
+    id: row.waId,
+    fromMe: row.fromMe,
+    emoji: said,
+    participant: group && !row.fromMe ? row.senderJid : null,
+  });
+  await setWhatsAppReaction(deps.db, accountId, row.waId, "me", said);
+  await publishWhatsAppChanged(deps, account, { chatId: row.chatId });
+  return { emoji: said };
+}
+
+/** How long after it went WhatsApp still deletes a message for everyone. */
+export const WHATSAPP_DELETE_WINDOW_MS = 2 * 24 * 60 * 60_000;
+
+/**
+ * Deletes one of the number's own messages for everyone, as WhatsApp's "Delete for everyone": the other side sees
+ * "This message was deleted", and so does the conversation here. Only the number's own, and within two days.
+ */
+export async function deleteWhatsAppMessage(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+) {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  if (account.status !== "connected") throw new ValidationError("This number isn't connected");
+  const { message: row, jid } = await messageOf(deps, accountId, messageId);
+  if (!row.fromMe) throw new ValidationError("Only the number's own messages are deleted for everyone");
+  if (row.kind === "deleted") return { deleted: true };
+  if (Date.now() - row.at.getTime() > WHATSAPP_DELETE_WINDOW_MS) {
+    throw new ValidationError("WhatsApp deletes a message for everyone only in its first two days");
+  }
+  await whatsappGateway(deps).revoke(await accountToken(deps, account), { chat: jid, id: row.waId });
+  await deps.db
+    .update(schema.whatsappMessages)
+    .set({ kind: "deleted", body: "", media: null, raw: null, replyToWaId: null, reactions: null })
+    .where(eq(schema.whatsappMessages.id, row.id));
+  // The list's line follows when it was the conversation's latest message.
+  await deps.db
+    .update(schema.whatsappChats)
+    .set({ lastText: "", lastKind: "deleted" })
+    .where(and(eq(schema.whatsappChats.id, row.chatId), eq(schema.whatsappChats.lastAt, row.at)));
+  await publishWhatsAppChanged(deps, account, { chatId: row.chatId });
+  return { deleted: true };
+}
+
+/** WhatsApp forwards one message to at most five conversations at a time. */
+export const WHATSAPP_FORWARD_MAX = 5;
+
+/**
+ * Forwards a message to other conversations of the same number, as the person: its words, or its file as the same
+ * kind (a voice message stays one, a sticker a sticker). Answers the conversations it reached.
+ */
+export async function forwardWhatsAppMessage(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+  chatIds: string[],
+) {
+  await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const targets = [...new Set(chatIds)];
+  if (targets.length === 0 || targets.length > WHATSAPP_FORWARD_MAX) {
+    throw new ValidationError(`Forward to 1 to ${WHATSAPP_FORWARD_MAX} conversations`);
+  }
+  const { message: row } = await messageOf(deps, accountId, messageId);
+  if (row.kind === "deleted") throw new ValidationError("This message was deleted");
+  const hasFile = row.media !== null && whatsappFileMessage(row.raw) !== null;
+  if (!hasFile && !row.body) throw new ValidationError("There is nothing in this message to forward");
+  for (const chatId of targets) await chatOf(deps, accountId, chatId);
+  const file =
+    hasFile && row.kind !== "sticker"
+      ? await whatsappMessageFileOnDisk(deps, userId, orgId, accountId, messageId)
+      : null;
+  const reached: string[] = [];
+  for (const chatId of targets) {
+    if (row.kind === "sticker" && hasFile) {
+      await sendWhatsAppSticker(deps, userId, orgId, accountId, { chatId, messageId });
+    } else if (file) {
+      await sendWhatsAppFile(deps, userId, orgId, accountId, {
+        chatId,
+        path: file.path,
+        size: file.size,
+        mimeType: file.mimeType,
+        fileName: file.fileName ?? `whatsapp.${bareType(file.mimeType).split("/")[1] ?? "bin"}`,
+        caption: row.body,
+        voice: row.kind === "audio",
+        document: row.kind === "document",
+      });
+    } else {
+      await sendWhatsAppText(deps, userId, orgId, accountId, { chatId, text: row.body });
+    }
+    reached.push(chatId);
+  }
+  return { chatIds: reached };
+}
+
 /**
  * The person opened the conversation: nothing in it is unread here, and the other side sees it read (as opening
  * it on the phone does). A gateway that doesn't answer keeps the receipts from going, never the chat from opening.
@@ -711,7 +1085,7 @@ export async function readWhatsAppChat(
 
 /**
  * The person is writing in the conversation (or stopped): the other side sees "typing…", as it does when someone
- * writes in WhatsApp's own apps. Best effort: a gateway that doesn't answer never stops anyone from writing.
+ * writes in WhatsApp's own apps (`recording`: "recording audio…", while a voice message is held). Best effort: a gateway that doesn't answer never stops anyone from writing.
  */
 export async function typingInWhatsAppChat(
   deps: WhatsAppDeps,
@@ -720,12 +1094,13 @@ export async function typingInWhatsAppChat(
   accountId: string,
   chatId: string,
   typing: boolean,
+  recording = false,
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   const chat = await chatOf(deps, accountId, chatId);
   if (!deps.gateway || account.status !== "connected") return { told: false };
   const told = await deps.gateway
-    .setTyping(await accountToken(deps, account), { chat: chat.jid, typing })
+    .setTyping(await accountToken(deps, account), { chat: chat.jid, typing, ...(recording ? { recording } : {}) })
     .then(() => true)
     .catch(() => false);
   return { told };

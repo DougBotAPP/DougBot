@@ -679,7 +679,8 @@
       "handoverFailedLead": "メールアドレスでログインするか、別のデバイスで新しいコードを表示してください。",
       "connecting": "接続を完了しています…",
       "refused": "ログインが完了しませんでした。",
-      "refusedLead": "アプリに戻ってもう一度お試しください。"
+      "refusedLead": "アプリに戻ってもう一度お試しください。",
+      "backToApp": "DougBot アプリに戻る"
     },
     "refused": {
       "cancelled": "ログインはキャンセルされました。",
@@ -2347,7 +2348,11 @@
     "otherChannelsPersonal": "その他のグループ会話",
     "titleBar": {
       "back": "戻る",
-      "forward": "進む"
+      "forward": "進む",
+      "minimize": "最小化",
+      "maximize": "最大化",
+      "restore": "元のサイズに戻す",
+      "close": "閉じる"
     },
     "unshown": "表示できませんでした",
     "more": "その他",
@@ -2581,7 +2586,8 @@
     "talksOnlyMore_other": "{{name}} とほか {{count}} 件とだけ話します",
     "changeGroup": "部署を移動",
     "newGroupWith": "{{name}} を含む新しい部署",
-    "dmsEmpty": "メンバーとの会話はここに表示されます。"
+    "dmsEmpty": "メンバーとの会話はここに表示されます。",
+    "noAi": "AIなし"
   },
   "sidebarPins": {
     "pin": "上部に固定",
@@ -2879,6 +2885,8 @@
     "runFailed": "{{agent}}は返信できませんでした: {{reason}}",
     "runRefused": "{{agent}}は返信しませんでした。{{reason}}",
     "runFailedNoReason": "{{agent}}は返信できませんでした。もう一度お試しください。",
+    "copyRunDetails": "詳細をコピー",
+    "runDetailsCopied": "詳細をコピーしました。",
     "runBusy": "{{agent}}は返信できませんでした。コンピューターが他のタスクで埋まっていました。少し待ってからもう一度お試しください。",
     "waitingApproval": "承認待ち",
     "notMemberTitle": "このチャンネルに参加していません",
@@ -2986,6 +2994,7 @@
     },
     "unreadDivider": "新着",
     "offline": "接続されていません。送信したものは、接続が戻ると自動で送られます。",
+    "serverReconnecting": "DougBotに再接続しています。送ったものは、戻りしだい自動で送信されます。",
     "backOnline": "再接続しました",
     "sendingOffline": "接続が戻ると送信されます",
     "endOfReply": "返信の終わり",
@@ -3711,7 +3720,8 @@
       "ready": "コンピューターの準備ができました。",
       "useKey": "今すぐAPIキーを使う",
       "connecting": "このサーバーのコンピューターは1分以内に接続します。接続しだい、ここでログインします。",
-      "computerLater": "アカウントにはコンピューターが必要ですが、このワークスペースにはまだありません。ワークスペースが開いたら追加できます。"
+      "computerLater": "アカウントにはコンピューターが必要ですが、このワークスペースにはまだありません。ワークスペースが開いたら追加できます。",
+      "computerNow": "AIはあなたのコンピューターで動きますが、このワークスペースにはまだありません。今つなぎましょう。表示されたら、このステップは自動で進みます。"
     },
     "theComputer": "コンピューター",
     "own": {
@@ -5131,6 +5141,11 @@
     "askPlainOther": "続けるには承認が必要です:",
     "seeEmail": "メールを見る",
     "seeDetails": "詳細を見る",
+    "go": {
+      "post": "投稿していいよ",
+      "send": "送っていいよ"
+    },
+    "seeFirst": "先に見る",
     "notNow": "今はしない",
     "askMany_other": "続けるには、この{{count}}件についてあなたの承認が必要です:",
     "askManyOther_other": "続けるには、この{{count}}件について承認が必要です:",
@@ -5928,11 +5943,21 @@
     "going": "進行中",
     "failed": "完了しませんでした"
   },
+  "agentProfile": {
+    "works": "仕事のしかた",
+    "asks": "あなたの確認",
+    "knows": "知っていること",
+    "knowsCount_other": "{{count}}件",
+    "uses": "{{name}}は{{app}}を使えます",
+    "revokeTitle": "{{name}}から{{app}}を外しますか？",
+    "revokeText": "{{name}}は今から{{app}}を使いません。いつでも戻せます。",
+    "revoke": "外す"
+  },
   "teamNow": {
     "title": "いまのチーム",
     "coordinates_other": "{{name}}が{{count}}人のエージェントを統括",
     "working_other": "{{count}}人が作業中",
-    "waiting_other": "{{count}}人があなたを待っています",
+    "waiting_other": "{{count}}人のエージェントがあなたを待っています",
     "waitingButton_other": "あなた待ち {{count}}件"
   },
   "aiPanel": {
@@ -7543,6 +7568,7 @@
     "create": "{{name}} を作成",
     "createBlank": "エージェントを作成",
     "failed": "作成できませんでした: {{reason}}",
+    "stillCreating": "まだ作成中です。もう少しかかることがあります。",
     "level": {
       "read": "読む",
       "write": "読み書き"
@@ -10872,7 +10898,6 @@
       "needsCloud": {
         "online": "{{computer}}は再起動または再接続中です。戻りしだい自動で切り替わります。",
         "installing": "{{computer}}に{{program}}をインストール中です。終わりしだい自動で切り替わります。",
-        "updating": "{{computer}}の{{program}}をアップデート中です。終わりしだい自動で切り替わります。",
         "runnerOld": "{{computer}}のDougBotプログラムが古く、アップデートを準備中です。終わりしだい自動で切り替わります。",
         "execOff": "{{computer}}はまだ{{program}}を実行できません。対応中で、自動で切り替わります。",
         "toolOff": "{{computer}}では{{program}}がまだ許可されていません。こちら側の問題です。後でもう一度お試しください。",
@@ -11061,9 +11086,34 @@
     "note": "編集とは、{{name}}の指示、役割、スキル、ルーティンを変更することです。アプリ、予算、オーナーは、引き続きエージェントを編集できる人が管理します。",
     "summary": {
       "owner": "担当者のみ"
+    },
+    "change": "変更",
+    "saved": "{{name}}を編集できる人を保存しました",
+    "access": {
+      "text": "{{name}}の働き方を変えられる人をほかに選んでください：働き方、役割、スキル、繰り返しのタスク。",
+      "base": "{{name}}の担当",
+      "baseDetail": "担当者、管理者、エージェントを編集でき話せる人",
+      "level": "編集できる",
+      "out": "編集しない",
+      "roleDetail": "このロールを持つ全員（今後も含む）",
+      "roles": "ロール",
+      "people": "人",
+      "add": "ロールまたは人を追加",
+      "addSearch": "ロールと人を検索",
+      "noMatch": "見つかりません",
+      "levelOf": "{{name}}ができること"
     }
   },
   "composer": {
+    "plus": "添付など",
+    "dictation": {
+      "start": "音声入力",
+      "stop": "止めて入力",
+      "working": "話した内容を書き起こしています…",
+      "blocked": "このサイトではマイクがブロックされています。音声入力するにはブラウザで許可してください。",
+      "nothing": "何も聞き取れませんでした。マイクに近づいてもう一度お試しください。",
+      "failed": "話した内容をテキストにできませんでした。もう一度お試しください。"
+    },
     "commands": "コマンド",
     "report": "/レポート",
     "reportText": "{{name}}がドキュメントを作成",
@@ -11216,7 +11266,7 @@
       "startWith_other": "エージェント{{count}}人と通話",
       "peopleOnly": "エージェントなしで通話",
       "callAgent": "{{name}}に発信",
-      "keyWhere": "エージェントに発信するには、のキーがありません。設定 › 音声でこのワークスペースにGPT-Liveのキーを追加してください。",
+      "keyWhere": "エージェントに発信するには、このワークスペースに GPT-Live のキーが必要です。設定 › AI とプラン › 音声 で追加してください。",
       "keyOpen": "キーを追加",
       "keyAsk": "ワークスペースの管理者に追加を依頼してください。",
       "needsKeyTitle": "{{name}}への発信にはGPT-Liveのキーが必要です"
@@ -11362,7 +11412,7 @@
     },
     "errors": {
       "badAudio": "その音声を読み取れませんでした。もう一度お試しください。",
-      "off": "このワークスペースには GPT-Live のキーがありません。設定 › 音声 で追加してください。",
+      "off": "このワークスペースには GPT-Live のキーがありません。設定 › AI とプラン › 音声 で追加してください。",
       "keyInvalid": "OpenAI がこのキーを拒否しました。",
       "noAccess": "このキーの OpenAI プロジェクトは GPT-Live にアクセスできません。",
       "unchecked": "OpenAI でキーを確認できませんでした。もう一度お試しください。",
@@ -11375,7 +11425,7 @@
       "ended": "この通話は終了しました。",
       "notIn": "この通話にはもう参加していません。",
       "noCredits": "1分間の通話に必要なクレジットが足りません。メディアのページで購入してください。",
-      "monthLimit": "通話が今月のクレジット上限に達しました。ワークスペースの設定担当者が「設定 › 音声」で引き上げられます。",
+      "monthLimit": "通話が今月のクレジット上限に達しました。ワークスペースの設定担当者が「設定 › AI とプラン › 音声」で引き上げられます。",
       "updateApp": "ここの通話は標準の音声を使います。通話するにはアプリを更新してください。",
       "noHouse": "ここでは標準の音声を使えません。",
       "badLimit": "上限はクレジットの整数で指定します。"
@@ -14658,6 +14708,16 @@
       "read_artifact": "Driveのファイルを読み取り",
       "list_artifacts": "Driveのファイルを一覧表示",
       "share_artifact": "ファイルを共有",
+      "read_spreadsheet": "スプレッドシートを読み取り",
+      "edit_spreadsheet": "スプレッドシートを編集",
+      "create_presentation": "プレゼンテーションを作成",
+      "read_presentation": "プレゼンテーションを読み取り",
+      "edit_presentation": "プレゼンテーションを編集",
+      "create_canvas": "キャンバスを作成",
+      "read_canvas": "キャンバスを読み取り",
+      "edit_canvas": "キャンバスを編集",
+      "read_document": "ドキュメントを読み取り",
+      "edit_document": "ドキュメントを編集",
       "upload_file": "ファイルをアップロード",
       "import_file": "ファイルをインポート",
       "export_file": "ファイルをエクスポート",
@@ -14671,6 +14731,8 @@
       "commit_co_author": "コミットのエージェント表記をオンまたはオフ",
       "web_search": "Webを検索",
       "web_fetch": "Webページを読み取り",
+      "image_search": "画像を検索",
+      "place_search": "場所を検索",
       "create_routine": "ルーティンを作成",
       "update_routine": "ルーティンを更新",
       "delete_routine": "ルーティンを削除",
@@ -14720,19 +14782,7 @@
       "ignore_usage_limit": "利用上限を無視",
       "send_feedback": "フィードバックを送信",
       "offer_feedback": "問題の報告を提案",
-      "contact_support": "サポートに助けを求める",
-      "read_spreadsheet": "スプレッドシートを読み取り",
-      "edit_spreadsheet": "スプレッドシートを編集",
-      "create_presentation": "プレゼンテーションを作成",
-      "read_presentation": "プレゼンテーションを読み取り",
-      "edit_presentation": "プレゼンテーションを編集",
-      "create_canvas": "キャンバスを作成",
-      "read_canvas": "キャンバスを読み取り",
-      "edit_canvas": "キャンバスを編集",
-      "read_document": "ドキュメントを読み取り",
-      "edit_document": "ドキュメントを編集",
-      "image_search": "画像を検索",
-      "place_search": "場所を検索"
+      "contact_support": "サポートに助けを求める"
     }
   },
   "toolReview": {
@@ -15606,7 +15656,24 @@
       "off": "このワークスペースではGIFとステッカーがオフになっています。",
       "notFound": "そのGIFはもう利用できません。別のものを選んでください。",
       "gifsOff": "このワークスペースではGIFがオフになっています。",
-      "gifsUnavailable": "GIF検索が応答しませんでした。少し待ってからお試しください。"
+      "gifsUnavailable": "GIF検索が応答しませんでした。少し待ってからお試しください。",
+      "refTooLarge": "このファイルは参照に使うには大きすぎます。",
+      "refType": "参照には画像、動画、または音声ファイルを使ってください。"
+    },
+    "phone": {
+      "tokenInvalid": "通話サービスがこのトークンを拒否しました。",
+      "unreachable": "そのアドレスの通話サービスに接続できませんでした。",
+      "noCredits": "ハウスボイスはクレジットで支払いますが、ここでは利用できません。",
+      "aboutLong": "長すぎます。通話の目的を短く書いてください。",
+      "aboutNeeded": "通話の目的を書いてください。",
+      "noDoug": "このワークスペースには電話をかける Doug がいません。",
+      "noLine": "このワークスペースにはまだ電話回線が接続されていません。",
+      "notAllowed": "通話を依頼できるのはワークスペースのオーナーと管理者だけです。",
+      "numberInvalid": "国番号付きで番号を書いてください（例: +81 90 1234 5678）。",
+      "numberNeeded": "あなたの番号が一度だけ必要です（国番号付き）。"
+    },
+    "review": {
+      "noConversation": "この作業の元になった会話はアーカイブされました。"
     },
     "role": {
       "nameRequired": "ロールには名前が必要です。",
@@ -15797,6 +15864,29 @@
       "foldersFull": "このワークスペースにはすでに{{max}}個のフォルダがあります。",
       "folderName": "フォルダの名前を入力してください。"
     },
+    "live": {
+      "readOnly": "このファイルは現在読み取り専用のため、変更できません。",
+      "tooLarge": "このファイルはサイズの上限に達しています。先に何かを削除してください。",
+      "assetTooLarge": "画像が1枚あたりの上限である{{max}} MBを超えています。",
+      "assetType": "このファイルに入れられるのは画像（PNG、JPEG、WebP、GIF）だけです。",
+      "liveOnly": "このファイルはその場で直接編集するため、まるごと置き換えることはできません。"
+    },
+    "office": {
+      "unreadable": "このファイルはここでは開けませんでした。破損している可能性があります。ダウンロードして対応するアプリで開いてください。",
+      "tooLarge": "このファイルは大きすぎるため、ここでは開けません。ダウンロードして対応するアプリで表示してください。",
+      "unsupported": "この種類のファイルはダウンロードのみできます。",
+      "encrypted": "このファイルはパスワードで保護されているため、対応するアプリでしか開けません。",
+      "tooLargeToEdit": "このファイルは大きすぎるため、ここでは編集できません。表示とダウンロードはできます。"
+    },
+    "images": {
+      "noModel": "画像を作成するには、ワークスペースの設定でOpenAI、Gemini、OpenRouterのいずれかのキーを追加してください。",
+      "modelUnavailable": "この画像AIはワークスペースで使えなくなりました。別のものを選んでください。",
+      "reference": "元にする画像を、このキャンバスから4枚まで選んでください。",
+      "notCanvas": "画像はキャンバス上でのみ作成できます。",
+      "rate": "直近1時間に多くの画像をリクエストしました。しばらくしてからもう一度お試しください。",
+      "personLimit": "今月のAI利用の上限に達しました。",
+      "provider": "AIが今は処理できませんでした。しばらくしてからもう一度お試しください。"
+    },
     "device": {
       "notLinkMaker": "このコンピューターを参加させられるのは、リンクを作った人だけです。",
       "widenForbidden": "管理者は、誰かの個人デバイスを使える人を絞ることしかできません。",
@@ -15846,7 +15936,9 @@
       "linkHoldsSeveral": "リンクに複数のスキルが含まれるようになりました。このスキル専用のフォルダーからもう一度インストールしてください。",
       "linkRenamed": "リンクのスキルが{{name}}になりました。",
       "noLink": "リンクからインストールしたスキルだけが、そのリンクから更新されます。",
-      "noPendingUpdate": "このスキルの更新待ちはありません。"
+      "noPendingUpdate": "このスキルの更新待ちはありません。",
+      "fileTooLarge": "{{name}} はスキルの .zip には大きすぎます。",
+      "notASkillFile": "{{name}} はスキルではありません。スキルのフォルダを .zip で送るか、その SKILL.md を送ってください。"
     },
     "agentGroup": {
       "notFound": "この部署はもうありません。",
@@ -15924,29 +16016,6 @@
     "feedback": {
       "filesGone": "追加したファイルがなくなりました。もう一度追加してください。",
       "filesPending": "送信待ちのファイルが多すぎます。いくつか送信するか外してから、もう一度お試しください。"
-    },
-    "live": {
-      "readOnly": "このファイルは現在読み取り専用のため、変更できません。",
-      "tooLarge": "このファイルはサイズの上限に達しています。先に何かを削除してください。",
-      "assetTooLarge": "画像が1枚あたりの上限である{{max}} MBを超えています。",
-      "assetType": "このファイルに入れられるのは画像（PNG、JPEG、WebP、GIF）だけです。",
-      "liveOnly": "このファイルはその場で直接編集するため、まるごと置き換えることはできません。"
-    },
-    "office": {
-      "unreadable": "このファイルはここでは開けませんでした。破損している可能性があります。ダウンロードして対応するアプリで開いてください。",
-      "tooLarge": "このファイルは大きすぎるため、ここでは開けません。ダウンロードして対応するアプリで表示してください。",
-      "unsupported": "この種類のファイルはダウンロードのみできます。",
-      "encrypted": "このファイルはパスワードで保護されているため、対応するアプリでしか開けません。",
-      "tooLargeToEdit": "このファイルは大きすぎるため、ここでは編集できません。表示とダウンロードはできます。"
-    },
-    "images": {
-      "noModel": "画像を作成するには、ワークスペースの設定でOpenAI、Gemini、OpenRouterのいずれかのキーを追加してください。",
-      "modelUnavailable": "この画像AIはワークスペースで使えなくなりました。別のものを選んでください。",
-      "reference": "元にする画像を、このキャンバスから4枚まで選んでください。",
-      "notCanvas": "画像はキャンバス上でのみ作成できます。",
-      "rate": "直近1時間に多くの画像をリクエストしました。しばらくしてからもう一度お試しください。",
-      "personLimit": "今月のAI利用の上限に達しました。",
-      "provider": "AIが今は処理できませんでした。しばらくしてからもう一度お試しください。"
     }
   },
   "machines": {
@@ -17367,7 +17436,9 @@
       "about": "DougBot について",
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
-      "membersPersonal": "メンバー"
+      "membersPersonal": "メンバー",
+      "start": "一般",
+      "developer": "開発者"
     },
     "advanced": "詳細設定",
     "tab": {
@@ -17403,7 +17474,9 @@
       "usagePersonal": "エージェントが使うAIの量と、あなたのプラン。",
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
-      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。"
+      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
+      "start": "会社の基本情報です。残りは Doug に頼んでください。",
+      "developer": "技術的な設定: MCP コネクタ、キー、Webhook、コンピューター、エージェントごとのツール、技術履歴。"
     },
     "support": {
       "title": "サポートに連絡",
@@ -18343,6 +18416,11 @@
         "testingOnPhone": "スマートフォンでテストしました",
         "waitingForDevice": "デバイスを待ちました",
         "readingDashboards": "ダッシュボードを確認しました",
+        "creatingVideo": "動画を作成しました",
+        "readingWhatsApp": "WhatsAppを確認しました",
+        "sendingWhatsApp": "WhatsAppでメッセージを送りました",
+        "readingBoards": "ボードを確認しました",
+        "updatingBoard": "ボードを更新しました",
         "pushingBranch": "コードの送信を依頼しました",
         "deletingBranches": "ブランチを削除しました",
         "postingMessage": "メッセージを投稿しました",
@@ -18467,6 +18545,11 @@
       "testingOnPhone": "スマートフォンでテスト中",
       "waitingForDevice": "デバイスを待機中",
       "readingDashboards": "ダッシュボードを確認中",
+      "creatingVideo": "動画を作成中",
+      "readingWhatsApp": "WhatsAppを確認中",
+      "sendingWhatsApp": "WhatsAppでメッセージを送信中",
+      "readingBoards": "ボードを確認中",
+      "updatingBoard": "ボードを更新中",
       "pushingBranch": "コードの送信を依頼中",
       "deletingBranches": "ブランチを削除中",
       "postingMessage": "メッセージを投稿中",
@@ -18664,7 +18747,9 @@
       },
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
-      "stuck": "行き詰まったため、完了前に停止しました。"
+      "stuck": "行き詰まったため、完了前に停止しました。",
+      "phone_call_self": "{{to}} であなたに発信中",
+      "phone_call_someone": "{{name}} に発信中"
     }
   },
   "builtinTools": {
@@ -18755,6 +18840,54 @@
     "trash_artifacts": {
       "label": "自分のファイルを片付ける",
       "description": "自分が作成して誰も使わないファイルをゴミ箱に移動します（30日間は復元できます）。"
+    },
+    "read_spreadsheet": {
+      "label": "スプレッドシートを読む",
+      "description": "スプレッドシートのセルと数式を読みます。"
+    },
+    "read_presentation": {
+      "label": "プレゼンテーションを読む",
+      "description": "プレゼンテーションのスライドとノートを読みます。"
+    },
+    "read_canvas": {
+      "label": "キャンバスを読む",
+      "description": "キャンバス上にあるもの（画像、付箋、テキスト）を読みます。"
+    },
+    "create_spreadsheet": {
+      "label": "スプレッドシートを作成",
+      "description": "最初の行を入れたスプレッドシートを作成します。"
+    },
+    "edit_spreadsheet": {
+      "label": "スプレッドシートを編集",
+      "description": "みんなが見ている前で、セル、数式、書式、行、シートを変更します。"
+    },
+    "create_presentation": {
+      "label": "プレゼンテーションを作成",
+      "description": "スライドの入ったプレゼンテーションを作成します。"
+    },
+    "edit_presentation": {
+      "label": "プレゼンテーションを編集",
+      "description": "みんなが見ている前で、スライドとそのテキスト、画像、グラフ、ノートを変更します。"
+    },
+    "create_canvas": {
+      "label": "キャンバスを作成",
+      "description": "画像、付箋、アイデアを置くキャンバスを作成します。"
+    },
+    "edit_canvas": {
+      "label": "キャンバスを編集",
+      "description": "付箋、テキスト、画像、矢印を追加したり動かしたりします。"
+    },
+    "read_document": {
+      "label": "ドキュメントを読む",
+      "description": "ドキュメントのテキストをブロックごとに読みます。"
+    },
+    "edit_document": {
+      "label": "ドキュメントを編集",
+      "description": "みんなが見ている前で、ドキュメントのテキストを書いたり、書き直したり、整えたりします。"
+    },
+    "generate_image": {
+      "label": "画像を生成",
+      "description": "ワークスペースのメディアクレジットで画像を作ります。画像はDriveに入り、頼まれればライブファイルにも入ります。"
     },
     "list_issues": {
       "label": "タスクを見る",
@@ -19039,54 +19172,6 @@
     "desktop_screenshot": {
       "label": "デスクトップのスクリーンショットを撮る",
       "description": "エージェントのデスクトップの画像を自分のフォルダに保存します。"
-    },
-    "read_spreadsheet": {
-      "label": "スプレッドシートを読む",
-      "description": "スプレッドシートのセルと数式を読みます。"
-    },
-    "read_presentation": {
-      "label": "プレゼンテーションを読む",
-      "description": "プレゼンテーションのスライドとノートを読みます。"
-    },
-    "read_canvas": {
-      "label": "キャンバスを読む",
-      "description": "キャンバス上にあるもの（画像、付箋、テキスト）を読みます。"
-    },
-    "create_spreadsheet": {
-      "label": "スプレッドシートを作成",
-      "description": "最初の行を入れたスプレッドシートを作成します。"
-    },
-    "edit_spreadsheet": {
-      "label": "スプレッドシートを編集",
-      "description": "みんなが見ている前で、セル、数式、書式、行、シートを変更します。"
-    },
-    "create_presentation": {
-      "label": "プレゼンテーションを作成",
-      "description": "スライドの入ったプレゼンテーションを作成します。"
-    },
-    "edit_presentation": {
-      "label": "プレゼンテーションを編集",
-      "description": "みんなが見ている前で、スライドとそのテキスト、画像、グラフ、ノートを変更します。"
-    },
-    "create_canvas": {
-      "label": "キャンバスを作成",
-      "description": "画像、付箋、アイデアを置くキャンバスを作成します。"
-    },
-    "edit_canvas": {
-      "label": "キャンバスを編集",
-      "description": "付箋、テキスト、画像、矢印を追加したり動かしたりします。"
-    },
-    "read_document": {
-      "label": "ドキュメントを読む",
-      "description": "ドキュメントのテキストをブロックごとに読みます。"
-    },
-    "edit_document": {
-      "label": "ドキュメントを編集",
-      "description": "みんなが見ている前で、ドキュメントのテキストを書いたり、書き直したり、整えたりします。"
-    },
-    "generate_image": {
-      "label": "画像を生成",
-      "description": "ワークスペースの画像AIで、会話やキャンバスに画像を作成します。費用はその予算から支払われます。"
     }
   },
   "browser": {
@@ -20776,18 +20861,18 @@
     "savedEveryonePersonal": "ここにいる全員がファイルを見られるようになりました。",
     "savedPeople": "選んだ人がファイルを見られるようになりました。",
     "savedConversation": "会話にいる人だけがファイルを見られるようになりました。",
-    "undo": "元に戻す",
-    "fileRef": "ファイル {{title}}",
-    "fileRefNone": "アクセスできないファイル",
-    "also": "{{text}}。{{who}}とも共有しています。",
-    "someOnlyHere": "これらのリンクの一部は、すでにファイルを見られる人しか開けません。",
     "onlyYou": "あなただけ",
     "onlyMaker": "{{name}}だけ",
     "onlyYouLink": "このリンクを開けるのはあなただけです。",
     "onlyMakerLink": "このリンクを開けるのは{{name}}だけです。",
     "readOnlyDrive": "閲覧できる人を変えられるのは、ファイルを作成した人と管理者だけです。",
     "savedOnlyYou": "あなただけがファイルを見られるようになりました。",
-    "savedOnlyMaker": "{{name}}だけがファイルを見られるようになりました。"
+    "savedOnlyMaker": "{{name}}だけがファイルを見られるようになりました。",
+    "undo": "元に戻す",
+    "fileRef": "ファイル {{title}}",
+    "fileRefNone": "アクセスできないファイル",
+    "also": "{{text}}。{{who}}とも共有しています。",
+    "someOnlyHere": "これらのリンクの一部は、すでにファイルを見られる人しか開けません。"
   },
   "linkErrors": {
     "signIn": {
@@ -21131,6 +21216,8 @@
     "photosHint": "写真は{{imageMb}} MBまでを{{images}}枚。",
     "photoType": "添付できるのは写真だけです。",
     "photosTooMany": "1件のフィードバックに添付できるのは、写真{{images}}枚までです。",
+    "device": "デバイスの情報を含める",
+    "deviceHint": "ブラウザ、ウィンドウのサイズ、テーマ、タイムゾーン、最近のエラー。問題を見つけるのに役立ちます。",
     "send": "送信",
     "thanks": "届きました。ありがとうございます。",
     "reply": "すべて読まれます。返信が必要な場合は{{email}}に届きます。",
@@ -21287,6 +21374,10 @@
       "askAboveHint": "これより高い生成はチャットで承認リクエストになります。空欄なら求めません。",
       "never": "求めない",
       "spent": "今月 {{monthly}} クレジット中 {{spent}} を使用"
+    },
+    "off": {
+      "title": "ここではメディアが設定されていません",
+      "text": "画像や動画の生成にはメディアサービスが必要ですが、まだ設定されていません。"
     }
   },
   "portalClients": {
@@ -21328,6 +21419,12 @@
     "revoke": "リンクを無効にする"
   },
   "portal": {
+    "teamReview": {
+      "approved": "チームが承認",
+      "in_review": "チームのレビュー中",
+      "changes": "チームが求めた修正",
+      "open": "レビューで開く"
+    },
     "title": "ポータル",
     "subtitle": "クライアントが承認するものを、クライアントごとに",
     "overview": "概要",
@@ -21526,6 +21623,13 @@
       "lists": "リスト",
       "goToList": "{{name}}へ移動",
       "rename": "名前を変更",
+      "week": "リストの週",
+      "weekHint": "このリストに移したカードは、その週の同じ曜日に出ます。",
+      "weekFrom": "開始日",
+      "weekTo": "終了日",
+      "weekInvalid": "週は前に進み、最大7日です。",
+      "weekUnsupported": "接続中の承認ポータルはリストの週を保存しません。リストを移してもカードの日付は変わりません。",
+      "outsideWeek": "週の外",
       "moveLeft": "左に移動",
       "moveRight": "右に移動",
       "deleteList": "リストを削除",
@@ -21550,7 +21654,10 @@
         "picked": "{{title}} を持ち上げました。",
         "moved": "{{title}}：{{group}}、{{total}} 件中 {{position}} 番目。",
         "dropped": "{{title}} を {{group}} に置きました。",
-        "canceled": "{{title}} は元の位置に戻りました。"
+        "canceled": "{{title}} は元の位置に戻りました。",
+        "dateMoved": "日付を {{day}} に移動しました",
+        "undo": "元に戻す",
+        "kept": "すでにクライアントの手元にあります：日付は {{day}} のままです"
       }
     },
     "calendar": {
@@ -21639,6 +21746,7 @@
       "clients": "クライアント",
       "status": {
         "late_other": "{{count}}件遅れ",
+        "send_other": "アップロード待ち {{count}} 件",
         "schedule_other": "{{count}}件予約待ち",
         "client_other": "{{count}}件クライアント確認中",
         "clear": "すべて順調です",
@@ -21668,6 +21776,16 @@
       "empty": "Driveにアップロードされたファイルはありません。",
       "more": "さらに表示",
       "add_other": "{{count}} 件のファイルを追加"
+    },
+    "soon": {
+      "line": "ここで、クライアント専用のリンクを使って、投稿や動画をクライアントと一緒に承認できるようになります。",
+      "when": "近日公開"
+    },
+    "typesLower": {
+      "reel": "リール",
+      "carousel": "カルーセル",
+      "image": "画像",
+      "story": "ストーリー"
     }
   },
   "dougTeam": {
@@ -23187,5 +23305,420 @@
         "YEARFRAC": "2つの日付の間の期間が1年に占める割合"
       }
     }
+  },
+  "reviewHome": {
+    "chipsLabel": "表示する内容",
+    "todo": "確認待ち",
+    "todoCount": "確認待ち · {{count}}",
+    "changes": "修正中",
+    "approved": "承認済み",
+    "all": "すべて",
+    "version": "バージョン {{n}}",
+    "pins": "動画へのコメント",
+    "pin": "{{time}} のコメント {{n}}",
+    "comments": "コメント",
+    "noComments": "このバージョンにはコメントがありません。変えたい場所で一時停止して「動画にコメント」を選んでください。",
+    "noCommentsClosed": "このバージョンにはコメントがありません。",
+    "you": "あなた",
+    "resolvedBy": "{{name}} が解決 ✓",
+    "resolvedBy_female": "{{name}} が解決 ✓",
+    "sentTo": "{{name}} に送信済み",
+    "sentTo_female": "{{name}} に送信済み",
+    "slide": "スライド {{n}}",
+    "comment": "動画にコメント",
+    "commentAt": "{{time}} のコメント",
+    "commentPlaceholder": "ここで何を変えますか？",
+    "askChanges": "修正を依頼 · {{count}}",
+    "openFull": "レビュー全体を開く",
+    "openPiece": "作品を見る",
+    "others": "ほかの確認待ち",
+    "more": "その他",
+    "seeAll": "すべて見る",
+    "backToReview": "レビューに戻る",
+    "emptyTodo": "いま確認するものはありません",
+    "emptyTodoText": "エージェントやチームの誰かが動画や作品をレビューに出すと、ここに表示されます。",
+    "emptyChanges": "修正中のものはありません",
+    "emptyChangesText": "修正を依頼されたものは、次のバージョンまでここで待ちます。",
+    "emptyApproved": "まだ承認されたものはありません",
+    "emptyApprovedText": "チームが承認したものはここに表示されます。",
+    "moreActions": "その他の操作"
+  },
+  "portalHome": {
+    "views": "表示する内容",
+    "chips": {
+      "clients": "クライアント · {{count}}",
+      "replies": "返信 · {{count}}",
+      "scheduled": "予約済み · {{count}}",
+      "full": "全体表示"
+    },
+    "search": "検索",
+    "clearSearch": "検索をクリア",
+    "clients": "クライアント",
+    "replies": "クライアントからの返信",
+    "scheduled": "予約済み",
+    "approved_other": "承認済み {{count}} 件",
+    "waiting": "待ち {{count}} 件",
+    "adjusting": "修正中 {{count}} 件",
+    "making": "制作中 {{count}} 件",
+    "visited": "{{when}}に訪問",
+    "nothingOpen": "進行中の作業はありません",
+    "waits_other": "チーム対応待ち {{count}} 件",
+    "lastReply": "最新の返信",
+    "reply": "返信",
+    "replyTo": "返信: {{title}}",
+    "goesOut": "{{when}}に公開",
+    "noReplies": "クライアントからの返信はありません",
+    "noRepliesText": "クライアントがポータルから修正を依頼すると、その依頼がここに表示されます。",
+    "noScheduled": "予約済みのものはありません",
+    "noScheduledText": "予約済みの投稿は、公開日とともにここに表示されます。",
+    "noMatch": "「{{query}}」に一致するものはありません"
+  },
+  "decisionsPage": {
+    "filters": "表示",
+    "filter": {
+      "all": "すべて",
+      "allCount": "すべて · {{count}}",
+      "approve": "承認",
+      "connect": "接続",
+      "spend": "支出"
+    },
+    "requests": "依頼",
+    "proposals": "提案",
+    "search": "検索",
+    "clearSearch": "検索をクリア",
+    "showAll": "すべて表示",
+    "noneHere": "ここには何もありません。",
+    "seeTip": "詳細を見る",
+    "open": "開く",
+    "act": {
+      "connect": "接続",
+      "see": "見る",
+      "fold": "閉じる",
+      "portal": "ポータルに送る"
+    },
+    "changes": {
+      "title": "クライアントからの修正依頼",
+      "quote": "「{{note}}」",
+      "pass": "{{name}} に渡す",
+      "sent": "{{name}} に渡しました",
+      "passed": "{{name}} に渡しました",
+      "openConversation": "会話を開く",
+      "openTip": "ポータルで開く",
+      "message": "クライアント {{client}} が「{{title}}」の修正を依頼しました:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "チームのアイデア",
+      "all": "すべて見る",
+      "accept": "受け入れる",
+      "accepted": "受け入れました。",
+      "openTip": "提案の全文を見る",
+      "makeRoutine": "ルーティンを作成",
+      "routineMade": "ルーティンを作成しました。"
+    },
+    "history": "これまでの決定"
+  },
+  "places": {
+    "nav": "場所",
+    "conversations": "会話",
+    "portal": "ポータル",
+    "decisions": "決定",
+    "review": "レビュー",
+    "tools": "ツール",
+    "portalWaiting": "ポータルでチームを待っている項目があります",
+    "search": "検索または依頼",
+    "fixed": "ピン留め",
+    "clients": "クライアント",
+    "team": "チーム",
+    "toolsLead": "チームが使うものをすべて一か所に。",
+    "toolHint": {
+      "whatsapp": "あなたの番号の会話",
+      "notifications": "起きたことすべてを順番に",
+      "memory": "エージェントがチームから学んだこと"
+    },
+    "pick": {
+      "use": "{{n}}番目を使う",
+      "change": "変更する",
+      "useReply": "{{n}}番目でお願い。",
+      "saved": "{{count}}件をファイルに保存しました",
+      "savedOne": "ファイルに保存しました"
+    },
+    "tiles": {
+      "routines": "ルーティン",
+      "drive": "ファイル",
+      "calendar": "予定",
+      "team": "チーム",
+      "driveHint": "チームが作ったものすべて",
+      "dashboardsHint": "今週の数字",
+      "mediaHint": "画像と動画",
+      "issuesIdle": "進行中はなし",
+      "routinesIdle": "オンのものはなし",
+      "calendarIdle": "今日はなし",
+      "whatsappHint": "番号ごとのチャット",
+      "kanbanHint": "スケジュールとボード",
+      "wikiHint": "チームが知っていること",
+      "taskManagerHint": "各エージェントの作業",
+      "proposalsHint": "承認待ちのアイデア",
+      "notificationsHint": "起きたことすべて",
+      "memoryHint": "エージェントが学んだこと",
+      "doing_other": "{{count}}件が進行中",
+      "auto_other": "{{count}}件が自動",
+      "today_other": "今日{{count}}件",
+      "agents_other": "エージェント{{count}}人",
+      "people_other": "メンバー{{count}}人",
+      "approvalsHint": "決定済みのこと"
+    },
+    "session": {
+      "new": "新しいセッション",
+      "started": "新しいセッション。エージェントは一から始め、記憶はそのまま残ります。",
+      "more": "その他",
+      "earlier": "以前のセッション",
+      "none": "以前のセッションはまだありません。鉛筆で新しいセッションを始められます。",
+      "untitled": "無題のセッション",
+      "continue": "このセッションを続ける",
+      "reopened": "セッションを再開しました",
+      "messages_other": "{{count}} 件のメッセージ",
+      "startedBy": "{{name}}さんが新しいセッションを始めました",
+      "startedByYou": "新しいセッションを始めました",
+      "startedNote": "エージェントはここでゼロから始めます。それまでの大事なことは記憶に残ります。",
+      "notAllowed": "この会話に書き込める人だけが、新しいセッションを始められます。",
+      "summarizing": "このセッションの要約を書いています…",
+      "summaryFailed": "このセッションの要約を書けませんでした。メッセージはすべてここにあります。",
+      "decided": "決まったこと",
+      "stillOpen": "未完了",
+      "files": "ファイル",
+      "messagesTitle": "メッセージ",
+      "lateReply": "{{name}} が前のセッションで答えました",
+      "lateReplyOpen": "見る"
+    },
+    "call": {
+      "me": "自分に電話",
+      "other": "誰かに電話",
+      "you": "あなた",
+      "noLineTitle": "Doug にはまだ電話回線がありません",
+      "noLineOwner": "設定 › AI とプラン › 音声 で通話サービスを一度つなぐと、Doug が電話できるようになります。",
+      "noLineMember": "電話回線はワークスペースのオーナーがつなぎます。オーナーに頼んでください。",
+      "notAllowed": "Doug に電話を頼めるのはオーナーと管理者だけです。",
+      "toMine": "Doug が {{number}} に電話します。",
+      "myNumber": "あなたの番号",
+      "myNumberHint": "国番号から入力してください。次回のために保存されます。",
+      "number": "番号",
+      "name": "相手",
+      "aboutMine": "用件は？（任意）",
+      "about": "電話の目的",
+      "setUp": "回線をつなぐ",
+      "go": "今すぐ電話",
+      "cardTitle": "{{who}} への電話",
+      "calling": "{{number}} に発信中…",
+      "failed": "応答がありませんでした",
+      "showTranscript": "会話を見る",
+      "hideTranscript": "会話を隠す",
+      "ended_other": "終了 · {{count}} 分"
+    },
+    "settings": {
+      "entry": {
+        "start": "一般",
+        "members": "メンバーとエージェント",
+        "connectors": "連携アプリ",
+        "usage": "AI とプラン",
+        "account": "あなたのアカウント",
+        "developer": "開発者"
+      },
+      "devOnLead": "開発モードがオンです。技術的な設定は「開発者」に同じ見た目で表示されます。",
+      "company": "会社",
+      "companySub": "{{name}} · ロゴ、名前、タイムゾーン",
+      "about": "会社について",
+      "aboutSub": "すべてのエージェントが仕事の前に知っていること",
+      "media": "GIFs とステッカー",
+      "mediaSub": "エージェントがチャットで送るもの",
+      "voice": "音声と通話",
+      "voiceSub": "ライブ音声と Doug の電話回線",
+      "portal": "クライアントポータル",
+      "portalSub": "クライアントとそのリンク",
+      "approvals": "自分の承認を求める",
+      "approvalsSub": "公開・送信・支出の前に",
+      "notifications": "通知",
+      "notificationsSub": "判断とクライアントの依頼",
+      "devMode": "開発モード",
+      "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
+      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。",
+      "valueChange": "変更",
+      "valueEdit": "編集",
+      "valueSee": "見る",
+      "brand": "ブランド",
+      "brandSub": "色・トーン・ガイド",
+      "brandEmpty": "ブランドはまだありません。Doug があなたとの会話で尋ねます。",
+      "brandTone": "トーン",
+      "brandSite": "サイト",
+      "brandAudience": "対象",
+      "brandFiles": "ファイル",
+      "brandOpen": "ガイドを開く",
+      "approvalsLevel": {
+        "always": "すべて",
+        "risky": "重要なことだけ",
+        "never": "しない"
+      },
+      "theme": {
+        "system": "自動",
+        "light": "ライト",
+        "dark": "ダーク"
+      },
+      "themeSub": {
+        "system": "コンピューターに合わせる",
+        "light": "常にライト",
+        "dark": "常にダーク"
+      },
+      "notificationsOn": "オン",
+      "notificationsOff": "オフ",
+      "devTag": "DEV"
+    },
+    "dev": {
+      "mcp": "MCP コネクタ",
+      "mcpSub": "エージェントが接続するサーバーと、その方法",
+      "keys": "API キーと認証情報",
+      "keysSub": "暗号化して保管し、表示しません",
+      "webhooks": "Webhook とイベント別ルーティン",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "コンピューター",
+      "computersSub": "エージェントのデスクトップとターミナル",
+      "tools": "エージェントごとのツール",
+      "toolsSub": "各コネクタでの各エージェントの権限",
+      "history": "技術履歴",
+      "historySub": "ツール呼び出し、コスト、エラー",
+      "skills": "スキル",
+      "skillsSub": "チームの SKILL.md ファイル",
+      "vault": "保管庫",
+      "vaultSub": "ログイン、キー、連絡先",
+      "storage": "ストレージ",
+      "storageSub": "ファイルの保存先",
+      "import": "インポートとエクスポート",
+      "importSub": "ワークスペースのデータを取り込む・持ち出す",
+      "computersOnline": "{{count}} 台オンライン · エージェントのデスクトップとターミナル",
+      "mcpCount_other": "{{count}} 件のサーバー · {{names}}",
+      "valueOpen": "開く"
+    },
+    "widgets": {
+      "title": "ウィジェット",
+      "add": "+ ウィジェット",
+      "dragHint": "ドラッグして並べ替え",
+      "done": "完了",
+      "edit": "編集",
+      "remove": "{{name}} を削除",
+      "pages": "ウィジェットのページ",
+      "page": "{{n}} / {{count}} ページ",
+      "addTitle": "ウィジェットを追加",
+      "addHint": "タップして追加・削除します。",
+      "waiting": "待機中",
+      "fromClients": "クライアントから",
+      "working": "作業中",
+      "today": "今日",
+      "open": "未完了",
+      "toReview": "レビュー待ち",
+      "delivered": "納品済み",
+      "new": "新着",
+      "automatic": "自動",
+      "kind": {
+        "decisions": "決定",
+        "changes": "変更",
+        "working": "チームの今",
+        "agenda": "今日の予定",
+        "portal": "ポータル",
+        "review": "レビュー",
+        "deliveries": "今週の納品",
+        "aiUsage": "AI の利用",
+        "whatsapp": "WhatsApp",
+        "tasks": "タスク",
+        "routines": "ルーティン"
+      },
+      "what": {
+        "decisions": "重要な決定",
+        "changes": "クライアントの変更依頼",
+        "working": "作業中のメンバー",
+        "agenda": "あなたのカレンダー",
+        "portal": "承認",
+        "review": "動画",
+        "deliveries": "エージェントが Drive に作ったファイル",
+        "aiUsage": "プランのうち",
+        "whatsapp": "新しい会話",
+        "tasks": "あなた待ちのもの",
+        "routines": "自動で実行中"
+      }
+    },
+    "decisionsPage": {
+      "changes": "クライアントからの変更依頼",
+      "open": "開く",
+      "adjusting_other": "ポータルで依頼された変更 {{count}} 件"
+    },
+    "run": {
+      "tabs": "エージェントがしていること",
+      "now": "今",
+      "screen": "画面",
+      "files": "ファイル",
+      "working": "作業中",
+      "thinking": "考え中",
+      "stop": "停止",
+      "idea": "アイデアを伝える",
+      "noFiles": "この会話ではまだ何も作られていません。",
+      "noScreen": "ここには専用のコンピューターがありません。",
+      "since_other": "{{count}} 分前に開始",
+      "outcome": {
+        "cards_created_other": "カード{{count}}件を作成",
+        "cards_updated_other": "カード{{count}}件を更新",
+        "cards_moved_other": "カード{{count}}件を移動",
+        "cards_deleted_other": "カード{{count}}件を削除",
+        "posts_read_other": "投稿{{count}}件を確認",
+        "posts_in_client_other": "1クライアントの投稿{{count}}件",
+        "posts_in_clients_other": "{{of}}クライアントの投稿{{count}}件",
+        "posts_sent_other": "投稿{{count}}件を承認に送信",
+        "files_saved_other": "ファイル{{count}}件を保存",
+        "task_created": "タスク #{{n}} を作成",
+        "task_updated": "タスク #{{n}} を更新",
+        "messages_sent_other": "メッセージ{{count}}件を送信",
+        "results_found_other": "{{count}}件の結果"
+      },
+      "planAt": "{{at}}/{{of}}"
+    },
+    "reviewWaiting_other": "レビュー待ちの動画 {{count}} 本",
+    "portalRing": "{{pct}}% 承認済み",
+    "memory": {
+      "title": "メモリー",
+      "search": "記憶を検索",
+      "all": "すべて",
+      "sky": "星座",
+      "skyLabel": "各エージェントと学んだこと。緑：今日使用。",
+      "recent": "さっき学んだこと",
+      "mostUsed": "よく使われるもの",
+      "noMatch": "該当する記憶はありません。",
+      "empty": "まだ何も学んでいません。会話でエージェントに教えたことがここに表示されます。",
+      "open": "開く",
+      "line_other": "{{name}} · {{count}} 回使用",
+      "agentLine_other": "{{count}} 件の記憶"
+    },
+    "settingsTitle": "設定",
+    "workspaces": {
+      "title": "あなたのワークスペース",
+      "line_other": "{{brand}} · ワークスペース {{n}} 件",
+      "add": "ワークスペースを追加するか、別のアカウントでログイン"
+    },
+    "header": {
+      "portal": "クライアントポータル",
+      "plan": "スケジュール",
+      "search": "この会話を検索",
+      "materials": "素材",
+      "stages": "段階別"
+    },
+    "composer": {
+      "agent": "{{name}} と話す",
+      "agent_female": "{{name}} と話す",
+      "person": "{{name}} と話す",
+      "channel": "{{name}} と話す",
+      "group": "グループと話す"
+    },
+    "accountSheet": {
+      "title": "アカウントとワークスペース",
+      "company": "会社",
+      "switch": "切り替え"
+    },
+    "searchShort": "検索",
+    "yourTeam": "あなたのチーム"
   }
 }

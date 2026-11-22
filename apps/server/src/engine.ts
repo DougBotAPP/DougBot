@@ -58,6 +58,7 @@ import {
   createDesktopToolSource,
   createDeviceToolSource,
   createFeedbackToolSource,
+  createFilePickToolSource,
   createFindAgentToolSource,
   createFollowUpToolSource,
   createGitHubAppSettings,
@@ -548,6 +549,8 @@ export function buildEngine(o: EngineOptions) {
       }),
       createReactToolSource({ pubsub: adapters.pubsub }),
       createSayNowToolSource({ pubsub: adapters.pubsub }),
+      // The option it would use among the files its reply offers (`meta.pick`): checked in the apps, with "Usar".
+      createFilePickToolSource(),
       // A GIF or the agent's sticker when asked (ADR 0091): listed by the workspace's switches and the agent's.
       createMediaToolSource({ pubsub: adapters.pubsub, gifs: adapters.gifs ?? null }),
       // Long work goes to the background and reports back by itself, on every brain (ADR 0121).

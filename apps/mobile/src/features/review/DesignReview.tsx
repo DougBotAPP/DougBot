@@ -2,7 +2,6 @@ import { useApi, type VideoReview, type VideoReviewNote } from "@dougbot/client"
 import { Image } from "expo-image";
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -13,6 +12,7 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { openLink } from "@/lib/open-link";
 import { Button, GroupedHeader, GroupedList, GroupedRow, Segmented, Sheet, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useOrgId } from "../shared/hooks";
@@ -344,7 +344,7 @@ export function DesignReview({ review }: { review: VideoReview }) {
                 label={l.label || l.url}
                 sub={l.label ? l.url : undefined}
                 chevron
-                onPress={() => void Linking.openURL(l.url)}
+                onPress={() => openLink(l.url)}
               />
             ))}
           </GroupedList>

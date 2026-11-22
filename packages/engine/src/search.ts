@@ -30,7 +30,7 @@ import { personAgentDmKey } from "./dms";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
 import { mediaOf } from "./media";
-import { readableBody, voiceOf } from "./message-preview";
+import { type PreviewMeta, previewMeta, readableBody, voiceOf } from "./message-preview";
 import { replyExcerpt } from "./messages";
 import { isQuietNotice } from "./notices";
 import { can, requirePermission } from "./organizations";
@@ -570,6 +570,8 @@ export interface HitSource {
    * the app says what it was where no words show. A search by filters alone lists messages with no words too.
    */
   mediaKind?: "voice" | "gif" | "sticker";
+  /** Message hits whose body the server wrote (`bodyCode`): what the apps word it by in the reader's language. */
+  meta?: PreviewMeta;
 }
 
 /** A thread named by its root's first line: as long as a search result's heading holds. */
@@ -647,6 +649,8 @@ export async function describeHits<H extends SearchHit>(
           ? { type: "person" as const, id: m.userId, name: m.userName ?? "" }
           : null;
     const threadTitle = m.threadId && m.threadId !== m.id ? (threadTitles.get(m.threadId) ?? null) : null;
+    // A body the server wrote in English ("Approval request: …"): the apps say it in the reader's language.
+    const written = previewMeta(m.meta);
     return {
       ...h,
       snippet,
@@ -655,6 +659,7 @@ export async function describeHits<H extends SearchHit>(
       threadTitle,
       author,
       ...(mediaKind ? { mediaKind } : {}),
+      ...(written?.bodyCode ? { meta: written } : {}),
     };
   });
 }

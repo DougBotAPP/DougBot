@@ -31,44 +31,39 @@ const STYLES: TypeStyle[] = [
 ];
 
 describe("native type scale", () => {
-  test("iOS follows the HIG text styles at the default Dynamic Type size", () => {
+  test("the redesign's sizes (the mockups' own), the same on iOS and Android", () => {
     const ios = typeScale("ios");
     const sizes = Object.fromEntries(STYLES.map((s) => [s, [ios[s].fontSize, ios[s].lineHeight]]));
     expect(sizes).toEqual({
-      largeTitle: [34, 41],
-      title1: [28, 34],
-      title2: [22, 28],
-      title3: [20, 25],
-      headline: [17, 22],
-      body: [17, 22],
-      callout: [16, 21],
-      subhead: [15, 20],
-      footnote: [13, 18],
+      largeTitle: [22, 28],
+      title1: [18, 24],
+      title2: [16, 21],
+      title3: [15, 20],
+      headline: [15, 20],
+      body: [14.5, 21],
+      callout: [15.5, 24],
+      subhead: [13.5, 19],
+      footnote: [12.5, 17],
       caption: [12, 16],
-      caption2: [11, 13],
+      caption2: [10.5, 14],
     });
     expect(ios.headline.fontWeight).toBe(weights.semibold);
     expect(ios.body.fontWeight).toBe(weights.regular);
-  });
-
-  test("Android follows Material 3: body 16/24, title medium", () => {
-    const android = typeScale("android");
-    expect(android.body).toEqual({ fontSize: 16, lineHeight: 24, fontWeight: weights.regular });
-    expect(android.subhead).toEqual({ fontSize: 14, lineHeight: 20, fontWeight: weights.regular });
-    expect(android.headline.fontWeight).toBe(weights.medium);
+    expect(typeScale("android")).toEqual(ios);
   });
 
   test("every style leaves room for its glyphs and steps down in size", () => {
     for (const os of ["ios", "android"] as const) {
       const scale = typeScale(os);
       for (const s of STYLES) expect(scale[s].lineHeight).toBeGreaterThanOrEqual(scale[s].fontSize);
+      // A conversation's words (callout) read a step over the rest of the text (body).
       const order: TypeStyle[] = [
         "largeTitle",
         "title1",
         "title2",
+        "callout",
         "title3",
         "body",
-        "callout",
         "subhead",
         "caption",
         "caption2",
@@ -80,8 +75,8 @@ describe("native type scale", () => {
 
   test("a weight override keeps the size (labels: footnote semibold)", () => {
     expect(typeStyle("ios", "footnote", weights.semibold)).toEqual({
-      fontSize: 13,
-      lineHeight: 18,
+      fontSize: 12.5,
+      lineHeight: 17,
       fontWeight: weights.semibold,
     });
     expect(typeStyle("ios", "footnote")).toBe(typeScale("ios").footnote);
@@ -191,12 +186,13 @@ describe("count badge", () => {
 });
 
 describe("the person's text size, for the whole app", () => {
-  test("each step is about 2 points on the 17 body, the default unchanged", () => {
-    const body = typeScale("ios").body;
+  test("each step is about 2 points on a 17-point line, the default unchanged", () => {
     const sizes = (["xs", "sm", "md", "lg", "xl"] as const).map(
-      (step) => scaleMetrics(body.fontSize, body.lineHeight, APP_TEXT_SCALE[step]).fontSize,
+      (step) => scaleMetrics(17, 24, APP_TEXT_SCALE[step]).fontSize,
     );
     expect(sizes).toEqual([13, 15, 17, 19, 21]);
+    const body = typeScale("ios").body;
+    expect(scaleMetrics(body.fontSize, body.lineHeight, APP_TEXT_SCALE.md).fontSize).toBe(body.fontSize);
     expect(scaleMetrics(15, 20, APP_TEXT_SCALE.md)).toEqual({ fontSize: 15, lineHeight: 20 });
   });
 

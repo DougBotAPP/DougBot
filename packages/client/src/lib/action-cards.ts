@@ -18,6 +18,7 @@ import {
   WORKSPACE_ACTION_IDS,
   type WorkspaceActionCard,
 } from "../api/types";
+import { type PhoneCallMeta, phoneCallOf } from "../conversation/types";
 import type { Level } from "./access-levels";
 import { workspaceActionContext, workspaceActionWords } from "./actions";
 import { type AppPage, isAppPage } from "./app-pages";
@@ -258,7 +259,14 @@ export function calendarProposalCardOf(meta: Record<string, unknown> | null | un
   return { kind: "calendar_proposal", proposal: p as CalendarProposal };
 }
 
+/** A call a person asked the Doug for (docs/adr/doug-0055-redesign-vidro.md): its progress and what was said. */
+export interface PhoneCallCard {
+  kind: "phone_call";
+  call: PhoneCallMeta;
+}
+
 export type ActionCard =
+  | PhoneCallCard
   | CalendarProposalCard
   | WorkspaceActionCard
   | ApprovalsCard
@@ -495,6 +503,8 @@ export function actionCardOf(meta: Record<string, unknown> | null | undefined): 
     teamWeekCardOf(meta) ??
     calendarProposalCardOf(meta);
   if (proposal) return proposal;
+  const call = phoneCallOf(meta);
+  if (call) return { kind: "phone_call", call };
   const raw = meta?.actionCard;
   if (!raw || typeof raw !== "object") return null;
   const workspace = workspaceActionCardOf(raw);

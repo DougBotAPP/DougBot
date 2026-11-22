@@ -1,8 +1,9 @@
 import { useApi, useVideoReview, type VideoReview } from "@dougbot/client";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { openLink } from "@/lib/open-link";
 import { Button, GroupedHeader, GroupedList, GroupedRow, Segmented, Sheet, Text, useTheme } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, useSurface } from "../shared/parts";
@@ -194,7 +195,7 @@ function Detail({ review }: { review: VideoReview }) {
                 label={l.label || l.url}
                 sub={l.label ? l.url : undefined}
                 chevron
-                onPress={() => void Linking.openURL(l.url)}
+                onPress={() => openLink(l.url)}
               />
             ))}
           </GroupedList>

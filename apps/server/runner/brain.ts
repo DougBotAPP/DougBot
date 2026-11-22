@@ -21,9 +21,11 @@ import {
   type AgentScope,
   BRAIN_LIMITS,
   type BrainEffort,
+  type BrainPlanItem,
   type BrainSteerReply,
   type BrainSteerRequest,
   type BrainTurnRequest,
+  brainPlanItems,
   isAccountId,
   isBrainEffort,
   isContextTokens,
@@ -329,6 +331,16 @@ function toolResultText(content: unknown): string {
   return content.map((b) => (isObj(b) && b.type === "text" ? str(b.text) : "")).join("\n");
 }
 
+/**
+ * Claude Code's TodoWrite (`todos: [{content, status, activeForm}]`) as the run's plan (`plan` event): each to-do's
+ * words and status, checked as the wire checks them (`brainPlanItems`). Null when it holds none.
+ */
+export function todoWritePlan(input: unknown): BrainPlanItem[] | null {
+  const todos = isObj(input) && Array.isArray(input.todos) ? input.todos : null;
+  if (!todos) return null;
+  return brainPlanItems(todos.map((t) => (isObj(t) ? { text: str(t.content), status: t.status } : null)));
+}
+
 const cutInput = (input: unknown): unknown => {
   try {
     const text = JSON.stringify(input ?? {});
@@ -554,6 +566,11 @@ export class ClaudeStreamParser {
           if (block.type === "tool_use") this.worked = true;
           if (block.type === "tool_use" && str(block.id) && str(block.name)) {
             this.tools.set(str(block.id), { name: str(block.name), input: block.input ?? {} });
+            // Its plan, as it writes it: the server keeps it on the run (the pane's steps still to come, "3 de 4").
+            if (str(block.name) === "TodoWrite") {
+              const items = todoWritePlan(block.input);
+              if (items) events.push({ type: "plan", items });
+            }
             // Ours run through the bridge, which tells the engine as they start.
             if (!str(block.name).startsWith(OUR_TOOL_PREFIX))
               events.push({

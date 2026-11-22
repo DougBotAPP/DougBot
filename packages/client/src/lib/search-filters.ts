@@ -39,6 +39,8 @@ export interface SearchPlace {
   id: string;
   name: string;
   dm?: boolean;
+  /** How people read it: a group's shown name ("Café Aurora") where it has one; `name` stays what a query types. */
+  label?: string;
 }
 export interface SearchDirectory {
   actors: readonly SearchActor[];
@@ -446,7 +448,7 @@ export function searchChipLabel(t: TFunction, locale: string, c: SearchChip): st
     case "mentions":
       return op(c.actor.name);
     case "in":
-      return op(c.place.dm ? c.place.name : `#${c.place.name}`);
+      return op(c.place.label ?? (c.place.dm ? c.place.name : `#${c.place.name}`));
     case "has":
       return op(t(`searchPage.hasLabel.${c.value}`));
     case "author":

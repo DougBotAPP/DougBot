@@ -4,6 +4,7 @@ import {
   type ArtifactDeps,
   autoLinkTwins,
   type BrowserLive,
+  backfillListWeeks,
   type CarryDeps,
   type ContextDeps,
   claimStuckPhoneSetups,
@@ -209,6 +210,11 @@ export const WORKER_INTERVALS_MS = {
   artifactPurge: 6 * 3600_000,
   /** Drafts past their time go to the trash (docs/adr/doug-0036-drive-folders.md). */
   drafts: 3600_000,
+  /**
+   * Schedule lists made before a list held its own week take it once (`backfillListWeeks`): right after boot, never in
+   * it; each list is marked, so once all are, the pass reads nothing.
+   */
+  listWeeks: 6 * 3600_000,
   /** House AI calls the wallet didn't take when made (docs/adr/doug-0047-house-ai.md). */
   houseAiCharges: 10 * 60_000,
   /** Feedback files their purge job missed (it failed for good, or its row went first). */
@@ -413,6 +419,13 @@ export function startWorkers(deps: WorkerDeps) {
   every("companyRequests", WORKER_INTERVALS_MS.companyRequests, async () => {
     const { swept } = await sweepCompanyRequests(db, deps.companyRequestsRetentionDays ?? 0);
     if (swept > 0) log.info("old company requests deleted", { swept });
+  });
+
+  every("listWeeks", WORKER_INTERVALS_MS.listWeeks, async () => {
+    // A batch at a time until every list is marked.
+    let looked = 0;
+    for (let n = await backfillListWeeks(db); n > 0 && !stopped; n = await backfillListWeeks(db)) looked += n;
+    if (looked > 0) log.info("schedule lists given their week", { lists: looked });
   });
 
   every("rightHandRondas", WORKER_INTERVALS_MS.rightHandRondas, async () => {

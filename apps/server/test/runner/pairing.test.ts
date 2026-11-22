@@ -393,7 +393,7 @@ test("service install's refusals keep their words as ■: a frame of its own by 
       env: { ...process.env, HOME: home, ...env },
     });
   const usage =
-    "Usage: agentes-runner service install --host --server <url> --token-file <path> [--state <dir>] [--no-exec] [--no-start]";
+    "Usage: agentes-runner service install --host --server <url> --token-file <path> [--state <dir>] [--no-exec] [--no-start] [--when-idle]";
   const byHand = install();
   expect(byHand.exitCode).toBe(1);
   // Without a terminal nothing follows the failure: it's the line a log ends on.

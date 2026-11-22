@@ -57,18 +57,18 @@ describe("Atividade", () => {
     ]);
   });
 
-  test("waiting cards speak the chat card's words, decide an approval on the card, count once", () => {
+  test("Decisões' rows speak the chat card's words, decide an approval on the row, count once", () => {
     const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
     // The kinds the chat asks keep the chat's words and icons ("Pede sua autorização" with the shield).
     expect(screen).toContain("label: t(`ask.kind.");
     expect(screen).toContain("icon: ASK_ICON[ask]");
-    // One request this person may decide is decided on the card (the page's one primary on its first card); the rest
-    // open where they are decided.
-    expect(screen).toContain("request?.canDecide && onCard <= 1 ? request : null");
-    expect(screen).toContain("decision={decidable ? <ApproveHere approval={decidable} primary={first} /> : undefined}");
-    // How many wait is said once, on the section ("Precisa de você"), not again on the filter.
-    expect(screen).toContain('<SectionHeader title={t("mobile.activityNow.needsYou")} count={waitingCount} />');
-    expect(screen).not.toContain("count: waitingCount");
+    // One request this person may decide is decided on its row (Aprovar in green); the rest open where they are
+    // decided (docs/adr/doug-0057-redesign-vidro-celular.md), and money going out is seen there first ("Ver").
+    expect(screen).toContain("request?.canDecide && onCard <= 1 && !spends(request) ? request : null");
+    expect(screen).toContain("<ApproveHere approval={decidable} />");
+    // How many wait is said once, on the Tudo chip ("Tudo · 4"), never again on a section over the rows.
+    expect(screen).toContain('t("mobile.vidro.places.chipAll", { count: waitingCount })');
+    expect(screen).not.toContain('t("mobile.activityNow.needsYou")');
   });
 
   test("the waiting filter shows only what waits", () => {

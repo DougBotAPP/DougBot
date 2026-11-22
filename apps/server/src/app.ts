@@ -70,6 +70,7 @@ import { routineRoutes } from "./routes/app/routines";
 import { sandboxRoutes } from "./routes/app/sandboxes";
 import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
+import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
 import { teamWeekRoutes } from "./routes/app/team-week";
@@ -265,6 +266,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", voiceRoutes(deps));
     api.route("/app", whatsappRoutes(deps));
     api.route("/app", liveVoiceRoutes(deps));
+    api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));

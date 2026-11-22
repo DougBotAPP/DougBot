@@ -14,6 +14,7 @@ import { type PortalColumn, portalColumnOf } from "./approval-portal";
 import type { CardReview } from "./approval-portal-reviews";
 import { ValidationError } from "./errors";
 import { listMembers } from "./organizations";
+import { cardDayRefusal } from "./portal-list-weeks";
 import { personBehindCall } from "./requester";
 import type { ToolDefinition, ToolOutput } from "./tools/types";
 
@@ -217,7 +218,7 @@ export async function labelIdsByName(portal: ApprovalPortal, names: string[]): P
   return names.map((name) => {
     const label = labels.find((l) => same(l.name, name));
     if (!label) {
-      throw new ValidationError(`no label "${name}"; the labels are: ${labels.map((l) => l.name).join(", ")}`);
+      throw new ValidationError(`no label "${name}". The labels are: ${labels.map((l) => l.name).join(", ")}`);
     }
     return label.id;
   });
@@ -245,9 +246,9 @@ export async function memberIdsByName(db: Database, orgId: string, names: string
     const found = exact.length ? exact : all.filter((m) => m.names.some((n) => low(n).startsWith(wanted)));
     if (!wanted || found.length !== 1) {
       throw new ValidationError(
-        `${found.length > 1 ? "more than one member is" : "no member is"} called "${name}"; the people are: ${people
+        `${found.length > 1 ? "more than one member is" : "no member is"} called "${name}". The people are: ${people
           .map((m) => m.shown)
-          .join(", ")}; the agents are: ${bots.map((m) => m.shown).join(", ")}`,
+          .join(", ")}. The agents are: ${bots.map((m) => m.shown).join(", ")}`,
       );
     }
     return (found[0] as (typeof all)[number]).id;
@@ -258,7 +259,6 @@ export const PORTAL_PLAN_TOOL = "portal_plan";
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 const names = (value: unknown) => (Array.isArray(value) ? value.map(String).filter(Boolean) : []);
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A plan takes this many posts in one call: a month of a client's weeks. */
 export const PORTAL_PLAN_POSTS = 60;
@@ -325,9 +325,11 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
         const resolved = [];
         for (const list of lists) {
           for (const p of list.posts) {
-            if (p.produce_on !== undefined && !DAY.test(str(p.produce_on))) {
-              throw new ValidationError("`produce_on` is YYYY-MM-DD");
-            }
+            // The same days the card tool takes: a day written as one exists ("2027-02-30" doesn't).
+            const refusal =
+              cardDayRefusal("produce_on", str(p.produce_on), "day") ??
+              cardDayRefusal("post_on", str(p.post_on), "date");
+            if (refusal) throw new ValidationError(refusal);
             resolved.push({
               list: list.name,
               post: p,
@@ -390,6 +392,10 @@ export interface PipelineEntry {
   late: boolean;
   /** The client's last words on it, when it waits on an adjustment. */
   note: string | null;
+  /** When the client said them (the portal's own time), when it does say (docs/adr/doug-0055-redesign-vidro.md). */
+  noteAt: string | null;
+  /** A card's first Drive file, the overview's picture of the work (docs/adr/doug-0055-redesign-vidro.md); null: none. */
+  file: { id: string; name: string } | null;
   link: string | null;
   /** The team's review of a card not sent yet: `approved` in the `approved` stage is one ready to go up. */
   review: CardReview | null;
@@ -429,6 +435,8 @@ export async function portalPipeline(
       postOn: plan.postOn,
       late: Boolean(card.produceOn && card.produceOn < day && OPEN_STAGES.includes(plan.stage)),
       note: plan.stage === "adjusting" ? (item?.lastNote?.text ?? null) : null,
+      noteAt: plan.stage === "adjusting" ? (item?.lastNote?.at ?? null) : null,
+      file: card.files[0] ?? null,
       link: plan.link,
       review: plan.review,
       updatedAt: card.updatedAt,
@@ -449,6 +457,8 @@ export async function portalPipeline(
       postOn: item.scheduledFor,
       late: false,
       note: stage === "adjusting" ? (item.lastNote?.text ?? null) : null,
+      noteAt: stage === "adjusting" ? (item.lastNote?.at ?? null) : null,
+      file: null,
       link: item.link,
       review: null,
       updatedAt: item.updatedAt ? Date.parse(item.updatedAt) || 0 : 0,

@@ -1,5 +1,12 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type {
+  ConversationSession,
+  PhoneCall,
+  PhoneCallReadiness,
+  PhoneCallRequest,
+  SessionMessages,
+} from "../conversation/types";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -47,6 +54,8 @@ import type {
   WhatsAppBrain,
   WhatsAppBrainInput,
   WhatsAppChatPage,
+  WhatsAppFileInput,
+  WhatsAppFileSent,
   WhatsAppInstructionsDraft,
   WhatsAppMessagePage,
   WhatsAppOverview,
@@ -340,6 +349,7 @@ import type {
   PortalPlan,
   PortalSendInput,
   PortalTaskRef,
+  PortalWeek,
   PostMedia,
   Proposal,
   ProposalEdits,
@@ -528,6 +538,15 @@ export interface ApiClient {
   voice: {
     /** Whether I may record now: fair use, on DougBot's own servers. */
     allowed(orgId: string): Promise<{ allowed: boolean }>;
+    /**
+     * Dictation: the words of a recording, back as text for the field; nothing is stored or posted (`POST
+     * …/voice/dictate`). Absent from an older client's fakes.
+     */
+    dictate?(
+      orgId: string,
+      channelId: string,
+      input: { blob: Blob; durationMs: number; language?: string | null },
+    ): Promise<{ text: string }>;
     /** Stores a recording; its message arrives over the socket with this `clientId`. */
     send(
       orgId: string,
@@ -756,6 +775,11 @@ export interface ApiClient {
     setSidebarItems(orgId: string, items: SidebarItems): Promise<SidebarItems>;
     /** The sidebar's sections in my order here. */
     sidebarOrder(orgId: string): Promise<SidebarSection[]>;
+    /**
+     * The same, and whether I saved it (`saved: false`: the default, which the apps may place for the workspace's state;
+     * null: a server that doesn't say). Optional: without it, `sidebarOrder` is read and `saved` is unknown.
+     */
+    sidebarOrderState?(orgId: string): Promise<{ order: SidebarSection[]; saved: boolean | null }>;
     /** Saves my section order here (`null`: the default). */
     setSidebarOrder(orgId: string, order: SidebarSection[] | null): Promise<SidebarSection[]>;
     /** How I look at Tarefas here, on every device (the default until I change it). */
@@ -1827,15 +1851,25 @@ export interface ApiClient {
     mine(orgId: string): Promise<PortalMine>;
     /** Every piece of work not posted yet, across all clients: what the overview draws. */
     pipeline(orgId: string): Promise<PortalPipeline>;
+    /** Where a post's picture at this server's portal is read (`PortalPipelineEntry.picture`). Optional for fakes. */
+    pictureUrl?(orgId: string, fileId: string): string;
     /** Approved posts nobody scheduled yet, across every client, the longest waiting first. */
     toSchedule(orgId: string): Promise<{ items: PortalItem[] }>;
     /** Each card's task, to name it by its number and open it. */
     tasks(orgId: string): Promise<PortalTaskRef[]>;
     /** Makes a list (the same name answers the same list). */
-    createList(orgId: string, client: string, name: string, kind?: PortalListKind): Promise<PortalList>;
+    createList(
+      orgId: string,
+      client: string,
+      name: string,
+      kind?: PortalListKind,
+      week?: PortalWeek | null,
+    ): Promise<PortalList>;
     /** Every list of the client, once each, in the new order. */
     orderLists(orgId: string, client: string, ids: string[]): Promise<PortalList[]>;
     renameList(orgId: string, listId: string, name: string): Promise<PortalList>;
+    /** A schedule list's own week (null clears it). */
+    setListWeek(orgId: string, listId: string, week: PortalWeek | null): Promise<PortalList>;
     /** Moves a list, with its cards, between the schedule and the client's materials. */
     setListKind(orgId: string, listId: string, kind: PortalListKind): Promise<PortalList>;
     /** Its cards stay, in no list. */
@@ -2205,6 +2239,11 @@ export interface ApiClient {
     list(orgId: string, filters?: ArtifactFilters): Promise<Artifact[]>;
     /** One page of what the viewer can see (`cursor`: the page before's `nextCursor`), the first with counts. */
     page(orgId: string, filters?: ArtifactFilters, cursor?: string): Promise<ArtifactPage>;
+    /**
+     * "Entregas da semana": how many files the viewer sees were made on each of the last seven days in `tz` (an IANA
+     * time zone), oldest first and today last, by agents or people.
+     */
+    week(orgId: string, who: "agents" | "people" | undefined, tz: string): Promise<number[]>;
     /** One artifact at `version` (default: latest), with content. */
     get(orgId: string, id: string, version?: number): Promise<ArtifactDetail>;
     /**
@@ -2574,6 +2613,27 @@ export interface ApiClient {
    * Videos agents sent for the team's review, notes on their seconds and the decision back to the agent
    * (docs/adr/doug-0007-video-review.md). Optional so older fakes type-check (`createHttpApi` has it).
    */
+  /**
+   * A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the current one first.
+   * `sessionId` `first` is the conversation's first session. Optional so older fakes type-check.
+   */
+  sessions?: {
+    list(orgId: string, channelId: string): Promise<{ sessions: ConversationSession[] }>;
+    start(orgId: string, channelId: string): Promise<{ session: ConversationSession | null }>;
+    messages(orgId: string, channelId: string, sessionId: string): Promise<SessionMessages>;
+    reopen(orgId: string, channelId: string, sessionId: string): Promise<{ session: ConversationSession | null }>;
+  };
+  /**
+   * Asking the Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md): `me` (my own number, kept on my account)
+   * or `other`. Optional so older fakes type-check.
+   */
+  phoneCalls?: {
+    ready(orgId: string): Promise<PhoneCallReadiness>;
+    request(orgId: string, input: PhoneCallRequest): Promise<{ call: PhoneCall; channelId: string; messageId: string }>;
+    get(orgId: string, callId: string): Promise<PhoneCall>;
+    myNumber(): Promise<{ number: string | null }>;
+    saveMyNumber(number: string | null): Promise<{ number: string | null }>;
+  };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;
@@ -2632,14 +2692,33 @@ export interface ApiClient {
     messages(orgId: string, accountId: string, chatId: string, before?: string): Promise<WhatsAppMessagePage>;
     send(orgId: string, accountId: string, input: WhatsAppSendInput): Promise<{ chatId: string }>;
     read(orgId: string, accountId: string, chatId: string): Promise<{ read: number }>;
-    /** The person is writing there (or stopped): the other side sees "typing…". */
-    typing(orgId: string, accountId: string, chatId: string, typing: boolean): Promise<{ told: boolean }>;
-    /** Sends a file, or a recording as a voice message (`voice`), into a conversation. */
+    /**
+     * The person is writing there (or stopped): the other side sees "typing…" (`recording`: "recording audio…").
+     */
+    typing(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      typing: boolean,
+      recording?: boolean,
+    ): Promise<{ told: boolean }>;
+    /**
+     * Sends a file, or a recording as a voice message (`voice`), into a conversation, as WhatsApp's app sends it (a
+     * photo as a photo, a video as a video); `asDocument` sends it as a document. With `upload.onProgress` it goes by
+     * `XMLHttpRequest` (a phone streams it from its file), and `upload.signal` cancels it.
+     */
     sendFile(
       orgId: string,
       accountId: string,
-      input: { chatId: string; file: Blob; fileName: string; caption?: string; voice?: boolean },
-    ): Promise<{ chatId: string; kind: string }>;
+      input: WhatsAppFileInput,
+      upload?: UploadOptions,
+    ): Promise<WhatsAppFileSent>;
+    /** Reacts to a message as the number (an empty emoji takes it back). */
+    react(orgId: string, accountId: string, messageId: string, emoji: string): Promise<{ emoji: string }>;
+    /** Deletes one of the number's own messages for everyone. */
+    deleteMessage(orgId: string, accountId: string, messageId: string): Promise<{ deleted: boolean }>;
+    /** Forwards a message to up to five of the number's conversations. */
+    forward(orgId: string, accountId: string, messageId: string, chatIds: string[]): Promise<{ chatIds: string[] }>;
     /** The stickers the number sent or received lately, each a message's id (its picture: `whatsappFileUrl`). */
     stickers(orgId: string, accountId: string): Promise<{ stickers: { messageId: string; at: string }[] }>;
     /** Sends a sticker the number already has into a conversation. */

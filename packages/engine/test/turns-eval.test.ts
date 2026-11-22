@@ -124,8 +124,12 @@ const size = (r: ModelRequest) =>
  * came to 50,602 on the Cloud, and the live files' group (ADR 0196 §6) named with the others, in the prompt and in
  * `find_tools`, adds about 155 (50,756). `ignore_usage_limit`, for a person telling the agent to go past its usage
  * pause, adds about 356 (51,112 on the Cloud); the ceiling leaves a little room above them.
+ * Rich answers (docs/adr/doug-0054-rich-answers.md): the line on how search results show as cards, a map and pictures,
+ * with `place_search` beside the other searches, add about 1,100 (52,215; 52,662 on the Cloud).
+ * A plan step's `detail` (what it found or used, docs/adr/doug-0057-redesign-vidro-celular.md), in both work tools'
+ * plans, adds about 172 (52,387; 52,834 on the Cloud).
  */
-const OI_CEILING_CHARS = 51_300;
+const OI_CEILING_CHARS = 52_850;
 
 test("a DM 'oi' stays under the size ceiling", async () => {
   const [request] = await play(TURNS.find((t) => t.id === "greet-dm") as ScriptedTurn);

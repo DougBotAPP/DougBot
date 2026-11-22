@@ -1998,6 +1998,43 @@ export interface ActiveRun {
   pendingMessageIds?: string[];
   /** A routine's run working in the background: it holds no conversation and shows no "trabalhando". */
   background?: boolean;
+  /** A running run's latest calls (its steps after a reload); absent on a server from before it. */
+  work?: {
+    id: string;
+    tool: string;
+    connector: string | null;
+    service?: string | null;
+    serviceIcon?: string | null;
+    detail: string | null;
+    running: boolean;
+    since: number;
+    failed?: boolean;
+    /** Once it ended: what it delivered in a few words (a file's title, a task's number), the line under the step. */
+    result?: string;
+    /** Once a call that did work ended: its counts, put in words by `places.run.outcome.<code>`. */
+    outcome?: StepOutcome;
+  }[];
+  /** Its computer brain's plan as it last said it (`agent.plan`): absent on the API, whose runs keep none. */
+  plan?: RunPlanItem[];
+}
+
+/**
+ * A step of a run's plan (the engine's `run-plan.ts`): the brain's own words (plain, one line) and whether it is done,
+ * under way now or still to come.
+ */
+export interface RunPlanItem {
+  text: string;
+  state: "done" | "now" | "next";
+}
+
+/** What a call that did work came to, as counts (the engine's `stepOutcome`): the apps say it in the reader's words. */
+export interface StepOutcome {
+  code: string;
+  count: number;
+  /** How many places they were in (clients). */
+  of?: number;
+  /** The one thing's number (a task's). */
+  n?: number;
 }
 
 /** Real-time channel events (packages/engine/src/events.ts, docs/adr/0010-realtime.md). */
@@ -2049,6 +2086,17 @@ export type ChannelEvent =
     }
   /** A message was unpinned. */
   | { type: "message.unpinned"; channelId: string; messageId: string }
+  /**
+   * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): someone started a session here (`started`: the
+   * screen empties to it) or the session it closed was compacted (`summarized`).
+   */
+  | {
+      type: "conversation.session";
+      channelId: string;
+      sessionId: string;
+      change: "started" | "summarized";
+      startedByUserId?: string;
+    }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /**
@@ -2911,6 +2959,8 @@ export interface Proposal {
   requestedBy?: { userId: string; name: string } | null;
   /** When the person who asked sent it to whoever may decide it ("Pedir a um admin"). */
   askedAt?: string | null;
+  /** An idea that is a routine to make: accepting it makes this routine on the agent (its text stays as it is). */
+  routine?: { name: string } | null;
   /** `agent_settings` once applied: its receipt, for Desfazer (`agentActions.undo`). */
   undoActionId?: string | null;
   title: string;
@@ -3508,6 +3558,8 @@ export interface SearchHit {
   threadTitle?: string | null;
   /** Message hits: a voice message (its snippet is empty, ADR 0100), a GIF or a sticker. `hitText` says which. */
   mediaKind?: MediaKind;
+  /** Message hits whose body the server wrote (`bodyCode`): words it in the reader's language (`hitText`). */
+  meta?: PreviewMeta | null;
 }
 
 /** What a message has (ADR 0123): a link, a file, an image (an image file, a GIF, a sticker), a card. */
@@ -7884,8 +7936,17 @@ export interface WorkingRun {
   pendingMessageIds?: string[];
   /** A routine's run working in the background: it holds no conversation and shows no "trabalhando". */
   background?: boolean;
-  /** Long work in the background (ADR 0121): its title, plan and start. */
-  work?: { id: string; title: string; plan: { done: number; total: number } | null; since: string } | null;
+  /**
+   * Long work in the background (ADR 0121): its title, plan, start, and its plan's steps in the agent's words with
+   * what each found or uses (older servers send no `steps`).
+   */
+  work?: {
+    id: string;
+    title: string;
+    plan: { done: number; total: number } | null;
+    steps?: { text: string; state: "todo" | "doing" | "done"; detail: string | null }[];
+    since: string;
+  } | null;
   /** Work another agent handed it: that agent (listed where it was handed off). Older servers send none. */
   forAgentId?: string | null;
   /** The reply that handed it off, once posted. */
@@ -9096,10 +9157,21 @@ export interface PortalComment {
 export type PortalListKind = "plan" | "materials";
 
 /** A list of a client's: a week of the strategic schedule, or a shelf of the client's materials. */
+/** A schedule list's own week: its first and last day, `YYYY-MM-DD`. */
+export interface PortalWeek {
+  from: string;
+  to: string;
+}
+
 export interface PortalList {
   id: string;
   name: string;
   kind: PortalListKind;
+  /**
+   * A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22): its head's range
+   * and the date a card carried into it takes. Null or absent: none set (an older server says nothing).
+   */
+  week?: PortalWeek | null;
 }
 
 export type PortalLabelColor =
@@ -9253,6 +9325,11 @@ export interface PortalClientAccount {
   revoked: boolean;
   /** A live link whose token no longer matches (`AGENTES_SECRET` changed): it must be made again, never shown. */
   linkStale: boolean;
+  /**
+   * When the client last opened its link (ISO, to five minutes); null: never. Absent from an older server. The portal's
+   * overview says it beside the client (docs/adr/doug-0055-redesign-vidro.md).
+   */
+  visitedAt?: string | null;
   /** The language its notices are written in (one of `LOCALE_CODES`); null: the workspace owner's own. */
   locale: string | null;
   createdAt: string;
@@ -9370,6 +9447,18 @@ export interface PortalPipelineEntry {
   late: boolean;
   /** The client's last words on it, when it waits on an adjustment. Outside text. */
   note: string | null;
+  /**
+   * When the client wrote them (the portal's own time); null or absent (an older server): not said. The overview's
+   * "Última resposta" reads it (docs/adr/doug-0055-redesign-vidro.md).
+   */
+  noteAt?: string | null;
+  /** A card's first Drive file, the overview's picture of the work; null or absent: none. */
+  file?: PortalCardFile | null;
+  /**
+   * A post with no Drive file (sent with no card): its picture at this server's portal, a file id for
+   * `portal.pictureUrl`; null or absent: none (or an older server).
+   */
+  picture?: string | null;
   link: string | null;
   /** A card's review while it isn't with the client: `approved` at the `approved` stage is ready to go up. */
   review?: PortalCardReview | null;

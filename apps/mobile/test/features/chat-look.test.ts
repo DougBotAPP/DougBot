@@ -67,9 +67,9 @@ describe("someone else's bubble", () => {
     }
   });
 
-  test("the quiet words inside a bubble take muted, not faint (under 4.5:1 on the dark fill)", async () => {
+  test("the quiet words inside a bubble take muted, not faint (a step quieter than muted on the dark fill)", async () => {
     const dark = appColors("dark");
-    expect(contrastOf(dark.faint, dark.bubbleTheirs)).toBeLessThan(4.5);
+    expect(contrastOf(dark.faint, dark.bubbleTheirs)).toBeLessThan(contrastOf(dark.muted, dark.bubbleTheirs));
     const row = await read("chat/MessageRow.tsx");
     expect(row).toContain('tone={inBubble ? "muted" : "faint"}');
     expect(row).toContain("<HelpingTag consultation={helping} channelId={m.channelId} inBubble={inBubble} />");
@@ -153,7 +153,8 @@ describe("the rows follow the same choice as the web", () => {
   });
 
   test("the look says it, and every row with a face column and every quiet row reads it", async () => {
-    expect(await read("chat/look.ts")).toContain("faces: facesShown(style, dm)");
+    // The redesign (rule 12): in bubbles a small face beside the other side's messages, in a DM too.
+    expect(await read("chat/look.ts")).toContain('faces: style !== "left" || facesShown(style, dm)');
     expect(await read("chat/look.ts")).toContain("paddingLeft: BUBBLES_INSET");
     expect(await read("chat/MessageRow.tsx")).toContain("{look.faces ? (");
     const queue = await read("queue/parts.tsx");
@@ -203,27 +204,28 @@ describe("the rows follow the same choice as the web", () => {
 
 describe("Tamanho do texto on the phone", () => {
   /** Points, before the system's own text size: the words and their line. */
-  const STEPS = { xs: [13, 18], sm: [15, 21], md: [17, 24], lg: [19, 27], xl: [21, 29] } as const;
+  const STEPS = { xs: [11.5, 18], sm: [13.5, 21], md: [15.5, 24], lg: [17.5, 27], xl: [19.5, 30] } as const;
 
   for (const step of CHAT_TEXT_SIZES)
     test(`${step}: the words and their line follow the step, the name a step under them`, () => {
       const [fontSize, lineHeight] = STEPS[step];
       expect(CHAT_TEXT[step]).toEqual({ fontSize, lineHeight });
       expect(chatNameOf(CHAT_TEXT[step])).toEqual({ fontSize: fontSize - 1, lineHeight: lineHeight - 2 });
-      expect(lineHeight / fontSize).toBeGreaterThanOrEqual(1.35);
-      expect(lineHeight / fontSize).toBeLessThanOrEqual(1.45);
-      // The time on the name's line, never bigger than the name; code two points under the words, inline or fenced.
+      // The redesign's airy lines (the mockups' `.say`: 1.55).
+      expect(lineHeight / fontSize).toBeGreaterThanOrEqual(1.5);
+      expect(lineHeight / fontSize).toBeLessThanOrEqual(1.6);
+      // The time on the name's line, small and never bigger than the name; code two points under the words.
       const time = chatTimeOf(CHAT_TEXT[step]);
-      expect(time).toEqual({ fontSize: Math.max(11, fontSize - 2), lineHeight: lineHeight - 2 });
+      expect(time).toEqual({ fontSize: Math.max(10, fontSize - 4), lineHeight: lineHeight - 2 });
       expect(time.fontSize).toBeLessThan(chatNameOf(CHAT_TEXT[step]).fontSize);
       expect(chatCodeOf(CHAT_TEXT[step])).toEqual({ fontSize: fontSize - 2, lineHeight: lineHeight - 1 });
     });
 
-  test("the default is md: iOS's body on its line, the name a step under it", () => {
+  test("the default is md: the redesign's conversation words (15.5 on 24), the name a step under it", () => {
     expect(textSizeOf(undefined)).toBe("md");
     const md = CHAT_TEXT.md;
-    expect(md).toEqual({ fontSize: typeScale("ios").body.fontSize, lineHeight: 24 });
-    expect(chatNameOf(md)).toEqual({ fontSize: 16, lineHeight: 22 });
+    expect(md).toEqual({ fontSize: typeScale("ios").callout.fontSize, lineHeight: 24 });
+    expect(chatNameOf(md)).toEqual({ fontSize: 14.5, lineHeight: 22 });
     const sizes = CHAT_TEXT_SIZES.map((s) => CHAT_TEXT[s].fontSize);
     expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
   });
@@ -231,7 +233,11 @@ describe("Tamanho do texto on the phone", () => {
   test("the system's text size still grows the words and the name, up to twice", async () => {
     expect(CHAT_TEXT_MAX_SCALE).toBe(2);
     const words = await read("chat/MessageText.tsx");
-    expect(words).toContain("const sized = small ? null : look.text;");
+    expect(words).toContain("const base = small ? null : look.text;");
+    // The person's own bubble a point under it (`.mine`), on the same scale.
+    expect(words).toContain(
+      "const sized = base && mine ? { fontSize: base.fontSize - 1, lineHeight: base.lineHeight - 3 } : base;",
+    );
     expect(words).toContain("const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};");
     // Outside a conversation (a task's text, a document) the page's own body, as before.
     expect(words).toContain("(sized ?? styles.line)");
@@ -256,9 +262,9 @@ describe("Tamanho do texto on the phone", () => {
   });
 
   test("the time beside the name and code follow the step, capped as the words", async () => {
-    // At the default (iOS's body, 17 on 24): the time and code two points under the words.
-    expect(chatTimeOf(CHAT_TEXT.md).fontSize).toBe(15);
-    expect(chatCodeOf(CHAT_TEXT.md)).toEqual({ fontSize: 15, lineHeight: 23 });
+    // At the default (15.5 on 24): the time small beside the name (the mockups' 11.5), code two points under the words.
+    expect(chatTimeOf(CHAT_TEXT.md).fontSize).toBe(11.5);
+    expect(chatCodeOf(CHAT_TEXT.md)).toEqual({ fontSize: 13.5, lineHeight: 23 });
     // Capped as the name is: an uncapped time grows past the name and the words at the system's largest sizes.
     const row = await read("chat/MessageRow.tsx");
     expect(row).toContain("const timeSize = look.text ? chatTimeOf(look.text) : undefined;");

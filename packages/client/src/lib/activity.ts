@@ -130,6 +130,11 @@ export type ActivityKind =
   | "updatingThread"
   | "addingAgent"
   | "readingConversation"
+  | "creatingVideo"
+  | "readingWhatsApp"
+  | "sendingWhatsApp"
+  | "readingBoards"
+  | "updatingBoard"
   | "usingTool";
 
 /** The computer's own permission check before a command (`PERMISSION_TOOL` in `@dougbot/adapters`). */
@@ -168,6 +173,35 @@ const BUILTIN: Record<string, ActivityKind> = {
   update_artifact: "writingDrive",
   file_artifacts: "writingDrive",
   drive_folder: "writingDrive",
+  // Media made with the workspace's credits (ADR doug-0011).
+  generate_image: "creatingImage",
+  generate_video: "creatingVideo",
+  // A WhatsApp number's conversations (docs/adr/doug-0002-whatsapp-agent.md).
+  whatsapp_conversations: "readingWhatsApp",
+  whatsapp_read: "readingWhatsApp",
+  whatsapp_search: "readingWhatsApp",
+  whatsapp_open_file: "readingWhatsApp",
+  whatsapp_send: "sendingWhatsApp",
+  // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md).
+  list_boards: "readingBoards",
+  read_board: "readingBoards",
+  create_board: "updatingBoard",
+  add_board_list: "updatingBoard",
+  save_board_card: "updatingBoard",
+  comment_board_card: "updatingBoard",
+  // The approval portal's clients (docs/adr/doug-0031-embedded-approval-portal.md).
+  portal_clients: "usingPortal",
+  // A card that asks for an app to be connected, and continues once it is (docs/adr/doug-0039-connect-and-continue.md).
+  request_connection: "offeringConnectApp",
+  // The brand, saved in the Doug's conversation (docs/adr/doug-0042-onboarding-curto.md).
+  save_brand: "workingOnWorkspace",
+  // A piece sent to the team's review and its brief (docs/adr/doug-0015-team-work-review.md).
+  send_for_review: "requestingReview",
+  set_review_brief: "requestingReview",
+  // A sector card shown to the person (docs/adr/doug-0020-doug-sector-cards.md).
+  show_sector_card: "preparingCard",
+  // The house voice handing work to the agent (docs/adr/doug-0036-house-voice.md).
+  get_work_done: "startingTask",
   trash_artifacts: "writingDrive",
   // Live files (ADR 0196 §6): the file's own page shows where the agent works; the bar says it is in the Drive.
   read_spreadsheet: "readingDrive",
@@ -279,6 +313,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   start_poll: "startingPoll",
   ask_choices: "askingChoices",
   offer_answers: "askingChoices",
+  // Which of the files its reply offers it would use (the reply's `meta.pick`): part of asking with options.
+  suggest_file: "askingChoices",
   vault_list: "usingVault",
   vault_save: "usingVault",
   vault_delete: "usingVault",

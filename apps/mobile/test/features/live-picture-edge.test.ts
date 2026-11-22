@@ -70,9 +70,10 @@ describe("the live picture's edge on the phone", () => {
     expect(style(card, "screen")).not.toContain("borderRadius");
   });
 
-  test("the computer's own view: the line while the screen is the rounded box, under the pointer and the covers", async () => {
+  test("the computer's own view: the glass rim while the screen is the rounded box, under the pointer and the covers", async () => {
     const screen = await read("features/computer/AgentScreen.tsx");
-    const LINE = "{inControl || wide ? null : <PictureEdge radius={styles.box.borderRadius} />}";
+    // The redesign's frame: the bright rim of clear glass, in control too (the screen stays a rounded box there).
+    const LINE = "{wide ? null : <ScreenRim radius={styles.box.borderRadius} />}";
     expect(screen).toContain(LINE);
     expect(style(screen, "box")).toContain("borderRadius: 20");
     expect(style(screen, "boxWide")).toContain("borderRadius: 0");

@@ -5,6 +5,7 @@ import {
   keys,
   type Message,
   type MessageReceipt,
+  phoneCallOf,
   type ReplyRef,
   type RunConsultation,
   reviewWords,
@@ -64,7 +65,7 @@ import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/li
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { answerRefs } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -75,7 +76,8 @@ import Animated, {
   LinearTransition,
   withTiming,
 } from "react-native-reanimated";
-import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
+import { DB_FONTES } from "@/brand/tokens";
+import { STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import {
   CHROME_MAX_SCALE,
@@ -109,6 +111,7 @@ import { MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
 import { AwayPill, BrainWait } from "../outages/WaitCard";
+import { PhoneCallCard } from "../phone-call/PhoneCallCard";
 import { ReviewChatCards } from "../review/ReviewChatCard";
 import { SettingsProposals } from "../right-hand/SettingsCard";
 import { ReplyChips, TeamCard } from "../right-hand/TeamCard";
@@ -121,6 +124,8 @@ import { VoiceMessage } from "../voice/VoiceMessage";
 import { FilesTextOnlyFix, ReceiptMark } from "./AgentReceipts";
 import { AnswerSources, type ReplyAnswers } from "./Answers";
 import { secretRequestOf } from "./ask-store";
+import { BubbleSheen } from "./BubbleSheen";
+import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
 import { ConsultPairRow, useRunConsults } from "./ConsultGroup";
@@ -148,14 +153,17 @@ import {
   missionLinkOf,
   missionPlanOf,
   nameInk,
+  pickOf,
   questionOf,
   reactionPills,
   rowFrame,
+  savedFilesOf,
   workStepsOf,
 } from "./logic";
 import { lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
 import { MessageText } from "./MessageText";
 import { ProofLine } from "./ProofLine";
+import { PickContext } from "./pick-context";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
 import { ReachLines } from "./ReachLines";
 import { Receipts } from "./Receipts";
@@ -291,13 +299,15 @@ function RowBody({
   const decided = org && simpleScreens(org) ? reviewDecisionOf(m.body, meta) : null;
   // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended).
   // The Doug's stand-in line is its pill's sentence (`NoAiCard`): no text above it too.
-  const body = isStandInLine(meta)
+  const fullBody = isStandInLine(meta)
     ? ""
     : decided
       ? decidedBody(decided, reviewWords(i18n.language))
       : m.longWork
         ? workAnchorBody(t, said, meta, m.longWork)
         : said;
+  // A link to a piece in review is drawn as its card under the words (`ReviewChatCards`): never the raw address too.
+  const body = withoutReviewLinks(fullBody);
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // What a search found, drawn where the reply's lines name it (docs/adr/doug-0054-rich-answers.md); such a reply is
   // never folded under "Ver mais": its cards are what it says.
@@ -408,12 +418,6 @@ function RowBody({
       </Text>
     </Animated.View>
   ) : null;
-  const hint = useDoubleTapHint(canReact && isAgent && !groupedIn ? m.id : null);
-  const hintNode = hint ? (
-    <Text variant="caption" tone="faint" style={styles.hint}>
-      {t("mobile.chat.doubleTapHint")}
-    </Text>
-  ) : null;
   const stopped = isAgent && m.agentRunId && !mediaAfter ? stoppedOf(meta) : null;
   // The reply of a run that reached its step limit: the same line, with Continuar.
   const atLimit = isAgent && m.agentRunId && !stopped && !mediaAfter ? stepLimitOf(meta) : null;
@@ -432,6 +436,8 @@ function RowBody({
   const setup = missionSetupOf(meta);
   const link = missionLinkOf(meta);
   const files = artifactsOf(meta);
+  // The conversation's open offer: its pick's two buttons go only on that message.
+  const offer = useContext(PickContext);
   const aboveReactions = useReactions(orgId, above?.id ?? "", false).data;
   const run = runAround(
     runAt,
@@ -520,13 +526,9 @@ function RowBody({
   const roles = useRoles(orgId).data?.roles;
   const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
   const roleColor = member ? memberRoleColor(member, roles ?? []) : undefined;
-  const nameColor = !bubbled
-    ? undefined
-    : isAgent
-      ? nameInk(color, scheme === "dark")
-      : roleColor
-        ? nameInk(roleColor as AgentColorName, scheme === "dark")
-        : undefined;
+  // The redesign (rule 12): in bubbles the name is prominent and in ink (Manrope 800), its role and time small after
+  // it; the other looks keep the role's color.
+  const nameColor = bubbled || !roleColor ? undefined : nameInk(roleColor as AgentColorName, scheme === "dark");
   // The words on my bubble: the green's own ink on Tom forte (`ownBubble`), the theme's otherwise.
   const solidInk = look.ink ?? undefined;
   const quote = replyOf(meta);
@@ -543,7 +545,7 @@ function RowBody({
       {link ? <MissionCard missionId={link.missionId} /> : null}
       {plan ? <PlanCard missionId={plan.missionId} goal={plan.goal} /> : null}
       {review ? <ReviewCard missionId={review.missionId} reviewId={review.id} /> : null}
-      <ReviewChatCards body={body} meta={meta} />
+      <ReviewChatCards body={fullBody} meta={meta} />
       {setup ? (
         <SetupFailedCard
           {...(setup.missionId ? { missionId: setup.missionId } : {})}
@@ -555,6 +557,8 @@ function RowBody({
     </>
   );
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
+  // A phone call Doug placed (the redesign's "Me ligue" and "Ligar para alguém"): its progress and transcript, a card.
+  const phoneCall = phoneCallOf(meta as Record<string, unknown> | null | undefined);
   // Under everything: the thread it started, its reactions and whether it went out.
   const foot = (
     <>
@@ -593,19 +597,27 @@ function RowBody({
   );
 
   if (onRight) {
+    // Tom forte keeps the brand's green bubble; any other tone is the redesign's glass.
+    const strongMine = look.tone === "strong";
+    const myGlass = bubbleGlass(scheme, true);
+    // In a group, "Você · 09:12" over the first of a run of my rows, as anyone's name over theirs (rule 12); a DM's two
+    // sides already say who spoke.
+    const meLine = bubbled && look.names && (run === "start" || run === "solo") && !m.local;
+    // The time and marks inside my bubble: the green's own ink on Tom forte, else the glass's (`bubbleGlass` stamp).
+    const stampInk = solidInk ?? (strongMine ? undefined : (myGlass.stamp ?? undefined));
     const stamp = (
       <View style={styles.stamp}>
-        <Text variant="caption" tone="muted" style={solidInk ? { color: solidInk } : undefined}>
+        <Text variant="caption" tone="muted" style={stampInk ? { color: stampInk } : undefined}>
           {when.time(m.createdAt)}
         </Text>
-        <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} {...(solidInk ? { ink: solidInk } : {})} />
+        <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} {...(stampInk ? { ink: stampInk } : {})} />
       </View>
     );
     // A voice message and a choice's answer lead with their own player or line, so their time stays under them.
     const myBubble = bubbled && Boolean(body) && !voiceOf(meta) && !choiceReply;
     const player = voiceOf(meta) ? (
       <View style={styles.meFiles}>
-        <VoiceMessage message={m} />
+        <VoiceMessage message={m} mine />
       </View>
     ) : null;
     // A choice's answer, the bubble (a voice message's typed words, its player under them), or a voice message's
@@ -617,16 +629,28 @@ function RowBody({
         style={[
           bubbled ? lookRows.bubble : styles.bubble,
           styles.bubbleEnd,
+          // At most 280 wide (`.mine`): a long one wraps instead of running to the conversation's edge.
+          styles.mineMax,
           BUBBLE_RUN[run],
-          // My bubble in every style: the brand's lime (`ownBubble`), its rim a border.
-          { backgroundColor: look.fill ?? c.bubble, borderColor: look.edge ?? c.bubbleEdge },
+          // My bubble: the redesign's glass (`bubbleGlass`: neutral in dark, pale green in light), its rim a per-side
+          // border; with Tom forte the brand's green itself (`ownBubble`).
+          strongMine
+            ? { backgroundColor: look.fill ?? c.bubble, borderColor: look.edge ?? c.bubbleEdge }
+            : {
+                backgroundColor: myGlass.base,
+                ...myGlass.look.rim,
+                borderWidth: myGlass.look.rimWidth,
+                overflow: "hidden",
+              },
         ]}
       >
+        {strongMine ? null : <BubbleSheen look={myGlass.look} />}
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
         <View style={bubbled ? styles.bubbleLine : undefined}>
           <View style={bubbled ? styles.bubbleWords : undefined}>
-            <ClippedMessage id={m.id} behind={[look.fill ?? c.bubble]} ink={solidInk}>
+            <ClippedMessage id={m.id} behind={[strongMine ? (look.fill ?? c.bubble) : myGlass.base]} ink={solidInk}>
               <MessageText
+                mine
                 body={body}
                 muted={m.local === "pending"}
                 selectable={false}
@@ -637,7 +661,8 @@ function RowBody({
               />
             </ClippedMessage>
           </View>
-          {myBubble && !m.local ? stamp : null}
+          {/* A one-to-one conversation shows no times in its bubbles (the redesign's DM); a group says "Você · 09:12". */}
+          {myBubble && !m.local && !meLine && look.names ? stamp : null}
         </View>
       </View>
     ) : player ? (
@@ -669,6 +694,17 @@ function RowBody({
                 </Text>
               </View>
             ) : null}
+            {meLine ? (
+              <View style={[styles.meLine, styles.meEnd]}>
+                <Text variant="footnote" tone="ink" style={[styles.youName, nameSize]} numberOfLines={1}>
+                  {t("mobile.vidro.chat.you")}
+                </Text>
+                <Text variant="caption" tone="faint" style={timeSize}>
+                  {when.time(m.createdAt)}
+                </Text>
+                <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} />
+              </View>
+            ) : null}
             {/* With no words there is no bubble to hold it. */}
             {quote && (!body || choiceReply) ? (
               <View style={styles.meEnd}>
@@ -688,6 +724,7 @@ function RowBody({
               </View>
             ) : null}
             {cards}
+            {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
             {missionDecision}
             {foot}
           </View>
@@ -722,7 +759,7 @@ function RowBody({
         <Text
           variant="footnote"
           tone="ink2"
-          style={[styles.name, nameSize, nameColor ? { color: nameColor } : undefined]}
+          style={[styles.name, bubbled && styles.nameProminent, nameSize, nameColor ? { color: nameColor } : undefined]}
           numberOfLines={1}
           maxFontSizeMultiplier={nameSize ? CHAT_TEXT_MAX_SCALE : undefined}
         >
@@ -776,12 +813,12 @@ function RowBody({
         </Text>
       ) : null}
       {helping ? <HelpingTag consultation={helping} channelId={m.channelId} inBubble={inBubble} /> : null}
-      {!reminder && !routine && !talker && !helping && agent?.role && !bubbled && !compact ? (
+      {!reminder && !routine && !talker && !helping && agent?.role && !inBubble && !compact ? (
         <Text variant="caption" tone="faint" numberOfLines={1} style={styles.shrink}>
-          {agent.role}
+          {bubbled ? `${agent.role} · ${when.time(m.createdAt)}` : agent.role}
         </Text>
       ) : null}
-      {inBubble || compact ? null : (
+      {inBubble || compact || (bubbled && !reminder && !routine && !talker && !helping && agent?.role) ? null : (
         <Text
           variant="footnote"
           tone="faint"
@@ -811,7 +848,9 @@ function RowBody({
     ) : null;
   // What is painted behind someone else's words, bottom first: the screen, then the bubble or a mention's tint.
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
-  const behindWords = tinted ?? [bubbled ? c.bubbleTheirs : c.bg];
+  // Someone else's bubble: the redesign's neutral glass (a mention of me keeps its amber tint).
+  const theirsGlass = bubbled && !mentionsMe && !isAgent ? bubbleGlass(scheme, false) : null;
+  const behindWords = tinted ?? [bubbled ? (isAgent ? c.bg : bubbleGlass(scheme, false).base) : c.bg];
   const messageWords = body ? (
     <MessageText
       body={body}
@@ -851,7 +890,12 @@ function RowBody({
   const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // An agent's words in its own DM read as plain text across the column, no plate behind them: only my side keeps a
   // bubble (the phone's board, docs/adr/doug-0016-doug-pinned.md). A mention of me keeps its tint.
-  const bare = inBubble && isAgent && !look.names && !mentionsMe;
+  // The redesign (rule 12): an agent's words never sit in a bubble, in a DM or a group; only people's do.
+  const bare = inBubble && isAgent && !mentionsMe;
+  // The row's frame is a bare one for any of an agent's rows, a card's alone included (an approval, a question, a
+  // wait): from where its words start to the column's end, as the mockups' card; only people's bubbles keep the room
+  // on the other side.
+  const agentFrame = bubbled && isAgent && !mentionsMe;
   const tagged = Boolean(reminder || via || routine || talker || helping || m.pinned);
   const opener = opened?.said ? <MessageText body={opened.said} selectable={false} accent={accent} /> : null;
   // Outside a bubble the line it opened with is a part of its own, as the web's second text.
@@ -882,7 +926,7 @@ function RowBody({
         style={({ pressed }) => [
           styles.msg,
           bubbled && lookRows.bubblesRow,
-          bare && lookRows.bareRow,
+          agentFrame && lookRows.bareRow,
           compact && lookRows.compactRow,
           rowFrame(rhythm.block, rowGap),
           // On the quote it answers, its plate never over it.
@@ -927,30 +971,37 @@ function RowBody({
                           : [
                               lookRows.bubble,
                               OTHER_RUN[run],
-                              {
-                                backgroundColor: mentionsMe ? `${c.amber}21` : c.bubbleTheirs,
-                                borderColor: mentionsMe ? `${c.amber}40` : c.bubbleTheirsEdge,
-                              },
+                              theirsGlass
+                                ? {
+                                    backgroundColor: theirsGlass.base,
+                                    ...theirsGlass.look.rim,
+                                    borderWidth: theirsGlass.look.rimWidth,
+                                    overflow: "hidden",
+                                  }
+                                : { backgroundColor: `${c.amber}21`, borderColor: `${c.amber}40` },
                             ]
                       }
                     >
-                      {!grouped && (look.names || tagged) ? who(true) : null}
+                      {theirsGlass ? <BubbleSheen look={theirsGlass.look} /> : null}
+                      {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {opener}
                       <View style={styles.bubbleLine}>
                         <View style={styles.bubbleWords}>{words}</View>
-                        <View style={styles.stamp}>
-                          <Text variant="caption" tone="muted">
-                            {when.time(m.createdAt)}
-                          </Text>
-                          {receipt || seenBy ? (
-                            <ReceiptMark message={m} mine={mine} receipt={receipt} seenBy={seenBy} />
-                          ) : null}
-                        </View>
+                        {(bare && look.names && !grouped) || (bare && !look.names) ? null : (
+                          <View style={styles.stamp}>
+                            <Text variant="caption" tone="muted">
+                              {when.time(m.createdAt)}
+                            </Text>
+                            {receipt || seenBy ? (
+                              <ReceiptMark message={m} mine={mine} receipt={receipt} seenBy={seenBy} />
+                            ) : null}
+                          </View>
+                        )}
                       </View>
                     </View>
                   </>
-                ) : compact && !grouped ? (
+                ) : compact && !grouped && (look.names || tagged) ? (
                   <>
                     <View style={styles.compactLine}>
                       {who(false)}
@@ -962,7 +1013,8 @@ function RowBody({
                   </>
                 ) : (
                   <>
-                    {grouped ? null : who(false)}
+                    {/* In a one-to-one conversation the header says who (the redesign's DM: the face and the words). */}
+                    {grouped || (!look.names && !tagged) ? null : who(false)}
                     {pinLine}
                     {reportOpened}
                     {openerPart}
@@ -999,12 +1051,26 @@ function RowBody({
             {isAgent ? <ReachLines message={m} /> : null}
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
             {isAgent && m.longWork ? <MessageWorkLine message={m} threaded={Boolean(thread)} /> : null}
-            {files.length > 0 ? <MessageFiles files={files} /> : null}
+            {files.length > 0 ? (
+              <MessageFiles
+                files={files}
+                {...(isAgent
+                  ? {
+                      pick: pickOf(meta),
+                      saved: savedFilesOf(meta),
+                      ...(offer?.messageId === m.id
+                        ? { onUse: (n: number) => offer.use(m, n), onChange: () => offer.change(m) }
+                        : {}),
+                    }
+                  : {})}
+              />
+            ) : null}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
             {isAgent && !workFolded ? <ProofLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
+            {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
             {/* Its tools after its words, what it changed and its cards: the same place live, kept and saved. Left
                 open, they come back open (`keptOpen`). */}
             {kept ? (
@@ -1079,12 +1145,24 @@ function RowBody({
             {missionDecision}
             {foot}
           </RowPartContext.Provider>
-          {hintNode}
         </View>
         {popNode}
       </Pressable>
     </>
   );
+}
+
+/**
+ * The words without the links to pieces in review (`/org/<id>/review/<id>`), which the message draws as cards, and
+ * without the colon or dash left hanging before one ("mandei para revisão: <link>" reads "mandei para revisão.").
+ */
+export function withoutReviewLinks(text: string): string {
+  if (!/\/review\/[0-9a-f-]{36}/i.test(text)) return text;
+  return text
+    .replace(/\s*[:\-–—]?\s*<?https?:\/\/[^\s<>]*\/org\/[0-9a-f-]{36}\/review\/[0-9a-f-]{36}[^\s<>]*>?/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim()
+    .replace(/([^.!?…])$/, "$1.");
 }
 
 /** Reactions are stored by name: the thumbs up is `+1` (feedback to the agent). */
@@ -1094,38 +1172,12 @@ const POP = 24;
 const POP_MS = 420;
 
 let taught: boolean | null = null;
-const isTaught = () => {
-  if (taught === null) taught = readValueSync(STORED.doubleTapTaught) === "1";
-  return taught;
-};
+/** A double tap was learned: kept, so the stored mark stays what the app had (the hint itself is gone). */
 function teachDoubleTap() {
   if (taught === true) return;
   taught = true;
   writeValueSync(STORED.doubleTapTaught, "1");
 }
-/** The one row that carries the hint this time (the first agent's row to ask for it). */
-let hintOwner: string | null = null;
-/** How long the hint has to be on screen to count as seen. */
-const HINT_SEEN_MS = 6000;
-
-/**
- * Whether this row shows "Toque duplo = 👍": one row per app run, never again once it has been on screen for a
- * while or the person double tapped anywhere.
- */
-function useDoubleTapHint(id: string | null): boolean {
-  const [shown] = useState(() => {
-    if (!id || isTaught()) return false;
-    if (hintOwner === null) hintOwner = id;
-    return hintOwner === id;
-  });
-  useEffect(() => {
-    if (!shown) return;
-    const timer = setTimeout(teachDoubleTap, HINT_SEEN_MS);
-    return () => clearTimeout(timer);
-  }, [shown]);
-  return shown;
-}
-
 /** My message on its way: "Enviando" only past half a second; offline, a clock and when it will go. */
 function Sending({ offline, end }: { offline: boolean; end: boolean }) {
   const { t } = useTranslation();
@@ -1539,10 +1591,16 @@ const styles = StyleSheet.create({
   // Never wider than the bubble's inside: the words wrap there (Yoga measures them so; the board's browser needs it).
   bubbleWords: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
   bubbleEnd: { alignSelf: "flex-end" },
+  mineMax: { maxWidth: 280 },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
   stamp: { flexDirection: "row", alignItems: "center", gap: 4, height: 16, marginLeft: "auto" },
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   name: { fontWeight: "600", fontSize: 14, lineHeight: 19, flexShrink: 1 },
+  // The redesign's prominent name (rule 12): Manrope 800 in ink.
+  nameProminent: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", fontSize: 14.5, letterSpacing: -0.15 },
+  // "Você · 09:12" over my first bubble of a run in a group.
+  meLine: { flexDirection: "row", alignItems: "baseline", gap: 7, marginBottom: 2 },
+  youName: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", fontSize: 14.5, letterSpacing: -0.15 },
   me: { paddingLeft: 64, paddingRight: 16, alignItems: "flex-end" },
   meParts: { alignSelf: "stretch" },
   meTime: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, height: 16 },
@@ -1593,7 +1651,6 @@ const styles = StyleSheet.create({
   // The thumbs up where the finger was, over the row.
   pop: { position: "absolute", width: POP, height: POP, alignItems: "center", justifyContent: "center" },
   popEmoji: { fontSize: 22, lineHeight: 26 },
-  hint: { marginTop: 4 },
   // The outline is always there (clear unless it is mine), so a pill keeps its size when I add or take mine.
   react: {
     minHeight: 30,

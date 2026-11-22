@@ -11,21 +11,7 @@ import {
   type ServerCheck,
 } from "@dougbot/client/lib/server";
 import { isEmail } from "@dougbot/client/lib/text";
-import {
-  Avatar,
-  Button,
-  Chip,
-  ComputerPortrait,
-  Field,
-  Icon,
-  Input,
-  OptionList,
-  PixelSpinner,
-  type Place,
-  PlaceScene,
-  Switch,
-  useNow,
-} from "@dougbot/ui";
+import { Avatar, Button, Chip, Field, Icon, Input, OptionList, type Place, Switch, useNow } from "@dougbot/ui";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
@@ -63,7 +49,7 @@ import {
 import { parsePairLink } from "../control/pair";
 import { serverKind, serverName } from "../control/server";
 import { useOnShown, useTailnet, writePref } from "../hooks";
-import { BrandFace, CommandCopy } from "../ui/bits";
+import { BrandFace, CommandCopy, PlaceArt, Spinner, SystemPortrait } from "../ui/bits";
 import { CopyDetails, ReachProblem, ReachProgress, ReachRow, ServerTile } from "../ui/here";
 import { hintFor, PrefRow } from "../ui/settings";
 import { elapsedClock, shortPath } from "../ui/time";
@@ -351,11 +337,24 @@ function Choose({
   };
   return (
     <div className="dk-choose">
-      <div className="dk-choose__sky">
-        <PlaceScene place={pick} computer={host.platform} shape="tall" />
-        <span className="dk-choose__brand" aria-hidden="true">
-          <BrandFace size="sm" />
-          DougBot
+      {/* The official logo large on its lime light, the place chosen as a glass chip under it (docs/adr/
+          doug-0055-redesign-vidro.md): the brand first, then where it will live. */}
+      <div className="dk-choose__sky" aria-hidden="true">
+        <span className="dk-choose__hero">
+          <BrandFace size="xl" />
+          {/* The wordmark under the logo, one lockup as the web's opening (not a small label in the corner). */}
+          <span className="dk-choose__brand">DougBot</span>
+          {/* The chosen place as its drawing alone: the selected row beside it already says its name, so the badge
+              under the logo doesn't say it twice (docs/adr/doug-0055-redesign-vidro.md). */}
+          <span
+            className="dk-choose__where"
+            key={pick}
+            data-place={pick}
+            data-kind={pick === "cloud" ? undefined : pick === "box" ? "linux" : host.platform}
+            aria-hidden="true"
+          >
+            <Icon name={placeIcon(pick, host.platform)} size={18} />
+          </span>
         </span>
       </div>
       <div className="dk-choose__main">
@@ -368,6 +367,11 @@ function Choose({
           onValueChange={setPick}
           options={places.map((p) => ({
             value: p,
+            leading: (
+              <span className="dk-choose__icon">
+                <Icon name={placeIcon(p, host.platform)} size={20} />
+              </span>
+            ),
             title:
               p === "cloud" ? (
                 <>
@@ -406,6 +410,17 @@ function Choose({
       </div>
     </div>
   );
+}
+
+/** A place's icon: the cloud, this computer by its system, or the always-on computer (a Linux box or a Mac mini). */
+function placeIcon(place: Place, computer: "mac" | "windows" | "linux") {
+  if (place === "cloud") return "cloud" as const;
+  if (place === "box") return "computerLinux" as const;
+  return computer === "mac"
+    ? ("computerMac" as const)
+    : computer === "windows"
+      ? ("computerWindows" as const)
+      : ("computerLinux" as const);
 }
 
 function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
@@ -633,7 +648,7 @@ function Connect({
         <Button type="submit" variant="primary" disabled={!address.trim() || checking !== null}>
           {checking ? (
             <>
-              <PixelSpinner size={14} color="sky" />
+              <Spinner size={14} color="sky" />
               {t("desktop.connect.checking")}
             </>
           ) : (
@@ -690,7 +705,7 @@ function Connect({
       )}
       {looking ? (
         <p className="dk-fr__looking" aria-live="polite">
-          <PixelSpinner size={14} color="sky" />
+          <Spinner size={14} color="sky" />
           <span className="dk-shimmer">{t("desktop.connect.looking")}</span>
         </p>
       ) : (
@@ -811,7 +826,7 @@ function RunHere({
         <BackLink label={t("desktop.place.title")} onClick={onBack} />
         <h1>{t("desktop.here.title")}</h1>
         <p className="dk-fr__looking" aria-live="polite">
-          <PixelSpinner size={14} color="sky" />
+          <Spinner size={14} color="sky" />
         </p>
       </>
     );
@@ -1067,9 +1082,9 @@ function HereSetup({
     <div className="dk-fr__setup" ref={column}>
       <div className="dk-fr__setupart">
         {failed ? (
-          <ComputerPortrait kind={host.platform} state="paused" size={96} />
+          <SystemPortrait kind={host.platform} state="paused" />
         ) : (
-          <PlaceScene place="here" computer={host.platform} shape="band" />
+          <PlaceArt place="here" computer={host.platform} shape="band" />
         )}
       </div>
       <h1 ref={title} className="dk-fr__h1sm" tabIndex={-1}>
@@ -1083,7 +1098,7 @@ function HereSetup({
               <li key={step} className="ac-iconline" data-state={state}>
                 <span className="dk-fr__stepmark" aria-hidden="true">
                   {state === "active" ? (
-                    <PixelSpinner size={16} color="sky" />
+                    <Spinner size={16} color="sky" />
                   ) : state === "done" ? (
                     <Icon name="check" size={16} />
                   ) : state === "failed" ? (
@@ -1195,7 +1210,7 @@ function LinkSheet({
   } else if (view.kind === "checking" || view.kind === "front") {
     body = (
       <p className="dk-fr__question dk-fr__checking" aria-live="polite">
-        <PixelSpinner size={14} color="sky" />
+        <Spinner size={14} color="sky" />
         <span className="dk-shimmer">{t("desktop.link.checking")}</span>
       </p>
     );
@@ -1249,7 +1264,7 @@ function LinkSheet({
   return (
     <div className="dk-fr__sheet">
       {view.kind === "ask" && view.question === "questionClaim" && (
-        <ComputerPortrait kind="linux" state="online" size={96} className="dk-fr__sheetart" />
+        <SystemPortrait kind="linux" state="online" className="dk-fr__sheetart" />
       )}
       {server && (
         <div className="dk-fr__server">

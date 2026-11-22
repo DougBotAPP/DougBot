@@ -32,6 +32,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { PreviewMeta } from "./schemas";
 
 const tags = ["Knowledge"];
 const KINDS = [
@@ -222,6 +223,7 @@ export function knowledgeRoutes(deps: AppDeps) {
                 mediaKind: z.enum(["voice", "gif", "sticker"]).optional().openapi({
                   description: "Message hits: a voice message (its snippet is empty), a GIF or a sticker.",
                 }),
+                meta: PreviewMeta.optional(),
               }),
             ),
           }),

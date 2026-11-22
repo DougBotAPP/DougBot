@@ -541,11 +541,31 @@ export async function decideProposal(
     await checkPermissionText(options.judge, orgId, options.finalText);
   }
   const blobs = options.blobs && p.skillPath ? await pinBlobs(options.blobs, orgId) : options.blobs;
+  // An idea that is a routine (`routine`): accepting it makes the routine as the person, through the same path as the
+  // "Aprendi a fazer isso" offer (ADR 0120 addendum of 2026-11-20), and leaves the agent's text as it is.
+  const makesRoutine = decision === "accept" && p.routine !== null && p.agentId !== null;
+  if (makesRoutine && !options.pubsub) throw new ValidationError("Making a routine needs the server's events");
   const events = holdEvents(options.pubsub);
   const decided = await db.transaction(async (tx) => {
     const as = tx as unknown as Database;
     let status: Proposal["status"] = decision === "accept" ? "accepted" : "rejected";
-    if (decision === "accept" && p.target === "skill") {
+    // The routine's decision is claimed first, one statement that only a pending row passes, then the routine is made
+    // in the same transaction: two people pressing at once make one routine (the other is told it was decided), and
+    // a routine the person may not make (who manages, who talks to it) rolls the claim back.
+    let claimed: Proposal | undefined;
+    if (makesRoutine) {
+      [claimed] = await tx
+        .update(contextProposals)
+        .set({ status: "accepted", decidedByUserId: actorId, decidedAt: new Date() })
+        .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
+        .returning();
+      if (!claimed) throw new ConflictError("This proposal was already decided");
+      const { acceptRoutineOffer } = await import("../learned-line");
+      await acceptRoutineOffer({ db: as, pubsub: events.pubsub as PubSub }, actorId, orgId, {
+        ...p.routine,
+        agentId: p.agentId,
+      });
+    } else if (decision === "accept" && p.target === "skill") {
       if (!(await appliedToSkill({ db: as, blobs }, p))) status = "stale";
     } else if (decision === "accept" && p.target === "org_context") {
       const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId)).for("update");
@@ -583,16 +603,18 @@ export async function decideProposal(
         }
       } else if (!(await applied(as, actorId, p, agent, finalText))) status = "stale";
     }
-    const [row] = await tx
-      .update(contextProposals)
-      .set({
-        status,
-        decidedByUserId: actorId,
-        decidedAt: new Date(),
-        ...(status === "accepted" ? { proposedText: finalText } : {}),
-      })
-      .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
-      .returning();
+    const [row] = claimed
+      ? [claimed]
+      : await tx
+          .update(contextProposals)
+          .set({
+            status,
+            decidedByUserId: actorId,
+            decidedAt: new Date(),
+            ...(status === "accepted" ? { proposedText: finalText } : {}),
+          })
+          .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
+          .returning();
     // Someone decided it while this waited for the agent: their decision stands.
     if (!row) throw new ConflictError("This proposal was already decided");
     if (status !== "stale")
@@ -609,7 +631,7 @@ export async function decideProposal(
           ...(p.target === "agent_settings" ? { via: p.proposedByAgentId, settings: p.settings } : {}),
         },
       });
-    if (status === "accepted" && (p.target === "agent_instructions" || p.target === "org_context"))
+    if (status === "accepted" && !makesRoutine && (p.target === "agent_instructions" || p.target === "org_context"))
       await carryOpenRows(tx, p, finalText);
     // The lesson now lives in the instructions (or the org context): its memory item leaves memory,
     // or the prompt would carry it twice.
@@ -1216,6 +1238,11 @@ export async function proposeChange(
     requesterId: string;
     /** The run, when the person who asked may have what they decide applied now (`ownWords`). */
     atOnce?: ToolContext;
+    /**
+     * The idea is a routine to make (`context_proposals.routine`): the proposer's own row carries it, and accepting it
+     * makes the routine instead of changing the text.
+     */
+    routine?: schema.ProposedRoutine;
   },
 ): Promise<{ proposals: (Proposal & { canDecide: boolean })[]; applied: Proposal[]; skipped: string[] }> {
   const { db } = deps;
@@ -1254,7 +1281,8 @@ export async function proposeChange(
       const who = `@${agent.handle}`;
       if (instructed.includes(id)) {
         const text = textChange(agent.instructions, `${who}'s instructions`, TEXT_MAX.instructions);
-        if (text) rows.push({ ...base, target: "agent_instructions", agentId: id, ...text });
+        const routine = input.routine && id === input.agentId ? { routine: input.routine } : {};
+        if (text) rows.push({ ...base, target: "agent_instructions", agentId: id, ...text, ...routine });
       }
       const role = roles
         .filter((r) => r.agentId === id)
@@ -1320,7 +1348,9 @@ export async function proposeChange(
   const applied: Proposal[] = [];
   for (const p of proposals) {
     const canDecide = await mayDecide(db, input.requesterId, p);
-    if (canDecide && input.atOnce && (await applyAsked(deps, input.atOnce, input.requesterId, p))) applied.push(p);
+    // A routine to make waits for a person's Criar rotina in Decisões: never made at once, as a text change would be.
+    if (canDecide && input.atOnce && !p.routine && (await applyAsked(deps, input.atOnce, input.requesterId, p)))
+      applied.push(p);
     else out.push({ ...p, canDecide });
   }
   await announce(deps, out);

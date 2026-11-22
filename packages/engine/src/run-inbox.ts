@@ -9,7 +9,7 @@ import { cutText } from "./format";
 import type { Message } from "./messages";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
-import { inChannelRun } from "./run-scope";
+import { inChannelRun, inCurrentSession, inSessionOf } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 
 const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approvals, channels, messages, users } =
@@ -78,7 +78,8 @@ export async function stoppedToSend(
 
 /**
  * Queues a message on a run, only while the run is still active (status-guarded: a run that ended
- * meanwhile is never appended to). Idempotent. False: the run ended; the caller starts a run instead.
+ * meanwhile is never appended to) and of its conversation's current session (`inCurrentSession`). Idempotent. False:
+ * the run ended or is the session before's; the caller starts a run instead.
  */
 export async function queueOnRun(tx: Executor, runId: string, messageId: string): Promise<boolean> {
   const queued = await tx
@@ -88,7 +89,13 @@ export async function queueOnRun(tx: Executor, runId: string, messageId: string)
         then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${messageId}::uuid) end`,
       updatedAt: new Date(),
     })
-    .where(and(eq(agentRuns.id, runId), inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES])))
+    .where(
+      and(
+        eq(agentRuns.id, runId),
+        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+        inCurrentSession(sql`${agentRuns}`),
+      ),
+    )
     .returning({ id: agentRuns.id });
   return queued.length > 0;
 }
@@ -353,7 +360,9 @@ export async function passedOnTo(db: Executor, orgId: string, workId: string, id
  */
 export async function heldHere(
   db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId"> & {
+    createdAt?: Date;
+  },
 ): Promise<string | null> {
   return (await othersHere(db, run)).held;
 }
@@ -366,7 +375,9 @@ export async function heldHere(
  */
 export async function othersHere(
   db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId"> & {
+    createdAt?: Date;
+  },
 ): Promise<{ held: string | null; runs: AgentRun[] }> {
   const rows = await db
     .select({ run: agentRuns, title: approvals.title, params: approvals.params, status: approvals.status })
@@ -396,6 +407,8 @@ export async function othersHere(
           eq(agentRuns.threadRootId, run.threadRootId),
           replyThreadOf(run) ? undefined : inChannelRun(sql`${agentRuns}`),
         ),
+        // Only its own session's: a run from before a "Nova sessão" (or after it) is another conversation's work.
+        run.createdAt ? inSessionOf(sql`${agentRuns}`, run.createdAt) : undefined,
       ),
     )
     .orderBy(sql`${approvals.createdAt} asc nulls last`, asc(agentRuns.createdAt))
@@ -438,7 +451,10 @@ export async function othersHere(
  */
 export async function whileHeld(
   db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "workId">,
+  run: Pick<
+    AgentRun,
+    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "workId" | "createdAt"
+  >,
 ): Promise<string | null> {
   // The pause: its last step of its own. Handing its inbox on (`handOn`) writes a step after the run it
   // started, which would hide that run and its trigger.
@@ -468,12 +484,20 @@ export async function whileHeld(
         // answers there and in the replies under its trigger).
         or(eq(messages.threadId, run.threadRootId), threadId ? undefined : isNull(messages.threadId)),
         isNull(messages.deletedAt),
+        // Only its own session's (docs/adr/doug-0056-conversation-sessions.md): what came after a "Nova sessão" is the
+        // new session's, which a run of the one before never reads (`inSessionOf`, run-scope.ts).
         or(
-          and(eq(messages.authorAgentId, run.agentId), ne(messages.agentRunId, run.id), gt(messages.createdAt, since)),
+          and(
+            eq(messages.authorAgentId, run.agentId),
+            ne(messages.agentRunId, run.id),
+            gt(messages.createdAt, since),
+            sql`exists (select 1 from agent_runs mr where mr.id = ${messages.agentRunId}
+              and ${inSessionOf(sql`mr`, run.createdAt)})`,
+          ),
           // A run started since: its trigger may be older (queued here while it ran, then handed on).
           sql`${messages.id} in (select r.trigger_message_id from agent_runs r where r.org_id = ${run.orgId}::uuid
             and r.agent_id = ${run.agentId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
-            and r.created_at > ${since.toISOString()}::timestamptz)`,
+            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt)})`,
         ),
       ),
     )

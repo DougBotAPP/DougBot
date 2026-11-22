@@ -219,7 +219,8 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       <Prefs />,
       (el) => buttonIn(el, "Servers"),
       async (el, host) => {
-        const header = () => el.querySelector(".dk-pnav__whotext")?.textContent ?? "";
+        // The header is the window's title alone (who this computer is lives in Geral's first card).
+        const header = () => el.querySelector(".dk-pnav__title")?.textContent ?? "";
         const address = new URL((await host.servers()).current ?? "").host;
         await act(async () => buttonIn(el, "Servers")?.click());
         await until(() => eraseButton(el));
@@ -227,11 +228,11 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         await until(() => document.querySelector('[role="dialog"]'));
         await act(async () => buttonIn(document.querySelector('[role="dialog"]') as HTMLElement, "Erase it")?.click());
         await until(() => !eraseButton(el) && !document.querySelector('[role="dialog"]'));
-        // Its agents' homes went with it, so the header is the app's own again: its name, and no server under it.
+        // Its agents' homes went with it; the header never named a server.
         await until(() => host.runners.size === 0);
         await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
         expect(header()).not.toContain(address);
-        expect(header()).toBe("DougBot");
+        expect(header()).toBe("Preferences");
       },
     ));
 

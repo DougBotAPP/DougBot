@@ -66,6 +66,7 @@ export * from "./video-light";
 export * from "./voice-out";
 export * from "./web-push";
 export * from "./whatsapp";
+export * from "./whatsapp-media";
 export * from "./zim-media";
 
 /**

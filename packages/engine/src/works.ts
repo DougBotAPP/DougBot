@@ -43,6 +43,8 @@ export const WORK_LIMITS = {
   updateMax: 500,
   titleMax: 80,
   planMax: 12,
+  /** A step's detail: what it found or uses, in a few words. */
+  planDetailMax: 80,
   /** Between two updates, unless one is `important` (then at most one a minute). */
   minGapMs: 5 * 60_000,
   importantGapMs: 60_000,
@@ -107,17 +109,19 @@ const plainText = (s: unknown, max: number) =>
 const lockWorkCaps = (tx: Executor, orgId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-works:${orgId}`}))`);
 
-/** A plan as the agent gave it: at most 12 steps of plain text, each with its state. */
+/** A plan as the agent gave it: at most 12 steps of plain text, each with its state and a short detail if any. */
 export function cleanPlan(input: unknown): WorkPlanItem[] | null {
   if (!Array.isArray(input)) return null;
   const states = new Set(["todo", "doing", "done"]);
   return input.slice(0, WORK_LIMITS.planMax).flatMap((p, i) => {
-    const item = typeof p === "string" ? { text: p } : (p as { id?: unknown; text?: unknown; state?: unknown });
+    const item =
+      typeof p === "string" ? { text: p } : (p as { id?: unknown; text?: unknown; state?: unknown; detail?: unknown });
     const text = plainText(item?.text, 140);
     if (!text) return [];
     const state = typeof item.state === "string" && states.has(item.state) ? item.state : "todo";
     const id = typeof item.id === "string" && item.id ? item.id.slice(0, 40) : `s${i + 1}`;
-    return [{ id, text, state: state as WorkPlanItem["state"] }];
+    const detail = "detail" in item ? plainText(item.detail, WORK_LIMITS.planDetailMax) : "";
+    return [{ id, text, state: state as WorkPlanItem["state"], ...(detail ? { detail } : {}) }];
   });
 }
 

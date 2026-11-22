@@ -20,7 +20,7 @@ import {
   xcodeFixStage,
 } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Icon, InfoHint, PixelSpinner, QrCode, SettingsPath } from "@dougbot/ui";
+import { Button, Icon, InfoHint, QrCode, SettingsPath } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
@@ -35,6 +35,7 @@ import {
 } from "../control/devices";
 import { pairedHomes } from "../control/store";
 import { useLocalServer, useWifiIphones } from "../hooks";
+import { Spinner } from "../ui/bits";
 import { hintFor } from "../ui/settings";
 import { useToast } from "../ui/Toast";
 
@@ -537,7 +538,7 @@ export function IphoneSetup({ onClose }: { onClose: () => void }) {
                   >
                     <span className="dk-fr__stepmark" aria-hidden="true">
                       {state === "active" ? (
-                        <PixelSpinner size={16} color="sky" />
+                        <Spinner size={16} color="sky" />
                       ) : state === "done" ? (
                         <Icon name="check" size={16} />
                       ) : state === "needs" ? (

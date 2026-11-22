@@ -1,23 +1,20 @@
-import { useRoles } from "@dougbot/client";
-import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { everyoneWord, isEveryoneWord } from "@dougbot/client/lib/everyone";
 import { linkPill } from "@dougbot/client/lib/link-pills";
-import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import { Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { variantStyle } from "@/ui/Text";
-import { openPage } from "../ai/parts";
 import { ownLinkHref } from "../links/app-links";
 import { Face } from "../shared/Face";
-import { useColors, useDirectory, useMyHandle, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useMyHandle } from "../shared/hooks";
 import { MONO } from "../shared/parts";
 import { ChannelRefText } from "./ChannelRefText";
 import { FileRefText } from "./FileRefText";
@@ -31,7 +28,6 @@ import {
   chatCodeOf,
   type Inline,
   mentionTint,
-  personMentionTint,
   tableColumnWidths,
   tableHidden,
   tableKey,
@@ -103,7 +99,7 @@ export function Spans({
               <RNText
                 key={key}
                 accessibilityRole="link"
-                onPress={() => (own ? router.push(own as never) : openPage(s.href))}
+                onPress={() => (own ? router.push(own as never) : openLink(s.href))}
                 style={styles.link}
               >
                 {s.text}
@@ -142,7 +138,7 @@ function MentionText({
   text,
   everyone,
   ink,
-  faceSize,
+  faceSize: _faceSize,
 }: {
   text: string;
   everyone: boolean;
@@ -152,40 +148,20 @@ function MentionText({
   const c = useColors();
   const myHandle = useMyHandle();
   const { i18n } = useTranslation();
-  // Every agent, unlisted ones too: a private agent's @ keeps its name and tint.
+  // Every agent, unlisted ones too: a private agent's @ is still a mention.
   const { agentById, memberByHandle } = useDirectory();
   const agents = [...agentById.values()];
-  const roles = useRoles(useOrgId()).data?.roles;
   const { scheme } = useTheme();
   const handle = text.slice(1);
   const all = everyone && isEveryoneWord(handle);
   const agentTint = mentionTint(handle, agents, scheme);
-  const agent = agentTint ? agentsByAnyHandle(agents).get(handle.toLowerCase()) : undefined;
   const person = all || agentTint ? undefined : memberByHandle.get(handle.toLowerCase());
   if (!all && !agentTint && !person) return <RNText>{text}</RNText>;
-  // A person: their role's tone, else a neutral plate that stands out from the words, as an agent's does.
-  const tint = agentTint ??
-    personMentionTint(person ? memberRoleColor(person, roles ?? []) : undefined, scheme) ?? {
-      color: c.ink,
-      backgroundColor: withAlpha(c.ink, 0.1),
-    };
+  // The redesign's mention (the mockups' "@Rosa 3 capas…"): written as the words around it, in their ink and weight;
+  // one that calls me or everyone in the brand's lime, semibold. No pill in the agent's color and no face.
+  const mine = all || handle.toLowerCase() === myHandle;
   return (
-    <RNText
-      style={[
-        styles.bold,
-        ink
-          ? { color: ink, backgroundColor: "rgba(0,0,0,0.16)" }
-          : all || handle.toLowerCase() === myHandle
-            ? { color: c.amber, backgroundColor: `${c.amber}2e` }
-            : tint,
-      ]}
-    >
-      {person || agent ? (
-        <MentionFace
-          who={person ? { type: "person", id: person.userId } : { type: "agent", id: agent?.id ?? null }}
-          size={faceSize}
-        />
-      ) : null}
+    <RNText style={ink ? { color: ink } : mine ? [styles.bold, { color: c.greenText }] : undefined}>
       {all ? `@${everyoneWord(i18n.language)}` : text}
     </RNText>
   );
@@ -196,7 +172,7 @@ function MentionText({
  * space before the name (the web's `.ac-mention__face`). A view inside a line of text sits on the baseline: lowered to
  * sit on the words' middle, as `AgentWho`'s. Hidden from screen readers, which read the name.
  */
-function MentionFace({ who, size }: { who: { type: "agent" | "person"; id: string | null }; size: number }) {
+function _MentionFace({ who, size }: { who: { type: "agent" | "person"; id: string | null }; size: number }) {
   return (
     <>
       <View

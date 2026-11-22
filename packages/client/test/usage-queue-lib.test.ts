@@ -86,7 +86,7 @@ test("the queue's words: one title per phase, short rows, why one was skipped", 
   );
   expect(usageQueueWhere(pt, row({ channelKind: "dm", askers: ["me"] }), "me", person)).toBe("Sua DM");
   expect(usageQueueWhere(pt, row({ kind: "routine", title: "Resumo diário", askers: [] }), "me", person)).toBe(
-    "Repetição Resumo diário",
+    "Rotina Resumo diário",
   );
   // Who and when, on the row's one line: a DM already names its person, so only when.
   const recent = { since: new Date(now.getTime() - 40 * 60_000).toISOString() };

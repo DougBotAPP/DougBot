@@ -57,7 +57,9 @@ export function useToSchedule() {
   const shown = on && changes;
   const list = usePortalToSchedule(orgId, shown);
   const items = useMemo(() => (shown ? toScheduleRows(list.data?.items ?? []) : []), [shown, list.data]);
-  return { shown, items };
+  /** Whether the list is known: shown and read, or not shown at all. */
+  const known = !shown || list.data !== undefined;
+  return { shown, items, known };
 }
 
 /** A failed portal call as a toast, in the portal's own words when it refused. */

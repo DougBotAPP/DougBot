@@ -9,6 +9,8 @@ import {
   artifactDownload,
   artifactFile,
   artifactPicture,
+  artifactsMadeByDay,
+  artifactThumbnail,
   attachmentDisposition,
   BLOCK_REPLY_CHARS,
   BLOCK_STATE_KEYS,
@@ -28,6 +30,7 @@ import {
   getChoices,
   getPoll,
   keepBlock,
+  knownTimeZone,
   listArtifacts,
   listArtifactVersions,
   listDeletedArtifacts,
@@ -537,6 +540,42 @@ export function artifactRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/artifacts/week",
+      tags,
+      security,
+      summary: "How many files you see were made on each of the last seven days, in your time zone",
+      request: {
+        params: OrgParams,
+        query: z.object({
+          who: z.enum(["agents", "people"]).optional().openapi({ description: "Made by an agent or by a person." }),
+          tz: z.string().max(64).openapi({
+            description:
+              "The person's IANA time zone (`America/Sao_Paulo`, `EST5EDT`, `Japan`): whose days are counted. A name Postgres knows, never an offset like `+05:30`.",
+          }),
+        }),
+      },
+      responses: {
+        200: json(
+          z.object({
+            days: z.array(z.number().int()).openapi({ description: "Seven counts, oldest day first and today last." }),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { who, tz } = c.req.valid("query");
+      if (!(await knownTimeZone(db, tz)))
+        throw new ValidationError("an IANA time zone name, never an offset", "artifact.time_zone");
+      const days = await artifactsMadeByDay(db, person(c.get("user").id), orgId, { who, timeZone: tz });
+      return c.json({ days }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "post",
       path: "/organizations/{orgId}/artifacts",
       tags,
@@ -798,6 +837,25 @@ export function artifactRoutes(deps: AppDeps) {
   // changes, so the browser keeps it. Shown in an <img>: its own type, never sniffed, never a page.
   app.get("/organizations/:orgId/artifacts/:artifactId/picture", async (c) => {
     const version = Number(c.req.query("version")) || undefined;
+    // A list's thumbnail (`thumb`, a decision row's 52-point square at 3x): a picture's copy or a video's first frame,
+    // the latest version, kept a while; 404 when the file has neither, and the app keeps its icon.
+    if (c.req.query("size") === "thumb") {
+      const thumb = await artifactThumbnail(
+        artifacts(),
+        c.get("user").id,
+        c.req.param("orgId"),
+        c.req.param("artifactId"),
+      );
+      if (!thumb) return apiError(c, 404, "artifact.no_thumbnail", "This file has no picture to show");
+      return new Response(thumb.body, {
+        headers: {
+          "content-type": thumb.contentType,
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "sandbox",
+          "cache-control": "private, max-age=300",
+        },
+      });
+    }
     const size = c.req.query("size") === "view" ? "view" : "tile";
     const picture = await artifactPicture(
       artifacts(),

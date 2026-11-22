@@ -71,7 +71,7 @@ async function requesterOf(ctx: ToolContext) {
  * answering a consultation lives in the agents' private DM, which no person
  * reads: there it is the conversation where the person asked.
  */
-async function conversationOf(ctx: ToolContext) {
+export async function conversationOf(ctx: ToolContext) {
   const place = (await cardPlace(ctx)) ?? { channelId: ctx.channelId, threadId: replyThreadOf(ctx) };
   const home = await getChannelCached(ctx.db, ctx.orgId, place.channelId);
   return { channelId: place.channelId, threadId: home?.kind === "dm" ? null : place.threadId };
@@ -82,7 +82,7 @@ async function conversationOf(ctx: ToolContext) {
  * in (not in it = not found, so private channels stay hidden). Being in it is
  * the agent's part, checked when the routine is saved.
  */
-async function channelTarget(ctx: ToolContext, requester: string, raw: string) {
+export async function channelTarget(ctx: ToolContext, requester: string, raw: string) {
   const name = raw.trim().replace(/^#/, "").toLowerCase();
   const { channels, channelMembers } = schema;
   const [channel] = await ctx.db

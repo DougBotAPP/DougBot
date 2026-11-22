@@ -11,6 +11,13 @@ export const MAX_WORKING_RUNS = 100;
 /** Length of a run's label. */
 export const WORKING_LABEL_LENGTH = 80;
 
+/** A long work's step as the apps show it: its words, where it is, and what it found or uses. */
+export interface WorkingStep {
+  text: string;
+  state: "todo" | "doing" | "done";
+  detail: string | null;
+}
+
 export interface WorkingRun {
   runId: string;
   agentId: string;
@@ -29,8 +36,17 @@ export interface WorkingRun {
   pendingMessageIds: string[];
   /** A routine's work in the background: it holds no conversation (people's messages never go to it). */
   background: boolean;
-  /** Long work (ADR 0121): what it is, its plan's progress and since when. Null: a conversation's run. */
-  work: { id: string; title: string; plan: { done: number; total: number } | null; since: string } | null;
+  /**
+   * Long work (ADR 0121): what it is, its plan's progress and steps (the agent's own words, with what each found or
+   * uses) and since when. Null: a conversation's run.
+   */
+  work: {
+    id: string;
+    title: string;
+    plan: { done: number; total: number } | null;
+    steps: WorkingStep[];
+    since: string;
+  } | null;
   /** Work another agent handed it (`tell_agent`, `ask_agent`): that agent. Its place is where it was handed off. */
   forAgentId: string | null;
   /** The reply that handed it off, once posted (null for the agent's own work). */
@@ -63,7 +79,7 @@ export async function listWorkingRuns(db: Database, userId: string, orgId: strin
     background: boolean | string;
     work_id: string | null;
     work_title: string | null;
-    work_plan: { state: string }[] | string | null;
+    work_plan: WorkPlanRow[] | string | null;
     work_started: string | Date | null;
     for_agent: string | null;
     anchor_message_id: string | null;
@@ -114,12 +130,26 @@ export async function listWorkingRuns(db: Database, userId: string, orgId: strin
   });
 }
 
-const workOf = (id: string, title: string, raw: { state: string }[] | string | null, since: string) => {
-  const plan = typeof raw === "string" ? (JSON.parse(raw) as { state: string }[]) : (raw ?? []);
+export type WorkPlanRow = { text?: string; state: string; detail?: string };
+
+const STEP_STATES = new Set(["todo", "doing", "done"]);
+
+/** A work's plan as the apps show it: each step's words, where it is and what it found (rows of any age). */
+export function workSteps(plan: readonly WorkPlanRow[]): WorkingStep[] {
+  return plan.flatMap((p): WorkingStep[] =>
+    p.text && STEP_STATES.has(p.state)
+      ? [{ text: p.text, state: p.state as WorkingStep["state"], detail: p.detail?.trim() || null }]
+      : [],
+  );
+}
+
+const workOf = (id: string, title: string, raw: WorkPlanRow[] | string | null, since: string) => {
+  const plan = typeof raw === "string" ? (JSON.parse(raw) as WorkPlanRow[]) : (raw ?? []);
   return {
     id,
     title,
     plan: plan.length ? { done: plan.filter((p) => p.state === "done").length, total: plan.length } : null,
+    steps: workSteps(plan),
     since,
   };
 };

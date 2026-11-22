@@ -140,19 +140,32 @@ describe("the menu's banners say only what matters there", () => {
       globalThis.fetch = before;
     }
   }
-  const update = { title: "Version 9.9.9 is available", line: null, actions: ["See what's new"] };
+  /** The new version as one of the menu's rows (docs/adr/doug-0055-redesign-vidro.md): its title, "See what's new" after it. */
+  const updateRow = (el: HTMLElement) => {
+    const row = el.querySelector<HTMLElement>(".dk-psec--update .dk-mi");
+    if (!row) return null;
+    const hint = row.querySelector(".dk-mi__hint")?.textContent ?? null;
+    return { tag: row.tagName, title: row.textContent?.replace(hint ?? "", "").trim(), hint };
+  };
+  const update = { tag: "BUTTON", title: "Version 9.9.9 is available", hint: "See what's new" };
 
-  test("a new version: its title and See what's new, with or without agents working here", () =>
+  test("a new version: a row with its title and See what's new, not a banner, with or without agents working here", () =>
     withUpdate(async () => {
       await withMenu(
-        (el) => expect(banners(el)).toContainEqual(update),
+        (el) => {
+          expect(updateRow(el)).toEqual(update);
+          expect(banners(el).map((b) => b.title)).not.toContain(update.title);
+        },
         createFakeHost("popover", "here"),
-        (el) => el.querySelector(".dk-req") && banners(el).length > 0,
+        (el) => el.querySelector(".dk-req") && updateRow(el),
       );
       await withMenu(
-        (el) => expect(banners(el)).toEqual([update]),
+        (el) => {
+          expect(updateRow(el)).toEqual(update);
+          expect(banners(el)).toEqual([]);
+        },
         createFakeHost("popover", "cloud"),
-        (el) => banners(el).length > 0,
+        (el) => updateRow(el),
       );
     }));
 

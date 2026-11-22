@@ -1,16 +1,19 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
-import { Text as RNText, StyleSheet, View } from "react-native";
-import Svg, { Circle, Defs, G, Path, Pattern, Rect } from "react-native-svg";
+import { Text as RNText, StyleSheet } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { useTheme } from "@/ui/theme";
 import { initialsOf, toneOf } from "./rules";
 
 /*
- * The WhatsApp screens' own look (docs/adr/doug-0001-whatsapp-numbers.md): a number's conversations read as the
- * phone's WhatsApp does, in its dark and its light, so the owner feels at home there. The rest of the app keeps
- * DougBot's identity: these colors live only here.
+ * The WhatsApp screens' look (docs/adr/doug-0001-whatsapp-numbers.md; addendum of docs/adr/doug-0034-whatsapp-files.md,
+ * 2026-11-21): WhatsApp's behaviors (ticks, reactions, swipe to reply, albums, the media viewer) in the redesign's own
+ * conversation (docs/adr/doug-0057-redesign-vidro-celular.md): the app's stage behind it, its glass bubbles without
+ * tails, its day lines; near black or ice, silver, and the brand's lime for what is ours and what acts. No WhatsApp
+ * green, teal, blue or doodled wall: those are its brand, not ours. No blur or shadow per row: a bubble's glass is a
+ * static fill, rim and sheen, so a long conversation scrolls at full speed.
  */
 
 export interface WaColors {
@@ -24,6 +27,7 @@ export interface WaColors {
   sub: string;
   /** Icons and quieter words a step up from `sub`. */
   soft: string;
+  /** The brand's lime: the send and mic buttons, unread counts, a voice message nobody played. */
   green: string;
   /** Words on `green`. */
   onGreen: string;
@@ -36,10 +40,14 @@ export interface WaColors {
   doodleOpacity: number;
   bubbleIn: string;
   bubbleOut: string;
+  /** A bubble's hairline rim (glass edge), drawn as a border. */
+  bubbleInEdge: string;
+  bubbleOutEdge: string;
   /** Time and ticks inside a sent bubble. */
   metaOut: string;
   /** "Sent by …" inside a sent bubble. */
   byOut: string;
+  /** Read ticks and links: the lime that reads as words (`verdeTexto`). */
   read: string;
   dayFill: string;
   dayInk: string;
@@ -50,64 +58,79 @@ export interface WaColors {
   /** A voice message's played bars. */
   played: string;
   danger: string;
+  /** A quoted message's block inside a bubble, and its bar. */
+  quoteFill: string;
+  quoteBar: string;
+  /** The dim behind a long press's menu and the media viewer's ground. */
+  scrim: string;
 }
 
 const DARK: WaColors = {
-  bg: "#0B141A",
-  bar: "#111B21",
-  line: "#1F2C34",
-  ink: "#E9EDEF",
-  sub: "#8696A0",
-  soft: "#AEBAC1",
-  green: "#21C063",
-  onGreen: "#0B141A",
-  field: "#1F272A",
-  chosen: "#103529",
-  chosenInk: "#D9FDD3",
-  wall: "#0B141A",
+  bg: "#070807",
+  bar: "#111312",
+  line: "#232625",
+  ink: "#EDEDED",
+  sub: "#9A9E98",
+  soft: "#C2C6C0",
+  green: "#9CFA05",
+  onGreen: "#0A0A0A",
+  field: "#1A1C1B",
+  chosen: "rgba(156, 250, 5, 0.14)",
+  chosenInk: "#D6FF78",
+  wall: "#0A0B0A",
   doodle: "#FFFFFF",
-  doodleOpacity: 0.045,
-  bubbleIn: "#202C33",
-  bubbleOut: "#005C4B",
-  metaOut: "#9FC8BF",
-  byOut: "#C3E3DA",
-  read: "#53BDEB",
-  dayFill: "#182229",
-  dayInk: "#8696A0",
-  stripEdge: "#233138",
+  doodleOpacity: 0.035,
+  bubbleIn: "#1B1D1C",
+  bubbleOut: "#243312",
+  bubbleInEdge: "rgba(255, 255, 255, 0.07)",
+  bubbleOutEdge: "rgba(214, 255, 120, 0.2)",
+  metaOut: "#B7C8A0",
+  byOut: "#D6F0B0",
+  read: "#9CFA05",
+  dayFill: "#1A1C1B",
+  dayInk: "#A6AAA4",
+  stripEdge: "#262A28",
   stripButton: "#EDEDED",
   stripButtonInk: "#0A0A0A",
-  played: "#53BDEB",
-  danger: "#F15C6D",
+  played: "#9CFA05",
+  danger: "#F2555A",
+  quoteFill: "rgba(255, 255, 255, 0.06)",
+  quoteBar: "#9CFA05",
+  scrim: "rgba(0, 0, 0, 0.72)",
 };
 
 const LIGHT: WaColors = {
-  bg: "#FFFFFF",
+  bg: "#F4F6F2",
   bar: "#FFFFFF",
-  line: "#E9EDEF",
-  ink: "#111B21",
-  sub: "#667781",
-  soft: "#54656F",
-  green: "#1DAA61",
-  onGreen: "#FFFFFF",
-  field: "#F0F2F5",
-  chosen: "#D9FDD3",
-  chosenInk: "#0A3D2A",
-  wall: "#EFEAE2",
-  doodle: "#4A3B2A",
-  doodleOpacity: 0.07,
+  line: "#E1E4DC",
+  ink: "#0A0A0A",
+  sub: "#55594F",
+  soft: "#3F433A",
+  green: "#9CFA05",
+  onGreen: "#0A0A0A",
+  field: "#ECEFE8",
+  chosen: "rgba(124, 200, 4, 0.18)",
+  chosenInk: "#173A00",
+  wall: "#EEF0EC",
+  doodle: "#3F433A",
+  doodleOpacity: 0.06,
   bubbleIn: "#FFFFFF",
-  bubbleOut: "#D9FDD3",
-  metaOut: "#55705F",
-  byOut: "#3E5C4C",
-  read: "#027EB5",
+  bubbleOut: "#E3F6BF",
+  bubbleInEdge: "rgba(10, 10, 10, 0.06)",
+  bubbleOutEdge: "rgba(80, 150, 0, 0.22)",
+  metaOut: "#4A5A33",
+  byOut: "#2F4A10",
+  read: "#3E6B00",
   dayFill: "#FFFFFF",
-  dayInk: "#54656F",
-  stripEdge: "#E9EDEF",
-  stripButton: "#111B21",
+  dayInk: "#55594F",
+  stripEdge: "#E1E4DC",
+  stripButton: "#0A0A0A",
   stripButtonInk: "#FFFFFF",
-  played: "#027EB5",
-  danger: "#D42A3F",
+  played: "#3E6B00",
+  danger: "#C42B30",
+  quoteFill: "rgba(10, 10, 10, 0.05)",
+  quoteBar: "#3E6B00",
+  scrim: "rgba(10, 12, 10, 0.55)",
 };
 
 /** The WhatsApp colors for the app's scheme. */
@@ -123,8 +146,11 @@ export const WA_FONT = {
   b: DB_FONTES.texto700,
 } as const;
 
-/** A photo with no picture: the initials on one of these tones, fading to the dark, as a contact without a photo. */
-const TONES = ["#7C5CFF", "#E5734B", "#2BA5A5", "#D9468F", "#4F7DF0", "#8C9A3A", "#C58B2C", "#3E9B5F"];
+/**
+ * A photo with no picture: the initials on one of these silvers, fading to the dark (the brand has no other colors:
+ * docs/adr/doug-0057-redesign-vidro-celular.md, rule 7).
+ */
+const TONES = ["#5E6460", "#6E7470", "#4F5552", "#7A807B", "#575D59", "#686E69", "#474C49", "#737974"];
 
 /** A contact's photo: the picture WhatsApp has, or the initials on a tone that is always theirs. */
 export const WaPhoto = memo(function WaPhoto({
@@ -154,41 +180,6 @@ export const WaPhoto = memo(function WaPhoto({
         {initialsOf(title)}
       </RNText>
     </LinearGradient>
-  );
-});
-
-/**
- * The conversation's wall: small line doodles of our own (rings, a chevron, a plus, a box, an arc, a tent, a dash, a
- * triangle) repeated every 120 points, barely there, as WhatsApp's own wall but not its drawing.
- */
-export const WaWall = memo(function WaWall() {
-  const wa = useWa();
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: wa.wall }]} pointerEvents="none">
-      <Svg width="100%" height="100%">
-        <Defs>
-          <Pattern id="wa-doodles" width={120} height={120} patternUnits="userSpaceOnUse">
-            {/* A pattern's drawing inherits nothing from what it fills: its stroke is set here. */}
-            <G
-              fill="none"
-              stroke={wa.doodle}
-              strokeOpacity={wa.doodleOpacity}
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <Circle cx={18} cy={20} r={7} />
-              <Path d="M50 12l8 8-8 8M84 18h16M92 10v16" />
-              <Rect x={12} y={60} width={16} height={12} rx={3} />
-              <Path d="M52 64c4-6 12-6 16 0M60 56v4" />
-              <Circle cx={96} cy={66} r={4} />
-              <Path d="M14 100l10-8 10 8M56 98h18M98 92l6 10h-12z" />
-            </G>
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#wa-doodles)" />
-      </Svg>
-    </View>
   );
 });
 
@@ -223,6 +214,15 @@ const GLYPHS = {
   /** Filled: the voice player's play and pause, as WhatsApp's solid ones. */
   playSolid: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2",
   pauseSolid: "M7 5h3v14H7zM14 5h3v14h-3z",
+  reply: "M10 8 5 12.5l5 4.5M5.5 12.5H14a5 5 0 0 1 5 5V19",
+  forward: "M14 8l5 4.5-5 4.5M18.5 12.5H10a5 5 0 0 0-5 5V19",
+  copy: "M9 9h9.5a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1M16 9V5.5a1 1 0 0 0-1-1H5.5a1 1 0 0 0-1 1V15a1 1 0 0 0 1 1H8",
+  gallery:
+    "M5.5 4.5h13a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1M4.5 15.5l4.5-4.5 4 4 2.5-2.5 4 4M15 8.5h.01",
+  headphones:
+    "M4.5 17v-4a7.5 7.5 0 0 1 15 0v4M4.5 14.5h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1zM19.5 14.5h-2a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1z",
+  expand: "M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5 13.5 10.5M4.5 19.5l6-6",
+  check: "m5 12.5 4.5 4.5L19 7.5",
 } as const;
 
 export type WaGlyphName = keyof typeof GLYPHS;
@@ -255,7 +255,7 @@ export function WaGlyph({
   );
 }
 
-/** WhatsApp's ticks: one gray (sent), two gray (delivered), two blue (read). */
+/** The ticks, as WhatsApp's: one (sent), two (delivered), two in the brand's lime (read). */
 export function WaTicks({ status, color, read }: { status: string; color: string; read: string }) {
   if (status === "received") return null;
   const two = status !== "sent";

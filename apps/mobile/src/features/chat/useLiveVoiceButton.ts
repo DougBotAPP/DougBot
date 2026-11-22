@@ -1,0 +1,31 @@
+import { useLiveVoice } from "@dougbot/client";
+import { useTranslation } from "react-i18next";
+import { Alert } from "react-native";
+import { useCallAction } from "../call/CallButton";
+import { useOrgId } from "../shared/hooks";
+import { liveVoiceReady } from "./live-voice";
+
+/**
+ * The composer's green waveform button (rule 12 of the redesign, and the owner's "Voz ao vivo" must ship): it starts
+ * the conversation's live voice through the call code that already exists (`useCallAction`: an agent's DM calls the
+ * agent, a group starts or joins its voice room, a call on already opens). Where the workspace has no voice on, it says
+ * why in lay words and how to turn it on: who may configure it is told where, anyone else whom to ask.
+ */
+export function useLiveVoiceButton(channelId: string, title: string, dmAgentId: string | null) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const status = useLiveVoice(orgId).data;
+  const call = useCallAction(channelId, title, dmAgentId);
+  const label = dmAgentId ? t("mobile.vidro.chat.liveVoiceWith", { name: title }) : t("mobile.vidro.chat.liveVoice");
+  const onPress = () => {
+    if (liveVoiceReady(status)) {
+      call.run();
+      return;
+    }
+    Alert.alert(
+      t("mobile.vidro.chat.voiceOffTitle"),
+      status?.editable ? t("mobile.vidro.chat.voiceOffOwner") : t("mobile.vidro.chat.voiceOffAsk"),
+    );
+  };
+  return { label, onPress };
+}

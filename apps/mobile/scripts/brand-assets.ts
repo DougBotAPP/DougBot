@@ -11,21 +11,13 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type DougBotOpcoes, svgDoBot } from "../src/brand/bots";
-import { iconSvg, SHIPPED_ICON } from "../src/brand/doug-icons.js";
+import { NATIVE_TILE_SCALE } from "@dougbot/ui/motion/launch";
+import { svgDoBot } from "../src/brand/bots";
+import { iconParts, iconSvg, SHIPPED_ICON } from "../src/brand/doug-icons.js";
 import { opaquePng, png } from "./icon-png.mjs";
 
 const out = join(import.meta.dir, "..", "assets", "images");
 
-/** A drawing of the Doug's (viewBox 120) in a square of `side` units: `scale` of it, centered, `dy` of it down. */
-function placed(side: number, scale: number, dy: number, opcoes: Partial<DougBotOpcoes>, id: string) {
-  const inner = svgDoBot({ bot: "doug", tamanho: 120, perto: false, brilho: false, id, ...opcoes })
-    .replace(/^<svg[^>]*>/, "")
-    .replace(/<\/svg>$/, "");
-  const k = (side * scale) / 120;
-  const at = (side - 120 * k) / 2;
-  return `<g transform="translate(${at} ${at + dy * side}) scale(${k})">${inner}</g>`;
-}
 const svg = (side: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 ${side} ${side}">${body}</svg>`;
 
@@ -42,9 +34,26 @@ writeFileSync(join(out, "icon-tinted.png"), opaquePng(iconSvg(night, "tinted"), 
 writeFileSync(join(out, "adaptive-icon-background.png"), opaquePng(iconSvg(SHIPPED_ICON, "back"), S));
 writeFileSync(join(out, "adaptive-icon.png"), png(iconSvg(SHIPPED_ICON, "front"), S));
 writeFileSync(join(out, "adaptive-icon-monochrome.png"), png(iconSvg(SHIPPED_ICON, "mono"), S));
-// The native launch image: the Doug in his piece, transparent (the splash's background is the theme's), 120 pt wide
-// on screen, the same drawing `LaunchSplash` starts with.
-writeFileSync(join(out, "splash-icon.png"), png(svg(512, placed(512, 1, 0, {}, "d")), 512));
+// The native launch image: the green glass tile, empty (the Doug comes into it once the app draws), with the corners of
+// `DougFace`'s tile, transparent around it (the splash's background is the theme's), at the size the launch's pop
+// starts from (`NATIVE_TILE_SCALE` of the full tile, which is 400 of the 512 px at 120 pt on screen): the very first
+// frame `LaunchSplash` animates (docs/adr/doug-0060-animations.md).
+const TILE = 400 * NATIVE_TILE_SCALE;
+const ground = iconParts({ ...SHIPPED_ICON, pose: "peek" })
+  .ground.replace(/^<svg[^>]*>/, "")
+  .replace(/<\/svg>$/, "");
+const at = (512 - TILE) / 2;
+writeFileSync(
+  join(out, "splash-icon.png"),
+  png(
+    svg(
+      512,
+      `<defs><clipPath id="tile"><rect x="${at}" y="${at}" width="${TILE}" height="${TILE}" rx="${Math.round(TILE * 0.28 * 100) / 100}"/></clipPath></defs>` +
+        `<g clip-path="url(#tile)"><g transform="translate(${at} ${at}) scale(${TILE / 1024})">${ground}</g></g>`,
+    ),
+    512,
+  ),
+);
 // Android's notification glyph: one color on transparent (the system tints it): his head, the eyes cut out of it.
 writeFileSync(
   join(out, "notification-icon.png"),

@@ -21,17 +21,20 @@ export type ActivityFilter = "all" | "waiting" | "done";
 /**
  * Waiting ones in this order: an agent stuck in its browser or waiting for a secret (both expire in minutes), an
  * agent's question, my turn at the table, an approval, then someone asking to join (nobody's work waits on it);
- * newest first within a kind.
+ * newest first within a kind. Any other decision (to connect, to spend, an idea) ranks with the approvals, newest
+ * first among them: never above what expires in minutes.
  */
 const WAITING_ORDER: string[] = ["browser_handoff", "secret_request", "agent_question", "approval", "join_request"];
+const waitingRank = (kind: string) => {
+  const at = WAITING_ORDER.indexOf(kind);
+  return at >= 0 ? at : WAITING_ORDER.indexOf("approval");
+};
 
 export const isVisible = (n: Pick<AppNotification, "doneAt" | "snoozedUntil">, now = Date.now()) =>
   !n.doneAt && !(n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now);
 
 export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort(
-    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || b.updatedAt.localeCompare(a.updatedAt),
-  );
+  return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export type DayGroup = "today" | "yesterday" | "week" | "older";
@@ -184,4 +187,55 @@ export function upcomingDay(iso: string, now = new Date()): "today" | "tomorrow"
   const days = -daysAgo(iso, now);
   if (days <= 0) return "today";
   return days === 1 ? "tomorrow" : "later";
+}
+
+// ── Decisões' chips (docs/adr/doug-0057-redesign-vidro-celular.md) ─────────────────────────────────────────
+
+/** What a decision is about, for Decisões' chips: approve something, connect something, money, or anything else. */
+export type DecisionKind = "approve" | "connect" | "spend" | "other";
+
+/** Decisões' chips, in order: Tudo, then the three kinds (`other` shows only under Tudo). */
+export type DecisionChip = "all" | Exclude<DecisionKind, "other">;
+export const DECISION_CHIPS: readonly DecisionChip[] = ["all", "approve", "connect", "spend"];
+
+const APPROVE: ReadonlySet<string> = new Set([
+  "approval",
+  "join_request",
+  "change_request",
+  "proposal_waiting",
+  "dashboard_proposal",
+  "skill_update",
+]);
+const SPEND: ReadonlySet<string> = new Set(["usage_limit", "composio_limit", "org_standing"]);
+const CONNECT: ReadonlySet<string> = new Set([
+  "browser_handoff",
+  "secret_request",
+  "admin_ask",
+  "browser_profile_request",
+  "computer_ready",
+  "computer_disk_full",
+  "computer_no_chrome",
+]);
+
+/** The kind of one waiting item: a device's request is something to connect, a plan's limit money. */
+export function decisionKindOf(kind: string): DecisionKind {
+  if (APPROVE.has(kind)) return "approve";
+  if (SPEND.has(kind) || kind.startsWith("plan_")) return "spend";
+  if (CONNECT.has(kind) || kind.startsWith("device.")) return "connect";
+  return "other";
+}
+
+/** The waiting items a chip shows, in their order. */
+export function decisionsFor<T extends Pick<AppNotification, "kind">>(items: readonly T[], chip: DecisionChip): T[] {
+  return chip === "all" ? [...items] : items.filter((n) => decisionKindOf(n.kind) === chip);
+}
+
+/** How many wait under each chip. */
+export function decisionCounts(items: readonly Pick<AppNotification, "kind">[]): Record<DecisionChip, number> {
+  const counts: Record<DecisionChip, number> = { all: items.length, approve: 0, connect: 0, spend: 0 };
+  for (const n of items) {
+    const k = decisionKindOf(n.kind);
+    if (k !== "other") counts[k]++;
+  }
+  return counts;
 }

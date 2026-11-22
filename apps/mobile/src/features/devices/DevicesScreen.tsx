@@ -7,10 +7,11 @@ import { helpUrl } from "@dougbot/client/lib/server";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import { Button, GroupedHeader, GroupedList, GroupedRow, Locked, Text } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note, openPage } from "../ai/parts";
+import { Note } from "../ai/parts";
 import { SetupWait } from "../computer/SetupWait";
 import { AgentComputers, HostComputerOff } from "../settings/ComputersScreen";
 import { Gap, SettingsPage } from "../settings/parts";
@@ -107,7 +108,7 @@ export function DevicesScreen() {
           icon="help"
           label={t("computers.how")}
           chevron
-          onPress={() => openPage(helpUrl("computers", i18n.language))}
+          onPress={() => openLink(helpUrl("computers", i18n.language))}
         />
       </GroupedList>
     </SettingsPage>

@@ -1,6 +1,8 @@
+import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Glass, Icon, IconButton, type IconName, PressScale, Text, useTheme } from "@/ui";
+import { glassLook } from "@/ui/glass-look";
 
 /** How far the capsule hangs under the screen's edge: half its height, the rest over the picture. */
 export const DOCK_HANG = 24;
@@ -12,11 +14,13 @@ export const DOCK_HANG = 24;
  * fills the live screen, whose box clips what hangs out).
  */
 export function EdgeDock({ children, inside = false }: { children: ReactNode; inside?: boolean }) {
-  const { colors, shadows } = useTheme();
+  const { scheme, shadows } = useTheme();
+  // The redesign's glass pill: the bright rim of clear glass, one color per side.
+  const rim = glassLook(scheme, "clear");
   return (
     <View pointerEvents="box-none" style={[styles.dock, inside && styles.inside]}>
       <View style={[styles.lift, { boxShadow: shadows.e2 }]}>
-        <Glass liquid intensity={70} style={[styles.glass, { borderColor: colors.line2 }]}>
+        <Glass liquid intensity={70} style={[styles.glass, rim.rim, { borderWidth: rim.rimWidth }]}>
           {children}
         </Glass>
       </View>
@@ -66,7 +70,10 @@ export function DockText({
   );
 }
 
-/** The way out of control, in ink: "Pronto" when the agent asked, "Devolver" when the person took it. */
+/**
+ * The way out of control, the screen's main action: "Pronto" when the agent asked, "Devolver" when the person took it,
+ * on the lime (the redesign's primary: solid lime in dark, green glass in light).
+ */
 export function DockDone({
   label,
   onPress,
@@ -76,7 +83,8 @@ export function DockDone({
   onPress: () => void;
   loading?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { scheme } = useTheme();
+  const look = glassLook(scheme, "green");
   return (
     <PressScale
       to={0.92}
@@ -86,15 +94,19 @@ export function DockDone({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ busy: loading }}
-      style={[styles.pill, { backgroundColor: colors.ink }]}
+      style={[styles.pill, look.rim, { borderWidth: look.rimWidth }]}
       contentStyle={styles.pillIn}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={colors.bg} />
-      ) : (
-        <Icon name="check" size={17} color={colors.bg} />
-      )}
-      <Text variant="small" style={[styles.label, { color: colors.bg }]} numberOfLines={1}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={look.fill}
+        locations={look.locations}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {loading ? <ActivityIndicator size="small" color={look.ink} /> : <Icon name="check" size={17} color={look.ink} />}
+      <Text variant="small" style={[styles.label, { color: look.ink }]} numberOfLines={1}>
         {label}
       </Text>
     </PressScale>

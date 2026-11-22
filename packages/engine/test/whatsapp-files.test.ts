@@ -285,6 +285,8 @@ describe("the workspace's agent sends and opens files on a number", () => {
       .get("whatsapp_send")
       ?.execute({ conversation: job.chatId, file: artifactId, text: "essa aqui?" }, ctx);
     expect(sent?.isError).toBeUndefined();
+    // What it did, as counts for the line under its step (`stepOutcome`).
+    expect(sent?.data?.outcome).toEqual({ code: "messages_sent", count: 1 });
     expect([gateway.last("file")?.kind, gateway.last("file")?.caption]).toEqual(["image", "essa aqui?"]);
   });
 });

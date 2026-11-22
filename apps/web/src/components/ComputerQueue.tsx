@@ -420,6 +420,8 @@ function QueueWaitTurn({ wait: { agentId, runId }, channelId }: { wait: Conversa
     <MessageRow
       agent
       stacked
+      // No `MessageText` in it: in `bubbles` the name and time stay above it, as on any waiting row (ChannelPage).
+      bare
       className="cq-turn"
       avatar={<AgentAvatar agentId={agentId} name={name} state="idle" />}
       author={name}

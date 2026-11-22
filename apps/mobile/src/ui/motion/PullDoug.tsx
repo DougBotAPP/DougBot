@@ -1,0 +1,215 @@
+import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
+import {
+  HOP_MS,
+  holdsOpen,
+  PULL_DONE_MS,
+  PULL_FADE,
+  PULL_HEAD,
+  type PullPhase,
+  pullHeadTop,
+  pullPhase,
+  pullPose,
+} from "@dougbot/ui/motion/pull";
+import {
+  Canvas,
+  Group,
+  LinearGradient,
+  Mask,
+  Rect,
+  type SkImage,
+  Skia,
+  Image as SkiaImage,
+  vec,
+} from "@shopify/react-native-skia";
+import { cloneElement, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { PixelRatio, Platform, type RefreshControlProps, StyleSheet, useWindowDimensions } from "react-native";
+import {
+  Easing,
+  type SharedValue,
+  useDerivedValue,
+  useFrameCallback,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
+import { useReducedMotion, useTheme } from "../theme";
+import { DougEyes, useDougEyes } from "./DougFace";
+import { eyeInk, headArt } from "./doug-art";
+
+/** Where he is drawn: iOS, where a pull opens a gap over the list. Android's list doesn't move: its wheel stays. */
+export const PULL_WITH_DOUG = Platform.OS === "ios";
+
+/** The lime the system's wheel takes where it stays (Android), on the stage's dark glass. */
+const WHEEL = { dark: { tint: "#C5FF52", disc: "#1A1C1A" }, light: { tint: "#3F8500", disc: "#FFFFFF" } };
+
+/**
+ * A screen's refresh control with the Doug in it: on iOS the wheel goes clear (he stands in for it) and the list stays
+ * open for his smile once the reload ends; on Android the system's wheel stays, in the brand's lime. Returns the
+ * control to give the scroll view and what `PullDoug` needs.
+ */
+export function useDougRefresh(control: ReactElement<RefreshControlProps> | undefined) {
+  const { scheme } = useTheme();
+  const refreshing = control?.props.refreshing ?? false;
+  const [doneAt, setDoneAt] = useState<number | null>(null);
+  const was = useRef(refreshing);
+  useEffect(() => {
+    if (was.current && !refreshing && PULL_WITH_DOUG) {
+      setDoneAt(Date.now());
+      const t = setTimeout(() => setDoneAt(null), PULL_DONE_MS);
+      was.current = refreshing;
+      return () => clearTimeout(t);
+    }
+    if (refreshing) setDoneAt(null);
+    was.current = refreshing;
+  }, [refreshing]);
+  const doneAgo = doneAt === null ? null : Date.now() - doneAt;
+  const held = holdsOpen(refreshing, doneAgo, PULL_WITH_DOUG);
+  const wheel = WHEEL[scheme === "dark" ? "dark" : "light"];
+  const refreshControl = control
+    ? cloneElement(control, {
+        refreshing: held,
+        ...(PULL_WITH_DOUG
+          ? { tintColor: "transparent" }
+          : { colors: [wheel.tint], progressBackgroundColor: wheel.disc, tintColor: wheel.tint }),
+      })
+    : undefined;
+  return { refreshControl, refreshing, done: doneAt !== null };
+}
+
+/** His head without eyes, drawn once per look and density from the identity's SVG (as the Live Activity's faces). */
+const heads = new Map<string, SkImage | null>();
+function headImage(dark: boolean, px: number): SkImage | null {
+  const key = `${dark ? "d" : "l"}${px}`;
+  if (heads.has(key)) return heads.get(key) ?? null;
+  let image: SkImage | null = null;
+  try {
+    const svg = Skia.SVG.MakeFromString(headArt(dark).replace(/^<svg /, `<svg width="${px}" height="${px}" `));
+    const surface = Skia.Surface.Make(px, px);
+    if (svg && surface) {
+      surface.getCanvas().drawSvg(svg, px, px);
+      surface.flush();
+      image = surface.makeImageSnapshot();
+    }
+  } catch {
+    image = null;
+  }
+  heads.set(key, image);
+  return image;
+}
+
+/** The canvas' height under the top bar: the deepest pull he follows, and his room. */
+const CANVAS_H = 172;
+const EDGE_MAX = 160;
+/** The fade's stops: a smoothstep from all of him to nothing at the list's edge (`pullFadeAlpha`). */
+const FADE_STOPS = [0, 0.25, 0.5, 0.75, 1];
+const FADE_COLORS = FADE_STOPS.map((k) => {
+  const a = 1 - k * k * (3 - 2 * k);
+  return `rgba(255, 255, 255, ${a.toFixed(3)})`;
+});
+
+/**
+ * The Doug in the gap a pull opens over a list (docs/adr/doug-0060-animations.md). He rides on the list's top edge and
+ * comes out from behind it through a soft fade (never a hard cut: an alpha mask, all of him above the band, nothing at
+ * the edge), only as far as the gap has room, so he never goes up under the top bar (`pullHeadTop`). His eyes open
+ * wider and look up as the pull goes; past the threshold he is surprised and hops when the refresh catches; reloading
+ * he looks left and right, bobbing; done, he smiles and sinks back behind the edge. One Skia canvas, every value from
+ * the scroll's offset on the UI thread. Reduced motion: he fades in and out, still.
+ *
+ * `y` is the list's scroll offset (negative while pulled); `top` the gap's top on screen (under the fixed header).
+ */
+export function PullDoug({
+  y,
+  top,
+  refreshing,
+  done,
+}: {
+  y: SharedValue<number>;
+  top: number;
+  refreshing: boolean;
+  done: boolean;
+}) {
+  const { scheme } = useTheme();
+  const reduced = useReducedMotion();
+  const dark = scheme === "dark";
+  const { width } = useWindowDimensions();
+  const image = useMemo(
+    () => (PULL_WITH_DOUG ? headImage(dark, Math.round(PULL_HEAD * PixelRatio.get())) : null),
+    [dark],
+  );
+  const on = useSharedValue(refreshing);
+  const finished = useSharedValue(done);
+  const clock = useSharedValue(0);
+  const hopY = useSharedValue(0);
+  useEffect(() => {
+    on.value = refreshing;
+    clock.value = 0;
+    // The pull caught: a little hop (the light tap is the refresh's own, `usePullRefresh`).
+    if (refreshing && !reduced) {
+      hopY.value = withSequence(
+        withTiming(-7, { duration: HOP_MS / 2, easing: Easing.out(Easing.quad) }),
+        withTiming(0, { duration: HOP_MS / 2, easing: Easing.in(Easing.quad) }),
+      );
+    }
+  }, [refreshing, reduced, on, clock, hopY]);
+  useEffect(() => {
+    finished.value = done;
+    if (done) clock.value = 0;
+  }, [done, finished, clock]);
+  // The clock runs only while it reloads or smiles: a pull alone needs nothing but the offset.
+  useFrameCallback(
+    (frame) => {
+      clock.value += frame.timeSincePreviousFrame ?? 16;
+    },
+    PULL_WITH_DOUG && (refreshing || done) && !reduced,
+  );
+
+  const depth = useDerivedValue(() => (y.value < 0 ? -y.value : 0));
+  const edge = useDerivedValue(() => Math.min(depth.value, EDGE_MAX));
+  const phase = useDerivedValue<PullPhase>(() =>
+    on.value ? "refreshing" : finished.value ? "done" : pullPhase(depth.value, false, null),
+  );
+  const pose = useDerivedValue(() => pullPose(phase.value, depth.value, clock.value, reduced));
+  const face = useDerivedValue<DougFaceName>(() => pose.value.face);
+  const lookX = useDerivedValue(() => pose.value.lookX);
+  const lookY = useDerivedValue(() => pose.value.lookY);
+  const open = useDerivedValue(() => pose.value.open);
+  const eyes = useDougEyes({
+    art: "head",
+    size: PULL_HEAD,
+    face: "idle",
+    alive: false,
+    seed: 1,
+    drive: { face, lookX, lookY, open },
+  });
+
+  const x = width / 2 - PULL_HEAD / 2;
+  const place = useDerivedValue(() => [
+    { translateX: x },
+    { translateY: pullHeadTop(edge.value, pose.value.rise) + pose.value.bob + hopY.value },
+  ]);
+  const opacity = useDerivedValue(() => pose.value.opacity);
+  const fadeFrom = useDerivedValue(() => vec(0, edge.value - PULL_FADE));
+  const fadeTo = useDerivedValue(() => vec(0, edge.value));
+  if (!PULL_WITH_DOUG || !image) return null;
+  return (
+    <Canvas pointerEvents="none" style={[styles.canvas, { top, width }]}>
+      <Mask
+        mode="alpha"
+        mask={
+          <Rect x={0} y={0} width={width} height={CANVAS_H}>
+            <LinearGradient start={fadeFrom} end={fadeTo} colors={FADE_COLORS} positions={FADE_STOPS} />
+          </Rect>
+        }
+      >
+        <Group transform={place} opacity={opacity}>
+          <SkiaImage image={image} x={0} y={0} width={PULL_HEAD} height={PULL_HEAD} fit="fill" />
+          <DougEyes eyes={eyes} ink={eyeInk("head", dark)} />
+        </Group>
+      </Mask>
+    </Canvas>
+  );
+}
+
+const styles = StyleSheet.create({
+  canvas: { position: "absolute", left: 0, height: CANVAS_H },
+});

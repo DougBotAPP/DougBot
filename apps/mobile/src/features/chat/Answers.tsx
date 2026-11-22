@@ -25,11 +25,11 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { appHeaders, lastCookie } from "@/lib/auth";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import { IconButton, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { usePulse } from "@/ui/Skeleton";
-import { openPage } from "../ai/parts";
 import { useColors, useOrgId } from "../shared/hooks";
 import { fitView, type MapView, tilesFor, zoomed } from "./answer-map";
 
@@ -200,7 +200,7 @@ function AnswerCardView({ card, runId }: { card: AnswerCard; runId: string }) {
             tone="ink"
             style={[styles.bold, styles.link]}
             accessibilityRole="link"
-            onPress={() => openPage(url)}
+            onPress={() => openLink(url)}
             suppressHighlighting={false}
           >
             {card.title}
@@ -251,7 +251,7 @@ function ImageCell({ card, runId }: { card: AnswerCard; runId: string }) {
   if (!url) return <View style={cell}>{picture}</View>;
   return (
     <Pressable
-      onPress={() => openPage(url)}
+      onPress={() => openLink(url)}
       accessibilityRole="link"
       accessibilityLabel={card.credit ?? card.title}
       style={({ pressed }) => [cell, pressed && styles.pressed]}
@@ -303,7 +303,7 @@ export function AnswerSources({ sources }: { sources: AnswerSource[] }) {
           {sources.map((s) => (
             <Pressable
               key={s.url}
-              onPress={() => openPage(s.url)}
+              onPress={() => openLink(s.url)}
               accessibilityRole="link"
               style={({ pressed }) => [styles.sourceRow, pressed && styles.pressed]}
             >

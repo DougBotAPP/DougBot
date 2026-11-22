@@ -139,9 +139,9 @@ function placeOf(pose, frame) {
  * The head and what it does to the ground: on the day's glass, black with the shadows it casts; on the night's stage,
  * in glass of the color with the light it gives. `light` is the night's light (grey for the tinted look).
  */
-function figure(icon, frame, light) {
+function figure(icon, frame, light, eyes = true) {
   const c = light ?? hexOf(icon.color);
-  const olhar = ICON_LOOKS[icon.face] ?? "normal";
+  const olhar = eyes ? (ICON_LOOKS[icon.face] ?? "normal") : "sem-olhos";
   const p = placeOf(icon.pose, frame);
   const s = (p.scale / HEAD) * (frame === "adaptive" ? ADAPTIVE.spread : 1);
   const at = (dy, scale = p.scale) => [p.cx, p.cy + dy * SIDE * (scale / HEAD)];
@@ -233,6 +233,16 @@ export function iconSvg(icon, layer = "whole") {
     );
   }
   return svg(ground(i) + figure(i, "icon"));
+}
+
+/**
+ * The icon in two layers, for the apps that animate the logo (docs/adr/doug-0060-animations.md): the ground alone and
+ * the head with its shadows, without eyes (the apps draw and move the eyes over it, `@dougbot/ui/motion/doug-face`).
+ * Laid one over the other with eyes where the drawer puts them, they are `iconSvg(icon)`.
+ */
+export function iconParts(icon) {
+  const i = { ...SHIPPED_ICON, ...icon };
+  return { ground: svg(ground(i)), figure: svg(figure(i, "icon", undefined, false)) };
 }
 
 /** A made icon's id, as the build names its files: `made-night-pink-wink`, and `…-peek` leaning. */

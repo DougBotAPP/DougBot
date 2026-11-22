@@ -180,10 +180,11 @@ test("its greeting of a newcomer is the one ask only until they answer it, whate
   expect(welcomeOpen(undefined, true)).toBe(false);
 });
 
-test("the right hand's conversation draws the checklist; Início shows who waits on your reply instead (doug-0014)", () => {
+test("the right hand's conversation draws the checklist; Início's Decisões widget shows what waits on you (doug-0014, redesign)", () => {
   const src = (f: string) => readFileSync(new URL(`../../src/features/${f}`, import.meta.url), "utf8");
   expect(src("right-hand/Intro.tsx")).toContain("<FirstRunCard agent={agent} channelId={channelId} />");
-  expect(src("chats/ChatsScreen.tsx")).toContain("<HomeWaiting ");
+  expect(src("chats/ChatsScreen.tsx")).toContain("<HomeWidgets />");
+  expect(src("home/WidgetBodies.tsx")).toContain("useDecisions()");
   // The apps row names what it reads, as the web's does, never "Sem apps" with apps connected; an invitation waiting
   // finishes the people row, saying who; a personal workspace's rows read its own words (ADR 0159).
   const card = src("right-hand/FirstRun.tsx");
@@ -245,7 +246,8 @@ test("its DM, cards and profile treat it apart through the one shared helper", (
   const chat = src("chat/ChatScreen.tsx");
   expect(chat).toContain("isRightHand(dmAgent)");
   expect(chat).not.toContain('t("rightHand.composerHint")');
-  expect(chat).toMatch(/dmComputer = dmAgentId && !isThread && !rightHand/);
+  // The bar keeps only the pencil and "···" (the redesign): no computer button for any agent there.
+  expect(chat).not.toContain("<DmComputerButton");
   // Its profile's Ajustes are its own settings (its AI is each person's there), and it answers to no agent.
   const profile = src("agents/AgentProfileScreen.tsx");
   expect(profile).toContain("rightHand || !teamAgent");
@@ -270,9 +272,10 @@ test("it waves on the person's first visit only: its DM never read by them, on a
   // again; under the greeting, decorative, playing once.
   const chat = readFileSync(new URL("../../src/features/chat/ChatScreen.tsx", import.meta.url), "utf8");
   expect(chat).toContain('useRightHandWave(orgId, rightHand && dmAgent ? dmAgent.id : "")');
+  // Drawn only where the conversation is still empty (the redesign starts a conversation with its messages).
   expect(
     chat.match(/<RightHandIntro agent=\{dmAgent\} channelId=\{channelId\} waveFrom=\{waveFrom\} \/>/g),
-  ).toHaveLength(2);
+  ).toHaveLength(1);
   const intro = readFileSync(new URL("../../src/features/right-hand/Intro.tsx", import.meta.url), "utf8");
   expect(intro).toMatch(/mood="wave"[\s\S]*playFor=\{WAVE_SECONDS\}[\s\S]*from=\{waveFrom\}/);
   expect(intro).toContain('importantForAccessibility="no-hide-descendants"');

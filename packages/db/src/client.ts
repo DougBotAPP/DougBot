@@ -96,6 +96,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "icon" text`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo" text`,
+  // An idea that is a routine to make (`context_proposals.routine`, docs/adr/doug-0055-redesign-vidro.md).
+  `ALTER TABLE "context_proposals" ADD COLUMN IF NOT EXISTS "routine" jsonb`,
   // An AI account's place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14); read only by the next line.
   `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_rank" integer`,
   // Its place in the order of use (official migration 0288_next_account_order, ADR 0041 §6), one order with the
@@ -216,6 +218,8 @@ export const EXTRA_COLUMNS = [
   // says, and the Drive file it became for a member's conversation with the agent.
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "seen" text`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "artifact_id" uuid`,
+  // Reactions on a message, by who reacted (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21).
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "reactions" jsonb`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (
@@ -659,6 +663,13 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_lists_org_client" ON "portal_lists" ("org_id", "client", "position")`,
+  // A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22).
+  `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "starts_on" text`,
+  `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "ends_on" text`,
+  // Whether the workers' one pass gave a list made before weeks existed its week (`backfillListWeeks`, never at boot:
+  // a card's date is tenant data). Null: not yet; lists made from now on are born marked.
+  `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "week_backfilled" boolean`,
+  `ALTER TABLE "portal_lists" ALTER COLUMN "week_backfilled" SET DEFAULT true`,
   `CREATE TABLE IF NOT EXISTS "portal_labels" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -724,6 +735,46 @@ export const EXTRA_COLUMNS = [
     "ended_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "phone_calls_org_id_created_at_index" ON "phone_calls" ("org_id", "created_at")`,
+  // Each person's own number for "Me ligue" (docs/adr/doug-0055-redesign-vidro.md).
+  `CREATE TABLE IF NOT EXISTS "person_phones" (
+    "user_id" text PRIMARY KEY NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "number" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  // A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md).
+  `CREATE TABLE IF NOT EXISTS "conversation_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "started_by" text REFERENCES "users"("id") ON DELETE set null,
+    "started_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "continues_id" uuid,
+    "spans" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "held_run_ids" jsonb NOT NULL DEFAULT '[]'::jsonb
+  )`,
+  `CREATE INDEX IF NOT EXISTS "conversation_sessions_org_id_channel_id_started_at_index" ON "conversation_sessions" ("org_id", "channel_id", "started_at")`,
+  // A closed session compacted into knowledge (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
+  `CREATE TABLE IF NOT EXISTS "session_summaries" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "session_id" uuid,
+    "closed_by" uuid NOT NULL,
+    "from_at" timestamp with time zone,
+    "until_at" timestamp with time zone NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending',
+    "title" text,
+    "summary" text,
+    "digest" jsonb,
+    "distilled" jsonb,
+    "item_id" uuid,
+    "items" integer NOT NULL DEFAULT 0,
+    "last_error" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "session_summaries_closed_by_index" ON "session_summaries" ("closed_by")`,
+  `CREATE INDEX IF NOT EXISTS "session_summaries_org_id_channel_id_until_at_index" ON "session_summaries" ("org_id", "channel_id", "until_at")`,
   // The voice of the calls (docs/adr/doug-0035-phone-calls.md, addendum 2026-11-19): chosen per workspace, offered by
   // the line, and kept on each call with what it cost in credits.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text NOT NULL DEFAULT 'gpt-live'`,

@@ -11,3 +11,5 @@
 *.keystore
 *.jks
 credentials.json
+# The screen harness copies Skia's CanvasKit here when it starts (harness/up.sh).
+/public/canvaskit.wasm

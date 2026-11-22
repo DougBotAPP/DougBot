@@ -10,7 +10,8 @@ import { openBrowserAsync } from "expo-web-browser";
 import type { TFunction } from "i18next";
 import type { ReactElement, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { paysHere } from "@/lib/store";
 import {
   Button,
@@ -261,22 +262,17 @@ export function StepText({ children }: { children: ReactNode }) {
   );
 }
 
-/** Opens a maker's own page (a sign-in, its settings, where a key is made) in the in-app browser. */
-export function openPage(href: string) {
-  void openBrowserAsync(href).catch(() => Linking.openURL(href));
-}
-
 /** A stored key its provider refused: why, in the provider's words too, and the page that fixes it. */
 export function alertKeyRefused(t: TFunction, refusal: NonNullable<ReturnType<typeof keyRefusal>>) {
   Alert.alert(refusal.text, undefined, [
     { text: t("common.close"), style: "cancel" },
-    ...(refusal.href ? [{ text: refusal.site, onPress: () => openPage(refusal.href) }] : []),
+    ...(refusal.href ? [{ text: refusal.site, onPress: () => openLink(refusal.href) }] : []),
   ]);
 }
 
 /**
  * One of our own website's pages the app was opened with but can't show: the in-app browser only. Handing it to the
- * system (`openPage`'s fallback) would give a link the app is verified for back to the app, in a loop.
+ * system (`openLink`'s fallback) would give a link the app is verified for back to the app, in a loop.
  */
 export function openOwnPage(href: string) {
   setTimeout(() => void openBrowserAsync(href).catch(() => undefined), 0);
@@ -302,7 +298,7 @@ export function OpenPage({
       label={label}
       onPress={() => {
         onOpened?.();
-        openPage(href);
+        openLink(href);
       }}
     />
   );

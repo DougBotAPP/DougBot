@@ -4,7 +4,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
-import { appHeaders, readCookie } from "@/lib/auth";
+import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { router } from "@/ui/navigation";
 import { resolveDownloadUrl, type ShareSource, safeFileName, shareSource } from "./logic";
@@ -27,6 +27,15 @@ async function remote(api: ApiClient, orgId: string, id: string, version?: numbe
   const r = resolveDownloadUrl(serverUrl(), url);
   return { uri: r.uri, headers: r.needsSession ? appHeaders(await readCookie()) : {} };
 }
+
+/**
+ * A picture's small copy (the server's `…/artifacts/{id}/picture?size=thumb`, the one a decision's row shows): drawn at
+ * once under the full file while its link and bytes come, so a picture is never a black tile on the way.
+ */
+export const thumbSource = (orgId: string, id: string): RemoteFile => ({
+  uri: `${serverUrl()}/api/app/organizations/${encodeURIComponent(orgId)}/artifacts/${encodeURIComponent(id)}/picture?size=thumb`,
+  headers: appHeaders(lastCookie()),
+});
 
 /** The link to show a picture or a PDF (refreshed before it expires). */
 export function useRemoteFile(orgId: string, id: string | null, version?: number) {

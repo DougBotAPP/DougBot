@@ -17,6 +17,7 @@ import {
   getPortalClient,
   listPortalClients,
   makeClientLink,
+  memberPortalPicture,
   myPortalWork,
   PORTAL_COLUMNS,
   PORTAL_SEND_FILES,
@@ -28,15 +29,18 @@ import {
   portalClientNaming,
   portalClientSettingsOf,
   portalHere,
+  portalItemThumbnail,
   portalLogoPath,
   portalNoticeActorOf,
   portalNoticeSettingsOf,
   portalOverview,
   portalPipeline,
   portalPlan,
+  portalPostPictures,
   portalQueueOf,
   portalTaskRefs,
   portalToSchedule,
+  realDay,
   recordAudit,
   removePortalClient,
   removePortalClientLogo,
@@ -91,11 +95,26 @@ const PortalClient = z
     locale: z.string().nullable(),
     link: z.string().nullable().openapi({ description: "The client's page's own address; null while revoked." }),
     revoked: z.boolean(),
+    visitedAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "When the client last opened its newest link (within five minutes); null: never." }),
     createdAt: z.string(),
   })
   .openapi("PortalClient");
 const ClientId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
-const CardId = z.string().regex(/^c-[0-9a-f]{6,32}$/);
+/**
+ * A board's id as either portal mints it: the bridge's (`c-…`, `l-…`, `e-…`, `m-…`, ADR 9001) or the installation's
+ * own portal's, a UUID (`createEmbeddedApprovalPortal`, docs/adr/doug-0031-embedded-approval-portal.md). Accepting
+ * only the bridge's shape refused every move, add and edit on a server's own portal.
+ */
+const portalId = (prefix: string) =>
+  z
+    .string()
+    .regex(
+      new RegExp(`^(?:${prefix}-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`, "i"),
+    );
+const CardId = portalId("c");
 const ItemId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/);
 const Counts = z.object({
   todo: z.number().int(),
@@ -189,13 +208,27 @@ const PlanCard = Card.extend({
   postOn: z.string().nullable(),
   link: z.string().nullable(),
 }).openapi("PortalPlanCard");
-const ListId = z.string().regex(/^l-[0-9a-f]{6,32}$/);
-const LabelId = z.string().regex(/^e-[0-9a-f]{6,32}$/);
+const ListId = portalId("l");
+const LabelId = portalId("e");
 const ListKind = z.enum(PORTAL_LIST_KINDS).openapi({
   description:
     "`plan`: a list of the strategic schedule. `materials`: the client's materials (logins, links), no work.",
 });
-const List = z.object({ id: z.string(), name: z.string(), kind: ListKind }).openapi("PortalList");
+/** A day that exists, `YYYY-MM-DD` (never "2027-02-30"). */
+const Day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => realDay(v) !== null, { message: "That day doesn't exist" });
+/** A schedule list's own week: its first and last day, at most a week apart. */
+const Week = z
+  .object({ from: Day, to: Day })
+  .refine((w) => w.from <= w.to && (Date.parse(w.to) - Date.parse(w.from)) / 86_400_000 <= 6, {
+    message: "A week runs forward, seven days at most",
+  })
+  .openapi("PortalWeek");
+const List = z
+  .object({ id: z.string(), name: z.string(), kind: ListKind, week: Week.nullable().optional() })
+  .openapi("PortalList");
 const Label = z.object({ id: z.string(), name: z.string(), color: z.enum(PORTAL_LABEL_COLORS) }).openapi("PortalLabel");
 const ListName = z.string().trim().min(1).max(80);
 const LabelName = z.string().trim().min(1).max(40);
@@ -216,7 +249,14 @@ const CardFields = {
   type: z.enum(PORTAL_TYPES),
   state: z.enum(PORTAL_CARD_STATES),
   caption: z.string().max(5000),
-  date: z.string().max(40).nullable(),
+  // Free text ("semana que vem" too), but a day written as one must exist: never "2027-02-30".
+  date: z
+    .string()
+    .max(40)
+    .nullable()
+    .refine((v) => v === null || !/^\d{4}-\d{2}-\d{2}/.test(v) || realDay(v) !== null, {
+      message: "That day doesn't exist",
+    }),
   editor: z.string().max(40).nullable(),
   owner: z.string().max(120).nullable(),
   note: z.string().max(2000),
@@ -224,6 +264,7 @@ const CardFields = {
   produceOn: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((v) => realDay(v) !== null, { message: "That day doesn't exist" })
     .nullable(),
   list: ListId.nullable(),
   order: z.number().finite(),
@@ -629,6 +670,34 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
+  // A post's thumbnail for the apps' lists (Decisões' rows): its cover, first picture or video's first frame as a small
+  // WebP (`portalItemThumbnail`), for the workspace's members as every portal read; its Review files read as their
+  // full copies are. `v` (the post's version) names it, so a phone keeps it for good; 404 when there is nothing to show
+  // and the app keeps its icon. Shown in an <img>: its own type, never sniffed, never a page.
+  app.get("/organizations/:orgId/portal/clients/:client/items/:itemId/thumbnail", async (c) => {
+    const orgId = c.req.param("orgId");
+    const userId = c.get("user").id;
+    await requirePermission(db, userId, orgId, "read");
+    const files = deps.extras?.artifacts;
+    if (!adapters.approvalPortal || !files) return portalOff(c);
+    const thumb = await portalItemThumbnail(
+      { db, artifacts: files, blobs: adapters.platformBlobs },
+      userId,
+      orgId,
+      c.req.param("client"),
+      c.req.param("itemId"),
+    );
+    if (!thumb) return apiError(c, 404, "portal.no_thumbnail", "This post has no picture to show");
+    return new Response(thumb.body, {
+      headers: {
+        "content-type": thumb.contentType,
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox",
+        "cache-control": c.req.query("v") ? "private, max-age=31536000, immutable" : "private, max-age=300",
+      },
+    });
+  });
+
   app.openapi(
     createRoute({
       method: "patch",
@@ -764,7 +833,7 @@ export function portalRoutes(deps: AppDeps) {
       security,
       summary: "Everything not posted yet across every client, one entry each: the overview's pipeline (members)",
       description:
-        "A team's card or a post at the portal no card stands for, with its stage, the members on it, its production and post dates, whether it is late, and the client's note when it waits on an adjustment.",
+        "A team's card or a post at the portal no card stands for, with its stage, the members on it, its production and post dates, whether it is late, and the client's note when it waits on an adjustment (and when it was written), and a card's first file.",
       request: { params: OrgParams },
       responses: {
         200: json(
@@ -784,6 +853,12 @@ export function portalRoutes(deps: AppDeps) {
                 postOn: z.string().nullable(),
                 late: z.boolean(),
                 note: z.string().nullable(),
+                noteAt: z.string().nullable(),
+                file: z.object({ id: z.string(), name: z.string() }).nullable(),
+                picture: z.string().nullable().openapi({
+                  description:
+                    "A post with no Drive file (sent with no card): its picture at this server's portal, read at `…/portal/pictures/{picture}`; null: none.",
+                }),
                 link: z.string().nullable(),
                 review: CardReview,
                 updatedAt: z.number(),
@@ -802,7 +877,19 @@ export function portalRoutes(deps: AppDeps) {
       const out = await guarded(c, (portal) => portalPipeline(portal, undefined, undefined, reviewsOf(orgId)));
       if (!out.ok) return out.response;
       const { hidden } = await portalClientNaming(db, orgId);
-      return c.json({ ...out.value, entries: out.value.entries.filter((e) => !hidden.has(e.client)) }, 200);
+      const entries = out.value.entries.filter((e) => !hidden.has(e.client));
+      const pictures = await portalPostPictures(
+        db,
+        orgId,
+        entries.filter((e) => e.kind === "post" && !e.file).map((e) => e.id),
+      );
+      return c.json(
+        {
+          ...out.value,
+          entries: entries.map((e) => ({ ...e, picture: e.file ? null : (pictures.get(e.id) ?? null) })),
+        },
+        200,
+      );
     },
   );
 
@@ -920,15 +1007,15 @@ export function portalRoutes(deps: AppDeps) {
       summary: "Add a list to a client's schedule; a name it already has answers that list (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
-        body: body(z.object({ name: ListName, kind: ListKind.optional() })),
+        body: body(z.object({ name: ListName, kind: ListKind.optional(), week: Week.nullable().optional() })),
       },
       responses: { 200: json(z.object({ list: List })), 502: unavailable, ...errors, 404: off },
     }),
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
-      const { name, kind } = c.req.valid("json");
-      const out = await guarded(c, (portal) => portal.createList(client, name, kind));
+      const { name, kind, week } = c.req.valid("json");
+      const out = await guarded(c, (portal) => portal.createList(client, name, kind, week ?? null));
       return out.ok ? c.json({ list: out.value }, 200) : out.response;
     },
   );
@@ -960,13 +1047,15 @@ export function portalRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/portal/lists/{listId}",
       tags,
       security,
-      summary: "Rename a list, or move it between the schedule and the client's materials (assign_work)",
+      summary: "Rename a list, set its week, or move it between the schedule and the client's materials (assign_work)",
       request: {
         params: OrgParams.extend({ listId: ListId }),
         body: body(
           z
-            .object({ name: ListName.optional(), kind: ListKind.optional() })
-            .refine((v) => v.name !== undefined || v.kind !== undefined, { message: "Give a name or a kind" }),
+            .object({ name: ListName.optional(), kind: ListKind.optional(), week: Week.nullable().optional() })
+            .refine((v) => v.name !== undefined || v.kind !== undefined || v.week !== undefined, {
+              message: "Give a name, a kind or a week",
+            }),
         ),
       },
       responses: { 200: json(z.object({ list: List })), 502: unavailable, ...errors, 404: off },
@@ -974,13 +1063,20 @@ export function portalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, listId } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
-      const { name, kind } = c.req.valid("json");
+      const { name, kind, week } = c.req.valid("json");
       const out = await guarded(c, async (portal) => {
-        let list = name !== undefined ? await portal.renameList(listId, name) : null;
+        // The week goes first: an outside portal from before weeks answers without it (its write changed nothing),
+        // and then nothing else is written either, so the request is applied whole or refused whole.
+        let list = week !== undefined ? await portal.setListWeek(listId, week) : null;
+        if (week && !list?.week) return null;
+        if (name !== undefined) list = await portal.renameList(listId, name);
         if (kind !== undefined) list = await portal.setListKind(listId, kind);
         return list as NonNullable<typeof list>;
       });
-      return out.ok ? c.json({ list: out.value }, 200) : out.response;
+      if (!out.ok) return out.response;
+      // Said in plain words, never a silent save.
+      if (!out.value) return apiError(c, 409, "portal.no_weeks", "This approval portal doesn't keep a list's week");
+      return c.json({ list: out.value }, 200);
     },
   );
 
@@ -1286,6 +1382,15 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
+  // A post's picture at this server's portal, for the workspace's members: the overview's picture of a post sent with
+  // no card (`picture` in the pipeline). A file id names one version's file, which never changes: cached for good.
+  app.get("/organizations/:orgId/portal/pictures/:fileId", async (c) => {
+    const orgId = c.req.param("orgId");
+    await requirePermission(db, c.get("user").id, orgId, "read");
+    const file = await memberPortalPicture({ db, blobs: adapters.platformBlobs }, orgId, c.req.param("fileId"));
+    return file ? imageFile(file) : c.json({ error: { code: "not_found", message: "No such picture" } }, 404);
+  });
+
   // The logo's file, for the org's members, like a channel's photo. The name is a content hash: cached for good.
   app.get("/portal-logos/:orgId/:client/:file", async (c) =>
     imageFile(
@@ -1329,7 +1434,7 @@ export function portalRoutes(deps: AppDeps) {
       security,
       summary: "Delete a comment: one's own, or any with assign_work",
       request: {
-        params: OrgParams.extend({ cardId: CardId, commentId: z.string().regex(/^m-[0-9a-f]{6,32}$/) }),
+        params: OrgParams.extend({ cardId: CardId, commentId: portalId("m") }),
       },
       responses: { 200: json(z.object({ card: Card })), 502: unavailable, ...errors, 404: off },
     }),

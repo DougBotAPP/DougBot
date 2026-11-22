@@ -5,10 +5,11 @@ import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, ProviderLogo, useToast } from "@/ui";
-import { Note, openPage } from "../ai/parts";
+import { Note } from "../ai/parts";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors } from "../shared/hooks";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
@@ -27,7 +28,7 @@ export function AppsScreen() {
   const list = useApps(orgId);
   const { disconnect, revokeToken } = useAppActions(orgId);
   const title = t("settings.section.apps");
-  const connect = () => openPage(appsSettingsUrl(serverUrl(), orgId));
+  const connect = () => openLink(appsSettingsUrl(serverUrl(), orgId));
   if (!list.data) {
     return (
       <SettingsPage title={title}>

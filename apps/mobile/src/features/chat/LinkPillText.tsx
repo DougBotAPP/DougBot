@@ -2,9 +2,9 @@ import { type LinkPill, linkPillLabel, linkPillText } from "@dougbot/client/lib/
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import { Icon, type IconName } from "@/ui";
-import { openPage } from "../ai/parts";
 import { brandOf, iconUri } from "../connectors/logic";
 import { useColors } from "../shared/hooks";
 
@@ -27,7 +27,7 @@ export function LinkPillText({ href, pill }: { href: string; pill: LinkPill }) {
       accessibilityRole="link"
       accessibilityLabel={linkPillLabel(t, pill)}
       accessibilityHint={href}
-      onPress={() => openPage(href)}
+      onPress={() => openLink(href)}
       style={[styles.pill, { backgroundColor: c.sunken, color: c.ink }]}
     >
       {uri ? (

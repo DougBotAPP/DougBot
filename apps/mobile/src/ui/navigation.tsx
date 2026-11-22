@@ -150,17 +150,23 @@ export function useLargeTitleOptions(): NativeStackNavigationOptions {
 }
 
 /**
- * The stack inside a tab (Conversas, Agentes, Atividade): its root screen gets the native large title.
- * The title is set here too so the first frame already has it.
+ * The stack inside a tab (Conversas, Portal, Decisões, Revisão, Ferramentas). The title is set here too so the first
+ * frame already has it.
  */
 export function TabStack({ title }: { title: string }) {
-  const options = useLargeTitleOptions();
+  // The redesign's tab roots draw their own top (`TabScreen`: the logo, "+", the face, the small title and search),
+  // so the stack shows no native bar; the title still names the screen for VoiceOver and the back buttons.
   return (
-    <Stack screenOptions={options}>
+    <Stack screenOptions={TAB_ROOT_OPTIONS}>
       <Stack.Screen name="index" options={{ title }} />
     </Stack>
   );
 }
+
+const TAB_ROOT_OPTIONS: NativeStackNavigationOptions = {
+  headerShown: false,
+  contentStyle: { backgroundColor: "transparent" },
+};
 
 /**
  * The stack of Início: its root has no large title (the greeting over the sky is the large title). The
@@ -275,19 +281,49 @@ export function useFormSheetOptions(
   const colors = useMemo(() => sheetColors(screen, scheme), [screen, scheme]);
   const key = typeof detents === "string" ? detents : detents.join(",");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the detents array
-  return useMemo<NativeStackNavigationOptions>(
-    () => ({
+  return useMemo<NativeStackNavigationOptions>(() => {
+    // One white card in light; in dark the lifted sheet either way.
+    const fill = background === "raised" ? screen.raised : colors.grouped;
+    if (Platform.OS === "web") return webSheetOptions(detents, fill, scheme);
+    return {
       headerShown: false,
       presentation: "formSheet",
       sheetAllowedDetents: detents,
       sheetGrabberVisible: true,
       ...(Platform.OS === "ios" && !legacyBlur ? null : { sheetCornerRadius: 28 }),
       sheetExpandsWhenScrolledToEdge: true,
-      // One white card in light; in dark the lifted sheet either way.
-      contentStyle: { backgroundColor: background === "raised" ? screen.raised : colors.grouped },
-    }),
-    [key, background, colors, screen],
-  );
+      contentStyle: { backgroundColor: fill },
+    };
+  }, [key, background, colors, screen, scheme]);
+}
+
+/**
+ * The phone app has no sheets on the web, where only the screen harness runs it (harness/README.md): there a form
+ * sheet is drawn as iOS shows one at its first detent, over the screen it opened from, so a screenshot compares with
+ * its mockup. The veil is the sheet's own spread shadow; nothing of the phone's own sheets changes.
+ */
+function webSheetOptions(
+  detents: number[] | "fitToContents",
+  fill: string,
+  scheme: "light" | "dark",
+): NativeStackNavigationOptions {
+  const first = typeof detents === "string" ? null : (detents[0] ?? 1);
+  return {
+    headerShown: false,
+    presentation: "transparentModal",
+    contentStyle: {
+      // A top in percent is of the screen's height (a margin's would be of its width).
+      // A sheet that fits its content: pinned to the foot at its own height (a column's `marginTop: auto` collapsed it).
+      ...(first === null
+        ? { position: "absolute", left: 0, right: 0, bottom: 0 }
+        : { position: "absolute", left: 0, right: 0, bottom: 0, top: `${Math.round((1 - first) * 100)}%` }),
+      backgroundColor: fill,
+      borderTopLeftRadius: 32,
+      borderTopRightRadius: 32,
+      overflow: "hidden",
+      boxShadow: `0px 0px 0px 100vmax ${scheme === "dark" ? "rgba(0, 0, 0, 0.55)" : "rgba(13, 14, 12, 0.25)"}`,
+    },
+  };
 }
 
 /**

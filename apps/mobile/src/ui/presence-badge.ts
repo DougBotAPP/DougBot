@@ -83,14 +83,31 @@ export function badgeFills(presence: BadgePresence, dark: boolean, ring: string)
 }
 
 /**
- * Points per cell beside an avatar of `avatar` points: small faces (a header's pill) 0.9, list rows 1.1 (about 12
- * points with the ring), big profile faces 1.6.
+ * Points per cell beside an avatar of `avatar` points (the dot is 9 cells wide): small faces 0.8 (a 7 point dot), list
+ * rows 0.95 (about 9), big profile faces 1.3. Small: it sits outside the face's corner, where it only has to be seen.
  */
 export function badgeCell(avatar: number): number {
-  if (avatar <= 32) return 0.9;
-  if (avatar <= 56) return 1.1;
-  return 1.6;
+  if (avatar <= 32) return 0.8;
+  if (avatar <= 56) return 0.95;
+  return 1.3;
 }
 
-/** How far the badge hangs past the avatar's corner, in points (the ring overlaps the edge). */
-export const badgeOverhang = (cell: number) => Math.round(cell * 2.5);
+/** The ring in the surface's color round the dot, so it reads apart from the face: at least 1.5 points. */
+export const badgeRing = (cell: number) => Math.max(1.5, Math.round(cell * 1.75 * 4) / 4);
+
+/** The badge's side: the dot (9 cells) and its ring on each side, or the dot alone. */
+export const badgeSide = (cell: number, ringed: boolean) => cell * 9 + (ringed ? 2 * badgeRing(cell) : 0);
+
+/**
+ * Where the badge's box goes from the face's box (`right` and `bottom`, or `top`), in points: its center on the
+ * tile's own corner, outside the face (a tile's round corner leaves that point empty), never over the eyes. `top`:
+ * the corner above, for a face that fills its bottom right (the Doug's official logo, whose head peeks there).
+ */
+export function badgePlace(
+  side: number,
+  inset: number,
+  corner: "bottom" | "top",
+): { right: number; bottom?: number; top?: number } {
+  const half = side / 2;
+  return corner === "top" ? { right: inset - half, top: -half } : { right: inset - half, bottom: -half };
+}

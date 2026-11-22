@@ -145,7 +145,7 @@ async function seedContent() {
   await agent(
     el,
     "doug",
-    "Com os dados do JUNIN, a ROSA ajusta o roteiro e o SONY reaproveita a edição da V3. Previsão de entrega: quinta, 18h.",
+    "Com os dados do Junin, a Rosa ajusta o roteiro e o Sony reaproveita a edição da V3. Previsão de entrega: quinta, 18h.",
   );
 
   const fi = channels["fontes-invest"] as string;

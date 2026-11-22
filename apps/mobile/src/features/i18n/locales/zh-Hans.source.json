@@ -833,6 +833,27 @@
   "voice.seeAll": {
     "value": "See all"
   },
+  "voice.holdToRecord": {
+    "value": "Hold to record a voice message"
+  },
+  "voice.slideCancel": {
+    "value": "Slide to cancel"
+  },
+  "voice.recordingMessage": {
+    "value": "Recording a voice message"
+  },
+  "voice.deleteTake": {
+    "value": "Delete the recording"
+  },
+  "voice.sendTake": {
+    "value": "Send the voice message"
+  },
+  "voice.lockHint": {
+    "value": "Slide up to keep recording hands free"
+  },
+  "voice.tooShort": {
+    "value": "Too short: hold a little longer"
+  },
   "chat.someone": {
     "value": "Someone"
   },
@@ -3104,6 +3125,15 @@
   "files.type.text": {
     "value": "Text"
   },
+  "files.type.spreadsheet": {
+    "value": "Spreadsheet"
+  },
+  "files.type.slides": {
+    "value": "Presentation"
+  },
+  "files.type.canvas": {
+    "value": "Canvas"
+  },
   "files.type.file": {
     "value": "File"
   },
@@ -3506,6 +3536,15 @@
   "drive.type.documents": {
     "value": "Documents"
   },
+  "drive.type.spreadsheets": {
+    "value": "Spreadsheets"
+  },
+  "drive.type.presentations": {
+    "value": "Presentations"
+  },
+  "drive.type.canvases": {
+    "value": "Canvases"
+  },
   "drive.type.images": {
     "value": "Images"
   },
@@ -3532,6 +3571,15 @@
   },
   "drive.kind.image": {
     "value": "Image"
+  },
+  "drive.kind.spreadsheet": {
+    "value": "Spreadsheet"
+  },
+  "drive.kind.slides": {
+    "value": "Presentation"
+  },
+  "drive.kind.canvas": {
+    "value": "Canvas"
   },
   "drive.kind.file": {
     "value": "File"
@@ -4085,6 +4133,12 @@
   },
   "toSchedule.past": {
     "value": "Pick a time that hasn't passed yet"
+  },
+  "agentLite.editGets": {
+    "value": "What it gets"
+  },
+  "agentLite.editGetsHelp": {
+    "value": "Turn off what it shouldn't get. You can give it later."
   },
   "agentLite.uses": {
     "value": "Can use"
@@ -8426,33 +8480,6 @@
   "brand.source": {
     "value": "DougBot source code"
   },
-  "files.type.spreadsheet": {
-    "value": "Spreadsheet"
-  },
-  "files.type.slides": {
-    "value": "Presentation"
-  },
-  "files.type.canvas": {
-    "value": "Canvas"
-  },
-  "drive.type.spreadsheets": {
-    "value": "Spreadsheets"
-  },
-  "drive.type.presentations": {
-    "value": "Presentations"
-  },
-  "drive.type.canvases": {
-    "value": "Canvases"
-  },
-  "drive.kind.spreadsheet": {
-    "value": "Spreadsheet"
-  },
-  "drive.kind.slides": {
-    "value": "Presentation"
-  },
-  "drive.kind.canvas": {
-    "value": "Canvas"
-  },
   "live.status.opening": {
     "value": "Opening…"
   },
@@ -8966,10 +8993,892 @@
   "live.doc.notHere": {
     "value": "This part is edited on the computer"
   },
-  "agentLite.editGets": {
-    "value": "What it gets"
+  "vidro.place.chats": {
+    "value": "Chats"
   },
-  "agentLite.editGetsHelp": {
-    "value": "Turn off what it shouldn't get. You can give it later."
+  "vidro.place.portal": {
+    "value": "Portal"
+  },
+  "vidro.place.decisions": {
+    "value": "Decisions"
+  },
+  "vidro.place.review": {
+    "value": "Review"
+  },
+  "vidro.place.tools": {
+    "value": "Tools"
+  },
+  "vidro.waiting": {
+    "value": {
+      "one": "{{count}} waiting",
+      "other": "{{count}} waiting"
+    }
+  },
+  "vidro.new": {
+    "value": "New"
+  },
+  "vidro.settings": {
+    "value": "Settings"
+  },
+  "vidro.search": {
+    "value": "Search"
+  },
+  "vidro.sheet.switch": {
+    "value": "Switch"
+  },
+  "vidro.sheet.account": {
+    "value": "Your account"
+  },
+  "vidro.sheet.general": {
+    "value": "Company"
+  },
+  "vidro.sheet.members": {
+    "value": "People and agents"
+  },
+  "vidro.sheet.connectors": {
+    "value": "Connected apps"
+  },
+  "vidro.sheet.usage": {
+    "value": "AI and plan"
+  },
+  "vidro.sheet.developer": {
+    "value": "Developer"
+  },
+  "vidro.toolName.team": {
+    "value": "Team"
+  },
+  "vidro.toolLive.issues": {
+    "value": "{{count}} in progress"
+  },
+  "vidro.toolLive.routines": {
+    "value": "{{count}} automatic"
+  },
+  "vidro.toolLive.routinesOne": {
+    "value": "1 automatic"
+  },
+  "vidro.toolLive.whatsapp": {
+    "value": "{{count}} new conversations"
+  },
+  "vidro.toolLive.whatsappOne": {
+    "value": "1 new conversation"
+  },
+  "vidro.toolLive.team": {
+    "value": "{{agents}} agents · {{people}} people"
+  },
+  "vidro.toolLine.issues": {
+    "value": "what the team is doing"
+  },
+  "vidro.toolLine.routines": {
+    "value": "what runs on its own"
+  },
+  "vidro.toolLine.drive": {
+    "value": "everything the team made"
+  },
+  "vidro.toolLine.calendar": {
+    "value": "your day"
+  },
+  "vidro.toolLine.whatsapp": {
+    "value": "your numbers"
+  },
+  "vidro.toolLine.dashboards": {
+    "value": "the week's numbers"
+  },
+  "vidro.toolLine.media": {
+    "value": "pictures and videos"
+  },
+  "vidro.toolLine.team": {
+    "value": "agents and people"
+  },
+  "vidro.toolLine.proposals": {
+    "value": "agents' ideas"
+  },
+  "vidro.toolLine.kanban": {
+    "value": "boards and cards"
+  },
+  "vidro.toolLine.wiki": {
+    "value": "what the team knows"
+  },
+  "vidro.toolLine.vault": {
+    "value": "logins and keys"
+  },
+  "vidro.toolLine.computer": {
+    "value": "where agents work"
+  },
+  "vidro.toolLine.people": {
+    "value": "who is in the workspace"
+  },
+  "vidro.toolLine.settings": {
+    "value": "what you can change"
+  },
+  "vidro.toolLine.review": {
+    "value": "videos to review"
+  },
+  "vidro.toolLine.portal": {
+    "value": "your clients"
+  },
+  "vidro.toolLine.search": {
+    "value": "find anything"
+  },
+  "vidro.home.w.decisions": {
+    "value": "Decisions"
+  },
+  "vidro.home.w.changes": {
+    "value": "Changes"
+  },
+  "vidro.home.w.working": {
+    "value": "Team now"
+  },
+  "vidro.home.w.agenda": {
+    "value": "Today's agenda"
+  },
+  "vidro.home.w.portal": {
+    "value": "Portal"
+  },
+  "vidro.home.w.review": {
+    "value": "Review"
+  },
+  "vidro.home.w.deliveries": {
+    "value": "This week's work"
+  },
+  "vidro.home.w.aiUsage": {
+    "value": "AI usage"
+  },
+  "vidro.home.w.whatsapp": {
+    "value": "WhatsApp"
+  },
+  "vidro.home.w.tasks": {
+    "value": "Tasks"
+  },
+  "vidro.home.w.routines": {
+    "value": "Routines"
+  },
+  "vidro.home.sub.decisions": {
+    "value": "important ones"
+  },
+  "vidro.home.sub.changes": {
+    "value": "clients' requests"
+  },
+  "vidro.home.sub.working": {
+    "value": "who is working"
+  },
+  "vidro.home.sub.agenda": {
+    "value": "Google Calendar"
+  },
+  "vidro.home.sub.portal": {
+    "value": "approvals"
+  },
+  "vidro.home.sub.review": {
+    "value": "videos"
+  },
+  "vidro.home.sub.deliveries": {
+    "value": "chart"
+  },
+  "vidro.home.sub.aiUsage": {
+    "value": "of the plan"
+  },
+  "vidro.home.sub.whatsapp": {
+    "value": "new chats"
+  },
+  "vidro.home.sub.tasks": {
+    "value": "with you"
+  },
+  "vidro.home.sub.routines": {
+    "value": "automatic"
+  },
+  "vidro.home.waiting": {
+    "value": "waiting"
+  },
+  "vidro.home.fromClients": {
+    "value": "from clients"
+  },
+  "vidro.home.working": {
+    "value": "working"
+  },
+  "vidro.home.toApprove": {
+    "value": "to approve"
+  },
+  "vidro.home.toSee": {
+    "value": "to see"
+  },
+  "vidro.home.thisWeek": {
+    "value": "this week"
+  },
+  "vidro.home.ofPlan": {
+    "value": "of the plan"
+  },
+  "vidro.home.newChats": {
+    "value": "new"
+  },
+  "vidro.home.withYou": {
+    "value": "with you"
+  },
+  "vidro.home.automatic": {
+    "value": "automatic"
+  },
+  "vidro.home.nothingWaits": {
+    "value": "Nothing waits on you"
+  },
+  "vidro.home.readFailed": {
+    "value": "Couldn't read this now"
+  },
+  "vidro.home.noRequests": {
+    "value": "No requests"
+  },
+  "vidro.home.nobodyWorking": {
+    "value": "Nobody working now"
+  },
+  "vidro.home.withClient": {
+    "value": "with the client"
+  },
+  "vidro.home.clientsCount": {
+    "value": {
+      "one": "{{count}} client",
+      "other": "{{count}} clients"
+    }
+  },
+  "vidro.home.requests": {
+    "value": {
+      "one": "{{count}} request",
+      "other": "{{count}} requests"
+    }
+  },
+  "vidro.home.noVideos": {
+    "value": "No videos to see"
+  },
+  "vidro.home.allRead": {
+    "value": "All read"
+  },
+  "vidro.home.noTasks": {
+    "value": "No tasks with you"
+  },
+  "vidro.home.noRoutines": {
+    "value": "No routines yet"
+  },
+  "vidro.home.widget": {
+    "value": "Widget"
+  },
+  "vidro.home.addWidget": {
+    "value": "Add a widget"
+  },
+  "vidro.home.addTitle": {
+    "value": "Add a widget"
+  },
+  "vidro.home.addHint": {
+    "value": "Tap to add or remove"
+  },
+  "vidro.home.dragToOrder": {
+    "value": "Drag to reorder"
+  },
+  "vidro.home.done": {
+    "value": "Done"
+  },
+  "vidro.home.remove": {
+    "value": "Remove {{name}}"
+  },
+  "vidro.home.hold": {
+    "value": "Hold to edit the widgets"
+  },
+  "vidro.home.pinned": {
+    "value": "Pinned"
+  },
+  "vidro.home.clients": {
+    "value": "Clients"
+  },
+  "vidro.home.team": {
+    "value": "Team"
+  },
+  "vidro.chat.working": {
+    "value": "working…"
+  },
+  "vidro.chat.you": {
+    "value": "You"
+  },
+  "vidro.chat.newSession": {
+    "value": "New session"
+  },
+  "vidro.chat.earlierSessions": {
+    "value": "Earlier sessions"
+  },
+  "vidro.chat.noEarlierSessions": {
+    "value": "No earlier sessions here yet."
+  },
+  "vidro.chat.sessionsLoading": {
+    "value": "Loading the sessions…"
+  },
+  "vidro.chat.wholeConversation": {
+    "value": "The whole conversation"
+  },
+  "vidro.chat.sessionFrom": {
+    "value": "Session of {{day}}"
+  },
+  "vidro.chat.sessionFailed": {
+    "value": "The session didn't change. Try again."
+  },
+  "vidro.chat.sessionsLocal": {
+    "value": "For now only the screen starts over. The agent still remembers the earlier conversation."
+  },
+  "vidro.chat.sessionStartedBy": {
+    "value": "{{name}} started a new session"
+  },
+  "vidro.chat.sessionStartedByYou": {
+    "value": "You started a new session"
+  },
+  "vidro.chat.sessionNotAllowed": {
+    "value": "Only people who can write in this conversation can start a new session in it."
+  },
+  "vidro.chat.sessionSummarizing": {
+    "value": "Writing this session's summary…"
+  },
+  "vidro.chat.sessionSummaryFailed": {
+    "value": "This session's summary couldn't be written. Its messages are all there."
+  },
+  "vidro.chat.sessionDecided": {
+    "value": "Decided"
+  },
+  "vidro.chat.sessionStillOpen": {
+    "value": "Still open"
+  },
+  "vidro.chat.sessionFiles": {
+    "value": "Files"
+  },
+  "vidro.chat.see": {
+    "value": "see"
+  },
+  "vidro.chat.seeSteps": {
+    "value": "See the steps"
+  },
+  "vidro.chat.stepsTitle": {
+    "value": "What it is doing"
+  },
+  "vidro.chat.startedNow": {
+    "value": "{{name}} · started now"
+  },
+  "vidro.chat.startedAgo": {
+    "value": {
+      "one": "{{name}} · started {{count}} min ago",
+      "other": "{{name}} · started {{count}} min ago"
+    }
+  },
+  "vidro.chat.tabNow": {
+    "value": "Now"
+  },
+  "vidro.chat.tabScreen": {
+    "value": "Screen"
+  },
+  "vidro.chat.tabFiles": {
+    "value": "Files"
+  },
+  "vidro.chat.screenText": {
+    "value": "Watch {{name}}'s computer live while it works."
+  },
+  "vidro.chat.screenOpen": {
+    "value": "Open the screen"
+  },
+  "vidro.chat.filesText": {
+    "value": "What gets made shows in the conversation when it is done, and stays in Files."
+  },
+  "vidro.chat.filesOpen": {
+    "value": "Open Files"
+  },
+  "vidro.chat.stop": {
+    "value": "Stop"
+  },
+  "vidro.chat.idea": {
+    "value": "Give an idea"
+  },
+  "vidro.chat.liveVoice": {
+    "value": "Live voice"
+  },
+  "vidro.chat.liveVoiceWith": {
+    "value": "Live voice with {{name}}"
+  },
+  "vidro.chat.liveSince": {
+    "value": "Live voice · {{time}}"
+  },
+  "vidro.chat.shareScreen": {
+    "value": "Show your screen"
+  },
+  "vidro.chat.voiceOffTitle": {
+    "value": "Live voice isn't on yet"
+  },
+  "vidro.chat.voiceOffOwner": {
+    "value": "Turn it on in Settings › Voice, on DougBot on your computer. Then talk to your agents out loud here."
+  },
+  "vidro.chat.voiceOffAsk": {
+    "value": "Ask whoever runs this workspace to turn live voice on."
+  },
+  "vidro.chat.callMe": {
+    "value": "Call me"
+  },
+  "vidro.chat.callSomeone": {
+    "value": "Call someone"
+  },
+  "vidro.board.subtitle.plan": {
+    "value": "Strategic schedule"
+  },
+  "vidro.board.subtitle.materials": {
+    "value": "Materials"
+  },
+  "vidro.board.subtitle.stages": {
+    "value": "By stage"
+  },
+  "vidro.board.subtitle.posted": {
+    "value": "Posted"
+  },
+  "vidro.board.section.plan": {
+    "value": "Schedule"
+  },
+  "vidro.board.section.materials": {
+    "value": "Materials"
+  },
+  "vidro.board.view.board": {
+    "value": "Board"
+  },
+  "vidro.board.view.calendar": {
+    "value": "Calendar"
+  },
+  "vidro.board.back": {
+    "value": "Back"
+  },
+  "vidro.board.more": {
+    "value": "More options"
+  },
+  "vidro.board.search": {
+    "value": "Search the board"
+  },
+  "vidro.board.hideSearch": {
+    "value": "Close the search"
+  },
+  "vidro.board.byStage": {
+    "value": "See by stage"
+  },
+  "vidro.board.toPlan": {
+    "value": "Back to the schedule"
+  },
+  "vidro.board.postedCount": {
+    "value": "Posted ({{count}})"
+  },
+  "vidro.board.schedule": {
+    "value": {
+      "one": "Schedule {{count}} post",
+      "other": "Schedule {{count}} posts"
+    }
+  },
+  "vidro.board.calendar.byPost": {
+    "value": "Post date"
+  },
+  "vidro.board.calendar.byProduce": {
+    "value": "Production date"
+  },
+  "vidro.board.calendar.prev": {
+    "value": "Previous month"
+  },
+  "vidro.board.calendar.next": {
+    "value": "Next month"
+  },
+  "vidro.board.calendar.day": {
+    "value": {
+      "one": "{{day}}, {{count}} post",
+      "other": "{{day}}, {{count}} posts"
+    }
+  },
+  "vidro.board.calendar.empty": {
+    "value": "Nothing on this day"
+  },
+  "vidro.board.calendar.today": {
+    "value": "Today"
+  },
+  "vidro.board.portal.clients": {
+    "value": "Clients"
+  },
+  "vidro.board.portal.answers": {
+    "value": "Answers"
+  },
+  "vidro.board.portal.scheduled": {
+    "value": "Scheduled"
+  },
+  "vidro.board.portal.lastAnswer": {
+    "value": "Last answer"
+  },
+  "vidro.board.portal.answer": {
+    "value": "Answer"
+  },
+  "vidro.board.portal.approved": {
+    "value": "{{percent}}% approved"
+  },
+  "vidro.board.portal.noAnswers": {
+    "value": "No answers waiting"
+  },
+  "vidro.board.portal.noScheduled": {
+    "value": "Nothing scheduled yet"
+  },
+  "vidro.board.portal.edit": {
+    "value": "Edit {{name}}"
+  },
+  "vidro.board.review.toSee": {
+    "value": "To see"
+  },
+  "vidro.board.review.withClient": {
+    "value": "With the client"
+  },
+  "vidro.board.review.approved": {
+    "value": "Approved"
+  },
+  "vidro.board.review.comment": {
+    "value": "Comment on the video"
+  },
+  "vidro.board.review.open": {
+    "value": "Open {{title}}"
+  },
+  "vidro.board.review.whole": {
+    "value": "Whole video"
+  },
+  "vidro.board.review.fromClient": {
+    "value": "Client · from the portal"
+  },
+  "vidro.board.review.others": {
+    "value": "Other reviews"
+  },
+  "vidro.board.review.noNotes": {
+    "value": "No comments yet"
+  },
+  "vidro.places.approvedShort": {
+    "value": "approved"
+  },
+  "vidro.places.chipAll": {
+    "value": "All · {{count}}"
+  },
+  "vidro.places.chip.approve": {
+    "value": "Approve"
+  },
+  "vidro.places.chip.connect": {
+    "value": "Connect"
+  },
+  "vidro.places.chip.spend": {
+    "value": "Spending"
+  },
+  "vidro.places.chip.history": {
+    "value": "History"
+  },
+  "vidro.places.noneOfKind": {
+    "value": "Nothing of this kind waits on you."
+  },
+  "vidro.places.connect": {
+    "value": "Connect"
+  },
+  "vidro.places.see": {
+    "value": "See"
+  },
+  "vidro.places.schedule": {
+    "value": "Schedule"
+  },
+  "vidro.places.ideas": {
+    "value": "Team ideas"
+  },
+  "vidro.places.seeAll": {
+    "value": "See all"
+  },
+  "vidro.places.accept": {
+    "value": "Accept"
+  },
+  "vidro.places.clientChanges": {
+    "value": "Client changes"
+  },
+  "vidro.places.clientAsked": {
+    "value": {
+      "one": "{{name}} asked for a change",
+      "other": "{{name}} asked for {{count}} changes"
+    }
+  },
+  "vidro.places.canUse": {
+    "value": "Can use"
+  },
+  "vidro.places.howItWorks": {
+    "value": "How it works"
+  },
+  "vidro.places.on": {
+    "value": "On"
+  },
+  "vidro.places.off": {
+    "value": "Off"
+  },
+  "vidro.places.readOnly": {
+    "value": "Only reads"
+  },
+  "vidro.places.asksOk": {
+    "value": "Asks for your ok"
+  },
+  "vidro.places.knows": {
+    "value": "What it already knows"
+  },
+  "vidro.places.things": {
+    "value": {
+      "one": "{{count}} thing",
+      "other": "{{count}} things"
+    }
+  },
+  "vidro.places.callTitle": {
+    "value": "Call {{name}}"
+  },
+  "vidro.places.callVoice": {
+    "value": "Live voice"
+  },
+  "vidro.places.callPhone": {
+    "value": "Phone call"
+  },
+  "vidro.phone.title": {
+    "value": "Phone call"
+  },
+  "vidro.phone.lead": {
+    "value": "Doug calls and tells you here how it went."
+  },
+  "vidro.phone.me": {
+    "value": "Call me"
+  },
+  "vidro.phone.someone": {
+    "value": "Call someone"
+  },
+  "vidro.phone.myNumber": {
+    "value": "Your number"
+  },
+  "vidro.phone.myNumberHint": {
+    "value": "With the country code. Kept on your account."
+  },
+  "vidro.phone.number": {
+    "value": "Number"
+  },
+  "vidro.phone.name": {
+    "value": "Name (optional)"
+  },
+  "vidro.phone.purpose": {
+    "value": "What the call is for"
+  },
+  "vidro.phone.purposeMe": {
+    "value": "About what (optional)"
+  },
+  "vidro.phone.ask": {
+    "value": "Ask for the call"
+  },
+  "vidro.phone.asked": {
+    "value": "Doug will call. You'll see how it went here."
+  },
+  "vidro.phone.sentToDoug": {
+    "value": "Asked Doug. He calls once you approve."
+  },
+  "vidro.phone.badNumber": {
+    "value": "Write the number with its country code, like +55 11 99999-8888."
+  },
+  "vidro.phone.needPurpose": {
+    "value": "Say what the call is for."
+  },
+  "vidro.phone.failed": {
+    "value": "The call couldn't be asked now. Try again."
+  },
+  "vidro.phone.notAllowed": {
+    "value": "Only the workspace's owners and administrators ask for calls here."
+  },
+  "vidro.phone.noLine": {
+    "value": "There's no phone line here yet."
+  },
+  "vidro.phone.noLineAsk": {
+    "value": "Ask an owner of the workspace to connect one."
+  },
+  "vidro.phone.setupTitle": {
+    "value": "Connect the phone line"
+  },
+  "vidro.phone.setupText": {
+    "value": "Paste your phone line's address and key. Calls go out from it."
+  },
+  "vidro.phone.lineUrl": {
+    "value": "Line address"
+  },
+  "vidro.phone.lineToken": {
+    "value": "Key"
+  },
+  "vidro.phone.connect": {
+    "value": "Connect"
+  },
+  "vidro.phone.connectFailed": {
+    "value": "The line didn't answer with that address and key."
+  },
+  "vidro.phone.status.calling": {
+    "value": "Calling"
+  },
+  "vidro.phone.status.ringing": {
+    "value": "Ringing"
+  },
+  "vidro.phone.status.in_call": {
+    "value": "On the call"
+  },
+  "vidro.phone.status.ended": {
+    "value": "Call ended"
+  },
+  "vidro.phone.status.failed": {
+    "value": "Didn't go through"
+  },
+  "vidro.phone.to": {
+    "value": "To {{who}}"
+  },
+  "vidro.phone.minutes": {
+    "value": "{{count}} min"
+  },
+  "vidro.phone.showTranscript": {
+    "value": "See what was said"
+  },
+  "vidro.phone.hideTranscript": {
+    "value": "Hide"
+  },
+  "vidro.phone.agent": {
+    "value": "Doug"
+  },
+  "vidro.phone.person": {
+    "value": "Them"
+  },
+  "vidro.chat.youLower": {
+    "value": "you"
+  },
+  "vidro.chat.seeFirst": {
+    "value": "See first"
+  },
+  "vidro.chat.approveAs.publish": {
+    "value": "Post it"
+  },
+  "vidro.chat.approveAs.send": {
+    "value": "Send it"
+  },
+  "vidro.chat.pick.use": {
+    "value": "Use #{{n}}"
+  },
+  "vidro.chat.pick.change": {
+    "value": "Change something"
+  },
+  "vidro.chat.pick.useReply": {
+    "value": "Go with #{{n}}."
+  },
+  "vidro.chat.pick.saved": {
+    "value": "Saved all {{count}} to Files"
+  },
+  "vidro.chat.pick.savedOne": {
+    "value": "Saved to Files"
+  },
+  "vidro.chat.planStep": {
+    "value": "{{done}} of {{total}}"
+  },
+  "vidro.chat.talkTo": {
+    "value": "Talk to {{name}}"
+  },
+  "vidro.chat.talkToAgent": {
+    "value": "Talk to {{name}}"
+  },
+  "vidro.chat.talkToAgent_female": {
+    "value": "Talk to {{name}}"
+  },
+  "vidro.workspaces.title": {
+    "value": "Your workspaces"
+  },
+  "vidro.workspaces.add": {
+    "value": "Add a workspace or sign in to another account"
+  },
+  "vidro.workspaces.switch": {
+    "value": "{{name}}, switch workspace"
+  },
+  "vidro.phone.numberNeeded": {
+    "value": "Write your number with its country code, like +55 11 99999-8888."
+  },
+  "vidro.phone.noCredits": {
+    "value": "There are no credits for calls right now. Ask an owner of the workspace."
+  },
+  "vidro.phone.tooMany": {
+    "value": "Too many calls asked in a row. Wait a minute and try again."
+  },
+  "vidro.phone.checking": {
+    "value": "Checking whether Doug can call…"
+  },
+  "vidro.phone.unreachable": {
+    "value": "Couldn't check the phone line now."
+  },
+  "vidro.chat.sessionsUnreadable": {
+    "value": "Couldn't read the sessions now."
+  },
+  "vidro.chat.minimize": {
+    "value": "Minimize"
+  },
+  "vidro.chat.openFailed": {
+    "value": "Couldn't open this conversation right now."
+  },
+  "vidro.chat.openFailedHint": {
+    "value": "Check the connection and try again."
+  },
+  "vidro.chat.conversation": {
+    "value": "Conversation"
+  },
+  "vidro.board.review.notesFailed": {
+    "value": "Couldn't load the comments."
+  },
+  "vidro.board.review.versionNumber": {
+    "value": "version {{n}}"
+  },
+  "vidro.places.chip.all": {
+    "value": "All"
+  },
+  "vidro.places.seeHistory": {
+    "value": "See the history"
+  },
+  "vidro.toolName.proposals": {
+    "value": "Proposals"
+  },
+  "vidro.toolLive.calendar": {
+    "value": "{{count}} today"
+  },
+  "vidro.agenda.today": {
+    "value": "Today"
+  },
+  "vidro.agenda.tomorrow": {
+    "value": "Tomorrow"
+  },
+  "vidro.agenda.kind.event": {
+    "value": "Event"
+  },
+  "vidro.agenda.kind.routine": {
+    "value": "Routine"
+  },
+  "vidro.agenda.kind.reminder": {
+    "value": "Reminder"
+  },
+  "vidro.agenda.kind.deadline": {
+    "value": "Due"
+  },
+  "vidro.agenda.nothingToday": {
+    "value": "Nothing on the agenda today"
+  },
+  "vidro.agenda.events": {
+    "value": {
+      "one": "event",
+      "other": "events"
+    }
+  },
+  "vidro.sheet.devMode": {
+    "value": "Dev mode"
+  },
+  "vidro.sheet.devModeOff": {
+    "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
+  },
+  "vidro.sheet.devModeOn": {
+    "value": "On for you. The other members stay in simple mode."
+  },
+  "vidro.workspaces.otherAccount": {
+    "value": "another account"
+  },
+  "vidro.computer.inControl": {
+    "value": "You're in control"
+  },
+  "vidro.computer.asked": {
+    "value": "{{name}} asked for your help"
+  },
+  "vidro.board.portal.soonLine": {
+    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
+  },
+  "vidro.board.portal.soon": {
+    "value": "Coming soon"
   }
 }

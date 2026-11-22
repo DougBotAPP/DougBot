@@ -34,7 +34,7 @@ import { CoverBarBackdrop, useCoverScroll } from "@/ui/cover";
 import { router } from "@/ui/navigation";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
+import { agentLook, firstName, genderOf } from "../shared/logic";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack, MentionCount, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
@@ -130,7 +130,10 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   const handle = mine?.handle ? `@${mine.handle}` : null;
   // A personal workspace's name ("Personal") says nothing after your @.
   const headline = [handle, personal ? null : org.org?.name].filter(Boolean).join(" · ");
-  const role = org.org ? t(modeKey(org.org, `mobile.me.role.${org.org.role}`)) : "";
+  const female = genderOf(firstName(mine?.name ?? "")) === "F";
+  const role = org.org
+    ? t(modeKey(org.org, `mobile.me.role.${org.org.role}`), female ? { context: "female" } : {})
+    : "";
   const beyond = workspacesBeyond(groups, org.orgId);
   const workspaceSub =
     beyond.others === 0

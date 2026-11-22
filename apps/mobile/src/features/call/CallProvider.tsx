@@ -2,6 +2,9 @@ import { keys, type LiveVoiceRoom, useApi, useMe } from "@dougbot/client";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { useQueryClient } from "@tanstack/react-query";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
+import { usePathname } from "expo-router";
 import {
   createContext,
   type ReactNode,
@@ -15,15 +18,27 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptics, Icon, Text, useTheme } from "@/ui";
+import { blurHere, useReducedTransparency } from "@/ui/FloatingTabBar";
+import { GlassCard } from "@/ui/GlassCard";
+import { barTint, GLASS_END, GLASS_START, glassInk, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { useReducedMotion } from "@/ui/theme";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { useConnection, useDirectory, useOrgId } from "../shared/hooks";
-import { elapsedText } from "./logic";
+import { CALL_BAR_H, callBarRoom, callBarShown, callLevel, elapsedText } from "./logic";
 import { PhoneAgentCall } from "./phone-agent-call";
 import { PhoneRoom } from "./phone-room";
+import { GlassDisc } from "./VoiceOrb";
 
 /**
  * Voice calls in the phone app (docs/adr/doug-0006-live-voice.md, the phone app): the call on now (a room in a
@@ -171,10 +186,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [current, startRoom, callAgent, hangUp],
   );
   const inThatCall = Boolean(ring && current?.kind === "room" && current.channelId === ring.channelId);
+  // The minimized call's strip: the app is laid out under it (its screens read a top inset of zero, the strip already
+  // clears the status bar), so the bar never covers a header's buttons.
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const barOn = callBarShown(Boolean(current), phase, pathname);
+  const room = callBarRoom(barOn, insets.top);
+  const under = useMemo(() => (barOn ? { ...insets, top: 0 } : insets), [barOn, insets]);
   return (
     <CallContext.Provider value={value}>
-      {children}
-      {current && phase !== "ended" ? <CallBar call={current} onHangUp={hangUp} /> : null}
+      <View style={[styles.app, { paddingTop: room }]}>
+        <SafeAreaInsetsContext.Provider value={under}>{children}</SafeAreaInsetsContext.Provider>
+      </View>
+      {barOn && current ? <CallBar call={current} onHangUp={hangUp} /> : null}
       {ring && !inThatCall ? (
         <RingCard
           ring={ring}
@@ -218,55 +242,88 @@ export function useTick(ms = 1000) {
   return now;
 }
 
-/** The pill is dark green in both themes: its words stay light. */
-const BAR_INK = "#EDEDED";
-
 /** This fork's own words for the call's pill, in Portuguese and English (any other language reads English). */
 const BAR_WORDS = {
   pt: { call: "Ligação", back: "Voltar à ligação" },
   en: { call: "Call", back: "Back to the call" },
 } as const;
 
+/** The live dot by the name: lime, growing and glowing with the call's voice (UI thread), breathing when quiet. */
+function LevelDot({ call }: { call: ActiveCall }) {
+  const reduced = useReducedMotion();
+  const level = useSyncExternalStore(call.call.subscribe, () => callLevel(call.call.getState()));
+  const lv = useSharedValue(level);
+  const breath = useSharedValue(0);
+  useEffect(() => {
+    lv.value = reduced ? level : withTiming(level, { duration: 180 });
+  }, [level, reduced, lv]);
+  useEffect(() => {
+    if (reduced) return;
+    breath.value = withRepeat(withTiming(1, { duration: 1300 }), -1, true);
+    return () => cancelAnimation(breath);
+  }, [reduced, breath]);
+  const dot = useAnimatedStyle(() => ({ transform: [{ scale: 0.85 + 0.15 * breath.value + 0.6 * lv.value }] }));
+  const halo = useAnimatedStyle(() => ({ opacity: 0.18 + 0.5 * lv.value, transform: [{ scale: 1 + 1.2 * lv.value }] }));
+  return (
+    <View style={styles.dotBox} accessibilityElementsHidden importantForAccessibility="no">
+      <Animated.View style={[styles.dotHalo, halo]} />
+      <Animated.View style={[styles.dot, dot]} />
+    </View>
+  );
+}
+
 /**
- * The call in reach while the person moves around the app (the look in docs/adr/doug-0016-doug-pinned.md): a dark
- * green pill under the status bar with the time, "Voltar à ligação" and a red button that hangs up there.
+ * The call in reach while the person moves around the app (the redesign): a real blurred glass pill under the status
+ * bar (a fixed layer, so the blur is allowed; an opaque tint on Android and with Reduce Transparency) with the bright
+ * rim, the live dot, who and how long, "Voltar à ligação" in clear glass and a chrome glass button that hangs up.
  */
 function CallBar({ call, onHangUp }: { call: ActiveCall; onHangUp: () => void }) {
   const { t, i18n } = useTranslation();
   const w = BAR_WORDS[i18n.language?.startsWith("pt") ? "pt" : "en"];
-  const { colors: c } = useTheme();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
+  const card = glassLook(scheme, "card");
+  const blurred = blurHere(useReducedTransparency());
   const insets = useSafeAreaInsets();
   const now = useTick();
   const started = useSyncExternalStore(call.call.subscribe, () => call.call.getState().startedAt);
   const open = () => router.push("/call");
   return (
-    <View style={[styles.bar, { top: insets.top + 4 }]}>
+    <View style={[styles.bar, { top: insets.top + 4, ...card.rim, borderWidth: card.rimWidth }]}>
+      <View style={[StyleSheet.absoluteFill, styles.barClip]} pointerEvents="none">
+        {blurred ? (
+          <BlurView intensity={45} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+        ) : null}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, blurred) }]} />
+        <LinearGradient
+          colors={card.fill}
+          locations={card.locations}
+          start={GLASS_START}
+          end={GLASS_END}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${t("liveVoice.room.open")}, ${call.title}`}
         onPress={open}
         style={styles.barMain}
       >
-        <Icon name="handset" size={15} color={c.green} />
-        <Text variant="footnote" style={[styles.barText, { color: BAR_INK }]} numberOfLines={1}>
+        <LevelDot call={call} />
+        <Text variant="footnote" style={[styles.barText, { color: ink.ink }]} numberOfLines={1}>
           {`${call.title || w.call} · ${elapsedText(started, now)}`}
         </Text>
-        <View style={styles.barBack}>
-          <Text variant="footnote" style={[styles.barBackText, { color: BAR_INK }]} numberOfLines={1}>
+        <GlassCard kind="clear" radius={15} style={styles.barBack}>
+          <Text variant="footnote" style={[styles.barBackText, { color: ink.ink }]} numberOfLines={1}>
             {w.back}
           </Text>
-        </View>
+        </GlassCard>
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("liveVoice.agentCall.hangUp")}
-        onPress={onHangUp}
-        style={[styles.barHang, { backgroundColor: c.danger }]}
-      >
+      <GlassDisc size={34} chrome label={t("liveVoice.agentCall.hangUp")} onPress={onHangUp}>
         <View style={styles.down}>
-          <Icon name="handset" size={15} color="#FFFFFF" />
+          <Icon name="handset" size={15} color="#0A0A0A" />
         </View>
-      </Pressable>
+      </GlassDisc>
     </View>
   );
 }
@@ -324,6 +381,7 @@ function RingCard({ ring, onJoin, onClose }: { ring: Ring; onJoin: () => void; o
 }
 
 const styles = StyleSheet.create({
+  app: { flex: 1 },
   bar: {
     position: "absolute",
     left: 12,
@@ -331,26 +389,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 42,
+    height: CALL_BAR_H,
     paddingLeft: 12,
     paddingRight: 4,
-    borderRadius: 21,
-    backgroundColor: "#16240A",
-    boxShadow: "inset 0px 0px 0px 1px rgba(156, 250, 5, 0.35), 0px 8px 24px -8px rgba(0, 0, 0, 0.6)",
+    borderRadius: CALL_BAR_H / 2,
   },
-  barMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, height: 42 },
+  barClip: { borderRadius: CALL_BAR_H / 2, overflow: "hidden" },
+  barMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9, height: CALL_BAR_H - 2 },
   barText: { flexShrink: 1, fontWeight: "600" },
-  barBack: {
-    marginLeft: "auto",
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    justifyContent: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
-  },
+  barBack: { marginLeft: "auto", height: 30, paddingHorizontal: 12, justifyContent: "center" },
   barBackText: { fontWeight: "600" },
-  barHang: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   down: { transform: [{ rotate: "135deg" }] },
+  dotBox: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#9CFA05" },
+  dotHalo: { position: "absolute", width: 14, height: 14, borderRadius: 7, backgroundColor: "rgba(156, 250, 5, 0.35)" },
   ring: {
     position: "absolute",
     left: 12,

@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { VERDE_BOTAO } from "../brand/tokens";
+import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import type { IconName } from "./Icon";
 import { PressScale } from "./PressScale";
 import { TOOL_H, TOUCH } from "./rhythm";
@@ -31,14 +32,25 @@ export interface ButtonProps {
   loading?: boolean;
   /** What a screen reader hears after the label: the state the label is too short to say. */
   hint?: string;
+  /**
+   * The mockups' soft lime glow under a hero's one main action (a profile's Conversar, `.b.p`). Only where the button
+   * stands alone on the stage: never in rows or cards, where a shadow is a layer redrawn on every frame.
+   */
+  glow?: boolean;
 }
 
-/** In a card or a row: 32 tall and round (the site's pill), its target grown to 44 past it (`slopOf`). */
+/** `.b.p`'s glow: lime under it in dark, a deeper green in light (`body.light .b.p`). */
+const GLOW = {
+  dark: "0px 10px 24px -10px rgba(156, 250, 5, 0.7)",
+  light: "0px 10px 22px -12px rgba(110, 200, 0, 0.55)",
+} as const;
+
+/** In a card or a row: 32 tall and round (the mockups' `.sbn`), its target grown to 44 past it (`slopOf`). */
 const SMALL = { height: TOOL_H, radius: TOOL_H / 2, padding: 14, text: "subhead", icon: 16 } as const;
 
-/** DougBot's button: 44 tall and round as on dougbot.app (the site's pill buttons), Inter 600 15/22. */
+/** The redesign's button (the mockups' `.b`): 40 tall and round, 16 at its sides, Inter 600 13.5. */
 export const BUTTON_SIZES = {
-  md: { height: 44, radius: 22, padding: 20, text: "subhead", icon: 18 },
+  md: { height: 40, radius: 20, padding: 16, text: "subhead", icon: 18 },
   // A request's footer in the conversation: the in-card small button, so the card stays a message.
   card: SMALL,
   sm: SMALL,
@@ -69,7 +81,11 @@ export function primaryLook(theme: Pick<Theme, "colors">) {
   };
 }
 
-/** The tactile button: tonal gradient, a lit top edge, a spring press and a light haptic. */
+/**
+ * The redesign's button (docs/adr/doug-0057-redesign-vidro-celular.md, rule 10): primary is the green action (solid lime with
+ * dark words in dark, green glass with dark green words in light), secondary clear glass, both with a rim drawn as a
+ * per-side border. No shadow: a button sits in list rows and cards, where a shadow is a layer redrawn on every frame.
+ */
 export function Button({
   variant,
   size = "md",
@@ -80,13 +96,15 @@ export function Button({
   disabled = false,
   loading = false,
   hint,
+  glow = false,
 }: ButtonProps) {
   const theme = useTheme();
-  const { colors } = theme;
+  const { colors, scheme } = theme;
   const s = BUTTON_SIZES[size];
   const primary = variant === "primary";
-  const look = primaryLook(theme);
-  const textColor = primary ? look.text : variant === "ghost" || variant === "text" ? colors.muted : colors.ink;
+  const glass =
+    variant === "primary" ? glassLook(scheme, "green") : variant === "secondary" ? glassLook(scheme, "plate") : null;
+  const textColor = glass ? glass.ink : colors.muted;
   return (
     <PressScale
       onPress={onPress}
@@ -104,33 +122,24 @@ export function Button({
           alignSelf: wide ? "stretch" : "flex-start",
           opacity: disabled ? 0.5 : 1,
         },
-        primary ? { boxShadow: look.shadow } : null,
+        glow && primary && !disabled ? { boxShadow: GLOW[scheme] } : null,
       ]}
     >
       <View
         style={[
           styles.face,
           { minHeight: s.height, borderRadius: s.radius, paddingHorizontal: variant === "text" ? 0 : s.padding },
-          variant === "secondary"
-            ? {
-                borderWidth: StyleSheet.hairlineWidth * 2,
-                borderColor: colors.glassEdge,
-                backgroundColor: colors.raised,
-              }
-            : null,
+          glass ? { ...glass.rim, borderWidth: glass.rimWidth } : null,
         ]}
       >
-        {primary ? (
-          <>
-            <LinearGradient colors={look.gradient} locations={look.locations} style={StyleSheet.absoluteFill} />
-            <View style={[styles.edge, { top: 0, backgroundColor: look.highlight }]} />
-            <View style={[styles.edge, { bottom: 0, backgroundColor: look.lowlight }]} />
-          </>
-        ) : variant === "secondary" ? (
-          <>
-            <LinearGradient colors={colors.glassCard} style={StyleSheet.absoluteFill} />
-            <View style={[styles.edge, { top: 0, backgroundColor: colors.glassTop }]} />
-          </>
+        {glass ? (
+          <LinearGradient
+            colors={glass.fill}
+            locations={glass.locations}
+            start={primary ? { x: 0, y: 0 } : GLASS_START}
+            end={primary ? { x: 1, y: 1 } : GLASS_END}
+            style={StyleSheet.absoluteFill}
+          />
         ) : null}
         {loading ? <ActivityIndicator size="small" color={textColor} /> : leading ? leading(textColor) : null}
         <RNText
@@ -156,5 +165,4 @@ const styles = StyleSheet.create({
     gap: 8,
     overflow: "hidden",
   },
-  edge: { position: "absolute", left: 0, right: 0, height: 1 },
 });

@@ -6,6 +6,7 @@ setupDom();
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { COMPACT_QUERY, DESKTOP_QUERY } from "@/components/NavDrawer";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
+import { fromHeader, headerItem } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -89,7 +90,8 @@ describe("Doug made agents and channels while the app was open", () => {
     await act(async () => fireEvent.click(link as HTMLAnchorElement));
     await settle(8);
     expect(memberNames("vendas")).toContain("Iara");
-    expect(screen().getByRole("button", { name: "Membros do grupo (2)" })).toBeTruthy();
+    expect(await headerItem("Membros do grupo (2)")).toBeTruthy();
+    await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
   });
 
   test("the sidebar hears of the channel from Doug's receipt while the agent list stays old", async () => {
@@ -127,7 +129,8 @@ describe("Doug made agents and channels while the app was open", () => {
     app.state.channelMembers[ENG_ID]?.push({ type: "agent", id: "a-iara" });
     await app.orgEvent("channels.changed");
     expect(memberNames("eng")).toContain("Iara");
-    expect(screen().getByRole("button", { name: "Membros do grupo (5)" })).toBeTruthy();
+    expect(await headerItem("Membros do grupo (5)")).toBeTruthy();
+    await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
   });
 });
 
@@ -154,7 +157,8 @@ describe("what changes elsewhere shows everywhere, without a reload", () => {
     await app.orgEvent("agents.changed");
     await app.orgEvent("channels.changed");
     expect(memberNames("eng")).not.toContain("Ada");
-    expect(screen().getByRole("button", { name: "Membros do grupo (3)" })).toBeTruthy();
+    expect(await headerItem("Membros do grupo (3)")).toBeTruthy();
+    await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
     expect(sidebarText()).not.toContain("Ada");
   });
 
@@ -171,7 +175,7 @@ describe("what changes elsewhere shows everywhere, without a reload", () => {
 
   test("the phone-width members sheet, open when an agent joins", async () => {
     const app = await open(seedState(), `/org/${ORG_ID}/c/${ENG_ID}`, COMPACT_QUERY);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Membros do grupo (4)" })));
+    await fromHeader("Membros do grupo (4)");
     await settle(2);
     const base = app.state.agents[0] as (typeof app.state.agents)[number];
     app.state.agents.push({ ...base, id: "a-iara", name: "Iara", handle: "iara" });
@@ -207,15 +211,16 @@ describe("what changes elsewhere shows everywhere, without a reload", () => {
     expect(screen().getByRole("combobox", { name: /Ada Lima/ })).toBeTruthy();
   });
 
-  test("the first agent to join an empty channel: the composer's suggestions speak to it", async () => {
+  test("the first agent to join an empty channel: the header names it at once; no suggestion chips (docs/adr/doug-0055-redesign-vidro.md)", async () => {
     const state = seedState();
     state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
     state.channelMembers[ENG_ID] = (state.channelMembers[ENG_ID] ?? []).filter((m) => m.type === "person");
     const app = await open(state);
-    expect(document.body.textContent).not.toContain("@Ada ");
+    expect(document.querySelector(".channel__who")?.textContent ?? "").not.toContain("Ada");
     app.state.channelMembers[ENG_ID] = [...(app.state.channelMembers[ENG_ID] ?? []), { type: "agent", id: ADA_ID }];
     await app.orgEvent("channels.changed");
-    expect(document.body.textContent).toContain("@Ada ");
+    expect(document.querySelector(".channel__who")?.textContent).toContain("Ada");
+    expect(document.querySelector(".channel__suggestions")).toBeNull();
   });
 });
 

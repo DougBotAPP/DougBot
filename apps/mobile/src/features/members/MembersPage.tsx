@@ -14,7 +14,6 @@ import { namesText } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { removalLines } from "@dougbot/client/lib/removal";
 import { isBelow, leaves, removes } from "@dougbot/client/lib/roles";
-import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -53,7 +52,8 @@ export function MembersPage() {
   const viewer = { role: org?.role ?? "member", rank: org?.rank, userId: meId ?? "", permissions: org?.permissions };
   // Being deleted, inviting and removing are greyed out, as on the web; leaving stays (the server takes it then too).
   const frozen = settingsFrozen(org, "members");
-  const team = isPersonal(org) || showsAdvanced(org) ? [] : simpleSections(org).team;
+  // Convites and Cargos are rows of Pessoas e agentes in both modes (Modo Dev adds Desenvolvedor, never moves these).
+  const team = isPersonal(org) ? [] : simpleSections(org).team;
   // Remover do workspace for whoever may, Sair on one's own row (not the last owner); the server checks it again.
   const removable = (m: Person) =>
     m.userId === meId ? leaves(viewer, list ?? []) : !frozen && removes(viewer, m, roles);

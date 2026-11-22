@@ -17,8 +17,8 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { fieldText, GroupedField, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Text, useToast } from "@/ui";
-import { openPage } from "../ai/parts";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { CommandBlock } from "../settings/parts";
 import { AskAdminRow } from "../shared/AdminAsk";
@@ -196,7 +196,7 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
           icon="link"
           label={t("routines.setup.github.openLink")}
           disabled={!link}
-          onPress={() => link && openPage(link)}
+          onPress={() => link && openLink(link)}
         />
       </GroupedList>
       <GroupedFooter>
@@ -241,7 +241,7 @@ function PastedSecretSteps({ provider, setup }: { provider: Exclude<WebhookProvi
         <GroupedRow
           icon="link"
           label={t(`routines.setup.${provider}.openLink`)}
-          onPress={() => openPage(provider === "sentry" ? SENTRY_NEW_INTEGRATION : FRAMEIO_WEBHOOKS_PAGE)}
+          onPress={() => openLink(provider === "sentry" ? SENTRY_NEW_INTEGRATION : FRAMEIO_WEBHOOKS_PAGE)}
         />
       </GroupedList>
       <GroupedFooter>{t(`routines.setup.${provider}.open`)}</GroupedFooter>

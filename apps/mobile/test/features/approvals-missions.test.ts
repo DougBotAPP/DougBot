@@ -18,6 +18,7 @@ import {
 import { approvalEffects } from "@dougbot/client/lib/approval-review";
 import { approvalRuleWords, approvalTitle } from "@dougbot/client/lib/approval-words";
 import {
+  actsOnTitle,
   approvalAction,
   approvalRisk,
   approvalSaid,
@@ -27,6 +28,7 @@ import {
   approveAlwaysLabel,
   approveAlwaysOffered,
   approveAlwaysToast,
+  outgoingAct,
   waitingApprovals,
 } from "../../src/features/approvals/logic";
 import {
@@ -597,5 +599,21 @@ describe("a request's sheet on the phone", () => {
     const parts = read("approvals/parts.tsx");
     const details = parts.slice(parts.indexOf("export function ApprovalDetails("));
     expect(details).toContain("<Spans inline={parseInline(r.value)} />");
+  });
+});
+
+describe("an approval's card in the conversation (the mockups' 'Pode postar')", () => {
+  test("what goes out says so on its button; the rest is Aprovar", () => {
+    expect(outgoingAct({ tool: "instagram_post", scope: "instagram:publish" })).toBe("publish");
+    expect(outgoingAct({ tool: "mail_send", scope: "mail:send" })).toBe("send");
+    expect(outgoingAct({ tool: "github_merge_pull_request", scope: "github:write" })).toBeNull();
+  });
+
+  test("the agent's own title names what it acts on; a server's raw title never does", () => {
+    const post = { tool: "instagram_post", scope: "instagram:publish" };
+    expect(actsOnTitle({ ...post, title: "Post “Cacau e canela”" })).toBe(true);
+    expect(actsOnTitle({ ...post, title: "Instagram: INSTAGRAM_CREATE_POST" })).toBe(false);
+    expect(actsOnTitle({ ...post, title: "INSTAGRAM_CREATE_POST" })).toBe(false);
+    expect(actsOnTitle({ tool: "github_merge_pull_request", scope: "github:write", title: "Merge #12" })).toBe(false);
   });
 });

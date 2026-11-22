@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { haptics, rememberAgentLooks, useTheme, useToast } from "@/ui";
-import { agentLook, daysAgo, type PacedClock, pacedClock, whenKind } from "./logic";
+import { agentLook, daysAgo, displayCase, type PacedClock, pacedClock, whenKind } from "./logic";
 
 /** The current organization's id. */
 export function useOrgId(): string {
@@ -74,7 +74,12 @@ export function useDirectory(): Directory {
   const former = useFormerAgents(orgId);
   const members = useMembers(orgId);
   return useMemo(() => {
-    const agentById = new Map((agents.data ?? []).map((a) => [a.id, a]));
+    // Every name in display case where it shows ("junin", "JUNIN" → "Junin"); what is stored stays as typed.
+    const shown = (agents.data ?? []).map((a) => {
+      const name = displayCase(a.name);
+      return name === a.name ? a : { ...a, name };
+    });
+    const agentById = new Map(shown.map((a) => [a.id, a]));
     const gone = formerById(former.data);
     const anyAgent = (id: string) => agentById.get(id) ?? gone.get(id);
     const memberById = new Map((members.data ?? []).map((m) => [m.userId, m]));
@@ -82,7 +87,7 @@ export function useDirectory(): Directory {
       (members.data ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]),
     );
     return {
-      agents: (agents.data ?? []).filter((a) => a.listed !== false),
+      agents: shown.filter((a) => a.listed !== false),
       agentById,
       anyAgent,
       memberById,

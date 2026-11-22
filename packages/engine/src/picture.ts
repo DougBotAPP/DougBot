@@ -4,10 +4,15 @@
  * memory, and the browser keeps it for good since a file's version never changes. The original stays the download.
  */
 
-/** `tile`: a conversation's or the Drive's cover. `view`: the viewer, sharp on a large screen and still light. */
-export type PictureSize = "tile" | "view";
+/**
+ * `thumb`: a list's 52-point square at 3x (a decision row): the long side at 312, so the short side keeps 156 for any
+ * picture up to 2:1, the app crops it square. `tile`: a conversation's or the Drive's cover. `view`: the viewer, sharp
+ * on a large screen and still light.
+ */
+export type PictureSize = "thumb" | "tile" | "view";
 
 const SIZES: Record<PictureSize, { edge: number; quality: number }> = {
+  thumb: { edge: 312, quality: 70 },
   tile: { edge: 640, quality: 60 },
   view: { edge: 2048, quality: 80 },
 };

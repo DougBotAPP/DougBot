@@ -378,6 +378,13 @@ test("the strategic schedule: lists the team names, cards with labels and member
   });
   expect(made.status).toBe(200);
   const card = ((await made.json()) as { card: { id: string } }).card.id;
+  // A day written as one must exist; words are kept as they are.
+  expect((await api("/portal/cards", { json: { client: "acme", title: "x", date: "2027-02-30T10:00" } })).status).toBe(
+    400,
+  );
+  expect((await api("/portal/cards", { json: { client: "acme", title: "x", produceOn: "2027-02-30" } })).status).toBe(
+    400,
+  );
   expect((await api("/portal/cards", { json: { client: "acme", title: "x", produceOn: "saturday" } })).status).toBe(
     400,
   );
@@ -387,6 +394,24 @@ test("the strategic schedule: lists the team names, cards with labels and member
   const order = await api("/portal/clients/acme/lists/order", { method: "PUT", json: { ids: [week2, week1] } });
   expect(order.status).toBe(200);
   expect((await api(`/portal/lists/${week2}`, { method: "PATCH", json: { name: "Week two" } })).status).toBe(200);
+  // Its own week: seven days at most, running forward; null clears it.
+  const weekSet = await api(`/portal/lists/${week2}`, {
+    method: "PATCH",
+    json: { week: { from: "2026-12-10", to: "2026-12-14" } },
+  });
+  expect(weekSet.status).toBe(200);
+  expect(((await weekSet.json()) as { list: { week: unknown } }).list.week).toEqual({
+    from: "2026-12-10",
+    to: "2026-12-14",
+  });
+  for (const week of [
+    { from: "2027-02-27", to: "2027-02-30" },
+    { from: "2026-12-10", to: "2026-12-20" },
+    { from: "2026-12-14", to: "2026-12-10" },
+    { from: "10/12", to: "14/12" },
+  ])
+    expect((await api(`/portal/lists/${week2}`, { method: "PATCH", json: { week } })).status).toBe(400);
+  expect((await api(`/portal/lists/${week2}`, { method: "PATCH", json: { week: null } })).status).toBe(200);
   const commented = await api(`/portal/cards/${card}/comments`, { json: { text: "Edited: link" } });
   expect(commented.status).toBe(200);
 
@@ -462,21 +487,46 @@ test("the strategic schedule: lists the team names, cards with labels and member
 test("the pipeline: every open piece of work across clients, with who is on it and what is late", async () => {
   const portal = createFakeApprovalPortal({
     items: [
-      item({ id: "up-1", status: "adjust_requested", lastNote: { at: null, by: "Client", text: "Shorter" } }),
+      item({
+        id: "up-1",
+        status: "adjust_requested",
+        lastNote: { at: "2026-11-20T09:30:00-03:00", by: "Client", text: "Shorter" },
+      }),
       item({ id: "up-2", client: "zeta", status: "approved" }),
       item({ id: "up-3", status: "published" }),
     ],
   });
   const { api } = await start(portal);
   await portal.createCard("acme", { title: "Late reel", members: ["u1"], produceOn: "2020-01-01" });
-  await portal.createCard("acme", { title: "Adjusting", members: ["u2"], item: "up-1", produceOn: "2020-01-01" });
-  type Entry = { client: string; kind: string; title: string; stage: string; late: boolean; note: string | null };
+  await portal.createCard("acme", {
+    title: "Adjusting",
+    members: ["u2"],
+    item: "up-1",
+    produceOn: "2020-01-01",
+    files: [{ id: "f-cover", name: "cover.png" }],
+  });
+  type Entry = {
+    client: string;
+    kind: string;
+    title: string;
+    stage: string;
+    late: boolean;
+    note: string | null;
+    noteAt: string | null;
+    file: { id: string; name: string } | null;
+  };
   const { entries } = (await (await api("/portal/pipeline")).json()) as { entries: Entry[] };
   expect(entries.map((e) => [e.client, e.kind, e.title, e.stage, e.late, e.note])).toEqual([
     ["acme", "card", "Late reel", "todo", true, null],
     // The card stands for its post: one entry, the portal's stage, the client's words.
     ["acme", "card", "Adjusting", "adjusting", true, "Shorter"],
     ["zeta", "post", "Launch reel", "approved", false, null],
+  ]);
+  // When the client wrote them and the card's first file: the overview's last reply (docs/adr/doug-0055-redesign-vidro.md).
+  expect(entries.map((e) => [e.noteAt, e.file?.id ?? null])).toEqual([
+    [null, null],
+    ["2026-11-20T09:30:00-03:00", "f-cover"],
+    [null, null],
   ]);
 });
 
@@ -584,13 +634,14 @@ test("a client's logo: stored here, named at the portal, served to members, and 
   });
   expect(set.status).toBe(200);
   const { logo } = (await set.json()) as { logo: string };
-  expect(logo).toMatch(new RegExp(`^/api/app/portal-logos/${orgId}/acme/[0-9a-f]{16}\\.png$`));
+  // Cut square and small on the server (`squareLogo`): a WebP, whatever came.
+  expect(logo).toMatch(new RegExp(`^/api/app/portal-logos/${orgId}/acme/[0-9a-f]{16}\\.webp$`));
   expect(await logoOf()).toBe(logo);
   // The portal's side keeps the file's name alone.
   expect(Object.values((await portal.clientLooks()).logos)).toEqual([logo.split("/").at(-1) as string]);
   const file = await owner(logo);
   expect(file.status).toBe(200);
-  expect(file.headers.get("content-type")).toBe("image/png");
+  expect(file.headers.get("content-type")).toBe("image/webp");
 
   // Not an image: refused before anything is kept.
   const bad = await api("/portal/clients/acme/logo", {
@@ -702,4 +753,37 @@ test("an admin takes tools out of the workspace's sidebar: settings and /me say 
   expect((await owner(`${base}/settings`, { method: "PATCH", json: { hiddenTools: ["nope"] } })).status).toBe(400);
   const back = await owner(`${base}/settings`, { method: "PATCH", json: { hiddenTools: [] } });
   expect(((await back.json()) as { hiddenTools: string[] }).hiddenTools).toEqual([]);
+});
+
+test("an outside portal that doesn't keep a list's week: the week is refused in words, never saved in silence", async () => {
+  const portal = createFakeApprovalPortal();
+  // An older bridge: it answers the list as it is, without `semana`.
+  portal.setListWeek = async (id) => {
+    const list = (await portal.lists("acme")).find((l) => l.id === id);
+    if (!list) throw new Error("no list");
+    return { ...list, week: null };
+  };
+  const { api } = await start(portal);
+  const made = (await (await api("/portal/clients/acme/lists", { json: { name: "Semana 1" } })).json()) as {
+    list: { id: string };
+  };
+  const res = await api(`/portal/lists/${made.list.id}`, {
+    method: "PATCH",
+    json: { week: { from: "2026-12-03", to: "2026-12-07" } },
+  });
+  expect(res.status).toBe(409);
+  expect(await code(res)).toBe("portal.no_weeks");
+  // A name and a week in one request: refused whole, the name unchanged.
+  const both = await api(`/portal/lists/${made.list.id}`, {
+    method: "PATCH",
+    json: { name: "Semana 1 renomeada", week: { from: "2026-12-03", to: "2026-12-07" } },
+  });
+  expect(both.status).toBe(409);
+  expect(await code(both)).toBe("portal.no_weeks");
+  expect((await portal.lists("acme")).find((l) => l.id === made.list.id)?.name).toBe("Semana 1");
+  // Clearing one asks nothing of it, and a name with no week goes through.
+  expect((await api(`/portal/lists/${made.list.id}`, { method: "PATCH", json: { week: null } })).status).toBe(200);
+  const renamed = await api(`/portal/lists/${made.list.id}`, { method: "PATCH", json: { name: "Semana 1b" } });
+  expect(renamed.status).toBe(200);
+  expect(((await renamed.json()) as { list: { name: string } }).list.name).toBe("Semana 1b");
 });

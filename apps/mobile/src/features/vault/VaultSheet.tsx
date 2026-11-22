@@ -2,7 +2,8 @@ import { ApiError, useVaultItem, type VaultItemDetail } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Linking, Text as RNText, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { Icon, PressScale, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Face } from "../shared/Face";
@@ -196,7 +197,7 @@ function Field({
           <PressScale
             to={0.98}
             fill={false}
-            onPress={() => void Linking.openURL(link)}
+            onPress={() => openLink(link)}
             accessibilityRole="link"
             style={styles.grow}
           >

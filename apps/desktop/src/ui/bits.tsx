@@ -6,16 +6,16 @@ import {
   Avatar,
   Button,
   Chip,
-  ComputerPortrait,
   type ComputerState,
   CountChip,
+  DougLogoImage,
   type Expression,
   Icon,
   type IconName,
   LogoMark,
   normalizeAppearance,
 } from "@dougbot/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 
@@ -136,14 +136,107 @@ export function AgentFace({
   );
 }
 
-/** The app's own mark (the sky agent). */
-export function BrandFace({ size = "sm", state }: { size?: "xs" | "sm" | "md" | "lg" | "xl"; state?: AgentState }) {
-  return <Avatar kind="agent" name="agentes" size={size} appearance={{ color: "sky" }} state={state} />;
+/** Each size's side, as the kit's avatars (`Avatar`'s). */
+const BRAND_PX = { xs: 18, sm: 24, md: 36, lg: 56, xl: 112 } as const;
+
+/**
+ * The app's own mark: the official logo, the green glass with the Doug peeking from its corner
+ * (docs/adr/doug-0055-redesign-vidro.md). `state` is kept for the callers; the logo holds still.
+ */
+export function BrandFace({ size = "sm" }: { size?: "xs" | "sm" | "md" | "lg" | "xl"; state?: AgentState }) {
+  return <DougLogoImage size={BRAND_PX[size]} className="dk-brandface" />;
 }
 
-/** This Mac's portrait: the screen lit, dimmed (paused) or dark (offline). */
+/**
+ * This Mac's portrait: a glass tile with the computer in silver and a dot for its state (lime when it serves, silver
+ * when paused, hollow when offline). Smooth, in the redesign's glass (docs/adr/doug-0055-redesign-vidro.md): no
+ * pixel picture.
+ */
 export function MacPortrait({ state, size = 48 }: { state: ComputerState; size?: 48 | 96 | 144 }) {
-  return <ComputerPortrait kind="mac" state={state} size={size} />;
+  return <DevicePortrait icon="computer" state={state} size={size} />;
+}
+
+/** A device's portrait (this Mac, a phone plugged into it): its glass tile and its state's dot. */
+export function DevicePortrait({
+  icon,
+  state,
+  size = 48,
+  kind,
+  className,
+}: {
+  icon: "computer" | "computerMac" | "computerWindows" | "computerLinux" | "phone" | "cloud";
+  state: ComputerState;
+  size?: 48 | 96 | 144;
+  /** The computer's system, for what reads it (the first run's tests, its styles). */
+  kind?: "mac" | "windows" | "linux";
+  className?: string;
+}) {
+  return (
+    <span
+      className={className ? `dk-mac ${className}` : "dk-mac"}
+      data-state={state}
+      data-kind={kind}
+      style={{ "--dk-mac": `${size}px` } as CSSProperties}
+      aria-hidden="true"
+    >
+      <Icon name={icon} size={20} />
+      <i className="dk-mac__dot" />
+    </span>
+  );
+}
+
+const SYSTEM_ICON = { mac: "computerMac", windows: "computerWindows", linux: "computerLinux" } as const;
+
+/** A computer's portrait by its system: the glass tile with that system's computer. */
+export function SystemPortrait({
+  kind,
+  state,
+  size = 96,
+  className,
+}: {
+  kind: "mac" | "windows" | "linux";
+  state: ComputerState;
+  size?: 48 | 96 | 144;
+  className?: string;
+}) {
+  return <DevicePortrait icon={SYSTEM_ICON[kind]} kind={kind} state={state} size={size} className={className} />;
+}
+
+/**
+ * Where the agents work, as the first run's art (docs/adr/doug-0055-redesign-vidro.md, no pixel scene): the redesign's
+ * ground with a soft lime light and one glass tile, the cloud, this computer or one that is always on (a Linux box).
+ */
+export function PlaceArt({
+  place,
+  computer,
+  shape,
+}: {
+  place: "cloud" | "here" | "box";
+  computer: "mac" | "windows" | "linux";
+  shape: "tall" | "band";
+}) {
+  return (
+    <div className="ac-place dk-place" data-place={place} data-shape={shape} aria-hidden="true">
+      {place === "cloud" ? (
+        <DevicePortrait icon="cloud" state="online" size={96} />
+      ) : (
+        <SystemPortrait kind={place === "box" ? "linux" : computer} state="online" />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Something running: a smooth ring turning (the redesign has no pixel look). `color` is kept for the callers that
+ * pass an agent's; the ring is the brand's lime on its silver track whatever it says.
+ */
+export function Spinner({ size = 16, label }: { size?: number; color?: string; label?: string }) {
+  const style = { width: size, height: size };
+  return label ? (
+    <span className="dk-spin" style={style} role="img" aria-label={label} />
+  ) : (
+    <span className="dk-spin" style={style} aria-hidden="true" />
+  );
 }
 
 /** A number with − and + (custom, never a native input). */

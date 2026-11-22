@@ -12,6 +12,7 @@ import {
   PORTAL_PLAN_TOOL,
   PORTAL_WORK_TOOL,
   portalColumnOf,
+  portalPipeline,
   portalPlan,
   SEND_FOR_APPROVAL_TOOL,
   SEND_NEW_VERSION_TOOL,
@@ -182,6 +183,24 @@ describe("sendForApproval", () => {
       caption: "A minha",
     });
     expect(portal.sends[1]?.caption).toBe("A minha");
+  });
+
+  test("a card that goes up keeps the post's Drive files first, so the overview pictures the post by them", async () => {
+    const portal = createFakeApprovalPortal();
+    const card = await portal.createCard("acme", {
+      title: "Carrossel",
+      type: "carousel",
+      files: [{ id: "draft", name: "rascunho.png" }],
+    });
+    await sendForApproval(portal, read, { client: "acme", type: "carousel", artifactIds: ["a", "b"], card: card.id });
+    const after = (await portal.cards("acme")).find((c) => c.id === card.id);
+    expect(after?.files).toEqual([
+      { id: "a", name: "one.png" },
+      { id: "b", name: "two.png" },
+      { id: "draft", name: "rascunho.png" },
+    ]);
+    const entry = (await portalPipeline(portal)).entries.find((e) => e.id === card.id);
+    expect(entry?.file).toEqual({ id: "a", name: "one.png" });
   });
 
   test("a file the caller can't read stops the send with nothing uploaded; a reel is one video", async () => {
@@ -373,6 +392,57 @@ describe("a member's work and a plan written by an agent", () => {
     expect(plan.loose.map((i) => i.id)).toEqual(["up-2"]);
   });
 
+  test("an impossible day on a card is refused in the agent's words, so it can send it again", async () => {
+    const portal = createFakeApprovalPortal();
+    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tool = tools.find((t) => t.name === PORTAL_CARD_TOOL);
+    const run = (input: Record<string, unknown>) =>
+      tool?.execute(input, ctx({ runId: undefined as unknown as string }));
+    const bad = await run({ action: "create", client: "acme", title: "Reel", date: "2027-02-30T10:00" });
+    expect(bad?.isError).toBe(true);
+    expect(bad?.content).toContain("isn't a day that exists");
+    expect(bad?.content).toContain("2027-02-28T10:00");
+    const badMake = await run({ action: "create", client: "acme", title: "Reel", produce_on: "2027-13-01" });
+    expect(badMake?.isError).toBe(true);
+    expect(badMake?.content).toContain("isn't one");
+    expect(await portal.cards("acme")).toEqual([]);
+    // A real day, and words, go through.
+    expect(
+      (await run({ action: "create", client: "acme", title: "Reel", date: "2027-02-28T10:00" }))?.isError,
+    ).toBeFalsy();
+    expect(
+      (await run({ action: "create", client: "acme", title: "Story", date: "semana que vem" }))?.isError,
+    ).toBeFalsy();
+  });
+
+  test("a plan's impossible day is refused the same way, with nothing written", async () => {
+    const portal = createFakeApprovalPortal();
+    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tool = tools.find((t) => t.name === PORTAL_PLAN_TOOL);
+    const run = (post: Record<string, unknown>) =>
+      tool?.execute(
+        { client: "acme", lists: [{ name: "Semana QA", posts: [{ title: "Reel", ...post }] }] },
+        ctx({ runId: undefined as unknown as string }),
+      );
+    const bad = await run({ post_on: "2027-02-30T10:00" });
+    expect(bad?.isError).toBe(true);
+    expect(bad?.content).toContain(
+      '`post_on` "2027-02-30T10:00" isn\'t a day that exists. Send it again with a real day',
+    );
+    const badMake = await run({ produce_on: "2027-13-01" });
+    expect(badMake?.isError).toBe(true);
+    expect(badMake?.content).toContain('`produce_on` is a day that exists, YYYY-MM-DD: "2027-13-01" isn\'t one');
+    expect(await portal.cards("acme")).toEqual([]);
+    expect(await portal.lists("acme")).toEqual([]);
+    // Real days, a leap day and words go through.
+    expect((await run({ post_on: "2028-02-29T10:00", produce_on: "2028-02-28" }))?.isError).toBeFalsy();
+    expect((await run({ post_on: "semana que vem" }))?.isError).toBeFalsy();
+    expect((await portal.cards("acme")).map((c) => [c.date, c.produceOn])).toEqual([
+      ["2028-02-29T10:00", "2028-02-28"],
+      ["semana que vem", null],
+    ]);
+  });
+
   test("an agent makes a card in a client's list, moves it to another list and in its list, changes its stage, deletes it", async () => {
     const portal = createFakeApprovalPortal();
     const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
@@ -438,7 +508,7 @@ describe("a member's work and a plan written by an agent", () => {
     const portal = createFakeApprovalPortal();
     const label = await portal.createLabel("Em edição", "olive");
     expect(await labelIdsByName(portal, ["em edição"])).toEqual([label.id]);
-    await expect(labelIdsByName(portal, ["urgente"])).rejects.toThrow('no label "urgente"; the labels are: Em edição');
+    await expect(labelIdsByName(portal, ["urgente"])).rejects.toThrow('no label "urgente". The labels are: Em edição');
   });
 
   test("members are people or agents, by name or handle; an unknown or shared name stops with who there is", async () => {
@@ -449,7 +519,7 @@ describe("a member's work and a plan written by an agent", () => {
       expect(await memberIdsByName(f.db, f.org.id, ["ronny", "Dev"])).toEqual([ronny.id, f.agent.id]);
       expect(await memberIdsByName(f.db, f.org.id, ["@dev", "Ron"])).toEqual([f.agent.id, ronny.id]);
       await expect(memberIdsByName(f.db, f.org.id, ["Sony"])).rejects.toThrow(
-        'no member is called "Sony"; the people are: ',
+        'no member is called "Sony". The people are: ',
       );
       await addMember(f.db, f.org.id, "member", "Devi");
       // An exact name wins over a start: "Dev" is still the agent, "De" is anyone's.

@@ -11,6 +11,10 @@ import {
   proofOf,
   proofUrl,
   runProof,
+  STEP_RESULT_CHARS,
+  stepOutcome,
+  stepOutcomeOf,
+  stepResult,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -153,5 +157,57 @@ describe("on the reply", () => {
       { kind: "file", label: "Relatório", ref: file.id },
       { kind: "task", label: "#7", ref: "7" },
     ]);
+  });
+});
+
+describe("stepResult: a step's result in a few words, under its title in the agent's pane", () => {
+  test("what the step delivered; else none; never a line a tool wrote as text", () => {
+    // A file it saved names the line, a task its number.
+    expect(
+      stepResult({
+        name: "create_artifact",
+        content: "ok",
+        data: { artifact: { id: "a1", title: "Relatório da semana" } },
+      }),
+    ).toBe("Relatório da semana");
+    expect(stepResult({ name: "update_issue", content: "ok", data: { issue: { number: 12 } } })).toBe("#12");
+    // Words a tool put in its data are not read: what it did comes as counts (`stepOutcome`).
+    expect(stepResult({ name: "x", content: "ok", data: { summary: "18 posts em 3 contas" } })).toBeNull();
+    // Nothing to say: the pane keeps the app's name.
+    expect(stepResult({ name: "web_search", content: "results…" })).toBeNull();
+    // A failed call says nothing, whatever it carried.
+    expect(stepResult({ name: "x", isError: true, data: { artifact: { id: "a1", title: "R" } } })).toBeNull();
+  });
+
+  test("one line of plain text, cut short: never the raw output, never a control character", () => {
+    const long = stepResult({
+      name: "create_artifact",
+      data: { artifact: { id: "a1", title: `posts\n\u0007lidos ${"muito ".repeat(20)}` } },
+    });
+    expect(long?.length).toBeLessThanOrEqual(STEP_RESULT_CHARS);
+    expect(long).toMatch(/^posts lidos muito/);
+    expect(long?.endsWith("…")).toBe(true);
+    expect([...(long ?? "")].every((ch) => (ch.codePointAt(0) ?? 0) >= 32)).toBe(true);
+    // The output itself is never read for the line.
+    expect(stepResult({ name: "x", content: "SECRET TOKEN 123" })).toBeNull();
+  });
+});
+
+describe("stepOutcome: what a call that did work came to, as counts the apps put in words", () => {
+  test("a tool's outcome is read back checked: a known code and whole numbers", () => {
+    const data = { outcome: stepOutcomeOf("posts_read", 18, { of: 3 }) };
+    expect(stepOutcome({ data })).toEqual({ code: "posts_read", count: 18, of: 3 });
+    expect(stepOutcome({ data: { outcome: stepOutcomeOf("task_created", 1, { n: 12 }) } })).toEqual({
+      code: "task_created",
+      count: 1,
+      n: 12,
+    });
+    // Whatever else rides there is not an outcome.
+    expect(stepOutcome({ data: { outcome: { code: "posts_read", count: "18" } } })).toBeNull();
+    expect(stepOutcome({ data: { outcome: { code: "anything", count: 1 } } })).toBeNull();
+    expect(stepOutcome({ data: { outcome: { code: "posts_read", count: -1 } } })).toBeNull();
+    expect(stepOutcome({ data: null })).toBeNull();
+    // A failed call came to nothing.
+    expect(stepOutcome({ isError: true, data })).toBeNull();
   });
 });

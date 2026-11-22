@@ -11,7 +11,7 @@ import {
   waitingCardOf,
 } from "@dougbot/client/lib/notifications";
 import { Button, CountBadge, cx, Icon, Kbd, Locked, prefersReducedMotion } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { type FormEvent, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -51,6 +51,8 @@ export function NoticeIsland() {
   const channels = useChannels(org.id);
   const channelName = useCallback((id: string) => channels.data?.find((c) => c.id === id)?.name ?? "", [channels.data]);
   const snap = useSyncExternalStore(island.subscribe, island.get, island.get);
+  // On Decisões the page's head is its chips: the island rises from the bottom there, clear of them (no composer).
+  const low = useRouterState({ select: (s) => /\/org\/[^/]+\/waiting\/?$/.test(s.location.pathname) });
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -146,7 +148,7 @@ export function NoticeIsland() {
   // In <body>, beside a side pane rather than in the page it makes inert (`useModalSheet` keeps it out of that): over a
   // thread open in the panel, "Ver" is the island's, never the panel header's under it.
   return createPortal(
-    <div className="ni-wrap">
+    <div className={cx("ni-wrap", low && "ni-wrap--low")}>
       {/* Resting the pointer on it opens it; the pill itself is the button (keyboard, a click). */}
       <div
         ref={root}

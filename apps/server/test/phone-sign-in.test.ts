@@ -126,6 +126,8 @@ describe("GET /api/instance", () => {
       minApi: 1,
       url: ORIGIN,
       sourceUrl: "https://github.com/DougBotAPP/dougbot",
+      // The iPhone app's public beta (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): its default.
+      testflight: { code: "AEMk4kub", url: "https://testflight.apple.com/join/AEMk4kub" },
       signIn: { email: true, google: true, github: false, apple: false },
       // Nobody yet: the first account signs up.
       signup: "open",

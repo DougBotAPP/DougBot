@@ -5,7 +5,7 @@
  * drops for a few seconds with one line; a click opens the list. Nothing going on: hidden.
  * This window has its own store, as every window; Rust only finds the notch and places the window.
  */
-import { Button, Icon, normalizeAppearance, PixelSpinner } from "@dougbot/ui";
+import { Button, Icon, normalizeAppearance } from "@dougbot/ui";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
@@ -23,7 +23,7 @@ import { homeServer } from "../control/server";
 import { type Home, pairedHomes } from "../control/store";
 import { agentOf, usePending } from "../hooks";
 import type { NotchInfo } from "../host/types";
-import { AgentFace, BrandFace, Count } from "../ui/bits";
+import { AgentFace, BrandFace, Count, Spinner } from "../ui/bits";
 import { useToast } from "../ui/Toast";
 import { clock, elapsedClock } from "../ui/time";
 
@@ -284,7 +284,7 @@ function Wings({
           <Icon name="check" size={14} className="dk-notch__ok" />
         ) : (
           <>
-            <PixelSpinner size={14} color={normalizeAppearance(first?.look).color} />
+            <Spinner size={14} color={normalizeAppearance(first?.look).color} />
             {started !== null && <span className="dk-notch__clock">{elapsedClock(now - started)}</span>}
           </>
         )}
@@ -352,7 +352,7 @@ function WorkRow({ home, work, now }: { home: Home | undefined; work: NotchWork;
       <span className="dk-notch__text">
         <b>{title}</b>
         <small>
-          <PixelSpinner size={14} color={color} />
+          <Spinner size={14} color={color} />
           {work.where && <span>{work.where}</span>}
           {work.command && <code className="dk-code-inline">{work.command}</code>}
         </small>

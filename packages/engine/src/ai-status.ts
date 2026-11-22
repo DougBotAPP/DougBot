@@ -95,7 +95,8 @@ type AiAgent = Pick<Agent, "orgId" | "model" | "credentialId" | "brain" | "brain
   Partial<Pick<Agent, "builtin" | "ownerUserId" | "planForOthers" | "brainAccountPinned">>;
 
 /** The run being checked: a mission's turn thinks with the mission's brain. */
-type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "triggerMessageId">;
+type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "triggerMessageId"> &
+  Partial<Pick<AgentRun, "background">>;
 
 const READY: AgentAi = { state: "ready" };
 

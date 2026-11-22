@@ -29,9 +29,11 @@ import { portalHere } from "./approval-portal-tasks";
 import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
 import { ValidationError } from "./errors";
 import { can, getMembership, type Membership } from "./organizations";
+import { cardDayRefusal } from "./portal-list-weeks";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
+import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 
@@ -227,10 +229,10 @@ export async function sendForApproval(
     throw new ValidationError(`A send takes at most ${PORTAL_SEND_FILES} files`);
   }
   if (input.type === "reel" && input.artifactIds.length !== 1) {
-    throw new ValidationError("A reel is one video; its cover goes as the cover, not as a second file");
+    throw new ValidationError("A reel is one video. Its cover goes as the cover, not as a second file");
   }
   // Every file is read before the first goes up: a file the caller can't open stops the send with nothing sent.
-  const files = [];
+  const files: { name: string; bytes: Uint8Array }[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
   const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
   for (const file of cover ? [...files, cover] : files) {
@@ -245,7 +247,7 @@ export async function sendForApproval(
   }
   const uploaded = [];
   for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
-  return portal.send({
+  const job = await portal.send({
     client: input.client,
     type: input.type,
     files: uploaded,
@@ -257,6 +259,37 @@ export async function sendForApproval(
     key: input.key,
     by: input.by,
   });
+  if (input.card && job.state !== "failed") {
+    await keepSentFiles(
+      portal,
+      input.client,
+      input.card,
+      input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
+      input.by,
+    ).catch(() => undefined);
+  }
+  return job;
+}
+
+/**
+ * The Drive files a card went up with stay on it (`PortalCard.files`: "Files of this workspace's Drive that go up with
+ * it"): the post keeps its own copies at the portal, which a member's app can't open, so the card's first file is how
+ * the overview pictures the post (`PipelineEntry.file`, "Última resposta", docs/adr/doug-0055-redesign-vidro.md). The
+ * post's files lead, in its order, and what else the card held follows (as a new version's files take the old ones'
+ * place, `sendNewVersion`). Best effort: the send already happened, and a card that can't take them only goes without
+ * a picture.
+ */
+async function keepSentFiles(
+  portal: ApprovalPortal,
+  client: string,
+  cardId: string,
+  sent: { id: string; name: string }[],
+  by?: string,
+) {
+  const card = (await portal.cards(client)).find((c) => c.id === cardId);
+  if (!card) return;
+  const files = [...sent, ...card.files.filter((f) => !sent.some((s) => s.id === f.id))];
+  if (files.some((f, i) => card.files[i]?.id !== f.id)) await portal.updateCard(card.id, { files }, by);
 }
 
 export interface SendNewVersion {
@@ -292,7 +325,7 @@ export async function sendNewVersion(
   }
   if (portalColumnOf(post) !== "adjusting") {
     throw new ValidationError(
-      `A new version only goes up on a post the client asked a change on; this one is ${post.status}`,
+      `A new version only goes up on a post the client asked a change on. This one is ${post.status}`,
     );
   }
   if (post.type === "reel" && input.artifactIds.length !== 1) {
@@ -347,7 +380,7 @@ export async function approveForClient(portal: ApprovalPortal, input: ApproveFor
   if (!post) throw new ValidationError(`No post ${input.item} of ${input.client} at the portal`);
   if (portalColumnOf(post) !== "approval") {
     throw new ValidationError(
-      `Only a post waiting on the client's approval can be approved; this one is ${post.status}`,
+      `Only a post waiting on the client's approval can be approved. This one is ${post.status}`,
     );
   }
   const note = input.note?.trim().slice(0, TEAM_APPROVAL_NOTE) ?? "";
@@ -459,7 +492,13 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         if (!client) {
           const clients = await portalOverview(portal, reviewsIn(ctx));
           if (!clients.length) return { content: "The approval portal has no clients yet." };
+          // What it read, for the line under the step: the work open on the board (what was posted is history).
+          const read = clients.reduce(
+            (sum, c) => sum + Object.values(c.counts).reduce((a, b) => a + b, 0) - c.counts.posted,
+            0,
+          );
           return {
+            data: { outcome: stepOutcomeOf("posts_read", read, { of: clients.length }) },
             content: clients
               .map(
                 (c) =>
@@ -482,8 +521,20 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         ]
           .filter(Boolean)
           .join("\n\n");
+        // What it read, for the line under the step: the client's cards and the posts it listed.
+        const read =
+          board.cards.todo.length +
+          board.cards.doing.length +
+          board.items.approval.length +
+          board.items.adjusting.length +
+          board.items.approved.length +
+          board.items.scheduled.length +
+          (input.posted === true ? Math.min(board.items.posted.length, 40) : 0);
         // Titles, captions and notes are typed by clients and by the team: outside text for a model.
-        return { content: text ? untrustedBlock(`approval portal, ${client}`, text) : `Nothing open for ${client}.` };
+        return {
+          content: text ? untrustedBlock(`approval portal, ${client}`, text) : `Nothing open for ${client}.`,
+          data: { outcome: stepOutcomeOf("posts_read", read, { of: 1 }) },
+        };
       } catch (error) {
         return failed(error);
       }
@@ -717,9 +768,10 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
             ? { members: await memberIdsByName(ctx.db as Database, ctx.orgId, (input.members as string[]) ?? []) }
             : {}),
         };
-        if (fields.produceOn && !/^\d{4}-\d{2}-\d{2}$/.test(fields.produceOn)) {
-          throw new ValidationError("`produce_on` is YYYY-MM-DD");
-        }
+        // A day written as one must exist ("2027-02-30" doesn't): the board, the calendar and the weeks read it.
+        const refusal =
+          cardDayRefusal("produce_on", fields.produceOn, "day") ?? cardDayRefusal("date", fields.date, "date");
+        if (refusal) throw new ValidationError(refusal);
         // The work asked for goes on the card itself: a card made from a conversation that holds it never carries
         // only a line about it (the task made from the card is what the person reads next).
         const from = str(input.description_from)
@@ -761,12 +813,15 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
             { ...fields, ...(list ? { list } : {}), ...(order === undefined ? {} : { order }), title },
             by,
           );
-          return { content: `Created card ${card.id} for ${card.client}: "${card.title}" (${card.state}).${told}` };
+          return {
+            content: `Created card ${card.id} for ${card.client}: "${card.title}" (${card.state}).${told}`,
+            data: { outcome: stepOutcomeOf("cards_created", 1) },
+          };
         }
         if (!str(input.card)) throw new ValidationError(`${String(input.action)} needs \`card\``);
         if (input.action === "delete") {
           await portal.deleteCard(str(input.card), by);
-          return { content: `Deleted card ${str(input.card)}.` };
+          return { content: `Deleted card ${str(input.card)}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
         }
         // A move: another list (made if new) and or a place in the list. Its order is set between its new
         // neighbours, as the apps' drag sets it.
@@ -782,7 +837,12 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
               : {};
         }
         const card = await portal.updateCard(str(input.card), { ...fields, ...place }, by);
-        return { content: `Card ${card.id} is now "${card.title}" (${card.state}).${told}` };
+        // A new list, place or stage is a move (the line under the step: "1 cartão movido").
+        const moved = Object.keys(place).length > 0 || input.state !== undefined;
+        return {
+          content: `Card ${card.id} is now "${card.title}" (${card.state}).${told}`,
+          data: { outcome: stepOutcomeOf(moved ? "cards_moved" : "cards_updated", 1) },
+        };
       } catch (error) {
         return failed(error);
       }
@@ -881,6 +941,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
               : `Sending to ${job.client}'s approval; a video takes a few minutes to finish at the portal.`) +
             (done.link ? ` Link: ${done.link}` : "") +
             (done.missing.length ? ` Still missing: ${done.missing.join(", ")}.` : ""),
+          data: { outcome: stepOutcomeOf("posts_sent", 1) },
         };
       } catch (error) {
         return failed(error);

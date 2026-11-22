@@ -17,7 +17,7 @@ describe("a screen the app has opens in the app", () => {
       "features/ai/ConnectAi.tsx",
       "features/me/DeleteAccountScreen.tsx",
     ]) {
-      expect([file, /openPage\(`\$\{serverUrl\(\)\}\/org\//.test(src(file))]).toEqual([file, false]);
+      expect([file, /(?:openPage|openLink)\(`\$\{serverUrl\(\)\}\/org\//.test(src(file))]).toEqual([file, false]);
     }
     expect(src("features/chat/MessageSpans.tsx")).toContain("ownLinkHref(");
   });

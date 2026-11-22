@@ -26,6 +26,7 @@ export const MessageText = memo(function MessageText({
   everyone = false,
   ink,
   small = false,
+  mine = false,
   answers,
 }: {
   body: string;
@@ -46,6 +47,11 @@ export const MessageText = memo(function MessageText({
   /** On a page, under a title: a step smaller than a conversation's words. */
   small?: boolean;
   /**
+   * The person's own bubble: a point under the conversation's words (the mockups' `.mine` at 14.5 against the
+   * agent's 15.5), lines at about 1.45.
+   */
+  mine?: boolean;
+  /**
    * An agent's reply: the cards its `::card`, `::map` and `::images` lines draw (docs/adr/doug-0054-rich-answers.md).
    * Without them such a line reads as written.
    */
@@ -58,7 +64,8 @@ export const MessageText = memo(function MessageText({
   const inked = ink ? { color: ink } : undefined;
   const variant = small ? "footnote" : "body";
   // In a conversation, the person's Tamanho do texto, which the system's text size grows up to its cap.
-  const sized = small ? null : look.text;
+  const base = small ? null : look.text;
+  const sized = base && mine ? { fontSize: base.fontSize - 1, lineHeight: base.lineHeight - 3 } : base;
   const line = small ? undefined : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
   const spans = (inline: Inline[]) => <Spans inline={inline} channelRefs={channelRefs} everyone={everyone} ink={ink} />;

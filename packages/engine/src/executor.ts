@@ -231,6 +231,7 @@ import {
 } from "./events";
 import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
+import { pickOnReply } from "./file-pick";
 import { comesBackHere, FOLLOW_UP_TOOL, wakesLater } from "./follow-through";
 import { cutText, hasQuestionMark } from "./format";
 import type { ModelGateway } from "./gateway";
@@ -326,6 +327,7 @@ import {
   unreadNow,
   whileHeld,
 } from "./run-inbox";
+import { keepRunPlan } from "./run-plan";
 import { type ProofMark, proofLines, runProof } from "./run-proof";
 import { deliverNoticeToRun } from "./run-resume";
 import { issueRunToolToken, revokeRunToolTokens } from "./run-tool-tokens";
@@ -378,6 +380,7 @@ import {
 import { SANDBOX_SCOPE, truncateOutput } from "./sandbox";
 import { isSayNow, linesSaid, SAY_NOW_TOOL, type SaidNow, sayNowApplies, sayNowText, withoutSaidNow } from "./say-now";
 import { secretResult } from "./secrets";
+import { foldLateReply } from "./session-compaction";
 import { enabledSkills } from "./skills";
 import {
   type AccountMove,
@@ -666,6 +669,8 @@ export interface Transcript {
   memoryUpdates?: MemoryUpdate[];
   /** Artifacts created or changed by tools, not yet attached to a posted message (`meta.artifacts`, with titles). */
   artifacts?: ArtifactLink[];
+  /** The file it would use among those (`suggest_file`), for the reply that carries it (`meta.pick`). */
+  pick?: string;
   /** A mission proposed with its home elsewhere (a flat DM's new thread): the reply carries its link card (`meta.missionLink`). */
   missionLink?: { missionId: string; threadId: string } | null;
   /** Agents it consulted (`ask_agent`, ADR 0034), not yet shown on a posted message (`meta.consulted`). */
@@ -2429,6 +2434,8 @@ async function executeRunInner(
     postedAt = new Date();
     // Act with undo (ADR 0037 round 2): the changes the run made so far become this message's receipts.
     if ((await linkRunActions(tx, run.orgId, run.id, m.id)) > 0) withReceipts.push(m.id);
+    // A run of a closed session answering after the pencil: its session's written summary takes the reply too.
+    if (!note && !run.background) await foldLateReply(tx, run, m);
     if (!note && transcript) {
       transcript.lastPosted = body.trim();
       if (proof) transcript.proof = { ...proof.mark, calls };
@@ -5408,6 +5415,11 @@ async function executeRunInner(
               // The text it streams next is another model call's: never one reply with what it wrote before.
               deltas.toolEnded();
             },
+            // Its plan (Claude Code's TodoWrite, Codex's plan): kept on the run and told to the conversation, so the
+            // agent's pane shows the steps still to come and the working line how far it is ("3 de 4").
+            onPlan: (items) => {
+              later(() => keepRunPlan({ db, pubsub: deps.pubsub }, run, where.threadId, items));
+            },
             // Its CLI went quiet and the computer stopped it: on the trail, where it was and for how long.
             onStalled: (stall) => {
               const step = {
@@ -6859,6 +6871,8 @@ async function thinkOnce(
     onSpeedFallback?(message: string): void;
     /** The computer stopped the brain's CLI for its silence (`stalled`): resumed there, or the turn ends. */
     onStalled?(stall: Extract<BrainEvent, { type: "stalled" }>): void;
+    /** A computer brain's plan changed (`plan`): its steps, whole. */
+    onPlan?(items: Extract<BrainEvent, { type: "plan" }>["items"]): void;
     /** A failed turn that is the plan's refusal, though the CLI didn't call it a limit. */
     refusedByPlan?(message: string): boolean;
   } = {},
@@ -6904,6 +6918,7 @@ async function thinkOnce(
     if (event.type === "text_delta") onDelta(event.text);
     else if (event.type === "tool_started") hooks.onStarted?.(event);
     else if (event.type === "stalled") hooks.onStalled?.(event);
+    else if (event.type === "plan") hooks.onPlan?.(event.items);
     else if (event.type === "tool_call") {
       // Executed elsewhere (a computer brain through the runner bridge, which recorded its steps): shown only.
       if (event.executed) {
@@ -7410,6 +7425,8 @@ const FEEDBACK_SEND = "feedbackSend";
 function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   const updates = t.memoryUpdates ?? [];
   const files = t.artifacts ?? [];
+  // The option it would use among its files (`suggest_file`): only a file this reply carries.
+  const pick = pickOnReply(t.pick, files);
   const link = t.missionLink ?? null;
   const consulted = t.consulted ?? [];
   const browser = t.browser ?? [];
@@ -7433,6 +7450,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
     return undefined;
   t.memoryUpdates = [];
   t.artifacts = [];
+  t.pick = undefined;
   t.missionLink = null;
   t.consulted = [];
   t.browser = [];
@@ -7447,6 +7465,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   if (toolOff) meta.toolOff = toolOff;
   if (updates.length > 0) meta.memoryUpdates = updates;
   if (files.length > 0) meta.artifacts = files;
+  if (pick) meta.pick = pick;
   if (link) meta.missionLink = link;
   if (consulted.length > 0) meta.consulted = consulted;
   if (browser.length > 0) meta.browser = { steps: browser };

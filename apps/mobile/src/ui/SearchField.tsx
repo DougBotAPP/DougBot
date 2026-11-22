@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInRight, FadeOutRight, LinearTransition } from "react-native-reanimated";
+import { glassLook } from "./glass-look";
 import { Icon } from "./Icon";
 import { searchCancelVisible } from "./searchMode";
 import { systemText } from "./Text";
@@ -46,7 +47,9 @@ export function SearchField({
   onBlur,
   ...rest
 }: SearchFieldProps) {
-  const { colors, reducedMotion } = useTheme();
+  const { colors, reducedMotion, scheme } = useTheme();
+  // Light: clear glass (white, a bright rim), never a gray well (the redesign's rule 10); dark keeps its faint plate.
+  const clear = scheme === "light" ? glassLook(scheme, "clear") : null;
   const { t } = useTranslation();
   const input = useRef<TextInputInstance | null>(null);
   useImperativeHandle(ref, () => input.current as TextInputInstance, []);
@@ -71,9 +74,13 @@ export function SearchField({
           minHeight: 44,
           paddingHorizontal: 12,
           borderRadius: 12,
-          // The system's fill (a gray at 10%) on white; white with a hairline on the grouped gray.
-          backgroundColor: raised ? colors.raised : colors.plate,
-          ...(raised ? { boxShadow: `0px 0px 0px 0.5px ${colors.line2}` } : {}),
+          // Dark: the faint plate, or the raised fill with a hairline on a grouped list. Light: clear glass.
+          ...(clear
+            ? { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" }
+            : {
+                backgroundColor: raised ? colors.raised : colors.plate,
+                ...(raised ? { boxShadow: `0px 0px 0px 0.5px ${colors.line2}` } : {}),
+              }),
         }}
       >
         <Icon name="search" size={18} color={colors.faint} />
@@ -92,6 +99,9 @@ export function SearchField({
           }}
           placeholder={placeholder ?? t("mobile.search.placeholder")}
           placeholderTextColor={colors.faint}
+          // The caret and the selection in the brand's lime (a deeper one on the light stage).
+          selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+          cursorColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
           returnKeyType="search"
           autoCorrect={false}
           style={{ flex: 1, fontSize: systemText("body").fontSize, color: colors.ink, paddingVertical: 8 }}

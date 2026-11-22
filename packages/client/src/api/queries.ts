@@ -195,6 +195,7 @@ import type {
   PortalOverview,
   PortalPlan,
   PortalSendInput,
+  PortalWeek,
   Proposal,
   ProposalEdits,
   ReactionCount,
@@ -4616,12 +4617,28 @@ export function useStartMigration(orgId: string) {
 }
 
 /**
+ * "Entregas da semana": the files the agents (or people) made on each of the last seven days, in this device's time
+ * zone, oldest first and today last. One count on the server: a busy week is counted whole.
+ */
+export function useArtifactsWeek(orgId: string, who: "agents" | "people", enabled = true) {
+  const api = useApi();
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return useQuery({
+    queryKey: keys.artifactWeek(orgId, who, tz),
+    queryFn: () => api.artifacts.week(orgId, who, tz),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/**
  * The Drive's files for `filters`, a page of 100 at a time (`fetchNextPage` while `hasNextPage`): `artifacts` is what
  * loaded so far, `counts` how many each kind has for these filters (kinds left out), from the first page.
  */
-export function useArtifacts(orgId: string, filters: ArtifactFilters) {
+export function useArtifacts(orgId: string, filters: ArtifactFilters, enabled = true) {
   const api = useApi();
   const query = useInfiniteQuery({
+    enabled,
     queryKey: keys.artifactList(orgId, filters),
     queryFn: ({ pageParam }) => api.artifacts.page(orgId, filters, pageParam || undefined),
     initialPageParam: "",
@@ -6660,16 +6677,30 @@ const sidebarToolOrderKey = (orgId: string, personal: boolean) =>
   [...keys.sidebarToolOrder(orgId), personal ? "personal" : "team"] as const;
 
 /** The sidebar's sections in my order in this workspace (the default of its mode until it loads). */
-export const useSidebarOrder = (orgId: string, personal = false): SidebarSection[] => {
+export const useSidebarOrder = (orgId: string, personal = false): SidebarSection[] =>
+  useSidebarOrderState(orgId, personal).order;
+
+/**
+ * My section order and whether I saved it (`saved`: true, false for the default, null while unknown: an older server, or
+ * before the answer). An app places the default for the workspace's state (a team with no clients' rooms shows its
+ * Time first); an order I saved stays mine.
+ */
+export function useSidebarOrderState(
+  orgId: string,
+  personal = false,
+): { order: SidebarSection[]; saved: boolean | null } {
   const api = useApi();
-  return (
-    useQuery({
-      queryKey: sidebarOrderKey(orgId, personal),
-      queryFn: () => api.orgs.sidebarOrder(orgId),
-      staleTime: 60_000,
-    }).data ?? [...sidebarSections(personal)]
-  );
-};
+  const data = useQuery({
+    queryKey: sidebarOrderKey(orgId, personal),
+    queryFn: async (): Promise<SidebarOrderState> =>
+      api.orgs.sidebarOrderState
+        ? api.orgs.sidebarOrderState(orgId)
+        : { order: await api.orgs.sidebarOrder(orgId), saved: null },
+    staleTime: 60_000,
+  }).data;
+  return data ?? { order: [...sidebarSections(personal)], saved: null };
+}
+type SidebarOrderState = { order: SidebarSection[]; saved: boolean | null };
 
 /** Saves my section order (`null`: the default): the sidebar changes at once and goes back if the server refuses. */
 export function useSetSidebarOrder(orgId: string, personal = false) {
@@ -6681,12 +6712,15 @@ export function useSetSidebarOrder(orgId: string, personal = false) {
     mutationFn: (order: SidebarSection[] | null) => api.orgs.setSidebarOrder(orgId, order),
     onMutate: async (order) => {
       await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<SidebarSection[]>(key);
-      qc.setQueryData<SidebarSection[]>(key, order ?? [...sidebarSections(personal)]);
+      const before = qc.getQueryData<SidebarOrderState>(key);
+      qc.setQueryData<SidebarOrderState>(key, {
+        order: order ?? [...sidebarSections(personal)],
+        saved: order !== null,
+      });
       return { before };
     },
     onError: (_error, _order, context) => qc.setQueryData(key, context?.before),
-    onSuccess: (order) => qc.setQueryData(key, order),
+    onSuccess: (saved, order) => qc.setQueryData<SidebarOrderState>(key, { order: saved, saved: order !== null }),
   });
 }
 
@@ -8174,7 +8208,11 @@ export function useMovePortalCard(orgId: string, client: string) {
           rest.slice(i, i + 4).map((r) => portalOf(api).updateCard(orgId, r.cardId, { order: r.order })),
         );
       }
-      return portalOf(api).updateCard(orgId, input.cardId, { list: input.list, order: input.order });
+      return portalOf(api).updateCard(orgId, input.cardId, {
+        list: input.list,
+        order: input.order,
+        ...(input.date !== undefined ? { date: input.date } : {}),
+      });
     },
     meta: { silent: true },
     onMutate: async (input) => {
@@ -8182,7 +8220,7 @@ export function useMovePortalCard(orgId: string, client: string) {
       const before = qc.getQueryData<PortalPlan>(key);
       if (before) {
         const renumbered = renumberedInPlan(before, input.renumber ?? []);
-        qc.setQueryData<PortalPlan>(key, movedInPlan(renumbered, input.cardId, input.list, input.order));
+        qc.setQueryData<PortalPlan>(key, movedInPlan(renumbered, input.cardId, input.list, input.order, input.date));
       }
       return { before };
     },
@@ -8237,10 +8275,10 @@ export function usePortalLists(orgId: string, client: string) {
   const done = { meta: { silent: true }, onSettled: () => refreshPortal(qc, orgId) } as const;
   return {
     create: useMutation({
-      mutationFn: (input: string | { name: string; kind: PortalListKind }) =>
+      mutationFn: (input: string | { name: string; kind: PortalListKind; week?: PortalWeek | null }) =>
         typeof input === "string"
           ? portalOf(api).createList(orgId, client, input)
-          : portalOf(api).createList(orgId, client, input.name, input.kind),
+          : portalOf(api).createList(orgId, client, input.name, input.kind, input.week),
       ...done,
     }),
     /**
@@ -8248,15 +8286,22 @@ export function usePortalLists(orgId: string, client: string) {
      * end, so the order is set right after, from the schedule as it is now. The team moves it from there.
      */
     createFirst: useMutation({
-      mutationFn: async (input: string | { name: string; kind: PortalListKind }) => {
+      mutationFn: async (input: string | { name: string; kind: PortalListKind; week?: PortalWeek | null }) => {
         const portal = portalOf(api);
-        const { name, kind } = typeof input === "string" ? { name: input, kind: "plan" as const } : input;
-        const list = await portal.createList(orgId, client, name, kind);
+        const { name, kind, week } =
+          typeof input === "string" ? { name: input, kind: "plan" as const, week: null } : input;
+        const list = await portal.createList(orgId, client, name, kind, week);
         const plan = await portal.plan(orgId, client);
         const ids = [list.id, ...plan.lists.map((l) => l.id).filter((id) => id !== list.id)];
         if (ids.length > 1) await portal.orderLists(orgId, client, ids);
         return list;
       },
+      ...done,
+    }),
+    /** A schedule list's own week (null clears it). */
+    week: useMutation({
+      mutationFn: (input: { listId: string; week: PortalWeek | null }) =>
+        portalOf(api).setListWeek(orgId, input.listId, input.week),
       ...done,
     }),
     rename: useMutation({

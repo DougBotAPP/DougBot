@@ -1,8 +1,10 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text as RNText, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Count } from "./Count";
 import type { FiltersProps } from "./Filters";
+import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
 import { TOOL_H, TOUCH } from "./rhythm";
@@ -33,12 +35,18 @@ const RADIUS = 12;
 const PAGE_H = 48;
 const PAGE_RADIUS = Math.round(PAGE_H * 0.3);
 
-/** A segmented control: a sunken track, the selected segment raised; the raised plate slides to a new choice. */
+/**
+ * A segmented control (the redesign's `.seg`): a glass track, the selected segment in clear glass; the plate slides to
+ * a new choice. Rims are per-side borders, never shadows.
+ */
 export function Segmented({ items, value, onChange, wide = false, size }: SegmentedProps) {
   const page = size === "page";
   const height = page ? PAGE_H : TOOL_H;
   const radius = page ? PAGE_RADIUS : RADIUS;
-  const { colors, shadows, motion, reducedMotion } = useTheme();
+  const { colors, motion, reducedMotion, scheme } = useTheme();
+  const track = glassLook(scheme, "card");
+  // The chosen cell: the mockups' `.seg span.s` (a lit white step in dark, clear glass in light).
+  const cell = glassLook(scheme, "clear");
   const [boxes, setBoxes] = useState<Record<string, { x: number; width: number }>>({});
   const at = boxes[value];
   const x = useSharedValue(0);
@@ -56,26 +64,44 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
     placed.current = true;
   }, [at, x, width, reducedMotion, motion]);
   const plate = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: width.value }));
-  // The chosen segment: the soft green with its 1 px edge (DougBot: a choice is never the solid green).
-  const raised = { backgroundColor: colors.chosen, borderWidth: 1, borderColor: colors.greenGlow };
+  // The chosen segment: clear glass with its rim (the mockups' `.seg span.s`).
+  const raised = { ...cell.rim, borderWidth: cell.rimWidth, overflow: "hidden" as const };
+  const cellFill = (
+    <LinearGradient
+      colors={cell.fill}
+      locations={cell.locations}
+      start={GLASS_START}
+      end={GLASS_END}
+      style={StyleSheet.absoluteFill}
+    />
+  );
   return (
     <View
       style={{
         flexDirection: "row",
         padding: PAD,
         borderRadius: radius,
-        backgroundColor: colors.sunken,
-        borderWidth: 1,
-        borderColor: colors.glassEdge,
+        overflow: "hidden",
+        ...track.rim,
+        borderWidth: track.rimWidth,
         alignSelf: wide ? "stretch" : "flex-start",
       }}
       accessibilityRole="tablist"
     >
+      <LinearGradient
+        colors={track.fill}
+        locations={track.locations}
+        start={GLASS_START}
+        end={GLASS_END}
+        style={StyleSheet.absoluteFill}
+      />
       {at ? (
         <Animated.View
           pointerEvents="none"
           style={[{ position: "absolute", left: 0, top: PAD, bottom: PAD, borderRadius: radius - PAD }, raised, plate]}
-        />
+        >
+          {cellFill}
+        </Animated.View>
       ) : null}
       {items.map((item) => {
         const on = item.key === value;
@@ -130,7 +156,7 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
                 adjustsFontSizeToFit
                 minimumFontScale={0.75}
                 style={[
-                  systemText(page ? "callout" : "footnote", weights.semibold),
+                  systemText(page ? "callout" : "footnote", weights.medium),
                   { color: on ? colors.ink : colors.muted },
                 ]}
               >
