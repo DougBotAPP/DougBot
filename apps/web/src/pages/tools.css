@@ -20,11 +20,8 @@
   padding: 14px 16px 16px;
   color: var(--vd-ink);
   text-decoration: none;
-  transition: transform var(--dur-fast) var(--out);
 }
-.tools-tile:hover {
-  transform: translateY(-1px);
-}
+/* No lift on hover: a tile that moves under the pointer on its edge loses and regains its hover every frame. */
 html:not([data-pointer]) .tools-tile:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;

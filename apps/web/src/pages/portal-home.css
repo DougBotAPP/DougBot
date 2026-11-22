@@ -94,11 +94,8 @@
   padding: 14px;
   color: var(--vd-ink);
   text-decoration: none;
-  transition: transform 0.16s ease;
 }
-.ph-client:hover {
-  transform: translateY(-1px);
-}
+/* No lift on hover: a card that moves under the pointer on its edge loses and regains its hover every frame. */
 html:not([data-pointer]) .ph-client:focus-visible,
 html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
   outline: 2px solid var(--vd-accent);
@@ -253,14 +250,6 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ph-client {
-    transition: none;
-  }
-  .ph-client:hover {
-    transform: none;
-  }
-}
 /* One line of counts, cut with an ellipsis before the ring: the ring keeps its room. */
 .ph-client__line {
   overflow: hidden;

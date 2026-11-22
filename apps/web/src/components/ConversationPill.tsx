@@ -359,7 +359,7 @@ export function PhoneCallDialog({
         )}
       </DialogBody>
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
+        <Button onClick={onClose}>
           {t("common.cancel")}
         </Button>
         {state === "no_line" && ready.data?.canSetUp ? (
