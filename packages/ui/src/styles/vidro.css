@@ -3080,6 +3080,8 @@ html[data-theme] .ac-composer .ac-btn {
 [data-theme] .vd-apc-dialog .rq {
   max-width: none;
   margin: 0;
+  /* The dialog's body sets the inset: the request's words line up with the dialog's head. */
+  padding-inline: 0;
   border: 0;
   background: none;
   box-shadow: none;

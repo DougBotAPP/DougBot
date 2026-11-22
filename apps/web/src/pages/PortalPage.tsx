@@ -7,6 +7,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   Button,
   Dialog,
+  DialogBody,
   DougMark,
   EmptyState,
   Menu,
@@ -380,7 +381,7 @@ function PortalHere() {
           closeLabel={t("common.close")}
           width={560}
         >
-          {plan.data && <PlanLegend labels={plan.data.labels} changes={changes} />}
+          <DialogBody>{plan.data && <PlanLegend labels={plan.data.labels} changes={changes} />}</DialogBody>
         </Dialog>
       )}
       {/* A card opened, from the board or the schedule (`?card=<id>`): closed while it is being sent. */}

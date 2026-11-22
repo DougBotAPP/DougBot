@@ -26,7 +26,7 @@ import {
 } from "@dougbot/client/lib/approval-words";
 import { changesWhenAsks } from "@dougbot/client/lib/approvals-level";
 import { formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
-import { Button, Dialog, Icon } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -688,9 +688,11 @@ export function ApprovalCompact({
         closeLabel={t("common.close")}
         className="vd-apc-dialog"
       >
-        <OutsideAsks>
-          <ApprovalAsk approval={row} agent={agent} members={members} headless />
-        </OutsideAsks>
+        <DialogBody>
+          <OutsideAsks>
+            <ApprovalAsk approval={row} agent={agent} members={members} headless />
+          </OutsideAsks>
+        </DialogBody>
       </Dialog>
     </div>
   );
