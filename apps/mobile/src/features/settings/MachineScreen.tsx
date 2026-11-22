@@ -58,6 +58,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
+import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import {
   Chip,
@@ -73,7 +74,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note, openPage } from "../ai/parts";
+import { Note } from "../ai/parts";
 import { openComputer } from "../computer/AgentComputerRow";
 import { ComputerSection } from "../devices/ComputerSection";
 import { findDevice } from "../devices/logic";
@@ -379,7 +380,7 @@ export function MachineScreen({ machineId }: { machineId: string }) {
               icon="help"
               label={t("computers.about")}
               chevron
-              onPress={() => openPage(helpUrl("workspace-computer", i18n.language))}
+              onPress={() => openLink(helpUrl("workspace-computer", i18n.language))}
             />
           </GroupedList>
         </>

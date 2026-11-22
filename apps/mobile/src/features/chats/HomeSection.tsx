@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import { DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { Count, Icon, IconButton, LIST_INSET, SCREEN_X, Text, useReducedMotion, useTheme, weights } from "@/ui";
-import { PANEL_RADIUS, panelSurface, pillSurface, surfaceStyle } from "@/ui/surfaces";
+import { glassInk } from "@/ui/glass-look";
 import { useColors } from "../shared/hooks";
 import {
   HOME_SECTIONS,
@@ -82,8 +83,8 @@ export function CollapsibleSection({
   const c = useColors();
   const { scheme } = useTheme();
   const reduced = useReducedMotion();
-  const box = (node: ReactNode) =>
-    panel ? <View style={[styles.panel, surfaceStyle(panelSurface(scheme), PANEL_RADIUS)]}>{node}</View> : node;
+  // The redesign (rule 12's lists): Início's rows sit on the stage, no card around them.
+  const box = (node: ReactNode) => (panel ? <View style={styles.panel}>{node}</View> : node);
   const chevron = useAnimatedStyle(() => ({
     transform: [{ rotate: withTiming(collapsed ? "-90deg" : "0deg", { duration: reduced ? 0 : 200 }) }],
   }));
@@ -104,34 +105,31 @@ export function CollapsibleSection({
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityState={{ expanded: !collapsed }}
-        style={({ pressed }) => [styles.head, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.head, panel ? styles.panelHead : null, pressed && styles.pressed]}
       >
         <Text
-          variant={panel ? "subhead" : "small"}
+          variant="small"
           tone="ink"
-          style={[styles.title, panel && styles.panelTitle]}
+          style={[styles.title, panel ? [styles.panelTitle, { color: glassInk(scheme).ink3 }] : null]}
           accessibilityRole="header"
           numberOfLines={1}
         >
-          {title}
+          {panel ? title.toUpperCase() : title}
         </Text>
-        {panel ? (
-          // The site's count: a small dark pill with its rim (`.ac-tag`).
-          <View style={[styles.countPill, surfaceStyle(pillSurface(scheme), 10)]}>
-            <Count value={count} size={12} weight={weights.semibold} color={c.ink} />
-          </View>
-        ) : (
-          <Count value={count} size={15} weight={weights.medium} color={c.faint} />
-        )}
+        {/* The redesign's label (`.lbl`) is the word alone: no count and no chevron beside it. A tap still folds the
+            section, and its menu stays on the long press. */}
+        {panel ? null : <Count value={count} size={15} weight={weights.medium} color={c.faint} />}
         <View style={styles.grow} />
-        {menu ? (
+        {menu && !panel ? (
           <View style={styles.menu}>
             <IconButton icon="more" small label={menu.label} onPress={menu.onPress} />
           </View>
         ) : null}
-        <Animated.View style={chevron}>
-          <Icon name="chev" size={15} color={c.faint} />
-        </Animated.View>
+        {panel ? null : (
+          <Animated.View style={chevron}>
+            <Icon name="chev" size={15} color={c.faint} />
+          </Animated.View>
+        )}
       </Pressable>
       {collapsed && kept ? box(kept) : null}
       {/* Opened while the list shows, its rows fade in; open when the list mounts, they just show. */}
@@ -171,9 +169,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_X,
     paddingBottom: 8,
   },
+  // The redesign's label (`.sec`): 22 from the side like every label, 14 above and 4 below.
+  panelHead: { paddingTop: 14, paddingHorizontal: 22, paddingBottom: 4 },
   pressed: { opacity: 0.6 },
-  panel: { marginHorizontal: SCREEN_X, overflow: "hidden" },
-  panelTitle: { fontWeight: "700" },
+  panel: { overflow: "hidden" },
+  panelTitle: { fontFamily: DB_FONTES.texto500, fontWeight: "500", fontSize: 10.5, letterSpacing: 1.5 },
   countPill: { minWidth: 22, height: 20, paddingHorizontal: 7, alignItems: "center", justifyContent: "center" },
   title: { fontWeight: "600", flexShrink: 1 },
   // The toolbar's 32 over the title's 20-point line: the header keeps its height.

@@ -25,6 +25,7 @@ import {
   isPortalId,
   isTeamColumn,
   LABEL_COLOR,
+  LABEL_INK,
   listShift,
   listSlotAt,
   listsFor,
@@ -581,6 +582,8 @@ describe("scheduling and the Cronograma's quick actions on the phone", () => {
     expect(cardLabels({ labels: ["b", "gone", "a"] }, labels).map((l) => l.id)).toEqual(["b", "a"]);
     expect(toggledLabels(["a"], "b")).toEqual(["a", "b"]);
     expect(toggledLabels(["a", "b"], "a")).toEqual(["b"]);
-    for (const color of Object.values(LABEL_COLOR)) expect(contrast(color, "#FFFFFF")).toBeGreaterThan(2);
+    // Each label's words read on it: dark on the lime, white on the team's other colors.
+    for (const [name, color] of Object.entries(LABEL_COLOR))
+      expect(contrast(color, LABEL_INK[name as keyof typeof LABEL_INK])).toBeGreaterThan(2);
   });
 });

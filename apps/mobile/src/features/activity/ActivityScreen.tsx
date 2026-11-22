@@ -7,12 +7,13 @@ import {
   type PortalItem,
   type Routine,
   useAiStatus,
+  useDecideProposals,
   useNotificationAction,
   useNotificationBulkPending,
   useNotifications,
+  useProposals,
   useRoutines,
 } from "@dougbot/client";
-import { approvalDetail, approvalSummary, approvalTitle } from "@dougbot/client/lib/approval-words";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
 import { timeLeft, upperFirst } from "@dougbot/client/lib/format";
 import { mediaWord } from "@dougbot/client/lib/media";
@@ -20,7 +21,7 @@ import { latestText } from "@dougbot/client/lib/message-body";
 import { canClearAll, teamWatchOf } from "@dougbot/client/lib/notifications";
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
-import type { WorkItem } from "@dougbot/client/lib/working";
+import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
@@ -33,18 +34,13 @@ import {
   Button,
   EmptyState,
   Filters,
-  GroupedList,
-  GroupedRow,
   type HeaderAction,
-  HoldButton,
   type IconName,
-  LargeTitleScreen,
   LIST_AVATAR,
   LIST_INSET,
   ListRow,
   PersonAvatar,
   PULL_TINT,
-  PullOrbit,
   SectionHeader,
   SkeletonList,
   SwipeRow,
@@ -53,13 +49,11 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { agoOf } from "../agents/logic";
-import { agoText, workTitle } from "../agents/work";
 import { approvalAction } from "../approvals/logic";
-import { ApprovalMark, ApprovalWhy, useApprovalSource, useApproveNow } from "../approvals/parts";
-import { useWhenAsks, WhenAsksLink } from "../approvals/when-asks";
+import { approvalHeadline, useApproveNow } from "../approvals/parts";
 import type { AskKind } from "../chat/ask-store";
-import { ASK_ICON, AskButtons } from "../chat/asks";
+import { ASK_ICON } from "../chat/asks";
+import { SeeAllRow } from "../chats/HomeSection";
 import { dashboardWaitingCard } from "../dashboards/logic";
 import { isDeviceNotice } from "../devices/logic";
 import { DeviceNoticeActions, DeviceNoticeCard } from "../devices/notices";
@@ -68,21 +62,27 @@ import { openWebPath } from "../links/open-web";
 import { useToSchedule } from "../portal/hooks";
 import { ScheduleOneSheet } from "../portal/ScheduleOneSheet";
 import { ChangeRequestCard } from "../right-hand/SettingsCard";
+import { matches } from "../search/logic";
 import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { Tile } from "../shared/parts";
-import { useWaitingApprovals, useWorkingNow } from "../shared/queries";
+import { useWaitingApprovals } from "../shared/queries";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
-import { useTabHeader } from "../shared/tabHeader";
-import { WaitingCard, WaitingSource } from "../shared/WaitingCard";
+import { TabScreen } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
-import { alongHref } from "../work-along/logic";
+import { DecisionRow } from "./DecisionRow";
+import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
   type DayGroup,
+  DECISION_CHIPS,
+  type DecisionChip,
+  type DecisionKind,
+  decisionKindOf,
+  decisionsFor,
   emojisOf,
   joinRequestLine,
   nextRoutine,
@@ -112,104 +112,133 @@ export function ActivityScreen() {
   );
 }
 
+/** What Decisões shows: a kind of decision (Tudo, Aprovar, Conectar, Gastos), or the history (Histórico, Feitas). */
+type View_ = DecisionChip | "history" | "done";
+
+const filterOf = (view: View_): ActivityFilter => (view === "history" ? "all" : view === "done" ? "done" : "waiting");
+
 function ActivityPage() {
   const { t } = useTranslation();
   const orgId = useOrgId();
-  // `?filter=waiting`: opened from Conversas' "Esperando você" (selects Esperando; each visit with it does).
+  // `?filter=waiting`: opened from Conversas' "Esperando você" (Tudo; each visit with it does). `all` and `done` open
+  // the history as before.
   const params = useLocalSearchParams<{ filter?: string; at?: string }>();
-  // The tab is "Esperando você" (the web sidebar's row): it opens on what waits; Tudo and Feitas stay a tap away.
-  const [filter, setFilter] = useState<ActivityFilter>(
-    params.filter === "all" || params.filter === "done" ? params.filter : "waiting",
+  const [view, setView] = useState<View_>(
+    params.filter === "all" ? "history" : params.filter === "done" ? "done" : "all",
   );
   const asked = params.filter === "waiting" ? (params.at ?? "link") : null;
   useEffect(() => {
-    if (asked) setFilter("waiting");
+    if (asked) setView("all");
   }, [asked]);
+  const filter = filterOf(view);
   const list = useNotifications(orgId, filter);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const counts = list.data?.pages[0]?.counts;
   const { waiting, days } = activitySections(items, filter);
-  const waitingCount = Math.max(waiting.length, counts?.waiting ?? waiting.length);
+  // The same count the home's Decisões widget shows (`decisionCount`): one read, one number.
+  const waitingCount = decisionCount(waiting, counts);
   useBadgeAgrees(orgId, list.data ? waitingCount : null);
-  // What agents are on right now (not what waits on you: that is a card above), under the decisions.
-  const running = useWorkingNow();
-  // Approved posts ready to schedule (the portal's, for who may schedule): their own section and count.
+  const chip: DecisionChip = view === "history" || view === "done" ? "all" : view;
+  // Procurar in place: the decisions and the history whose words hold what is typed.
+  const [query, setQuery] = useState("");
+  const said = (n: (typeof items)[number]) => matches(query, n.latest.title, n.latest.text, n.latest.quote);
+  // An idea the team can take shows once, under "Ideias do time" (the `dec` mockup), never also as a decision.
+  const ideas = useProposals(orgId).data;
+  const listed = new Set((ideas ?? []).filter((p) => isOpen(p) && p.canDecide).map((p) => p.id));
+  const shown = decisionsFor(waiting, chip)
+    .filter(said)
+    .filter((n) => !(n.source.proposalId && listed.has(n.source.proposalId)));
+  // Approved posts ready to schedule (the portal's, for who may schedule): their own rows.
   const toSchedule = useToSchedule().items;
   const pull = usePullRefresh(list.refetch);
-  const tabHeader = useTabHeader();
   const clearAll = useClearAll(filter, counts, items);
-  const header = clearAll ? { ...tabHeader, actions: [clearAll, ...tabHeader.actions] } : tabHeader;
   const reduced = useReducedMotion();
-  // A card decided while the page shows fades out and the rest close up; a new one fades in.
+  // A decision taken while the page shows fades out and the rest close up; a new one fades in.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: CARD_OUT, layout: LinearTransition };
+  // Tudo says how many only once the list came: while it loads or after it failed, the word alone (never "Tudo · 0").
+  const chipLabel = (c: DecisionChip) =>
+    c === "all"
+      ? list.data
+        ? t("mobile.vidro.places.chipAll", { count: waitingCount })
+        : t("mobile.vidro.places.chip.all")
+      : t(`mobile.vidro.places.chip.${c}`);
+  const deciding = view !== "done";
+  const inHistory = view === "history" || view === "done";
+  const failed = list.isError && !list.data;
+  // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
+  const asIs = !query.trim();
   return (
-    <LargeTitleScreen
-      title={t("shell.waiting")}
-      {...header}
+    <TabScreen
+      title={t("mobile.vidro.place.decisions")}
+      find={{ query, onQuery: setQuery }}
+      {...(clearAll ? { actions: [clearAll] } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
-      pullMark={<PullOrbit refreshing={pull.refreshing} />}
     >
       <Filters
-        items={[
-          // The count is the section's, once.
-          { key: "waiting", label: t("mobile.activity.filter.waiting") },
-          { key: "all", label: t("mobile.activity.filter.all") },
-          { key: "done", label: t("mobile.activity.filter.done") },
-        ]}
-        value={filter}
-        onChange={(key) => setFilter(key as ActivityFilter)}
+        items={
+          inHistory
+            ? // In the history: the way back to the decisions, and the history's own two views.
+              [
+                { key: "all", label: chipLabel("all") },
+                { key: "history", label: t("mobile.vidro.places.chip.history"), divider: true },
+                { key: "done", label: t("mobile.activity.filter.done") },
+              ]
+            : // The mock's four chips; only Tudo says how many: the kinds are a way to look, not more numbers.
+              DECISION_CHIPS.map((c) => ({ key: c, label: chipLabel(c) }))
+        }
+        value={view}
+        onChange={(key) => setView(key as View_)}
       />
-      {waiting.length > 0 ? (
-        <>
-          {/* First what needs a decision: the count is the tab badge's own number. */}
-          <SectionHeader title={t("mobile.activityNow.needsYou")} count={waitingCount} />
-          <LayoutAnimationConfig skipEntering skipExiting>
-            <View style={styles.cards}>
-              {waiting.map((n, i) => (
-                <Animated.View key={n.id} {...cardMotion}>
-                  {isDeviceNotice(n.kind) ? (
-                    <DeviceNoticeCard item={n} first={i === 0} />
-                  ) : (
-                    <WaitingCardView item={n} first={i === 0} />
-                  )}
-                </Animated.View>
-              ))}
-            </View>
-          </LayoutAnimationConfig>
-        </>
+      {deciding && shown.length > 0 ? (
+        <LayoutAnimationConfig skipEntering skipExiting>
+          <View style={styles.cards}>
+            {shown.map((n, i) => (
+              <Animated.View key={n.id} {...cardMotion}>
+                {isDeviceNotice(n.kind) ? <DeviceNoticeCard item={n} first={i === 0} /> : <DecisionView item={n} />}
+              </Animated.View>
+            ))}
+          </View>
+        </LayoutAnimationConfig>
       ) : list.isLoading ? (
-        <>
-          <SectionHeader title={t("mobile.activity.day.today")} />
-          <SkeletonList rows={3} />
-          <SectionHeader title={t("mobile.activity.day.yesterday")} />
-          <SkeletonList rows={1} />
-        </>
-      ) : list.isError && !list.data ? (
+        <SkeletonList rows={4} />
+      ) : failed ? (
         <RetryLine onRetry={() => void list.refetch()} />
-      ) : filter !== "done" ? (
-        // Nothing needs a decision; posts to schedule still do, so the clear sky waits for those too.
-        toSchedule.length === 0 ? (
-          <AllClear />
+      ) : deciding && !asIs ? (
+        <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
+      ) : deciding ? (
+        // Nothing needs a decision of this kind; posts to schedule still do, so the clear sky waits for those too.
+        toSchedule.length === 0 || chip !== "all" ? (
+          chip === "all" ? (
+            <AllClear />
+          ) : (
+            <EmptyState size="inline" title={t("mobile.vidro.places.noneOfKind")} />
+          )
         ) : null
       ) : days.length === 0 ? (
         <EmptyState size="inline" title={t("mobile.activity.noneDone")} />
       ) : null}
-      {/* Then approved posts ready to schedule: a tap opens the day and time. */}
-      {filter !== "done" && !list.isLoading ? <ToSchedule items={toSchedule} /> : null}
-      {/* Then what is running now, in Pedidos and Tudo (Feitas is history alone). */}
-      {filter !== "done" && !list.isLoading ? <RunningNow work={running} /> : null}
+      {/* Approved posts ready to schedule: a tap opens the day and time. */}
+      {asIs && deciding && (chip === "all" || chip === "approve") && !list.isLoading ? (
+        <ToSchedule items={toSchedule} />
+      ) : null}
+      {/* What the team suggests: ideas to turn into the agents' way of working. */}
+      {asIs && deciding && chip === "all" && !list.isLoading ? <TeamIdeas /> : null}
+      {/* The history a tap away, under what waits (the chips keep the mock's four). */}
+      {asIs && !inHistory && !list.isLoading && !failed ? (
+        <SeeAllRow label={t("mobile.vidro.places.seeHistory")} onPress={() => setView("history")} />
+      ) : null}
       {/* Kept rows under a load that failed: the line says so, what loaded stays readable. */}
       {list.isError && list.data && !list.isLoading ? <RetryLine onRetry={() => void list.refetch()} /> : null}
       {days.map(([group, groupItems]) => (
         <View key={group}>
           <SectionHeader title={t(`mobile.activity.day.${group satisfies DayGroup}`)} />
           {/* Loose rows on the page, as Conversas' (no card around them). */}
-          {groupItems.map((n, i) => (
+          {groupItems.filter(said).map((n, i) => (
             <ActivityRow key={n.id} item={n} divider={i > 0} />
           ))}
         </View>
       ))}
-      {list.hasNextPage ? (
+      {list.hasNextPage && !deciding ? (
         <Pressable
           onPress={() => void list.fetchNextPage()}
           accessibilityRole="button"
@@ -220,19 +249,30 @@ function ActivityPage() {
           </Text>
         </Pressable>
       ) : null}
-    </LargeTitleScreen>
+    </TabScreen>
   );
 }
 
+/** Each kind's square on its row, where no face or picture leads it. */
+const DECISION_ICON: Record<DecisionKind, IconName> = {
+  approve: "checkc",
+  connect: "plug",
+  spend: "coin",
+  other: "chat",
+};
+
+/** An approval that spends money (ads, a payment, a budget): the coin, as Gastos' own decisions. */
+const spends = (request: { scope?: string | null; tool?: string | null } | undefined) =>
+  /spend|pay|charge|budget|billing/i.test(`${request?.scope ?? ""} ${request?.tool ?? ""}`);
+
 /**
- * One thing waiting on you, as the chat's request card (`WaitingCard`): who asks and the kind in the chat's words
- * and icons (amber, the waiting color), the deadline or where and when at the right, the exact request in words, why
- * in muted, what it goes through on one quiet line, and the decision on the card: an approval decided here
- * (Aprovar or Agora não), a question Responder. The whole card opens it too.
+ * One thing waiting on you, as Decisões' glass row: who asks or the kind's square, the exact request, who · where ·
+ * when (or the time left), and the decision at the right: Aprovar in green where it is decided here, else the way
+ * to it (Conectar, Responder, Ver) in clear glass. The whole row opens where it is decided, with the why and the rest.
+ * A limit keeps its choices under the row.
  */
-/** `first`: the page's first card carries its one primary; the others decide or open in secondary. */
-function WaitingCardView({ item: n, first = false }: { item: AppNotification; first?: boolean }) {
-  const { t } = useTranslation();
+function DecisionView({ item: n }: { item: AppNotification }) {
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
   const when = useWhen();
@@ -246,10 +286,9 @@ function WaitingCardView({ item: n, first = false }: { item: AppNotification; fi
   const request = waitingApprovals.find((a) => a.id === n.source.approvalId);
   // One notification per approval card: how many on it still wait for you.
   const onCard = request?.messageId ? waitingApprovals.filter((a) => a.messageId === request.messageId).length : 0;
-  // Decided here when it stands for one request this person may decide; a card of several opens where they are.
-  const decidable = card.kind === "approval" && request?.canDecide && onCard <= 1 ? request : null;
-  // "Mudar quando perguntar" on the foot line, only where it shows (no empty line under the decision).
-  const whenAsks = useWhenAsks(decidable ?? undefined);
+  // Decided here when it stands for one request this person may decide; a card of several opens where they are, and
+  // money going out is seen on its own screen before it is approved ("Ver", the `dec` mockup's R$ 40).
+  const decidable = card.kind === "approval" && request?.canDecide && onCard <= 1 && !spends(request) ? request : null;
   // Someone asking to join: who asked (the first names, how many in all), with their faces.
   const join = card.kind === "join" ? joinRequestLine(t, n) : null;
   const notice = useNoticeTitle(n);
@@ -257,7 +296,11 @@ function WaitingCardView({ item: n, first = false }: { item: AppNotification; fi
   const found = teamWatchOf(n);
   const title =
     card.kind === "approval" && request
-      ? [approvalTitle(t, request), onCard > 1 ? t("approval.all.waitingCount", { count: onCard }) : null]
+      ? [
+          // What goes out by its own name ('Post "Cacau e canela"'), as the conversation's card says it.
+          approvalHeadline(t, request, i18n.language),
+          onCard > 1 ? t("approval.all.waitingCount", { count: onCard }) : null,
+        ]
           .filter(Boolean)
           .join(" · ")
       : join
@@ -276,55 +319,59 @@ function WaitingCardView({ item: n, first = false }: { item: AppNotification; fi
   const kind = dash ? { icon: "chart" as const, label: dash.kind } : kindOf(t, card.kind, n.source.screen);
   const left = card.expiresAt ? timeLeft(t, card.expiresAt, new Date(now)) : null;
   const place = placeOf(n);
+  const decision = decisionKindOf(n.kind);
   const button = found?.act
     ? (t as unknown as (key: string) => string)(found.act)
     : dash
       ? t("mobile.activityNow.open")
-      : t(`mobile.activityNow.${card.action}`);
+      : decision === "connect"
+        ? t("mobile.vidro.places.connect")
+        : card.kind === "approval"
+          ? // A request decided on its own screen (several on one card, or one only its screen shows): "Ver".
+            t("mobile.vidro.places.see")
+          : t(`mobile.activityNow.${card.action}`);
   const open = () => {
     if (n.readAt === null) act.mutate({ type: "read", item: n, read: true });
     if (href) router.push(href);
     else if (web) openWebPath(web);
   };
-  // Whoever asks leads the card: an agent (with its sky), a person, or the people asking to join.
+  // A person who asks leads with their face; the people asking to join with theirs; anything else the kind's square.
   const leading =
     who && who.type !== "agent" ? (
-      <Face who={who} size={40} live={false} />
+      <Face who={who} size={52} live={false} radius={16} />
     ) : join ? (
-      <View style={styles.faces}>
+      <View style={[styles.faces, styles.square]}>
         {join.faces.map((face, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: two names at most, and two people can share one
           <View key={`${i}-${face}`} style={i > 0 ? styles.overlap : undefined}>
-            <PersonAvatar name={face} size={join.faces.length > 1 ? 32 : 40} />
+            <PersonAvatar name={face} size={join.faces.length > 1 ? 32 : 52} />
           </View>
         ))}
       </View>
-    ) : null;
+    ) : undefined;
+  // A request says who asks and what it is about ("Rosa · Café Aurora · amanhã 10h", the mockups' row); the rest who
+  // and where, and how long it has or since when.
+  const about =
+    card.kind === "approval" || decision === "connect" ? (n.latest.detail ?? request?.detail ?? null) : null;
+  const sub = (about ? [name, about] : [name, place, left ?? when.short(n.updatedAt)]).filter(Boolean).join(" · ");
+  const action = decidable ? (
+    <ApproveHere approval={decidable} />
+  ) : (href || web) && card.kind !== "limit" ? (
+    <Button variant="secondary" size="sm" label={button} onPress={open} />
+  ) : null;
   return (
-    <WaitingCard
-      agentId={who?.type === "agent" ? who.id : null}
-      leading={leading}
-      name={name}
-      kind={kind}
-      title={title}
-      onPress={href || web ? open : undefined}
+    <DecisionRow
+      {...(leading
+        ? { leading }
+        : { icon: decision === "other" ? kind.icon : spends(request) ? "coin" : DECISION_ICON[decision] })}
+      // A decision about a file (a live file's conversation, a piece to review): its picture, the icon without one.
+      thumb={leading ? null : noticeThumbPath(orgId, n)}
+      title={title || kind.label}
+      sub={sub}
+      action={action}
+      {...(href || web ? { onPress: open } : {})}
       accessibilityLabel={[name, kind.label, title].filter(Boolean).join(", ")}
-      expires={left !== null && card.expiresAt ? { createdAt: n.createdAt, expiresAt: card.expiresAt } : null}
-      where={when.short(n.updatedAt)}
-      place={place ? t("mobile.chats.waitIn", { where: place }) : undefined}
-      decision={decidable ? <ApproveHere approval={decidable} primary={first} /> : undefined}
-      footNote={decidable && whenAsks.shown ? <WhenAsksLink approval={decidable} /> : undefined}
-      action={
-        (href || web) && card.kind !== "limit"
-          ? { label: button, onPress: open, variant: first ? "primary" : "secondary" }
-          : null
-      }
     >
-      {/* Who asked while nobody watched, then why (ADR 0053 §8), as on the request itself. */}
-      {card.kind === "approval" ? (
-        <ApprovalWhy approval={{ origin: n.latest.origin ?? null, why: n.latest.text ?? null }} name={name} />
-      ) : null}
-      {card.kind === "approval" && request && onCard <= 1 ? <ApprovalSource approval={request} /> : null}
       {card.kind === "limit" ? (
         <>
           <Text variant="footnote" tone="muted">
@@ -333,7 +380,7 @@ function WaitingCardView({ item: n, first = false }: { item: AppNotification; fi
           <UsageLimitActions n={n} />
         </>
       ) : null}
-    </WaitingCard>
+    </DecisionRow>
   );
 }
 
@@ -357,52 +404,30 @@ function kindOf(t: TFunction, kind: WaitingCardKind, screen?: string): { icon: I
 const OWN_ICON = { join: "members", limit: "chart" } as const;
 
 /**
- * The request's decision on the card, as the chat's: Aprovar (held to approve when it is high risk; the page's
- * primary only on its first card) and Recusar, which asks why on the request's own screen. Words alone, no icon in
- * the button.
+ * The request's decision at the row's end: Aprovar in green, decided here. A high-risk one is held to approve on the
+ * request's own screen ("Ver"), where Recusar and the reasons are too.
  */
-function ApproveHere({ approval: a, primary }: { approval: Approval; primary: boolean }) {
+function ApproveHere({ approval: a }: { approval: Approval }) {
   const { t } = useTranslation();
   const { approve, pending, high } = useApproveNow(a);
+  if (high)
+    return (
+      <Button
+        variant="secondary"
+        size="sm"
+        label={t("mobile.vidro.places.see")}
+        onPress={() => router.push(`/approval/${a.id}`)}
+      />
+    );
   return (
-    <AskButtons
-      primary={
-        high ? (
-          <HoldButton size="card" label={t("mobile.approval.hold")} onConfirm={() => approve()} />
-        ) : (
-          <Button
-            variant={primary ? "primary" : "secondary"}
-            size="card"
-            wide
-            label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
-            disabled={pending}
-            onPress={() => approve()}
-          />
-        )
-      }
-      secondary={
-        <Button
-          variant="secondary"
-          size="card"
-          wide
-          label={t("mobile.approval.refuse")}
-          onPress={() => router.push(`/approval/${a.id}?mode=refuse`)}
-        />
-      }
+    <Button
+      variant="primary"
+      size="sm"
+      label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
+      disabled={pending}
+      onPress={() => approve()}
     />
   );
-}
-
-/** What the request goes through, as the chat's card says it: an email's to and subject, else the app and its call. */
-function ApprovalSource({ approval: a }: { approval: Approval }) {
-  const { i18n } = useTranslation();
-  const source = useApprovalSource(a);
-  const detail = a.email
-    ? [a.email.to.join(", "), a.email.subject].filter(Boolean).join(" · ")
-    : !a.connector
-      ? approvalDetail(a, i18n.language)
-      : [source.name, approvalSummary(a, i18n.language)].filter(Boolean).join(" · ");
-  return detail ? <WaitingSource mark={<ApprovalMark approval={a} size={20} />} text={detail} /> : null;
 }
 
 /**
@@ -474,81 +499,86 @@ function useBadgeAgrees(orgId: string, waiting: number | null) {
  */
 function ToSchedule({ items }: { items: PortalItem[] }) {
   const { t } = useTranslation();
+  const orgId = useOrgId();
   const sheet = useSheet();
   if (items.length === 0) return null;
   return (
     <View>
       <SectionHeader title={t("mobile.toSchedule.title")} count={items.length} />
-      <View style={styles.panel}>
-        <GroupedList>
-          {items.map((item) => (
-            <GroupedRow
+      <View style={styles.cards}>
+        {items.map((item) => {
+          const pick = () => sheet.open(<ScheduleOneSheet item={item} />);
+          return (
+            <DecisionRow
               key={`${item.client}:${item.id}`}
               icon="calendar"
-              tint="laranja"
-              label={item.title || t("mobile.toSchedule.untitled")}
-              labelLines={2}
-              sub={`${portalClientName(item.client)} · ${t("mobile.toSchedule.row")}`}
-              subLines={2}
-              chevron
-              onPress={() => sheet.open(<ScheduleOneSheet item={item} />)}
+              // The post's own cover (its Review piece's through a bridge), the calendar until it loads or with none.
+              thumb={portalThumbPath(orgId, item)}
+              title={item.title || t("mobile.toSchedule.untitled")}
+              sub={`${portalClientName(item.client)} · ${t("mobile.vidro.places.approvedShort")}`}
+              action={<Button variant="secondary" size="sm" label={t("mobile.vidro.places.schedule")} onPress={pick} />}
+              onPress={pick}
             />
-          ))}
-        </GroupedList>
+          );
+        })}
       </View>
     </View>
   );
 }
 
-/** Rows of running work the page shows before "Ver tudo" (the task manager). */
-const RUNNING_SHOWN = 4;
+/** Ideas on Decisões' page before "Ver todas": the few that wait on this person. */
+const IDEAS_SHOWN = 3;
 
 /**
- * "Trabalhando agora": what agents are on now in the conversations the person is in (the work that waits on them is
- * a card above), each with its face, what it does, who and since when, and its plan's steps; a tap opens it.
+ * "Ideias do time": what the agents propose to change in how they work (their proposals) that this person decides,
+ * each a glass row with Aceitar; the row opens the full list, where the rest and Recusar are.
  */
-function RunningNow({ work }: { work: WorkItem[] }) {
+function TeamIdeas() {
   const { t } = useTranslation();
-  if (work.length === 0) return null;
+  const orgId = useOrgId();
+  const dir = useDirectory();
+  const proposals = useProposals(orgId);
+  const decide = useDecideProposals(orgId);
+  const toast = useToast();
+  const open = (proposals.data ?? []).filter((p) => isOpen(p) && p.canDecide);
+  if (open.length === 0) return null;
   return (
     <View>
       <SectionHeader
-        title={t("mobile.activityNow.running")}
-        count={work.length}
-        action={
-          work.length > RUNNING_SHOWN
-            ? { label: t("mobile.activityNow.runningAll"), onPress: () => router.push("/task-manager") }
-            : null
-        }
+        title={t("mobile.vidro.places.ideas")}
+        {...(open.length > IDEAS_SHOWN
+          ? { action: { label: t("mobile.vidro.places.seeAll"), onPress: () => router.push("/proposals") } }
+          : {})}
       />
-      <View style={styles.panel}>
-        <GroupedList>
-          {work.slice(0, RUNNING_SHOWN).map((w) => (
-            <RunningRow key={w.key} work={w} />
-          ))}
-        </GroupedList>
+      <View style={styles.cards}>
+        {open.slice(0, IDEAS_SHOWN).map((p) => {
+          const agent = dir.agentById.get(p.proposedByAgentId ?? p.agentId)?.name;
+          return (
+            <DecisionRow
+              key={p.id}
+              icon="sparkle"
+              title={p.title}
+              sub={[agent, proposalWhy(t, p)].filter(Boolean).join(" · ")}
+              onPress={() => router.push("/proposals")}
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={t("mobile.vidro.places.accept")}
+                  disabled={decide.isPending}
+                  onPress={() =>
+                    decide.mutate(
+                      { ids: [p.id], decision: "accept" },
+                      { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
+                    )
+                  }
+                />
+              }
+            />
+          );
+        })}
       </View>
     </View>
-  );
-}
-
-function RunningRow({ work: w }: { work: WorkItem }) {
-  const { t } = useTranslation();
-  const dir = useDirectory();
-  const now = useNow();
-  const agent = dir.anyAgent(w.agentId);
-  const name = agent?.name ?? t("mobile.along.agent");
-  const since = t("mobile.teamNow.since", { ago: agoText(t, agoOf(w.since, now)) });
-  return (
-    <GroupedRow
-      leading={<AgentFace agentId={w.agentId} size={36} live={false} />}
-      label={workTitle(t, w)}
-      labelLines={2}
-      sub={`${name} · ${since}`}
-      {...(w.plan ? { value: t("mobile.activityNow.steps", { done: w.plan.done, total: w.plan.total }) } : {})}
-      chevron
-      onPress={() => router.push(alongHref(w, 0))}
-    />
   );
 }
 
@@ -789,12 +819,15 @@ const styles = StyleSheet.create({
   // The decision, then "Mudar quando perguntar" on its own line at the card's words' edge.
   decision: { gap: 4 },
   // Cards 12 apart, at the screen's margin.
-  cards: { gap: 12, paddingHorizontal: 16 },
+  // 12 from the chips to the first card (the mock's `.chips` foot; the row keeps 4 of its own).
+  cards: { gap: 12, paddingHorizontal: 16, paddingTop: 8 },
   // A grouped panel at the screen's margin (running work, posts to schedule).
   panel: { paddingHorizontal: 16 },
   change: { paddingHorizontal: 16, paddingBottom: 12 },
   wpressed: { opacity: 0.85 },
   faces: { flexDirection: "row" },
+  // The faces of who asks to join, in the row's 52 square.
+  square: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
   overlap: { marginLeft: -6 },
   grow: { flex: 1, minWidth: 0 },
   // Nothing waiting, on the page itself: the sky band edge to edge, its crew, the words, the next event's line.

@@ -609,13 +609,14 @@ test("a client's logo: stored here, named at the portal, served to members, and 
   });
   expect(set.status).toBe(200);
   const { logo } = (await set.json()) as { logo: string };
-  expect(logo).toMatch(new RegExp(`^/api/app/portal-logos/${orgId}/acme/[0-9a-f]{16}\\.png$`));
+  // Cut square and small on the server (`squareLogo`): a WebP, whatever came.
+  expect(logo).toMatch(new RegExp(`^/api/app/portal-logos/${orgId}/acme/[0-9a-f]{16}\\.webp$`));
   expect(await logoOf()).toBe(logo);
   // The portal's side keeps the file's name alone.
   expect(Object.values((await portal.clientLooks()).logos)).toEqual([logo.split("/").at(-1) as string]);
   const file = await owner(logo);
   expect(file.status).toBe(200);
-  expect(file.headers.get("content-type")).toBe("image/png");
+  expect(file.headers.get("content-type")).toBe("image/webp");
 
   // Not an image: refused before anything is kept.
   const bad = await api("/portal/clients/acme/logo", {

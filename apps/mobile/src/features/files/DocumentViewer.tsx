@@ -8,8 +8,10 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
+import { openLink } from "@/lib/open-link";
 import { Button, CARD_PAD, IconButton, SCREEN_X, Text, ToastHost, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { pdfMayLoad } from "../blocks/logic";
 import { CodeText, RawToggle } from "../chat/CodeCard";
 import { MessageText } from "../chat/MessageText";
 import { DeckPage, SheetPage } from "../live-files/office/OfficePages";
@@ -234,6 +236,8 @@ function PdfPage({ detail }: { detail: ArtifactDetail }) {
         <WebView
           source={{ uri: link.data.uri, headers: link.data.headers }}
           originWhitelist={["https://*", "http://*"]}
+          // A link tapped in the PDF opens the app's one way (`openLink`), never inside this small frame.
+          onShouldStartLoadWithRequest={(request) => pdfMayLoad(request, openLink)}
           javaScriptEnabled={false}
           startInLoadingState
           renderLoading={() => (

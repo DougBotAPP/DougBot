@@ -60,6 +60,10 @@ export const STORED = {
   arrivalClosed: "arrival-closed",
   /** Conversas' sections the person collapsed (JSON list). */
   homeCollapsed: "home-collapsed",
+  /** The home's widgets in each workspace while the server can't keep them (JSON by workspace id; features/home). */
+  homeWidgets: "home-widgets",
+  /** The person's own number for "Me ligue", while the server can't keep it (features/phone-call). */
+  myPhone: "my-phone",
   /** The Threads tab's sections the person collapsed (JSON list). */
   threadsCollapsed: "threads-collapsed",
   /** Agentes' groups the person collapsed, in every workspace (JSON list of group ids). */
@@ -94,6 +98,11 @@ export const STORED = {
   stopSendTaught: "stop-send-taught",
   /** The tools pinned to Início's front row, per workspace (JSON by workspace id: tool keys; features/chats/all-tools). */
   homePins: "home-pins",
+  /**
+   * Nova sessão's local boundaries while the server has no sessions (docs/adr/doug-0057-redesign-vidro-celular.md), per
+   * conversation (JSON by `<workspace id>:<channel id>`; features/chat/sessions.ts).
+   */
+  chatSessions: "chat-sessions",
 } as const;
 
 export async function clearStoredValues(): Promise<void> {

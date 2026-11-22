@@ -305,6 +305,7 @@ export * from "./places";
 export * from "./plan-models";
 export * from "./plan-usage";
 export * from "./portal-notices";
+export * from "./portal-thumbnails";
 export * from "./profile";
 export * from "./push";
 export * from "./push-actions";

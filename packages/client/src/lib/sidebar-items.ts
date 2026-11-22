@@ -108,7 +108,9 @@ export const toolHidden = (org: ToolsOf | null | undefined, tool: WorkspaceTool)
   (org?.hiddenTools ?? []).includes(tool);
 /**
  * Whether the approval portal is this workspace's (ADR 9001 §18): the server has one (`AuthConfig.approvalPortal`)
- * and it belongs here. An older server, which says nothing per workspace, shows it wherever it has one.
+ * and it belongs here. An older server, which says nothing per workspace, shows it wherever it has one. The one check
+ * the web and the phone app read: where it is false Portal says "Em breve" (no data, no count), and what only the
+ * portal fills doesn't show (the clients' change requests, a client's portal link).
  */
 export const portalHere = (org: ToolsOf | null | undefined, serverHasOne: boolean | undefined) =>
   serverHasOne === true && org?.portal !== false;

@@ -160,3 +160,30 @@ export const isSafeId = (id: unknown): id is string => typeof id === "string" &&
 
 /** One line of text for previews: no Markdown marks, spaces collapsed. */
 export const previewOf = plainLine;
+
+/** Words kept as written inside a name when it is shouted ("JOÃO (SEO)" → "João (SEO)"). */
+const KEPT = /^\(.*\)$/;
+
+/**
+ * An agent's name as people write it, wherever it is shown: one typed in capitals ("ROSA", "JUNIN") reads "Rosa",
+ * "Junin"; one typed all in lower case ("junin") gets its capital ("Junin"); a name already in mixed case, a short
+ * acronym ("QA", "IA") and what is in parentheses stay as they are. Display only: what is stored never changes.
+ */
+export function displayCase(name: string): string {
+  const letters = name.replace(/[^\p{L}]/gu, "");
+  if (letters.length <= 2) return name;
+  if (letters === letters.toLocaleLowerCase()) return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+  if (letters !== letters.toLocaleUpperCase()) return name;
+  let inParens = false;
+  return name
+    .split(/(\s+)/)
+    .map((w) => {
+      if (w.startsWith("(")) inParens = true;
+      const keep = inParens || KEPT.test(w);
+      if (w.endsWith(")")) inParens = false;
+      if (keep || !/\p{L}/u.test(w)) return w;
+      const lower = w.toLocaleLowerCase();
+      return lower.charAt(0).toLocaleUpperCase() + lower.slice(1);
+    })
+    .join("");
+}

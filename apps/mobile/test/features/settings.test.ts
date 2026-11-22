@@ -230,8 +230,8 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
   test("the settings screen picks the short list in a personal workspace; a team's keeps its groups", () => {
     const screen = src("settings/WorkspaceScreen.tsx");
     expect(screen).toContain("if (personal) return <PersonalSettingsList others={others} />;");
-    // A team's: its groups with every option shown, else simple mode's four entries (doug-0045).
-    expect(screen).toContain("return showsAdvanced(org) ? <TeamSettingsList /> : <SimpleSettingsList />;");
+    // A team's: the five sections in both modes, Desenvolvedor while Modo Dev is on (rule 4 of the redesign).
+    expect(screen).toContain("return <TeamSettingsList />;");
     // Your account first (the person's own page), then the sections in a personal workspace's names, then Advanced.
     expect(screen).toContain('onPress={() => router.push("/me/account")}');
     expect(screen).toContain("label={t(settingsSectionNameKey(org, s.id))}");

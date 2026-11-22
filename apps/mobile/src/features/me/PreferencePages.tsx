@@ -127,7 +127,8 @@ export function NotificationsPage() {
           onPress={() => void push.set(!on)}
         />
       </GroupedList>
-      {prefs.data ? (
+      {/* No heading over nothing: the kinds show only once there are kinds to show. */}
+      {prefs.data && prefs.data.categories.length > 0 ? (
         <>
           <GroupedHeader
             hint={{

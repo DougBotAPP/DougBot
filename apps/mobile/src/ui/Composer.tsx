@@ -1,6 +1,7 @@
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
 import { Canvas, Group, Path, Skia, vec } from "@shopify/react-native-skia";
+import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -34,11 +35,13 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import Svg, { Path as SvgPath } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { PixelStop } from "@/agent/PixelMarks";
 import { showCaught } from "@/lib/caught";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { Glass } from "./Glass";
+import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { PressScale } from "./PressScale";
@@ -153,17 +156,23 @@ export interface ComposerProps {
    * field's words and "+" go invisible under it and its other buttons step aside.
    */
   dictation?: { mic: ReactNode; overlay: ReactNode | null; active: boolean } | null;
+  /**
+   * Live voice (rule 12 of the redesign): the green waveform button at the field's end while it is empty, where send
+   * comes once there are words.
+   */
+  voice?: { label: string; onPress: () => void } | null;
   /** Words to put in at the caret, as dictated: each request with a new `at`. */
   insert?: { text: string; at: number } | null;
 }
 
 /**
  * DougBot's conversation field, as the phone's board draws it (docs/adr/doug-0016-doug-pinned.md): a round glass pill
- * 56 tall, its round buttons 42 at 7 from every edge ("+", the microphone and send), 8 apart. On iOS 26 the pill is
+ * 56 tall, its round buttons 44 (a finger's whole target, 2 over the mockup's 42) at 6 from every edge ("+", the
+ * microphone and send), 8 apart. On iOS 26 the pill is
  * the system's Liquid Glass, as the bar's own buttons; a blur under the theme's glass before it.
  */
-const FIELD = 56;
-const SEND = 42;
+const FIELD = 54;
+const SEND = 44;
 /** Space around the buttons inside the field: they sit centered on the first line. */
 const INSET = (FIELD - SEND) / 2;
 /** Between the field's parts. */
@@ -172,7 +181,11 @@ const GAP = 8;
  * Android before 9 (API 28) draws no `boxShadow`: there the field's 1 px edge is a border of the same color, inside the
  * pill, its width taken from the padding so the buttons keep their place.
  */
-const EDGE_BORDER = Platform.OS === "android" && typeof Platform.Version === "number" && Platform.Version < 28 ? 1 : 0;
+/**
+ * The redesign's rim (docs/adr/doug-0057-redesign-vidro-celular.md): a per-side border on every platform, bright on top, never a
+ * box shadow; its width comes out of the padding so the buttons keep their place.
+ */
+const EDGE_BORDER = 1;
 /** The field's geometry inside its edge, for what draws over it (the dictation's overlay). */
 export const COMPOSER_FIELD = {
   button: SEND,
@@ -187,8 +200,6 @@ const PILLS_GAP = 10;
 export const PILLS_ROOM = PILL + PILLS_GAP;
 const FIELD_RADIUS = FIELD / 2;
 const BUTTON_RADIUS = SEND / 2;
-/** The field's 1 px edge (the green at 35% while it is active) and its soft shadow. */
-const FIELD_SHADOW = (line: string) => `0px 0px 0px 1px ${line}, 0px 6px 18px -10px rgba(0, 0, 0, 0.25)`;
 /** What the dictation's overlay hides stays out of a screen reader's way too. */
 const UNDER_OVERLAY_A11Y = {
   accessibilityElementsHidden: true,
@@ -311,9 +322,11 @@ export function Composer({
   media,
   dictation,
   insert,
+  voice = null,
 }: ComposerProps) {
   const theme = useTheme();
-  const { colors, shadows, reducedMotion } = theme;
+  const { colors, shadows, reducedMotion, scheme } = theme;
+  const rim = glassLook(scheme, "card");
   // The words grow with the system's text size only while one line still fits the buttons' height, and the padding
   // around that line is what is left of it: words and placeholder stay on the buttons' middle at any size.
   const lineScale = Math.min(useWindowDimensions().fontScale, INPUT_MAX_SCALE);
@@ -544,8 +557,8 @@ export function Composer({
                   onPress={() => format(kind)}
                   accessibilityRole="button"
                   accessibilityLabel={t(`composer.format.${kind}`)}
-                  // 36 wide and tall: the slop reaches 44 up and down without pushing the field.
-                  hitSlop={{ top: 4, bottom: 4 }}
+                  // 36 wide and tall: the slop reaches 44 every way without pushing the field.
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                   style={styles.formatButton}
                 >
                   <View style={styles.center}>
@@ -561,13 +574,8 @@ export function Composer({
         <View
           style={[
             styles.field,
-            {
-              boxShadow: FIELD_SHADOW(focused ? colors.greenGlow : colors.glassEdge),
-              paddingRight: INSET - EDGE_BORDER,
-            },
-            EDGE_BORDER
-              ? { borderWidth: EDGE_BORDER, borderColor: focused ? colors.greenGlow : colors.glassEdge }
-              : null,
+            { paddingRight: INSET - EDGE_BORDER, borderWidth: EDGE_BORDER },
+            focused ? { borderColor: colors.greenGlow } : rim.rim,
           ]}
         >
           {/*
@@ -585,7 +593,7 @@ export function Composer({
               accessibilityRole="button"
               accessibilityLabel={t("mobile.a11y.attach")}
               hitSlop={6}
-              style={[styles.plus, { backgroundColor: colors.plate }, holding && styles.underOverlay]}
+              style={[styles.plus, holding && styles.underOverlay]}
               {...(holding ? UNDER_OVERLAY_A11Y : {})}
             >
               <View style={styles.center}>
@@ -652,7 +660,9 @@ export function Composer({
             </Animated.View>
           ) : null}
           {mic ? <View style={styles.micBox}>{mic}</View> : null}
-          {!button && !mediaButton && !dictating && !holding ? (
+          {!button && !mediaButton && !dictating && !holding && voice ? (
+            <VoiceButton label={voice.label} onPress={voice.onPress} />
+          ) : !button && !mediaButton && !dictating && !holding ? (
             // Nothing to send yet: the send's place stays, quiet, so the field never shifts when words come.
             <View
               style={[styles.send, styles.idle, { backgroundColor: colors.plate }]}
@@ -703,6 +713,41 @@ export function Composer({
  * flashes them. Let go early and it empties fast. The ring closed, a firm haptic lands with it and the message goes
  * "now". Both run on the UI thread; React hears of the tap and the hold only.
  */
+/** The live-voice button (`.vbtn`): 44 round (the field's buttons), solid lime in dark, green glass in light, a waveform. */
+function VoiceButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const { scheme } = useTheme();
+  const look = glassLook(scheme, "green");
+  return (
+    <PressScale
+      to={0.9}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }]}
+    >
+      <LinearGradient
+        colors={look.fill}
+        locations={look.locations}
+        start={GLASS_START}
+        end={GLASS_END}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={styles.center}>
+        <Svg width={20} height={20} viewBox="0 0 24 24">
+          <SvgPath
+            d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"
+            stroke={look.ink}
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            fill="none"
+          />
+        </Svg>
+      </View>
+    </PressScale>
+  );
+}
+
 function SendButton({
   stop,
   label,
@@ -863,7 +908,7 @@ const inputText: TextStyle = {
   ...Platform.select<TextStyle>({
     // The board in a browser (prancha): no focus outline, the field's green edge says it.
     web: { outlineStyle: "none", paddingTop: 4, paddingBottom: 4, lineHeight: body.lineHeight } as unknown as TextStyle,
-    // The padding above and below the one line comes with the text size (`inputPad`): line and padding make the 42
+    // The padding above and below the one line comes with the text size (`inputPad`): line and padding make the 44
     // of the buttons beside it. Android centers the line in that height itself.
     ios: {},
     default: { lineHeight: body.lineHeight, textAlignVertical: "center", includeFontPadding: false },
@@ -939,6 +984,7 @@ const styles = StyleSheet.create({
   // Above the dictation's overlay: the same button stops what it started.
   micBox: { width: SEND, height: SEND, zIndex: 2 },
   send: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS },
+  voice: { overflow: "hidden" },
   media: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS },
   glyph: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
 });

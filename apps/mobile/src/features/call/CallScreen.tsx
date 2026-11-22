@@ -219,8 +219,6 @@ function AgentView({ call, active }: { call: PhoneAgentCall; active: ActiveCall 
       onMinimize={goBack}
       onMic={() => call.toggleMic()}
       onSpeaker={() => call.setRoute(s.route === "speaker" ? "earpiece" : "speaker")}
-      // Writing goes back to the conversation with the call still on (its bar on top).
-      onWrite={goBack}
       onHangUp={() => {
         calls?.hangUp();
         goBack();

@@ -165,10 +165,24 @@ export function chatRoutes(deps: AppDeps) {
                       id: z.uuid(),
                       title: z.string(),
                       plan: z.object({ done: z.number().int(), total: z.number().int() }).nullable(),
+                      steps: z
+                        .array(
+                          z.object({
+                            text: z.string(),
+                            state: z.enum(["todo", "doing", "done"]),
+                            detail: z.string().nullable(),
+                          }),
+                        )
+                        .openapi({
+                          description:
+                            "Its plan's steps in the agent's own words, each with what it found or uses (`detail`).",
+                        }),
                       since: z.string(),
                     })
                     .nullable()
-                    .openapi({ description: "Long work in the background (ADR 0121): its title, plan and start." }),
+                    .openapi({
+                      description: "Long work in the background (ADR 0121): its title, plan, steps and start.",
+                    }),
                   forAgentId: z.uuid().nullable().openapi({
                     description:
                       "Work another agent handed it: that agent. It is listed where it was handed off (`channelId`, `threadId`), never in the two agents' DM.",

@@ -1,4 +1,10 @@
 import type { LocaleStrings } from "@dougbot/i18n/plurals";
+import { boardPtBR } from "./vidro/board";
+import { chatPtBR } from "./vidro/chat";
+import { homePtBR } from "./vidro/home";
+import { phonePtBR } from "./vidro/phone";
+import { placesPtBR } from "./vidro/places";
+import { shellPtBR } from "./vidro/shell";
 
 /**
  * The screens' strings (pt-BR; English, `keys.en.ts`, is the source), under `mobile.*`, next
@@ -1145,6 +1151,7 @@ export const featureKeysPtBR = {
     title: "Você",
     role: {
       owner: "dono",
+      owner_female: "dona",
       member: "membro",
       ownerPersonal: "seu workspace pessoal",
       memberPersonal: "um workspace pessoal compartilhado com você",
@@ -1687,7 +1694,7 @@ export const featureKeysPtBR = {
     },
     next: {
       title: "Próximo: {{name}}",
-      routineOf: "Repetição de {{agent}} · {{when}}",
+      routineOf: "Rotina de {{agent}} · {{when}}",
       routine: "Tarefa que se repete · {{when}}",
       today: "hoje às {{time}}",
       tomorrow: "amanhã às {{time}}",
@@ -1853,7 +1860,7 @@ export const featureKeysPtBR = {
         calendar: "Agenda",
         wiki: "Wiki",
         skills: "Habilidades",
-        schedule: "Repetições",
+        schedule: "Rotinas",
         sandbox: "Computador próprio",
         browser: "Navegador",
         setup: "Configurar o workspace",
@@ -3730,5 +3737,14 @@ export const featureKeysPtBR = {
       editHint: "Edita esta parte",
       notHere: "Esta parte se edita no computador",
     },
+  },
+  /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
+  vidro: {
+    ...shellPtBR,
+    ...homePtBR,
+    ...chatPtBR,
+    ...boardPtBR,
+    ...placesPtBR,
+    ...phonePtBR,
   },
 } satisfies LocaleStrings;

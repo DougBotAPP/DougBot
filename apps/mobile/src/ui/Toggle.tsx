@@ -46,48 +46,44 @@ export function Toggle({ value, onChange, label }: ToggleProps) {
  * `accessibilityRole="switch"` and the checked state.
  */
 export function ToggleSwitch({ value }: { value: boolean }) {
-  const { colors, motion, reducedMotion } = useTheme();
+  const { motion, reducedMotion, scheme } = useTheme();
   const k = useSharedValue(value ? 1 : 0);
   useEffect(() => {
     k.value = reducedMotion ? withTiming(value ? 1 : 0, { duration: 0 }) : withSpring(value ? 1 : 0, motion.pop);
   }, [value, reducedMotion, motion.pop, k]);
-  // The track fills and the knob turns with the knob's own travel, never a step ahead of it.
-  const { ink, sunken, bg, raised } = colors;
-  const knob = useAnimatedStyle(() => ({
-    transform: [{ translateX: 18 * k.value }],
-    backgroundColor: interpolateColor(k.value, [0, 1], [raised, bg]),
-  }));
-  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(k.value, [0, 1], [sunken, ink]) }));
+  // The redesign's switch (docs/adr/doug-0057-redesign-vidro-celular.md): round, lime when on, a silver knob; its edges are
+  // borders, never shadows, as it sits in lists.
+  const off = scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)";
+  const on = "#A6F516";
+  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: 16 * k.value }] }));
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(k.value, [0, 1], [off, on]) }));
   return (
     <Animated.View
       style={[
-        {
-          width: 46,
-          height: 28,
-          // DougBot: no pills; radius 8 outside, the knob 8 − 3 = 5 inside.
-          borderRadius: 8,
-          boxShadow: "inset 0px 1px 2px 0px rgba(0, 0, 0, 0.1)",
-        },
+        switchStyles.track,
+        { borderColor: scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.08)" },
         track,
       ]}
     >
-      <Animated.View
-        style={[
-          {
-            position: "absolute",
-            top: 3,
-            left: 3,
-            width: 22,
-            height: 22,
-            borderRadius: 5,
-            boxShadow: "0px 1px 3px 0px rgba(0, 0, 0, 0.25)",
-          },
-          knob,
-        ]}
-      />
+      <Animated.View style={[switchStyles.knob, knob]} />
     </Animated.View>
   );
 }
+
+const switchStyles = StyleSheet.create({
+  track: { width: 40, height: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  knob: {
+    position: "absolute",
+    top: 2.5,
+    left: 2.5,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#F4F6F8",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0, 0, 0, 0.18)",
+  },
+});
 
 const styles = StyleSheet.create({
   // A grouped row's 50 pt: 22 of text and 14 above and under it.

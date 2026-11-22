@@ -28,7 +28,6 @@ import {
   type FirstRunFacts,
   type FirstRunStep,
   firstRunAiLabel,
-  firstRunAsks,
   firstRunBeats,
   firstRunDone,
   firstRunFact,
@@ -52,14 +51,14 @@ import { paysHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { Button, type IconName } from "@/ui";
 import { router } from "@/ui/navigation";
-import { SetupAsks, SetupCardView, useDoneSay } from "../agents/setup/SetupCard";
+import { SetupCardView, useDoneSay } from "../agents/setup/SetupCard";
 import { openSetupStep } from "../agents/setup/SetupStepScreen";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { useFailed } from "../routines/hooks";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { successHaptic, tapHaptic } from "../shared/parts";
-import { ChoiceChip, TeamTemplatesSheet, useSendAnswer } from "./TeamCard";
+import { ChoiceChip, TeamTemplatesSheet } from "./TeamCard";
 
 /*
  * The right hand's first run on the phone (ADR 0155 §6, ADR 0162), as on the web: one checklist card inside its
@@ -146,7 +145,6 @@ export function useFirstRun(agent: Agent | undefined, channelId: string | null =
 export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: string }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
-  const send = useSendAnswer(channelId);
   const confirm = useConfirmSetup(orgId, agent.id);
   const run = useFirstRun(agent, channelId);
   const catalog = useCatalog();
@@ -266,14 +264,6 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     };
   });
 
-  // What to ask it. The team's first task is offered once, by the team card ("Primeira tarefa"), never here too.
-  const asks = firstRunAsks(done, held, team.length > 0)
-    ? (["fit", "who"] as const).map((k) => ({
-        label: t(modeKey(org, `agentSetup.firstRun.asks.${k}`)),
-        onPress: () => send(t(modeKey(org, `agentSetup.firstRun.asks.${k}`))),
-      }))
-    : [];
-
   // One question at a time, as in a conversation: the next open step with its button, and a step just done while it
   // says so; the count says how far the rest is ("1 de 3"). Complete, the card keeps every row as the record.
   const focus = next ?? rows.find((r) => !r.done && !r.dim)?.key;
@@ -299,8 +289,6 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
                 if (teamOpen.current) setTemplates(template ? { initial: template } : {});
               }}
             />
-          ) : asks.length > 0 ? (
-            <SetupAsks lead={t("agentSetup.firstRun.asks.lead")} asks={asks} />
           ) : null
         }
       />

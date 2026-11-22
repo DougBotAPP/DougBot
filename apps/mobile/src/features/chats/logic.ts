@@ -641,3 +641,15 @@ export function withoutPinnedAgent(rows: ConversationRow[], agentId: string | un
   if (!agentId) return rows;
   return rows.filter((r) => !(r.kind === "dm" && r.with.type === "agent" && r.with.id === agentId));
 }
+
+/**
+ * The home's sections in the redesign's order (the roster: Fixado, then Clientes, then Time): channels and their
+ * categories first, then agents, then people, each keeping its own order.
+ */
+export function teamLast<T extends { key: string }>(sections: readonly T[]): T[] {
+  const rank = (k: string) => (k === "agents" ? 1 : k === "people" ? 2 : 0);
+  return sections
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => rank(a.s.key) - rank(b.s.key) || a.i - b.i)
+    .map(({ s }) => s);
+}

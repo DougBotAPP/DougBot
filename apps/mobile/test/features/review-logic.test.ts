@@ -3,7 +3,9 @@ import { reviewLinksIn, type VideoReviewNote } from "@dougbot/client";
 import {
   FILE_PART_MAX_BYTES,
   fitsFilePart,
+  notePins,
   notesOf,
+  noteTime,
   pictureBox,
   reviewIdsOf,
   reviewOpen,
@@ -80,5 +82,29 @@ describe("a file read into memory to upload (chat, Drive, WhatsApp)", () => {
     expect(fitsFilePart(2 * 1024 * 1024 * 1024)).toBe(false);
     expect(fitsFilePart(null)).toBe(true);
     expect(fitsFilePart(undefined)).toBe(true);
+  });
+});
+
+describe("the Revisão tab's timeline (docs/adr/doug-0057-redesign-vidro-celular.md)", () => {
+  test("a note's tag is minutes and seconds", () => {
+    expect(noteTime(11_400)).toBe("0:11");
+    expect(noteTime(91_000)).toBe("1:31");
+    expect(noteTime(-5)).toBe("0:00");
+  });
+
+  test("pins in time order, the last at nine tenths, whole-video notes left out", () => {
+    const n = (id: string, atMs: number | null, sent = false, endMs: number | null = null) => ({
+      id,
+      atMs,
+      endMs,
+      sent,
+    });
+    const pins = notePins([n("b", 31_000), n("a", 11_000, true), n("w", null)]);
+    expect(pins.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(pins[1]?.at).toBeCloseTo(0.9, 5);
+    expect(pins[0]?.at).toBeCloseTo((11 / 31) * 0.9, 5);
+    expect(pins[0]?.sent).toBe(true);
+    expect(notePins([n("w", null)])).toEqual([]);
+    expect(notePins([n("z", 0)])[0]?.at).toBe(0.5);
   });
 });

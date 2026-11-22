@@ -2,6 +2,7 @@ import type { Agent, AgentAccess, AgentForYouItem, AgentUsage, Memory, OrgSummar
 import { asksAt, levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { formatMonth, formatPercent, formatUsd } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
+import type { ExactAi } from "@dougbot/client/lib/simple-mode";
 import type { WorkItem } from "@dougbot/client/lib/working";
 import type { TFunction } from "i18next";
 import { daysAgo, previewOf } from "../shared/logic";
@@ -77,6 +78,17 @@ export function canUse(access: AgentAccess | null | undefined): { key: string; l
 const SELF_INTRO = /^(voc[eê] [eé]|you are|tu [eé]s)(?=[\s,]|$)/i;
 /** Longest role line the profile shows. */
 const PLAIN_MAX = 90;
+
+/**
+ * The profile's "IA" row in one short value (the mockup's "Automático ›"): the AI, its model when one is known and the
+ * effort when one was chosen, still exact (docs/adr/doug-0045-simple-mode.md), without the "IA …" and "Modelo …"
+ * words the label already says. Automático alone when nothing is chosen yet.
+ */
+export function aiValue(t: TFunction, ai: ExactAi): string {
+  return [ai.ai, ai.model, ai.effort ? t(`agentPage.work.brain.effortsLower.${ai.effort}`) : null]
+    .filter((p): p is string => Boolean(p))
+    .join(" · ");
+}
 
 /**
  * Its role in one plain sentence, from what someone wrote it should do: the first sentence that isn't the

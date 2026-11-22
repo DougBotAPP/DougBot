@@ -6,33 +6,33 @@ import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GroupedRow, LargeTitleScreen, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, useTheme } from "@/ui";
+import { Filters, GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow } from "@/ui";
 import { router } from "@/ui/navigation";
-import { panelSurface } from "@/ui/surfaces";
 import { useCategoryMenus } from "../categories/menus";
 import { SetupNotice } from "../computer/SetupWait";
+import { HomeWidgets } from "../home/HomeWidgets";
+import { SectionLabel } from "../home/SectionLabel";
 import { chatHref } from "../links/logic";
 import { useOpenStart } from "../me/useStart";
 import { useOpenDm } from "../new/useOpenDm";
 import { OutageNotices } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
+import type { SearchFilter } from "../search/logic";
+import { SearchResults } from "../search/SearchResults";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
-import { useConversations, useHiddenAgents, useWaitingCount, useWorkingNow } from "../shared/queries";
+import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
+import { TabScreen } from "../shell/TabScreen";
 import { ConversationRowView } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
-import { DougPinned } from "./DougPinned";
 import { FirstAgentEmpty } from "./Greeting";
-import { HomeGlance } from "./HomeGlance";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { HomeTools } from "./HomeTools";
-import { HomeWaiting } from "./HomeWaiting";
 import {
   agentStarters,
   type ConversationRow,
@@ -40,6 +40,7 @@ import {
   type HomeBlock,
   homeLayout,
   type ListKind,
+  teamLast,
   withoutPinnedAgent,
   withoutQuietGeneral,
   withRightHand,
@@ -79,8 +80,6 @@ export function useHidesQuietGeneral(): boolean {
  * 0159) calls its channels group conversations and, while its person is alone in it, leaves a quiet #general out.
  */
 const OTHER_CHANNELS = "otherChannels";
-/** The agents waiting on your reply, its key among the closed sections. */
-const WAITING = "waitingAgents";
 
 export function ChatsScreen() {
   return (
@@ -93,7 +92,6 @@ export function ChatsScreen() {
 function Home() {
   const { t } = useTranslation();
   const c = useColors();
-  const { scheme } = useTheme();
   const orgId = useOrgId();
   const { org } = useOrg();
   const personal = isPersonal(org);
@@ -104,12 +102,19 @@ function Home() {
   useOpenStart(focused);
   // The bar holds DougBot's signature alone: Buscar is one of the tools, "+" is in their "Mais".
   const header = useTabHeader();
+  // Procurar in place: the roster and the messages that match, as the words come; a chip keeps one kind.
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<SearchFilter>("all");
+  const kinds: { key: SearchFilter; label: string }[] = [
+    { key: "all", label: t("mobile.find.filter.all") },
+    { key: "chats", label: t("mobile.find.conversations") },
+    { key: "messages", label: t("mobile.find.messages") },
+    { key: "files", label: t("mobile.find.files") },
+  ];
   const dir = useDirectory();
   const list = useConversations();
   const work = useWorkingNow();
   const waiting = useWaitingItems();
-  // The pinned Doug's count is Pendentes' own badge: the two never disagree.
-  const waitingCount = useWaitingCount();
   const { collapsed, toggle } = useHomeCollapsed();
   const categories = useChannelCategories(orgId);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
@@ -138,6 +143,9 @@ function Home() {
   const pinnedId = rightHand && canTalk(rightHand) ? rightHand.id : undefined;
   const allRows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
   const rows = withoutPinnedAgent(allRows, pinnedId);
+  const pinnedRow = pinnedId
+    ? allRows.find((r) => r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId)
+    : undefined;
   const starters = useMemo(
     () => withoutPinnedAgent(agentStarters(dir.agents, hidden), pinnedId),
     [dir.agents, hidden, pinnedId],
@@ -145,11 +153,13 @@ function Home() {
   const pins = usePins();
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
   // keeps only channels on top.
-  const sections = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
+  const laid = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
     ...pins.pins,
     agents: [],
     people: [],
   });
+  // The redesign's order (rule 3's roster): Fixado (Doug), Clientes (channels and their categories), then Time.
+  const sections = teamLast(laid);
   // A section's title: a fixed one by its key (a personal workspace's channels are its group conversations), a
   // category by its name.
   const sectionTitle = (b: HomeBlock) =>
@@ -157,7 +167,11 @@ function Home() {
       ? b.name
       : personal && b.key === "channels"
         ? t("shell.channelsPersonal")
-        : t(`mobile.chats.section.${b.key as ListKind}`);
+        : b.key === "channels"
+          ? t("mobile.vidro.home.clients")
+          : b.key === "agents"
+            ? t("mobile.vidro.home.team")
+            : t(`mobile.chats.section.${b.key as ListKind}`);
   // A category's, or a personal workspace's group conversations': the plain "See all" under the section's title.
   const seeAllLabel = (b: HomeBlock) =>
     b.categoryId || (personal && b.key === "channels")
@@ -170,148 +184,175 @@ function Home() {
 
   let live = 0;
   return (
-    <LargeTitleScreen
-      title={t("shell.home")}
+    <TabScreen
+      title={t("mobile.vidro.place.chats")}
       // No large title and no greeting: the signature in the island says where you are, the tools lead.
       bare
       {...header}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
+      find={{
+        query,
+        onQuery: setQuery,
+        chips: <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
+      }}
     >
-      {/* Being deleted, its line comes first and alone: its work stopped, nothing else is news (ADR 0088 §7). */}
-      {org?.deletion ? (
-        <DeletingNotice />
+      {query.trim() ? (
+        <SearchResults q={query.trim()} filter={kind} />
       ) : (
         <>
-          <SetupNotice />
-          <OutageNotices />
-        </>
-      )}
-      {list.stale && !failed ? <HomeServerNotice retry={list.refetch} /> : null}
-      {failed || empty || list.loading ? null : (
-        <>
-          {/* Doug pinned on top: what the team is doing, what waits on you, his conversation and a call. */}
-          <DougPinned rows={list.rows} waiting={waitingCount} />
-          {/* The tools beside the tab bar's five (WhatsApp, Mídia, Buscar, Tarefas, and "Mais" with the rest). */}
-          <HomeTools />
-          {/* Under the tools, small cards: threads, the editor now, clients' changes. */}
-          <HomeGlance />
-          {/* The agents waiting on your reply, before the lists. */}
-          <HomeWaiting collapsed={collapsed.includes(WAITING)} onToggle={() => toggle(WAITING)} />
-        </>
-      )}
-      {failed ? (
-        <HomeServerError retry={list.refetch} />
-      ) : empty ? (
-        <FirstAgentEmpty />
-      ) : list.loading ? (
-        <>
-          <CollapsibleSection title={t("mobile.chats.section.agents")} count={0} collapsed={false} onToggle={() => {}}>
-            <SkeletonList rows={4} />
-          </CollapsibleSection>
-          {/* A personal workspace's person alone in it rarely has a group conversation: no rows stand in for one. */}
-          {hideGeneral ? null : (
-            <CollapsibleSection
-              title={personal ? t("shell.channelsPersonal") : t("mobile.chats.section.channels")}
-              count={0}
-              collapsed={false}
-              onToggle={() => {}}
-            >
-              <SkeletonList rows={2} />
-            </CollapsibleSection>
+          {/* Being deleted, its line comes first and alone: its work stopped, nothing else is news (ADR 0088 §7). */}
+          {org?.deletion ? (
+            <DeletingNotice />
+          ) : (
+            <>
+              <SetupNotice />
+              <OutageNotices />
+            </>
           )}
-        </>
-      ) : (
-        sections.map((s) => {
-          const off = collapsed.includes(s.key);
-          const row = (r: ConversationRow, i: number, shown: boolean) => {
-            const view = (
-              <ConversationRowView
-                key={r.key}
-                row={r}
-                divider={i > 0}
-                compact
-                live={shown && live++ < LIVE_ROWS}
-                agent={agentStates.get(r.key)}
-                // The pin mark only for what the person pinned, not day one's default (every agent they made).
-                pinned={pins.chosen && i < (s.pinned ?? 0)}
-                onHold={menus.openRowMenu}
-                holdLabel={t("sidebarPins.pin")}
-                holdActions={menus.rowActionsOf}
-                {...(r.kind === "dm" && !r.channelId ? { onStart: startDm } : {})}
-              />
-            );
-            // Swiped left: Fixar no topo (or Desafixar), the menu's first action, and on a channel Silenciar (or
-            // Reativar) beside it, on panes; the row stays opaque over them (the hairline and the sky never show).
-            const pin = menus.rowActionsOf(r).find((a) => a.key === "pin");
-            if (!pin) return view;
-            const pinPane = {
-              label: pin.label,
-              icon: "pin" as const,
-              color: c.agent,
-              ink: c.onAgent,
-              onAction: pin.run,
-            };
-            const mutePane =
-              r.kind === "channel"
-                ? {
-                    label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
-                    icon: "mute" as const,
-                    color: c.muted,
-                    ink: c.bg,
-                    onAction: () => mute.mutate({ channelId: r.channelId, muted: !r.muted }),
-                  }
-                : null;
-            return (
-              <SwipeRow key={r.key} right={mutePane ? [pinPane, mutePane] : pinPane}>
-                <View style={{ backgroundColor: panelSurface(scheme).backgroundColor }}>{view}</View>
-              </SwipeRow>
-            );
-          };
-          const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
-          return (
-            <CollapsibleSection
-              key={s.key}
-              title={sectionTitle(s)}
-              count={s.total}
-              collapsed={off}
-              onToggle={() => toggle(s.key)}
-              panel
-              // A closed category keeps its unread channels in sight, as on the web.
-              {...(s.categoryId && s.unread.length > 0 ? { kept: s.unread.map((r, i) => row(r, i, true)) } : {})}
-              {...(hold
-                ? { menu: { label: t("channelCategories.options", { name: s.name ?? "" }), onPress: hold } }
-                : {})}
-            >
-              {s.rows.map((r, i) => row(r, i, !off))}
-              {s.more ? (
-                <SeeAllRow
-                  label={seeAllLabel(s)}
-                  onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
-                />
+          {list.stale && !failed ? <HomeServerNotice retry={list.refetch} /> : null}
+          {failed || empty || list.loading ? null : (
+            <>
+              {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. */}
+              <HomeWidgets />
+              {/* Fixado: Doug's conversation, his logo for a face (rule 6). */}
+              {pinnedRow ? (
+                <View>
+                  <SectionLabel text={t("mobile.vidro.home.pinned")} />
+                  <ConversationRowView
+                    row={pinnedRow}
+                    compact={false}
+                    live
+                    agent={agentStates.get(pinnedRow.key)}
+                    {...(pinnedRow.kind === "dm" && !pinnedRow.channelId ? { onStart: startDm } : {})}
+                  />
+                </View>
               ) : null}
+            </>
+          )}
+          {failed ? (
+            <HomeServerError retry={list.refetch} />
+          ) : empty ? (
+            <FirstAgentEmpty />
+          ) : list.loading ? (
+            // While the list loads: the redesign's labels over quiet rows, never a count (a "0" read as nothing there).
+            <>
+              <CollapsibleSection
+                title={t("mobile.chats.section.agents")}
+                count={0}
+                collapsed={false}
+                onToggle={() => {}}
+                panel
+              >
+                <SkeletonList rows={4} />
+              </CollapsibleSection>
+              {/* A personal workspace's person alone in it rarely has a group conversation: no rows stand in for one. */}
+              {hideGeneral ? null : (
+                <CollapsibleSection
+                  title={personal ? t("shell.channelsPersonal") : t("mobile.chats.section.channels")}
+                  count={0}
+                  collapsed={false}
+                  onToggle={() => {}}
+                  panel
+                >
+                  <SkeletonList rows={2} />
+                </CollapsibleSection>
+              )}
+            </>
+          ) : (
+            sections.map((s) => {
+              const off = collapsed.includes(s.key);
+              const row = (r: ConversationRow, i: number, shown: boolean) => {
+                const view = (
+                  <ConversationRowView
+                    key={r.key}
+                    row={r}
+                    divider={i > 0}
+                    compact
+                    live={shown && live++ < LIVE_ROWS}
+                    agent={agentStates.get(r.key)}
+                    // The pin mark only for what the person pinned, not day one's default (every agent they made).
+                    pinned={pins.chosen && i < (s.pinned ?? 0)}
+                    onHold={menus.openRowMenu}
+                    holdLabel={t("sidebarPins.pin")}
+                    holdActions={menus.rowActionsOf}
+                    {...(r.kind === "dm" && !r.channelId ? { onStart: startDm } : {})}
+                  />
+                );
+                // Swiped left: Fixar no topo (or Desafixar), the menu's first action, and on a channel Silenciar (or
+                // Reativar) beside it, on panes; the row stays opaque over them (the hairline and the sky never show).
+                const pin = menus.rowActionsOf(r).find((a) => a.key === "pin");
+                if (!pin) return view;
+                const pinPane = {
+                  label: pin.label,
+                  icon: "pin" as const,
+                  color: c.agent,
+                  ink: c.onAgent,
+                  onAction: pin.run,
+                };
+                const mutePane =
+                  r.kind === "channel"
+                    ? {
+                        label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
+                        icon: "mute" as const,
+                        color: c.muted,
+                        ink: c.bg,
+                        onAction: () => mute.mutate({ channelId: r.channelId, muted: !r.muted }),
+                      }
+                    : null;
+                return (
+                  <SwipeRow key={r.key} right={mutePane ? [pinPane, mutePane] : pinPane}>
+                    {/* On the stage itself (its lights show through), the swipe's panes hidden until it moves. */}
+                    <View>{view}</View>
+                  </SwipeRow>
+                );
+              };
+              const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
+              return (
+                <CollapsibleSection
+                  key={s.key}
+                  title={sectionTitle(s)}
+                  count={s.total}
+                  collapsed={off}
+                  onToggle={() => toggle(s.key)}
+                  panel
+                  // A closed category keeps its unread channels in sight, as on the web.
+                  {...(s.categoryId && s.unread.length > 0 ? { kept: s.unread.map((r, i) => row(r, i, true)) } : {})}
+                  {...(hold
+                    ? { menu: { label: t("channelCategories.options", { name: s.name ?? "" }), onPress: hold } }
+                    : {})}
+                >
+                  {s.rows.map((r, i) => row(r, i, !off))}
+                  {s.more ? (
+                    <SeeAllRow
+                      label={seeAllLabel(s)}
+                      onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
+                    />
+                  ) : null}
+                </CollapsibleSection>
+              );
+            })
+          )}
+          {others.length > 0 ? (
+            <CollapsibleSection
+              title={t(modeKey(org, "shell.otherChannels"))}
+              count={others.length}
+              collapsed={collapsed.includes(OTHER_CHANNELS)}
+              onToggle={() => toggle(OTHER_CHANNELS)}
+            >
+              {others.map((o) => (
+                <GroupedRow key={o.id} icon="lock" label={`#${o.name}`} onPress={() => router.push(chatHref(o.id))} />
+              ))}
             </CollapsibleSection>
-          );
-        })
+          ) : null}
+          {archived > 0 && !failed && !list.loading ? (
+            <SeeAllRow
+              label={t("channel.archivedCount", { count: archived })}
+              onPress={() => router.push("/archived-channels")}
+            />
+          ) : null}
+        </>
       )}
-      {others.length > 0 ? (
-        <CollapsibleSection
-          title={t(modeKey(org, "shell.otherChannels"))}
-          count={others.length}
-          collapsed={collapsed.includes(OTHER_CHANNELS)}
-          onToggle={() => toggle(OTHER_CHANNELS)}
-        >
-          {others.map((o) => (
-            <GroupedRow key={o.id} icon="lock" label={`#${o.name}`} onPress={() => router.push(chatHref(o.id))} />
-          ))}
-        </CollapsibleSection>
-      ) : null}
-      {archived > 0 && !failed && !list.loading ? (
-        <SeeAllRow
-          label={t("channel.archivedCount", { count: archived })}
-          onPress={() => router.push("/archived-channels")}
-        />
-      ) : null}
-    </LargeTitleScreen>
+    </TabScreen>
   );
 }

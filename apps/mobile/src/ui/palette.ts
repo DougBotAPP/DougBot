@@ -124,8 +124,92 @@ function fromDoug(scheme: Scheme): AppColors {
   };
 }
 
+/**
+ * The redesign's stage, inks and lines (docs/adr/doug-0057-redesign-vidro-celular.md), the mockups' own: the near-black
+ * (dark) and ice (light) stage, `--t` for words, `--t2` for quiet words, `--t3` for the quietest (taken to about 4.5:1,
+ * so a time or a fact still reads), and the hairlines at 6–8%. Every screen that reads the theme takes them.
+ */
+const GLASS_INKS: Record<Scheme, Partial<AppColors>> = {
+  dark: {
+    bg: "#070807",
+    side: "#070807",
+    surface: "#070807",
+    grouped: "#070807",
+    ink: "#F2F3EF",
+    ink2: "#DADBD7",
+    muted: "#949592",
+    inkMuted: "#949592",
+    faint: "#898A87",
+    line: "rgba(255, 255, 255, 0.07)",
+    line2: "rgba(255, 255, 255, 0.1)",
+    lineStrong: "rgba(255, 255, 255, 0.16)",
+    raised: "#121312",
+    pane: "#121312",
+    glassSolid: "#121312",
+    surfaceRaised: "#121312",
+    raised2: "#191A19",
+    sunken: "#0C0D0C",
+    surfaceSunken: "#0C0D0C",
+    agentSoft: "#161716",
+    plate: "rgba(255, 255, 255, 0.06)",
+    plateSoft: "rgba(255, 255, 255, 0.04)",
+    chip: "rgba(255, 255, 255, 0.05)",
+    // What waits on you: the brand's lime as words (`--accT`), never amber (only the brand's colors, rule 7).
+    amber: "#BFF36A",
+    amberInk: "#BFF36A",
+    warn: "#BFF36A",
+    attention: "#BFF36A",
+    warnSoft: "rgba(156, 250, 5, 0.12)",
+    attentionSoft: "rgba(156, 250, 5, 0.12)",
+    // No blue: a found word's mark and the few words that point somewhere are the lime too (rule 7).
+    info: "#BFF36A",
+    // My bubble in dark is the glass itself (the mockups' `.mine.g`); theirs carry no bubble.
+    bubble: "#1B1C1B",
+    bubbleEdge: "rgba(255, 255, 255, 0.16)",
+    bubbleTheirs: "#1C1D1C",
+  },
+  light: {
+    bg: "#EEF0EC",
+    side: "#EEF0EC",
+    surface: "#EEF0EC",
+    grouped: "#EEF0EC",
+    ink: "#0D0E0C",
+    ink2: "#1A1B19",
+    muted: "#5E605C",
+    inkMuted: "#5E605C",
+    // Times and the quietest words: 4.5:1 on the light stage's gray too (AA), a step under the mockups' token.
+    faint: "#626360",
+    line: "rgba(13, 14, 12, 0.08)",
+    line2: "rgba(13, 14, 12, 0.12)",
+    lineStrong: "rgba(13, 14, 12, 0.2)",
+    raised: "#FFFFFF",
+    pane: "#FFFFFF",
+    glassSolid: "#FAFBF9",
+    surfaceRaised: "#FFFFFF",
+    raised2: "#F7F8F6",
+    sunken: "#E5E7E3",
+    surfaceSunken: "#E5E7E3",
+    agentSoft: "#F1F3EF",
+    plate: "rgba(13, 14, 12, 0.05)",
+    plateSoft: "rgba(13, 14, 12, 0.03)",
+    chip: "rgba(255, 255, 255, 0.7)",
+    // What waits on you: the lime's deep tone as words, 5.6:1 on the ice stage (#3F8500 was 4.0:1).
+    amber: "#336B00",
+    amberInk: "#2E6100",
+    warn: "#336B00",
+    attention: "#336B00",
+    warnSoft: "rgba(156, 250, 5, 0.2)",
+    attentionSoft: "rgba(156, 250, 5, 0.2)",
+    info: "#336B00",
+    // My bubble in light: pale green glass (the mockups' `.mine` in light).
+    bubble: "#E6F6CC",
+    bubbleEdge: "rgba(255, 255, 255, 0.9)",
+    bubbleTheirs: "#F7F8F6",
+  },
+};
+
 export function appColors(scheme: Scheme): AppColors {
-  return fromDoug(scheme);
+  return { ...fromDoug(scheme), ...GLASS_INKS[scheme] };
 }
 
 /** A card inside a dark sheet: one step above the sheet, as the sheet is one above the screen. */

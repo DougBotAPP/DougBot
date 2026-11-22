@@ -1,0 +1,139 @@
+/**
+ * The screen harness's server (harness/README.md): answers the phone app's requests with the fixtures, so the real
+ * screens draw on the web with the mockups' sample data. `bun harness/server.ts [port]`. Nothing here talks to a real
+ * server; the session is a fixed one.
+ */
+import { join } from "node:path";
+import { BOARD_FIXTURES } from "./areas/board";
+import { CONVERSATION_FIXTURES } from "./areas/conversation";
+import { PEOPLE_FIXTURES } from "./areas/people";
+import { SETTINGS_FIXTURES } from "./areas/settings";
+import { TABS_FIXTURES } from "./areas/tabs";
+import { TOOLS_FIXTURES } from "./areas/tools";
+import { readDefaults } from "./defaults";
+import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
+
+/** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
+const FIXTURES = [
+  ...TABS_FIXTURES,
+  ...BOARD_FIXTURES,
+  ...PEOPLE_FIXTURES,
+  ...SETTINGS_FIXTURES,
+  ...TOOLS_FIXTURES,
+  ...CONVERSATION_FIXTURES,
+  ...CORE,
+];
+
+const port = Number(process.argv[2] ?? 8098);
+const repoRoot = join(import.meta.dir, "../../..");
+const { routes: defaults, fill } = readDefaults(repoRoot);
+const quiet = process.env.HARNESS_QUIET === "1";
+
+const cors = (req: Request): Record<string, string> => ({
+  "access-control-allow-origin": req.headers.get("origin") ?? "*",
+  "access-control-allow-credentials": "true",
+  "access-control-allow-headers": req.headers.get("access-control-request-headers") ?? "*",
+  "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+  "access-control-expose-headers": "set-auth-token, set-cookie",
+});
+
+const json = (req: Request, body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...cors(req) } });
+
+/**
+ * `HARNESS_FAIL=<pattern>`: every API request whose path matches answers 500, to see a screen's error state
+ * (`HARNESS_FAIL='/channels/[^/]+/messages$'` fails a conversation's messages; `HARNESS_FAIL='^/api/app/'` every
+ * workspace route). Unset: nothing fails.
+ */
+const failing = process.env.HARNESS_FAIL ? new RegExp(process.env.HARNESS_FAIL) : null;
+
+/**
+ * `HARNESS_PORTAL=elsewhere`: the server's approval portal is another workspace's (ADR 9001 §18), as the server answers
+ * every other workspace: `GET /me` says `portal: false` and the portal's routes answer 404 `portal.off`. Portal then
+ * says "Em breve", and nothing of the portal shows. Unset: the portal is this workspace's.
+ */
+const portalElsewhere = process.env.HARNESS_PORTAL === "elsewhere";
+const PORTAL_ROUTE = /^\/api\/app\/organizations\/[^/]+\/portal(?:\/|$)/;
+const me = () =>
+  portalElsewhere ? { ...ME, organizations: ME.organizations.map((o) => ({ ...o, portal: false })) } : ME;
+
+const seen = new Set<string>();
+const log = (line: string) => {
+  if (!quiet && !seen.has(line)) {
+    seen.add(line);
+    console.log(line);
+  }
+};
+
+Bun.serve({
+  port,
+  async fetch(req, server) {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
+    if (path === "/api/ws" || path.startsWith("/api/ws")) {
+      if (server.upgrade(req)) return;
+      return new Response("no", { status: 400 });
+    }
+    if (path.startsWith("/img/")) {
+      const svg = IMAGES[path.slice(5).replace(/\.svg$/, "")];
+      if (!svg) return new Response("no", { status: 404, headers: cors(req) });
+      return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    // The apps' marks the web serves (`/connectors/instagram.svg`, `/brands/canva.svg`), from the web's own files.
+    const mark = path.match(/^\/(connectors|brands)\/([a-z0-9-]+)\.svg$/);
+    if (mark) {
+      const file = Bun.file(new URL(`../../web/public/${mark[1]}/${mark[2]}.svg`, import.meta.url));
+      return new Response(file, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    // A file's bytes and its picture (`…/artifacts/{id}/file`, `…/picture`): the sample picture behind it.
+    const fileOf = path.match(/^\/api\/app\/organizations\/[^/]+\/artifacts\/([^/]+)\/(file|picture)$/);
+    if (fileOf) {
+      const svg = imageOfArtifact(fileOf[1] ?? "");
+      if (!svg) return new Response("no", { status: 404, headers: cors(req) });
+      return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    if (failing && path.startsWith("/api/") && failing.test(path)) {
+      log(`FAILING ${req.method} ${path}`);
+      return json(req, { error: { code: "internal", message: "harness: failing on purpose" } }, 500);
+    }
+    if (path === "/api/auth/get-session") return json(req, SESSION);
+    if (path.startsWith("/api/auth/")) return json(req, {});
+    if (path === "/api/app/me") return json(req, me());
+    if (portalElsewhere && PORTAL_ROUTE.test(path))
+      return json(req, { error: { code: "portal.off", message: "This server has no approval portal" } }, 404);
+    if (path === "/api/health") return json(req, { ok: true });
+    // A write's JSON body, for the fixtures that answer from it (a new session, a call's number).
+    const sent = req.method === "GET" ? null : await req.json().catch(() => null);
+    for (const f of FIXTURES) {
+      if (f.method !== req.method) continue;
+      const m = path.match(f.pattern);
+      if (!m) continue;
+      const given = typeof f.body === "function" ? f.body(m, url, sent) : f.body;
+      // An answer of `undefined` passes the request on to the next fixture that matches.
+      if (given === undefined) continue;
+      // Completed from the client's own type for this route, so a fixture names only what matters.
+      const route = defaults.find((d) => d.method === req.method && d.pattern.test(path));
+      const body = route ? fill(route.type, given) : given;
+      log(`fixture ${req.method} ${path}`);
+      return json(req, body);
+    }
+    for (const d of defaults) {
+      if (d.method !== req.method || !d.pattern.test(path)) continue;
+      log(`empty   ${req.method} ${path}  (${d.template})`);
+      return json(req, d.body);
+    }
+    if (req.method !== "GET") {
+      log(`write   ${req.method} ${path}`);
+      return json(req, {});
+    }
+    log(`MISSING ${req.method} ${path}${url.search}`);
+    return json(req, { error: { code: "harness.missing", message: path } }, 404);
+  },
+  websocket: {
+    // Realtime stays quiet: the screens read what the fixtures answered.
+    message() {},
+  },
+});
+
+console.log(`harness server on http://localhost:${port} (${defaults.length} client routes known)`);

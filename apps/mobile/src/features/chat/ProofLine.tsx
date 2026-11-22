@@ -3,9 +3,9 @@ import { type ProofItem, type ProofKind, proofLine, proofOf } from "@dougbot/cli
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { Icon, type IconName, Text } from "@/ui";
 import { router } from "@/ui/navigation";
-import { openLink } from "../portal/PostPanel";
 import { useColors } from "../shared/hooks";
 
 const ICONS: Record<ProofKind, IconName> = {

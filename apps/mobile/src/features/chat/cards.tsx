@@ -47,7 +47,8 @@ import { formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { type ReactNode, useRef, useState } from "react";
+import { Image } from "expo-image";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -67,6 +68,7 @@ import {
   ApproveAlwaysInfo,
   approvalHeadline,
   approvalTitleText,
+  approveLabel,
   hasApprovalPreview,
   useApprovalSource,
   useApproveNow,
@@ -76,6 +78,7 @@ import {
 } from "../approvals/parts";
 import { WhenAsksLink } from "../approvals/when-asks";
 import { chatHref } from "../links/logic";
+import { ownSource } from "../review/media";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
@@ -633,6 +636,9 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
     : !a.connector
       ? approvalDetail(a, i18n.language)
       : [source.name, approvalSummary(a, i18n.language)].filter(Boolean).join(" · ");
+  // "Ver antes" opens the details in the card, where Recusar is (the mockups' card: one main action and a way to see).
+  const [seeing, setSeeing] = useState(false);
+  const picture = approvalPictureId(a);
   return (
     <AskCard
       id={a.id}
@@ -646,11 +652,15 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
       lead={approvalWhy(a) ?? approvalAskLine(t, a.canDecide && !answer)}
       preview={previewed ? <ApprovalPreview approval={a} /> : undefined}
       well={{
-        tile: <ApprovalMark approval={a} size={20} bare />,
+        tile: <ApprovalMark approval={a} size={22} bare />,
+        ...(picture ? { picture: <ApprovalPicture artifactId={picture} /> } : {}),
         title: approvalHeadline(t, a, i18n.language),
         detail,
         more: {
           label: a.email ? t("approval.seeEmail") : t("approval.seeDetails"),
+          open: seeing,
+          onToggle: () => setSeeing((v) => !v),
+          inFoot: a.canDecide,
           content: (
             <>
               {a.email ? (
@@ -676,30 +686,30 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
         },
       }}
       body={aheadPhase(a) === "asking" && a.runAt ? <ApprovalAheadLine approval={a} /> : undefined}
-      expiry={<ExpiryLine createdAt={a.createdAt} expiresAt={a.expiresAt} />}
       foot={
         <AskFoot>
           {a.canDecide ? (
-            // Aprovar and Recusar, the same two words as everywhere the request shows; "Aprovar sempre" is a switch
-            // in the request's sheet, not a third button here.
+            // The main action across, then "Ver antes" (the details open in the card), which turns into Recusar once
+            // they are open: the mockups' card has one green action and one clear one.
             <View style={styles.itemActs}>
-              {high ? (
-                <HoldButton size="card" label={t("mobile.approval.hold")} onConfirm={() => approve()} />
-              ) : (
-                <Button
-                  variant="primary"
-                  size="card"
-                  label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
-                  disabled={pending || refusing}
-                  onPress={() => approve()}
-                />
-              )}
+              <View style={styles.mainAct}>
+                {high ? (
+                  <HoldButton size="md" label={t("mobile.approval.hold")} onConfirm={() => approve()} />
+                ) : (
+                  <Button
+                    variant="primary"
+                    wide
+                    label={approvalAction(a) === "draft" ? t("approval.approve.draft") : approveLabel(t, a)}
+                    disabled={pending || refusing}
+                    onPress={() => approve()}
+                  />
+                )}
+              </View>
               <Button
                 variant="secondary"
-                size="card"
-                label={t("mobile.approval.refuse")}
+                label={seeing ? t("mobile.approval.refuse") : t("mobile.vidro.chat.seeFirst")}
                 disabled={pending || refusing}
-                onPress={refuse}
+                onPress={seeing ? refuse : () => setSeeing(true)}
               />
             </View>
           ) : owner ? null : (
@@ -707,9 +717,32 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
               {t("approval.waitingAdmin")}
             </Text>
           )}
-          <WhenAsksLink approval={a} />
         </AskFoot>
       }
+    />
+  );
+}
+
+/** The picture an approval is about (the post it publishes), when its values name a file of the workspace. */
+function approvalPictureId(a: Approval): string | null {
+  const id = (a.params as { artifactId?: unknown } | undefined)?.artifactId;
+  return typeof id === "string" && id ? id : null;
+}
+
+/** That picture in the card's 52-point tile, cut to fill it. */
+function ApprovalPicture({ artifactId }: { artifactId: string }) {
+  const api = useApi();
+  const orgId = useOrgId();
+  // One source for the card's life: a new object each render starts the picture's fade over again.
+  const source = useMemo(() => ownSource(api.artifacts.fileUrl(orgId, artifactId)), [api, orgId, artifactId]);
+  return (
+    <Image
+      source={source}
+      recyclingKey={artifactId}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      transition={120}
+      accessibilityIgnoresInvertColors
     />
   );
 }
@@ -1007,6 +1040,8 @@ const styles = StyleSheet.create({
   itemUnder: { marginLeft: 30 },
   // A request's decision: one row under its values, left-aligned, every button the strip's height.
   itemActs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  // The main action takes the row's room beside the clear one (the mockups' `.b.p { flex: 1 }`).
+  mainAct: { flexGrow: 1, flexShrink: 1, minWidth: 120 },
   runMore: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginTop: 4 },
   // A question's answers: full-width rows in the card's strip.
   opts: { gap: 8 },

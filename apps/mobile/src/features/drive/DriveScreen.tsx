@@ -210,7 +210,8 @@ export function DriveScreen({ highlightId = null }: { highlightId?: string | nul
   const empty = total === 0 && folders.length === 0 && !list.hasNextPage;
 
   return (
-    <View style={[styles.fill, { backgroundColor: look.bg }]}>
+    // On the stage the app draws behind every page (no background of its own).
+    <View style={styles.fill}>
       <ScreenTopBar
         onBack={back}
         middle={

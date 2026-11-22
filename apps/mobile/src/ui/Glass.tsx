@@ -14,6 +14,10 @@ export interface GlassProps {
   liquid?: boolean;
   /** Liquid Glass that answers a touch (the default); off for a surface that only holds things. */
   interactive?: boolean;
+  /** The tint over the blur (the theme's glass by default): a top bar takes the stage's own. */
+  tint?: string;
+  /** Where there is no blur (Android, `solid`): this fill instead of the theme's opaque glass. */
+  opaque?: string;
   children?: ReactNode;
 }
 
@@ -30,6 +34,8 @@ export function Glass({
   solid = false,
   liquid = false,
   interactive = true,
+  tint,
+  opaque,
   children,
 }: GlassProps) {
   const { colors, scheme } = useTheme();
@@ -38,7 +44,10 @@ export function Glass({
     return (
       <View
         style={[
-          { backgroundColor: colors.glass, backdropFilter: `blur(${Math.round(intensity / 4)}px) saturate(180%)` },
+          {
+            backgroundColor: tint ?? colors.glass,
+            backdropFilter: `blur(${Math.round(intensity / 4)}px) saturate(180%)`,
+          },
           style,
         ]}
       >
@@ -46,7 +55,9 @@ export function Glass({
       </View>
     );
   if (solid || Platform.OS !== "ios")
-    return <View style={[{ backgroundColor: solid ? colors.bg : colors.glassSolid }, style]}>{children}</View>;
+    return (
+      <View style={[{ backgroundColor: opaque ?? (solid ? colors.bg : colors.glassSolid) }, style]}>{children}</View>
+    );
   if (liquid && liquidHere)
     return (
       <GlassView
@@ -65,7 +76,7 @@ export function Glass({
         tint={scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight"}
         style={StyleSheet.absoluteFill}
       />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint ?? colors.glass }]} />
       {children}
     </View>
   );

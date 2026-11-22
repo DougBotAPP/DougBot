@@ -1,15 +1,18 @@
 import type { Agent, Memory } from "@dougbot/client";
+import { displayCase } from "../shared/logic";
+
+export { displayCase };
 
 /** How many rows each list under the sky shows. */
 export const LIST_COUNT = 5;
 
-/** The filter "Tudo" and one per agent that knows something, the one who knows most first. */
+/** The filter "Tudo" and one per agent that knows something, the one who knows most first, in display case. */
 export function agentFilters(memories: Memory[], agents: Pick<Agent, "id" | "name">[], all: string) {
   const count = new Map<string, number>();
   for (const m of memories) count.set(m.agentId, (count.get(m.agentId) ?? 0) + 1);
   const each = agents
     .filter((a) => count.has(a.id))
-    .map((a) => ({ key: a.id, label: a.name, count: count.get(a.id) ?? 0 }))
+    .map((a) => ({ key: a.id, label: displayCase(a.name), count: count.get(a.id) ?? 0 }))
     .sort((a, b) => b.count - a.count);
   return [{ key: "all", label: all }, ...each];
 }

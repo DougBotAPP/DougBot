@@ -70,6 +70,8 @@ export const ICONS = {
     ),
   ],
   expand: [p("M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5")],
+  // The opposite of expand: back to a smaller place (a call minimized to its bar).
+  shrink: [p("M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5")],
   pin: [p("M9 4h6l-1 5 3.5 3.5h-11L10 9Z"), p("M12 12.5V20")],
   eyeoff: [
     p("M4 4l16 16"),
@@ -191,6 +193,15 @@ export const ICONS = {
   play: [p("M8 5.5v13l10.5-6.5Z")],
   // The video player: a video that ended, the sound off, full screen.
   replay: [p("M5.5 12a6.5 6.5 0 1 0 2-4.7M6.5 3.5v4.5H11")],
+  // The redesign's tools grid (its `ferr` mockup): routines going round, a conversation's round bubble, four tiles.
+  repeat: [p("M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5")],
+  bubble: [p("M4 20l1.5-4A8 8 0 1 1 12 20a8 8 0 0 1-4-1Z")],
+  grid: [r(4, 4, 7, 7, 2), r(13, 4, 7, 7, 2), r(4, 13, 7, 7, 2), r(13, 13, 7, 7, 2)],
+  // Money going out (Decisões' Gastos, an approval that spends): a coin with its sign.
+  coin: [
+    c(12, 12, 9),
+    p("M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"),
+  ],
   mute: [p("M4 9.5v5h3.5l5 4.5V5L7.5 9.5Z"), p("M16 9.5l5 5M21 9.5l-5 5")],
   fullscreen: [p("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")],
   trash: [p("M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5")],
@@ -281,6 +292,11 @@ export const ICONS = {
   curve: [p("M5 18.5C6.5 10 11 6 19 5.5")],
   elbow: [p("M5 18.5h7v-13h7")],
   heading: [p("M6 5.4v13.2M15.6 5.4v13.2M6 12h9.6")],
+  // A video frame with its play, and one four-pointed star: the redesign's Revisão and "Entregas da semana" marks.
+  review: [r(3, 5, 18, 14, 3), p("M10 9l5 3-5 3Z")],
+  spark: [p("M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z")],
+  // A ticked box: a card's checklist, as Trello's badge and the redesign's board draw it.
+  checkbox: [r(4, 4, 16, 16, 3), p("M8 12l3 3 5-6")],
 } satisfies Record<string, IconShape[]>;
 
 export type IconName = keyof typeof ICONS;

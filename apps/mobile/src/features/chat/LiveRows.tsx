@@ -37,14 +37,15 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withTiming,
   ZoomIn,
 } from "react-native-reanimated";
+import Svg, { Circle } from "react-native-svg";
 import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
-import { Dither } from "@/sky/Dither";
-import { softTones } from "@/sky/math";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -66,6 +67,7 @@ import {
   workingEntries,
 } from "./logic";
 import { StepsSheet } from "./StepsSheet";
+import type { PlanStep } from "./steps-timeline";
 import { WaitMark } from "./WaitMark";
 
 /** The runs at work in their browser, one per agent: each gets its browser card. */
@@ -100,6 +102,9 @@ export function WorkingLine({
   onSeeConsult,
   stop,
   rest = null,
+  onIdea,
+  plans,
+  inline = false,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -116,11 +121,26 @@ export function WorkingLine({
   stop?: { runs: LiveRun[]; onStop: (run: LiveRun) => void; about?: RunAbout } | undefined;
   /** What the line holds while nobody works here: a return (`ReturnLine`). Work comes first. */
   rest?: ReactNode;
+  /** The steps sheet's "Dar uma ideia": the field takes the focus (what is sent reaches the run). */
+  onIdea?: () => void;
+  /** A run's plan as the server counts it (`WorkingRun.work.plan`, "2 de 4" after its step) and what it says it does. */
+  plans?: ReadonlyMap<
+    string,
+    | {
+        plan: { done: number; total: number } | null;
+        label: string | null;
+        title?: string | null;
+        steps?: readonly PlanStep[] | null;
+      }
+    | undefined
+  >;
+  /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
+  inline?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const { org } = useOrg();
-  const { colors: c, shadows } = useTheme();
+  const { colors: c } = useTheme();
   const reduced = useReducedMotion();
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const entries = workingEntries(runs, consults, agentName, typing, (id) => dir.memberById.get(id)?.name);
@@ -138,11 +158,26 @@ export function WorkingLine({
   if (entries.length === 0) return rest;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
-  const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now, !org || simpleScreens(org)) : null;
+  // What the run says it is doing (`WorkingRun.label`, the server's lay words) first, else its current step.
+  const said = away ? plans?.get(away.runId)?.label?.trim() : undefined;
+  const step =
+    away && lead && !lead.consult ? said || barStep(t, away, i18n.language, now, !org || simpleScreens(org)) : null;
   const color = lead ? agentLook(dir.agentById.get(lead.id)).color : null;
   // One agent on two things at once (doug-0038): no one run's step or time, but how many ("Theo · 2 trabalhos").
   const many = away ? 0 : soloRunCount(entries, runs);
-  const took = away ? barElapsed(t, entries, runs, now) : many > 1 ? t("taskManager.tasks", { count: many }) : null;
+  // One agent at work says where its plan is ("2 de 4"), never a clock (the redesign's quiet line: the face above says
+  // who); several agents keep how long.
+  const plan = away && solo ? plans?.get(away.runId)?.plan : null;
+  const took =
+    away && solo
+      ? plan && plan.total > 0
+        ? t("mobile.vidro.chat.planStep", { done: plan.done, total: plan.total })
+        : null
+      : away
+        ? barElapsed(t, entries, runs, now)
+        : many > 1
+          ? t("taskManager.tasks", { count: many })
+          : null;
   // Who types or records beside that agent, after its time ("· Marina digitando · Rui gravando áudio…"): the names give
   // way first, never what they do.
   const groups = step === null ? [] : peopleGroups(entries);
@@ -151,7 +186,11 @@ export function WorkingLine({
     names: listNames(t, g.names, markName),
     doing: `${activityVerb(t, { kind: g.kind })}${i === groups.length - 1 ? "…" : ""}`,
   }));
-  const awayWords = [`${markName(lead?.name ?? "")} ${step}`, took, ...also.map((a) => `${a.names} ${a.doing}`)];
+  const awayWords = [
+    solo && step ? capitalizeFirst(step) : `${markName(lead?.name ?? "")} ${step}`,
+    took,
+    ...also.map((a) => `${a.names} ${a.doing}`),
+  ];
   const sentence =
     step !== null
       ? awayWords.filter(Boolean).join(" · ")
@@ -212,24 +251,25 @@ export function WorkingLine({
   const browsing = browsingRuns(runs)[0];
   const openBrowser = browsing && onOpenBrowser ? () => onOpenBrowser(browsing.agentId) : undefined;
   // Its steps, once it has called a tool: the line's words open them (its browser, when it is in one, comes first).
-  const stepsRun = !browsing && step !== null && away?.work?.some((w) => w.kind === "call") ? away : undefined;
+  // The redesign opens the steps from "ver" as soon as one agent works (its sheet has Parar and "Dar uma ideia").
+  const stepsRun = !browsing && step !== null && away ? away : undefined;
   const openSteps = stepsRun ? () => setStepsOf(stepsRun.runId) : undefined;
   const tap = openBrowser ?? openSteps;
   const stopHere = stop?.runs ?? [];
   return (
-    <View style={styles.dock}>
+    <View style={inline ? styles.inline : styles.dock}>
       <Animated.View
         // In and out on an ease-out, under 200 ms: the line is chrome that comes and goes many times a day.
         entering={reduced ? undefined : LINE_IN}
         exiting={reduced ? undefined : LINE_OUT}
-        style={[styles.pill, { backgroundColor: c.glassSolid, boxShadow: `${shadows.e1}, ${shadows.top}` }]}
+        // The redesign (rule 12): one plain line in the conversation, no plate, no band, no shadow.
+        style={styles.pill}
         accessibilityLiveRegion="polite"
       >
-        {color ? (
-          <Dither kind="sweep" tones={softTones(color, c.raised)} pixel={3} style={StyleSheet.absoluteFill} />
-        ) : null}
         {color || !someoneTypes(entries) || bothAtIt(entries) ? null : <TypingDots color={c.muted} />}
-        {faces.length > 0 ? (
+        {/* One agent at work: the small ring turning where its face would be (its message above shows its face). */}
+        {step !== null && solo && !asking ? <WorkRing reduced={reduced} /> : null}
+        {faces.length > 0 && !(step !== null && solo && !asking) ? (
           <View style={styles.stack} importantForAccessibility="no-hide-descendants">
             {faces.map((e, i) => {
               const gap = i > 0 ? styles.overlap : undefined;
@@ -283,7 +323,7 @@ export function WorkingLine({
           style={({ pressed }) => [styles.wordsTap, pressed && styles.pressed]}
         >
           {step !== null && lead ? (
-            <AwayStep name={lead.name} step={step} reduced={reduced} />
+            <AwayStep name={solo ? "" : lead.name} step={solo ? capitalizeFirst(step) : step} reduced={reduced} />
           ) : (
             <TurningWords
               entries={entries}
@@ -336,9 +376,24 @@ export function WorkingLine({
             </Text>
           </Pressable>
         ) : null}
+        {/* "ver" at the right opens the steps (rule 12), where "Parar" and "Dar uma ideia" are. */}
+        {openSteps && !openBrowser ? (
+          <Pressable
+            onPress={openSteps}
+            accessibilityRole="button"
+            accessibilityLabel={t("mobile.vidro.chat.seeSteps")}
+            // "ver" is 18 by 16: the slop makes it the 44 a finger needs, every way.
+            hitSlop={{ top: 14, bottom: 14, left: 13, right: 13 }}
+            style={({ pressed }) => [styles.see, pressed && styles.pressed]}
+          >
+            <Text variant="caption" tone="faint" maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+              {t("mobile.vidro.chat.see")}
+            </Text>
+          </Pressable>
+        ) : null}
         {/* "Parar" as a word, last: the one stop on screen while the rows are out of view (the row's tail has its own
-            while it shows; the composer keeps only its send). */}
-        {stop && stopHere.length > 0 ? (
+            while it shows; the composer keeps only its send). With the steps a tap away, it lives in their sheet. */}
+        {stop && stopHere.length > 0 && !openSteps ? (
           <LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />
         ) : null}
       </Animated.View>
@@ -349,9 +404,51 @@ export function WorkingLine({
           agentName={lead.name}
           open={stepsRun?.runId === stepsOf}
           onClose={() => setStepsOf(null)}
+          // Long work says its own name ("Relatório da semana") and its plan's steps; a run, what it was asked.
+          plan={stepsRun ? (plans?.get(stepsRun.runId)?.steps ?? null) : null}
+          about={(stepsRun ? (plans?.get(stepsRun.runId)?.title ?? stop?.about?.(stepsRun)) : undefined) ?? undefined}
+          onIdea={onIdea}
+          {...(stop && stepsRun && stopHere.some((r) => r.runId === stepsRun.runId)
+            ? { onStop: () => stop.onStop(stepsRun) }
+            : {})}
         />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The small ring of an agent at work (`.ring`): a lime arc over a faint track, turning on the UI thread; still with
+ * Reduce Motion.
+ */
+function WorkRing({ reduced }: { reduced: boolean }) {
+  const { scheme } = useTheme();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    if (reduced) return;
+    turn.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1, false);
+  }, [reduced, turn]);
+  const spun = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
+  const track = scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)";
+  const arc = scheme === "dark" ? "#9CFA05" : glassInk(scheme).green;
+  // r 6.25 in a 16 box: its length, half of it lit.
+  const length = 2 * Math.PI * 6.25;
+  return (
+    <Animated.View style={[styles.ring, spun]} importantForAccessibility="no-hide-descendants">
+      <Svg width={16} height={16} viewBox="0 0 16 16">
+        <Circle cx={8} cy={8} r={6.25} stroke={track} strokeWidth={2.5} fill="none" />
+        <Circle
+          cx={8}
+          cy={8}
+          r={6.25}
+          stroke={arc}
+          strokeWidth={2.5}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${length / 2} ${length}`}
+        />
+      </Svg>
+    </Animated.View>
   );
 }
 
@@ -518,12 +615,22 @@ type GroupFaces = { typing: ReactNode; voice: ReactNode };
  * its time right after it; each new step fades in (a plain swap with Reduce Motion). The line's label says the whole
  * step.
  */
+/** "lendo os posts" → "Lendo os posts": the line starts its sentence when no name comes before it. */
+const capitalizeFirst = (text: string) => (text ? text.charAt(0).toLocaleUpperCase() + text.slice(1) : text);
+
 function AwayStep({ name, step, reduced }: { name: string; step: string; reduced: boolean }) {
   return (
     <View style={styles.awayStep}>
-      <Text variant="caption" tone="ink" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.ink, styles.awayName]}>
-        {name}
-      </Text>
+      {name ? (
+        <Text
+          variant="caption"
+          tone="ink"
+          maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          style={[styles.ink, styles.awayName]}
+        >
+          {name}
+        </Text>
+      ) : null}
       <Animated.View key={step} entering={reduced ? undefined : FadeIn.duration(160)} style={styles.barStep}>
         <Text variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
           {step}
@@ -740,18 +847,20 @@ const styles = StyleSheet.create({
   },
   // As wide as the box under it, its edges on the box's, whatever it says: a turning phrase or a face coming and going
   // never moves its edge.
-  dock: { paddingBottom: 6 },
+  // Under the last message, from the words' edge (the face's column and its gap: 10 + 24 + 8).
+  dock: { paddingBottom: 6, paddingLeft: 32 },
+  // In the timeline (the mockups' `.inline-live`): on the words' column, a little under the message.
+  inline: { paddingTop: 4 },
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     // One line, a second only for a name that needs it.
     minHeight: 28,
     paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: 999,
-    overflow: "hidden",
+    paddingHorizontal: 2,
   },
+  ring: { width: 16, height: 16 },
   stack: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   tok: { padding: 1.5, borderRadius: 7 },
   pair: { flexDirection: "row", alignItems: "center", gap: 1 },

@@ -1,4 +1,10 @@
 import type { Widen } from "@dougbot/i18n/widen";
+import { boardEn } from "./vidro/board";
+import { chatEn } from "./vidro/chat";
+import { homeEn } from "./vidro/home";
+import { phoneEn } from "./vidro/phone";
+import { placesEn } from "./vidro/places";
+import { shellEn } from "./vidro/shell";
 
 /** The screens' strings in English, the source: every other language follows this shape. */
 export const featureKeysEn = {
@@ -1171,6 +1177,8 @@ export const featureKeysEn = {
     title: "You",
     role: {
       owner: "owner",
+      /** A woman's account in the languages whose word changes ("dona"). */
+      owner_female: "owner",
       member: "member",
       /** Under a personal workspace's name (ADR 0159): whose it is, never a role. */
       ownerPersonal: "your personal workspace",
@@ -3850,6 +3858,15 @@ export const featureKeysEn = {
       editHint: "Edits this part",
       notHere: "This part is edited on the computer",
     },
+  },
+  /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
+  vidro: {
+    ...shellEn,
+    ...homeEn,
+    ...chatEn,
+    ...boardEn,
+    ...placesEn,
+    ...phoneEn,
   },
 };
 

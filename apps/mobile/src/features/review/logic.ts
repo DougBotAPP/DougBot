@@ -94,3 +94,24 @@ export const FILE_PART_MAX_BYTES = 200 * 1024 * 1024;
 
 /** Whether a file of `size` bytes (unknown: the system couldn't say, and the server's limit decides) fits a `filePart`. */
 export const fitsFilePart = (size: number | null | undefined) => (size ?? 0) <= FILE_PART_MAX_BYTES;
+
+/** A note's moment as the Revisão tab's tag says it (`0:11`): minutes and seconds, no tenths. */
+export function noteTime(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The timeline's pins on the Revisão tab (the redesign's `rev`): one per note at a moment, in time order, placed by
+ * its share of the stretch the notes cover (the tab has no video's length; the last note sits at nine tenths), and
+ * whether it was already handled. Notes about the whole video have no pin.
+ */
+export function notePins(
+  notes: readonly Pick<VideoReviewNote, "id" | "atMs" | "endMs" | "sent">[],
+): { id: string; at: number; sent: boolean }[] {
+  const timed = notes.filter((n): n is typeof n & { atMs: number } => n.atMs !== null).sort((a, b) => a.atMs - b.atMs);
+  const end = timed.reduce((x, n) => Math.max(x, n.endMs ?? n.atMs, n.atMs), 0);
+  if (timed.length === 0) return [];
+  const span = end > 0 ? end / 0.9 : 1;
+  return timed.map((n) => ({ id: n.id, at: end > 0 ? fraction(n.atMs / span) : 0.5, sent: n.sent }));
+}

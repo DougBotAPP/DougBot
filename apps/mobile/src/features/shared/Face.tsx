@@ -5,7 +5,7 @@ import type { Expression } from "@dougbot/ui/agent/engine";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import type { Gaze } from "@/agent/AgentAvatar";
+import { type Gaze, wearsDougLogo } from "@/agent/AgentAvatar";
 import type { AgentLookInput } from "@/agent/looks";
 import { type AgentMode, agentLayout, framedByDefault } from "@/agent/poses";
 import { AgentAvatar, PersonAvatar, WithPresence } from "@/ui";
@@ -28,6 +28,7 @@ export function Face({
   live = true,
   framed,
   presence = false,
+  dot = true,
   ring,
   radius,
 }: {
@@ -38,6 +39,8 @@ export function Face({
   /** Agents only: the sky tile (default by size, see AgentAvatar). */
   framed?: boolean;
   presence?: boolean;
+  /** With `presence`: false draws only the ring of work, no dot (a header, whose line says the presence). */
+  dot?: boolean;
   ring?: string;
   /** The tile's corner (default 30% of the side, see AgentAvatar). */
   radius?: number | undefined;
@@ -54,12 +57,13 @@ export function Face({
         live={live}
         framed={framed}
         presence={presence}
+        dot={dot}
         ring={ring}
         radius={radius}
       />
     );
   const face = <PersonAvatar name={dir.nameOf(who) || "?"} size={size} photo={photo} radius={radius} />;
-  if (!presence || !who?.id) return face;
+  if (!presence || !who?.id || !dot) return face;
   return (
     <Badged who={{ type: who.type, id: who.id }} size={size} ring={ring} inset={0}>
       {face}
@@ -101,6 +105,7 @@ export function AgentFace({
   live = true,
   framed,
   presence = false,
+  dot = true,
   ring,
   gaze,
   expression,
@@ -113,8 +118,10 @@ export function AgentFace({
   live?: boolean;
   /** The sky tile (default by size, see AgentAvatar). */
   framed?: boolean;
-  /** Its presence badge on the corner (ADR 0084). */
+  /** Its presence badge outside the corner (ADR 0084). */
   presence?: boolean;
+  /** With `presence`: false draws only the ring of work, no dot (a header, whose line says the presence). */
+  dot?: boolean;
   /** The surface behind the badge (default the page's color). */
   ring?: string;
   /** Where it looks for a moment (see `AgentAvatar`). */
@@ -138,6 +145,7 @@ export function AgentFace({
         mode={mode}
         live={live}
         framed={framed}
+        dot={dot}
         ring={ring}
         moment={moment}
       />
@@ -164,6 +172,7 @@ function PresentAgentFace({
   mode,
   live,
   framed,
+  dot,
   ring,
   moment,
 }: {
@@ -173,6 +182,7 @@ function PresentAgentFace({
   mode: AgentMode;
   live: boolean;
   framed: boolean | undefined;
+  dot: boolean;
   ring: string | undefined;
   moment: {
     gaze?: Gaze | undefined;
@@ -184,7 +194,15 @@ function PresentAgentFace({
   const status = usePresenceOf().agent(agentId)?.status?.status;
   const asleep = mode === "idle" && isOutOfOffice(status);
   return (
-    <Badged who={{ type: "agent", id: agentId }} size={size} ring={ring} inset={agentBadgeInset(look, size, framed)}>
+    <Badged
+      who={{ type: "agent", id: agentId }}
+      size={size}
+      ring={ring}
+      inset={agentBadgeInset(look, size, framed)}
+      // The Doug's logo fills its bottom right with his head: his dot goes outside the corner above, everywhere.
+      corner={wearsDougLogo(look) ? "top" : "bottom"}
+      dot={dot}
+    >
       <AgentAvatar
         agent={look}
         size={size}
@@ -216,19 +234,30 @@ function Badged({
   size,
   ring,
   inset,
+  corner = "bottom",
+  dot = true,
   children,
 }: {
   who: { type: string; id: string };
   size: number;
   ring: string | undefined;
   inset: number;
+  corner?: "bottom" | "top";
+  dot?: boolean;
   children: ReactNode;
 }) {
   const of = usePresenceOf();
   // An agent's face says free, at work, waiting on you, out or offline (ADR 0084 addendum); a person's, theirs.
   const presence = who.type === "agent" ? of.agent(who.id)?.presence : of.person(who.id)?.presence;
   return (
-    <WithPresence size={size} presence={presence} inset={inset} {...(ring !== undefined ? { ring } : {})}>
+    <WithPresence
+      size={size}
+      presence={presence}
+      inset={inset}
+      corner={corner}
+      dot={dot}
+      {...(ring !== undefined ? { ring } : {})}
+    >
       {children}
     </WithPresence>
   );

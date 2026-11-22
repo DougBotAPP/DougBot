@@ -1,12 +1,7 @@
 /**
- * The native type scale (pure: no React Native import, so it is unit-tested).
- *
- * Body and UI text use the system font (SF Pro on iOS, Roboto on Android) at the platform's own sizes:
- * Apple's HIG text styles at the default Dynamic Type size, Material 3 on Android. The brand stays in
- * a rare hero number (Doto, `Count hero`) and code (mono); large titles are the system's own (bold on iOS,
- * like Mail and Settings). Counts, badges, times and countdowns are the system font, semibold, tabular (`countStyle`).
- * Every style scales with the person's text size setting; dense chrome caps its growth with
- * `CHROME_MAX_SCALE`.
+ * The app's type scale (pure: no React Native import, so it is unit-tested): the redesign's sizes (`GLASS` below), in
+ * Inter and Manrope. Counts, badges, times and countdowns are semibold and tabular (`countStyle`). Every style scales
+ * with the person's text size setting; dense chrome caps its growth with `CHROME_MAX_SCALE`.
  */
 export type OS = "ios" | "android";
 
@@ -50,35 +45,29 @@ const m = (fontSize: number, lineHeight: number, fontWeight: Weight = weights.re
   fontWeight,
 });
 
-/** iOS: HIG text styles at the default ("Large") Dynamic Type size. */
-const IOS: Record<TypeStyle, TypeMetrics> = {
-  largeTitle: m(34, 41),
-  title1: m(28, 34),
-  title2: m(22, 28),
-  title3: m(20, 25),
-  headline: m(17, 22, weights.semibold),
-  body: m(17, 22),
-  callout: m(16, 21),
-  subhead: m(15, 20),
-  footnote: m(13, 18),
+/**
+ * The redesign's type (docs/adr/doug-0057-redesign-vidro-celular.md): the mockups' sizes, one scale on both platforms
+ * (the owner's "igual ao mockup"), Inter for text and Manrope 800 for titles. A page's title 22, a sheet's 18, a
+ * conversation's name 16, a row's name 15, text 14.5, a conversation's words 15.5, previews 13.5, small facts 12.5
+ * and 12, section labels 10.5. It grows with the person's text size as the system's styles did.
+ */
+const GLASS: Record<TypeStyle, TypeMetrics> = {
+  largeTitle: m(22, 28),
+  title1: m(18, 24),
+  title2: m(16, 21),
+  title3: m(15, 20),
+  headline: m(15, 20, weights.semibold),
+  body: m(14.5, 21),
+  callout: m(15.5, 24),
+  subhead: m(13.5, 19),
+  footnote: m(12.5, 17),
   caption: m(12, 16),
-  caption2: m(11, 13),
+  caption2: m(10.5, 14),
 };
 
-/** Android: Material 3 (body large 16/24, body medium 14/20, title medium 16/24 medium, label/body small 12/16). */
-const ANDROID: Record<TypeStyle, TypeMetrics> = {
-  largeTitle: m(32, 40),
-  title1: m(28, 36),
-  title2: m(22, 28),
-  title3: m(20, 26),
-  headline: m(16, 24, weights.medium),
-  body: m(16, 24),
-  callout: m(15, 22),
-  subhead: m(14, 20),
-  footnote: m(12, 16),
-  caption: m(12, 16),
-  caption2: m(11, 16),
-};
+/** The same scale on Android: the mockups draw one phone. */
+const ANDROID = GLASS;
+const IOS = GLASS;
 
 /**
  * The person's text size (Você › Conversa › Tamanho do texto: `textSize`, packages/client/src/lib/chat-look.ts) for the

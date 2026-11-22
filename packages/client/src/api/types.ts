@@ -7936,8 +7936,17 @@ export interface WorkingRun {
   pendingMessageIds?: string[];
   /** A routine's run working in the background: it holds no conversation and shows no "trabalhando". */
   background?: boolean;
-  /** Long work in the background (ADR 0121): its title, plan and start. */
-  work?: { id: string; title: string; plan: { done: number; total: number } | null; since: string } | null;
+  /**
+   * Long work in the background (ADR 0121): its title, plan, start, and its plan's steps in the agent's words with
+   * what each found or uses (older servers send no `steps`).
+   */
+  work?: {
+    id: string;
+    title: string;
+    plan: { done: number; total: number } | null;
+    steps?: { text: string; state: "todo" | "doing" | "done"; detail: string | null }[];
+    since: string;
+  } | null;
   /** Work another agent handed it: that agent (listed where it was handed off). Older servers send none. */
   forAgentId?: string | null;
   /** The reply that handed it off, once posted. */

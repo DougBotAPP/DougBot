@@ -7,10 +7,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { appHeaders, readCookie } from "@/lib/auth";
+import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { openSitePath } from "../agents/elsewhere";
-import { Note, openPage } from "../ai/parts";
+import { Note } from "../ai/parts";
 import { successHaptic } from "../shared/parts";
 import { exportFileName } from "./logic";
 import { SettingsPage } from "./parts";
@@ -80,7 +81,7 @@ export function ImportScreen() {
                   icon="help"
                   label={t("settings.import.whatsIn")}
                   chevron
-                  onPress={() => openPage(helpUrl("import", i18n.language, "export"))}
+                  onPress={() => openLink(helpUrl("import", i18n.language, "export"))}
                 />
               </GroupedList>
               <GroupedFooter>{t("settings.import.neverLine")}</GroupedFooter>

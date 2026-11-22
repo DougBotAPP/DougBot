@@ -1,9 +1,10 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactElement, ReactNode } from "react";
-import { Platform, type RefreshControlProps, StyleSheet, View } from "react-native";
+import { Platform, type RefreshControlProps, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOutUp, LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SCREEN_X, Text } from "@/ui";
+import { DB_FONTES } from "@/brand/tokens";
+import { SCREEN_X } from "@/ui";
 import { FadingHeaderTitle, useCoverScroll, useScrollFade } from "@/ui/cover";
 import { useColors } from "./hooks";
 import { FocusLive, PushedHeader } from "./parts";
@@ -25,6 +26,7 @@ export function PushedLargeTitle({
   grouped = false,
   keyboard = false,
   dock,
+  aside,
   children,
 }: {
   title: string;
@@ -41,6 +43,8 @@ export function PushedLargeTitle({
   keyboard?: boolean;
   /** What stays at the screen's bottom over the content (a widget's "Ask for a change"), absolutely placed. */
   dock?: ReactNode;
+  /** Beside the title, on its row (Memória's small search field). */
+  aside?: ReactNode;
   children?: ReactNode;
 }) {
   const c = useColors();
@@ -73,11 +77,17 @@ export function PushedLargeTitle({
           <LayoutAnimationConfig skipEntering>
             {collapsed ? null : (
               <Animated.View entering={FadeIn.duration(200)} exiting={FadeOutUp.duration(180)}>
-                <Animated.View style={[styles.head, titleFade]}>
-                  {/* A long title (a card's, a file's) wraps rather than losing its words to "…" (ui-polish 17). */}
-                  <Text variant="display" accessibilityRole="header" numberOfLines={3}>
+                <Animated.View style={[styles.head, aside ? styles.headRow : null, titleFade]}>
+                  {/* The redesign's small title (≈22 Manrope 800, rule 5). A long one (a card's, a file's) wraps
+                      rather than losing its words to "…" (ui-polish 17). */}
+                  <RNText
+                    accessibilityRole="header"
+                    numberOfLines={3}
+                    style={[styles.title, aside ? styles.titleBeside : null, { color: c.ink }]}
+                  >
                     {title}
-                  </Text>
+                  </RNText>
+                  {aside}
                 </Animated.View>
               </Animated.View>
             )}
@@ -99,4 +109,7 @@ const BAR_TITLE_TO = 48;
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   head: { paddingHorizontal: SCREEN_X, paddingTop: 2, paddingBottom: 10 },
+  headRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  title: { fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.66 },
+  titleBeside: { flexShrink: 1 },
 });

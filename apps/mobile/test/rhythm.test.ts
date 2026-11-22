@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { CARD_PAD, GROUPED_ROW, SCREEN_X, TOOL_H, TOUCH } from "../src/ui/rhythm";
+import { CARD_PAD, GROUPED_ROW, PAGE_X, SCREEN_X, TOOL_H, TOUCH } from "../src/ui/rhythm";
 
 const SRC = join(import.meta.dir, "../src");
 const source = (file: string) => readFileSync(new URL(`../src/ui/${file}`, import.meta.url), "utf8");
@@ -11,13 +11,15 @@ const files = (dir: string): string[] =>
     return statSync(path).isDirectory() ? files(path) : /\.tsx?$/.test(name) ? [path] : [];
   });
 
-test("the phone's page rhythm: sides 16, cards 16 inside, a toolbar's controls 32 with a 44 target, grouped rows 52", () => {
+test("the phone's page rhythm (the redesign's): cards 16 from the sides, titles and rows 20, menu rows 46", () => {
   expect(SCREEN_X).toBe(16);
+  expect(PAGE_X).toBe(20);
   expect(CARD_PAD).toBe(16);
   expect(TOOL_H).toBe(32);
   expect(TOUCH).toBe(44);
-  // A wrapping row's label starts where a one-line row's does: its 22-point line centred in 52.
-  expect(GROUPED_ROW).toEqual({ minHeight: 52, padX: 16, padY: 10, tallPadY: 15 });
+  // The mockups' `.mi`: 12 above and below, 14 at the sides; a wrapping row's label starts where a one-line row's
+  // does, its 21-point line centred in 46.
+  expect(GROUPED_ROW).toEqual({ minHeight: 46, padX: 14, padY: 12, tallPadY: 12.5 });
 });
 
 test("the kit's screens, grouped rows and toolbar controls read those numbers instead of their own", () => {
@@ -25,8 +27,8 @@ test("the kit's screens, grouped rows and toolbar controls read those numbers in
   expect(grouped).not.toMatch(/minHeight: 50|paddingHorizontal: 14|\b14 \+ LEAD/);
   expect(grouped).toContain("minHeight: GROUPED_ROW.minHeight");
   expect(source("Segmented.tsx")).toContain("minHeight: TOOL_H - 2 * PAD");
-  expect(source("Filters.tsx")).toContain("minHeight: TOOL_H");
-  expect(source("Filters.tsx")).toContain("gap: 8");
+  expect(source("Filters.tsx")).toContain("minHeight: CHIP_H");
+  expect(source("Filters.tsx")).toContain("gap: 6");
   expect(source("LargeTitleScreen.tsx")).toContain("paddingHorizontal: SCREEN_X");
   expect(source("SectionHeader.tsx")).toContain("paddingHorizontal: SCREEN_X");
   expect(source("Row.tsx")).toContain("paddingHorizontal: CARD_PAD");
@@ -46,13 +48,13 @@ test("a small button and a card's footer button are the web's 32, their targets 
   expect(sized.map((f) => relative(SRC, f))).toEqual([]);
 });
 
-test("a chip's label wraps inside it instead of ending in …, its icon on the first line; one line is 24 tall, radius 8 (DougBot: no pills)", () => {
+test("a chip's label wraps inside it instead of ending in …, its icon on the first line; one line is the 24 pill", () => {
   const chip = source("Chip.tsx");
   const label = chip.slice(chip.indexOf("<RNText maxFontSizeMultiplier"), chip.indexOf("{label}"));
   expect(label).not.toContain("numberOfLines");
   expect(chip).toContain('alignItems: "flex-start"');
   expect(chip).toContain("paddingVertical: (HEIGHT - LINE) / 2");
-  expect(chip).toContain("borderRadius: 8,");
+  expect(chip).toContain("borderRadius: HEIGHT / 2,");
   expect(chip).toContain('<View style={{ height: line, justifyContent: "center" }}>');
 });
 
@@ -63,7 +65,7 @@ test("an icon button in a row or a heading is the toolbar's 32, its target still
 });
 
 test("a strip that scrolls sideways under a screen's title runs edge to edge, its first item on the title's line", () => {
-  expect(source("Filters.tsx")).toContain("paddingHorizontal: SCREEN_X");
+  expect(source("Filters.tsx")).toContain("paddingHorizontal: PAGE_X");
   const tasks = readFileSync(join(SRC, "features/issues/IssuesScreen.tsx"), "utf8");
   expect(tasks).toContain("paddingLeft: SCREEN_X");
   expect(tasks).toContain("width - PEEK - SCREEN_X");

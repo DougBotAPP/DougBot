@@ -18,21 +18,21 @@ export interface SectionHeaderProps {
 }
 
 /**
- * The header over a full-width list, as Conversas' sections: 15 semibold ink, the count after it (medium, faint), and a
- * way on at its right (medium, faint, with its chevron), under the title from its start once the title takes more
- * than its line (`ACT_LINE`).
+ * The header over a list, the redesign's section label (the mockups' `.lbl`): small spaced capitals, quiet, the count
+ * after it as quiet, and a way on at its right (faint, with its chevron), under the title from its start once the title
+ * takes more than its line (`ACT_LINE`).
  */
 export function SectionHeader({ title, count, action }: SectionHeaderProps) {
   const { colors } = useTheme();
   return (
     <View style={[ACT_LINE.row, styles.h]}>
-      <Text variant="small" tone="ink" accessibilityRole="header" style={[ACT_LINE.text, styles.title]}>
+      <Text variant="eyebrow" accessibilityRole="header" style={ACT_LINE.text}>
         {title}
         {/* In the title's words, so a wrapped title keeps it on its last line; an en space, the row's 8. */}
-        {count !== undefined ? (
+        {count !== undefined && count > 0 ? (
           <>
-            {"\u2002"}
-            <Count value={count} size={15} weight={weights.medium} color={colors.faint} />
+            {"\u2002·\u2002"}
+            <Count value={count} size={10.5} weight={weights.medium} color={colors.faint} />
           </>
         ) : null}
       </Text>
@@ -44,7 +44,7 @@ export function SectionHeader({ title, count, action }: SectionHeaderProps) {
           hitSlop={12}
           style={({ pressed }) => [styles.action, pressed && styles.pressed]}
         >
-          <Text variant="small" tone="faint" style={styles.actionText}>
+          <Text variant="footnote" tone="faint" style={styles.actionText}>
             {action.label}
           </Text>
           {action.chevron === false ? null : <Icon name="right" size={15} color={colors.faint} />}
@@ -61,11 +61,10 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     columnGap: 16,
     rowGap: 8,
-    paddingTop: 24,
-    paddingHorizontal: SCREEN_X,
+    paddingTop: 18,
+    paddingHorizontal: SCREEN_X + 6,
     paddingBottom: 8,
   },
-  title: { fontWeight: "600" },
   action: { flexDirection: "row", alignItems: "baseline", gap: 2 },
   actionText: { fontWeight: weights.medium },
   pressed: { opacity: 0.6 },

@@ -9,12 +9,21 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
+import { openLink } from "@/lib/open-link";
 import { Button, IconButton, Sky, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader, tapHaptic } from "../shared/parts";
-import { hostScript, INLINE_HEIGHT, ISOLATED_WEB_VIEW, themeScript, withLiveBlock } from "./logic";
+import {
+  hostScript,
+  INLINE_HEIGHT,
+  ISOLATED_WEB_VIEW,
+  linkTapOf,
+  linkTapScript,
+  themeScript,
+  withLiveBlock,
+} from "./logic";
 import { SpecBlock } from "./SpecBlock";
 
 const SYSTEM_FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif';
@@ -87,6 +96,8 @@ function BlockWebView({
   const { t, i18n } = useTranslation();
   const { scheme } = useTheme();
   const web = useRef<WebView<object>>(null);
+  // This frame's own key for the links the person taps (`linkTapScript`): the page's scripts never see it.
+  const tapKey = useMemo(() => `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`, []);
   const [life, setLife] = useState(0);
   const [height, setHeight] = useState(keptOf(blockKey).height ?? 0);
   // Until the page says it started, a spinner over it: a blank box reads as broken.
@@ -137,6 +148,7 @@ function BlockWebView({
         ref={web}
         source={{ html: page }}
         {...ISOLATED_WEB_VIEW}
+        injectedJavaScriptBeforeContentLoaded={linkTapScript(tapKey)}
         scrollEnabled={scrolls}
         nestedScrollEnabled={false}
         bounces={false}
@@ -144,6 +156,12 @@ function BlockWebView({
         showsVerticalScrollIndicator={false}
         style={[styles.web, !scrolls && { height: height || INLINE_HEIGHT }]}
         onMessage={(e) => {
+          // A link the person tapped in the page: opened the app's one way, never inside the block.
+          const tapped = linkTapOf(e.nativeEvent.data, tapKey);
+          if (tapped) {
+            openLink(tapped);
+            return;
+          }
           const event = blockEvent(e.nativeEvent.data);
           if (!event) return;
           if (event.type === "height") {

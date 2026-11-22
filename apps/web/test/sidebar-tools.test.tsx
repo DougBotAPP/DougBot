@@ -244,7 +244,7 @@ describe("the tools on top", () => {
     await choose(dialog, "Drive", "Sempre");
     expect(state.sidebarItems).toEqual({ wiki: "always", routines: "always", drive: "always" });
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
-    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive", "Repetições"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive", "Rotinas"]);
   });
 
   test("proposals waiting count on Esperando você, and on their own row once a person gives them one", async () => {
@@ -276,7 +276,7 @@ describe("the tools on top", () => {
   test("the choices are the server's: the same sidebar on every device", async () => {
     await go(seedState({ sidebarItems: { drive: "more", routines: "always", waiting: "more" } }));
     await toRail();
-    expect(listed()).toEqual(["Tarefas", "Quadros", "Repetições"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Rotinas"]);
     // Ferramentas shows every tool, the ones in the rows too.
     expect(tileIds(await openTools())).toEqual(expect.arrayContaining(["issues", "routines", "drive"]));
   });

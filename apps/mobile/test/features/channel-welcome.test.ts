@@ -11,9 +11,9 @@ test("the day's greeting goes by itself 8 s after the first touch elsewhere, nev
   // No renderer for the phone's components in these tests: what only the source can say is read from it.
   expect([WELCOME_CLOSE_MS, WELCOME_LEAVE_MS]).toEqual([8_000, 2_000]);
   const chat = source("ChatScreen.tsx");
-  // Any touch on the conversation's screen: a scroll, the box, a message, the bar.
-  expect(chat).toContain("onTouchStart={touched ? undefined : () => setTouched(true)}");
-  expect(chat).toContain("touched={touched}");
+  // The redesign keeps nothing floating over the messages: the conversation no longer mounts the greeting card (what
+  // came since the last visit is the timeline's quiet "Novas" line). The card itself keeps its rules below.
+  expect(chat).not.toContain("<ChannelWelcome");
   const welcome = source("ChannelWelcome.tsx");
   // Only the day's greeting: a newcomer's welcome stays until they close it.
   expect(welcome).toContain("const autoCloses = Boolean(me) && greets && messages !== undefined && touched;");

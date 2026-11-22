@@ -58,8 +58,9 @@ import { continuesReply } from "./media";
 
 /** A message row's side inset, its avatar column and the gap to the words (MessageRow, LiveRows, the queue's turn). */
 export const MSG_INSET = 14;
-export const MSG_AVATAR = 34;
-export const MSG_GAP = 12;
+/** The redesign's face beside a reply (the mockups' `.bav.sm`): a 24-point tile, its words 10 after it. */
+export const MSG_AVATAR = 24;
+export const MSG_GAP = 10;
 /** Where a message's words start: event lines, receipts and what hangs under a message line up there. */
 export const MSG_TEXT = MSG_INSET + MSG_AVATAR + MSG_GAP;
 /** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`). */
@@ -98,15 +99,15 @@ export const quietInset = (look: InsetLook) => (look.faces ? MSG_TEXT : rowBodyI
 /**
  * A message's words per Tamanho do texto (`textSize`, packages/client/src/lib/chat-look.ts), in points, both systems
  * alike. The system's own text size (Dynamic Type, Android's font scale) multiplies them, up to `CHAT_TEXT_MAX_SCALE`.
- * `md`, the default, is iOS's body (17 on 24), the size people read comfortably in a chat on the phone; the steps
- * around it go two points each way. Lines about 1.4 times the size.
+ * `md`, the default, is the redesign's conversation (docs/adr/doug-0057-redesign-vidro-celular.md: 15.5 on 24, the
+ * mockups' `.say`); the steps around it go two points each way, lines about 1.55 times the size.
  */
 export const CHAT_TEXT: Record<ChatTextSize, { fontSize: number; lineHeight: number }> = {
-  xs: { fontSize: 13, lineHeight: 18 },
-  sm: { fontSize: 15, lineHeight: 21 },
-  md: { fontSize: 17, lineHeight: 24 },
-  lg: { fontSize: 19, lineHeight: 27 },
-  xl: { fontSize: 21, lineHeight: 29 },
+  xs: { fontSize: 11.5, lineHeight: 18 },
+  sm: { fontSize: 13.5, lineHeight: 21 },
+  md: { fontSize: 15.5, lineHeight: 24 },
+  lg: { fontSize: 17.5, lineHeight: 27 },
+  xl: { fontSize: 19.5, lineHeight: 30 },
 };
 /**
  * How far the system's text size may grow a message's words and the name over them: every Android scale (up to 2) and
@@ -119,9 +120,9 @@ export const chatNameOf = (text: ChatText) => ({
   fontSize: text.fontSize - 1,
   lineHeight: text.lineHeight - 2,
 });
-/** The time beside the name, on its line: two points under the words (15 at the default), never under 11. */
+/** The time beside the name, on its line: small and quiet (the mockups' 11.5 at the default), never under 10. */
 export const chatTimeOf = (text: ChatText) => ({
-  fontSize: Math.max(11, text.fontSize - 2),
+  fontSize: Math.max(10, text.fontSize - 4),
   lineHeight: text.lineHeight - 2,
 });
 /** Code, inline or in its card: the mono face runs wide, so two points under the words (15 on 23 at the default). */
@@ -216,6 +217,18 @@ export function standsAlone(m: Message) {
   );
 }
 
+/** An approval's card with no words of its own, right after its agent's own words (that agent, minutes apart). */
+export function cardUnderWords(prev: Message | null, m: Message): boolean {
+  return Boolean(
+    prev &&
+      m.meta?.approvalId &&
+      !(m.body ?? "").trim() &&
+      m.author.type === "agent" &&
+      !standsAlone(prev) &&
+      groupsWith(prev, m),
+  );
+}
+
 /**
  * Day dividers and messages, oldest first (the list draws them newest at the bottom). What a routine
  * found, told by its agent, stands alone with its own header; the report it answers folds into it, and a
@@ -245,10 +258,13 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
       prev = null;
     }
     // A fast reply while its task works keeps its header ("enquanto trabalha"), and a reply to a message starts its
-    // own block under its quote, as on the web.
+    // own block under its quote, as on the web. An approval's card with no words of its own, right after its agent's
+    // words, sits under them in their column (the mockups' card under "Só preciso de um ok seu:"); nothing groups under
+    // a card.
     const grouped =
       !replyOf(m.meta) &&
       (continuesReply(prev, m) ||
+        cardUnderWords(prev, m) ||
         (!standsAlone(m) && !(prev && standsAlone(prev)) && !isTalkerReply(m.meta) && groupsWith(prev, m)));
     const last = rows.at(-1);
     const above = grouped && last?.kind === "message" ? last : undefined;
@@ -1186,4 +1202,41 @@ export function arrivalOf(args: {
     host: order[0]?.id ?? null,
     alsoIn: args.channels.filter((c) => c.isMember && c.name !== "general").map((c) => `#${c.name}`),
   };
+}
+
+/**
+ * The conversation's open offer: the newest agent message with several files (options to pick from, the mockups'
+ * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
+ */
+export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
+  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const m = sorted[i] as (typeof sorted)[number];
+    if (m.author.type === "person") return null;
+    const files = Array.isArray(m.meta?.artifacts) ? m.meta.artifacts : [];
+    if (m.author.type === "agent" && files.length >= 2) return m.id;
+  }
+  return null;
+}
+
+/** The file an agent marked among its options (`meta.pick`, `suggest_file`); null: the apps take the first picture. */
+export function pickOf(meta: Message["meta"] | null | undefined): string | null {
+  const pick = meta?.pick as { artifactId?: unknown } | undefined;
+  return typeof pick?.artifactId === "string" ? pick.artifactId : null;
+}
+
+/**
+ * How many of a message's own files its proof says were saved in the Drive (docs/adr/doug-0040-proof-on-delivery.md,
+ * `meta.proof` files): the "Salvei as 3 em Arquivos" line under its pictures.
+ */
+export function savedFilesOf(meta: Message["meta"] | null | undefined): number {
+  const files = new Set(
+    (Array.isArray(meta?.artifacts) ? (meta.artifacts as { id?: unknown }[]) : []).flatMap((a) =>
+      typeof a?.id === "string" ? [a.id] : [],
+    ),
+  );
+  const proof = Array.isArray(meta?.proof) ? (meta.proof as { kind?: unknown; ref?: unknown }[]) : [];
+  return new Set(
+    proof.filter((p) => p?.kind === "file" && typeof p.ref === "string" && files.has(p.ref)).map((p) => p.ref),
+  ).size;
 }

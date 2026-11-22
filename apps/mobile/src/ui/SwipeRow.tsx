@@ -58,22 +58,22 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
     if (!only) return undefined;
     if (more.length === 0)
       return (progress: SharedValue<number>, drag: SharedValue<number>) => (
-        <>
+        <Hidden progress={progress}>
           <Reach drag={drag} reach={reach} />
           <Pane action={only} progress={progress} onPress={() => run(only)} />
-        </>
+        </Hidden>
       );
     // Two: the outer action's color under the whole row, each pane on its own color, side by side.
     const outer = actions[actions.length - 1] ?? only;
     return (progress: SharedValue<number>) => (
-      <>
+      <Hidden progress={progress}>
         <Under color={outer.color} progress={progress} />
         <View style={styles.panes}>
           {actions.map((action) => (
             <Pane key={action.label} action={action} progress={progress} fill={false} onPress={() => run(action)} />
           ))}
         </View>
-      </>
+      </Hidden>
     );
   };
   const renderLeft = panes(lefts);
@@ -115,6 +115,15 @@ function Reach({ drag, reach }: { drag: SharedValue<number>; reach: SharedValue<
     },
   );
   return null;
+}
+
+/**
+ * The panes drawn only once the row moves: a row may be see-through (the redesign's home rows sit on the stage), and
+ * nothing of its actions shows under it at rest.
+ */
+function Hidden({ progress, children }: { progress: SharedValue<number>; children: ReactNode }) {
+  const shown = useAnimatedStyle(() => ({ opacity: progress.value > 0.01 ? 1 : 0 }));
+  return <Animated.View style={[StyleSheet.absoluteFill, shown]}>{children}</Animated.View>;
 }
 
 /** The action's color under the whole row, only while its side shows. */

@@ -46,6 +46,40 @@ export function blockMayLoad(url: string) {
   return url === "about:blank" || url === "about:srcdoc";
 }
 
+/** The addresses a tapped link in a block may open (the system's mail and phone too); never a script or a file. */
+const TAPPABLE = /^(?:https?:|mailto:|tel:)/i;
+
+/**
+ * A link the person tapped in a block's page: a script put in before the page's own catches a real tap on an
+ * `<a href>` (`isTrusted`: no script of the page can make one), keeps the page where it is, and tells the app with this
+ * frame's own key, which the page's scripts never see. The app opens it with `openLink`; any other way out (a script
+ * moving the page, a form) stays refused by `blockMayLoad`, so a page still can't send out what it holds by itself.
+ */
+export function linkTapScript(key: string): string {
+  return `(function(){var w=window.ReactNativeWebView;var post=w&&w.postMessage?w.postMessage.bind(w):null;var key=${JSON.stringify(key)};document.addEventListener("click",function(e){if(!e.isTrusted||!post)return;var t=e.target;var a=t&&t.closest?t.closest("a[href]"):null;if(!a)return;e.preventDefault();e.stopPropagation();post(JSON.stringify({__link:key,href:a.href}));},true);})();true;`;
+}
+
+/** The address a tap's message carries: only this frame's key, only an address a tapped link may open. */
+export function linkTapOf(data: string, key: string): string | null {
+  try {
+    const m = JSON.parse(data) as { __link?: unknown; href?: unknown };
+    if (m.__link !== key || typeof m.href !== "string") return null;
+    return TAPPABLE.test(m.href.trim()) ? m.href.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A PDF's own links (iOS draws PDFs in its web view): a tapped one (`navigationType` "click") opens with `openLink`,
+ * never inside the small frame; everything else (the file loading, its redirects, a page anchor) loads as it is.
+ */
+export function pdfMayLoad(request: { url: string; navigationType?: string }, open: (href: string) => void): boolean {
+  if (request.navigationType !== "click") return true;
+  if (TAPPABLE.test(request.url)) open(request.url);
+  return false;
+}
+
 /** What the app says to the page already running: a theme change, or everyone's state when it moved. */
 export const hostScript = (message: object) =>
   `window.__agentesHost&&window.__agentesHost(${JSON.stringify(message)});true;`;

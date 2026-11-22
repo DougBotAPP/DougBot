@@ -36,7 +36,6 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -45,6 +44,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -365,7 +365,7 @@ function Head({ issue: i }: { issue: Issue }) {
             accessibilityLabel={i.githubUrl}
             onPress={() => {
               const url = webUrl(i.githubUrl);
-              if (url) void Linking.openURL(url).catch(() => undefined);
+              if (url) openLink(url);
             }}
           >
             <GithubChip url={i.githubUrl} />
@@ -735,7 +735,7 @@ function Linked({ issue: i }: { issue: Issue }) {
       onPress: () => {
         // Only a web address opens; anything else the issue holds stays inert.
         const url = webUrl(pr.url);
-        if (url) void Linking.openURL(url).catch(() => undefined);
+        if (url) openLink(url);
       },
     });
   if (rows.length === 0) return null;

@@ -484,7 +484,6 @@ function Ligacao({ ringing = false }: { ringing?: boolean }) {
       onMinimize={noop}
       onMic={noop}
       onSpeaker={noop}
-      onWrite={noop}
       onHangUp={noop}
       hangUpWord="Desligar"
       micWords={{ on: "Mudo", off: "Mudo", turnOff: "Desligar o microfone", turnOn: "Ligar o microfone" }}

@@ -248,7 +248,7 @@ describe("the list", () => {
     expect(yours.querySelector(".tm-hit small")?.textContent).toBe("#eng › Revisar o PR #231");
     expect(yours.querySelector(".agora-row__time")?.textContent).toBe("3 min");
 
-    expect(rowOf("Ada esperando o plano").querySelector(".tm-hit small")?.textContent).toBe("Repetição «Backups»");
+    expect(rowOf("Ada esperando o plano").querySelector(".tm-hit small")?.textContent).toBe("Rotina «Backups»");
     const back = rowOf(`Ada retorno às ${formatTime("pt-BR", view.followUps?.[0]?.at ?? "")}`);
     expect(back.querySelector(".tm-hit small")?.textContent).toBe("#general › rever o deploy de hoje");
     // A return says when it comes, not for how long.

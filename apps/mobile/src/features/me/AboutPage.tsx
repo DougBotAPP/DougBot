@@ -4,8 +4,8 @@ import { shownAddress } from "@dougbot/client/lib/sites";
 import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { Assinatura, GroupedFooter, GroupedList, GroupedRow, Text } from "@/ui";
-import { openPage } from "../ai/parts";
 import { Page } from "./parts";
 
 /**
@@ -15,7 +15,7 @@ import { Page } from "./parts";
 export const DOUGBOT_SOURCE_URL = "https://github.com/zimcontent/dougbot";
 
 const link = (href: string) => (
-  <Text variant="footnote" accessibilityRole="link" style={styles.link} onPress={() => openPage(href)} />
+  <Text variant="footnote" accessibilityRole="link" style={styles.link} onPress={() => openLink(href)} />
 );
 
 /**
@@ -41,7 +41,7 @@ export function AboutPage() {
           sub={shownAddress(source)}
           subLines={2}
           chevron
-          onPress={() => openPage(source)}
+          onPress={() => openLink(source)}
         />
       </GroupedList>
       <GroupedFooter>

@@ -343,10 +343,18 @@ export const planCards = (plan: Pick<PortalPlan, "lists" | "unlisted">): PlanCar
 ];
 
 /** The schedule with one card in another list or place: what a move shows before the portal answers. */
-export function movedInPlan(plan: PortalPlan, cardId: string, list: string | null, order: number): PortalPlan {
+export function movedInPlan(
+  plan: PortalPlan,
+  cardId: string,
+  list: string | null,
+  order: number,
+  date?: string,
+): PortalPlan {
   const card = planCards(plan).find((c) => c.id === cardId);
   if (!card) return plan;
-  const moved = { ...card, list, order };
+  // A new date with the move (a card carried to another week, on the phone): a card the portal doesn't have yet, so
+  // its post date too.
+  const moved = date ? { ...card, list, order, date, postOn: date } : { ...card, list, order };
   const without = (cards: PlanCard[]) => cards.filter((c) => c.id !== cardId);
   const withIt = (cards: PlanCard[]) => [...without(cards), moved].sort((a, b) => a.order - b.order);
   const known = list !== null && plan.lists.some((l) => l.id === list);
@@ -357,12 +365,16 @@ export function movedInPlan(plan: PortalPlan, cardId: string, list: string | nul
   };
 }
 
-/** A card's move: its list, its order there, and the list's other cards numbered again when the drop needed it. */
+/**
+ * A card's move: its list, its order there, and the list's other cards numbered again when the drop needed it; `date`,
+ * a new post date that goes with it (a card carried to another week, docs/adr/doug-0057-redesign-vidro-celular.md).
+ */
 export type PortalMove = {
   cardId: string;
   list: string | null;
   order: number;
   renumber?: readonly { cardId: string; order: number }[];
+  date?: string;
 };
 
 /** The schedule with some cards' orders changed (a list numbered again), before the portal answers. */

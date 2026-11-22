@@ -1,6 +1,9 @@
-import { Redirect } from "expo-router";
+import { MeScreen } from "@/features/me/MeScreen";
 
-/** Você is the Configurações tab now: an old link to it lands there. */
+/**
+ * Você, pushed: "Sua conta" in the settings sheet (the redesign moved Configurações from the tab bar to the person's
+ * face, docs/adr/doug-0057-redesign-vidro-celular.md). The old tab's address (`/you`) still opens it too.
+ */
 export default function MeRoute() {
-  return <Redirect href="/you" />;
+  return <MeScreen />;
 }

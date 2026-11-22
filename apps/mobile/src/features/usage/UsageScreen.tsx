@@ -55,6 +55,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { LOGO_SIZES } from "@/ui/provider-marks";
 import { Note, PlanHoldNote, usePlanHold } from "../ai/parts";
@@ -574,7 +575,13 @@ function DefaultBudgetCard() {
   const update = useUpdateSettings(orgId);
   const toast = useToast();
   const failed = useErrorToast();
-  const { colors: c, shadows } = useTheme();
+  const { colors: c, shadows, scheme } = useTheme();
+  // Light: the field in clear glass (white, a bright rim), never a gray well (rule 10).
+  const clear = glassLook(scheme, "clear");
+  const field =
+    scheme === "light"
+      ? { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" }
+      : { backgroundColor: c.bg, boxShadow: `${shadows.e1}, ${shadows.top}` };
   const editable = can(org, "configure");
   const saved = settings.data?.defaultAgentBudgetUsd;
   const [value, setValue] = useState("");
@@ -596,18 +603,21 @@ function DefaultBudgetCard() {
           keyboardType="decimal-pad"
           editable={editable && saved !== undefined}
           accessibilityLabel={t("settings.defaultBudget")}
-          style={[styles.input, { color: c.ink, backgroundColor: c.bg, boxShadow: `${shadows.e1}, ${shadows.top}` }]}
+          selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+          style={[styles.input, { color: c.ink }, field]}
         />
         <Text variant="small" tone={invalid ? "danger" : "muted"}>
           {invalid ? t("agent.budgetInvalid") : t("settings.defaultBudgetHelp")}
         </Text>
-        {editable ? (
+        {/* Salvar shows once there is a change to save: a faded lime button read as olive on the stage. */}
+        {editable && (dirty || update.isPending) ? (
           <View style={styles.start}>
             <Button
               size="sm"
               variant="primary"
               label={t("common.save")}
-              disabled={!dirty || update.isPending}
+              loading={update.isPending}
+              disabled={update.isPending}
               onPress={() =>
                 update.mutate(
                   { defaultAgentBudgetUsd: amount },

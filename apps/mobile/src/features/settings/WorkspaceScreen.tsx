@@ -12,7 +12,6 @@ import {
 import { computerEdition } from "@dougbot/client/lib/computer";
 import { can } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
-import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { Fragment, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
@@ -20,6 +19,7 @@ import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, haptics } from "@/ui";
 import { router } from "@/ui/navigation";
 import { OrgAvatar } from "../shared/OrgAvatar";
+import { devSectionShown, sheetSections } from "../shell/settings-sheet";
 import { usePersonalView } from "./hooks";
 import {
   areaValues,
@@ -56,21 +56,22 @@ const SHORT: Partial<Record<SettingsSection, string>> = {
  */
 export function WorkspaceScreen() {
   const { personal, others } = usePersonalView();
-  const { org } = useOrg();
   if (personal) return <PersonalSettingsList others={others} />;
-  return showsAdvanced(org) ? <TeamSettingsList /> : <SimpleSettingsList />;
+  return <TeamSettingsList />;
 }
 
 /**
- * A team's settings in simple mode (docs/adr/doug-0045-simple-mode.md): Account, Team, Connected apps, Usage and plan
- * in one list with no group names, then Advanced, a screen of its own with every other section and deleting the
- * workspace. Each row opens the same screen as with every option shown; nothing here changes what anyone may open.
+ * A team's settings (rule 4 of the redesign, docs/adr/doug-0057-redesign-vidro-celular.md): the settings sheet's five
+ * sections in its words (Sua conta, Empresa, Pessoas e agentes, Apps conectados, IA e plano), then "Desenvolvedor"
+ * while Modo Dev is on (doug-0045's `advanced`), a screen of its own with every technical section and deleting the
+ * workspace. Each row opens the same screen as anywhere else; nothing here changes what anyone may open.
  */
-function SimpleSettingsList() {
+function TeamSettingsList() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { main } = simpleSections(org);
   const values = useAreaValues(main);
+  const company = visibleSections(org).some((s) => s.id === "general");
   return (
     <SettingsPage title={t("settings.title")}>
       <Gap />
@@ -78,43 +79,44 @@ function SimpleSettingsList() {
         <GroupedRow
           key="account"
           icon="person"
-          label={t("simpleMode.settings.account")}
+          label={t("mobile.vidro.sheet.account")}
           chevron
           onPress={() => router.push("/me/account")}
         />
-        {main.map((s) => (
+        {company ? (
+          <GroupedRow
+            key="general"
+            icon="home"
+            label={t("mobile.vidro.sheet.general")}
+            chevron
+            onPress={() => router.push("/settings/general")}
+          />
+        ) : null}
+        {sheetSections(main).map((s) => (
           <GroupedRow
             key={s.id}
             icon={s.icon}
-            label={t(`simpleMode.settings.${s.id}`)}
+            label={t(`mobile.vidro.sheet.${s.id}`)}
             {...(values[s.id] ? { value: values[s.id] } : {})}
             chevron
             onPress={() => router.push(s.href as never)}
           />
         ))}
       </GroupedList>
-      <Gap />
-      <GroupedList>
-        <GroupedRow
-          key="advanced"
-          icon="list"
-          label={t("settings.advanced")}
-          chevron
-          onPress={() => router.push("/settings/advanced")}
-        />
-      </GroupedList>
-    </SettingsPage>
-  );
-}
-
-/** A team's workspace settings: every section this person opens, in the phone's groups, then deleting it. */
-function TeamSettingsList() {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  return (
-    <SettingsPage title={t("settings.title")}>
-      <SectionGroups areas={visibleSections(org)} />
-      <DeleteWorkspaceRow />
+      {devSectionShown(org) ? (
+        <>
+          <Gap />
+          <GroupedList>
+            <GroupedRow
+              key="developer"
+              icon="sliders"
+              label={t("mobile.vidro.sheet.developer")}
+              chevron
+              onPress={() => router.push("/settings/advanced")}
+            />
+          </GroupedList>
+        </>
+      ) : null}
     </SettingsPage>
   );
 }
@@ -278,7 +280,7 @@ export function DeleteWorkspaceRow() {
 }
 
 /** Each area's value, as the web's tiles count (`areaValues`): asked only for the areas shown. */
-function useAreaValues(areas: readonly SettingsEntry[]) {
+export function useAreaValues(areas: readonly SettingsEntry[]) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const shown = (id: string) => areas.some((s) => s.id === id);

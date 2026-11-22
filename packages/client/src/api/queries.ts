@@ -8191,7 +8191,11 @@ export function useMovePortalCard(orgId: string, client: string) {
           rest.slice(i, i + 4).map((r) => portalOf(api).updateCard(orgId, r.cardId, { order: r.order })),
         );
       }
-      return portalOf(api).updateCard(orgId, input.cardId, { list: input.list, order: input.order });
+      return portalOf(api).updateCard(orgId, input.cardId, {
+        list: input.list,
+        order: input.order,
+        ...(input.date ? { date: input.date } : {}),
+      });
     },
     meta: { silent: true },
     onMutate: async (input) => {
@@ -8199,7 +8203,7 @@ export function useMovePortalCard(orgId: string, client: string) {
       const before = qc.getQueryData<PortalPlan>(key);
       if (before) {
         const renumbered = renumberedInPlan(before, input.renumber ?? []);
-        qc.setQueryData<PortalPlan>(key, movedInPlan(renumbered, input.cardId, input.list, input.order));
+        qc.setQueryData<PortalPlan>(key, movedInPlan(renumbered, input.cardId, input.list, input.order, input.date));
       }
       return { before };
     },

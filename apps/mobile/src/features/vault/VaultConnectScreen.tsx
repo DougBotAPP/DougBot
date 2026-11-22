@@ -11,9 +11,10 @@ import { vaultConnectRefusal } from "@dougbot/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { Button, GroupedField, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note, openPage } from "../ai/parts";
+import { Note } from "../ai/parts";
 import { ConnectedNote } from "../connectors/ConnectSheet";
 import { SettingsPage } from "../settings/parts";
 import { useColors, useOrgId } from "../shared/hooks";
@@ -200,7 +201,7 @@ function ConnectForm({
           <GroupedRow
             icon="out"
             label={t("mobile.vault.connect.guide", { name: source.name })}
-            onPress={() => openPage(source.helpUrl ?? "")}
+            onPress={() => openLink(source.helpUrl ?? "")}
           />
         ) : null}
       </GroupedList>
