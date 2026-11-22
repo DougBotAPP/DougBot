@@ -323,8 +323,10 @@ function Reply({ entry }: { entry: PortalPipelineEntry }) {
       </span>
       <span className="ph-reply__text">
         <q className="ph-reply__quote">{entry.note}</q>
+        {/* One line: the client and the post give way (cut at the end) before when it was. */}
         <small className="ph-reply__line">
-          {[portalClientName(entry.client), entry.title, when].filter(Boolean).join(" · ")}
+          <span className="ph-reply__what">{[portalClientName(entry.client), entry.title].join(" · ")}</span>
+          {when && <span className="ph-reply__when">{` · ${when}`}</span>}
         </small>
       </span>
       <Link

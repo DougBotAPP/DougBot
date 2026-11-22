@@ -2586,7 +2586,8 @@
     "talksOnlyMore_other": "只与 {{name}} 和另外 {{count}} 人对话",
     "changeGroup": "移到部门",
     "newGroupWith": "包含 {{name}} 的新部门",
-    "dmsEmpty": "你与成员的对话会显示在这里。"
+    "dmsEmpty": "你与成员的对话会显示在这里。",
+    "noAi": "无 AI"
   },
   "sidebarPins": {
     "pin": "置顶",
@@ -23515,7 +23516,8 @@
     "emptyChanges": "没有修改中的内容",
     "emptyChangesText": "被要求修改的内容会在这里等待下一个版本。",
     "emptyApproved": "还没有已批准的内容",
-    "emptyApprovedText": "团队批准的内容会显示在这里。"
+    "emptyApprovedText": "团队批准的内容会显示在这里。",
+    "moreActions": "更多操作"
   },
   "portalHome": {
     "views": "显示内容",
@@ -23871,7 +23873,8 @@
       "agent": "和 {{name}} 聊聊",
       "agent_female": "和 {{name}} 聊聊",
       "person": "和 {{name}} 聊聊",
-      "channel": "和 {{name}} 聊聊"
+      "channel": "和 {{name}} 聊聊",
+      "group": "和群组聊聊"
     },
     "accountSheet": {
       "title": "你的账号与工作区",

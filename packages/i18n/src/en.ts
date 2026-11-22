@@ -2781,6 +2781,7 @@ export const en = {
     options: "Agents options",
     add: "New agent or department",
     order: "Order",
+    noAi: "no AI yet",
     sort: { recent: "Latest message", arranged: "Workspace's order", mine: "Mine first", working: "Working first" },
     showAll: "Show agents that don't talk to me",
     showHidden: "Show hidden agents ({{count}})",
@@ -24808,6 +24809,7 @@ export const en = {
   },
   // Review as the mock: the first piece waiting, its comments and Approve (docs/adr/doug-0055-redesign-vidro.md).
   reviewHome: {
+    moreActions: "More actions",
     chipsLabel: "What to show",
     todo: "To see",
     todoCount: "To see · {{count}}",
@@ -24958,6 +24960,7 @@ export const en = {
       agent_female: "Talk to {{name}}",
       person: "Talk to {{name}}",
       channel: "Talk to {{name}}",
+      group: "Talk to the group",
     },
     conversations: "Conversations",
     portal: "Portal",

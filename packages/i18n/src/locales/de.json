@@ -2654,7 +2654,8 @@
     "talksOnlyMore_other": "spricht nur mit {{name}} und {{count}} weiteren",
     "changeGroup": "In Abteilung verschieben",
     "newGroupWith": "Neue Abteilung mit {{name}}",
-    "dmsEmpty": "Deine Unterhaltungen mit Personen erscheinen hier."
+    "dmsEmpty": "Deine Unterhaltungen mit Personen erscheinen hier.",
+    "noAi": "ohne KI"
   },
   "sidebarPins": {
     "pin": "Oben anheften",
@@ -24027,7 +24028,8 @@
     "emptyChanges": "Nichts in Überarbeitung",
     "emptyChangesText": "Was Änderungswünsche bekommen hat, wartet hier auf die nächste Version.",
     "emptyApproved": "Noch nichts freigegeben",
-    "emptyApprovedText": "Was das Team freigibt, erscheint hier."
+    "emptyApprovedText": "Was das Team freigibt, erscheint hier.",
+    "moreActions": "Weitere Aktionen"
   },
   "portalHome": {
     "views": "Anzeigen",
@@ -24410,7 +24412,8 @@
       "agent": "Sprich mit {{name}}",
       "agent_female": "Sprich mit {{name}}",
       "person": "Sprich mit {{name}}",
-      "channel": "Sprich mit {{name}}"
+      "channel": "Sprich mit {{name}}",
+      "group": "Sprich mit der Gruppe"
     },
     "accountSheet": {
       "title": "Dein Konto und der Workspace",

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -313,6 +313,28 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     menu = await openMore();
     await click(menu.getByRole("menuitem", { name: "Propostas" }));
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/proposals`);
+  });
+
+  test("a phone's head ends on the search (phone.html); what was decided is two links at the page's foot", async () => {
+    const real = window.matchMedia.bind(window);
+    const narrow = { matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList;
+    const media = spyOn(window, "matchMedia").mockImplementation((q: string) =>
+      q === "(max-width: 760px)" ? narrow : real(q),
+    );
+    try {
+      const { router } = await go();
+      const foot = screen().getByRole("navigation", { name: "O que já foi decidido" });
+      expect(foot.closest(".page")?.lastElementChild).toBe(foot);
+      expect(
+        within(foot)
+          .getAllByRole("link")
+          .map((l) => l.textContent),
+      ).toEqual(["Pedidos", "Propostas"]);
+      await click(within(foot).getByRole("link", { name: "Pedidos" }));
+      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
+    } finally {
+      media.mockRestore();
+    }
   });
 });
 

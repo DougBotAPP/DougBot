@@ -231,7 +231,7 @@ export async function sendForApproval(
     throw new ValidationError("A reel is one video. Its cover goes as the cover, not as a second file");
   }
   // Every file is read before the first goes up: a file the caller can't open stops the send with nothing sent.
-  const files = [];
+  const files: { name: string; bytes: Uint8Array }[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
   const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
   for (const file of cover ? [...files, cover] : files) {
@@ -246,7 +246,7 @@ export async function sendForApproval(
   }
   const uploaded = [];
   for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
-  return portal.send({
+  const job = await portal.send({
     client: input.client,
     type: input.type,
     files: uploaded,
@@ -258,6 +258,37 @@ export async function sendForApproval(
     key: input.key,
     by: input.by,
   });
+  if (input.card && job.state !== "failed") {
+    await keepSentFiles(
+      portal,
+      input.client,
+      input.card,
+      input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
+      input.by,
+    ).catch(() => undefined);
+  }
+  return job;
+}
+
+/**
+ * The Drive files a card went up with stay on it (`PortalCard.files`: "Files of this workspace's Drive that go up with
+ * it"): the post keeps its own copies at the portal, which a member's app can't open, so the card's first file is how
+ * the overview pictures the post (`PipelineEntry.file`, "Última resposta", docs/adr/doug-0055-redesign-vidro.md). The
+ * post's files lead, in its order, and what else the card held follows (as a new version's files take the old ones'
+ * place, `sendNewVersion`). Best effort: the send already happened, and a card that can't take them only goes without
+ * a picture.
+ */
+async function keepSentFiles(
+  portal: ApprovalPortal,
+  client: string,
+  cardId: string,
+  sent: { id: string; name: string }[],
+  by?: string,
+) {
+  const card = (await portal.cards(client)).find((c) => c.id === cardId);
+  if (!card) return;
+  const files = [...sent, ...card.files.filter((f) => !sent.some((s) => s.id === f.id))];
+  if (files.some((f, i) => card.files[i]?.id !== f.id)) await portal.updateCard(card.id, { files }, by);
 }
 
 export interface SendNewVersion {

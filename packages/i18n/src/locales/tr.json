@@ -2654,7 +2654,8 @@
     "talksOnlyMore_other": "yalnızca {{name}} ve {{count}} kişiyle daha konuşur",
     "changeGroup": "Departmana taşı",
     "newGroupWith": "{{name}} ile yeni departman",
-    "dmsEmpty": "Kişilerle konuşmalarınız burada görünür."
+    "dmsEmpty": "Kişilerle konuşmalarınız burada görünür.",
+    "noAi": "yapay zekâ yok"
   },
   "sidebarPins": {
     "pin": "En üste sabitle",
@@ -23955,7 +23956,8 @@
     "emptyChanges": "Düzeltmede bir şey yok",
     "emptyChangesText": "Değişiklik istenen işler bir sonraki sürümü burada bekler.",
     "emptyApproved": "Henüz onaylanan bir şey yok",
-    "emptyApprovedText": "Ekibin onayladıkları burada görünür."
+    "emptyApprovedText": "Ekibin onayladıkları burada görünür.",
+    "moreActions": "Diğer işlemler"
   },
   "portalHome": {
     "views": "Gösterilecekler",
@@ -24338,7 +24340,8 @@
       "agent": "{{name}} ile konuşun",
       "agent_female": "{{name}} ile konuşun",
       "person": "{{name}} ile konuşun",
-      "channel": "{{name}} ile konuşun"
+      "channel": "{{name}} ile konuşun",
+      "group": "Grupla konuşun"
     },
     "accountSheet": {
       "title": "Hesabınız ve çalışma alanı",

@@ -2654,7 +2654,8 @@
     "talksOnlyMore_other": "praat alleen met {{name}} en {{count}} anderen",
     "changeGroup": "Naar afdeling verplaatsen",
     "newGroupWith": "Nieuwe afdeling met {{name}}",
-    "dmsEmpty": "Je gesprekken met mensen verschijnen hier."
+    "dmsEmpty": "Je gesprekken met mensen verschijnen hier.",
+    "noAi": "zonder AI"
   },
   "sidebarPins": {
     "pin": "Bovenaan vastzetten",
@@ -24211,7 +24212,8 @@
     "emptyChanges": "Niets in aanpassing",
     "emptyChangesText": "Wat om wijzigingen is gevraagd, wacht hier op de volgende versie.",
     "emptyApproved": "Nog niets goedgekeurd",
-    "emptyApprovedText": "Wat het team goedkeurt, verschijnt hier."
+    "emptyApprovedText": "Wat het team goedkeurt, verschijnt hier.",
+    "moreActions": "Meer acties"
   },
   "portalHome": {
     "views": "Wat tonen",
@@ -24594,7 +24596,8 @@
       "agent": "Praat met {{name}}",
       "agent_female": "Praat met {{name}}",
       "person": "Praat met {{name}}",
-      "channel": "Praat met {{name}}"
+      "channel": "Praat met {{name}}",
+      "group": "Praat met de groep"
     },
     "accountSheet": {
       "title": "Je account en de workspace",

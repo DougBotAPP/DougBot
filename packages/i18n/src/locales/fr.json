@@ -2724,7 +2724,8 @@
     "talksOnlyMore_other": "ne parle qu’à {{name}} et {{count}} autres",
     "changeGroup": "Déplacer vers un service",
     "newGroupWith": "Nouveau service avec {{name}}",
-    "dmsEmpty": "Vos conversations avec des personnes apparaissent ici."
+    "dmsEmpty": "Vos conversations avec des personnes apparaissent ici.",
+    "noAi": "sans IA"
   },
   "sidebarPins": {
     "pin": "Épingler en haut",
@@ -24807,7 +24808,8 @@
     "emptyChanges": "Rien en retouche",
     "emptyChangesText": "Ce qui a reçu une demande de retouches attend ici sa prochaine version.",
     "emptyApproved": "Rien d'approuvé pour l'instant",
-    "emptyApprovedText": "Ce que l'équipe approuve apparaît ici."
+    "emptyApprovedText": "Ce que l'équipe approuve apparaît ici.",
+    "moreActions": "Plus d’actions"
   },
   "portalHome": {
     "views": "Afficher",
@@ -25212,7 +25214,8 @@
       "agent": "Parler à {{name}}",
       "agent_female": "Parler à {{name}}",
       "person": "Parler à {{name}}",
-      "channel": "Parler à {{name}}"
+      "channel": "Parler à {{name}}",
+      "group": "Parler au groupe"
     },
     "accountSheet": {
       "title": "Votre compte et le workspace",

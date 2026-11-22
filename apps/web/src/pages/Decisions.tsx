@@ -10,6 +10,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -96,6 +97,30 @@ export function DecisionsHead({
         </Menu>
       </div>
     </header>
+  );
+}
+
+/**
+ * What was decided already, at the page's foot on a phone (docs/adr/doug-0055-redesign-vidro.md): the head's "···" is
+ * the wide screen's (its other items are keys, which a phone has none of), so the phone's head ends on the search as
+ * phone.html's and its history is these two links under the list. The wide screen draws none (the mock's cards end the
+ * page).
+ */
+export function DecisionsHistoryFoot() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const phone = useMediaQuery(COMPACT_QUERY);
+  if (!phone) return null;
+  return (
+    <nav className="dc-foot" aria-label={t("decisionsPage.history")}>
+      <span className="dc-foot__label">{t("decisionsPage.history")}</span>
+      <Link className="dc-foot__link" to="/org/$orgId/approvals" params={{ orgId: org.id }}>
+        {t("decisionsPage.requests")}
+      </Link>
+      <Link className="dc-foot__link" to="/org/$orgId/proposals" params={{ orgId: org.id }}>
+        {t("decisionsPage.proposals")}
+      </Link>
+    </nav>
   );
 }
 

@@ -89,12 +89,15 @@ export function encodePng(width: number, height: number, rgba: Uint8Array): Uint
 type TrayState = "idle" | "working" | "paused" | "offline" | "update" | "browsing" | "needs";
 const TRAY_PX = 36;
 /** The tile's square inside the 36 px canvas (a menu bar glyph's 18 pt, with room for the corner badges). */
-const TB = { x: 3, y: 3, s: 30 };
+const TB = { x: 2, y: 2, s: 32 };
 const SS = 4; // supersampling per axis
 /** Where the head is in the peek icon (doug-icons.js `PEEK`): bigger than the tile, low and right, leaning left. */
 const PEEK = { scale: 1.3, x: 0.64, y: 0.68, degrees: -18 };
-/** The tray's: the same head, raised a little and toward the middle, so both eyes sit inside the tile at 16 px. */
-const PEEK_TRAY = { scale: 1.3, x: 0.62, y: 0.63, degrees: -18 };
+/**
+ * The tray's: the same head, larger, raised a little, toward the middle and leaning less, so at 16 px both eyes are
+ * three clear pixels inside the tile (at 1.3 they were two-pixel specks).
+ */
+const PEEK_TRAY = { scale: 1.5, x: 0.6, y: 0.62, degrees: -14 };
 /** The tile's corners, a share of its side (the icon's rounded square at menu bar size). */
 const TILE_R = 0.25;
 
@@ -135,7 +138,7 @@ const TRAY_RING = 2.4;
 /**
  * The glyph's alpha, 0..1 per pixel, read as the color icon reads: the tile's outline, the head solid inside it and
  * its eyes as holes (the head's own, `chapado`), so the Doug is the shape and not the gap around it; the head raised
- * a little (`PEEK_TRAY`) so the eyes stay two clear marks at 16 px. Offline: the same, faint.
+ * a little (`PEEK_TRAY`) so the eyes stay clear marks at 16 px. Offline: the same, faint.
  */
 function trayAlpha(state: TrayState): Float32Array {
   const k = TB.s / SIDE;

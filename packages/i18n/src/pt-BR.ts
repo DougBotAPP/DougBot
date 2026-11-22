@@ -2677,6 +2677,7 @@ export const ptBR = {
     options: "Opções de Agentes",
     add: "Novo agente ou setor",
     order: "Ordem",
+    noAi: "sem IA",
     sort: {
       recent: "Última mensagem",
       arranged: "Do workspace",
@@ -24597,6 +24598,7 @@ export const ptBR = {
   },
   // Revisão as the mock: the first piece waiting, its comments and Aprovar (docs/adr/doug-0055-redesign-vidro.md).
   reviewHome: {
+    moreActions: "Mais ações",
     chipsLabel: "O que mostrar",
     todo: "Para ver",
     todoCount: "Para ver · {{count}}",
@@ -24745,6 +24747,7 @@ export const ptBR = {
       agent_female: "Fale com a {{name}}",
       person: "Fale com {{name}}",
       channel: "Fale com {{name}}",
+      group: "Fale com o grupo",
     },
     conversations: "Conversas",
     portal: "Portal",

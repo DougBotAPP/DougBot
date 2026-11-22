@@ -12,6 +12,7 @@ import {
   PORTAL_PLAN_TOOL,
   PORTAL_WORK_TOOL,
   portalColumnOf,
+  portalPipeline,
   portalPlan,
   SEND_FOR_APPROVAL_TOOL,
   SEND_NEW_VERSION_TOOL,
@@ -182,6 +183,24 @@ describe("sendForApproval", () => {
       caption: "A minha",
     });
     expect(portal.sends[1]?.caption).toBe("A minha");
+  });
+
+  test("a card that goes up keeps the post's Drive files first, so the overview pictures the post by them", async () => {
+    const portal = createFakeApprovalPortal();
+    const card = await portal.createCard("acme", {
+      title: "Carrossel",
+      type: "carousel",
+      files: [{ id: "draft", name: "rascunho.png" }],
+    });
+    await sendForApproval(portal, read, { client: "acme", type: "carousel", artifactIds: ["a", "b"], card: card.id });
+    const after = (await portal.cards("acme")).find((c) => c.id === card.id);
+    expect(after?.files).toEqual([
+      { id: "a", name: "one.png" },
+      { id: "b", name: "two.png" },
+      { id: "draft", name: "rascunho.png" },
+    ]);
+    const entry = (await portalPipeline(portal)).entries.find((e) => e.id === card.id);
+    expect(entry?.file).toEqual({ id: "a", name: "one.png" });
   });
 
   test("a file the caller can't read stops the send with nothing uploaded; a reel is one video", async () => {

@@ -118,7 +118,14 @@ import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
 import { ApproveButton } from "./ApprovalsPage";
-import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
+import {
+  approvalPictureId,
+  DecisionLead,
+  DecisionsHead,
+  DecisionsHistoryFoot,
+  TeamIdeas,
+  usePictureUrl,
+} from "./Decisions";
 import "./notifications.css";
 
 const TTL_MS = 24 * 3_600_000;
@@ -2080,6 +2087,7 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
             their own. Under a chip, only the ideas (a yes or no) stay, with Aprovar. */}
         {kindFilter === "all" && <ClientChanges query={query} />}
         {(kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
+        <DecisionsHistoryFoot />
       </div>
     );
   }

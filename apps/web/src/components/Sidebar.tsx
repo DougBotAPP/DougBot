@@ -18,6 +18,7 @@ import {
   useAgentGroups,
   useAgentStatuses,
   useAiAccounts,
+  useAiStatus,
   useArchivedChannels,
   useAuthConfig,
   useChannelCategories,
@@ -60,6 +61,7 @@ import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, upperFirst } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
+import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
 import { clientRoomOf } from "@dougbot/client/lib/portal";
@@ -151,7 +153,7 @@ import { entityMenu } from "@/lib/entity-menu";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
 import { ownPlanLines, planNearLimit, planWord } from "@/lib/plan-usage";
-import { useScrollEdges } from "@/lib/scroll-edges";
+import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
 import { rightHandSeen, STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
@@ -545,6 +547,8 @@ export function Sidebar() {
       },
     ];
   };
+  // Who has no AI yet (a new workspace's whole team, before one is connected): still listed, its line says so.
+  const aiStatus = useAiStatus(orgId);
   const agentRow = (a: Agent) => {
     const dm = dmOf.get(a.id);
     const unread = dm?.unread ?? 0;
@@ -572,6 +576,7 @@ export function Sidebar() {
           onOpen={() => markOpen(dm?.channelId ?? a.id)}
           drag={organize && arranges ? drag.row(a.id) : undefined}
           menuExtra={[...hideEntry(a), ...(arranges ? groupEntries(a) : [])]}
+          noAi={aiStateOf(aiStatus.data, a.id) === "no_ai"}
         />
       </ErrorBoundary>
     );
@@ -582,6 +587,8 @@ export function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // The list fades out at an edge only while there is more to scroll past it (no hard cut); re-checked as lists load.
   useScrollEdges(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
+  // A section's heading never ends what shows of the list without a row under it (Time, last, in a new workspace).
+  useKeepWithNext(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
 
   // A tablet's open sidebar folds back on a new page, a width change, Esc (before the page sees it: Esc in a channel
   // would stop an agent; an open menu closes first), a press outside it and focus leaving it (Tab past its end would
@@ -923,6 +930,21 @@ export function Sidebar() {
           >
             {agentRows}
             {!rail && personRows}
+            {/* Time is never a bare heading: with no row of its own (no agent yet, or all in groups or hidden), the way to
+                the rest or to a first agent. */}
+            {!rail &&
+              !personal &&
+              !dir.loading &&
+              loose.length === 0 &&
+              personRows.length === 0 &&
+              (unlisted > 0 ? (
+                <Link to="/org/$orgId/team" params={{ orgId }} className="sidebar__item sidebar__see-all">
+                  <Icon name="agent" />
+                  <span className="sidebar__item-label">{t("sidebarAgents.more", { count: unlisted })}</span>
+                </Link>
+              ) : (
+                createAgentItem.length > 0 && <NewAgentRow onOpen={newAgent} />
+              ))}
           </SidebarSection>
         )}
         {agentGroups.map(({ group, items }) => {
@@ -1540,8 +1562,11 @@ function SidebarChannels({
   // both, the other groups follow the clients' under a "Grupos" line. While the clients load, nothing moves.
   const portalOn = usePortalOn();
   const team = !isPersonal(org);
-  const clients = usePortalOverview(orgId, team && portalOn).data?.clients;
-  const clientsKnown = !team || !portalOn || clients !== undefined;
+  const overview = usePortalOverview(orgId, team && portalOn);
+  const clients = overview.data?.clients;
+  // A read that failed is known too: the groups show as "Grupos" until a later read (every minute, unless the portal
+  // is off) brings the clients; the bar never stays.
+  const clientsKnown = !team || !portalOn || clients !== undefined || overview.isError;
   const isClientRoom = (c: Channel) => Boolean(clients && clientRoomOf(c, clients));
   const hasClients = team && (!clientsKnown || channels.some(isClientRoom));
   const looseClients = clientsKnown && hasClients ? loose.filter(isClientRoom) : loose;
@@ -2205,9 +2230,12 @@ function AgentRow({
   onOpen,
   drag,
   menuExtra,
+  noAi,
 }: {
   agent: Agent;
   unread: number;
+  /** No AI to think with yet (`aiStatus` says `no_ai`): the row says so, quietly, before its role. */
+  noAi?: boolean;
   /** The offline computer it waits for (its brain runs there). */
   waitingFor?: string;
   live?: boolean;
@@ -2274,7 +2302,9 @@ function AgentRow({
         : names[0]
           ? t("sidebarAgents.talksOnly", { name: names[0] })
           : chip
-      : a.role);
+      : noAi
+        ? [t("sidebarAgents.noAi"), a.role].filter(Boolean).join(" · ")
+        : a.role);
   // Its title: who it is over what it does, whole ("Ajudando a Ada · #vendas · 22 min", "Retorno às 00:32 · #vendas").
   const place =
     (work?.forAgentId || work?.state === "later") && work.channelId
@@ -2437,7 +2467,8 @@ function RightHandRow({
       <span className="sidebar__item-text">
         <span className="sidebar__item-label ac-captop">{shownName(a.name)}</span>
         {doing ? (
-          <AgentDoingLine agentId={a.id} className="sidebar__item-role" />
+          // Its real step wherever the page is, as Conversas' row (`askStep`): never a bare "trabalhando" outside its DM.
+          <AgentDoingLine agentId={a.id} className="sidebar__item-role" askStep />
         ) : statusesIn ? (
           <span className="sidebar__item-role ac-tag">{label}</span>
         ) : (

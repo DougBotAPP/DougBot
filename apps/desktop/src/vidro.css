@@ -514,12 +514,16 @@ body[data-window="popover"] .dk-dev {
     animation: none;
   }
 }
-/* The name over the art in the ink, as the web's wordmark. */
+/* The name under the logo in the ink, as the web's opening: one lockup, then the place chosen under it. */
 .dk-choose__brand {
+  position: static;
   z-index: 1;
+  margin-top: -6px;
   color: var(--vd-ink);
   font-family: var(--db-f-titulo);
+  font-size: 22px;
   font-weight: 800;
+  line-height: 1;
   letter-spacing: -0.02em;
 }
 /* The first run's titles in the redesign's title face (Manrope 800), as the web's. */

@@ -67,6 +67,35 @@ describe("Clientes holds the clients' rooms only (docs/adr/doug-0055-redesign-vi
     expect(head().querySelector(".sidebar__label--wait")).toBeNull();
   });
 
+  test("a clients' read that fails leaves the bar for Grupos at once; a later read that works brings Clientes", async () => {
+    const state = seedState({ authConfig: { approvalPortal: true } });
+    const api = createFakeApi(state);
+    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
+    const portal = api.portal as NonNullable<typeof api.portal>;
+    const read = portal.overview.bind(portal);
+    let failing = true;
+    portal.overview = async (orgId) => {
+      if (failing) throw new Error("the portal didn't answer");
+      return read(orgId);
+    };
+    const { services } = await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(10);
+    const head = () => nav().querySelector('[data-section="channels"] .sidebar__section-head') as HTMLElement;
+    expect(head().querySelector(".sidebar__label--wait")).toBeNull();
+    expect(head().textContent).toContain("Grupos");
+    // The minute's read again (`usePortalOverview` keeps reading after a failure that isn't "the portal is off").
+    failing = false;
+    await act(
+      async () =>
+        void (await services.queryClient.refetchQueries({
+          queryKey: ["org", ORG_ID, "portal", "overview"],
+          type: "all",
+        })),
+    );
+    await settle(10);
+    expect(head().textContent).toContain("Clientes");
+  });
+
   test("with a client's room: Clientes lists it, the team's other groups follow under a Grupos line", async () => {
     await go(true);
     const { title, rows } = part();
