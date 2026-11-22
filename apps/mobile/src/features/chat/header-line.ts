@@ -1,3 +1,5 @@
+import { lowerFirst } from "@dougbot/client/lib/format";
+
 /**
  * The quiet line under an agent's name in a conversation's header (the redesign's `.ctop`): what it does while it
  * works, in green, else only its role, short. No presence word and no second clause: the line fits beside the face
@@ -8,8 +10,6 @@
 export const DOING_MAX = 26;
 /** The most a role keeps: its first clause, else its first words up to this. */
 export const ROLE_MAX = 22;
-
-const lowerFirst = (s: string) => (s ? s.charAt(0).toLocaleLowerCase() + s.slice(1) : s);
 
 /** A role's first clause ("CEO · braço direito" → "CEO", "Design, capas e posts" → "Design"), never cut mid-word. */
 export function shortRole(role: string | null | undefined): string | undefined {
@@ -64,9 +64,10 @@ export function agentHeaderLine(
   doing: string | null | undefined,
   role: string | null | undefined,
   working: string,
+  locale?: string,
 ): string | undefined {
   const now = doing?.trim();
   // No "…" after it: the working dots before the line already say it goes on (the mock's `.ctop small`).
-  if (now) return now.length <= DOING_MAX ? lowerFirst(now) : working;
+  if (now) return now.length <= DOING_MAX ? lowerFirst(now, locale) : working;
   return shortRole(role);
 }

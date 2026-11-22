@@ -127,7 +127,7 @@ export function PlanCalendar({
         </View>
       </GlassCard>
       <RNText style={[styles.dayLabel, { color: ink.ink3 }]}>
-        {t("mobile.vidro.board.calendar.day", { day: dayName, count: shown.length }).toLocaleUpperCase(i18n.language)}
+        {t("mobile.vidro.board.calendar.day", { day: dayName, count: shown.length })}
       </RNText>
       {shown.length === 0 ? (
         <RNText style={[styles.empty, { color: ink.ink3 }]}>{t("mobile.vidro.board.calendar.empty")}</RNText>
@@ -270,7 +270,15 @@ const styles = StyleSheet.create({
   cellBold: { fontFamily: DB_FONTES.texto700 },
   dots: { position: "absolute", right: 5, bottom: 5, flexDirection: "row", gap: 2 },
   miniDot: { width: 5, height: 5, borderRadius: 3 },
-  dayLabel: { fontFamily: DB_FONTES.texto500, fontSize: 10.5, letterSpacing: 1.4, paddingHorizontal: 6, paddingTop: 6 },
+  // Capitals drawn by the style, never by changing the translated words (ADR 0122).
+  dayLabel: {
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 10.5,
+    letterSpacing: 1.4,
+    paddingHorizontal: 6,
+    paddingTop: 6,
+    textTransform: "uppercase",
+  },
   empty: { fontFamily: DB_FONTES.texto400, fontSize: 14, textAlign: "center", paddingVertical: 24 },
   cards: { gap: 8 },
   item: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 12 },

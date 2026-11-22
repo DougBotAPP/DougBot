@@ -1,5 +1,6 @@
 import type { PortalClientSummary, PortalPipelineEntry } from "@dougbot/client";
 import { isPortalOff, usePortalOverview, usePortalPipeline } from "@dougbot/client";
+import { lowerFirst } from "@dougbot/client/lib/format";
 import {
   type PortalClientStatus,
   pipelineClients,
@@ -342,7 +343,7 @@ export function GreenCount({ count }: { count: number }) {
 
 /** A client's answer (`.row2` with Responder): its words quoted, whose and when, and the way to answer it. */
 const AnswerCard = memo(function AnswerCard({ entry }: { entry: PortalPipelineEntry }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const when = useWhen();
@@ -352,7 +353,7 @@ const AnswerCard = memo(function AnswerCard({ entry }: { entry: PortalPipelineEn
   const kind = w.types[entry.type as keyof typeof w.types];
   const sub = [
     portalClientName(entry.client),
-    kind ? kind.charAt(0).toLocaleLowerCase() + kind.slice(1) : null,
+    kind ? lowerFirst(kind, i18n.language) : null,
     when.short(new Date(entry.updatedAt).toISOString()),
   ]
     .filter(Boolean)

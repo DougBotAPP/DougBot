@@ -57,7 +57,7 @@ export function AddWidgetSheet({
       <View style={styles.head}>
         <RNText style={[styles.title, { color: ink.ink }]}>{t("mobile.vidro.home.addTitle")}</RNText>
         <RNText numberOfLines={1} style={[styles.hint, { color: ink.ink3 }]}>
-          {t("mobile.vidro.home.addHint").toUpperCase()}
+          {t("mobile.vidro.home.addHint")}
         </RNText>
       </View>
       <View style={styles.grid} onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
@@ -146,7 +146,15 @@ const chosenRim = (color: string) => ({
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 12 },
   title: { fontFamily: DB_FONTES.titulo800, fontSize: 18, letterSpacing: -0.4 },
-  hint: { marginLeft: "auto", flexShrink: 1, fontFamily: DB_FONTES.texto500, fontSize: 10, letterSpacing: 1.2 },
+  // Capitals drawn by the style, never by changing the translated words (ADR 0122).
+  hint: {
+    marginLeft: "auto",
+    flexShrink: 1,
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   // Before the grid is measured: about a third.
   cell: { width: "31%" },

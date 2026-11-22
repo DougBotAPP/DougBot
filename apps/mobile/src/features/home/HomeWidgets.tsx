@@ -110,7 +110,7 @@ export function HomeWidgets() {
             </GlassCard>
           </PressScale>
           <RNText numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.editHint, { color: ink.ink3 }]}>
-            {t("mobile.vidro.home.dragToOrder").toUpperCase()}
+            {t("mobile.vidro.home.dragToOrder")}
           </RNText>
           <PressScale
             onPress={() => setEditing(false)}
@@ -337,7 +337,15 @@ const styles = StyleSheet.create({
   chrome: { borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255, 255, 255, 0.6)" },
   pillWords: { fontFamily: DB_FONTES.texto600, fontSize: 13 },
   bold: { fontFamily: DB_FONTES.texto700 },
-  editHint: { flex: 1, textAlign: "center", fontFamily: DB_FONTES.texto500, fontSize: 10, letterSpacing: 1.2 },
+  // Capitals drawn by the style, never by changing the translated words (ADR 0122).
+  editHint: {
+    flex: 1,
+    textAlign: "center",
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
   emptyRow: { paddingHorizontal: SIDE, paddingBottom: 4 },
   empty: { height: 72, alignItems: "center", justifyContent: "center" },
   minusSpot: { position: "absolute", left: -8, top: -8 },

@@ -162,7 +162,12 @@ export function PhoneCallSheet() {
           canSetUp ? (
             <LineSetup />
           ) : (
-            <Notice text={`${t("mobile.vidro.phone.noLine")} ${t("mobile.vidro.phone.noLineAsk")}`} />
+            <Notice
+              text={t("common.joinSentences", {
+                a: t("mobile.vidro.phone.noLine"),
+                b: t("mobile.vidro.phone.noLineAsk"),
+              })}
+            />
           )
         ) : (
           <>
