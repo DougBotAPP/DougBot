@@ -833,6 +833,27 @@
   "voice.seeAll": {
     "value": "See all"
   },
+  "voice.holdToRecord": {
+    "value": "Hold to record a voice message"
+  },
+  "voice.slideCancel": {
+    "value": "Slide to cancel"
+  },
+  "voice.recordingMessage": {
+    "value": "Recording a voice message"
+  },
+  "voice.deleteTake": {
+    "value": "Delete the recording"
+  },
+  "voice.sendTake": {
+    "value": "Send the voice message"
+  },
+  "voice.lockHint": {
+    "value": "Slide up to keep recording hands free"
+  },
+  "voice.tooShort": {
+    "value": "Too short: hold a little longer"
+  },
   "chat.someone": {
     "value": "Someone"
   },

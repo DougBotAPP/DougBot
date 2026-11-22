@@ -617,7 +617,7 @@ function RowBody({
     const myBubble = bubbled && Boolean(body) && !voiceOf(meta) && !choiceReply;
     const player = voiceOf(meta) ? (
       <View style={styles.meFiles}>
-        <VoiceMessage message={m} />
+        <VoiceMessage message={m} mine />
       </View>
     ) : null;
     // A choice's answer, the bubble (a voice message's typed words, its player under them), or a voice message's

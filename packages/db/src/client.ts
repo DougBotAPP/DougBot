@@ -218,6 +218,8 @@ export const EXTRA_COLUMNS = [
   // says, and the Drive file it became for a member's conversation with the agent.
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "seen" text`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "artifact_id" uuid`,
+  // Reactions on a message, by who reacted (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21).
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "reactions" jsonb`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (

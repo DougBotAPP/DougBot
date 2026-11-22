@@ -1,4 +1,5 @@
 import { keys, useWhatsApp, useWhatsAppChats, type WhatsAppChat, whatsappPhotoUrl } from "@dougbot/client";
+import { LinearGradient } from "expo-linear-gradient";
 import { Stack } from "expo-router";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,8 +14,11 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, EmptyState, IconButton, SkeletonList, Text } from "@/ui";
+import { DB_FONTES } from "@/brand/tokens";
+import { Button, EmptyState, IconButton, SkeletonList, Text, useTheme } from "@/ui";
+import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
+import { Stage } from "@/ui/Stage";
 import { Face } from "../shared/Face";
 import { useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -54,6 +58,8 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const w = useWhatsAppWords();
   const { t } = useTranslation();
   const wa = useWa();
+  const { colors, scheme } = useTheme();
+  const green = glassLook(scheme, "green");
   const orgId = useOrgId();
   const insets = useSafeAreaInsets();
   const dir = useDirectory();
@@ -96,11 +102,11 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const head = (
     <View>
       <RNText accessibilityRole="header" style={[styles.title, { color: wa.ink }]}>
-        {w.list.title}
+        {w.title}
       </RNText>
       {account && mine ? (
         <>
-          <View style={[styles.search, { backgroundColor: wa.field }]}>
+          <View style={[styles.search, { backgroundColor: colors.plate, borderColor: colors.line2 }]}>
             <WaGlyph name="search" size={17} color={wa.sub} />
             <TextInput
               value={query}
@@ -124,7 +130,12 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   hitSlop={{ top: 6, bottom: 6 }}
-                  style={[styles.chip, { backgroundColor: on ? wa.chosen : wa.field }]}
+                  style={[
+                    styles.chip,
+                    on
+                      ? { backgroundColor: wa.chosen, borderColor: wa.chosen }
+                      : { backgroundColor: colors.plate, borderColor: colors.line2 },
+                  ]}
                 >
                   <RNText style={[styles.chipText, { color: on ? wa.chosenInk : wa.soft }]}>{w.list.filters[f]}</RNText>
                   {f === "unread" && unread > 0 ? (
@@ -164,8 +175,10 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   ) : null;
 
   return (
-    <View style={[styles.screen, { backgroundColor: wa.bg, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <Stack.Screen options={{ headerShown: false, title: account?.label || w.title }} />
+      {/* The redesign's stage, as every screen of the app (docs/adr/doug-0057-redesign-vidro-celular.md). */}
+      <Stage />
       <View style={styles.bar}>
         <IconButton icon="back" label={t("mobile.common.back")} plate onPress={() => goBack("/whatsapp")} />
         <Pressable
@@ -204,9 +217,19 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
             onPress={() => router.push(`/whatsapp/new?account=${encodeURIComponent(accountId)}`)}
             accessibilityRole="button"
             accessibilityLabel={w.list.newChat}
-            style={[styles.plus, { backgroundColor: wa.green }]}
+            style={[styles.plus, glassBox(green, 20)]}
           >
-            <WaGlyph name="plus" size={20} weight={2.2} color={wa.onGreen} />
+            <LinearGradient
+              pointerEvents="none"
+              colors={green.fill}
+              locations={green.locations}
+              start={GLASS_START}
+              end={GLASS_END}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.glyph}>
+              <WaGlyph name="plus" size={20} weight={2.2} color={green.ink} />
+            </View>
           </Pressable>
         ) : (
           <View style={styles.plus} />
@@ -256,6 +279,9 @@ const ChatRow = memo(function ChatRow({
   wa: WaColors;
   w: WhatsAppWords;
 }) {
+  const { colors, scheme } = useTheme();
+  const count = scheme === "dark" ? { backgroundColor: "#9CFA05" } : { backgroundColor: "rgba(156, 250, 5, 0.55)" };
+  const countInk = scheme === "dark" ? "#0A0A0A" : "#1F4A00";
   const orgId = useOrgId();
   const when = useWhen();
   const title = chatTitle(chat, w);
@@ -276,13 +302,13 @@ const ChatRow = memo(function ChatRow({
       onPress={() => openWhatsAppChat(accountId, chat.id)}
       accessibilityRole="button"
       accessibilityLabel={[title, words, unread ? String(chat.unread) : ""].filter(Boolean).join(", ")}
-      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: wa.field } : null]}
+      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: colors.plate } : null]}
     >
       <View>
         <WaPhoto id={chat.id} title={title} size={PHOTO} photo={photo} />
         {badge ? (
           <View
-            style={[styles.agentBadge, { backgroundColor: wa.bg }]}
+            style={[styles.agentBadge, { backgroundColor: colors.bg }]}
             accessible
             accessibilityLabel={w.list.agentBadge(agentName)}
           >
@@ -290,13 +316,13 @@ const ChatRow = memo(function ChatRow({
           </View>
         ) : null}
       </View>
-      <View style={[styles.rowText, { borderBottomColor: wa.line }]}>
+      <View style={[styles.rowText, { borderBottomColor: colors.line }]}>
         <View style={styles.line1}>
           <RNText numberOfLines={1} style={[styles.name, { color: wa.ink }]}>
             {title}
           </RNText>
           {chat.lastAt ? (
-            <RNText style={[styles.time, { color: unread ? wa.green : wa.sub }]}>{when.short(chat.lastAt)}</RNText>
+            <RNText style={[styles.time, { color: unread ? wa.read : wa.sub }]}>{when.short(chat.lastAt)}</RNText>
           ) : null}
         </View>
         <View style={styles.line2}>
@@ -304,14 +330,12 @@ const ChatRow = memo(function ChatRow({
             <WaTicks status={chat.lastStatus} color={wa.sub} read={wa.read} />
           ) : null}
           {!answering && glyph ? <WaGlyph name={glyph} size={15} color={wa.sub} /> : null}
-          <RNText numberOfLines={1} style={[styles.last, { color: answering ? wa.green : wa.sub }]}>
+          <RNText numberOfLines={1} style={[styles.last, { color: answering ? wa.read : wa.sub }]}>
             {words}
           </RNText>
           {unread ? (
-            <View style={[styles.count, { backgroundColor: wa.green }]}>
-              <RNText style={[styles.countText, { color: wa.onGreen }]}>
-                {chat.unread > 99 ? "99+" : chat.unread}
-              </RNText>
+            <View style={[styles.count, count]}>
+              <RNText style={[styles.countText, { color: countInk }]}>{chat.unread > 99 ? "99+" : chat.unread}</RNText>
             </View>
           ) : null}
         </View>
@@ -321,6 +345,7 @@ const ChatRow = memo(function ChatRow({
 });
 
 const styles = StyleSheet.create({
+  glyph: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   screen: { flex: 1 },
   bar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 6 },
   number: {
@@ -335,14 +360,15 @@ const styles = StyleSheet.create({
   numberName: { fontFamily: WA_FONT.s, fontSize: 14.5, lineHeight: 17 },
   numberPhone: { fontFamily: WA_FONT.r, fontSize: 12, lineHeight: 15 },
   plus: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  // The redesign's page title (rule 5): small, Manrope 800.
   title: {
-    fontFamily: WA_FONT.b,
-    fontSize: 32,
-    lineHeight: 39,
-    letterSpacing: -0.64,
+    fontFamily: DB_FONTES.titulo800,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.3,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 10,
   },
   search: {
     marginHorizontal: 16,
@@ -353,6 +379,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingLeft: 12,
     paddingRight: 8,
+    borderWidth: 1,
   },
   searchText: { flex: 1, fontFamily: WA_FONT.r, fontSize: 16, paddingVertical: 0, height: 38 },
   chips: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
@@ -360,6 +387,7 @@ const styles = StyleSheet.create({
     height: 32,
     paddingHorizontal: 14,
     borderRadius: 16,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -391,23 +419,24 @@ const styles = StyleSheet.create({
     flex: 1,
     alignSelf: "stretch",
     justifyContent: "center",
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   line1: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   name: { flex: 1, fontFamily: WA_FONT.s, fontSize: 16.5, lineHeight: 21 },
   time: { fontFamily: WA_FONT.r, fontSize: 13, fontVariant: ["tabular-nums"] },
   line2: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3, minHeight: 21 },
   last: { flex: 1, fontFamily: WA_FONT.r, fontSize: 14.5, lineHeight: 19 },
+  // The app's unread pill: 19 tall, Inter 11/700 (lime in dark, green glass with deep green words in light).
   count: {
-    minWidth: 21,
-    height: 21,
+    minWidth: 19,
+    height: 19,
     paddingHorizontal: 6,
-    borderRadius: 11,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 4,
   },
-  countText: { fontFamily: WA_FONT.b, fontSize: 12, fontVariant: ["tabular-nums"] },
+  countText: { fontFamily: WA_FONT.b, fontSize: 11, fontVariant: ["tabular-nums"] },
   center: { alignItems: "center", gap: 12, paddingVertical: 32, paddingHorizontal: 16 },
   centerText: { textAlign: "center" },
   noMatch: { textAlign: "center", paddingVertical: 32, paddingHorizontal: 16 },

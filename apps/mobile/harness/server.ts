@@ -3,6 +3,8 @@
  * screens draw on the web with the mockups' sample data. `bun harness/server.ts [port]`. Nothing here talks to a real
  * server; the session is a fixed one.
  */
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOARD_FIXTURES } from "./areas/board";
 import { CONVERSATION_FIXTURES } from "./areas/conversation";
@@ -10,11 +12,13 @@ import { PEOPLE_FIXTURES } from "./areas/people";
 import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
 import { TOOLS_FIXTURES } from "./areas/tools";
+import { VOICE_AUDIO, VOICE_FIXTURES, WA_PICTURES } from "./areas/voice";
 import { readDefaults } from "./defaults";
 import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
+  ...VOICE_FIXTURES,
   ...TABS_FIXTURES,
   ...BOARD_FIXTURES,
   ...PEOPLE_FIXTURES,
@@ -96,6 +100,41 @@ Bun.serve({
     if (failing && path.startsWith("/api/") && failing.test(path)) {
       log(`FAILING ${req.method} ${path}`);
       return json(req, { error: { code: "internal", message: "harness: failing on purpose" } }, 500);
+    }
+    // A WhatsApp photo, or a video's first frame: the sample picture behind it (`WA_PICTURES`).
+    const waFile = path.match(/\/whatsapp\/accounts\/[^/]+\/messages\/([^/]+)\/(file|thumb)$/);
+    const waPicture = waFile ? WA_PICTURES[waFile[1] ?? ""] : undefined;
+    if (
+      req.method === "GET" &&
+      waPicture &&
+      (waFile?.[2] === "thumb" || waFile?.[1] !== "00000000-0000-4000-8000-000000000935")
+    ) {
+      return new Response(IMAGES[waPicture] ?? "", { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    // A voice message's audio (WhatsApp's and the app's): a short tone, made once by ffmpeg in the system's temp.
+    if (req.method === "GET" && VOICE_AUDIO.some((p) => p.test(path))) {
+      const file = join(tmpdir(), "dougbot-harness-voice.m4a");
+      if (!existsSync(file)) {
+        Bun.spawnSync([
+          "ffmpeg",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=frequency=220:duration=40",
+          "-af",
+          "volume=0.2",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "64k",
+          file,
+        ]);
+      }
+      return new Response(Bun.file(file), { headers: { "content-type": "audio/mp4", ...cors(req) } });
     }
     if (path === "/api/auth/get-session") return json(req, SESSION);
     if (path.startsWith("/api/auth/")) return json(req, {});

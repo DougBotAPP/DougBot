@@ -24,6 +24,8 @@ mock.module("expo-audio", () => ({
     play: () => undefined,
     pause: () => undefined,
     currentStatus: { didJustFinish: false },
+    // Loaded at once: a play waits for the load before it seeks and starts.
+    isLoaded: true,
     currentTime: 0,
     duration: 9,
   }),
@@ -75,8 +77,8 @@ describe("voice messages remember the speed picked on this phone", () => {
     stopPlayback();
     // The playing row applies the shared speed itself, so a pick on another row, or one made while it was starting,
     // reaches it.
-    const row = readFileSync(join(import.meta.dir, "../../src/features/voice/VoiceMessage.tsx"), "utf8");
-    expect(row).toContain("if (playing) setPlaybackSpeed(clipId, rate);");
-    expect(row).toContain("}, [playing, rate, clipId]);");
+    const row = readFileSync(join(import.meta.dir, "../../src/features/voice/VoicePlayer.tsx"), "utf8");
+    expect(row).toContain("if (playing) setPlaybackSpeed(id, rate);");
+    expect(row).toContain("}, [playing, rate, id]);");
   });
 });

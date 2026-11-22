@@ -3045,6 +3045,8 @@ function Chat({
                       orgId={orgId}
                       channelId={channelId}
                       agentId={dmAgentId}
+                      threadId={threadId ?? null}
+                      authorId={meId ?? null}
                       voiceOn={voiceOn}
                       // The green waveform at the field's end (rule 12): live voice with this conversation's agent.
                       {...(!isThread && (dm || channel?.isMember) ? { voice: liveVoice } : {})}
@@ -3091,19 +3093,25 @@ const ChatComposer = memo(function ChatComposer({
   orgId,
   channelId,
   agentId,
+  threadId,
+  authorId,
   voiceOn,
   ...composer
 }: Omit<ComposerProps, "dictation" | "insert"> & {
   orgId: string;
   channelId: string;
-  /** The agent this conversation is with, if one (its tones color the wave). */
+  /** The agent this conversation is with, if one. */
   agentId: string | null;
+  /** A thread's root: a voice message goes into the thread. */
+  threadId: string | null;
+  /** Who records: the voice message's author until the server's message replaces it. */
+  authorId: string | null;
   voiceOn: boolean;
 }) {
   // The dictated words go into the field at the caret, each time with a new request.
   const [insert, setInsert] = useState<{ text: string; at: number } | null>(null);
   const onWords = useCallback((text: string) => setInsert({ text, at: Date.now() }), []);
-  const dictation = useDictation({ orgId, channelId, agentId, enabled: voiceOn, onWords });
+  const dictation = useDictation({ orgId, channelId, agentId, threadId, authorId, enabled: voiceOn, onWords });
   return <Composer {...composer} dictation={dictation} insert={insert} />;
 });
 

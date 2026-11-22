@@ -42,6 +42,8 @@ export interface VideoPlayerProps {
   onOpen?: () => void;
   /** It can't play on this device (a format it lacks): the caller shows the file's card instead. */
   onFailed?: () => void;
+  /** Starts playing as soon as it shows (a tap on a video's play key in a conversation). */
+  autoPlay?: boolean;
 }
 
 /**
@@ -49,13 +51,22 @@ export interface VideoPlayerProps {
  * its length in a small badge (no name over the picture, as a picture has none); playing, a glass bar over its foot (play, timeline, time, sound, full screen) that a tap
  * on the picture shows or hides. The volume is the phone's own buttons.
  */
-export function VideoPlayer({ source, name, variant = "inline", width = 300, onOpen, onFailed }: VideoPlayerProps) {
+export function VideoPlayer({
+  source,
+  name,
+  variant = "inline",
+  width = 300,
+  onOpen,
+  onFailed,
+  autoPlay = false,
+}: VideoPlayerProps) {
   const { t } = useTranslation();
   const c = useColors();
   const view = useRef<VideoView>(null);
   const player = useVideoPlayer(source, (p) => {
     p.timeUpdateEventInterval = 0.25;
     p.loop = false;
+    if (autoPlay) p.play();
   });
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);

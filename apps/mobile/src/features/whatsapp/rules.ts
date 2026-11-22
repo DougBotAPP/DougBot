@@ -100,9 +100,6 @@ export function startsDay(messages: readonly Pick<WhatsAppMessage, "at">[], inde
   return dayKey(older.at) !== dayKey(here.at);
 }
 
-/** A file the server takes: up to 32 MB (the web's limit). */
-export const FILE_MAX = 32 * 1024 * 1024;
-
 /** The list's filters, as WhatsApp's own row of them. */
 export type ChatFilter = "all" | "unread" | "groups";
 

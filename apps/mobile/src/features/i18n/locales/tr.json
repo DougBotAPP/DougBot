@@ -349,7 +349,14 @@
     "transcribing": "Metne dökülüyor…",
     "noWords": "Hiçbir şey duyulmadı",
     "dictationFailed": "Metne dökülemedi. Tekrar dene.",
-    "seeAll": "Tümünü gör"
+    "seeAll": "Tümünü gör",
+    "holdToRecord": "Sesli mesaj kaydetmek için basılı tutun",
+    "slideCancel": "İptal etmek için kaydırın",
+    "recordingMessage": "Sesli mesaj kaydediliyor",
+    "deleteTake": "Kaydı sil",
+    "sendTake": "Sesli mesajı gönder",
+    "lockHint": "Basılı tutmadan kaydetmek için yukarı kaydırın",
+    "tooShort": "Çok kısa: biraz daha uzun basılı tutun"
   },
   "chat": {
     "someone": "Biri",
