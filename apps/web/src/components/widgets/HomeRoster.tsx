@@ -12,7 +12,7 @@ import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ClientFaces } from "@/components/Sidebar";
-import { usePortalOn } from "@/components/SidebarSetup";
+import { usePortalOn, useTeamFirst } from "@/components/SidebarSetup";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
 
@@ -36,14 +36,20 @@ export function HomeRoster() {
   // Clientes holds the clients' rooms (a group matched to one of this workspace's portal clients, `clientRoomOf`); the
   // other groups (#general, a team's HQs) are Grupos, as the sidebar's.
   const portalOn = usePortalOn();
-  const portalClients = usePortalOverview(org.id, portalOn && Boolean(drawer?.compact)).data?.clients;
+  const overview = usePortalOverview(org.id, portalOn && Boolean(drawer?.compact));
+  const portalClients = overview.data?.clients;
+  // The team, one row with its faces (the sidebar's Time on a phone): before the groups where there is no client yet (a
+  // new workspace sees the team it just made on its first screen), after the clients' rooms otherwise.
+  const teamFirst = useTeamFirst(org.id, false);
   if (!drawer?.compact) return null;
+  const team = dir.agents.filter((a) => !isRightHand(a));
   const recent = channels
     .filter((c) => c.isMember && c.lastMessage)
     .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""));
   const isClientRoom = (c: (typeof recent)[number]) => Boolean(portalClients && clientRoomOf(c, portalClients));
-  // While the clients load, one list under a quiet bar (the sidebar's `pending`): the title never flips.
-  const clientsKnown = !portalOn || portalClients !== undefined;
+  // While the clients load, one list under a quiet bar (the sidebar's `pending`): the title never flips. A read that
+  // failed is known too (no clients until a later read brings them): the bar never stays.
+  const clientsKnown = !portalOn || portalClients !== undefined || overview.isError;
   const clients = clientsKnown ? recent.filter(isClientRoom).slice(0, CLIENTS) : recent.slice(0, CLIENTS);
   const groups = clientsKnown ? recent.filter((c) => !isClientRoom(c)).slice(0, CLIENTS) : [];
   const time = (iso: string) =>
@@ -70,6 +76,7 @@ export function HomeRoster() {
           </Link>
         </section>
       )}
+      {teamFirst && <TeamRow agents={team} />}
       {[
         { key: "clients", title: clientsKnown ? t("places.clients") : null, list: clients },
         { key: "groups", title: t("shell.channels"), list: groups },
@@ -115,6 +122,38 @@ export function HomeRoster() {
             </section>
           ),
       )}
+      {!teamFirst && <TeamRow agents={team} />}
     </div>
+  );
+}
+
+/** How many faces the team's row shows before its count says the rest. */
+const TEAM_FACES = 4;
+
+/** "Seu time": the agents' first faces and how many they are; Equipe opens on a press. */
+function TeamRow({ agents }: { agents: { id: string; name: string }[] }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  if (agents.length === 0) return null;
+  return (
+    <section aria-label={t("places.yourTeam")}>
+      <h2 className="vd-roster__title">{t("places.yourTeam")}</h2>
+      <Link to="/org/$orgId/team" params={{ orgId: org.id }} className="vd-roster__row vd-roster__row--team">
+        <span className="vd-roster__faces" aria-hidden="true">
+          {agents.slice(0, TEAM_FACES).map((a) => (
+            <AgentAvatar key={a.id} agentId={a.id} name={shownName(a.name)} size="sm" />
+          ))}
+        </span>
+        <span className="vd-roster__text">
+          <b>
+            {agents
+              .slice(0, 3)
+              .map((a) => shownName(a.name))
+              .join(", ")}
+          </b>
+          <small>{t("sidebarAgents.count", { count: agents.length })}</small>
+        </span>
+      </Link>
+    </section>
   );
 }

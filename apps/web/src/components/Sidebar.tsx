@@ -200,6 +200,7 @@ import {
   useHiddenTools,
   useMediaOn,
   usePortalOn,
+  useTeamFirst,
 } from "./SidebarSetup";
 import { AgentGlow, AgentTrail, colorOf, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
@@ -588,7 +589,7 @@ export function Sidebar() {
   // The list fades out at an edge only while there is more to scroll past it (no hard cut); re-checked as lists load.
   useScrollEdges(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
   // A section's heading never ends what shows of the list without a row under it (Time, last, in a new workspace).
-  useKeepWithNext(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
+  const belowFold = useKeepWithNext(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
 
   // A tablet's open sidebar folds back on a new page, a width change, Esc (before the page sees it: Esc in a channel
   // would stop an agent; an open menu closes first), a press outside it and focus leaving it (Tab past its end would
@@ -654,7 +655,7 @@ export function Sidebar() {
   }, [pathname, channels.data, directs.length, shownAgents.length, rail]);
 
   // The person's order of the sections (SidebarOrder.tsx); a section with nothing to show leaves no line.
-  const sectionOrder = useSectionOrder(orgId, personal);
+  const sectionOrder = useSectionOrder(orgId, personal, useTeamFirst(orgId, personal));
   const sectionMenu = (id: SectionKey) =>
     entityMenu(() => [{ kind: "header", label: sectionName(t, id, personal) }, ...sectionOrder.entries(id)]);
   // What the headers' + and the sidebar's own menu (right click on its empty space) create, each as far as the role allows.
@@ -1196,6 +1197,13 @@ export function Sidebar() {
         {fixedBlock}
         {sectionOrder.order.filter((id) => blocks[id]).map((id) => sectionOrder.block(id, blocks[id], !rail))}
       </div>
+      {/* A section kept below the fold with its rows (`useKeepWithNext`): a cue at the list's foot that goes to it. */}
+      {belowFold && !rail && (
+        <button type="button" className="sidebar__below" onClick={belowFold.reveal}>
+          {belowFold.label}
+          <Icon name="arrowDown" size={14} />
+        </button>
+      )}
 
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to… and every tool not in sight. */}
       {personal && (

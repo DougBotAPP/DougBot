@@ -17,6 +17,7 @@ import { Fragment, type ReactNode, useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePreviewUrl } from "@/components/artifacts/FileView";
 import { ErrorState, LoadingCards } from "@/components/Loading";
+import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ClientMark, usePortalClientColors, usePortalClientLogos } from "./client-color";
 import { HiddenClients } from "./client-edit";
@@ -308,6 +309,9 @@ function Clients({ names, entries, query }: { names: string[]; entries: PortalPi
 function Reply({ entry }: { entry: PortalPipelineEntry }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const api = useApi();
+  const phone = useMediaQuery(COMPACT_QUERY);
+  const client = portalClientName(entry.client);
   const colors = usePortalClientColors();
   const logos = usePortalClientLogos();
   const at = replyTime(entry);
@@ -317,15 +321,23 @@ function Reply({ entry }: { entry: PortalPipelineEntry }) {
       <span className="ph-reply__pic">
         {entry.file && previewKindOfName(entry.file.name) === "image" ? (
           <Picture id={entry.file.id} />
+        ) : entry.picture && api.portal?.pictureUrl ? (
+          // A post sent with no card: its own picture at the portal.
+          <img src={api.portal.pictureUrl(org.id, entry.picture)} alt="" />
         ) : (
           <ClientMark client={entry.client} logo={logos.get(entry.client)} color={colors.get(entry.client)} size={46} />
         )}
       </span>
       <span className="ph-reply__text">
         <q className="ph-reply__quote">{entry.note}</q>
-        {/* One line: the client and the post give way (cut at the end) before when it was. */}
+        {/* One line: the client's name gives way first (on a phone, its first word), then the post's title; when it
+            was stays whole. */}
         <small className="ph-reply__line">
-          <span className="ph-reply__what">{[portalClientName(entry.client), entry.title].join(" · ")}</span>
+          <span
+            className="ph-reply__who"
+            title={client}
+          >{`${phone ? (client.split(/\s+/)[0] ?? client) : client} · `}</span>
+          <span className="ph-reply__what">{entry.title}</span>
           {when && <span className="ph-reply__when">{` · ${when}`}</span>}
         </small>
       </span>

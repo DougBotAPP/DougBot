@@ -772,6 +772,11 @@ export interface ApiClient {
     setSidebarItems(orgId: string, items: SidebarItems): Promise<SidebarItems>;
     /** The sidebar's sections in my order here. */
     sidebarOrder(orgId: string): Promise<SidebarSection[]>;
+    /**
+     * The same, and whether I saved it (`saved: false`: the default, which the apps may place for the workspace's state;
+     * null: a server that doesn't say). Optional: without it, `sidebarOrder` is read and `saved` is unknown.
+     */
+    sidebarOrderState?(orgId: string): Promise<{ order: SidebarSection[]; saved: boolean | null }>;
     /** Saves my section order here (`null`: the default). */
     setSidebarOrder(orgId: string, order: SidebarSection[] | null): Promise<SidebarSection[]>;
     /** How I look at Tarefas here, on every device (the default until I change it). */
@@ -1843,6 +1848,8 @@ export interface ApiClient {
     mine(orgId: string): Promise<PortalMine>;
     /** Every piece of work not posted yet, across all clients: what the overview draws. */
     pipeline(orgId: string): Promise<PortalPipeline>;
+    /** Where a post's picture at this server's portal is read (`PortalPipelineEntry.picture`). Optional for fakes. */
+    pictureUrl?(orgId: string, fileId: string): string;
     /** Approved posts nobody scheduled yet, across every client, the longest waiting first. */
     toSchedule(orgId: string): Promise<{ items: PortalItem[] }>;
     /** Each card's task, to name it by its number and open it. */

@@ -1,6 +1,7 @@
 import type { ConversationSession, Message } from "@dougbot/client";
 import {
   useCurrentSession,
+  useMessages,
   usePhoneCallReadiness,
   useReopenSession,
   useRequestPhoneCall,
@@ -10,6 +11,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { serverBody } from "@dougbot/client/lib/message-body";
+import { sessionFresh } from "@dougbot/client/lib/session-fresh";
 import {
   Alert,
   Button,
@@ -43,7 +45,10 @@ export function ConversationPill({ channelId, more }: { channelId: string; more?
   const start = useStartSession(org.id, channelId);
   const current = useCurrentSession(org.id, channelId);
   const [open, setOpen] = useState<"sessions" | "me" | "other" | null>(null);
-  const fresh = current !== null && current.messages === 0 && current.spans.length === 0;
+  // Empty while nothing was said since it started: the conversation's own messages say so the moment one arrives (the
+  // sessions list is read once and kept a while), so the pencil comes back without a reload.
+  const loaded = useMessages(org.id, channelId).data;
+  const fresh = sessionFresh(current, loaded);
   return (
     <div className="vd-convpill">
       <button

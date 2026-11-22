@@ -23640,7 +23640,8 @@
       "auto_other": "{{count}} 项自动",
       "today_other": "今天 {{count}} 项",
       "agents_other": "{{count}} 个智能体",
-      "people_other": "{{count}} 人"
+      "people_other": "{{count}} 人",
+      "approvalsHint": "已决定的事"
     },
     "session": {
       "new": "新会话",
@@ -23881,6 +23882,7 @@
       "company": "公司",
       "switch": "切换"
     },
-    "searchShort": "搜索"
+    "searchShort": "搜索",
+    "yourTeam": "你的团队"
   }
 }

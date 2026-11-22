@@ -4,7 +4,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
 /* A personal workspace's sidebar (ADR 0159): the person on top, the agents with no header and New agent under them,
@@ -421,7 +422,12 @@ describe("a personal workspace's sidebar", () => {
   });
 
   test("a team's sidebar (docs/adr/doug-0055-redesign-vidro.md): the brand on top, the small search, the five places, Clientes and Time, me at the foot", async () => {
-    await go(seedState());
+    // The portal's workspace, with a client whose room is #eng: Clientes, then Time, as the mock.
+    const state = seedState({ authConfig: { approvalPortal: true } });
+    const api = createFakeApi(state);
+    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(10);
     expect(nav().querySelector(".sidebar__end")).toBeNull();
     // The workspace switcher as the mock's brand block: "DougBot" over the workspace's name, the count in its tip.
     const pill = nav().querySelector(".vd-wspill") as HTMLElement;

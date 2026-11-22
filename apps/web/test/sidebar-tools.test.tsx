@@ -464,9 +464,10 @@ describe("the sidebar's parts", () => {
     // then the groups and the people and agents (Time). With no portal client among them, the groups' part is "Grupos"
     // (only a client's room is under "Clientes", sidebar-clients.test.tsx).
     const clients = section("Grupos").closest(".sidebar__block");
-    // Clientes comes before Time (Fixado, above them, is no block of the order).
+    // With no client yet, Time comes before the groups (Fixado, above them, is no block of the order); with clients,
+    // Clientes leads (entity-menus.test.tsx).
     const order = [...nav().querySelectorAll<HTMLElement>(".sidebar__block")].map((b) => b.dataset.section);
-    expect(order.indexOf("channels")).toBeLessThan(order.indexOf("agents"));
+    expect(order.indexOf("agents")).toBeLessThan(order.indexOf("channels"));
     expect((clients as HTMLElement | null)?.dataset.section).toBe("channels");
     for (const part of ["Grupos", "Time"]) {
       expect(section(part).classList.contains("sidebar__section--part")).toBe(true);

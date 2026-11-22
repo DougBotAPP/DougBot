@@ -59639,5 +59639,11 @@
   },
   "places.composer.group": {
     "value": "Talk to the group"
+  },
+  "places.yourTeam": {
+    "value": "Your team"
+  },
+  "places.tiles.approvalsHint": {
+    "value": "what was decided"
   }
 }

@@ -25491,7 +25491,8 @@
       "people_one": "{{count}} человек",
       "people_few": "{{count}} человека",
       "people_many": "{{count}} человек",
-      "people_other": "{{count}} человека"
+      "people_other": "{{count}} человека",
+      "approvalsHint": "что уже решено"
     },
     "session": {
       "new": "Новая сессия",
@@ -25792,6 +25793,7 @@
       "company": "Компания",
       "switch": "Сменить"
     },
-    "searchShort": "Поиск"
+    "searchShort": "Поиск",
+    "yourTeam": "Ваша команда"
   }
 }

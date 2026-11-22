@@ -24930,6 +24930,7 @@ export const en = {
   // vidro:start
   // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
   places: {
+    yourTeam: "Your team",
     /** The phone's account sheet (phone.html's `conta`): the person's face in the narrow top bar opens it. */
     accountSheet: {
       title: "Your account and workspace",
@@ -25007,6 +25008,7 @@ export const en = {
       wikiHint: "what the team knows",
       taskManagerHint: "what each agent is doing",
       proposalsHint: "ideas to approve",
+      approvalsHint: "what was decided",
       notificationsHint: "everything that happened",
       memoryHint: "what the agents learned",
       doing_one: "{{count}} working now",

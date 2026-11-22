@@ -204,10 +204,19 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
   min-width: 0;
   white-space: nowrap;
 }
+.ph-reply__who,
 .ph-reply__what {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: pre;
+}
+/* The client's name shrinks long before the title does, to nothing if it must (it is on the client's ring above). */
+.ph-reply__who {
+  flex: 0 20 auto;
+}
+.ph-reply__what {
+  flex: 0 1 auto;
 }
 .ph-reply__when {
   flex: none;

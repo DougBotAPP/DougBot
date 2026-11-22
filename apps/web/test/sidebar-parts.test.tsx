@@ -95,7 +95,8 @@ describe("the parts' headers", () => {
     const titles = [...nav().querySelectorAll(".sidebar__section--part .sidebar__section-toggle")].map(
       (b) => b.textContent,
     );
-    expect(titles).toEqual(["Grupos", "Time"]);
+    // No client yet: Time first, then the groups (a new workspace sees its team on its first screen).
+    expect(titles).toEqual(["Time", "Grupos"]);
     const canais = head("Grupos").closest(".sidebar__section") as HTMLElement;
     expect(within(canais).getByRole("link", { name: /general/ })).toBeTruthy();
     expect(canais.nextElementSibling?.querySelector(".sidebar__section-toggle")?.textContent).toBe("Engenharia");

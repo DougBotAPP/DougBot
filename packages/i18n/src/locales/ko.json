@@ -23446,7 +23446,8 @@
       "auto_other": "자동 {{count}}개",
       "today_other": "오늘 {{count}}개",
       "agents_other": "에이전트 {{count}}명",
-      "people_other": "사람 {{count}}명"
+      "people_other": "사람 {{count}}명",
+      "approvalsHint": "이미 결정된 일"
     },
     "session": {
       "new": "새 세션",
@@ -23687,6 +23688,7 @@
       "company": "회사",
       "switch": "전환"
     },
-    "searchShort": "검색"
+    "searchShort": "검색",
+    "yourTeam": "내 팀"
   }
 }

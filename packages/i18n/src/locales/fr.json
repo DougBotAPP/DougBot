@@ -24941,7 +24941,8 @@
       "agents_one": "{{count}} agent",
       "agents_other": "{{count}} agents",
       "people_one": "{{count}} personne",
-      "people_other": "{{count}} personnes"
+      "people_other": "{{count}} personnes",
+      "approvalsHint": "ce qui a été décidé"
     },
     "session": {
       "new": "Nouvelle session",
@@ -25222,6 +25223,7 @@
       "company": "Entreprise",
       "switch": "Changer"
     },
-    "searchShort": "Rechercher"
+    "searchShort": "Rechercher",
+    "yourTeam": "Votre équipe"
   }
 }

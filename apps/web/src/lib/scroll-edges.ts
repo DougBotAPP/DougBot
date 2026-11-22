@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect } from "react";
+import { type RefObject, useLayoutEffect, useState } from "react";
 
 /**
  * A column that scrolls on its own fades out at an edge only while there is more to scroll past it (no hard cut): sets
@@ -32,21 +32,58 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, deps: readonl
   }, [ref, axis, ...deps]);
 }
 
-const SIDEBAR_PARTS = { section: ".sidebar__section", head: ".sidebar__section-head", body: ".sidebar__section-body" };
+const SIDEBAR_PARTS = {
+  section: ".sidebar__section",
+  head: ".sidebar__section-head",
+  body: ".sidebar__section-body",
+  label: ".sidebar__label",
+};
+
+/** A section kept below the fold with its rows: its name, and the way to it (the cue's press). */
+export type BelowFold = { label: string; reveal: () => void };
 
 /**
  * A section's heading never ends the visible part of a scrolling list on its own (a "keep with next", as in print): a
  * heading in sight whose first row isn't at least half in sight moves below the fold with its rows, so the list ends on
- * the rows above it and the fade says more follows. A new workspace's sidebar is the case it was made for: Time comes
- * last, under the team's group conversations, and its heading sat on the bottom edge with all its agents below it,
- * which read as an empty team. The space goes above the column's child that holds the section (a margin, which no
- * resize observer sees, so placing it never loops). Checked when the column or its children resize and when `deps`
- * change, never on scroll: a gap must not open under the person's eyes.
+ * the rows above it. A new workspace's sidebar is the case it was made for: its last section's heading sat on the
+ * bottom edge with all its rows below it, which read as an empty section. The space goes above the column's child that
+ * holds the section (a margin, which no resize observer sees, so placing it never loops). Checked when the column or
+ * its children resize and when `deps` change, never on scroll: a gap must not open under the person's eyes.
+ *
+ * Answers the first section whose heading is below the fold (the one it moved, or one further down the list), for a
+ * cue at the list's foot ("Time ↓") that goes to it; null while every section's heading is in sight or above it.
  */
-export function useKeepWithNext(ref: RefObject<HTMLElement | null>, deps: readonly unknown[], parts = SIDEBAR_PARTS) {
+export function useKeepWithNext(
+  ref: RefObject<HTMLElement | null>,
+  deps: readonly unknown[],
+  parts = SIDEBAR_PARTS,
+): BelowFold | null {
+  const [below, setBelow] = useState<BelowFold | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // The first section whose heading is still under the fold, as the person scrolls.
+    const check = () => {
+      const fold = el.getBoundingClientRect().top + el.clientHeight - 4;
+      let target: HTMLElement | null = null;
+      let label = "";
+      for (const b of Array.from(el.children) as HTMLElement[]) {
+        const head = b.querySelector<HTMLElement>(parts.head);
+        const name = head?.querySelector(parts.label)?.textContent?.trim();
+        if (!head || !name || head.getBoundingClientRect().height === 0) continue;
+        if (head.getBoundingClientRect().top >= fold) {
+          target = b;
+          label = name;
+          break;
+        }
+      }
+      setBelow((now) => {
+        if (!target) return null;
+        if (now?.label === label) return now;
+        const to = target;
+        return { label, reveal: () => to.scrollIntoView({ block: "start", behavior: "smooth" }) };
+      });
+    };
     const place = () => {
       const blocks = Array.from(el.children) as HTMLElement[];
       for (const b of blocks) b.style.removeProperty("margin-top");
@@ -62,11 +99,17 @@ export function useKeepWithNext(ref: RefObject<HTMLElement | null>, deps: readon
           break;
         }
       }
+      check();
     };
     place();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     ro?.observe(el);
     for (const child of Array.from(el.children)) ro?.observe(child);
-    return () => ro?.disconnect();
+    el.addEventListener("scroll", check, { passive: true });
+    return () => {
+      ro?.disconnect();
+      el.removeEventListener("scroll", check);
+    };
   }, [ref, parts, ...deps]);
+  return below;
 }

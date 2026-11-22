@@ -46,7 +46,7 @@ import {
   memberStatus,
   myIssuesView,
   mySidebarItems,
-  mySidebarOrder,
+  mySidebarOrderState,
   mySidebarToolOrder,
   mySidebarView,
   orgOverview,
@@ -1071,11 +1071,21 @@ export function managementRoutes(deps: AppDeps) {
       security,
       summary: "The order of the sections in your sidebar in this workspace",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ order: SidebarOrder })), ...errors },
+      responses: {
+        200: json(
+          z.object({
+            order: SidebarOrder,
+            saved: z.boolean().openapi({
+              description: "Whether you saved this order; false: your workspace's default, which the apps may place.",
+            }),
+          }),
+        ),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ order: await mySidebarOrder(db, orgId, c.get("user").id) }, 200);
+      return c.json(await mySidebarOrderState(db, orgId, c.get("user").id), 200);
     },
   );
 

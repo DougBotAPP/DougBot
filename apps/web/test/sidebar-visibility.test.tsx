@@ -67,7 +67,8 @@ describe("what a member's sidebar lists", () => {
   test("no category whose channels are all private ones they're not in", async () => {
     await go(acme("member"));
     // No portal client matches these groups, so their part is "Grupos" (only a client's room is under "Clientes").
-    expect(sections()).toEqual(["Grupos", "Engenharia", "Time"]);
+    // No client yet: Time first, then the groups (a new workspace sees its team on its first screen).
+    expect(sections()).toEqual(["Time", "Grupos", "Engenharia"]);
   });
 
   test("@ offers only the agents that answer them", async () => {
@@ -109,13 +110,13 @@ describe("what a member's sidebar lists", () => {
 
   test("owners and admins see every category, and the agents that talk to them until they show the rest", async () => {
     await go(acme("owner"));
-    expect(sections()).toEqual(["Grupos", "Engenharia", "Diretoria", "Time"]);
+    expect(sections()).toEqual(["Time", "Grupos", "Engenharia", "Diretoria"]);
     expect(agentRows()).toEqual(["Atlas"]);
     cleanup();
     const state = acme("owner");
     state.sidebarView = { agentSort: "arranged", showAllAgents: true, pins: null };
     await go(state);
-    expect(sections()).toEqual(["Grupos", "Engenharia", "Diretoria", "Time", "Integrations"]);
+    expect(sections()).toEqual(["Time", "Integrations", "Grupos", "Engenharia", "Diretoria"]);
     expect(agentRows()).toEqual(["Atlas", "Ada"]);
     // The lock explains itself: the line under the name says who it talks to.
     const ada = within(nav()).getByRole("link", { name: /^Ada/ });
@@ -132,7 +133,7 @@ describe("Equipe, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md)",
 
   test("a tile of Ferramentas, which is marked while the page is open", async () => {
     await go(acme("owner"), "tools");
-    // Its tile by the mock's name, Time (on top, or opening "Mais" when it would be alone in its row).
+    // Its tile by the mock's name, Time, among the first tiles (a lone last one takes the row).
     expect(
       within(document.querySelector(".tools-page") as HTMLElement)
         .getByRole("link", { name: /^Time/ })

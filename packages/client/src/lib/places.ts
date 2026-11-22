@@ -72,6 +72,7 @@ export const TOOL_TILES = [
   "kanban",
   "wiki",
   "taskManager",
+  "approvals",
   "proposals",
   "notifications",
   "memory",

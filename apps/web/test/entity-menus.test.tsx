@@ -5,7 +5,8 @@ setupDom();
 
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedDm, seedState } from "./fake-api";
+import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -235,8 +236,18 @@ describe("the sidebar's sections, in my order", () => {
   // and people's DMs together, docs/adr/doug-0055-redesign-vidro.md).
   const blocks = () => [...nav().querySelectorAll<HTMLElement>(".sidebar__block")].map((b) => b.dataset.section);
 
-  test("the default order; Mover para baixo on Grupos saves the new one; Restaurar ordem padrão goes back", async () => {
-    const { state } = await go();
+  /** A workspace with the portal and a client whose room is #eng: the mock's Clientes, then Time. */
+  const withClients = async () => {
+    const state = seedState({ authConfig: { approvalPortal: true } });
+    const api = createFakeApi(state);
+    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(10);
+    return { state };
+  };
+
+  test("with clients, the mock's order; Mover para baixo on Grupos saves the new one; Restaurar ordem padrão goes back", async () => {
+    const { state } = await withClients();
     expect(blocks()).toEqual(["channels", "agents"]);
     await act(async () =>
       fireEvent.click(
@@ -256,6 +267,29 @@ describe("the sidebar's sections, in my order", () => {
     );
     await pick("Restaurar ordem padrão");
     expect(blocks()).toEqual(["channels", "agents"]);
+    expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").at(-1)?.args[1]).toBeNull();
+  });
+
+  test("no client yet (a new workspace): Time before the groups, and the moves act on that order", async () => {
+    const { state } = await go();
+    expect(blocks()).toEqual(["agents", "channels"]);
+    await act(async () =>
+      fireEvent.click(
+        within(nav()).getByRole("button", { name: "Arraste para mover a seção Agentes ou clique para ver as opções" }),
+      ),
+    );
+    await settle(2);
+    await pick("Mover para baixo");
+    // What moved is what was shown: Time goes under the groups, and that order is saved as the person's.
+    expect(blocks()).toEqual(["channels", "agents"]);
+    expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").map((c) => c.args[1])).toEqual([
+      ["tools", "channels", "agents", "people"],
+    ]);
+    await rightClick(
+      within(nav()).getByRole("button", { name: "Arraste para mover a seção Agentes ou clique para ver as opções" }),
+    );
+    await pick("Restaurar ordem padrão");
+    expect(blocks()).toEqual(["agents", "channels"]);
     expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").at(-1)?.args[1]).toBeNull();
   });
 

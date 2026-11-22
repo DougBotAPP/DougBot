@@ -9423,6 +9423,11 @@ export interface PortalPipelineEntry {
   noteAt?: string | null;
   /** A card's first Drive file, the overview's picture of the work; null or absent: none. */
   file?: PortalCardFile | null;
+  /**
+   * A post with no Drive file (sent with no card): its picture at this server's portal, a file id for
+   * `portal.pictureUrl`; null or absent: none (or an older server).
+   */
+  picture?: string | null;
   link: string | null;
   /** A card's review while it isn't with the client: `approved` at the `approved` stage is ready to go up. */
   review?: PortalCardReview | null;

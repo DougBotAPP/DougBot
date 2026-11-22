@@ -17,6 +17,7 @@ import {
   getPortalClient,
   listPortalClients,
   makeClientLink,
+  memberPortalPicture,
   myPortalWork,
   PORTAL_COLUMNS,
   PORTAL_SEND_FILES,
@@ -34,6 +35,7 @@ import {
   portalOverview,
   portalPipeline,
   portalPlan,
+  portalPostPictures,
   portalQueueOf,
   portalTaskRefs,
   portalToSchedule,
@@ -801,6 +803,10 @@ export function portalRoutes(deps: AppDeps) {
                 note: z.string().nullable(),
                 noteAt: z.string().nullable(),
                 file: z.object({ id: z.string(), name: z.string() }).nullable(),
+                picture: z.string().nullable().openapi({
+                  description:
+                    "A post with no Drive file (sent with no card): its picture at this server's portal, read at `…/portal/pictures/{picture}`; null: none.",
+                }),
                 link: z.string().nullable(),
                 review: CardReview,
                 updatedAt: z.number(),
@@ -819,7 +825,19 @@ export function portalRoutes(deps: AppDeps) {
       const out = await guarded(c, (portal) => portalPipeline(portal, undefined, undefined, reviewsOf(orgId)));
       if (!out.ok) return out.response;
       const { hidden } = await portalClientNaming(db, orgId);
-      return c.json({ ...out.value, entries: out.value.entries.filter((e) => !hidden.has(e.client)) }, 200);
+      const entries = out.value.entries.filter((e) => !hidden.has(e.client));
+      const pictures = await portalPostPictures(
+        db,
+        orgId,
+        entries.filter((e) => e.kind === "post" && !e.file).map((e) => e.id),
+      );
+      return c.json(
+        {
+          ...out.value,
+          entries: entries.map((e) => ({ ...e, picture: e.file ? null : (pictures.get(e.id) ?? null) })),
+        },
+        200,
+      );
     },
   );
 
@@ -1302,6 +1320,15 @@ export function portalRoutes(deps: AppDeps) {
       return c.body(null, 204);
     },
   );
+
+  // A post's picture at this server's portal, for the workspace's members: the overview's picture of a post sent with
+  // no card (`picture` in the pipeline). A file id names one version's file, which never changes: cached for good.
+  app.get("/organizations/:orgId/portal/pictures/:fileId", async (c) => {
+    const orgId = c.req.param("orgId");
+    await requirePermission(db, c.get("user").id, orgId, "read");
+    const file = await memberPortalPicture({ db, blobs: adapters.platformBlobs }, orgId, c.req.param("fileId"));
+    return file ? imageFile(file) : c.json({ error: { code: "not_found", message: "No such picture" } }, 404);
+  });
 
   // The logo's file, for the org's members, like a channel's photo. The name is a content hash: cached for good.
   app.get("/portal-logos/:orgId/:client/:file", async (c) =>

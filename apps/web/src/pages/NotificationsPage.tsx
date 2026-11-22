@@ -119,14 +119,7 @@ import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
 import { ApproveButton } from "./ApprovalsPage";
-import {
-  approvalPictureId,
-  DecisionLead,
-  DecisionsHead,
-  DecisionsHistoryFoot,
-  TeamIdeas,
-  usePictureUrl,
-} from "./Decisions";
+import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
 import "./notifications.css";
 
 const TTL_MS = 24 * 3_600_000;
@@ -2029,8 +2022,6 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
           total={decisionsCount ?? decisions.length}
           query={query}
           onQuery={setQuery}
-          menu={keysItems}
-          onMenuClosed={onKeysClosed}
         />
         {list.isPending && <LoadingCards count={3} />}
         {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
@@ -2093,7 +2084,6 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
         {phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
         {kindFilter === "all" && <ClientChanges query={query} />}
         {!phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
-        <DecisionsHistoryFoot />
       </div>
     );
   }

@@ -2149,6 +2149,20 @@ html[data-theme] .ac-composer .ac-btn {
   width: 44px;
   height: 44px;
 }
+/* "Seu time": the agents' first faces overlapping a little, as a group's, then the names and the count. */
+.vd-roster__faces {
+  display: inline-flex;
+  flex: none;
+}
+.vd-roster__faces > .ac-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--vd-ground, var(--bg));
+}
+.vd-roster__faces > .ac-avatar + .ac-avatar {
+  margin-left: -10px;
+}
 .portal-head-faces {
   display: inline-flex;
 }
@@ -3181,6 +3195,11 @@ html[data-theme] .ac-composer .ac-btn {
   --tile-w: 156px;
   --tile-cover: 190px;
 }
+/* An option is a cover to choose: before its details arrive it keeps the cover's box, never a file's name under it
+   (a title with no extension reads as a document, and its foot made the row 125 px taller until the picture came). */
+.artifact-cards[data-options] .artifact-tile--loading .artifact-tile__foot {
+  display: none;
+}
 /* What an agent is doing, under its name in the list: lime, with the three lime dots (the mock's "··· relatório da
    semana"). */
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__item .sidebar__item-role.work-line[data-tone="working"] {
@@ -3314,6 +3333,15 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .ac-composer__plus.ac-btn:is(*, :hover) {
     background: none;
     box-shadow: none;
+  }
+  /* The bar as phone.html's: 54 px tall (the 44 px buttons and 4 px around them), the words starting at 64 px, right
+     after the "+" (its glyph where the mock's is). */
+  [data-theme] .ac-composer__row {
+    gap: 0;
+    padding: 4px 6px 4px 2px;
+  }
+  [data-theme] .ac-composer__row textarea {
+    padding-left: 0;
   }
   [data-theme] .channel__header .nav-back {
     width: 44px;
@@ -3705,4 +3733,44 @@ html[data-theme] .ac-composer .ac-btn {
       inset 0 1px 2px rgba(0, 0, 0, 0.6),
       0 0 0 2px var(--focus-color);
   }
+}
+
+/*
+ * A section kept below the fold with its rows (Sidebar.tsx `belowFold`): a small glass pill over the list's foot that
+ * names it and goes to it ("Time ↓"), so the team is never out of sight without a word. 44 px to press, its 28 px
+ * pill drawn inside.
+ */
+.sidebar__below {
+  all: unset;
+  position: relative;
+  z-index: 3;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: -44px;
+  padding: 0 14px;
+  color: var(--vd-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  isolation: isolate;
+}
+.sidebar__below::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 8px 0;
+  border-radius: 999px;
+  /* Solid, lifted off the rows it floats over (a clear glass let them read through its word). */
+  background: var(--raised);
+  box-shadow:
+    var(--vd-pill-shadow),
+    0 8px 20px -8px rgba(0, 0, 0, 0.45);
+}
+html:not([data-pointer]) .sidebar__below:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -4px;
+  border-radius: 999px;
 }

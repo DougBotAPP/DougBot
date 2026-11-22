@@ -23557,7 +23557,8 @@
       "auto_other": "{{count}} otomatis",
       "today_other": "{{count}} hari ini",
       "agents_other": "{{count}} agen",
-      "people_other": "{{count}} orang"
+      "people_other": "{{count}} orang",
+      "approvalsHint": "yang sudah diputuskan"
     },
     "session": {
       "new": "Sesi baru",
@@ -23798,6 +23799,7 @@
       "company": "Perusahaan",
       "switch": "Ganti"
     },
-    "searchShort": "Cari"
+    "searchShort": "Cari",
+    "yourTeam": "Tim kamu"
   }
 }

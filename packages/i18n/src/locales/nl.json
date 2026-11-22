@@ -24343,7 +24343,8 @@
       "agents_one": "{{count}} agent",
       "agents_other": "{{count}} agents",
       "people_one": "{{count}} persoon",
-      "people_other": "{{count}} personen"
+      "people_other": "{{count}} personen",
+      "approvalsHint": "wat al besloten is"
     },
     "session": {
       "new": "Nieuwe sessie",
@@ -24604,6 +24605,7 @@
       "company": "Bedrijf",
       "switch": "Wisselen"
     },
-    "searchShort": "Zoeken"
+    "searchShort": "Zoeken",
+    "yourTeam": "Je team"
   }
 }

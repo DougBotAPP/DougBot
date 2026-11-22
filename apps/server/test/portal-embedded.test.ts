@@ -272,3 +272,24 @@ test("on a server with a bridge (not the embedded portal) the client routes answ
   expect(res.status).toBe(404);
   expect(await code(res)).toBe("portal.off");
 });
+
+test("a post sent with no card: the overview pictures it by its own first picture, which members read and others don't", async () => {
+  const { api, base } = await start();
+  expect((await api("/portal-clients/aurora", { method: "PUT", json: { name: "Café Aurora" } })).status).toBe(200);
+  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const upload = await portal.upload("capa.png", new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
+  const job = await portal.send({ client: "aurora", type: "image", files: [upload], title: "Capa", caption: "x" });
+  const pipeline = (await (await api("/portal/pipeline")).json()) as {
+    entries: { id: string; kind: string; file: unknown; picture: string | null }[];
+  };
+  const entry = pipeline.entries.find((e) => e.id === job.item);
+  expect(entry?.kind).toBe("post");
+  expect(entry?.file).toBeNull();
+  expect(entry?.picture).toMatch(/^[0-9a-f-]{36}$/);
+  const read = await api(`/portal/pictures/${entry?.picture}`);
+  expect(read.status).toBe(200);
+  expect(read.headers.get("content-type")).toStartWith("image/");
+  expect(new Uint8Array(await read.arrayBuffer())[0]).toBe(137);
+  // Someone with no session reads nothing.
+  expect((await t.app.request(`${base}/portal/pictures/${entry?.picture}`)).status).toBe(401);
+});

@@ -31,7 +31,7 @@ const TILE_TO = {
 } as Record<ToolTile, string>;
 
 /** After the mock's eight, under "Mais": the tools the mock's Ferramentas doesn't show on its first screen. */
-const MORE = new Set<ToolTile>(["kanban", "wiki", "taskManager", "proposals", "notifications", "memory"]);
+const MORE = new Set<ToolTile>(["kanban", "wiki", "taskManager", "approvals", "proposals", "notifications", "memory"]);
 /** The mock's names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
 const MOCK_NAMES = new Set<ToolTile>(["routines", "drive", "calendar", "team"]);
 /** How often the tiles' live lines ask again while the page is open (the task manager's own pace is 3 s). */
