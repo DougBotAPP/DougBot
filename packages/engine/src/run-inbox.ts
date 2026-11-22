@@ -360,7 +360,9 @@ export async function passedOnTo(db: Executor, orgId: string, workId: string, id
  */
 export async function heldHere(
   db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId"> & {
+    createdAt?: Date;
+  },
 ): Promise<string | null> {
   return (await othersHere(db, run)).held;
 }
@@ -449,7 +451,10 @@ export async function othersHere(
  */
 export async function whileHeld(
   db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "workId">,
+  run: Pick<
+    AgentRun,
+    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "workId" | "createdAt"
+  >,
 ): Promise<string | null> {
   // The pause: its last step of its own. Handing its inbox on (`handOn`) writes a step after the run it
   // started, which would hide that run and its trigger.
@@ -479,12 +484,20 @@ export async function whileHeld(
         // answers there and in the replies under its trigger).
         or(eq(messages.threadId, run.threadRootId), threadId ? undefined : isNull(messages.threadId)),
         isNull(messages.deletedAt),
+        // Only its own session's (docs/adr/doug-0056-conversation-sessions.md): what came after a "Nova sessão" is the
+        // new session's, which a run of the one before never reads (`inSessionOf`, run-scope.ts).
         or(
-          and(eq(messages.authorAgentId, run.agentId), ne(messages.agentRunId, run.id), gt(messages.createdAt, since)),
+          and(
+            eq(messages.authorAgentId, run.agentId),
+            ne(messages.agentRunId, run.id),
+            gt(messages.createdAt, since),
+            sql`exists (select 1 from agent_runs mr where mr.id = ${messages.agentRunId}
+              and ${inSessionOf(sql`mr`, run.createdAt)})`,
+          ),
           // A run started since: its trigger may be older (queued here while it ran, then handed on).
           sql`${messages.id} in (select r.trigger_message_id from agent_runs r where r.org_id = ${run.orgId}::uuid
             and r.agent_id = ${run.agentId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
-            and r.created_at > ${since.toISOString()}::timestamptz)`,
+            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt)})`,
         ),
       ),
     )

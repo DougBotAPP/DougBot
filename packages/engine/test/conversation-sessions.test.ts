@@ -6,6 +6,7 @@ import {
   buildRunContext,
   createConnectionRequestToolSource,
   drainOutbox,
+  expireConnectionRequest,
   listSessions,
   openPersonAgentDm,
   postPersonMessage,
@@ -328,5 +329,55 @@ describe("a late reply of the session before", () => {
       .where(eq(schema.sessionSummaries.channelId, dm.id));
     expect(summary?.summary).toContain("Pediu a pesquisa do fornecedor 77.");
     expect(summary?.summary).toContain("LATE-REPLY fornecedor 77 custa 40.");
+  });
+});
+
+/**
+ * A run parked before the pencil (here on `request_connection`) resumes reading only its own session: what the new
+ * session said meanwhile, and the new session's runs, never reach it (`whileHeld`, bounded by `inSessionOf`).
+ */
+describe("a parked run of the session before resumes without the new session", () => {
+  test("QA's Sony repro: a connection asked, the pencil, NEWE5, the request expires; the resumed call has no NEWE5", async () => {
+    f = await setup({
+      reply: ((req: ModelRequest) => {
+        const all = JSON.stringify(req.messages);
+        const last = JSON.stringify(req.messages.at(-1)?.content);
+        if (last.includes("within a day")) return { chunks: ["Ninguém conectou o GitHub."] };
+        if (all.includes("MARK-NEWE5")) return { chunks: ["Resposta nova NEWE5-R."] };
+        if (last.includes("tool_result")) return { chunks: ["ok"] };
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "request_connection",
+              input: { service: "GitHub", why: "Para ler as issues abertas.", next: "list the open issues" },
+            },
+          ],
+        };
+      }) as never,
+      toolSources: [createConnectionRequestToolSource({ pubsub: undefined, catalog: { oauthApps: {} } })],
+    });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const before = await say(dm.id, "MARK-OLD list the open github issues");
+    await drainOutbox(f.db, f.handlers);
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body: "MARK-NEWE5 outra" });
+    await drainOutbox(f.db, f.handlers);
+    const callsBefore = f.provider.calls.length;
+    const [request] = await f.db.select().from(schema.connectionRequests);
+    if (!request) throw new Error("no request");
+    expect(await expireConnectionRequest({ db: f.db }, request.id)).toBe(true);
+    await drainOutbox(f.db, f.handlers);
+    const resumed = f.provider.calls.slice(callsBefore);
+    expect(resumed.length).toBeGreaterThan(0);
+    for (const call of resumed) {
+      const text = JSON.stringify(call.request);
+      expect(text).toContain("MARK-OLD");
+      expect(text).not.toContain("MARK-NEWE5");
+      expect(text).not.toContain("NEWE5-R");
+    }
+    const [done] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, before.run.id));
+    expect(done?.status).toBe("done");
   });
 });
