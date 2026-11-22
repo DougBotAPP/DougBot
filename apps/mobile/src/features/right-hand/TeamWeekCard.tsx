@@ -40,7 +40,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
 import { useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
-import { useWaitingCount } from "@/features/shared/queries";
+import { useWaitingCountOrNull } from "@/features/shared/queries";
 import { useOrg } from "@/providers/org";
 import { Button, LineIcon, Text, useReducedMotion } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -99,10 +99,13 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
     model: (id) => modelLabel(id) ?? id,
   };
   // Today's day card says what waits on the person now, the Decisões tab's own count, on its tile and its row alike.
+  // Until the tab's count arrives, the count the card went out with: never a 0 it doesn't know.
+  const waitingLive = useWaitingCountOrNull();
+  const toSchedule = useToSchedule();
   const waitingNow = waitingNowOf(
     card,
     message.createdAt,
-    pendingBadge(useWaitingCount(), useToSchedule().items.length),
+    waitingLive === null || !toSchedule.known ? null : pendingBadge(waitingLive, toSchedule.items.length),
   );
   const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
     row,
