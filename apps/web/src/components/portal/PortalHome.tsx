@@ -237,8 +237,9 @@ function Clients({ names, entries, query }: { names: string[]; entries: PortalPi
             approved > 0 && t("portalHome.approved", { count: approved }),
             waiting > 0 && t("portalHome.waiting", { count: waiting }),
             adjusting > 0 && t("portalHome.adjusting", { count: adjusting }),
-            making > 0 && t("portalHome.making", { count: making }),
             visit && visitText(t, i18n.language, visit),
+            // Last, as the least useful: a phone's one line leaves it off first (portal-home.css).
+            making > 0 && t("portalHome.making", { count: making }),
           ].filter(Boolean);
           // A group named after the client lends it its photo, as on the full overview.
           const photo = channels.find(

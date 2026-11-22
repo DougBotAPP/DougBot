@@ -118,7 +118,7 @@ import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
 import { ApproveButton } from "./ApprovalsPage";
-import { approvalPictureId, DecidedLinks, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
+import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
 import "./notifications.css";
 
 const TTL_MS = 24 * 3_600_000;
@@ -1965,17 +1965,14 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
   const onCur = cur !== null && items.some((x) => x.id === cur);
 
   /** Atalhos: the keys' menu, its rows pressing the same keys. */
-  const keysMenu = (trigger: ReactNode) => (
-    <Menu
-      align="end"
-      label={t("notifications.keys.title")}
-      onClosed={() => {
-        const moved = movedByMenu.current ? keyState.current.cur : null;
-        if (moved) element(moved)?.focus({ preventScroll: true });
-        movedByMenu.current = false;
-      }}
-      trigger={trigger}
-    >
+  // The keys' list: its own menu on the inbox, the end of Decisões' "···" there.
+  const onKeysClosed = () => {
+    const moved = movedByMenu.current ? keyState.current.cur : null;
+    if (moved) element(moved)?.focus({ preventScroll: true });
+    movedByMenu.current = false;
+  };
+  const keysItems = (
+    <>
       <MenuHeading>{t("notifications.keys.title")}</MenuHeading>
       <MenuItem hint="J · K" disabled={items.length === 0} onSelect={() => menuPress("j")}>
         {t("notifications.keys.move")}
@@ -1989,6 +1986,11 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
       <MenuItem hint="↵" disabled={!onCur} onSelect={() => menuPress("enter")}>
         {t("notifications.keys.open")}
       </MenuItem>
+    </>
+  );
+  const keysMenu = (trigger: ReactNode) => (
+    <Menu align="end" label={t("notifications.keys.title")} onClosed={onKeysClosed} trigger={trigger}>
+      {keysItems}
     </Menu>
   );
 
@@ -2017,6 +2019,8 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
           total={decisionsCount ?? decisions.length}
           query={query}
           onQuery={setQuery}
+          menu={keysItems}
+          onMenuClosed={onKeysClosed}
         />
         {list.isPending && <LoadingCards count={3} />}
         {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
@@ -2076,20 +2080,6 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
             their own. Under a chip, only the ideas (a yes or no) stay, with Aprovar. */}
         {kindFilter === "all" && <ClientChanges query={query} />}
         {(kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
-        {/* The keys' list beside the history, at the page's end: the head is the mock's title, chips and search. */}
-        <DecidedLinks>
-          {keysMenu(
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="keyboard"
-              className="nt-keys-btn dc-keys"
-              aria-label={t("notifications.keys.title")}
-              title={t("notifications.keys.title")}
-            />,
-          )}
-        </DecidedLinks>
       </div>
     );
   }

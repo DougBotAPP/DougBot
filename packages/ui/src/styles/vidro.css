@@ -982,6 +982,26 @@ button.vd-menu__row:focus-visible {
 .vd-menu__chev {
   color: var(--vd-ink-3);
 }
+/* Geral folded under the technical groups with Modo Dev on: one row whose chevron turns when it opens. */
+button.vd-fold {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vd-fold__chev {
+  transition: transform var(--dur-fast) var(--out);
+}
+.vd-fold[aria-expanded="true"] .vd-fold__chev {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-fold__chev {
+    transition: none;
+  }
+}
 .vd-devtag {
   margin-left: auto;
   padding: 2px 7px;
@@ -2179,6 +2199,10 @@ html[data-theme] .ac-composer .ac-btn {
 .vd-roster__doing {
   font-size: 13px;
 }
+/* A row's line opens with a capital, as the others' ("Montando a planilha", "Rosa: …"); the header's stays lower. */
+.vd-roster__doing .work-line__words::first-letter {
+  text-transform: uppercase;
+}
 .vd-roster__end {
   flex: none;
   display: flex;
@@ -2362,6 +2386,36 @@ html[data-theme] .ac-composer .ac-btn {
 }
 [data-theme] .sidebar:is(:hover, :focus-within) .vd-wspill__chev {
   opacity: 0;
+}
+/* At a desk's width the switcher is the mock's brand block (desk-*.png): the logo, "DougBot" over the workspace's name,
+   no plate and no chevron until it is hovered, focused or open; it still opens the workspace list. */
+@media (min-width: 761px) {
+  /* The mock's measures: the logo 30 px at (30, 32) of the window, the search 48 px under the logo's top. The plate a
+     hover draws reaches 4 px past the words without moving them. */
+  [data-theme] .sidebar__brand:has(> .vd-wspill--brand) {
+    padding-bottom: 5px;
+  }
+  .vd-wspill.vd-wspill--brand {
+    margin: -4px 0;
+    padding: 4px 5px;
+    background: none;
+    box-shadow: none;
+    transition: background var(--dur-fast) var(--out);
+  }
+  .vd-wspill.vd-wspill--brand:is(:hover, [aria-expanded="true"]) {
+    background: var(--vd-pill);
+  }
+  .vd-wspill--brand .vd-wspill__text b {
+    font-size: 16px;
+    line-height: 20px;
+    letter-spacing: -0.03em;
+  }
+  .vd-wspill--brand .vd-wspill__text small {
+    line-height: 15px;
+  }
+  .vd-wspill--brand .vd-wspill__chev {
+    display: none;
+  }
 }
 .vd-wsmenu {
   width: 300px;
@@ -3513,5 +3567,103 @@ html[data-theme] .ac-composer .ac-btn {
     padding: 12px 4px;
     margin: -12px -4px;
     background-clip: content-box;
+  }
+}
+
+/*
+ * A phone: the working line ("Montando a planilha · 3 de 4 · ver") right under the agent's last
+ * message, as the mock's, not a row's height below it: no margin over its slot, and the list pulled up into the
+ * message's own bottom padding, as on a desk.
+ */
+@media (max-width: 760px) {
+  [data-theme] .shell__main--chat .vd-inl-slot {
+    margin-top: 0;
+  }
+  [data-theme] .shell__main--chat .vd-inl-list {
+    margin-top: -10px;
+    padding-top: 0;
+  }
+}
+
+/*
+ * A phone's tap targets in a conversation (WCAG 2.5.5): an author's face and name (each opens their profile)
+ * and the jump to the latest messages are 44 px boxes; the face and the name keep their size and place (negative
+ * margins give back the box's extra room).
+ */
+@media (max-width: 760px) {
+  [data-theme] .ac-msg__avatar > .profile-trigger {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: calc((var(--name-face, 32px) - 44px) / 2);
+  }
+  [data-theme] .ac-msg__author > .profile-trigger--name {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -13px;
+  }
+  /* A short name ("Rosa") is narrower than a finger: a layer 44 px wide at least takes the press, centered on it,
+     and the role beside the name stays where it was. */
+  [data-theme] .ac-msg__author > .profile-trigger--name::after {
+    content: "";
+    position: absolute;
+    inset: 0 min(0px, calc((100% - 44px) / 2));
+  }
+  [data-theme] .channel__latest-btn.ac-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/*
+ * The small search of Conversas, Decisões, Portal, Revisão and Ferramentas at a phone's width, one size as
+ * phone.html's `.search`: 148 × 32 at the title row's end, its words 12.5 px after a 14 px glass; sunk
+ * into the page in dark, clear glass in light. The box stays 44 px tall for the finger.
+ */
+@media (max-width: 760px) {
+  [data-theme] .home--places .ac-pagehead__actions {
+    margin: 0 0 0 auto;
+  }
+  [data-theme]
+    :is(.vd-home-search, .dc-search.ac-searchfield, .page.portal .ph-search.ac-searchfield):is(
+      *,
+      :hover,
+      :focus-within
+    ) {
+    flex: none;
+    gap: 7px;
+    width: 148px;
+    max-width: 148px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+  [data-theme] :is(.dc-search, .page.portal .ph-search).ac-searchfield .ac-searchfield__icon {
+    left: 11px;
+  }
+  [data-theme] :is(.dc-search, .page.portal .ph-search).ac-searchfield .ac-searchfield__input {
+    padding: 0 8px 0 32px;
+    font-size: 12.5px;
+  }
+  [data-theme] :is(.vd-home-search, .dc-search.ac-searchfield, .page.portal .ph-search.ac-searchfield)::before {
+    inset: 6px 0;
+    border-radius: 16px;
+  }
+  [data-theme]:not([data-theme="light"])
+    :is(.vd-home-search, .dc-search.ac-searchfield, .page.portal .ph-search.ac-searchfield)::before {
+    background: rgba(0, 0, 0, 0.28);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.6),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  }
+  [data-theme]:not([data-theme="light"]) :is(.dc-search, .page.portal .ph-search).ac-searchfield:focus-within::before {
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.6),
+      0 0 0 2px var(--focus-color);
   }
 }

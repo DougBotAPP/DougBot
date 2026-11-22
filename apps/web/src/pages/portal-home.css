@@ -284,12 +284,35 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
     right: 16px;
   }
 }
-/* A phone: a client's facts take a second line before one is cut ("· 6 em produção" whole, never "6 e…"). */
+/*
+ * A phone: a client's facts on one line, as phone.html?s=portal: the facts that fit, each whole, and the rest (the
+ * last, the least useful: what is still in production) left off the line, never cut in the middle ("6 e…"). Each
+ * fact is a box that wraps whole; the one line shows, the wrapped ones stay for screen readers.
+ */
 @media (max-width: 760px) {
   .ph .ph-client__line {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.28em;
+    max-height: 1.4em;
     white-space: normal;
+  }
+  /* "Responder": the mock's 34 px pill drawn inside a 44 px box (WCAG 2.5.5). */
+  .ph-reply__go.vd-btn {
+    position: relative;
+    isolation: isolate;
+    min-height: 44px;
+    padding-block: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .ph-reply__go.vd-btn::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 5px 0;
+    border-radius: 999px;
+    background: var(--vd-pill);
+    box-shadow: var(--vd-pill-shadow);
   }
 }

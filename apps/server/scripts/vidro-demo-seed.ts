@@ -42,7 +42,6 @@ import {
   ensureRightHand,
   highRisk,
   insertMessage,
-  keepRunPlan,
   MCP_PRESETS,
   memberIdsByName,
   NEW_AGENT_DEFAULTS,
@@ -61,7 +60,6 @@ import {
 } from "@dougbot/engine";
 import { type SheetCellData, SYSTEM, spreadsheetFromData } from "@dougbot/live";
 import { hashPassword } from "better-auth/crypto";
-import { todoWritePlan } from "../runner/brain";
 
 /** The demo database's workspace; a fresh database gets a new one (`baseWorkspace`), found again by its name. */
 const FIXED_ORG_ID = "2c1f5343-c08a-45d8-a187-2d03207624db";
@@ -805,8 +803,18 @@ async function seedClientChanges() {
     );
   // Who made each piece is on its card (Rosa the carousel, Sony the reel): Decisões hands the request back to them.
   const [rosaMember, sonyMember] = await memberIdsByName(db, ORG_ID, ["rosa", "sony"]);
+  // Its first slide is on the card as a Drive file, as Rosa attaches what she made before it goes up: the overview's
+  // "Última resposta" shows the post by it (`PipelineEntry.file`).
+  const cdbHasFile = cdbCard
+    ? Boolean((await portal.cards("ipe")).find((c) => c.id === cdbCard.id)?.files.length)
+    : true;
+  const cdbSlide = cdbHasFile ? null : await agentPicture(rosa, ipe, null, "o-que-e-cdb-1.png", cdbPng);
   if (cdbCard)
-    await portal.updateCard(cdbCard.id, { type: "carousel", ...(rosaMember ? { members: [rosaMember] } : {}) });
+    await portal.updateCard(cdbCard.id, {
+      type: "carousel",
+      ...(rosaMember ? { members: [rosaMember] } : {}),
+      ...(cdbSlide ? { files: [{ id: cdbSlide, name: "o-que-e-cdb-1.png" }] } : {}),
+    });
   const [vistaCard] = await db
     .select({ id: schema.portalCards.id })
     .from(schema.portalCards)
@@ -1210,14 +1218,6 @@ const DOUG_STEPS = [
   { name: "googlesheets_create_spreadsheet", detail: "Montando a planilha", service: "Planilhas Google" },
 ];
 
-/** The Doug's plan for the week's report, as its TodoWrite call would carry it. */
-const DOUG_PLAN = [
-  { content: "Ler os posts da semana", status: "completed", activeForm: "Lendo os posts da semana" },
-  { content: "Ver o que os clientes aprovaram", status: "completed", activeForm: "Vendo as aprovações" },
-  { content: "Montando a planilha", status: "in_progress", activeForm: "Montando a planilha" },
-  { content: "Te mostrar antes de enviar", status: "pending", activeForm: "Te mostrando" },
-];
-
 /**
  * Demo only: Doug's run (seeded once) reads as just started each time the seed runs: the exchange and the steps dated
  * as the mock has them before now, the steps' titles and sublines in plain words.
@@ -1287,13 +1287,10 @@ async function refreshDougRun() {
     .update(schema.agents)
     .set({ statusText: "montando o relatório da semana", statusAt: ago(5 * MIN) })
     .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, doug)));
-  // Its plan, as Claude Code keeps it (a TodoWrite call), through the runner's own reading of that call and the one
-  // engine path a computer turn's plan takes (`keepRunPlan`): the pane shows the step still to come, the line "3 de 4".
-  // A seed run again replaces the plan it wrote before.
+  // No plan: the Doug answers on the API here, and only a computer brain's turn carries one (TodoWrite, Codex's to-do
+  // list). A plan an earlier seed wrote on this run goes.
   await db.execute(sql`delete from ${schema.agentRunSteps}
     where run_id = ${run.id}::uuid and kind = 'context' and data ? 'plan'`);
-  const plan = todoWritePlan({ todos: DOUG_PLAN });
-  if (plan) await keepRunPlan({ db }, run, null, plan);
   created.dougRunRefreshed = run.id;
 }
 

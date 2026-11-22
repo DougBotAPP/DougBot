@@ -4024,9 +4024,12 @@ export const ptBR = {
       ready: "O computador está pronto.",
       useKey: "Usar uma chave de API agora",
       connecting: "O computador deste servidor conecta em até um minuto. Você entra aqui assim que ele conectar.",
-      /** On the onboarding with no computer: one is connected only once the workspace opens. */
+      /** On the onboarding with no computer, for whoever may not pair one: it is connected once the workspace opens. */
       computerLater:
         "As contas precisam de um computador, e este workspace ainda não tem. Dá para adicionar um assim que o workspace abrir.",
+      /** On the onboarding with no computer, beside "Connect a computer": what happens once one is connected. */
+      computerNow:
+        "A IA roda num computador seu, e este workspace ainda não tem nenhum. Conecte um agora: assim que ele aparecer, este passo continua sozinho.",
     },
     /** Without its article: the sentences carry it ("Enviar ao {{computer}}", "O {{computer}} está…"). */
     theComputer: "computador",

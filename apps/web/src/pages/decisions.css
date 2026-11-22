@@ -309,25 +309,32 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
 }
 
 /*
- * A phone (phone.html?s=dec): a row's title on one line, cut before its button, as the mock's; the words under it
- * take two lines if they need them. The button keeps its words without the check.
+ * A phone (phone.html?s=dec): a row's title and the words under it each take two lines if they need them, as the
+ * mock's ("Kiara · 6 cobranças / esperando"), never cut on their first. The button keeps its words without the check.
  */
 @media (max-width: 760px) {
+  /* The title whole on up to two lines (the mock's "“Pode ser num verde mais claro?”"), never cut on its first. */
   .dc-row__title {
-    display: block;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
-  /* At most two lines a row (the round-4 QA): the title, then who · where · when on one line, cut at its end. */
+  /* Then who · where · when, the same way. */
   .dc-row__meta {
-    display: block;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
   .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) {
     height: 44px;
     padding-inline: 12px;
     font-size: 12.5px;
+  }
+  /* A row is pressed as a whole (it opens its card): 44 px at least, the change requests' too (WCAG 2.5.5). */
+  .dc-row__main {
+    min-height: 44px;
   }
   /* The head's "···": the glyph alone, as quiet as the mock's corner, its 44 px box kept. */
   .dc-head .dc-more.ac-btn {
@@ -340,32 +347,6 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   }
 }
 
-/* What was decided before: the page's last line, quiet (the mock's head has nothing beyond the search). */
-.dc-decided {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 18px 6px 0;
-  color: var(--vd-ink-3);
-  font-size: 12.5px;
-}
-.dc-decided > nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-}
-.dc-decided > nav > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--vd-ink-2);
-  text-decoration: none;
-}
-.dc-decided > nav > a:hover {
-  color: var(--vd-ink);
-}
 /* The mock's rhythm at a desk's width: the first rows close under the head, each label close over its rows. */
 @media (min-width: 761px) {
   .page.dc .dc-head {
@@ -373,5 +354,16 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   }
   .page.dc .dc-section__label {
     margin-top: 12px;
+  }
+  /* The mock's row: 78 px over a 52 px lead (12 above and under it), its words a size smaller, its button the word
+     alone (no check before "Aprovar"). */
+  .page.dc .dc-row {
+    padding-block: 12px;
+  }
+  .page.dc .dc-row__meta {
+    font-size: 12px;
+  }
+  .page.dc .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
+    display: none;
   }
 }

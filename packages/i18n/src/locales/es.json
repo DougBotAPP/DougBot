@@ -3970,7 +3970,8 @@
       "ready": "La computadora está lista.",
       "useKey": "Usar una clave de API ahora",
       "connecting": "La computadora de este servidor se conecta en menos de un minuto. Inicias sesión aquí en cuanto lo haga.",
-      "computerLater": "Las cuentas necesitan una computadora, y este espacio de trabajo aún no tiene. Puedes añadir una en cuanto se abra el espacio de trabajo."
+      "computerLater": "Las cuentas necesitan una computadora, y este espacio de trabajo aún no tiene. Puedes añadir una en cuanto se abra el espacio de trabajo.",
+      "computerNow": "La IA funciona en una computadora tuya, y este espacio de trabajo aún no tiene ninguna. Conecta una ahora: en cuanto aparezca, este paso sigue solo."
     },
     "theComputer": "la computadora",
     "own": {

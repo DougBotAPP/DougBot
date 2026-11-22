@@ -249,14 +249,27 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
   test("what would change it is greyed out or gone, and the line stays on top in Criar agente; the person's own stays", async () => {
     const frozen = () => document.querySelector("fieldset.settings__frozen");
     const pill = () => screen().queryByRole("group", { name: "Meu Início" });
-    // As ever first: Novo agente under the agents, Organizar and Widget on Meu Início (what Início held,
-    // docs/adr/doug-0055-redesign-vidro.md), Geral's fields.
+    // As ever first: Time's "+" (a new agent, docs/adr/doug-0055-redesign-vidro.md), Organizar and Widget on Meu Início
+    // (what Início held), Geral's fields.
+    // Its menu offers "Criar agente" as ever; while deleting it doesn't (the "+" may stay for a new group).
+    const createsAgent = async () => {
+      const add = screen().queryByRole("button", { name: "Novo agente ou setor" });
+      if (!add) return false;
+      await act(async () => {
+        fireEvent.keyDown(add, { key: "Enter" });
+        fireEvent.keyUp(add, { key: "Enter" });
+      });
+      await settle(2);
+      const made = screen().queryByRole("menuitem", { name: "Criar agente" }) !== null;
+      await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
+      return made;
+    };
     await open(`/org/${ORG_ID}/dashboards/home`);
-    expect(document.querySelector(".sidebar__new-agent")).toBeTruthy();
+    expect(await createsAgent()).toBe(true);
     expect(pill()).toBeTruthy();
     cleanup();
     await open(`/org/${ORG_ID}/dashboards/home`, { deletion: deletion(soon(6)) });
-    expect(document.querySelector(".sidebar__new-agent")).toBeNull();
+    expect(await createsAgent()).toBe(false);
     expect(pill()).toBeNull();
 
     cleanup();

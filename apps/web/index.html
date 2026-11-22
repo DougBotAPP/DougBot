@@ -153,7 +153,8 @@
       /* Only when the app takes long (first open, slow network): the app's opening (docs/adr/doug-0055-redesign-vidro.md,
          the web's lighter take on the phone's): the green tile pops up from small with a soft lime glow, the official
          logo (the Doug peeking from its corner) settles in it and the name comes under it; then he breathes while it
-         waits. Opening from the browser's cache renders the app before it shows. React replaces it. */
+         waits. Opening from the browser's cache renders the app before it shows. React replaces it. The name is in the
+         app's Manrope by its self-hosted family ("Manrope Variable", @fontsource-variable), ready before it fades in. */
       .boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
         background: radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.035), transparent 70%),
           radial-gradient(500px 400px at 100% 55%, rgba(200, 206, 214, 0.1), transparent 70%) #070807;
@@ -165,7 +166,7 @@
           boot-breathe 2.4s ease-in-out 1.4s infinite; }
       .boot__doug::before { content: ""; position: absolute; z-index: -1; top: 0; left: 50%; margin-left: -36px; width: 72px; height: 72px; border-radius: 22px;
         background: #9cfa05; filter: blur(28px); opacity: 0; animation: boot-glow 0.6s ease-out 0.5s forwards; }
-      .boot__name { font: 800 22px/1 Manrope, "Onest", system-ui, sans-serif; letter-spacing: -0.02em; color: #f2f3ef;
+      .boot__name { font: 800 22px/1 "Manrope Variable", Manrope, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.02em; color: #f2f3ef;
         opacity: 0; transform: translateY(4px); animation: boot-name 0.3s ease-out 0.76s forwards; }
       html[data-theme="light"] .boot__name { color: #0d0e0c; }
       @keyframes boot-in { to { opacity: 1; } }

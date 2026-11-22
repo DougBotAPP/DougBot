@@ -159,7 +159,7 @@ describe("the portal's clients, as glass cards", () => {
       true,
     );
     expect(card("Acme")?.querySelector(".ph-client__line")?.textContent).toBe(
-      "2 aprovados · 1 esperando · 1 em ajuste · 2 em produção · visitou 08:40",
+      "2 aprovados · 1 esperando · 1 em ajuste · visitou 08:40 · 2 em produção",
     );
     expect(card("Zeta")?.querySelector(".ph-client__line")?.textContent).toBe("3 em produção");
   });

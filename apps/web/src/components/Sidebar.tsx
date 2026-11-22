@@ -457,6 +457,8 @@ export function Sidebar() {
   const shownAgents = team.filter(
     (a) => (canTalk(a) || (manages && view.showAllAgents && opensDm(a))) && (showHidden || !hiddenIds.has(a.id)),
   );
+  // The agents Time doesn't list (they don't talk to me, or are hidden here), counted where they are all: Equipe.
+  const unlisted = listsAllAgents(org) ? Math.max(0, team.length - shownAgents.length) : 0;
   const hideToast = useToast();
   const hideEntry = (a: Agent): MenuEntry[] => {
     const hidden = hiddenIds.has(a.id);
@@ -901,6 +903,18 @@ export function Sidebar() {
                       {t("sidebarAgents.organize")}
                     </MenuItem>
                   )}
+                  {/* The agents Time doesn't list, in a team's full sidebar: here instead of a row under them. */}
+                  {!personal && !rail && unlisted > 0 && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem
+                        icon="agent"
+                        onSelect={() => void navigate({ to: "/org/$orgId/team", params: { orgId } })}
+                      >
+                        {t("sidebarAgents.more", { count: unlisted })}
+                      </MenuItem>
+                    </>
+                  )}
                 </Menu>
                 <SectionAdd label={t("sidebarAgents.add")} entries={[...createAgentItem, ...newGroupItem]} />
               </>
@@ -960,18 +974,19 @@ export function Sidebar() {
             </SidebarSection>
           );
         })}
-        {listsAllAgents(org) && team.length > shownAgents.length && (
+        {/* A team's full sidebar is the mock's Time: its agents and people only (docs/adr/doug-0055-redesign-vidro.md).
+            The agents not listed are its head's "···" (and Ferramentas › Time), a new agent its head's "+". */}
+        {(personal || rail) && unlisted > 0 && (
           <Link to="/org/$orgId/team" params={{ orgId }} className="sidebar__item sidebar__see-all">
             <Icon name="agent" />
-            <span className="sidebar__item-label">
-              {t("sidebarAgents.more", { count: team.length - shownAgents.length })}
-            </span>
+            <span className="sidebar__item-label">{t("sidebarAgents.more", { count: unlisted })}</span>
           </Link>
         )}
-        {/* New agent right under the agents, in a personal workspace (ADR 0159) and a team's (ADR 0164); the rail's
-            tile, with no headers there (a team's rail has its own in the foot). */}
+        {/* New agent right under the agents in a personal workspace (ADR 0159); the rail's tile, with no headers there
+            (a team's rail has its own in the foot). */}
         {createAgentItem.length > 0 &&
-          (rail ? personal && <CreateAgentTile onOpen={newAgent} /> : <NewAgentRow onOpen={newAgent} />)}
+          personal &&
+          (rail ? <CreateAgentTile onOpen={newAgent} /> : <NewAgentRow onOpen={newAgent} />)}
       </>
     ),
     // A personal workspace lists people only once someone else is a member (a family, ADR 0159).
@@ -1333,10 +1348,16 @@ function SidebarSection({
   className,
   headProps,
   mark,
+  pending = false,
   children,
 }: {
   id: SectionId;
   label: string;
+  /**
+   * What it is still loads (whether the groups are a workspace's clients' rooms): a quiet bar the label's size in its
+   * place, named "loading" for screen readers, so the word never flips from one to another.
+   */
+  pending?: boolean;
   /** Before the label: a setor's color and icon. */
   mark?: ReactNode;
   sections: ReturnType<typeof useSidebarSections>;
@@ -1367,7 +1388,11 @@ function SidebarSection({
         >
           <Icon name="chevronDown" size={14} className="sidebar__section-chevron" />
           {mark}
-          <span className="sidebar__label">{label}</span>
+          {pending ? (
+            <span className="sidebar__label sidebar__label--wait">{label}</span>
+          ) : (
+            <span className="sidebar__label">{label}</span>
+          )}
         </button>
         {status}
         {!open && summary}
@@ -1813,7 +1838,14 @@ function SidebarChannels({
         id="channels"
         // A personal workspace's are its group conversations (ADR 0159); a team's are its clients' rooms when it has
         // any, else its groups (docs/adr/doug-0055-redesign-vidro.md).
-        label={!team || !hasClients ? t(modeKey(org, "shell.channels")) : t("places.clients")}
+        label={
+          !clientsKnown
+            ? t("common.loadingList")
+            : !team || !hasClients
+              ? t(modeKey(org, "shell.channels"))
+              : t("places.clients")
+        }
+        pending={!clientsKnown}
         sections={sections}
         className="sidebar__section--part"
         headProps={headProps}

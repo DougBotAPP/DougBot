@@ -117,4 +117,25 @@ describe("the settings", () => {
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true });
     expect(rows()).toContain("Desenvolvedor");
   });
+
+  test("with Modo Dev, Geral shows the technical groups first and its own rows folded under one Geral row after them", async () => {
+    await go("settings/start", withChatPrefs(seedState(), { advanced: true }));
+    const body = document.querySelector(".vd-settings") as HTMLElement;
+    const group = within(body).getByRole("heading", { level: 3, name: "Desenvolvedor" });
+    const fold = body.querySelector<HTMLButtonElement>('[data-row="general-fold"]') as HTMLButtonElement;
+    expect(fold.textContent).toStartWith("Geral");
+    // After the technical groups, closed: none of Geral's rows on screen yet.
+    expect(group.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(body.querySelector('[data-row="company"]')).toBeNull();
+    // Opened in place, every row is there again, and it closes the same way.
+    await click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    const panel = document.getElementById(fold.getAttribute("aria-controls") ?? "") as HTMLElement;
+    expect(panel.hidden).toBe(false);
+    expect(within(panel).getByText("Empresa")).toBeTruthy();
+    await click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hidden).toBe(true);
+  });
 });

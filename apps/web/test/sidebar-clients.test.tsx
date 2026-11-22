@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { cleanup, within } from "@testing-library/react";
+import { act, cleanup, within } from "@testing-library/react";
 import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
 import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
@@ -38,6 +38,33 @@ describe("Clientes holds the clients' rooms only (docs/adr/doug-0055-redesign-vi
     expect(title).not.toContain("Clientes");
     expect(rows).toContain("general");
     expect(rows).not.toContain("Grupos");
+  });
+
+  test("while the portal's clients load the part's title is a quiet bar, neither word, then the right one", async () => {
+    const state = seedState({ authConfig: { approvalPortal: true } });
+    const api = createFakeApi(state);
+    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
+    // The clients' read held until the test lets it go.
+    const portal = api.portal as NonNullable<typeof api.portal>;
+    const read = portal.overview.bind(portal);
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    portal.overview = async (orgId) => {
+      await held;
+      return read(orgId);
+    };
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(10);
+    const head = () => nav().querySelector('[data-section="channels"] .sidebar__section-head') as HTMLElement;
+    expect(head().textContent).not.toContain("Clientes");
+    expect(head().textContent).not.toContain("Grupos");
+    expect(head().querySelector(".sidebar__label--wait")).not.toBeNull();
+    await act(async () => release());
+    await settle(10);
+    expect(head().textContent).toContain("Clientes");
+    expect(head().querySelector(".sidebar__label--wait")).toBeNull();
   });
 
   test("with a client's room: Clientes lists it, the team's other groups follow under a Grupos line", async () => {

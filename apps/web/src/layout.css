@@ -13408,6 +13408,17 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
   line-height: 14px;
   text-transform: uppercase;
 }
+/* A part's label while what it is still loads (the clients' rooms or the groups): a quiet bar the word's size, the
+   words kept for screen readers only, so the label never flips from one word to the other. */
+.sidebar__label--wait {
+  display: inline-block;
+  width: 52px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  color: transparent;
+}
 .sidebar[data-rail="true"] :is(.sidebar__see-all, .sidebar__pins-end, .sidebar__section-count, .sidebar__subhead) {
   display: none;
 }

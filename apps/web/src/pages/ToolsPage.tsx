@@ -60,6 +60,13 @@ export function ToolsPage() {
   const whatsapp = useWhatsApp(org.id).data;
   const whatsappOn = !!whatsapp?.on && (whatsapp.manage || whatsapp.accounts.length > 0);
   const tiles = toolTilesHere(hidden, { media, whatsapp: whatsappOn });
+  // The first tiles close in pairs, as the mock's two columns: where one is left alone (Mídia off leaves Time so), it
+  // opens "Mais" instead.
+  const top = tiles.filter((id) => !MORE.has(id));
+  const rest = tiles.filter((id) => MORE.has(id));
+  const lone = top.length % 2 === 1 && rest.length > 0 ? top.slice(-1) : [];
+  const first = top.slice(0, top.length - lone.length);
+  const more = [...lone, ...rest];
   const unread = useNotificationCount(org.id).data?.unread ?? 0;
   const overview = useOverview(org.id).data;
   const proposals = overview?.proposalsWaitingForMe ?? 0;
@@ -146,11 +153,11 @@ export function ToolsPage() {
           </button>
         }
       />
-      <ul className="tools-grid">{tiles.filter((id) => !MORE.has(id)).map(tile)}</ul>
-      {tiles.some((id) => MORE.has(id)) && (
+      <ul className="tools-grid">{first.map(tile)}</ul>
+      {more.length > 0 && (
         <>
           <h2 className="vd-label tools-more">{t("shell.more")}</h2>
-          <ul className="tools-grid">{tiles.filter((id) => MORE.has(id)).map(tile)}</ul>
+          <ul className="tools-grid">{more.map(tile)}</ul>
         </>
       )}
     </div>

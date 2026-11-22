@@ -219,6 +219,10 @@ html:not([data-pointer]) .rh-tl__bar:focus-visible {
   line-height: 20px;
   overflow-wrap: anywhere;
 }
+/* The caption lets presses through to the picture, but its title is a link (the way to the full review on a phone). */
+.rh-player__caption .rh-player__title {
+  pointer-events: auto;
+}
 .rh-player__caption span {
   font-size: 12px;
   line-height: 16px;
@@ -544,10 +548,73 @@ button.rh-tc {
   .rh-more__link {
     display: none;
   }
+  /* A reel's frame stays short (about 300 px tall) so Aprovar, Comentar no vídeo and the first comments are on the
+     first screen with it, as the mock. */
   .rh-player[data-portrait] {
     align-self: center;
     width: auto;
-    height: min(56vh, 440px);
+    height: min(40vh, 300px);
     aspect-ratio: 9 / 16;
+  }
+  /* Its small search at the row's end (`.vd-home-search`), "Mandar para revisão" beside it. */
+  .rh .ac-pagehead__actions {
+    display: flex;
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+  }
+  /* 44 px to press, the look kept: the send's 34 px pill and a comment's time chip are drawn inside their box, the
+     title link's line too (WCAG 2.5.5). */
+  .rh__send.vd-pill {
+    position: relative;
+    isolation: isolate;
+    width: 44px;
+    height: 44px;
+    background: none;
+    box-shadow: none;
+  }
+  .rh__send.vd-pill::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 5px;
+    border-radius: 999px;
+    background: var(--vd-pill);
+    box-shadow: var(--vd-pill-shadow);
+  }
+  button.rh-tc {
+    position: relative;
+    isolation: isolate;
+    display: inline-grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -11px;
+  }
+  [data-theme] button.rh-tc {
+    background: none;
+  }
+  button.rh-tc::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 11px 0;
+    border-radius: 7px;
+    background: color-mix(in srgb, #9cfa05 10%, transparent);
+  }
+  [data-theme="light"] button.rh-tc::before {
+    background: color-mix(in srgb, #9cfa05 20%, transparent);
+  }
+  /* The title link's box reaches 12 px above and under its line (44 px for one line, more for two), its words where
+     they were: a layer that only takes the press, so a title on two lines never runs into the line under it. */
+  .rh-player__title {
+    position: relative;
+    text-wrap: balance;
+  }
+  .rh-player__title::after {
+    content: "";
+    position: absolute;
+    inset: -12px 0;
   }
 }

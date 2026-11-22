@@ -3977,7 +3977,8 @@
       "ready": "Il computer è pronto.",
       "useKey": "Usa una chiave API ora",
       "connecting": "Il computer di questo server si collega entro un minuto. Accedi qui appena è collegato.",
-      "computerLater": "Gli account hanno bisogno di un computer, e questo spazio di lavoro non ne ha ancora. Puoi aggiungerne uno appena si apre lo spazio di lavoro."
+      "computerLater": "Gli account hanno bisogno di un computer, e questo spazio di lavoro non ne ha ancora. Puoi aggiungerne uno appena si apre lo spazio di lavoro.",
+      "computerNow": "L'IA gira su un tuo computer, e questo spazio di lavoro non ne ha ancora. Collegane uno ora: appena compare, questo passaggio va avanti da solo."
     },
     "theComputer": "computer",
     "own": {

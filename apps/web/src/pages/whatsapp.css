@@ -666,9 +666,39 @@ a.wa-bubble__file {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Who the contact is: the person's mark alone in a 44 px box (its words are the list's and the label's), so the
+     name and the number keep the row. */
+  .wa-conv__who-is {
+    flex: none;
+    width: auto;
+  }
+  .wa-conv__who-is .ac-select__trigger {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 10px 6px;
+  }
+  .wa-who-is__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .wa-bubble {
     max-width: 86%;
   }
+}
+.wa-who-is__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wa-who-is__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The agent's voice: its list and the sample beside it, the list giving way first. */
 .wa-voice {
