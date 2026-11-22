@@ -182,8 +182,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: ["audio"],
-      NSSupportsLiveActivities: true,
-      NSSupportsLiveActivitiesFrequentUpdates: true,
+      NSSupportsLiveActivities: false,
+      NSSupportsLiveActivitiesFrequentUpdates: false,
       // The apps a link may be handed to (`src/lib/open-link.ts`): iOS answers `canOpenURL` only for the schemes
       // listed here. Today only Google Maps is asked (its app, else Apple Maps); the rest are the apps of
       // `APP_LINK_SITES`, so asking about one later needs no new build setting. Android asks nothing: the system
