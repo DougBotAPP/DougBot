@@ -405,6 +405,7 @@ test("the strategic schedule: lists the team names, cards with labels and member
     to: "2026-12-14",
   });
   for (const week of [
+    { from: "2027-02-27", to: "2027-02-30" },
     { from: "2026-12-10", to: "2026-12-20" },
     { from: "2026-12-14", to: "2026-12-10" },
     { from: "10/12", to: "14/12" },

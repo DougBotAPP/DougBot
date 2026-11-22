@@ -214,7 +214,11 @@ const ListKind = z.enum(PORTAL_LIST_KINDS).openapi({
   description:
     "`plan`: a list of the strategic schedule. `materials`: the client's materials (logins, links), no work.",
 });
-const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A day that exists, `YYYY-MM-DD` (never "2027-02-30"). */
+const Day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => realDay(v) !== null, { message: "That day doesn't exist" });
 /** A schedule list's own week: its first and last day, at most a week apart. */
 const Week = z
   .object({ from: Day, to: Day })
