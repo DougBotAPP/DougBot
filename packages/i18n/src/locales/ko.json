@@ -5955,7 +5955,7 @@
     "title": "지금 우리 팀",
     "coordinates_other": "{{name}} 님이 에이전트 {{count}}명을 조율해요",
     "working_other": "{{count}}명이 작업 중",
-    "waiting_other": "{{count}}명이 나를 기다려요",
+    "waiting_other": "에이전트 {{count}}명이 나를 기다려요",
     "waitingButton_other": "나를 기다리는 중 {{count}}"
   },
   "aiPanel": {

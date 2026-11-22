@@ -6181,8 +6181,8 @@
     "coordinates_other": "{{name}} coördineert {{count}} agents",
     "working_one": "{{count}} is nu bezig",
     "working_other": "{{count}} zijn nu bezig",
-    "waiting_one": "{{count}} wacht op jou",
-    "waiting_other": "{{count}} wachten op jou",
+    "waiting_one": "{{count}} agent wacht op jou",
+    "waiting_other": "{{count}} agents wachten op jou",
     "waitingButton_one": "{{count}} wacht op jou",
     "waitingButton_other": "{{count}} wachten op jou"
   },

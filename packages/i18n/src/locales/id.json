@@ -5972,7 +5972,7 @@
     "title": "Timmu sekarang",
     "coordinates_other": "{{name}} mengoordinasikan {{count}} agen",
     "working_other": "{{count}} sedang bekerja",
-    "waiting_other": "{{count}} menunggumu",
+    "waiting_other": "{{count}} agen menunggumu",
     "waitingButton_other": "{{count}} menunggumu"
   },
   "aiPanel": {

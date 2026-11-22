@@ -6362,9 +6362,9 @@
     "working_one": "{{count}} au travail",
     "working_many": "{{count}} au travail",
     "working_other": "{{count}} au travail",
-    "waiting_one": "{{count}} vous attend",
-    "waiting_many": "{{count}} vous attendent",
-    "waiting_other": "{{count}} vous attendent",
+    "waiting_one": "{{count}} agent vous attend",
+    "waiting_many": "{{count}} agents vous attendent",
+    "waiting_other": "{{count}} agents vous attendent",
     "waitingButton_one": "{{count}} en attente de vous",
     "waitingButton_many": "{{count}} en attente de vous",
     "waitingButton_other": "{{count}} en attente de vous"

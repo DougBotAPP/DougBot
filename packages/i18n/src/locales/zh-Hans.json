@@ -5968,7 +5968,7 @@
     "title": "你的团队现在",
     "coordinates_other": "{{name}} 协调 {{count}} 个智能体",
     "working_other": "{{count}} 个正在工作",
-    "waiting_other": "{{count}} 个在等你",
+    "waiting_other": "{{count}} 个智能体在等你",
     "waitingButton_other": "等你处理 {{count}}"
   },
   "aiPanel": {

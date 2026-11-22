@@ -5957,7 +5957,7 @@
     "title": "いまのチーム",
     "coordinates_other": "{{name}}が{{count}}人のエージェントを統括",
     "working_other": "{{count}}人が作業中",
-    "waiting_other": "{{count}}人があなたを待っています",
+    "waiting_other": "{{count}}人のエージェントがあなたを待っています",
     "waitingButton_other": "あなた待ち {{count}}件"
   },
   "aiPanel": {

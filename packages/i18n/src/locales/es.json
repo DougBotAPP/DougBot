@@ -6348,9 +6348,9 @@
     "working_one": "{{count}} trabajando ahora",
     "working_many": "{{count}} trabajando ahora",
     "working_other": "{{count}} trabajando ahora",
-    "waiting_one": "{{count}} te espera",
-    "waiting_many": "{{count}} te esperan",
-    "waiting_other": "{{count}} te esperan",
+    "waiting_one": "{{count}} agente te espera",
+    "waiting_many": "{{count}} agentes te esperan",
+    "waiting_other": "{{count}} agentes te esperan",
     "waitingButton_one": "{{count}} esperándote",
     "waitingButton_many": "{{count}} esperándote",
     "waitingButton_other": "{{count}} esperándote"

@@ -6364,9 +6364,9 @@
     "working_one": "{{count}} al lavoro adesso",
     "working_many": "{{count}} al lavoro adesso",
     "working_other": "{{count}} al lavoro adesso",
-    "waiting_one": "{{count}} ti aspetta",
-    "waiting_many": "{{count}} ti aspettano",
-    "waiting_other": "{{count}} ti aspettano",
+    "waiting_one": "{{count}} agente ti aspetta",
+    "waiting_many": "{{count}} agenti ti aspettano",
+    "waiting_other": "{{count}} agenti ti aspettano",
     "waitingButton_one": "{{count}} in attesa di te",
     "waitingButton_many": "{{count}} in attesa di te",
     "waitingButton_other": "{{count}} in attesa di te"

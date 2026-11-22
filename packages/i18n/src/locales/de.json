@@ -6170,8 +6170,8 @@
     "coordinates_other": "{{name}} koordiniert {{count}} Agenten",
     "working_one": "{{count}} arbeitet gerade",
     "working_other": "{{count}} arbeiten gerade",
-    "waiting_one": "{{count}} wartet auf dich",
-    "waiting_other": "{{count}} warten auf dich",
+    "waiting_one": "{{count}} Agent wartet auf dich",
+    "waiting_other": "{{count}} Agenten warten auf dich",
     "waitingButton_one": "{{count}} wartet auf dich",
     "waitingButton_other": "{{count}} warten auf dich"
   },

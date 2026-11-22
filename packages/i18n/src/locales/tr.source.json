@@ -14961,8 +14961,8 @@
   },
   "teamNow.waiting": {
     "value": {
-      "one": "{{count}} waiting on you",
-      "other": "{{count}} waiting on you"
+      "one": "{{count}} agent is waiting on you",
+      "other": "{{count}} agents are waiting on you"
     }
   },
   "teamNow.waitingButton": {

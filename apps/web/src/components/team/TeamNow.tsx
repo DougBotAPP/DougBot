@@ -1,5 +1,5 @@
 import type { AgentStatus, Team } from "@dougbot/client";
-import { useAgentStatuses, useAiStatus, useChannels, useWaitingOnMe } from "@dougbot/client";
+import { useAgentStatuses, useAiStatus, useChannels } from "@dougbot/client";
 import { agentWork, WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
 import { agentFaceOf, agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentWorkLine } from "@/components/AgentWorkLine";
 import { useOrg } from "@/components/org-context";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import "./team-now.css";
@@ -31,7 +32,6 @@ export function TeamNow({ team }: { team: Team }) {
   const statuses = useAgentStatuses(org.id).data ?? [];
   const ai = useAiStatus(org.id).data;
   const channels = useChannels(org.id).data ?? [];
-  const waitingOnMe = useWaitingOnMe(org.id).data;
   const clock = useNow(WORK_TICK_MS);
   const byId = new Map<string, AgentStatus>(statuses.map((s) => [s.agentId, s]));
   const rightHand = dir.agents.find(isRightHand);
@@ -70,7 +70,8 @@ export function TeamNow({ team }: { team: Team }) {
 
   const working = rows.filter((r) => r.rank === RANK.working).length;
   const waiting = rows.filter((r) => r.rank === RANK.you).length;
-  const waitsTotal = waitingOnMe?.count ?? 0;
+  // What waits on me, Decisões' own count (`useDecisionsCount`): the button and Decisões never disagree.
+  const waitsTotal = useDecisionsCount() ?? 0;
 
   return (
     <div className="team-now">
