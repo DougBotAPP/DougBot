@@ -887,9 +887,9 @@ html:not([data-pointer]) .vd-sessionline__open:focus-visible {
   border-radius: 4px;
 }
 /* The message a late reply's "Ver" opened at. */
+/* Its tint has an inset of its own: the words sit 12px inside it, never flush with its edge. */
 .vd-sessionview__msg[data-focus] {
-  margin-inline: -8px;
-  padding: 6px 8px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);

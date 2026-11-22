@@ -1,4 +1,4 @@
-import { type LateReply, sessionOfRun, useSessionMessages, useSessions } from "@dougbot/client";
+import { type LateReply, sessionOfRun, sessionTitle, useSessionMessages, useSessions } from "@dougbot/client";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,11 +46,23 @@ function LateReplySheet({ channelId, late }: { channelId: string; late: LateRepl
   const dir = useDirectory();
   const sessions = useSessions(orgId, channelId);
   const home = sessions.data ? sessionOfRun(sessions.data, late.runId) : null;
+  // The session's own name (its summary's title, else the first thing said in it), else the day it began.
+  const session = home ? sessions.data?.find((s) => s.id === home.id) : undefined;
+  const title =
+    (session && sessionTitle(session)) ??
+    (home
+      ? new Intl.DateTimeFormat(i18n.language, {
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(new Date(home.startedAt))
+      : t("places.session.earlier"));
   const messages = useSessionMessages(orgId, channelId, home ? (home.id ?? "first") : "first", Boolean(home));
   const scroll = useRef<ScrollViewInstance>(null);
   return (
     <>
-      <SheetTitle title={t("places.session.earlier")} />
+      <SheetTitle title={title} />
       {!messages.data ? (
         <ActivityIndicator color={c.muted} />
       ) : (
