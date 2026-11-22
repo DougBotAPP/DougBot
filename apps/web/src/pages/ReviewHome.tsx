@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, EmptyState, Icon, Menu, MenuItem, PageHeader, Spinner, Textarea } from "@dougbot/ui";
+import { Button, EmptyState, Icon, PageHeader, Spinner, Textarea } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -88,27 +88,6 @@ export function ReviewHome() {
               <Icon name="search" size={14} />
               <span>{t("places.searchShort")}</span>
             </button>
-            {/* A phone's head is the title and the search, as phone.html?s=rev: sending one's own work is in a quiet
-                "···" after them (the wide window keeps its pill). */}
-            <Menu
-              align="end"
-              label={t("reviewHome.moreActions")}
-              trigger={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon="more"
-                  className="rh__more"
-                  aria-label={t("reviewHome.moreActions")}
-                  title={t("reviewHome.moreActions")}
-                />
-              }
-            >
-              <MenuItem icon="upload" onSelect={() => setSending(true)}>
-                {w.team.send}
-              </MenuItem>
-            </Menu>
           </>
         }
       />
