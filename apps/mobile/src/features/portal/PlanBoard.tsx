@@ -1649,6 +1649,8 @@ function useSayWeekMove() {
       title: t(outcome.kind === "moved" ? "portal.plan.drag.dateMoved" : "portal.plan.drag.kept", { day }),
       icon: outcome.kind === "moved" ? "check" : "calendar",
       action: { label: t("portal.plan.drag.undo"), onPress: undo },
+      // The date ends the phrase: it wraps to a second line rather than being cut off.
+      lines: 2,
     });
     return true;
   };

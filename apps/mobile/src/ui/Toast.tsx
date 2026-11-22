@@ -40,6 +40,8 @@ export interface ToastInput {
    * (`ACTION_MS`) and takes touches; tapping the word runs it and puts the toast away.
    */
   action?: { label: string; onPress: () => void };
+  /** The title's lines at most (default 1): 2 where its end must show, a date after a long phrase. */
+  lines?: 1 | 2;
 }
 
 type ToastFn = (input: ToastInput) => void;
@@ -199,7 +201,7 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
             )}
           </Nod>
           <View style={styles.words}>
-            <Text variant="subhead" numberOfLines={1} style={styles.title}>
+            <Text variant="subhead" numberOfLines={item.lines ?? 1} style={styles.title}>
               <CodeWords text={item.title} />
             </Text>
             {item.subtitle ? (
