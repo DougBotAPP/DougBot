@@ -335,3 +335,23 @@ export function teamWeekDoneText(t: TFunction, row: TeamWeekRow, rightHandName: 
   if (row.kind === "waiting") return say("teamWeek.waiting.done");
   return say("teamWeek.applied");
 }
+
+/**
+ * What today's day card says waits on the person (its tile and its "N coisas esperam você" row): Decisões' own count
+ * as it is now, so the card and Decisões never disagree on one screen. Another day's card, a week's, or while the
+ * count loads (`decisions` null): what waited when it went out.
+ */
+export function waitingNowOf(
+  card: { period?: string | null; stats: { waiting: number } },
+  postedAt: string,
+  decisions: number | null,
+  now = new Date(),
+): number {
+  const today = card.period === "day" && new Date(postedAt).toDateString() === now.toDateString();
+  return today && decisions !== null ? decisions : card.stats.waiting;
+}
+
+/** The card's rows with what waits now on its "waiting" row (`waitingNowOf`). */
+export function withWaitingNow<R extends { kind: string }>(rows: readonly R[], waiting: number): R[] {
+  return rows.map((r) => (r.kind === "waiting" ? { ...r, count: waiting } : r));
+}

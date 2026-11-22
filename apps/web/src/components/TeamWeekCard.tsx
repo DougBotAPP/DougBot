@@ -31,6 +31,8 @@ import {
   teamWeekRowState,
   teamWeekRowText,
   teamWeekTitleKey,
+  waitingNowOf,
+  withWaitingNow,
 } from "@dougbot/client/lib/team-week";
 import { Button, Icon, Popover } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -88,7 +90,10 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   const [applying, setApplying] = useState(false);
   const locale = i18n.language;
   const lodi = dir.agents.find(isRightHand);
-  const rows = card.rows.map((row) => ({
+  // Today's day card says what waits on the person now, Decisões' own count, on its tile and its row alike.
+  const decisions = useDecisionsCount();
+  const waitingNow = waitingNowOf(card, message.createdAt, decisions);
+  const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
     row,
     state: teamWeekRowState(card, row, {
       proposals,
@@ -133,11 +138,6 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   };
   const { stats } = card;
   const dismissed = !!card.dismissedAt;
-  // Today's day card says what waits on the person now, Decisões' own count (`useDecisionsCount`), so the two never
-  // disagree on one screen; an earlier card keeps what waited when it went out.
-  const decisions = useDecisionsCount();
-  const today = card.period === "day" && new Date(message.createdAt).toDateString() === new Date().toDateString();
-  const waitingNow = today && decisions !== null ? decisions : stats.waiting;
   return (
     // Its week ("Como foi a semana do time, de 28 out. a 3 nov.") is the message's text, above.
     <div className="tw">

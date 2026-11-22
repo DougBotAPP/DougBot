@@ -30,12 +30,17 @@ import {
   teamWeekRowState,
   teamWeekRowText,
   teamWeekTitleKey,
+  waitingNowOf,
+  withWaitingNow,
 } from "@dougbot/client/lib/team-week";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
+import { useToSchedule } from "@/features/portal/hooks";
+import { pendingBadge } from "@/features/portal/schedule";
+import { useWaitingCount } from "@/features/shared/queries";
 import { useOrg } from "@/providers/org";
 import { Button, LineIcon, Text, useReducedMotion } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -93,7 +98,9 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
     since: (iso) => clockAt(locale, iso),
     model: (id) => modelLabel(id) ?? id,
   };
-  const rows = card.rows.map((row) => ({
+  // Today's day card says what waits on the person now, the Decisões tab's own count, on its tile and its row alike.
+  const waitingNow = waitingNowOf(card, message.createdAt, pendingBadge(useWaitingCount(), useToSchedule().items.length));
+  const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
     row,
     state: teamWeekRowState(card, row, {
       proposals,
@@ -165,7 +172,7 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
         <View style={styles.stats}>
           {stat(String(stats.done), t("teamWeek.stat.done"))}
           {stat(String(stats.stuck), t("teamWeek.stat.stuck"), stats.stuck > 0 ? c.danger : undefined)}
-          {stat(String(stats.waiting), t("teamWeek.stat.waiting"), stats.waiting > 0 ? c.amber : undefined)}
+          {stat(String(waitingNow), t("teamWeek.stat.waiting"), waitingNow > 0 ? c.amber : undefined)}
           {/* The workspace's money: only on an administrator's card. */}
           {stats.budgetNanoUsd > 0
             ? stat(names.usd(stats.spentNanoUsd), t("teamWeek.stat.budget", { budget: names.usd(stats.budgetNanoUsd) }))

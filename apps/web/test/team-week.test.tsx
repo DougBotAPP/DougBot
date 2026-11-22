@@ -143,7 +143,8 @@ test("the day's card: what waits on the person and what is stuck with its cause,
   await settle(8);
   const group = screen.getByRole("group", { name: "Resumo do dia" });
   expect(group.textContent).toContain("Precisa de você");
-  expect(group.textContent).toContain("1 coisa espera você");
+  // Posted today: what waits reads Decisões' count now (4 in the fake), not the 1 it went out with.
+  expect(group.textContent).toContain("4 coisas esperam você");
   expect(group.textContent).toContain("parou e espera para continuar");
   expect(group.textContent).toContain("O plano chegou ao limite.");
   // Nothing here is a suggestion to apply: no count of them, no "Aplicar as N", and no money on a day's card.
@@ -204,7 +205,13 @@ test("suggestions: archiving is its own tap, never in the bulk one, and each can
 
 test("today's day card says what waits on the person now: Decisões' own count, never the one it went out with", async () => {
   const s = lodiWeek(
-    card({ period: "day", stats: { done: 2, stuck: 0, waiting: 99, spentNanoUsd: 0, budgetNanoUsd: 0 } }),
+    card({
+      period: "day",
+      stats: { done: 2, stuck: 0, waiting: 99, spentNanoUsd: 0, budgetNanoUsd: 0 },
+      rows: [
+        { id: "waiting", kind: "waiting", count: 1, ids: ["n-1"], agentId: ADA_ID, since: "2026-11-05T12:41:00Z" },
+      ],
+    }),
   );
   await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(s) });
   await settle(8);
@@ -215,4 +222,7 @@ test("today's day card says what waits on the person now: Decisões' own count, 
   const decisions = screen.getAllByRole("link").find((a) => /^Decisões/.test(a.textContent ?? ""));
   expect(decisions).toBeTruthy();
   expect(shown).toBe((decisions?.textContent ?? "").replace(/\D/g, "") || "0");
+  // Its "Precisa de você" row says the same number, never the one it went out with.
+  expect(group.textContent).toContain(`${shown} coisas esperam você`);
+  expect(group.textContent).not.toContain("1 coisa espera você");
 });
