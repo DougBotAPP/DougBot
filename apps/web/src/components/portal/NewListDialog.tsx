@@ -30,9 +30,17 @@ export function NewListDialog({
   const lists = usePortalLists(org.id, client);
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
+  // A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22), set or not.
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const span = from && to ? (Date.parse(to) - Date.parse(from)) / 86_400_000 : 0;
+  const badWeek = Boolean((from || to) && (!from || !to || span < 0 || span > 6));
+  const week = from && to && !badWeek ? { from, to } : null;
   const close = () => {
     if (lists.createFirst.isPending) return;
     setName("");
+    setFrom("");
+    setTo("");
     onClose();
   };
   return (
@@ -48,12 +56,14 @@ export function NewListDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!name.trim()) return;
+          if (!name.trim() || badWeek) return;
           lists.createFirst.mutate(
-            { name: name.trim(), kind },
+            { name: name.trim(), kind, ...(kind === "plan" && week ? { week } : {}) },
             {
               onSuccess: () => {
                 setName("");
+                setFrom("");
+                setTo("");
                 onMade();
               },
               onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
@@ -65,12 +75,28 @@ export function NewListDialog({
           <Field label={t("portal.plan.listName")}>
             <Input ref={nameRef} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
           </Field>
+          {kind === "plan" && (
+            <>
+              <p className="vd-muted">{t("portal.plan.weekHint")}</p>
+              <Field label={t("portal.plan.weekFrom")}>
+                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              </Field>
+              <Field label={t("portal.plan.weekTo")} error={badWeek ? t("portal.plan.weekInvalid") : undefined}>
+                <Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+              </Field>
+            </>
+          )}
         </DialogBody>
         <DialogFooter>
           <Button disabled={lists.createFirst.isPending} onClick={close}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" variant="primary" loading={lists.createFirst.isPending} disabled={!name.trim()}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={lists.createFirst.isPending}
+            disabled={!name.trim() || badWeek}
+          >
             {t("portal.plan.newList")}
           </Button>
         </DialogFooter>

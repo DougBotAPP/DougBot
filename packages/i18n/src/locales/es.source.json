@@ -53913,6 +53913,24 @@
   "portal.plan.rename": {
     "value": "Rename"
   },
+  "portal.plan.week": {
+    "value": "The list's week"
+  },
+  "portal.plan.weekHint": {
+    "value": "A card carried into this list goes out on the same weekday within it."
+  },
+  "portal.plan.weekFrom": {
+    "value": "Starts on"
+  },
+  "portal.plan.weekTo": {
+    "value": "Ends on"
+  },
+  "portal.plan.weekInvalid": {
+    "value": "A week runs forward and is 7 days at most."
+  },
+  "portal.plan.outsideWeek": {
+    "value": "outside the week"
+  },
   "portal.plan.moveLeft": {
     "value": "Move left"
   },
@@ -53993,6 +54011,9 @@
   },
   "portal.plan.drag.undo": {
     "value": "Undo"
+  },
+  "portal.plan.drag.kept": {
+    "value": "Already with the client: the date stays {{day}}"
   },
   "portal.calendar.by": {
     "value": "Show by"

@@ -23045,6 +23045,12 @@
       "lists": "Liste",
       "goToList": "Vai a {{name}}",
       "rename": "Rinomina",
+      "week": "Settimana della lista",
+      "weekHint": "Una scheda portata in questa lista esce lo stesso giorno della settimana, al suo interno.",
+      "weekFrom": "Inizia il",
+      "weekTo": "Finisce il",
+      "weekInvalid": "Una settimana va in avanti e dura al massimo 7 giorni.",
+      "outsideWeek": "fuori dalla settimana",
       "moveLeft": "Sposta a sinistra",
       "moveRight": "Sposta a destra",
       "deleteList": "Elimina lista",
@@ -23073,7 +23079,8 @@
         "dropped": "{{title}} rilasciata in {{group}}.",
         "canceled": "{{title}} è tornata al suo posto.",
         "dateMoved": "Data spostata al {{day}}",
-        "undo": "Annulla"
+        "undo": "Annulla",
+        "kept": "È già dal cliente: la data resta {{day}}"
       }
     },
     "calendar": {

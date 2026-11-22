@@ -21615,6 +21615,12 @@
       "lists": "리스트",
       "goToList": "{{name}}(으)로 이동",
       "rename": "이름 바꾸기",
+      "week": "목록의 주",
+      "weekHint": "이 목록으로 옮긴 카드는 그 주의 같은 요일에 나가요.",
+      "weekFrom": "시작일",
+      "weekTo": "종료일",
+      "weekInvalid": "한 주는 앞으로 가고 최대 7일이에요.",
+      "outsideWeek": "주 밖",
       "moveLeft": "왼쪽으로 이동",
       "moveRight": "오른쪽으로 이동",
       "deleteList": "리스트 삭제",
@@ -21641,7 +21647,8 @@
         "dropped": "{{title}} 카드를 {{group}}에 내려놓았어요.",
         "canceled": "{{title}} 카드가 제자리로 돌아갔어요.",
         "dateMoved": "날짜를 {{day}}(으)로 옮겼어요",
-        "undo": "실행 취소"
+        "undo": "실행 취소",
+        "kept": "이미 고객에게 있어요: 날짜는 {{day}} 그대로예요"
       }
     },
     "calendar": {

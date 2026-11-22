@@ -99,3 +99,24 @@ Cronograma follows it (`moveTo` in `apps/web/src/components/portal/PlanBoard.tsx
   on the phone, so nothing there asks to confirm.
 - The web says it in a short toast, "Data movida para 24/11 · Desfazer"; Desfazer puts back the list, the order and the
   date the card had (none, for one that had none: `PortalMove.date` null clears it).
+
+## Addendum 2026-11-22 (second): a schedule list holds its own week
+
+The week a card is carried into was read from the dates of the cards in the list. One card already with the client,
+whose date the portal keeps, then stretched the list past a week, and every later move into it changed nothing. So a
+schedule list now holds its own week: `PortalList.week`, its first and last day, seven days at most.
+
+- **Where it lives.** `portal_lists.starts_on`/`ends_on` (`EXTRA_COLUMNS`), the contract's `week` on a list,
+  `createList`'s `week`, and `setListWeek` behind `PATCH …/portal/lists/{id}`. The bridge sends it as `semana`
+  (`inicio`, `fim`); a portal that doesn't know it says no week.
+- **Who sets it.** "Nova lista" asks for it (optional), and a list's menu has "Semana da lista". A list made before
+  weeks existed takes it once, at boot, from its own cards that weren't sent to the client, when they fall within a
+  week. From then on the week is the list's, never its cards'.
+- **What reads it.** Only the week decides (`weekMoveFor` in `packages/client/src/lib/portal-week.ts`, both apps):
+  - a card keeps its weekday and time in that week, or takes the week's nearest day when the week has no such weekday;
+  - a card with no date takes the list's own first working day (Monday to Friday) within the week, never a calendar
+    Monday outside it;
+  - the list's head says the week's range.
+- **A card already with the client keeps its date, and says so.** The toast reads "Já está com o cliente: a data
+  continua 10/12 · Desfazer" (a colon: the apps' words take no em dash), and a card whose date falls outside its list's
+  week shows "fora da semana" (`outsideWeek`). The same toast and mark on the phone.

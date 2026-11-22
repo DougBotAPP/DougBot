@@ -21623,6 +21623,12 @@
       "lists": "リスト",
       "goToList": "{{name}}へ移動",
       "rename": "名前を変更",
+      "week": "リストの週",
+      "weekHint": "このリストに移したカードは、その週の同じ曜日に出ます。",
+      "weekFrom": "開始日",
+      "weekTo": "終了日",
+      "weekInvalid": "週は前に進み、最大7日です。",
+      "outsideWeek": "週の外",
       "moveLeft": "左に移動",
       "moveRight": "右に移動",
       "deleteList": "リストを削除",
@@ -21649,7 +21655,8 @@
         "dropped": "{{title}} を {{group}} に置きました。",
         "canceled": "{{title}} は元の位置に戻りました。",
         "dateMoved": "日付を {{day}} に移動しました",
-        "undo": "元に戻す"
+        "undo": "元に戻す",
+        "kept": "すでにクライアントの手元にあります：日付は {{day}} のままです"
       }
     },
     "calendar": {

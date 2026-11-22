@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createFakeEmailSender, createMemoryBlobStore } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, EXTRA_COLUMNS, eq, schema, sql } from "@dougbot/db";
 import {
   announcePortalPost,
   clientDecision,
@@ -317,4 +317,28 @@ test("a send queues the client's notice; the email kind is the client's own, and
   );
   expect(again.sent).toBe(0);
   expect(again.skipped).toBe("answered");
+});
+
+test("a schedule list's own week: kept on the list, changed or cleared, and taken once from its cards by the backfill", async () => {
+  await makeClient();
+  const one = await portal.createList("padaria-aurora", "Semana 1", "plan", { from: "2026-12-03", to: "2026-12-07" });
+  expect(one.week).toEqual({ from: "2026-12-03", to: "2026-12-07" });
+  expect((await portal.setListWeek(one.id, { from: "2026-12-04", to: "2026-12-08" })).week).toEqual({
+    from: "2026-12-04",
+    to: "2026-12-08",
+  });
+  expect((await portal.setListWeek(one.id, null)).week).toBeNull();
+
+  // A list made before weeks existed: the boot's backfill reads its own unsent cards once.
+  const two = await portal.createList("padaria-aurora", "Semana 2");
+  expect(two.week).toBeNull();
+  await portal.createCard("padaria-aurora", { title: "Enquete", list: two.id, date: "2026-12-12T10:00" });
+  await portal.createCard("padaria-aurora", { title: "Receita", list: two.id, date: "2026-12-14" });
+  await portal.createCard("padaria-aurora", { title: "Natal", list: two.id, date: "2026-12-01", item: "post-1" });
+  const backfill = EXTRA_COLUMNS.find((s) => s.startsWith('UPDATE "portal_lists"'));
+  if (!backfill) throw new Error("no backfill");
+  await f.db.execute(sql.raw(backfill));
+  const after = (await portal.lists("padaria-aurora")).find((l) => l.id === two.id);
+  // The sent card's date (the portal's) doesn't count.
+  expect(after?.week).toEqual({ from: "2026-12-12", to: "2026-12-14" });
 });

@@ -115,10 +115,18 @@ export const PORTAL_LIST_KINDS = ["plan", "materials"] as const;
 export type PortalListKind = (typeof PORTAL_LIST_KINDS)[number];
 
 /** A list of a client's: a week of the strategic schedule, or a shelf of the client's materials. */
+/** A schedule list's own week: its first and last day, `YYYY-MM-DD`. */
+export interface PortalWeek {
+  from: string;
+  to: string;
+}
+
 export interface PortalList {
   id: string;
   name: string;
   kind: PortalListKind;
+  /** A schedule list's own week; null or absent: none set (an older portal says none). */
+  week?: PortalWeek | null;
 }
 
 /** A label of the team's own, the same for every client. */
@@ -311,8 +319,10 @@ export interface ApprovalPortal {
   /** A client's lists, in the team's order. */
   lists(client: string): Promise<PortalList[]>;
   /** A list by name: the one that already has it (whatever its capitals), else a new one at the end. */
-  createList(client: string, name: string, kind?: PortalListKind): Promise<PortalList>;
+  createList(client: string, name: string, kind?: PortalListKind, week?: PortalWeek | null): Promise<PortalList>;
   renameList(id: string, name: string): Promise<PortalList>;
+  /** A schedule list's own week (null clears it). */
+  setListWeek(id: string, week: PortalWeek | null): Promise<PortalList>;
   /** Moves a list, with its cards, between the schedule and the client's materials. */
   setListKind(id: string, kind: PortalListKind): Promise<PortalList>;
   /** Every list of the client, once each, in the new order. */
@@ -503,10 +513,18 @@ const CLIENT_COLOR_OUT = Object.fromEntries(
 ) as Record<PortalClientColor, string>;
 const rows = (value: unknown) => (Array.isArray(value) ? (value as Wire[]) : []);
 const strings = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
+const weekOf = (wire: unknown): PortalWeek | null => {
+  const w = wire && typeof wire === "object" ? (wire as Wire) : null;
+  const from = text(w?.inicio);
+  const to = text(w?.fim);
+  return from && to && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) ? { from, to } : null;
+};
+const weekOut = (week: PortalWeek | null) => (week ? { inicio: week.from, fim: week.to } : null);
 const listOf = (wire: Wire): PortalList => ({
   id: String(wire.id),
   name: text(wire.nome) ?? "",
   kind: wire.secao === "materiais" ? "materials" : "plan",
+  week: weekOf(wire.semana),
 });
 const LIST_KIND_OUT: Record<PortalListKind, string> = { plan: "cronograma", materials: "materiais" };
 const labelOf = (wire: Wire): PortalLabel => ({
@@ -670,16 +688,23 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
         ).cartao as Wire,
       ),
     lists: async (client) => rows((await request(`/listas?tenant=${encodeURIComponent(client)}`)).listas).map(listOf),
-    createList: async (client, name, kind = "plan") =>
+    createList: async (client, name, kind = "plan", week = null) =>
       listOf(
         (
           await request("/listas", {
-            json: { tenant: client, nome: name, ...(kind === "plan" ? {} : { secao: LIST_KIND_OUT[kind] }) },
+            json: {
+              tenant: client,
+              nome: name,
+              ...(kind === "plan" ? {} : { secao: LIST_KIND_OUT[kind] }),
+              ...(week ? { semana: weekOut(week) } : {}),
+            },
           })
         ).lista as Wire,
       ),
     renameList: async (id, name) =>
       listOf((await request(`/listas/${encodeURIComponent(id)}`, { json: { nome: name } })).lista as Wire),
+    setListWeek: async (id, week) =>
+      listOf((await request(`/listas/${encodeURIComponent(id)}`, { json: { semana: weekOut(week) } })).lista as Wire),
     setListKind: async (id, kind) =>
       listOf(
         (await request(`/listas/${encodeURIComponent(id)}`, { json: { secao: LIST_KIND_OUT[kind] } })).lista as Wire,
@@ -902,12 +927,12 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
       check();
       return [...(lists.get(client) ?? [])];
     },
-    createList: async (client, name, kind = "plan") => {
+    createList: async (client, name, kind = "plan", week = null) => {
       check();
       const of = lists.get(client) ?? [];
       const same = of.find((l) => l.name.toLowerCase() === name.toLowerCase());
       if (same) return same;
-      const list: PortalList = { id: next("l-"), name, kind };
+      const list: PortalList = { id: next("l-"), name, kind, week };
       lists.set(client, [...of, list]);
       return list;
     },
@@ -921,6 +946,13 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
         }
       }
       throw new ApprovalPortalError(404, "list not found");
+    },
+    setListWeek: async (id, week) => {
+      check();
+      const list = [...lists.values()].flat().find((l) => l.id === id);
+      if (!list) throw new ApprovalPortalError(404, "list not found");
+      list.week = week;
+      return list;
     },
     setListKind: async (id, kind) => {
       check();

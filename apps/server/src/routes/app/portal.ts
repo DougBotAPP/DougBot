@@ -213,7 +213,17 @@ const ListKind = z.enum(PORTAL_LIST_KINDS).openapi({
   description:
     "`plan`: a list of the strategic schedule. `materials`: the client's materials (logins, links), no work.",
 });
-const List = z.object({ id: z.string(), name: z.string(), kind: ListKind }).openapi("PortalList");
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A schedule list's own week: its first and last day, at most a week apart. */
+const Week = z
+  .object({ from: Day, to: Day })
+  .refine((w) => w.from <= w.to && (Date.parse(w.to) - Date.parse(w.from)) / 86_400_000 <= 6, {
+    message: "A week runs forward, seven days at most",
+  })
+  .openapi("PortalWeek");
+const List = z
+  .object({ id: z.string(), name: z.string(), kind: ListKind, week: Week.nullable().optional() })
+  .openapi("PortalList");
 const Label = z.object({ id: z.string(), name: z.string(), color: z.enum(PORTAL_LABEL_COLORS) }).openapi("PortalLabel");
 const ListName = z.string().trim().min(1).max(80);
 const LabelName = z.string().trim().min(1).max(40);
@@ -984,15 +994,15 @@ export function portalRoutes(deps: AppDeps) {
       summary: "Add a list to a client's schedule; a name it already has answers that list (assign_work)",
       request: {
         params: OrgParams.extend({ client: ClientId }),
-        body: body(z.object({ name: ListName, kind: ListKind.optional() })),
+        body: body(z.object({ name: ListName, kind: ListKind.optional(), week: Week.nullable().optional() })),
       },
       responses: { 200: json(z.object({ list: List })), 502: unavailable, ...errors, 404: off },
     }),
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
-      const { name, kind } = c.req.valid("json");
-      const out = await guarded(c, (portal) => portal.createList(client, name, kind));
+      const { name, kind, week } = c.req.valid("json");
+      const out = await guarded(c, (portal) => portal.createList(client, name, kind, week ?? null));
       return out.ok ? c.json({ list: out.value }, 200) : out.response;
     },
   );
@@ -1024,13 +1034,15 @@ export function portalRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/portal/lists/{listId}",
       tags,
       security,
-      summary: "Rename a list, or move it between the schedule and the client's materials (assign_work)",
+      summary: "Rename a list, set its week, or move it between the schedule and the client's materials (assign_work)",
       request: {
         params: OrgParams.extend({ listId: ListId }),
         body: body(
           z
-            .object({ name: ListName.optional(), kind: ListKind.optional() })
-            .refine((v) => v.name !== undefined || v.kind !== undefined, { message: "Give a name or a kind" }),
+            .object({ name: ListName.optional(), kind: ListKind.optional(), week: Week.nullable().optional() })
+            .refine((v) => v.name !== undefined || v.kind !== undefined || v.week !== undefined, {
+              message: "Give a name, a kind or a week",
+            }),
         ),
       },
       responses: { 200: json(z.object({ list: List })), 502: unavailable, ...errors, 404: off },
@@ -1038,9 +1050,10 @@ export function portalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, listId } = c.req.valid("param");
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
-      const { name, kind } = c.req.valid("json");
+      const { name, kind, week } = c.req.valid("json");
       const out = await guarded(c, async (portal) => {
         let list = name !== undefined ? await portal.renameList(listId, name) : null;
+        if (week !== undefined) list = await portal.setListWeek(listId, week);
         if (kind !== undefined) list = await portal.setListKind(listId, kind);
         return list as NonNullable<typeof list>;
       });

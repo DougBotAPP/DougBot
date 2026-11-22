@@ -195,6 +195,7 @@ import type {
   PortalOverview,
   PortalPlan,
   PortalSendInput,
+  PortalWeek,
   Proposal,
   ProposalEdits,
   ReactionCount,
@@ -8274,10 +8275,10 @@ export function usePortalLists(orgId: string, client: string) {
   const done = { meta: { silent: true }, onSettled: () => refreshPortal(qc, orgId) } as const;
   return {
     create: useMutation({
-      mutationFn: (input: string | { name: string; kind: PortalListKind }) =>
+      mutationFn: (input: string | { name: string; kind: PortalListKind; week?: PortalWeek | null }) =>
         typeof input === "string"
           ? portalOf(api).createList(orgId, client, input)
-          : portalOf(api).createList(orgId, client, input.name, input.kind),
+          : portalOf(api).createList(orgId, client, input.name, input.kind, input.week),
       ...done,
     }),
     /**
@@ -8285,15 +8286,22 @@ export function usePortalLists(orgId: string, client: string) {
      * end, so the order is set right after, from the schedule as it is now. The team moves it from there.
      */
     createFirst: useMutation({
-      mutationFn: async (input: string | { name: string; kind: PortalListKind }) => {
+      mutationFn: async (input: string | { name: string; kind: PortalListKind; week?: PortalWeek | null }) => {
         const portal = portalOf(api);
-        const { name, kind } = typeof input === "string" ? { name: input, kind: "plan" as const } : input;
-        const list = await portal.createList(orgId, client, name, kind);
+        const { name, kind, week } =
+          typeof input === "string" ? { name: input, kind: "plan" as const, week: null } : input;
+        const list = await portal.createList(orgId, client, name, kind, week);
         const plan = await portal.plan(orgId, client);
         const ids = [list.id, ...plan.lists.map((l) => l.id).filter((id) => id !== list.id)];
         if (ids.length > 1) await portal.orderLists(orgId, client, ids);
         return list;
       },
+      ...done,
+    }),
+    /** A schedule list's own week (null clears it). */
+    week: useMutation({
+      mutationFn: (input: { listId: string; week: PortalWeek | null }) =>
+        portalOf(api).setListWeek(orgId, input.listId, input.week),
       ...done,
     }),
     rename: useMutation({

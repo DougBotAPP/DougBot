@@ -22217,6 +22217,12 @@
       "lists": "Listeler",
       "goToList": "{{name}} listesine git",
       "rename": "Yeniden adlandır",
+      "week": "Listenin haftası",
+      "weekHint": "Bu listeye taşınan kart, o haftanın aynı gününde çıkar.",
+      "weekFrom": "Başlangıç",
+      "weekTo": "Bitiş",
+      "weekInvalid": "Bir hafta ileri doğru gider ve en fazla 7 gündür.",
+      "outsideWeek": "hafta dışında",
       "moveLeft": "Sola taşı",
       "moveRight": "Sağa taşı",
       "deleteList": "Listeyi sil",
@@ -22244,7 +22250,8 @@
         "dropped": "{{title}} şuraya bırakıldı: {{group}}.",
         "canceled": "{{title}} yerine döndü.",
         "dateMoved": "Tarih {{day}} tarihine taşındı",
-        "undo": "Geri al"
+        "undo": "Geri al",
+        "kept": "Zaten müşteride: tarih {{day}} olarak kalıyor"
       }
     },
     "calendar": {

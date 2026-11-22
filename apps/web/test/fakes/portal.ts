@@ -365,10 +365,11 @@ export function createFakePortal(
         return clone({
           client,
           state: fake.state,
-          lists: lists.map(({ id, name, kind }) => ({
+          lists: lists.map(({ id, name, kind, week }) => ({
             id,
             name,
             kind: kind ?? "plan",
+            week: week ?? null,
             cards: cards.filter((c) => c.list === id),
           })),
           unlisted: cards.filter((c) => !c.list || !known.has(c.list)),
@@ -457,14 +458,29 @@ export function createFakePortal(
         const cards = new Set(fake.cards.map((c) => c.id));
         return clone(fake.tasks.filter((ref) => cards.has(ref.cardId)));
       },
-      createList: async (orgId, client, name, kind) => {
-        log("portal.createList", orgId, client, name, ...(kind && kind !== "plan" ? [kind] : []));
+      createList: async (orgId, client, name, kind, week) => {
+        log(
+          "portal.createList",
+          orgId,
+          client,
+          name,
+          ...(kind && kind !== "plan" ? [kind] : []),
+          ...(week ? [week] : []),
+        );
         guard();
         const same = fake.lists.find((l) => l.client === client && l.name.toLowerCase() === name.trim().toLowerCase());
-        if (same) return { id: same.id, name: same.name, kind: same.kind ?? "plan" };
-        const list = { id: `l-${hex()}`, name: name.trim(), client, kind: kind ?? "plan" };
+        if (same) return { id: same.id, name: same.name, kind: same.kind ?? "plan", week: same.week ?? null };
+        const list = { id: `l-${hex()}`, name: name.trim(), client, kind: kind ?? "plan", week: week ?? null };
         fake.lists.push(list);
-        return { id: list.id, name: list.name, kind: list.kind };
+        return { id: list.id, name: list.name, kind: list.kind, week: list.week };
+      },
+      setListWeek: async (orgId, listId, week) => {
+        log("portal.setListWeek", orgId, listId, week);
+        guard();
+        const list = fake.lists.find((l) => l.id === listId);
+        if (!list) throw new ApiError(400, "portal.refused", "No such list");
+        list.week = week;
+        return { id: list.id, name: list.name, kind: list.kind ?? "plan", week };
       },
       orderLists: async (orgId, client, ids) => {
         log("portal.orderLists", orgId, client, ids);

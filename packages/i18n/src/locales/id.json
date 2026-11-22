@@ -21725,6 +21725,12 @@
       "lists": "Daftar",
       "goToList": "Buka {{name}}",
       "rename": "Ganti nama",
+      "week": "Minggu daftar",
+      "weekHint": "Kartu yang dipindah ke daftar ini terbit di hari yang sama dalam minggu itu.",
+      "weekFrom": "Mulai",
+      "weekTo": "Berakhir",
+      "weekInvalid": "Satu minggu berjalan maju dan paling lama 7 hari.",
+      "outsideWeek": "di luar minggu",
       "moveLeft": "Pindahkan ke kiri",
       "moveRight": "Pindahkan ke kanan",
       "deleteList": "Hapus daftar",
@@ -21751,7 +21757,8 @@
         "dropped": "{{title}} diletakkan di {{group}}.",
         "canceled": "{{title}} kembali ke tempatnya.",
         "dateMoved": "Tanggal dipindah ke {{day}}",
-        "undo": "Urungkan"
+        "undo": "Urungkan",
+        "kept": "Sudah di klien: tanggalnya tetap {{day}}"
       }
     },
     "calendar": {

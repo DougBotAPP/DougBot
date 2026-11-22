@@ -984,7 +984,13 @@ async function seedSchedule() {
   const year = now.getUTCFullYear();
   const date = (day: number) => `${year}-12-${String(day).padStart(2, "0")}`;
   const lists = [];
-  for (const name of WEEKS) lists.push(await portal.createList("aurora", name, "plan"));
+  // Each list its own week, Thursday to Monday as the mock draws them (3–7, 10–14, 17–21 Dec): where a card carried
+  // into it goes and the range its head says (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22).
+  for (const [i, name] of WEEKS.entries()) {
+    const week = { from: date(3 + i * 7), to: date(7 + i * 7) };
+    const list = await portal.createList("aurora", name, "plan", week);
+    lists.push(list.week ? list : await portal.setListWeek(list.id, week));
+  }
   const labels = await portal.labels();
   const boost = labels.find((l) => l.name === "Impulsionar") ?? (await portal.createLabel("Impulsionar", "green"));
   const existing = new Set((await portal.cards("aurora")).map((c) => c.title));

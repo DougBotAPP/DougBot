@@ -22288,6 +22288,12 @@
       "lists": "Listen",
       "goToList": "Zu {{name}}",
       "rename": "Umbenennen",
+      "week": "Woche der Liste",
+      "weekHint": "Eine Karte, die in diese Liste kommt, geht am selben Wochentag darin raus.",
+      "weekFrom": "Beginnt am",
+      "weekTo": "Endet am",
+      "weekInvalid": "Eine Woche läuft vorwärts und hat höchstens 7 Tage.",
+      "outsideWeek": "außerhalb der Woche",
       "moveLeft": "Nach links verschieben",
       "moveRight": "Nach rechts verschieben",
       "deleteList": "Liste löschen",
@@ -22315,7 +22321,8 @@
         "dropped": "{{title}} in {{group}} abgelegt.",
         "canceled": "{{title}} ist wieder am alten Platz.",
         "dateMoved": "Datum auf den {{day}} verschoben",
-        "undo": "Rückgängig"
+        "undo": "Rückgängig",
+        "kept": "Schon beim Kunden: das Datum bleibt der {{day}}"
       }
     },
     "calendar": {

@@ -22472,6 +22472,12 @@
       "lists": "Lijsten",
       "goToList": "Naar {{name}}",
       "rename": "Naam wijzigen",
+      "week": "Week van de lijst",
+      "weekHint": "Een kaart die naar deze lijst gaat, gaat op dezelfde weekdag binnen die week uit.",
+      "weekFrom": "Begint op",
+      "weekTo": "Eindigt op",
+      "weekInvalid": "Een week loopt vooruit en duurt hoogstens 7 dagen.",
+      "outsideWeek": "buiten de week",
       "moveLeft": "Naar links verplaatsen",
       "moveRight": "Naar rechts verplaatsen",
       "deleteList": "Lijst verwijderen",
@@ -22499,7 +22505,8 @@
         "dropped": "{{title}} neergezet in {{group}}.",
         "canceled": "{{title}} ging terug.",
         "dateMoved": "Datum verplaatst naar {{day}}",
-        "undo": "Ongedaan maken"
+        "undo": "Ongedaan maken",
+        "kept": "Ligt al bij de klant: de datum blijft {{day}}"
       }
     },
     "calendar": {

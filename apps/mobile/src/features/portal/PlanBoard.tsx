@@ -1,6 +1,7 @@
 import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan } from "@dougbot/client";
 import { keys, useMovePortalCard, usePortalLists, useSavePortalCard } from "@dougbot/client";
 import { portalClientName, portalDayOf, portalOrderAt, portalPlaceAt, portalWhen } from "@dougbot/client/lib/portal";
+import { outsideWeek, type WeekMove, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ComponentRef, memo, useEffect, useRef, useState } from "react";
@@ -53,7 +54,6 @@ import {
   glassBoardPaint,
   LABEL_COLOR,
   LABEL_INK,
-  listSpan,
   listsFor,
   orderAfterDrop,
   orderNudged,
@@ -148,6 +148,7 @@ export function PlanBoard({
   const failed = usePortalFailed();
   const lists = usePortalLists(orgId, client);
   const moveCard = useMovePortalCard(orgId, client);
+  const sayWeekMove = useSayWeekMove();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   // The lists' own box, not the window's: a list fits what the board was given (a split screen, a sheet), and a list
@@ -204,10 +205,17 @@ export function PlanBoard({
       const others = col.group.cards.filter((x) => x.id !== id);
       // Carried to another week, it goes out on that week's same weekday: the day the lifted card said (`HeldCard`).
       const card = toL !== fromL ? all.flatMap((g) => g.cards).find((x) => x.id === id) : undefined;
-      const date = card ? weekMoveOf(card, col.group.cards) : null;
+      // Only the list's own week decides (`weekMoveFor`): a card with the client keeps its date and the toast says so.
+      const outcome = card ? weekMoveFor(card, col.group.week) : null;
+      const date = outcome?.kind === "moved" ? outcome.date : null;
       moveCard.mutate(
         { cardId: id, list: col.group.id, ...portalPlaceAt(others, toI), ...(date ? { date } : {}) },
-        { onError: failed },
+        {
+          onError: failed,
+          onSuccess: () => {
+            if (card && outcome) sayWeekMove(outcome, () => moveCard.mutate(backOf(card, date), { onError: failed }));
+          },
+        },
       );
       return true;
     },
@@ -553,7 +561,7 @@ function HeldCard({
 }) {
   const over = useHeldCardOver();
   const col = over >= 0 && over !== from ? columns[over] : undefined;
-  const dayTo = col?.kind === "list" ? weekMoveOf(card, col.group.cards) : null;
+  const dayTo = col?.kind === "list" ? weekMoveOf(card, col.group.week) : null;
   return (
     <BoardCard
       w={w}
@@ -718,8 +726,8 @@ function ListColumn({
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const glass = glassLook(scheme, "card");
-  const span = material ? null : listSpan(group.cards);
-  const dates = span ? spanWords(i18n.language, span.from, span.to) : null;
+  // Its own week, never its cards' dates (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22).
+  const dates = material || !group.week ? null : spanWords(i18n.language, group.week.from, group.week.to);
   const listRef = useAnimatedRef<Animated.View>();
   const slid = useListSlide(live ? listIndex : -1, step);
   const [adding, setAdding] = useState(false);
@@ -861,6 +869,7 @@ function ListColumn({
                   onMove={onMove}
                   labels={labels}
                   dragged={dragged}
+                  outside={outsideWeek(card, group.week)}
                 />
               </DragCard>
             ) : (
@@ -873,6 +882,7 @@ function ListColumn({
                 material={material}
                 onMove={null}
                 labels={labels}
+                outside={outsideWeek(card, group.week)}
               />
             ),
           )}
@@ -987,6 +997,7 @@ export const BoardCard = memo(function BoardCard({
   onAction,
   labels = [],
   dayTo = null,
+  outside = false,
 }: {
   w: PortalWords;
   card: PlanCard;
@@ -996,6 +1007,8 @@ export const BoardCard = memo(function BoardCard({
   onMove: ((card: PlanCard) => void) | null;
   /** Lifted over another week: the date it would take there, said after its own ("5 dez → 12 dez"). */
   dayTo?: string | null;
+  /** Already with the client, its date outside its list's week (`outsideWeek`): "fora da semana", as on the web. */
+  outside?: boolean;
   /** In a column that already names the stage (the Quadro): the type takes the stage's place beside the dot. */
   typeFirst?: boolean;
   /** Set while the card is being dragged by a gesture around it: the press that ends the drag opens nothing. */
@@ -1005,7 +1018,7 @@ export const BoardCard = memo(function BoardCard({
   /** The board's labels: the card's show as small colored tags over its title, as Trello's. */
   labels?: readonly PortalLabel[];
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
   const ink = glassInk(scheme);
   const dark = scheme === "dark";
@@ -1144,6 +1157,9 @@ export const BoardCard = memo(function BoardCard({
                 </RNText>
               </View>
             ) : null}
+            {outside ? (
+              <RNText style={[styles.factWord, { color: c.amber }]}>{t("portal.plan.outsideWeek")}</RNText>
+            ) : null}
             {facts.map((f) => (
               <View key={f.icon} style={styles.fact}>
                 <Icon name={f.icon} size={13} color={ink.ink2} />
@@ -1196,11 +1212,15 @@ function useMoveCard(client: string, plan: PortalPlan) {
   const failed = usePortalFailed();
   const move = useMovePortalCard(orgId, client);
   const save = useSavePortalCard(orgId);
+  const sayWeekMove = useSayWeekMove();
   const toList = async (card: PlanCard) => {
     const lists = listsFor(plan, card);
     // As a drag does: carried to another week, it goes out on that week's same weekday, said under the list's name.
-    const dateIn = (list: PortalList & { cards: PlanCard[] }) =>
-      list.id === card.list ? null : weekMoveOf(card, list.cards);
+    const outcomeIn = (list: PortalList) => (list.id === card.list ? null : weekMoveFor(card, list.week));
+    const dateIn = (list: PortalList) => {
+      const outcome = outcomeIn(list);
+      return outcome?.kind === "moved" ? outcome.date : null;
+    };
     const options = [
       ...lists.map((l) => {
         const to = dateIn(l);
@@ -1220,11 +1240,19 @@ function useMoveCard(client: string, plan: PortalPlan) {
     if (list === card.list) return;
     const target = list === null ? undefined : lists.find((l) => l.id === list);
     const others = (list === null ? plan.unlisted : (target?.cards ?? [])).filter((x) => x.id !== card.id);
-    const date = target ? dateIn(target) : null;
+    const outcome = target ? outcomeIn(target) : null;
+    const date = outcome?.kind === "moved" ? outcome.date : null;
     const name = options.find((o) => o.key === key)?.label ?? "";
     move.mutate(
       { cardId: card.id, list, order: portalOrderAt(others, others.length), ...(date ? { date } : {}) },
-      { onSuccess: () => toast({ title: w.moved(name), icon: "check" }), onError: failed },
+      {
+        onSuccess: () => {
+          // The week's toast says the date (moved or kept, with Desfazer); else the plain "moved to".
+          if (!(outcome && sayWeekMove(outcome, () => move.mutate(backOf(card, date), { onError: failed }))))
+            toast({ title: w.moved(name), icon: "check" });
+        },
+        onError: failed,
+      },
     );
   };
   const toLabel = async (card: PlanCard) => {
@@ -1594,3 +1622,34 @@ const styles = StyleSheet.create({
   },
   trashWord: { color: "#FFFFFF", fontWeight: "600" },
 });
+
+/** Where a moved card goes back to on "Desfazer": its list, its order and, when the move changed it, its date. */
+const backOf = (card: PlanCard, date: string | null) => ({
+  cardId: card.id,
+  list: card.list ?? null,
+  order: card.order,
+  ...(date ? { date: card.date ?? null } : {}),
+});
+
+/**
+ * The toast a card carried to another week says, as the web's (`weekMoveFor`): "Data movida para 24/11" or, for a card
+ * already with the client, "Já está com o cliente: a data continua 10/12", with Desfazer. False: nothing to say.
+ */
+function useSayWeekMove() {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  return (outcome: WeekMove, undo: () => void): boolean => {
+    if (!outcome) return false;
+    const date = outcome.kind === "moved" ? outcome.date : outcome.day;
+    const [, m = "1", d = "1"] = date.slice(0, 10).split("-");
+    const day = new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
+      new Date(2000, Number(m) - 1, Number(d)),
+    );
+    toast({
+      title: t(outcome.kind === "moved" ? "portal.plan.drag.dateMoved" : "portal.plan.drag.kept", { day }),
+      icon: outcome.kind === "moved" ? "check" : "calendar",
+      action: { label: t("portal.plan.drag.undo"), onPress: undo },
+    });
+    return true;
+  };
+}

@@ -9157,10 +9157,21 @@ export interface PortalComment {
 export type PortalListKind = "plan" | "materials";
 
 /** A list of a client's: a week of the strategic schedule, or a shelf of the client's materials. */
+/** A schedule list's own week: its first and last day, `YYYY-MM-DD`. */
+export interface PortalWeek {
+  from: string;
+  to: string;
+}
+
 export interface PortalList {
   id: string;
   name: string;
   kind: PortalListKind;
+  /**
+   * A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22): its head's range
+   * and the date a card carried into it takes. Null or absent: none set (an older server says nothing).
+   */
+  week?: PortalWeek | null;
 }
 
 export type PortalLabelColor =

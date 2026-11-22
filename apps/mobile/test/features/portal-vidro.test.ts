@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PortalColumn } from "@dougbot/client";
+import { outsideWeek, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import {
   approvedShare,
   boxDay,
@@ -83,66 +84,53 @@ describe("the redesign's portal board (docs/adr/doug-0057-redesign-vidro-celular
     expect(spanWords("pt-BR", "2026-12-03", "2026-12-03")).toBe("3 dez");
   });
 
+  // A list's own week decides, never its cards' dates (docs/adr/doug-0057-redesign-vidro-celular.md, addendum
+  // 2026-11-22). The seed's weeks run Thursday to Monday: 3–7, 10–14 and 17–21 Dec 2026.
+  const week1 = { from: "2026-12-03", to: "2026-12-07" };
+  const week2 = { from: "2026-12-10", to: "2026-12-14" };
+  const week3 = { from: "2026-12-17", to: "2026-12-21" };
+  const card = { id: "c", date: "2026-12-05", postOn: "2026-12-05", item: null, done: false, material: false };
+
   test("a card carried to another week's list goes out on the same weekday of that week, at the same time", () => {
-    const card = { id: "c", date: "2026-12-05", item: null, done: false, material: false };
-    const week2 = [
-      { id: "a", postOn: "2026-12-10" },
-      { id: "b", postOn: "2026-12-12T09:00" },
-    ];
-    // The mockups' "5 dez → 12 dez": a Saturday carried to the week of 10 to 12 Dec is that week's Saturday.
+    // The mockups' "5 dez → 12 dez": a Saturday carried to the week of 10 to 14 Dec is that week's Saturday.
     expect(weekMoveOf(card, week2)).toBe("2026-12-12");
-    // The time, and whatever the portal wrote after the day, stay.
     expect(weekMoveOf({ ...card, date: "2026-12-05T10:00" }, week2)).toBe("2026-12-12T10:00");
-    // Back a week, and two weeks ahead.
-    expect(weekMoveOf({ ...card, date: "2026-12-12" }, [{ id: "a", postOn: "2026-12-03" }])).toBe("2026-12-05");
-    expect(
-      weekMoveOf(card, [
-        { id: "a", postOn: "2026-12-17" },
-        { id: "b", postOn: "2026-12-21" },
-      ]),
-    ).toBe("2026-12-19");
-    // Across a month and a year.
-    expect(weekMoveOf({ ...card, date: "2026-12-29" }, [{ id: "a", postOn: "2027-01-05" }])).toBe("2027-01-05");
+    // Back a week, two weeks ahead, across a year.
+    expect(weekMoveOf({ ...card, date: "2026-12-12" }, week1)).toBe("2026-12-05");
+    expect(weekMoveOf(card, week3)).toBe("2026-12-19");
+    expect(weekMoveOf({ ...card, date: "2026-12-29" }, { from: "2027-01-04", to: "2027-01-08" })).toBe("2027-01-05");
+    // A weekday the list's week doesn't have (Wednesday, in a Thursday-to-Monday week): its nearest day.
+    expect(weekMoveOf({ ...card, date: "2026-12-09" }, week3)).toBe("2026-12-17");
   });
 
-  test("a card with no date yet takes that week's first working day, Monday", () => {
-    const card = { id: "c", date: null, item: null, done: false, material: false };
-    // 10 to 12 Dec 2026 (Thursday to Saturday): that week's Monday is 7 Dec.
-    expect(
-      weekMoveOf(card, [
-        { id: "a", postOn: "2026-12-10" },
-        { id: "b", postOn: "2026-12-12T09:00" },
-      ]),
-    ).toBe("2026-12-07");
-    // A list with no dated post says no week.
-    expect(weekMoveOf(card, [{ id: "a", postOn: null }])).toBeNull();
+  test("a card with no date yet takes the list's own first working day, from its week", () => {
+    const undated = { ...card, date: null, postOn: null };
+    // Thursday to Monday: the first working day is its Thursday, never the calendar Monday before it.
+    expect(weekMoveOf(undated, week2)).toBe("2026-12-10");
+    // A week starting on a Saturday: its Monday.
+    expect(weekMoveOf(undated, { from: "2026-12-12", to: "2026-12-18" })).toBe("2026-12-14");
+    // A list with no week says nothing.
+    expect(weekMoveOf(undated, null)).toBeNull();
   });
 
-  test("a card keeps its date where the list isn't one other week, or the card isn't the team's to move", () => {
-    const card = { id: "c", date: "2026-12-05", item: null, done: false, material: false };
-    const week2 = [{ id: "a", postOn: "2026-12-10" }];
-    // Already that week; a list with no dated post; a list of more than a week.
-    expect(
-      weekMoveOf(card, [
-        { id: "a", postOn: "2026-12-03" },
-        { id: "b", postOn: "2026-12-07" },
-      ]),
-    ).toBeNull();
-    expect(weekMoveOf(card, [{ id: "a", postOn: null }])).toBeNull();
-    expect(weekMoveOf(card, [])).toBeNull();
-    expect(
-      weekMoveOf(card, [
-        { id: "a", postOn: "2026-12-08" },
-        { id: "b", postOn: "2026-12-20" },
-      ]),
-    ).toBeNull();
-    // Its own date in the list doesn't count.
-    expect(weekMoveOf(card, [{ id: "c", postOn: "2026-12-05" }, ...week2])).toBe("2026-12-12");
-    // Words, sent to the portal, finished, a material.
-    expect(weekMoveOf({ ...card, date: "semana que vem" }, week2)).toBeNull();
-    expect(weekMoveOf({ ...card, item: "post-1" }, week2)).toBeNull();
+  test("a card already with the client keeps its date and says so; another moved after it still moves", () => {
+    // QA's repro: "Natal no Café Aurora" (sent, 10 Dec) into Semana 3, then "Enquete" (12 Dec) into Semana 3.
+    const natal = { ...card, id: "natal", date: "2026-12-10", postOn: "2026-12-10", item: "post-1" };
+    expect(weekMoveFor(natal, week3)).toEqual({ kind: "kept", day: "2026-12-10" });
+    expect(outsideWeek(natal, week3)).toBe(true);
+    expect(outsideWeek(natal, week2)).toBe(false);
+    const enquete = { ...card, id: "enquete", date: "2026-12-12", postOn: "2026-12-12" };
+    expect(weekMoveFor(enquete, week3)).toEqual({ kind: "moved", date: "2026-12-19" });
+  });
+
+  test("a card keeps its date in its own week, without a list week, in words, finished or a material", () => {
+    expect(weekMoveOf(card, week1)).toBeNull();
+    expect(weekMoveOf(card, null)).toBeNull();
+    expect(weekMoveOf({ ...card, date: "semana que vem", postOn: null }, week2)).toBeNull();
     expect(weekMoveOf({ ...card, done: true }, week2)).toBeNull();
     expect(weekMoveOf({ ...card, material: true }, week2)).toBeNull();
+    // Sent to the client: not moved (`weekMoveFor` says it is kept).
+    expect(weekMoveOf({ ...card, item: "post-1" }, week2)).toBeNull();
   });
 
   test("a card's editor says its days with the weekday and the hour as people say it", () => {

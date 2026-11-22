@@ -387,6 +387,23 @@ test("the strategic schedule: lists the team names, cards with labels and member
   const order = await api("/portal/clients/acme/lists/order", { method: "PUT", json: { ids: [week2, week1] } });
   expect(order.status).toBe(200);
   expect((await api(`/portal/lists/${week2}`, { method: "PATCH", json: { name: "Week two" } })).status).toBe(200);
+  // Its own week: seven days at most, running forward; null clears it.
+  const weekSet = await api(`/portal/lists/${week2}`, {
+    method: "PATCH",
+    json: { week: { from: "2026-12-10", to: "2026-12-14" } },
+  });
+  expect(weekSet.status).toBe(200);
+  expect(((await weekSet.json()) as { list: { week: unknown } }).list.week).toEqual({
+    from: "2026-12-10",
+    to: "2026-12-14",
+  });
+  for (const week of [
+    { from: "2026-12-10", to: "2026-12-20" },
+    { from: "2026-12-14", to: "2026-12-10" },
+    { from: "10/12", to: "14/12" },
+  ])
+    expect((await api(`/portal/lists/${week2}`, { method: "PATCH", json: { week } })).status).toBe(400);
+  expect((await api(`/portal/lists/${week2}`, { method: "PATCH", json: { week: null } })).status).toBe(200);
   const commented = await api(`/portal/cards/${card}/comments`, { json: { text: "Edited: link" } });
   expect(commented.status).toBe(200);
 

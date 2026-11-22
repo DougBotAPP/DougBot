@@ -21808,6 +21808,12 @@
       "lists": "列表",
       "goToList": "前往 {{name}}",
       "rename": "重命名",
+      "week": "列表的周",
+      "weekHint": "移到这个列表的卡片，会在这一周的同一个星期几发布。",
+      "weekFrom": "开始于",
+      "weekTo": "结束于",
+      "weekInvalid": "一周往后排，最多 7 天。",
+      "outsideWeek": "不在这一周",
       "moveLeft": "向左移动",
       "moveRight": "向右移动",
       "deleteList": "删除列表",
@@ -21834,7 +21840,8 @@
         "dropped": "已将 {{title}} 放到 {{group}}。",
         "canceled": "{{title}} 已回到原位。",
         "dateMoved": "日期已移到 {{day}}",
-        "undo": "撤销"
+        "undo": "撤销",
+        "kept": "已经在客户那里：日期仍是 {{day}}"
       }
     },
     "calendar": {

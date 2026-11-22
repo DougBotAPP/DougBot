@@ -2163,10 +2163,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
       toSchedule: (orgId) => request<{ items: PortalItem[] }>(`${org(orgId)}/portal/to-schedule`),
       tasks: async (orgId) => (await request<{ tasks: PortalTaskRef[] }>(`${org(orgId)}/portal/tasks`)).tasks,
-      createList: async (orgId, client, name, kind) =>
+      createList: async (orgId, client, name, kind, week) =>
         (
           await request<{ list: PortalList }>(`${org(orgId)}/portal/clients/${enc(client)}/lists`, {
-            json: { name, ...(kind ? { kind } : {}) },
+            json: { name, ...(kind ? { kind } : {}), ...(week ? { week } : {}) },
           })
         ).list,
       orderLists: async (orgId, client, ids) =>
@@ -2181,6 +2181,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           await request<{ list: PortalList }>(`${org(orgId)}/portal/lists/${enc(listId)}`, {
             method: "PATCH",
             json: { name },
+          })
+        ).list,
+      setListWeek: async (orgId, listId, week) =>
+        (
+          await request<{ list: PortalList }>(`${org(orgId)}/portal/lists/${enc(listId)}`, {
+            method: "PATCH",
+            json: { week },
           })
         ).list,
       setListKind: async (orgId, listId, kind) =>

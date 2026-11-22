@@ -14,6 +14,7 @@ import type {
   PortalPlan,
   PortalStatus,
   PortalType,
+  PortalWeek,
 } from "@dougbot/client";
 import { previewKindOfName } from "@dougbot/client/lib/files";
 import {
@@ -152,13 +153,20 @@ export interface PlanGroup {
   id: string | null;
   name: string | null;
   cards: PlanCard[];
+  /** A schedule list's own week (`PortalList.week`): its head's range and where a card carried into it goes. */
+  week?: PortalWeek | null;
 }
 
 /** A section of the schedule (its lists, then the cards in no list) or of the client's materials (lists only). */
 export function planGroups(plan: PortalPlan, kind: PortalListKind): PlanGroup[] {
   const lists: PlanGroup[] = plan.lists
     .filter((l) => l.kind === kind)
-    .map((l) => ({ id: l.id, name: l.name, cards: [...l.cards].sort((a, b) => a.order - b.order) }));
+    .map((l) => ({
+      id: l.id,
+      name: l.name,
+      cards: [...l.cards].sort((a, b) => a.order - b.order),
+      week: l.week ?? null,
+    }));
   if (kind === "plan" && plan.unlisted.length > 0) {
     lists.push({ id: null, name: null, cards: [...plan.unlisted].sort((a, b) => a.order - b.order) });
   }

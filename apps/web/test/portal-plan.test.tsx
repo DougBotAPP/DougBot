@@ -1084,66 +1084,114 @@ describe("the client's materials (ADR 9001 §20)", () => {
 // A card carried to another week (docs/adr/doug-0057-redesign-vidro-celular.md item 9, the web as the phone): the
 // lists are weeks, so it goes out on that week's same weekday and time (`weekMoveOf`, packages/client).
 describe("a card carried to another week takes that week's date", () => {
+  // Each list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22), never its cards' dates.
   const weeks = (portal: FakePortal) => {
     fill(portal);
+    portal.lists = [
+      { id: "l-000001", name: "Semana 1", client: "acme", week: { from: "2026-12-03", to: "2026-12-07" } },
+      { id: "l-000002", name: "Semana 2", client: "acme", week: { from: "2026-12-10", to: "2026-12-14" } },
+      { id: "l-000003", name: "Semana 3", client: "acme", week: { from: "2026-12-17", to: "2026-12-21" } },
+    ];
     portal.cards = [
       portalCard({
         id: "c-000011",
         client: "acme",
-        title: "Reel do treino",
+        title: "5 jeitos",
         list: "l-000001",
         order: 1,
-        date: "2026-11-04T18:00",
+        date: "2026-12-05T18:00",
       }),
       portalCard({
         id: "c-000012",
         client: "acme",
-        title: "Carrossel",
-        list: "l-000001",
-        order: 2,
-        date: "2026-11-05",
+        title: "Natal no Café Aurora",
+        list: "l-000002",
+        order: 1,
+        date: "2026-12-10",
         item: "p1",
       }),
-      portalCard({ id: "c-000013", client: "acme", title: "Story", list: "l-000002", order: 1, date: "2026-11-11" }),
-      portalCard({ id: "c-000014", client: "acme", title: "Ideia solta", order: 5 }),
+      portalCard({ id: "c-000013", client: "acme", title: "Enquete", list: "l-000002", order: 2, date: "2026-12-12" }),
+      portalCard({
+        id: "c-000014",
+        client: "acme",
+        title: "Presentes",
+        list: "l-000003",
+        order: 1,
+        date: "2026-12-17",
+      }),
+      portalCard({ id: "c-000015", client: "acme", title: "Ideia solta", order: 5 }),
     ];
+    portal.items = portal.items.map((i) => (i.id === "p1" ? { ...i, scheduledFor: "2026-12-10T12:00:00-03:00" } : i));
   };
   const moveTo = async (title: string, to: string) => {
     const menu = await openMenu(within(card(title)).getByRole("button", { name: `Ações: ${title}` }));
     await click(within(menu).getByRole("menuitem", { name: `Mover para ${to}` }));
   };
-
-  test("same weekday and time a week on, with a short toast whose Desfazer puts back the list, order and date", async () => {
+  test("each list's head says its own week; a card a week on keeps weekday and time, with Desfazer", async () => {
     const { state } = await go(PLAN, withPortal(), weeks);
-    await moveTo("Reel do treino", "Semana 09 a 13/11");
+    expect(list("Semana 2").textContent).toContain("10–14 dez");
+    await moveTo("5 jeitos", "Semana 2");
     const [moved] = calls(state, "portal.updateCard");
     expect(moved?.[1]).toBe("c-000011");
-    expect(moved?.[2]).toMatchObject({ list: "l-000002", date: "2026-11-11T18:00" });
-    expect(document.body.textContent).toContain("Data movida para 11/11");
+    expect(moved?.[2]).toMatchObject({ list: "l-000002", date: "2026-12-12T18:00" });
+    expect(document.body.textContent).toContain("Data movida para 12/12");
     await click(screen().getByRole("button", { name: "Desfazer" }));
-    expect(calls(state, "portal.updateCard")[1]?.[2]).toEqual({ list: "l-000001", order: 1, date: "2026-11-04T18:00" });
+    expect(calls(state, "portal.updateCard")[1]?.[2]).toEqual({ list: "l-000001", order: 1, date: "2026-12-05T18:00" });
   });
 
-  test("a card with no date takes the week's first working day; one sent to the portal keeps its date", async () => {
+  test("QA's repro: Natal, already with the client, says it keeps its date; then Enquete into Semana 3 still moves", async () => {
     const { state } = await go(PLAN, withPortal(), weeks);
-    await moveTo("Ideia solta", "Semana 09 a 13/11");
-    // 11 Nov 2026 is a Wednesday: that week's Monday is the 9th.
-    expect(calls(state, "portal.updateCard")[0]?.[2]).toMatchObject({ list: "l-000002", date: "2026-11-09" });
-    await moveTo("Carrossel", "Semana 09 a 13/11");
-    const sent = calls(state, "portal.updateCard").at(-1)?.[2] as Record<string, unknown>;
-    expect(sent.list).toBe("l-000002");
-    expect("date" in sent).toBe(false);
+    await moveTo("Natal no Café Aurora", "Semana 3");
+    const natal = calls(state, "portal.updateCard")[0]?.[2] as Record<string, unknown>;
+    expect(natal.list).toBe("l-000003");
+    expect("date" in natal).toBe(false);
+    expect(document.body.textContent).toContain("Já está com o cliente: a data continua 10/12");
+    // Its date falls outside Semana 3, and the card says so; the list's head keeps its own week.
+    expect(card("Natal no Café Aurora").textContent).toContain("fora da semana");
+    expect(list("Semana 3").textContent).toContain("17–21 dez");
+    await moveTo("Enquete", "Semana 3");
+    expect(calls(state, "portal.updateCard").at(-1)?.[2]).toMatchObject({ list: "l-000003", date: "2026-12-19" });
+  });
+
+  test("Desfazer after a card that kept its date puts it back in its list, its date untouched", async () => {
+    const { state } = await go(PLAN, withPortal(), weeks);
+    await moveTo("Natal no Café Aurora", "Semana 3");
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    expect(calls(state, "portal.updateCard")[1]?.[2]).toEqual({ list: "l-000002", order: 1 });
+  });
+
+  test("a card with no date takes the list's own first working day: Semana 2's Thursday, not the calendar Monday", async () => {
+    const { state } = await go(PLAN, withPortal(), weeks);
+    await moveTo("Ideia solta", "Semana 2");
+    expect(calls(state, "portal.updateCard")[0]?.[2]).toMatchObject({ list: "l-000002", date: "2026-12-10" });
   });
 
   test("a card moved inside its own week's list keeps its date", async () => {
     const { state } = await go(PLAN, withPortal(), weeks);
-    const face = card("Reel do treino");
+    const face = card("Natal no Café Aurora");
     face.focus();
     await key(face, " ");
     await key(document.activeElement ?? face, "ArrowDown");
     await key(document.activeElement ?? face, " ");
     const sent = calls(state, "portal.updateCard").at(-1)?.[2] as Record<string, unknown>;
-    expect(sent.list).toBe("l-000001");
+    expect(sent.list).toBe("l-000002");
     expect("date" in sent).toBe(false);
+  });
+
+  test("a list's week is set from its menu: two days, seven at most", async () => {
+    const { state } = await go(PLAN, withPortal(), weeks);
+    const menu = await openMenu(within(list("Semana 1")).getByRole("button", { name: "Ações: Semana 1" }));
+    await click(within(menu).getByRole("menuitem", { name: "Semana da lista" }));
+    const dialog = screen().getByRole("dialog");
+    const [from, to] = within(dialog).getAllByDisplayValue(/2026-12-0/) as HTMLInputElement[];
+    if (!from || !to) throw new Error("no dates");
+    await act(async () => fireEvent.change(to, { target: { value: "2026-12-20" } }));
+    expect(dialog.textContent).toContain("no máximo 7 dias");
+    await act(async () => fireEvent.change(to, { target: { value: "2026-12-08" } }));
+    await click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(calls(state, "portal.setListWeek")[0]?.slice(1)).toEqual([
+      "l-000001",
+      { from: "2026-12-03", to: "2026-12-08" },
+    ]);
   });
 });
