@@ -101,6 +101,7 @@ import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useConnectAi } from "@/components/ConnectAi";
 import { DeviceNoticeActions, deviceNoticeLine } from "@/components/devices/DeviceNotice";
 import { ErrorState, LoadingCards } from "@/components/Loading";
+import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useNotificationHref, useNotificationOpener } from "@/components/NotificationOpen";
 import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
@@ -1596,6 +1597,8 @@ function useArrivals(items: AppNotification[], filter: NotificationFilter, ready
  * team's ideas.
  */
 export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boolean }) {
+  // A phone's Decisões puts the team's ideas before the clients' change requests (phone.html?s=dec).
+  const phone = useMediaQuery(COMPACT_QUERY);
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -2085,8 +2088,11 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
         )}
         {/* The clients' change requests, read from the portal, and the team's ideas, from the proposals: no store of
             their own. Under a chip, only the ideas (a yes or no) stay, with Aprovar. */}
+        {/* A phone has the team's ideas right under the decisions (phone.html?s=dec, on its first screen); the
+            clients' change requests follow. The wide screen keeps the mock's order: the requests, then the ideas. */}
+        {phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
         {kindFilter === "all" && <ClientChanges query={query} />}
-        {(kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
+        {!phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
         <DecisionsHistoryFoot />
       </div>
     );
