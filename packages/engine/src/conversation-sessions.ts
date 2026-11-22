@@ -385,9 +385,9 @@ function summaryView(row: typeof sessionSummaries.$inferSelect): SessionSummaryV
   };
 }
 
-/** The stretches a session holds: its own and the ones it carries, oldest first. */
-function stretchesOf(session: ConversationSession): SessionSpan[] {
-  return [...session.spans, { from: session.startedAt, until: session.endedAt ?? new Date(8.64e15).toISOString() }];
+/** The stretches a session holds: its own and the ones it carries, oldest first. The current one's has no end. */
+function stretchesOf(session: ConversationSession): { from: string; until: string | null }[] {
+  return [...session.spans, { from: session.startedAt, until: session.endedAt }];
 }
 
 /** The top-level messages of one session, oldest first (an earlier session's view, "Sessões anteriores"). */
@@ -413,8 +413,12 @@ export async function sessionMessages(
         isNull(messages.threadId),
         isNull(messages.deletedAt),
         or(
+          // An open stretch (the current session) has no upper bound: never a far-away date Postgres refuses.
           ...stretches.map((s) =>
-            and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))),
+            and(
+              gte(messages.createdAt, new Date(s.from)),
+              s.until ? lt(messages.createdAt, new Date(s.until)) : undefined,
+            ),
           ),
         ),
       ),
@@ -443,6 +447,6 @@ export async function reopenSession(
   const spans =
     session.id === null
       ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? new Date().toISOString() }]
-      : stretchesOf(session);
+      : stretchesOf(session).map((s) => ({ from: s.from, until: s.until ?? new Date().toISOString() }));
   return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans }, pubsub: options.pubsub });
 }
