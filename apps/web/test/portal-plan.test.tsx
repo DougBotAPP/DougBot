@@ -1182,6 +1182,30 @@ describe("a card carried to another week takes that week's date", () => {
     expect("date" in sent).toBe(false);
   });
 
+  test("Nova lista with a week, on an older portal that keeps none: the list is made and the page says so", async () => {
+    const { state } = await go(PLAN, withPortal(), (portal) => {
+      weeks(portal);
+      portal.noWeeks = true;
+    });
+    await click(within(main()).getByRole("button", { name: "Nova lista" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova lista" });
+    await act(async () =>
+      fireEvent.change(within(dialog).getByRole("textbox", { name: "Nome da lista" }), {
+        target: { value: "Semana 4" },
+      }),
+    );
+    const [from, to] = Array.from(dialog.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    if (!from || !to) throw new Error("no week fields");
+    await act(async () => fireEvent.change(from, { target: { value: "2026-12-24" } }));
+    await act(async () => fireEvent.change(to, { target: { value: "2026-12-28" } }));
+    await click(within(dialog).getByRole("button", { name: "Nova lista" }));
+    await settle(6);
+    expect(calls(state, "portal.createList")).toEqual([
+      [ORG_ID, "acme", "Semana 4", { from: "2026-12-24", to: "2026-12-28" }],
+    ]);
+    expect(document.body.textContent).toContain("O portal de aprovação conectado não guarda a semana das listas");
+  });
+
   test("a list's week is set from its menu: two days, seven at most", async () => {
     const { state } = await go(PLAN, withPortal(), weeks);
     const menu = await openMenu(within(list("Semana 1")).getByRole("button", { name: "Ações: Semana 1" }));

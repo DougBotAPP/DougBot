@@ -44,6 +44,8 @@ export interface FakePortal {
   /** The schedule's lists, each a client's, in the team's order. */
   /** With no `kind`, a list of the schedule. */
   lists: (Omit<PortalList, "kind"> & { kind?: PortalList["kind"]; client: string })[];
+  /** An outside portal from before weeks: it makes the list but keeps no week (`week` comes back null). */
+  noWeeks?: boolean;
   /** The team's labels, one set for every client. */
   labels: PortalLabel[];
   /** The colour the team gave each client. */
@@ -470,7 +472,13 @@ export function createFakePortal(
         guard();
         const same = fake.lists.find((l) => l.client === client && l.name.toLowerCase() === name.trim().toLowerCase());
         if (same) return { id: same.id, name: same.name, kind: same.kind ?? "plan", week: same.week ?? null };
-        const list = { id: `l-${hex()}`, name: name.trim(), client, kind: kind ?? "plan", week: week ?? null };
+        const list = {
+          id: `l-${hex()}`,
+          name: name.trim(),
+          client,
+          kind: kind ?? "plan",
+          week: fake.noWeeks ? null : (week ?? null),
+        };
         fake.lists.push(list);
         return { id: list.id, name: list.name, kind: list.kind, week: list.week };
       },

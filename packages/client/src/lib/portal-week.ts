@@ -75,3 +75,10 @@ export function outsideWeek(card: MovedCard, week: PortalWeek | null | undefined
   const day = portalDayOf(card.postOn ?? card.date);
   return Boolean(day && !inWeek(day, week));
 }
+
+/**
+ * A week asked for a list that came back without one: an outside approval portal from before weeks made the list but
+ * doesn't keep its week. The apps say so in plain words (`portal.plan.weekUnsupported`), never a silent save.
+ */
+export const weekNotKept = (asked: PortalWeek | null | undefined, list: { week?: PortalWeek | null }) =>
+  Boolean(asked && !list.week);

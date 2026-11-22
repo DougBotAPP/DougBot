@@ -1,5 +1,6 @@
 import { type PortalListKind, usePortalLists } from "@dougbot/client";
 import { portalErrorText } from "@dougbot/client/lib/portal";
+import { weekNotKept } from "@dougbot/client/lib/portal-week";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,10 +58,13 @@ export function NewListDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim() || badWeek) return;
+          const asked = kind === "plan" ? week : null;
           lists.createFirst.mutate(
-            { name: name.trim(), kind, ...(kind === "plan" && week ? { week } : {}) },
+            { name: name.trim(), kind, ...(asked ? { week: asked } : {}) },
             {
-              onSuccess: () => {
+              onSuccess: (list) => {
+                // Made, but an older outside portal kept no week: said as the list's menu says it.
+                if (weekNotKept(asked, list)) toast.show(t("portal.plan.weekUnsupported"), "warning");
                 setName("");
                 setFrom("");
                 setTo("");
