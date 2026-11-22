@@ -201,3 +201,18 @@ test("suggestions: archiving is its own tap, never in the bulk one, and each can
   ]);
   expect(s.calls.some((c) => c.method === "proposals.accept")).toBe(false);
 });
+
+test("today's day card says what waits on the person now: Decisões' own count, never the one it went out with", async () => {
+  const s = lodiWeek(
+    card({ period: "day", stats: { done: 2, stuck: 0, waiting: 99, spentNanoUsd: 0, budgetNanoUsd: 0 } }),
+  );
+  await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(s) });
+  await settle(8);
+  const group = screen.getByRole("group", { name: "Resumo do dia" });
+  const tile = [...group.querySelectorAll(".tw__stat")].find((el) => el.textContent?.includes("esperam você"));
+  const shown = tile?.querySelector("b")?.textContent;
+  expect(shown).not.toBe("99");
+  const decisions = screen.getAllByRole("link").find((a) => /^Decisões/.test(a.textContent ?? ""));
+  expect(decisions).toBeTruthy();
+  expect(shown).toBe((decisions?.textContent ?? "").replace(/\D/g, "") || "0");
+});

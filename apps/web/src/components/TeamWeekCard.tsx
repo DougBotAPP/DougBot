@@ -42,6 +42,7 @@ import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { CardApproval } from "@/components/RightHandApprovalsCard";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import "./team-week.css";
@@ -132,6 +133,11 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   };
   const { stats } = card;
   const dismissed = !!card.dismissedAt;
+  // Today's day card says what waits on the person now, Decisões' own count (`useDecisionsCount`), so the two never
+  // disagree on one screen; an earlier card keeps what waited when it went out.
+  const decisions = useDecisionsCount();
+  const today = card.period === "day" && new Date(message.createdAt).toDateString() === new Date().toDateString();
+  const waitingNow = today && decisions !== null ? decisions : stats.waiting;
   return (
     // Its week ("Como foi a semana do time, de 28 out. a 3 nov.") is the message's text, above.
     <div className="tw">
@@ -149,7 +155,7 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
         <div className="tw__stats">
           <Stat value={String(stats.done)} label={t("teamWeek.stat.done")} />
           <Stat value={String(stats.stuck)} label={t("teamWeek.stat.stuck")} warn={stats.stuck > 0} />
-          <Stat value={String(stats.waiting)} label={t("teamWeek.stat.waiting")} warn={stats.waiting > 0} />
+          <Stat value={String(waitingNow)} label={t("teamWeek.stat.waiting")} warn={waitingNow > 0} />
           {/* The workspace's money: only on an administrator's card. */}
           {stats.budgetNanoUsd > 0 && (
             <Stat
