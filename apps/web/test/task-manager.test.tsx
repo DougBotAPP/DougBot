@@ -441,7 +441,7 @@ describe("the task manager page", () => {
     expect(asked.querySelector(".tm-sec")?.textContent).toBe("Pedidas por pessoas3");
     const background = screen().getByRole("region", { name: "Tarefas que se repetem em segundo plano" });
     expect(within(background).getByRole("button", { name: "Backups" })).toBeTruthy();
-    expect(rowOf("Backups").textContent).toContain("Ada · Repetição «Backups»");
+    expect(rowOf("Backups").textContent).toContain("Ada · Rotina «Backups»");
 
     // Each agent folded: its count, how it stands and the time of the task that says it.
     const ada = agentRowOf("Ada", asked);
