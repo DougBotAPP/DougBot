@@ -2302,6 +2302,26 @@ export async function countArtifacts(
   return Object.fromEntries(rows.map((r) => [r.kind, r.n]));
 }
 
+/** The zone names Postgres knows (`pg_timezone_names`), read once per process. */
+let zoneNames: Promise<Set<string>> | null = null;
+
+/**
+ * Whether `tz` is a time zone name Postgres knows: every IANA name and its legacy aliases (`EST5EDT`, `GMT`, `Japan`),
+ * never an offset like `+05:30`, which Postgres would read the POSIX way, inverted. Read from `pg_timezone_names`
+ * once and kept.
+ */
+export async function knownTimeZone(db: Database, tz: string): Promise<boolean> {
+  if (!tz || tz.length > 64) return false;
+  zoneNames ??= db
+    .execute(sql`select name from pg_timezone_names`)
+    .then((r) => new Set(rowsOf<{ name: string }>(r).map((x) => x.name)))
+    .catch((error) => {
+      zoneNames = null;
+      throw error;
+    });
+  return (await zoneNames).has(tz);
+}
+
 /** How many days "Entregas da semana" counts: today and the six before. */
 export const WEEK_DAYS = 7;
 

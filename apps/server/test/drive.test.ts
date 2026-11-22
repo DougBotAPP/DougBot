@@ -334,7 +334,8 @@ test("Entregas da semana: seven counts in the person's time zone, and an unknown
     const offset = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
     expect(offset.status).toBe(400);
   }
-  for (const tz of ["UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+3"]) {
+  // Every name Postgres knows, its legacy aliases too (pg_timezone_names).
+  for (const tz of ["UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+3", "EST5EDT", "GMT", "Japan"]) {
     const named = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
     expect(named.status).toBe(200);
   }

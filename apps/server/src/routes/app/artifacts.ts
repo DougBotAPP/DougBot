@@ -30,6 +30,7 @@ import {
   getChoices,
   getPoll,
   keepBlock,
+  knownTimeZone,
   listArtifacts,
   listArtifactVersions,
   listDeletedArtifacts,
@@ -255,23 +256,6 @@ const FileConversation = FileConversationRef.extend({
   participants: z.array(Author).openapi({ description: "The first ones to write, oldest first (at most 5)." }),
   working: z.boolean().openapi({ description: "An agent's turn is live in it." }),
 }).openapi("FileConversation");
-
-/**
- * An IANA zone's shape: `UTC`, an area and a place (`America/Sao_Paulo`, `America/Argentina/Buenos_Aires`) or
- * `Etc/GMT±N`. Never an offset like `+05:30`, which `Intl` takes but Postgres reads the other way round (POSIX).
- */
-const IANA_ZONE = /^(?:UTC|[A-Za-z]+(?:\/[A-Za-z0-9_-]+){1,2}|Etc\/GMT[+-]\d{1,2})$/;
-
-/** Whether `tz` is an IANA time zone name this server knows (`Intl`), before it reaches a query. */
-const validTimeZone = (tz: string) => {
-  if (!IANA_ZONE.test(tz)) return false;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 export const Artifact = z
   .object({
@@ -565,11 +549,10 @@ export function artifactRoutes(deps: AppDeps) {
         params: OrgParams,
         query: z.object({
           who: z.enum(["agents", "people"]).optional().openapi({ description: "Made by an agent or by a person." }),
-          tz: z
-            .string()
-            .max(64)
-            .refine(validTimeZone, "an IANA time zone name, never an offset")
-            .openapi({ description: "The person's IANA time zone (`America/Sao_Paulo`): whose days are counted." }),
+          tz: z.string().max(64).openapi({
+            description:
+              "The person's IANA time zone (`America/Sao_Paulo`, `EST5EDT`, `Japan`): whose days are counted. A name Postgres knows, never an offset like `+05:30`.",
+          }),
         }),
       },
       responses: {
@@ -584,6 +567,8 @@ export function artifactRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { who, tz } = c.req.valid("query");
+      if (!(await knownTimeZone(db, tz)))
+        throw new ValidationError("an IANA time zone name, never an offset", "artifact.time_zone");
       const days = await artifactsMadeByDay(db, person(c.get("user").id), orgId, { who, timeZone: tz });
       return c.json({ days }, 200);
     },
