@@ -329,4 +329,13 @@ test("Entregas da semana: seven counts in the person's time zone, and an unknown
   expect(((await week.json()) as { days: number[] }).days).toEqual([0, 0, 0, 0, 0, 0, 0]);
   const bad = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=Nowhere/Here`);
   expect(bad.status).toBe(400);
+  // Offsets Intl takes but Postgres reads inverted are refused; IANA names, Etc/GMT ones and UTC pass.
+  for (const tz of ["+05:30", "-03:00", "GMT+3", "UTC+5"]) {
+    const offset = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
+    expect(offset.status).toBe(400);
+  }
+  for (const tz of ["UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+3"]) {
+    const named = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
+    expect(named.status).toBe(200);
+  }
 });
