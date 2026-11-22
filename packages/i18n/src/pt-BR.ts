@@ -24998,7 +24998,7 @@ export const ptBR = {
         agenda: "Google Agenda",
         portal: "Aprovações",
         review: "Vídeos",
-        deliveries: "Postado e agendado",
+        deliveries: "Arquivos dos agentes no Drive",
         aiUsage: "Do plano",
         whatsapp: "Novas conversas",
         tasks: "O que espera você",

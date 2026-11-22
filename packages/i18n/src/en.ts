@@ -25213,7 +25213,7 @@ export const en = {
         agenda: "Your calendar",
         portal: "Approvals",
         review: "Videos",
-        deliveries: "Posted and scheduled",
+        deliveries: "The agents' files in the Drive",
         aiUsage: "Of the plan",
         whatsapp: "New conversations",
         tasks: "What waits on you",
