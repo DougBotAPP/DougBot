@@ -22905,7 +22905,8 @@ export const ptBR = {
       weekFrom: "Começa em",
       weekTo: "Termina em",
       weekInvalid: "Uma semana vai para a frente e tem no máximo 7 dias.",
-      weekUnsupported: "O portal de aprovação conectado não guarda a semana das listas. Ao mudar de lista, os cartões mantêm a data.",
+      weekUnsupported:
+        "O portal de aprovação conectado não guarda a semana das listas. Ao mudar de lista, os cartões mantêm a data.",
       outsideWeek: "fora da semana",
       moveLeft: "Mover para a esquerda",
       moveRight: "Mover para a direita",

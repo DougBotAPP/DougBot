@@ -23018,7 +23018,8 @@ export const en = {
       weekFrom: "Starts on",
       weekTo: "Ends on",
       weekInvalid: "A week runs forward and is 7 days at most.",
-      weekUnsupported: "The connected approval portal doesn't keep a list's week. Cards keep their date when they change lists.",
+      weekUnsupported:
+        "The connected approval portal doesn't keep a list's week. Cards keep their date when they change lists.",
       outsideWeek: "outside the week",
       moveLeft: "Move left",
       moveRight: "Move right",
