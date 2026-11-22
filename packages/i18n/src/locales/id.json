@@ -679,7 +679,8 @@
       "handoverFailedLead": "Masuk dengan emailmu, atau tampilkan kode baru di perangkat lain.",
       "connecting": "Menyelesaikan koneksi…",
       "refused": "Proses masuk tidak selesai.",
-      "refusedLead": "Kembali ke aplikasi untuk mencoba lagi."
+      "refusedLead": "Kembali ke aplikasi untuk mencoba lagi.",
+      "backToApp": "Kembali ke aplikasi DougBot"
     },
     "refused": {
       "cancelled": "Proses masuk dibatalkan.",
@@ -15714,7 +15715,14 @@
     "phone": {
       "tokenInvalid": "Layanan panggilan menolak token ini.",
       "unreachable": "Tidak bisa menghubungi layanan panggilan di alamat itu.",
-      "noCredits": "Suara bawaan dibayar dengan kredit, yang tidak tersedia di sini."
+      "noCredits": "Suara bawaan dibayar dengan kredit, yang tidak tersedia di sini.",
+      "aboutLong": "Itu terlalu panjang. Tulis dalam beberapa kata untuk apa panggilan ini.",
+      "aboutNeeded": "Tulis untuk apa panggilan ini.",
+      "noDoug": "Workspace ini tidak punya Doug untuk menelepon.",
+      "noLine": "Workspace ini belum punya saluran telepon yang terhubung.",
+      "notAllowed": "Hanya pemilik dan admin workspace yang bisa meminta panggilan.",
+      "numberInvalid": "Tulis nomor dengan kode negara, seperti +62 812 3456 7890.",
+      "numberNeeded": "Nomormu dibutuhkan sekali, dengan kode negara."
     },
     "review": {
       "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
@@ -21862,6 +21870,12 @@
     "soon": {
       "line": "Di sini kamu akan menyetujui postingan dan video bersama klienmu, lewat tautan khusus untuk mereka.",
       "when": "Segera hadir"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carousel",
+      "image": "gambar",
+      "story": "story"
     }
   },
   "dougTeam": {
@@ -23631,7 +23645,8 @@
         "dark": "Selalu gelap"
       },
       "notificationsOn": "Aktif",
-      "notificationsOff": "Nonaktif"
+      "notificationsOff": "Nonaktif",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "Konektor MCP",
@@ -23721,7 +23736,23 @@
       "idea": "Beri ide",
       "noFiles": "Belum ada yang dibuat di percakapan ini.",
       "noScreen": "Tidak ada komputer sendiri di sini.",
-      "since_other": "mulai {{count}} mnt lalu"
+      "since_other": "mulai {{count}} mnt lalu",
+      "outcome": {
+        "cards_created_other": "{{count}} kartu dibuat",
+        "cards_updated_other": "{{count}} kartu diperbarui",
+        "cards_moved_other": "{{count}} kartu dipindahkan",
+        "cards_deleted_other": "{{count}} kartu dihapus",
+        "posts_read_other": "{{count}} postingan dibaca",
+        "posts_in_client_other": "{{count}} postingan di 1 klien",
+        "posts_in_clients_other": "{{count}} postingan di {{of}} klien",
+        "posts_sent_other": "{{count}} postingan dikirim untuk persetujuan",
+        "files_saved_other": "{{count}} file disimpan",
+        "task_created": "Tugas #{{n}} dibuat",
+        "task_updated": "Tugas #{{n}} diperbarui",
+        "messages_sent_other": "{{count}} pesan terkirim",
+        "results_found_other": "{{count}} hasil"
+      },
+      "planAt": "{{at}} dari {{of}}"
     },
     "reviewWaiting_other": "{{count}} video untuk ditinjau",
     "portalRing": "{{pct}}% disetujui",
@@ -23762,6 +23793,7 @@
       "title": "Akunmu dan workspace",
       "company": "Perusahaan",
       "switch": "Ganti"
-    }
+    },
+    "searchShort": "Cari"
   }
 }

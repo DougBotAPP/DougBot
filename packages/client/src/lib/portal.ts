@@ -689,3 +689,29 @@ export const portalWithResponsible = (members: readonly string[], id: string): s
 export const portalTaskNumbers = (
   tasks: readonly Pick<PortalTaskRef, "cardId" | "number">[] | undefined,
 ): Map<string, number> => new Map((tasks ?? []).map((ref) => [ref.cardId, ref.number]));
+
+/** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
+const plainName = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so the client
+ * whose key or name the group's name or shown name holds ("Café Aurora" in #cafe-aurora); null for any other group
+ * (#general, a team's HQ). The sidebar's "Clientes" and the conversation header's portal pills read it.
+ */
+export function clientRoomOf<C extends { client: string; name?: string | null }>(
+  channel: { name: string; displayName?: string | null },
+  clients: readonly C[],
+): C | null {
+  const here = [plainName(channel.name), plainName(channel.displayName ?? "")].filter(Boolean);
+  return (
+    clients.find((c) => {
+      const keys = [plainName(c.client), plainName(c.name ?? "")].filter((k) => k.length >= 3);
+      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
+    }) ?? null
+  );
+}

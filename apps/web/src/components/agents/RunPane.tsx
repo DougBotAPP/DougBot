@@ -1,11 +1,13 @@
-import type { Agent } from "@dougbot/client";
+import type { Agent, StepOutcome } from "@dougbot/client";
 import { runsInChannel, useArtifact, useArtifacts } from "@dougbot/client";
 import { layWords } from "@dougbot/client/lib/lay-words";
+import { planNext } from "@dougbot/client/lib/run-plan";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { toolItemsLive, toolPhrase } from "@dougbot/client/lib/work";
 import { type SheetPreview, sheetLocale } from "@dougbot/live/spreadsheet";
 import { Button, Icon, Segmented } from "@dougbot/ui";
+import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -79,11 +81,15 @@ export function RunPane({
                 if (item.kind !== "call") return null;
                 const state = item.line.state === "run" && !last ? "done" : item.line.state;
                 // The agent's own words for the step when they are a person's ("Li os posts da semana"), else the
-                // step in doug-0046's lay phrase. Under it, what it came to once it ended ("18 posts em 3 contas", the
-                // engine's `stepResult`), else the app it works in.
+                // step in doug-0046's lay phrase. Under it, what it came to once it ended: its counts in the reader's
+                // words ("18 posts em 3 clientes", the engine's `stepOutcome`), else what it delivered (`stepResult`),
+                // else the app it works in.
                 const call = calls.get(item.key);
                 const own = layWords(call?.detail);
-                const where = call?.result ?? (own ? (call?.service ?? null) : null);
+                const where =
+                  (call?.outcome ? outcomeWords(t, call.outcome) : null) ??
+                  call?.result ??
+                  (own ? (call?.service ?? null) : null);
                 return (
                   <li key={item.key} className="vd-timeline__step" data-state={state}>
                     <span className="vd-timeline__dot" aria-hidden="true">
@@ -96,7 +102,18 @@ export function RunPane({
                   </li>
                 );
               })}
-              {items.length === 0 && (
+              {/* Its plan's steps still to come (a computer brain's own words, `agent.plan`), after the calls: an
+                  empty dot, quiet words, as the mock's "Te mostrar antes de enviar". */}
+              {planNext(run.plan).map((s, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the plan comes whole each time; a step is its place
+                <li key={`plan-${i}`} className="vd-timeline__step" data-state="next">
+                  <span className="vd-timeline__dot" aria-hidden="true" />
+                  <span className="vd-timeline__text">
+                    <span>{s.text}</span>
+                  </span>
+                </li>
+              ))}
+              {items.length === 0 && !run.plan?.length && (
                 <li className="vd-timeline__step" data-state="run">
                   <span className="vd-timeline__dot" aria-hidden="true" />
                   <span>{t("places.run.thinking")}</span>
@@ -134,6 +151,23 @@ function useRunFile(channelId: string, since: number | null) {
   return [...files]
     .filter((f) => since === null || Date.parse(f.updatedAt) >= since - 60_000)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+}
+
+/**
+ * A finished call's counts in the reader's words (`places.run.outcome.<code>`): "3 cartões movidos", "18 posts em 3
+ * clientes", "Tarefa #12 criada". A code this build doesn't know says nothing (the line falls back).
+ */
+export function outcomeWords(t: TFunction, outcome: StepOutcome): string | null {
+  const key =
+    outcome.code === "posts_read" && outcome.of !== undefined
+      ? outcome.of === 1
+        ? "posts_in_client"
+        : "posts_in_clients"
+      : outcome.code;
+  const say = t as unknown as (key: string, values: Record<string, unknown>) => string;
+  return (
+    say(`places.run.outcome.${key}`, { count: outcome.count, of: outcome.of, n: outcome.n, defaultValue: "" }) || null
+  );
 }
 
 /**

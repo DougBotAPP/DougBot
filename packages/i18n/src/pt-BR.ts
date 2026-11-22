@@ -720,6 +720,8 @@ export const ptBR = {
       /** A sign-in for the app that the provider or the server refused, in the browser. */
       refused: "O login não terminou.",
       refusedLead: "Volte ao app para tentar de novo.",
+      /** The expired page's way back: opens the app (`dougbot://open`), on its window. */
+      backToApp: "Voltar ao app DougBot",
     },
     /** A provider's sign-in that didn't finish (`/login?error=`, Better Auth's code), by what the person can do. */
     refused: {
@@ -16471,6 +16473,13 @@ export const ptBR = {
       tokenInvalid: "O serviço de ligações recusou este token.",
       unreachable: "Não deu para falar com o serviço de ligações nesse endereço.",
       noCredits: "A voz da casa é paga em créditos, que não estão disponíveis aqui.",
+      aboutLong: "Ficou longo demais. Diga em poucas palavras para que é a ligação.",
+      aboutNeeded: "Diga para que é a ligação.",
+      noDoug: "Este workspace não tem o Doug para fazer a ligação.",
+      noLine: "Este workspace ainda não tem uma linha de telefone conectada.",
+      notAllowed: "Só os donos e administradores do workspace pedem ligações.",
+      numberInvalid: "Escreva o número com o código do país, como +55 11 91234-5678.",
+      numberNeeded: "Seu número é necessário uma vez, com o código do país.",
     },
     review: {
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
@@ -22714,6 +22723,8 @@ export const ptBR = {
       posted: "Postados",
     },
     types: { reel: "Reel", carousel: "Carrossel", image: "Imagem", story: "Story" },
+    /** The same kinds inside a sentence ("Ipê · carrossel · há 1 h"): each language writes its own case. */
+    typesLower: { reel: "reel", carousel: "carrossel", image: "imagem", story: "story" },
     status: {
       sent: "Enviado",
       seen: "Visto",
@@ -24741,6 +24752,8 @@ export const ptBR = {
     reviewWaiting_one: "{{count}} vídeo para revisar",
     reviewWaiting_other: "{{count}} vídeos para revisar",
     search: "Procurar ou pedir",
+    /** The phone's small search pill beside a place's title (phone.html: "Procurar"). */
+    searchShort: "Procurar",
     fixed: "Fixado",
     clients: "Clientes",
     team: "Time",
@@ -24846,6 +24859,8 @@ export const ptBR = {
       /** A palavra à direita de uma linha, como no mock: o que o toque faz. */
       valueChange: "Mudar",
       valueEdit: "Editar",
+      /** The tag after Desenvolvedor in the settings list (Modo Dev on). */
+      devTag: "DEV",
       entry: {
         start: "Geral",
         members: "Pessoas e agentes",
@@ -24979,6 +24994,35 @@ export const ptBR = {
       open: "Abrir",
     },
     run: {
+      /** How far the agent is in its own plan, on the working line ("Montando a planilha · 3 de 4"). */
+      planAt: "{{at}} de {{of}}",
+      /** A finished call's counts (the engine's `stepOutcome`), the line under its step in the agent's pane. */
+      outcome: {
+        cards_created_one: "1 cartão criado",
+        cards_created_other: "{{count}} cartões criados",
+        cards_updated_one: "1 cartão atualizado",
+        cards_updated_other: "{{count}} cartões atualizados",
+        cards_moved_one: "1 cartão movido",
+        cards_moved_other: "{{count}} cartões movidos",
+        cards_deleted_one: "1 cartão apagado",
+        cards_deleted_other: "{{count}} cartões apagados",
+        posts_read_one: "1 post lido",
+        posts_read_other: "{{count}} posts lidos",
+        posts_in_client_one: "1 post em 1 cliente",
+        posts_in_client_other: "{{count}} posts em 1 cliente",
+        posts_in_clients_one: "1 post em {{of}} clientes",
+        posts_in_clients_other: "{{count}} posts em {{of}} clientes",
+        posts_sent_one: "1 post enviado para aprovação",
+        posts_sent_other: "{{count}} posts enviados para aprovação",
+        files_saved_one: "1 arquivo salvo",
+        files_saved_other: "{{count}} arquivos salvos",
+        task_created: "Tarefa #{{n}} criada",
+        task_updated: "Tarefa #{{n}} atualizada",
+        messages_sent_one: "Mensagem enviada",
+        messages_sent_other: "{{count}} mensagens enviadas",
+        results_found_one: "1 resultado",
+        results_found_other: "{{count}} resultados",
+      },
       tabs: "O que o agente está fazendo",
       now: "Agora",
       screen: "Tela",

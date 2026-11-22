@@ -707,7 +707,8 @@
       "handoverFailedLead": "Inicia sesión con tu correo o muestra un nuevo código en el otro dispositivo.",
       "connecting": "Terminando la conexión…",
       "refused": "El inicio de sesión no terminó.",
-      "refusedLead": "Vuelve a la app para intentarlo de nuevo."
+      "refusedLead": "Vuelve a la app para intentarlo de nuevo.",
+      "backToApp": "Volver a la app DougBot"
     },
     "refused": {
       "cancelled": "Se canceló el inicio de sesión.",
@@ -16694,7 +16695,14 @@
     "phone": {
       "tokenInvalid": "El servicio de llamadas rechazó este token.",
       "unreachable": "No pudimos conectar con el servicio de llamadas en esa dirección.",
-      "noCredits": "La voz de la casa se paga con créditos, que no están disponibles aquí."
+      "noCredits": "La voz de la casa se paga con créditos, que no están disponibles aquí.",
+      "aboutLong": "Es demasiado largo. Di en pocas palabras para qué es la llamada.",
+      "aboutNeeded": "Di para qué es la llamada.",
+      "noDoug": "Este workspace no tiene a Doug para hacer la llamada.",
+      "noLine": "Este workspace todavía no tiene una línea de teléfono conectada.",
+      "notAllowed": "Solo los dueños y administradores del workspace pueden pedir llamadas.",
+      "numberInvalid": "Escribe el número con el código de país, como +34 612 345 678.",
+      "numberNeeded": "Tu número hace falta una vez, con el código de país."
     },
     "review": {
       "noConversation": "La conversación de donde vino este trabajo fue archivada."
@@ -23039,6 +23047,12 @@
     "soon": {
       "line": "Aquí vas a aprobar posts y videos con tus clientes, con un enlace solo para ellos.",
       "when": "Muy pronto"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carrusel",
+      "image": "imagen",
+      "story": "historia"
     }
   },
   "dougTeam": {
@@ -24870,7 +24884,8 @@
         "dark": "Siempre oscuro"
       },
       "notificationsOn": "Activadas",
-      "notificationsOff": "Desactivadas"
+      "notificationsOff": "Desactivadas",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "Conectores MCP",
@@ -24966,7 +24981,45 @@
       "noScreen": "Aquí no tiene computadora propia.",
       "since_one": "empezó hace {{count}} min",
       "since_many": "empezó hace {{count}} min",
-      "since_other": "empezó hace {{count}} min"
+      "since_other": "empezó hace {{count}} min",
+      "outcome": {
+        "cards_created_one": "1 tarjeta creada",
+        "cards_created_many": "{{count}} tarjetas creadas",
+        "cards_created_other": "{{count}} tarjetas creadas",
+        "cards_updated_one": "1 tarjeta actualizada",
+        "cards_updated_many": "{{count}} tarjetas actualizadas",
+        "cards_updated_other": "{{count}} tarjetas actualizadas",
+        "cards_moved_one": "1 tarjeta movida",
+        "cards_moved_many": "{{count}} tarjetas movidas",
+        "cards_moved_other": "{{count}} tarjetas movidas",
+        "cards_deleted_one": "1 tarjeta eliminada",
+        "cards_deleted_many": "{{count}} tarjetas eliminadas",
+        "cards_deleted_other": "{{count}} tarjetas eliminadas",
+        "posts_read_one": "1 publicación leída",
+        "posts_read_many": "{{count}} publicaciones leídas",
+        "posts_read_other": "{{count}} publicaciones leídas",
+        "posts_in_client_one": "1 publicación en 1 cliente",
+        "posts_in_client_many": "{{count}} publicaciones en 1 cliente",
+        "posts_in_client_other": "{{count}} publicaciones en 1 cliente",
+        "posts_in_clients_one": "1 publicación en {{of}} clientes",
+        "posts_in_clients_many": "{{count}} publicaciones en {{of}} clientes",
+        "posts_in_clients_other": "{{count}} publicaciones en {{of}} clientes",
+        "posts_sent_one": "1 publicación enviada para aprobación",
+        "posts_sent_many": "{{count}} publicaciones enviadas para aprobación",
+        "posts_sent_other": "{{count}} publicaciones enviadas para aprobación",
+        "files_saved_one": "1 archivo guardado",
+        "files_saved_many": "{{count}} archivos guardados",
+        "files_saved_other": "{{count}} archivos guardados",
+        "task_created": "Tarea #{{n}} creada",
+        "task_updated": "Tarea #{{n}} actualizada",
+        "messages_sent_one": "Mensaje enviado",
+        "messages_sent_many": "{{count}} mensajes enviados",
+        "messages_sent_other": "{{count}} mensajes enviados",
+        "results_found_one": "1 resultado",
+        "results_found_many": "{{count}} resultados",
+        "results_found_other": "{{count}} resultados"
+      },
+      "planAt": "{{at}} de {{of}}"
     },
     "reviewWaiting_one": "{{count}} video para revisar",
     "reviewWaiting_many": "{{count}} videos para revisar",
@@ -25015,6 +25068,7 @@
       "title": "Tu cuenta y el workspace",
       "company": "Empresa",
       "switch": "Cambiar"
-    }
+    },
+    "searchShort": "Buscar"
   }
 }

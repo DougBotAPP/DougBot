@@ -721,7 +721,8 @@
       "handoverFailedLead": "Zaloguj się e-mailem albo pokaż nowy kod na drugim urządzeniu.",
       "connecting": "Kończenie połączenia…",
       "refused": "Logowanie się nie zakończyło.",
-      "refusedLead": "Wróć do aplikacji, żeby spróbować ponownie."
+      "refusedLead": "Wróć do aplikacji, żeby spróbować ponownie.",
+      "backToApp": "Wróć do aplikacji DougBot"
     },
     "refused": {
       "cancelled": "Logowanie zostało anulowane.",
@@ -17316,7 +17317,14 @@
     "phone": {
       "tokenInvalid": "Usługa połączeń odrzuciła ten token.",
       "unreachable": "Nie udało się połączyć z usługą połączeń pod tym adresem.",
-      "noCredits": "Głos domowy jest płatny kredytami, a tutaj nie są one dostępne."
+      "noCredits": "Głos domowy jest płatny kredytami, a tutaj nie są one dostępne.",
+      "aboutLong": "To za długie. Napisz w kilku słowach, czego dotyczy rozmowa.",
+      "aboutNeeded": "Napisz, czego dotyczy rozmowa.",
+      "noDoug": "Ten workspace nie ma Douga, który mógłby zadzwonić.",
+      "noLine": "Ten workspace nie ma jeszcze podłączonej linii telefonicznej.",
+      "notAllowed": "Tylko właściciele i administratorzy workspace’u mogą prosić o rozmowy.",
+      "numberInvalid": "Wpisz numer z kodem kraju, np. +48 512 345 678.",
+      "numberNeeded": "Twój numer jest potrzebny raz, z kodem kraju."
     },
     "review": {
       "noConversation": "Rozmowa, z której pochodzi ta praca, została zarchiwizowana."
@@ -23790,6 +23798,12 @@
     "soon": {
       "line": "Tutaj zatwierdzisz posty i filmy z klientami, przez link tylko dla nich.",
       "when": "Wkrótce"
+    },
+    "typesLower": {
+      "reel": "rolka",
+      "carousel": "karuzela",
+      "image": "obraz",
+      "story": "relacja"
     }
   },
   "dougTeam": {
@@ -25661,7 +25675,8 @@
         "dark": "Zawsze ciemny"
       },
       "notificationsOn": "Włączone",
-      "notificationsOff": "Wyłączone"
+      "notificationsOff": "Wyłączone",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "Konektory MCP",
@@ -25760,7 +25775,56 @@
       "since_one": "rozpoczęto {{count}} min temu",
       "since_few": "rozpoczęto {{count}} min temu",
       "since_many": "rozpoczęto {{count}} min temu",
-      "since_other": "rozpoczęto {{count}} min temu"
+      "since_other": "rozpoczęto {{count}} min temu",
+      "outcome": {
+        "cards_created_one": "1 karta utworzona",
+        "cards_created_few": "{{count}} karty utworzone",
+        "cards_created_many": "{{count}} kart utworzonych",
+        "cards_created_other": "{{count}} karty utworzonej",
+        "cards_updated_one": "1 karta zaktualizowana",
+        "cards_updated_few": "{{count}} karty zaktualizowane",
+        "cards_updated_many": "{{count}} kart zaktualizowanych",
+        "cards_updated_other": "{{count}} karty zaktualizowanej",
+        "cards_moved_one": "1 karta przeniesiona",
+        "cards_moved_few": "{{count}} karty przeniesione",
+        "cards_moved_many": "{{count}} kart przeniesionych",
+        "cards_moved_other": "{{count}} karty przeniesionej",
+        "cards_deleted_one": "1 karta usunięta",
+        "cards_deleted_few": "{{count}} karty usunięte",
+        "cards_deleted_many": "{{count}} kart usuniętych",
+        "cards_deleted_other": "{{count}} karty usuniętej",
+        "posts_read_one": "1 post przeczytany",
+        "posts_read_few": "{{count}} posty przeczytane",
+        "posts_read_many": "{{count}} postów przeczytanych",
+        "posts_read_other": "{{count}} posta przeczytanego",
+        "posts_in_client_one": "1 post u 1 klienta",
+        "posts_in_client_few": "{{count}} posty u 1 klienta",
+        "posts_in_client_many": "{{count}} postów u 1 klienta",
+        "posts_in_client_other": "{{count}} posta u 1 klienta",
+        "posts_in_clients_one": "1 post u {{of}} klientów",
+        "posts_in_clients_few": "{{count}} posty u {{of}} klientów",
+        "posts_in_clients_many": "{{count}} postów u {{of}} klientów",
+        "posts_in_clients_other": "{{count}} posta u {{of}} klientów",
+        "posts_sent_one": "1 post wysłany do akceptacji",
+        "posts_sent_few": "{{count}} posty wysłane do akceptacji",
+        "posts_sent_many": "{{count}} postów wysłanych do akceptacji",
+        "posts_sent_other": "{{count}} posta wysłanego do akceptacji",
+        "files_saved_one": "1 plik zapisany",
+        "files_saved_few": "{{count}} pliki zapisane",
+        "files_saved_many": "{{count}} plików zapisanych",
+        "files_saved_other": "{{count}} pliku zapisanego",
+        "task_created": "Zadanie #{{n}} utworzone",
+        "task_updated": "Zadanie #{{n}} zaktualizowane",
+        "messages_sent_one": "Wiadomość wysłana",
+        "messages_sent_few": "{{count}} wiadomości wysłane",
+        "messages_sent_many": "{{count}} wiadomości wysłanych",
+        "messages_sent_other": "{{count}} wiadomości wysłanej",
+        "results_found_one": "1 wynik",
+        "results_found_few": "{{count}} wyniki",
+        "results_found_many": "{{count}} wyników",
+        "results_found_other": "{{count}} wyniku"
+      },
+      "planAt": "{{at}} z {{of}}"
     },
     "reviewWaiting_one": "{{count}} film do sprawdzenia",
     "reviewWaiting_few": "{{count}} filmy do sprawdzenia",
@@ -25813,6 +25877,7 @@
       "title": "Twoje konto i workspace",
       "company": "Firma",
       "switch": "Zmień"
-    }
+    },
+    "searchShort": "Szukaj"
   }
 }

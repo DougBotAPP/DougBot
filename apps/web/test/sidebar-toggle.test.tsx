@@ -121,14 +121,16 @@ describe("the sidebar's toggle stays in one place at every width", () => {
     expect(nav().dataset.rail).toBe("true");
   });
 
+  // The drawer is a personal workspace's at a phone's width: a team's has the tab bar, the back arrow in a
+  // conversation and the face's account sheet instead (docs/adr/doug-0055-redesign-vidro.md).
   test("a phone-width window's drawer has the toggle in the same place, and it closes the drawer", async () => {
     widthIs(DESKTOP_QUERY);
-    await open();
+    await open(personal());
     const expanded = place();
     cleanup();
     media?.mockRestore();
     widthIs(COMPACT_QUERY);
-    await open();
+    await open(personal());
     await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
     expect(nav().dataset.open).toBe("true");
     expect(place()).toEqual(expanded);

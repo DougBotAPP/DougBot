@@ -28,17 +28,21 @@ import {
   addRunStep,
   bodyCode,
   CONNECT_APP_CARD,
+  type ContextDeps,
   catalogConnector,
   clientDecision,
   createAgent,
   createChannel,
+  createContextToolSource,
   createEmbeddedApprovalPortal,
   createFileArtifact,
   createLiveFile,
   createOrganization,
+  createPortalToolSource,
   ensureRightHand,
   highRisk,
   insertMessage,
+  keepRunPlan,
   MCP_PRESETS,
   memberIdsByName,
   NEW_AGENT_DEFAULTS,
@@ -46,16 +50,18 @@ import {
   notify,
   notifyApproval,
   openPersonAgentDm,
+  PORTAL_BOARD_TOOL,
   postPauseCards,
-  proposeChange,
   RIGHT_HAND,
   sendForReview,
   setMySidebarView,
   syncPortalTasks,
+  type ToolContext,
   upsertPortalClient,
 } from "@dougbot/engine";
 import { type SheetCellData, SYSTEM, spreadsheetFromData } from "@dougbot/live";
 import { hashPassword } from "better-auth/crypto";
+import { todoWritePlan } from "../runner/brain";
 
 /** The demo database's workspace; a fresh database gets a new one (`baseWorkspace`), found again by its name. */
 const FIXED_ORG_ID = "2c1f5343-c08a-45d8-a187-2d03207624db";
@@ -128,7 +134,7 @@ async function baseWorkspace(): Promise<string> {
   const team: Record<string, string> = {};
   for (const [name, handle, role] of [
     ["Rosa", "rosa", "Design e capas"],
-    ["Sony", "sony", "Vídeo e edição"],
+    ["Sony", "sony", "Edição de vídeo"],
     ["Kiara", "kiara", "Financeiro e cobrança"],
     ["Junin", "junin", "Tráfego pago"],
     ["Mark", "mark", "Estratégia e conteúdo"],
@@ -519,17 +525,18 @@ async function seedDougDm() {
       input: { accounts: ["@cafeaurora", "@ventosulimoveis", "@ipeinvest"], period: "week" },
       connector: "Instagram",
       service: "instagram",
-      detail: "18 posts em 3 contas",
+      detail: "Li os posts da semana",
       at: 5 * MIN,
-      result: { at: 4.5 * MIN, content: "18 posts this week across 3 accounts.", summary: "18 posts em 3 contas" },
+      result: { at: 4.5 * MIN, content: "18 posts this week across 3 accounts." },
     },
     {
       name: "portal_board",
       input: {},
       builtIn: true,
-      detail: "94% de primeira",
+      detail: "Vi o que os clientes aprovaram",
       at: 4 * MIN,
-      result: { at: 3 * MIN, content: "17 of 18 posts approved at the first version.", summary: "94% de primeira" },
+      // What the real tool answers on this server's portal, once the clients' posts are in (`dougReadsTheBoard`).
+      result: { at: 3 * MIN, content: "" },
     },
     {
       name: "googlesheets_create_spreadsheet",
@@ -559,8 +566,6 @@ async function seedDougDm() {
         name: call.name,
         isError: false,
         content: call.result.content,
-        // The tool's own short summary (`data.summary`): the line under the step in the pane (`stepResult`).
-        data: { summary: call.result.summary },
         ...(call.connector ? { external: true } : {}),
       });
       await dateLastStep(run.id, ago(call.result.at));
@@ -1195,16 +1200,22 @@ async function freshDougSession() {
 
 // ── 6. The mock's sample, wherever a screen still differs only by its data ──────────────────────────────────────────
 
-/** Demo only: the step titles and sublines the mock's agent pane shows, in plain words, per call of Doug's run. */
+/**
+ * Demo only: the step titles of Doug's run in plain words, per call. What a finished one came to is its tool's own
+ * result (the board's counts, `dougReadsTheBoard`); a connector's call shows its app's name.
+ */
 const DOUG_STEPS = [
-  {
-    name: "instagram_list_posts",
-    detail: "Li os posts da semana",
-    service: "Instagram",
-    result: "18 posts em 3 contas",
-  },
-  { name: "portal_board", detail: "Vi o que os clientes aprovaram", service: "Portal", result: "94% de primeira" },
-  { name: "googlesheets_create_spreadsheet", detail: "Montando a planilha", service: "Planilhas Google", result: null },
+  { name: "instagram_list_posts", detail: "Li os posts da semana", service: "Instagram" },
+  { name: "portal_board", detail: "Vi o que os clientes aprovaram", service: "Portal" },
+  { name: "googlesheets_create_spreadsheet", detail: "Montando a planilha", service: "Planilhas Google" },
+];
+
+/** The Doug's plan for the week's report, as its TodoWrite call would carry it. */
+const DOUG_PLAN = [
+  { content: "Ler os posts da semana", status: "completed", activeForm: "Lendo os posts da semana" },
+  { content: "Ver o que os clientes aprovaram", status: "completed", activeForm: "Vendo as aprovações" },
+  { content: "Montando a planilha", status: "in_progress", activeForm: "Montando a planilha" },
+  { content: "Te mostrar antes de enviar", status: "pending", activeForm: "Te mostrando" },
 ];
 
 /**
@@ -1225,7 +1236,13 @@ async function refreshDougRun() {
     );
   if (!ask) return;
   const [run] = await db
-    .select({ id: schema.agentRuns.id })
+    .select({
+      id: schema.agentRuns.id,
+      orgId: schema.agentRuns.orgId,
+      agentId: schema.agentRuns.agentId,
+      channelId: schema.agentRuns.channelId,
+      background: schema.agentRuns.background,
+    })
     .from(schema.agentRuns)
     .where(and(eq(schema.agentRuns.orgId, ORG_ID), eq(schema.agentRuns.triggerMessageId, ask.id)));
   if (!run) return;
@@ -1251,8 +1268,8 @@ async function refreshDougRun() {
       statusAt: ago(5 * MIN),
     })
     .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, doug)));
-  // Each call's step and its result: plain words for the title; under it what a finished one came to (its tool's
-  // summary, `stepResult`), the service while it still runs.
+  // Each call's step and its result: plain words for the title, dated as the mock has them. An earlier seed wrote a
+  // line for the screen into the results (`data.summary`): it goes, and what a step came to is its tool's own answer.
   const times = { call: [5, 4, 2], result: [4.5, 3] };
   for (const [i, step] of DOUG_STEPS.entries()) {
     const toolUseId = `toolu_demo_report_${i + 1}`;
@@ -1263,13 +1280,20 @@ async function refreshDougRun() {
     const result = times.result[i];
     if (result !== undefined)
       await db.execute(sql`update ${schema.agentRunSteps} set created_at = ${at(result)}::timestamptz,
-          data = jsonb_set(data, '{data}', coalesce(data->'data', '{}'::jsonb) || ${JSON.stringify({ summary: step.result })}::jsonb)
+          data = data #- '{data,summary}'
         where run_id = ${run.id}::uuid and kind = 'tool_result' and data->>'toolUseId' = ${toolUseId}`);
   }
   await db
     .update(schema.agents)
     .set({ statusText: "montando o relatório da semana", statusAt: ago(5 * MIN) })
     .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, doug)));
+  // Its plan, as Claude Code keeps it (a TodoWrite call), through the runner's own reading of that call and the one
+  // engine path a computer turn's plan takes (`keepRunPlan`): the pane shows the step still to come, the line "3 de 4".
+  // A seed run again replaces the plan it wrote before.
+  await db.execute(sql`delete from ${schema.agentRunSteps}
+    where run_id = ${run.id}::uuid and kind = 'context' and data ? 'plan'`);
+  const plan = todoWritePlan({ todos: DOUG_PLAN });
+  if (plan) await keepRunPlan({ db }, run, null, plan);
   created.dougRunRefreshed = run.id;
 }
 
@@ -1408,15 +1432,15 @@ async function clientsOnly() {
 
 /** Where a cover's last line of title starts: near its foot, as the mock's cards (the row shows them nearly whole). */
 const COVER_BOTTOM = 1100;
-/** The covers' drawing, kept on Rosa's message: an older one is drawn again. */
-const COVER_V = 4;
+/** The covers' drawing, kept on Rosa's message: one of another version is drawn again. */
+const COVER_V = 5;
 /** A cover as Rosa draws them: the gradient, the client's name small, the title in a serif under it. */
 function cover(name: string, colors: string[], title: string[]) {
   const font = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf";
   const text = (t: string) => t.replaceAll("\\", "").replaceAll(":", "\\:").replaceAll("'", "’");
   const lines = title.map(
     (line, i) =>
-      `drawtext=fontfile=${font}:text='${text(line)}':fontcolor=0xF7EFE6:fontsize=136:x=100:y=${COVER_BOTTOM - (title.length - 1 - i) * 150}`,
+      `drawtext=fontfile=${font}:text='${text(line)}':fontcolor=0xF7EFE6:fontsize=104:x=80:y=${COVER_BOTTOM - (title.length - 1 - i) * 118}`,
   );
   return ffmpeg(name, [
     "-f",
@@ -1425,7 +1449,7 @@ function cover(name: string, colors: string[], title: string[]) {
     `gradients=s=1080x1350:${colors.map((c, i) => `c${i}=0x${c}`).join(":")}:nb_colors=${colors.length}:seed=7:type=radial`,
     "-vf",
     [
-      `drawtext=fontfile=${font}:text='CAFÉ AURORA':fontcolor=0xF7EFE6@0.75:fontsize=50:x=104:y=${COVER_BOTTOM - (title.length - 1) * 150 - 78}`,
+      `drawtext=fontfile=${font}:text='CAFÉ AURORA':fontcolor=0xF7EFE6@0.75:fontsize=44:x=82:y=${COVER_BOTTOM - (title.length - 1) * 118 - 64}`,
       ...lines,
     ].join(","),
     "-frames:v",
@@ -1456,6 +1480,11 @@ async function seedCafeGroup(people: Record<string, string>) {
       .insert(schema.channelMembers)
       .values({ orgId: ORG_ID, channelId: cafe, userId: bruno })
       .onConflictDoNothing();
+  // The Doug is in the client's group with Rosa and Sony (the mock's "Rosa, Sony, Doug e você"), on a fresh base too.
+  await db
+    .insert(schema.channelMembers)
+    .values({ orgId: ORG_ID, channelId: cafe, agentId: doug })
+    .onConflictDoNothing();
   const ask = "@rosa 3 capas pro post de cacau e canela, estilo de outubro";
   const [had] = await db
     .select({ id: schema.messages.id })
@@ -1533,12 +1562,9 @@ async function seedCafeGroup(people: Record<string, string>) {
       channelId: cafe,
       author: { type: "agent", agentId: rosa, runId: null, hop: 0, stretchId: null },
       body: "Prontas. Eu postaria a primeira.",
-      // What her run saved, as the proof on delivery says it (docs/adr/doug-0040): "Salvei as 3 em Arquivos".
-      meta: {
-        artifacts: files,
-        proof: files.map((f) => ({ kind: "file", label: f.title, ref: f.id })),
-        coverV: COVER_V,
-      },
+      // No proof line: a message's proof is what its run's steps delivered (`runProof`, docs/adr/doug-0040), and these
+      // covers were drawn by the seed, not by a run's tools.
+      meta: { artifacts: files, coverV: COVER_V },
       createdAt: ago(times.rosa),
     });
     await say({
@@ -1784,39 +1810,85 @@ async function displayNames() {
   }
 }
 
-/** Decisões' "Ideias do time": the Doug proposes doing the week's report on his own every Friday. */
+/** Demo only: Doug's report run in Ana's DM (`seedDougDm`) as its tools see it, or null before it is seeded. */
+async function dougReportCtx(): Promise<ToolContext | null> {
+  const dm = await openPersonAgentDm(db, ORG_ID, anaId, doug);
+  const [run] = await db
+    .select()
+    .from(schema.agentRuns)
+    .innerJoin(schema.messages, eq(schema.messages.id, schema.agentRuns.triggerMessageId))
+    .where(
+      and(
+        eq(schema.agentRuns.orgId, ORG_ID),
+        eq(schema.agentRuns.channelId, dm.id),
+        eq(schema.messages.body, "Pode. E monta o relatório da semana pros 3 clientes?"),
+      ),
+    );
+  if (!run) return null;
+  const r = run.agent_runs;
+  return {
+    db,
+    orgId: ORG_ID,
+    agentId: r.agentId,
+    runId: r.id,
+    channelId: r.channelId,
+    threadRootId: r.threadRootId ?? r.triggerMessageId ?? "",
+    triggerMessageId: r.triggerMessageId ?? "",
+  };
+}
+
+/**
+ * Demo only: the Doug's "Vi o que os clientes aprovaram" step came to what this server's portal holds. Its result is
+ * the real `portal_board` tool's answer (its text and its counts, `data.outcome`, which the pane words in the reader's
+ * language), read once the clients' posts are in.
+ */
+async function dougReadsTheBoard() {
+  const ctx = await dougReportCtx();
+  if (!ctx) return;
+  const tools = await createPortalToolSource({ portal, artifacts: artifacts as never }).tools(ctx);
+  const board = tools.find((t) => t.name === PORTAL_BOARD_TOOL);
+  if (!board) return;
+  const out = await board.execute({}, ctx);
+  const result = { content: out.content, isError: out.isError === true, data: out.data ?? {} };
+  await db.execute(sql`update ${schema.agentRunSteps} set data = data || ${JSON.stringify(result)}::jsonb
+    where run_id = ${ctx.runId}::uuid and kind = 'tool_result' and data->>'name' = ${PORTAL_BOARD_TOOL}`);
+  created.dougBoard = out.data?.outcome ?? null;
+}
+
+/**
+ * Decisões' "Ideias do time": the Doug, doing the week's report by hand again, proposes doing it on his own every
+ * Friday. Proposed as any run proposes one, through its `propose_instruction_change` tool with a routine draft (the
+ * schedule read and checked as `create_routine` does), so the card offers Criar rotina from what the tool made.
+ */
 async function seedIdea() {
   const rationale = "Relatório toda sexta: já fiz 3 vezes à mão, posso fazer sozinho e te mostrar antes de mandar.";
-  // The idea is a routine to make (the mock's "Criar rotina"): accepting it makes it in Ana's DM with the Doug.
-  const dm = await openPersonAgentDm(db, ORG_ID, anaId, doug);
-  const routine = {
-    name: "Relatório toda sexta",
-    prompt: "Monte o relatório da semana dos clientes (posts, alcance e aprovações) e me mostre antes de mandar.",
-    rule: { freq: "weekly", byWeekday: ["FR"], time: "17:00" },
-    channelId: dm.id,
-    threadId: null,
-  };
+  const ctx = await dougReportCtx();
+  if (!ctx) return;
   const [had] = await db
-    .select({ id: schema.contextProposals.id })
+    .select({ id: schema.contextProposals.id, status: schema.contextProposals.status })
     .from(schema.contextProposals)
     .where(and(eq(schema.contextProposals.orgId, ORG_ID), eq(schema.contextProposals.rationale, rationale)));
-  if (had) {
-    await db.update(schema.contextProposals).set({ routine }).where(eq(schema.contextProposals.id, had.id));
-    return;
-  }
-  const made = await proposeChange(
-    { db },
+  if (had && had.status !== "pending") return;
+  // An earlier seed wrote the routine into the row by hand: that card goes, and the tool makes it again.
+  if (had) await db.delete(schema.contextProposals).where(eq(schema.contextProposals.id, had.id));
+  const source = createContextToolSource({ db, pubsub } as unknown as ContextDeps);
+  const propose = (await source.tools(ctx)).find((t) => t.name === "propose_instruction_change");
+  if (!propose) throw new Error("no propose_instruction_change tool");
+  const out = await propose.execute(
     {
-      orgId: ORG_ID,
-      agentId: doug,
-      target: "agent_instructions",
+      target: "my_instructions",
       change: "Toda sexta às 17h, monte o relatório da semana dos clientes e mostre para a Ana antes de mandar.",
-      rationale,
-      requesterId: anaId,
-      routine,
+      reason: rationale,
+      routine: {
+        name: "Relatório toda sexta",
+        prompt: "Monte o relatório da semana dos clientes (posts, alcance e aprovações) e me mostre antes de mandar.",
+        schedule: "0 17 * * 5",
+      },
     },
+    ctx,
   );
-  created.idea = { proposals: made.proposals.length, skipped: made.skipped };
+  if (out.isError) throw new Error(`the idea: ${String(out.content)}`);
+  created.idea = String(out.content);
 }
 
 /**
@@ -1907,12 +1979,75 @@ async function seedApps() {
   }
 }
 
-/** Demo only: Sony's role as the mock's group says it ("Sony · Vídeo"), on a workspace made before it changed. */
-async function sampleRoles() {
+/**
+ * Demo only: an earlier seed wrote Sony's role as the mock's group shows it; it is back to the role the workspace gave
+ * him, only where that earlier seed's words are still there (a role someone changed by hand stays theirs).
+ */
+async function sonyRoleBack() {
   await db
     .update(schema.agents)
-    .set({ role: "Vídeo e edição" })
-    .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, sony)));
+    .set({ role: "Edição de vídeo" })
+    .where(and(eq(schema.agents.orgId, ORG_ID), eq(schema.agents.id, sony), eq(schema.agents.role, "Vídeo e edição")));
+}
+
+/**
+ * Demo only: Rosa's and Sony's lines in Café Aurora come from runs, as an agent's message always does (her covers
+ * answer Ana's ask; his offer follows). Each run ends when its message lands, so their presence reads from that work
+ * (online, not away) the way the server reads it for any agent.
+ */
+async function groupRuns() {
+  const [ask] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, ORG_ID),
+        eq(schema.messages.channelId, cafe),
+        eq(schema.messages.body, "@rosa 3 capas pro post de cacau e canela, estilo de outubro"),
+      ),
+    );
+  if (!ask) return;
+  for (const [agentId, body] of [
+    [rosa, "Prontas. Eu postaria a primeira."],
+    [sony, "Quer que eu faça um reels com elas?"],
+  ] as const) {
+    const [said] = await db
+      .select({ id: schema.messages.id, at: schema.messages.createdAt, runId: schema.messages.agentRunId })
+      .from(schema.messages)
+      .where(
+        and(eq(schema.messages.orgId, ORG_ID), eq(schema.messages.channelId, cafe), eq(schema.messages.body, body)),
+      );
+    if (!said) continue;
+    const startedAt = new Date(said.at.getTime() - 90_000);
+    if (said.runId) {
+      await db
+        .update(schema.agentRuns)
+        .set({ startedAt, finishedAt: said.at, updatedAt: said.at })
+        .where(eq(schema.agentRuns.id, said.runId));
+      continue;
+    }
+    const [run] = await db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: ORG_ID,
+        agentId,
+        channelId: cafe,
+        threadRootId: ask.id,
+        triggerMessageId: ask.id,
+        trigger: "mention",
+        hop: 0,
+        status: "done",
+        startedAt,
+        finishedAt: said.at,
+        replyMessageId: said.id,
+      })
+      .returning({ id: schema.agentRuns.id });
+    if (run)
+      await db
+        .update(schema.messages)
+        .set({ agentRunId: run.id })
+        .where(and(eq(schema.messages.channelId, cafe), eq(schema.messages.id, said.id)));
+  }
 }
 
 // ── Run (at the end of the file: the steps above use what the whole module declares) ────────────────────────────────
@@ -1927,16 +2062,18 @@ try {
   await seedClientChanges();
   await seedSchedule();
   await shelveOlderCards();
+  await dougReadsTheBoard();
   await seedReview();
   const people = await seedTeam();
   await clientsOnly();
   await seedCafeGroup(people);
+  await groupRuns();
   await seedClientLines();
   await seedRosaDm();
   await seedRoutinesAndAgenda();
   await seedIdea();
   await seedApps();
-  await sampleRoles();
+  await sonyRoleBack();
   await dougDmAsTheMock();
   await displayNames();
   await unrouted();

@@ -13,7 +13,7 @@ import { EmptyState, FilterToggle, Icon, SearchField } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useDeferredValue, useState } from "react";
+import { Fragment, type ReactNode, useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePreviewUrl } from "@/components/artifacts/FileView";
 import { ErrorState, LoadingCards } from "@/components/Loading";
@@ -276,11 +276,15 @@ function Clients({ names, entries, query }: { names: string[]; entries: PortalPi
                   <small className="ph-client__line">
                     {line.length > 0
                       ? // Each fact whole on its line: a narrow card breaks between them, never inside one.
+                        // The space between them is outside the facts: the only place a line may break.
                         line.map((fact, i) => (
-                          <span key={String(fact)} className="ph-client__fact">
-                            {i > 0 && " · "}
-                            {fact}
-                          </span>
+                          <Fragment key={String(fact)}>
+                            {i > 0 && " "}
+                            <span className="ph-client__fact">
+                              {i > 0 && "· "}
+                              {fact}
+                            </span>
+                          </Fragment>
                         ))
                       : t("portalHome.nothingOpen")}
                   </small>

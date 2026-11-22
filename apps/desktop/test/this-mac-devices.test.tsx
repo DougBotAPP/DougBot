@@ -79,7 +79,19 @@ describe("Preferences › This Mac", () => {
   test("agents, who can use it, and each phone with its state and one way out", () =>
     mount("prefs", <OneWorkspace />, async (el, host) => {
       await until(() => rowOf(el, "Pixel 8"));
-      expect(rowOf(el, "Acme")?.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+      // One control at the row's end, its ⋯; whether the agents use this Mac is its first item, a checked one.
+      expect(rowOf(el, "Acme")?.querySelector('[role="switch"]')).toBeNull();
+      const more = rowOf(el, "Acme")?.querySelector<HTMLButtonElement>('button[aria-label="More for Acme"]');
+      more?.focus();
+      await act(async () => more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      await until(() => document.querySelector('[role="menuitemcheckbox"]'));
+      expect(document.querySelector('[role="menuitemcheckbox"]')?.getAttribute("aria-checked")).toBe("true");
+      await act(async () =>
+        document
+          .querySelector('[role="menu"]')
+          ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+      );
+      await until(() => !document.querySelector('[role="menu"]'));
       // The phones' help is one line in their card.
       expect(rowOf(el, "Pixel 8")?.closest(".dk-card")?.textContent).toContain(
         "Plug a phone into this Mac to add it. Android steps · iPhone steps",

@@ -707,7 +707,8 @@
       "handoverFailedLead": "Accedi con la tua email, oppure mostra un nuovo codice sull'altro dispositivo.",
       "connecting": "Completamento del collegamento…",
       "refused": "L'accesso non è stato completato.",
-      "refusedLead": "Torna all'app per riprovare."
+      "refusedLead": "Torna all'app per riprovare.",
+      "backToApp": "Torna all'app DougBot"
     },
     "refused": {
       "cancelled": "L'accesso è stato annullato.",
@@ -16784,7 +16785,14 @@
     "phone": {
       "tokenInvalid": "Il servizio di chiamate ha rifiutato questo token.",
       "unreachable": "Non siamo riusciti a raggiungere il servizio di chiamate a quell’indirizzo.",
-      "noCredits": "La voce della casa si paga in crediti, che qui non sono disponibili."
+      "noCredits": "La voce della casa si paga in crediti, che qui non sono disponibili.",
+      "aboutLong": "È troppo lungo. Di’ in poche parole a cosa serve la chiamata.",
+      "aboutNeeded": "Di’ a cosa serve la chiamata.",
+      "noDoug": "Questo workspace non ha un Doug per fare la chiamata.",
+      "noLine": "Questo workspace non ha ancora una linea telefonica collegata.",
+      "notAllowed": "Solo i proprietari e gli amministratori del workspace possono chiedere chiamate.",
+      "numberInvalid": "Scrivi il numero con il prefisso internazionale, come +39 312 345 6789.",
+      "numberNeeded": "Il tuo numero serve una volta, con il prefisso internazionale."
     },
     "review": {
       "noConversation": "La conversazione da cui è nato questo lavoro è stata archiviata."
@@ -23196,6 +23204,12 @@
     "soon": {
       "line": "Qui approverai post e video con i tuoi clienti, tramite un link tutto loro.",
       "when": "In arrivo"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carosello",
+      "image": "immagine",
+      "story": "story"
     }
   },
   "dougTeam": {
@@ -25028,7 +25042,8 @@
         "dark": "Sempre scuro"
       },
       "notificationsOn": "Attive",
-      "notificationsOff": "Disattivate"
+      "notificationsOff": "Disattivate",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "Connettori MCP",
@@ -25124,7 +25139,45 @@
       "noScreen": "Nessun computer proprio qui.",
       "since_one": "iniziato {{count}} min fa",
       "since_many": "iniziato {{count}} min fa",
-      "since_other": "iniziato {{count}} min fa"
+      "since_other": "iniziato {{count}} min fa",
+      "outcome": {
+        "cards_created_one": "1 scheda creata",
+        "cards_created_many": "{{count}} schede create",
+        "cards_created_other": "{{count}} schede create",
+        "cards_updated_one": "1 scheda aggiornata",
+        "cards_updated_many": "{{count}} schede aggiornate",
+        "cards_updated_other": "{{count}} schede aggiornate",
+        "cards_moved_one": "1 scheda spostata",
+        "cards_moved_many": "{{count}} schede spostate",
+        "cards_moved_other": "{{count}} schede spostate",
+        "cards_deleted_one": "1 scheda eliminata",
+        "cards_deleted_many": "{{count}} schede eliminate",
+        "cards_deleted_other": "{{count}} schede eliminate",
+        "posts_read_one": "1 post letto",
+        "posts_read_many": "{{count}} post letti",
+        "posts_read_other": "{{count}} post letti",
+        "posts_in_client_one": "1 post in 1 cliente",
+        "posts_in_client_many": "{{count}} post in 1 cliente",
+        "posts_in_client_other": "{{count}} post in 1 cliente",
+        "posts_in_clients_one": "1 post in {{of}} clienti",
+        "posts_in_clients_many": "{{count}} post in {{of}} clienti",
+        "posts_in_clients_other": "{{count}} post in {{of}} clienti",
+        "posts_sent_one": "1 post inviato per l'approvazione",
+        "posts_sent_many": "{{count}} post inviati per l'approvazione",
+        "posts_sent_other": "{{count}} post inviati per l'approvazione",
+        "files_saved_one": "1 file salvato",
+        "files_saved_many": "{{count}} file salvati",
+        "files_saved_other": "{{count}} file salvati",
+        "task_created": "Attività #{{n}} creata",
+        "task_updated": "Attività #{{n}} aggiornata",
+        "messages_sent_one": "Messaggio inviato",
+        "messages_sent_many": "{{count}} messaggi inviati",
+        "messages_sent_other": "{{count}} messaggi inviati",
+        "results_found_one": "1 risultato",
+        "results_found_many": "{{count}} risultati",
+        "results_found_other": "{{count}} risultati"
+      },
+      "planAt": "{{at}} di {{of}}"
     },
     "reviewWaiting_one": "{{count}} video da rivedere",
     "reviewWaiting_many": "{{count}} video da rivedere",
@@ -25173,6 +25226,7 @@
       "title": "Il tuo account e il workspace",
       "company": "Azienda",
       "switch": "Cambia"
-    }
+    },
+    "searchShort": "Cerca"
   }
 }

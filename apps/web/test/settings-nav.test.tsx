@@ -222,10 +222,10 @@ describe("finding the settings", () => {
   test("Sua conta: Perfil and Fuso horário edit my handle and time zone", async () => {
     const { state } = await go("settings/account");
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    // Mine, in the "Você" group: my own face, not an icon.
+    // An entry like the others (docs/adr/doug-0055-redesign-vidro.md): its icon, no face beside their icons.
     const link = within(nav).getByRole("link", { name: "Sua conta" });
-    expect(link.querySelector(".ac-avatar")?.textContent).toBe("W");
-    expect(link.querySelector(".ac-icon")).toBeNull();
+    expect(link.querySelector(".ac-avatar")).toBeNull();
+    expect(link.querySelector(".ac-icon, svg")).not.toBeNull();
     await click(screen().getByRole("button", { name: /^Perfil/ }));
     await settle(2);
     const dialog = screen().getByRole("dialog", { name: "Seu perfil neste workspace" });

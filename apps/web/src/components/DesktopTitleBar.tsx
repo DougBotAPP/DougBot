@@ -1,4 +1,4 @@
-import { Button, brandName, Icon, modKey, subscribeBrand } from "@dougbot/ui";
+import { Button, brandName, Icon, subscribeBrand } from "@dougbot/ui";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,8 +11,10 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /**
  * The desktop app's title bar (ADR 0036, in the glass of docs/adr/doug-0055-redesign-vidro.md): one strip of the
- * page's own ground, no hairline, with glass pills on it. On the left the sidebar toggle with back and forward in one
- * pill and the workspace switcher; "Search or ask" with ⌘K centred on the window; Agora at the end. On a Mac the
+ * page's own ground, no hairline, with glass pills on it. On the left the sidebar toggle, back, forward and Agora in one
+ * pill, then the workspace switcher; "Search or ask" with ⌘K centred on the window; nothing at the end, where a lone
+ * round button would read as a fourth window button on Windows. Both start at the Mac's inset, so the pills sit at the
+ * same place on every system. On a Mac the
  * window's three buttons float over its left end (main_window.rs places them); on Windows the window has no frame and
  * the bar draws the minimize, maximize and close buttons at its right end (`WindowButtons`). Anywhere that isn't a
  * button drags the window (`data-tauri-drag-region`), and a double click there maximizes it. In the workspace only;
@@ -30,8 +32,12 @@ export function DesktopTitleBar() {
   const navLabel = inDrawer
     ? t(drawer.open ? "shell.closeNav" : "shell.openNav")
     : t(collapsed ? "shell.expandNav" : "shell.collapseNav");
-  const windows = desktopPlatform() === "windows";
+  const platform = desktopPlatform();
+  const windows = platform === "windows";
   const mod = windows ? "Alt" : "⌘";
+  // The search's keys as the window's own system says them: ⌘K on a Mac, Ctrl K elsewhere (the page's own guess reads
+  // the engine, which can say Linux inside the Mac app's web view).
+  const searchKeys = platform === "mac" ? "⌘K" : "Ctrl K";
 
   // Back and forward: ⌘[ and ⌘] as in every Mac app, Alt+← and Alt+→ on Windows.
   useEffect(() => {
@@ -81,6 +87,7 @@ export function DesktopTitleBar() {
             title={`${t("shell.titleBar.forward")} (${mod}${windows ? "+→" : "]"})`}
             onClick={() => router.history.forward()}
           />
+          <AgoraButton below size="sm" className="titlebar__agora" />
         </div>
         <div className="titlebar__workspace">
           <WorkspaceSwitcher brand={brand} bar />
@@ -90,11 +97,10 @@ export function DesktopTitleBar() {
         <Icon name="search" />
         <span className="titlebar__search-label">{t("places.search")}</span>
         <span className="titlebar__search-keys" aria-hidden="true">
-          {modKey()} K
+          {searchKeys}
         </span>
       </button>
       <div className="titlebar__end" data-tauri-drag-region="deep">
-        <AgoraButton below size="sm" className="titlebar__agora" />
         {windows && <WindowButtons />}
       </div>
     </header>

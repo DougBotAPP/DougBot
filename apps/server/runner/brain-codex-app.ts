@@ -15,6 +15,7 @@ import {
   type CodexBrainEvent,
   type CodexTurnInput,
   type CodexTurnOptions,
+  codexAppPlan,
   codexBridgeOverrides,
   codexCommandCall,
   codexContextOverride,
@@ -1363,6 +1364,12 @@ export class CodexAppServers implements CodexAppRunner {
           case "thread/tokenUsage/updated":
             mapper.usage(params.tokenUsage);
             return;
+          // Its plan as it changes: the server keeps it on the run (the pane's steps still to come, "3 de 4").
+          case "turn/plan/updated": {
+            const items = codexAppPlan(params.plan);
+            if (items) emit({ type: "plan", items });
+            return;
+          }
           case "error": {
             const error = isObj(params.error) ? params.error : {};
             if (params.willRetry !== true && str(error.message)) mapper.lastError = str(error.message);

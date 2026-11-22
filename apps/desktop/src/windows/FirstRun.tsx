@@ -343,14 +343,16 @@ function Choose({
         <span className="dk-choose__brand">DougBot</span>
         <span className="dk-choose__hero">
           <BrandFace size="xl" />
+          {/* The chosen place as its drawing alone: the selected row beside it already says its name, so the badge
+              under the logo doesn't say it twice (docs/adr/doug-0055-redesign-vidro.md). */}
           <span
             className="dk-choose__where"
             key={pick}
             data-place={pick}
             data-kind={pick === "cloud" ? undefined : pick === "box" ? "linux" : host.platform}
+            aria-hidden="true"
           >
-            <Icon name={placeIcon(pick, host.platform)} size={16} />
-            {t(`desktop.place.${pick}`)}
+            <Icon name={placeIcon(pick, host.platform)} size={18} />
           </span>
         </span>
       </div>

@@ -33,6 +33,7 @@ import {
   useOverview,
   usePlaceChannel,
   usePlaceChannelCategory,
+  usePortalOverview,
   usePrefetchMessages,
   usePrefetchRecent,
   useSidebarItems,
@@ -61,6 +62,7 @@ import { formatTime, upperFirst } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
+import { clientRoomOf } from "@dougbot/client/lib/portal";
 import {
   AVAILABILITIES,
   agentFaceWord,
@@ -1508,6 +1510,17 @@ function SidebarChannels({
   const pinnedChannels = pinned.flatMap((id) => channels.filter((c) => c.id === id && c.isMember));
   const unpinned = channels.filter((c) => !pinnedChannels.includes(c));
   const loose = unpinned.filter((c) => categoryOf(c) === null);
+  // "Clientes" holds the clients' rooms only (docs/adr/doug-0055-redesign-vidro.md): a group matched to one of this
+  // workspace's portal clients (`clientRoomOf`). With none the section is the team's "Grupos" (#general, its HQs); with
+  // both, the other groups follow the clients' under a "Grupos" line. While the clients load, nothing moves.
+  const portalOn = usePortalOn();
+  const team = !isPersonal(org);
+  const clients = usePortalOverview(orgId, team && portalOn).data?.clients;
+  const clientsKnown = !team || !portalOn || clients !== undefined;
+  const isClientRoom = (c: Channel) => Boolean(clients && clientRoomOf(c, clients));
+  const hasClients = team && (!clientsKnown || channels.some(isClientRoom));
+  const looseClients = clientsKnown && hasClients ? loose.filter(isClientRoom) : loose;
+  const looseGroups = clientsKnown && hasClients ? loose.filter((c) => !isClientRoom(c)) : [];
   const inCategory = (id: string) => unpinned.filter((c) => categoryOf(c) === id);
   // A category shows while it holds a channel I can see; who manages channels keeps the empty ones to drop channels in.
   const shown = manages ? list : list.filter((c) => inCategory(c.id).length > 0);
@@ -1798,9 +1811,9 @@ function SidebarChannels({
     <>
       <SidebarSection
         id="channels"
-        // A personal workspace's are its group conversations (ADR 0159); a team's are its clients' rooms
-        // (docs/adr/doug-0055-redesign-vidro.md).
-        label={isPersonal(org) ? t(modeKey(org, "shell.channels")) : t("places.clients")}
+        // A personal workspace's are its group conversations (ADR 0159); a team's are its clients' rooms when it has
+        // any, else its groups (docs/adr/doug-0055-redesign-vidro.md).
+        label={!team || !hasClients ? t(modeKey(org, "shell.channels")) : t("places.clients")}
         sections={sections}
         className="sidebar__section--part"
         headProps={headProps}
@@ -1812,7 +1825,13 @@ function SidebarChannels({
         {loading && <SidebarSkeleton count={3} label={t("common.loadingList")} />}
         {pinnedChannels.map((c) => row(c, true))}
         {pinnedChannels.length > 0 && (loose.length > 0 || shown.length > 0) && <hr className="sidebar__pins-end" />}
-        {loose.map((c) => row(c))}
+        {looseClients.map((c) => row(c))}
+        {looseGroups.length > 0 && (
+          <>
+            <p className="sidebar__subhead">{t("shell.channels")}</p>
+            {looseGroups.map((c) => row(c))}
+          </>
+        )}
         {/* A personal workspace with no group conversation yet (ADR 0159): a row to create the first; after it, the
             header's + does. */}
         {isPersonal(org) && mayCreate && !loading && all.length === 0 && (

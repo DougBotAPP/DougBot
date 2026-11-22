@@ -707,7 +707,8 @@
       "handoverFailedLead": "Connectez-vous avec votre e-mail, ou affichez un nouveau code sur l'autre appareil.",
       "connecting": "Finalisation de la connexion…",
       "refused": "La connexion n'a pas abouti.",
-      "refusedLead": "Retournez dans l'app pour réessayer."
+      "refusedLead": "Retournez dans l'app pour réessayer.",
+      "backToApp": "Revenir à l'app DougBot"
     },
     "refused": {
       "cancelled": "La connexion a été annulée.",
@@ -16770,7 +16771,14 @@
     "phone": {
       "tokenInvalid": "Le service d’appels a refusé ce jeton.",
       "unreachable": "Impossible de joindre le service d’appels à cette adresse.",
-      "noCredits": "La voix maison se paie en crédits, qui ne sont pas disponibles ici."
+      "noCredits": "La voix maison se paie en crédits, qui ne sont pas disponibles ici.",
+      "aboutLong": "C’est trop long. Dites en quelques mots à quoi sert l’appel.",
+      "aboutNeeded": "Dites à quoi sert l’appel.",
+      "noDoug": "Ce workspace n’a pas de Doug pour passer l’appel.",
+      "noLine": "Ce workspace n’a pas encore de ligne téléphonique connectée.",
+      "notAllowed": "Seuls les propriétaires et administrateurs du workspace peuvent demander des appels.",
+      "numberInvalid": "Écrivez le numéro avec l’indicatif du pays, par exemple +33 6 12 34 56 78.",
+      "numberNeeded": "Votre numéro est nécessaire une fois, avec l’indicatif du pays."
     },
     "review": {
       "noConversation": "La conversation d’où vient ce travail a été archivée."
@@ -23188,6 +23196,12 @@
     "soon": {
       "line": "Ici, vous validerez les posts et les vidéos avec vos clients, grâce à un lien rien qu'à eux.",
       "when": "Bientôt"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carrousel",
+      "image": "image",
+      "story": "story"
     }
   },
   "dougTeam": {
@@ -25019,7 +25033,8 @@
         "dark": "Toujours sombre"
       },
       "notificationsOn": "Activées",
-      "notificationsOff": "Désactivées"
+      "notificationsOff": "Désactivées",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "Connecteurs MCP",
@@ -25115,7 +25130,45 @@
       "noScreen": "Pas d'ordinateur à lui ici.",
       "since_one": "commencé il y a {{count}} min",
       "since_many": "commencé il y a {{count}} min",
-      "since_other": "commencé il y a {{count}} min"
+      "since_other": "commencé il y a {{count}} min",
+      "outcome": {
+        "cards_created_one": "1 carte créée",
+        "cards_created_many": "{{count}} cartes créées",
+        "cards_created_other": "{{count}} cartes créées",
+        "cards_updated_one": "1 carte mise à jour",
+        "cards_updated_many": "{{count}} cartes mises à jour",
+        "cards_updated_other": "{{count}} cartes mises à jour",
+        "cards_moved_one": "1 carte déplacée",
+        "cards_moved_many": "{{count}} cartes déplacées",
+        "cards_moved_other": "{{count}} cartes déplacées",
+        "cards_deleted_one": "1 carte supprimée",
+        "cards_deleted_many": "{{count}} cartes supprimées",
+        "cards_deleted_other": "{{count}} cartes supprimées",
+        "posts_read_one": "1 publication lue",
+        "posts_read_many": "{{count}} publications lues",
+        "posts_read_other": "{{count}} publications lues",
+        "posts_in_client_one": "1 publication chez 1 client",
+        "posts_in_client_many": "{{count}} publications chez 1 client",
+        "posts_in_client_other": "{{count}} publications chez 1 client",
+        "posts_in_clients_one": "1 publication chez {{of}} clients",
+        "posts_in_clients_many": "{{count}} publications chez {{of}} clients",
+        "posts_in_clients_other": "{{count}} publications chez {{of}} clients",
+        "posts_sent_one": "1 publication envoyée pour validation",
+        "posts_sent_many": "{{count}} publications envoyées pour validation",
+        "posts_sent_other": "{{count}} publications envoyées pour validation",
+        "files_saved_one": "1 fichier enregistré",
+        "files_saved_many": "{{count}} fichiers enregistrés",
+        "files_saved_other": "{{count}} fichiers enregistrés",
+        "task_created": "Tâche #{{n}} créée",
+        "task_updated": "Tâche #{{n}} mise à jour",
+        "messages_sent_one": "Message envoyé",
+        "messages_sent_many": "{{count}} messages envoyés",
+        "messages_sent_other": "{{count}} messages envoyés",
+        "results_found_one": "1 résultat",
+        "results_found_many": "{{count}} résultats",
+        "results_found_other": "{{count}} résultats"
+      },
+      "planAt": "{{at}} sur {{of}}"
     },
     "reviewWaiting_one": "{{count}} vidéo à revoir",
     "reviewWaiting_many": "{{count}} vidéos à revoir",
@@ -25164,6 +25217,7 @@
       "title": "Votre compte et le workspace",
       "company": "Entreprise",
       "switch": "Changer"
-    }
+    },
+    "searchShort": "Rechercher"
   }
 }

@@ -118,7 +118,7 @@ import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
 import { ApproveButton } from "./ApprovalsPage";
-import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
+import { approvalPictureId, DecidedLinks, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
 import "./notifications.css";
 
 const TTL_MS = 24 * 3_600_000;
@@ -2017,17 +2017,6 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
           total={decisionsCount ?? decisions.length}
           query={query}
           onQuery={setQuery}
-          tools={keysMenu(
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="keyboard"
-              className="nt-keys-btn dc-keys"
-              aria-label={t("notifications.keys.title")}
-              title={t("notifications.keys.title")}
-            />,
-          )}
         />
         {list.isPending && <LoadingCards count={3} />}
         {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
@@ -2087,6 +2076,20 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
             their own. Under a chip, only the ideas (a yes or no) stay, with Aprovar. */}
         {kindFilter === "all" && <ClientChanges query={query} />}
         {(kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
+        {/* The keys' list beside the history, at the page's end: the head is the mock's title, chips and search. */}
+        <DecidedLinks>
+          {keysMenu(
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="keyboard"
+              className="nt-keys-btn dc-keys"
+              aria-label={t("notifications.keys.title")}
+              title={t("notifications.keys.title")}
+            />,
+          )}
+        </DecidedLinks>
       </div>
     );
   }

@@ -2009,9 +2009,32 @@ export interface ActiveRun {
     running: boolean;
     since: number;
     failed?: boolean;
-    /** Once it ended: what it came to in a few words, the line under the step in the agent's pane. */
+    /** Once it ended: what it delivered in a few words (a file's title, a task's number), the line under the step. */
     result?: string;
+    /** Once a call that did work ended: its counts, put in words by `places.run.outcome.<code>`. */
+    outcome?: StepOutcome;
   }[];
+  /** Its computer brain's plan as it last said it (`agent.plan`): absent on the API, whose runs keep none. */
+  plan?: RunPlanItem[];
+}
+
+/**
+ * A step of a run's plan (the engine's `run-plan.ts`): the brain's own words (plain, one line) and whether it is done,
+ * under way now or still to come.
+ */
+export interface RunPlanItem {
+  text: string;
+  state: "done" | "now" | "next";
+}
+
+/** What a call that did work came to, as counts (the engine's `stepOutcome`): the apps say it in the reader's words. */
+export interface StepOutcome {
+  code: string;
+  count: number;
+  /** How many places they were in (clients). */
+  of?: number;
+  /** The one thing's number (a task's). */
+  n?: number;
 }
 
 /** Real-time channel events (packages/engine/src/events.ts, docs/adr/0010-realtime.md). */

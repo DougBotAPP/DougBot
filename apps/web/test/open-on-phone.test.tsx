@@ -195,10 +195,11 @@ describe("the iPhone app through TestFlight", () => {
     expect(within(screen().getByRole("region", { name: "iPhone" })).getAllByRole("listitem")).toHaveLength(2);
   });
 
-  test("Início: one line to the apps, gone for good once closed", async () => {
+  // Meu Início, where the old home lives: Conversas holds nothing but its widgets and list (docs/adr/doug-0055, R2-10).
+  test("Meu Início: one line to the apps, gone for good once closed", async () => {
     window.localStorage.clear();
     const state = seedState();
-    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await renderApp(`/org/${ORG_ID}/dashboards/home`, { api: createFakeApi(state) });
     await settle(6);
     const line = screen().getByRole("region", { name: "Use o DougBot no Mac, no Windows e no iPhone" });
     expect(within(line).getByRole("link", { name: "Ver os apps" }).getAttribute("href")).toBe(
@@ -207,7 +208,7 @@ describe("the iPhone app through TestFlight", () => {
     await click(within(line).getByRole("button", { name: "Fechar" }));
     expect(screen().queryByRole("region", { name: "Use o DougBot no Mac, no Windows e no iPhone" })).toBeNull();
     cleanup();
-    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await renderApp(`/org/${ORG_ID}/dashboards/home`, { api: createFakeApi(state) });
     await settle(6);
     expect(screen().queryByRole("region", { name: "Use o DougBot no Mac, no Windows e no iPhone" })).toBeNull();
   });

@@ -36,9 +36,14 @@ export function HomePage() {
         title={t("places.conversations")}
         actions={
           // The phone's small search beside the title (phone.html's list); on a wide window the sidebar has its own.
-          <button type="button" className="vd-home-search vd-pill" onClick={openPalette}>
+          <button
+            type="button"
+            className="vd-home-search vd-pill"
+            aria-label={t("places.search")}
+            onClick={openPalette}
+          >
             <Icon name="search" size={14} />
-            <span>{t("places.search")}</span>
+            <span>{t("places.searchShort")}</span>
           </button>
         }
       />

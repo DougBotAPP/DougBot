@@ -522,17 +522,20 @@ describe("the rail and the Mac app", () => {
     }
   });
 
-  test("in the Mac app, Agora sits at the title bar's end", async () => {
+  test("in the Mac app, Agora is the title bar's nav pill's last button; nothing sits alone at the bar's end", async () => {
     const w = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
     w.__agentesDesktop = { version: "0.6.0" };
     w.__TAURI_INTERNALS__ = { invoke: async (cmd: string) => (cmd === "this_mac" ? { orgs: [] } : {}) };
     try {
       await go(seedState());
       const bar = document.querySelector("header.titlebar") as HTMLElement;
-      // On a Mac nothing follows it (Windows' window buttons would).
+      const nav = bar.querySelector(".titlebar__nav") as HTMLElement;
+      const buttons = [...nav.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+      expect(buttons.at(-1)).toBe("Agora");
+      // On a Mac the end is empty (Windows' window buttons go there), so no round button reads as a window's own.
       const end = bar.lastElementChild as HTMLElement;
       expect(end.className).toBe("titlebar__end");
-      expect(end.lastElementChild?.getAttribute("aria-label")).toBe("Agora");
+      expect(end.children).toHaveLength(0);
     } finally {
       delete w.__agentesDesktop;
       delete w.__TAURI_INTERNALS__;

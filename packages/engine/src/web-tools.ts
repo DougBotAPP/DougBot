@@ -8,6 +8,7 @@ import { cutText } from "./format";
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
+import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { withoutTrailingSlashes } from "./url-text";
 
@@ -336,7 +337,12 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
                 `[${ids[i]}] ${r.title || r.url}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}${r.image ? "\n   (has a picture)" : ""}`,
             )
             .join("\n")}\n${ANSWER_HINT}`,
-          data: { provider: p.id, results: results.length, cards },
+          data: {
+            provider: p.id,
+            results: results.length,
+            cards,
+            outcome: stepOutcomeOf("results_found", results.length),
+          },
         };
       }
       return {

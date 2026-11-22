@@ -46,7 +46,7 @@ export function ClientChanges({ query = "" }: { query?: string }) {
   const kindOf = (id: string) => people.who(id)?.type ?? null;
   const logos = portalClientLogos(overview);
   const colors = portalClientColors(overview);
-  const typeWord = (e: PortalPipelineEntry) => t(`portal.types.${e.type}`).toLocaleLowerCase(i18n.language);
+  const typeWord = (e: PortalPipelineEntry) => t(`portal.typesLower.${e.type}`);
   const requests = clientChangeRequests(pipeline.data?.entries).filter((e) =>
     matchesQuery(query, [e.note, e.title, portalClientName(e.client), typeWord(e)]),
   );

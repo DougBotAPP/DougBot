@@ -542,20 +542,29 @@ export async function decideProposal(
   }
   const blobs = options.blobs && p.skillPath ? await pinBlobs(options.blobs, orgId) : options.blobs;
   // An idea that is a routine (`routine`): accepting it makes the routine as the person, through the same path as the
-  // "Aprendi a fazer isso" offer (ADR 0120 addendum of 2026-11-20), and leaves the agent's text as it is. Made before
-  // the decision is written: a routine the person may not make (who manages, who talks to it) refuses the whole.
+  // "Aprendi a fazer isso" offer (ADR 0120 addendum of 2026-11-20), and leaves the agent's text as it is.
   const makesRoutine = decision === "accept" && p.routine !== null && p.agentId !== null;
-  if (makesRoutine) {
-    if (!options.pubsub) throw new ValidationError("Making a routine needs the server's events");
-    const { acceptRoutineOffer } = await import("../learned-line");
-    await acceptRoutineOffer({ db, pubsub: options.pubsub }, actorId, orgId, { ...p.routine, agentId: p.agentId });
-  }
+  if (makesRoutine && !options.pubsub) throw new ValidationError("Making a routine needs the server's events");
   const events = holdEvents(options.pubsub);
   const decided = await db.transaction(async (tx) => {
     const as = tx as unknown as Database;
     let status: Proposal["status"] = decision === "accept" ? "accepted" : "rejected";
+    // The routine's decision is claimed first, one statement that only a pending row passes, then the routine is made
+    // in the same transaction: two people pressing at once make one routine (the other is told it was decided), and
+    // a routine the person may not make (who manages, who talks to it) rolls the claim back.
+    let claimed: Proposal | undefined;
     if (makesRoutine) {
-      // Made above: nothing of the agent's changes.
+      [claimed] = await tx
+        .update(contextProposals)
+        .set({ status: "accepted", decidedByUserId: actorId, decidedAt: new Date() })
+        .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
+        .returning();
+      if (!claimed) throw new ConflictError("This proposal was already decided");
+      const { acceptRoutineOffer } = await import("../learned-line");
+      await acceptRoutineOffer({ db: as, pubsub: events.pubsub as PubSub }, actorId, orgId, {
+        ...p.routine,
+        agentId: p.agentId,
+      });
     } else if (decision === "accept" && p.target === "skill") {
       if (!(await appliedToSkill({ db: as, blobs }, p))) status = "stale";
     } else if (decision === "accept" && p.target === "org_context") {
@@ -594,16 +603,18 @@ export async function decideProposal(
         }
       } else if (!(await applied(as, actorId, p, agent, finalText))) status = "stale";
     }
-    const [row] = await tx
-      .update(contextProposals)
-      .set({
-        status,
-        decidedByUserId: actorId,
-        decidedAt: new Date(),
-        ...(status === "accepted" ? { proposedText: finalText } : {}),
-      })
-      .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
-      .returning();
+    const [row] = claimed
+      ? [claimed]
+      : await tx
+          .update(contextProposals)
+          .set({
+            status,
+            decidedByUserId: actorId,
+            decidedAt: new Date(),
+            ...(status === "accepted" ? { proposedText: finalText } : {}),
+          })
+          .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
+          .returning();
     // Someone decided it while this waited for the agent: their decision stands.
     if (!row) throw new ConflictError("This proposal was already decided");
     if (status !== "stale")
@@ -1337,7 +1348,9 @@ export async function proposeChange(
   const applied: Proposal[] = [];
   for (const p of proposals) {
     const canDecide = await mayDecide(db, input.requesterId, p);
-    if (canDecide && input.atOnce && (await applyAsked(deps, input.atOnce, input.requesterId, p))) applied.push(p);
+    // A routine to make waits for a person's Criar rotina in Decisões: never made at once, as a text change would be.
+    if (canDecide && input.atOnce && !p.routine && (await applyAsked(deps, input.atOnce, input.requesterId, p)))
+      applied.push(p);
     else out.push({ ...p, canDecide });
   }
   await announce(deps, out);

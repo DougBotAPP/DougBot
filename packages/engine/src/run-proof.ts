@@ -240,18 +240,13 @@ function oneLine(text: string, max = STEP_RESULT_CHARS): string | null {
 
 /**
  * A step's result in a few words, the line under its title in the agent's pane (docs/adr/doug-0055-redesign-vidro.md:
- * "Li os posts da semana" over "18 posts em 3 contas"). From what the engine already holds of the call, never its raw
- * output: the tool's own short summary when it gives one (`data.summary`), else what the step delivered by
- * `proofOf`'s reading (a file's title, a task's number, a page), else null (the pane keeps the app's name). A failed
- * call has none. Plain text, one line, at most `STEP_RESULT_CHARS`.
+ * "Li os posts da semana" over "18 posts em 3 clientes"). From what the engine already holds of the call, never its
+ * raw output: what the step delivered by `proofOf`'s reading (a file's title, a task's number, a page), else null (the
+ * pane keeps the app's name). The counts of a tool that did work come apart, as `stepOutcome`, for the apps to word. A
+ * failed call has neither. Plain text, one line, at most `STEP_RESULT_CHARS`.
  */
 export function stepResult(step: ProofStep): string | null {
   if (step.isError) return null;
-  const summary = step.data?.summary;
-  if (typeof summary === "string") {
-    const line = oneLine(summary);
-    if (line) return line;
-  }
   const [proved] = proofOf([step], [], 1);
   return proved?.label ? oneLine(proved.label) : null;
 }

@@ -59510,5 +59510,122 @@
   },
   "decisionsPage.ideas.routineMade": {
     "value": "Routine created."
+  },
+  "errors.phone.aboutLong": {
+    "value": "That's too long. Say what the call is for in a few words."
+  },
+  "errors.phone.aboutNeeded": {
+    "value": "Say what the call is for."
+  },
+  "errors.phone.noDoug": {
+    "value": "This workspace has no Doug to make the call."
+  },
+  "errors.phone.noLine": {
+    "value": "This workspace has no phone line connected yet."
+  },
+  "errors.phone.notAllowed": {
+    "value": "Only the workspace's owners and admins can ask for calls."
+  },
+  "errors.phone.numberInvalid": {
+    "value": "Write the number with its country code, like +1 415 555 0100."
+  },
+  "errors.phone.numberNeeded": {
+    "value": "Your number is needed once, with its country code."
+  },
+  "places.settings.devTag": {
+    "value": "DEV"
+  },
+  "portal.typesLower.reel": {
+    "value": "reel"
+  },
+  "portal.typesLower.carousel": {
+    "value": "carousel"
+  },
+  "portal.typesLower.image": {
+    "value": "image"
+  },
+  "portal.typesLower.story": {
+    "value": "story"
+  },
+  "places.searchShort": {
+    "value": "Search"
+  },
+  "places.run.outcome.cards_created": {
+    "value": {
+      "one": "1 card created",
+      "other": "{{count}} cards created"
+    }
+  },
+  "places.run.outcome.cards_updated": {
+    "value": {
+      "one": "1 card updated",
+      "other": "{{count}} cards updated"
+    }
+  },
+  "places.run.outcome.cards_moved": {
+    "value": {
+      "one": "1 card moved",
+      "other": "{{count}} cards moved"
+    }
+  },
+  "places.run.outcome.cards_deleted": {
+    "value": {
+      "one": "1 card deleted",
+      "other": "{{count}} cards deleted"
+    }
+  },
+  "places.run.outcome.posts_read": {
+    "value": {
+      "one": "1 post read",
+      "other": "{{count}} posts read"
+    }
+  },
+  "places.run.outcome.posts_in_client": {
+    "value": {
+      "one": "1 post in 1 client",
+      "other": "{{count}} posts in 1 client"
+    }
+  },
+  "places.run.outcome.posts_in_clients": {
+    "value": {
+      "one": "1 post in {{of}} clients",
+      "other": "{{count}} posts in {{of}} clients"
+    }
+  },
+  "places.run.outcome.posts_sent": {
+    "value": {
+      "one": "1 post sent for approval",
+      "other": "{{count}} posts sent for approval"
+    }
+  },
+  "places.run.outcome.files_saved": {
+    "value": {
+      "one": "1 file saved",
+      "other": "{{count}} files saved"
+    }
+  },
+  "places.run.outcome.task_created": {
+    "value": "Task #{{n}} created"
+  },
+  "places.run.outcome.task_updated": {
+    "value": "Task #{{n}} updated"
+  },
+  "places.run.outcome.messages_sent": {
+    "value": {
+      "one": "Message sent",
+      "other": "{{count}} messages sent"
+    }
+  },
+  "places.run.outcome.results_found": {
+    "value": {
+      "one": "1 result",
+      "other": "{{count}} results"
+    }
+  },
+  "auth.desktop.backToApp": {
+    "value": "Back to the DougBot app"
+  },
+  "places.run.planAt": {
+    "value": "{{at}} of {{of}}"
   }
 }

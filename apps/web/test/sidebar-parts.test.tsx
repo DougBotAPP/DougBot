@@ -9,8 +9,8 @@ import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, se
 import { renderApp, screen, settle } from "./render";
 
 /**
- * The sidebar's parts (docs/adr/doug-0055-redesign-vidro.md: Fixado, Clientes, Time): small-capitals titles set apart
- * by space, one + each (Clientes: Novo grupo, Nova categoria; Time: Criar agente, Novo setor), the sidebar's own menu
+ * The sidebar's parts (docs/adr/doug-0055-redesign-vidro.md: Fixado, Clientes or Grupos, Time): small-capitals titles set
+ * apart by space, one + each (Grupos: Novo grupo, Nova categoria; Time: Criar agente, Novo setor), the sidebar's own menu
  * on a right click in its empty space, and the buttons over a row's end on hover or focus.
  */
 
@@ -90,13 +90,13 @@ const shown = (el: Element) => {
 };
 
 describe("the parts' headers", () => {
-  test("Clientes holds the channels in no category, then its categories; no lines, no Nova categoria row", async () => {
+  test("Grupos (a workspace with no client rooms) holds the channels in no category, then its categories; no lines, no Nova categoria row", async () => {
     await go(withCategory());
     const titles = [...nav().querySelectorAll(".sidebar__section--part .sidebar__section-toggle")].map(
       (b) => b.textContent,
     );
-    expect(titles).toEqual(["Clientes", "Time"]);
-    const canais = head("Clientes").closest(".sidebar__section") as HTMLElement;
+    expect(titles).toEqual(["Grupos", "Time"]);
+    const canais = head("Grupos").closest(".sidebar__section") as HTMLElement;
     expect(within(canais).getByRole("link", { name: /general/ })).toBeTruthy();
     expect(canais.nextElementSibling?.querySelector(".sidebar__section-toggle")?.textContent).toBe("Engenharia");
     expect(nav().querySelector(".sidebar__divider")).toBeNull();
@@ -141,10 +141,10 @@ describe("the parts' headers", () => {
     expect(nav().querySelector(".sidebar__see-all")).toBeNull();
   });
 
-  test("closed, Clientes hides its categories too, but the open channel", async () => {
+  test("closed, Grupos hides its categories too, but the open channel", async () => {
     await withLayout();
     await go(withCategory(), `c/${ENG_ID}`);
-    await click(within(nav()).getByRole("button", { name: "Clientes" }));
+    await click(within(nav()).getByRole("button", { name: "Grupos" }));
     expect(shown(channelRow("eng"))).toBe(true);
     expect(shown(nav().querySelector('a.sidebar__item[title="#general"]') as Element)).toBe(false);
   });
@@ -164,11 +164,9 @@ describe("the parts' headers", () => {
 });
 
 describe("one + per part", () => {
-  test("Clientes: Novo grupo and Nova categoria, each opening its dialog", async () => {
+  test("Grupos: Novo grupo and Nova categoria, each opening its dialog", async () => {
     await go();
-    expect(head("Clientes").contains(within(nav()).getByRole("button", { name: "Novo grupo ou categoria" }))).toBe(
-      true,
-    );
+    expect(head("Grupos").contains(within(nav()).getByRole("button", { name: "Novo grupo ou categoria" }))).toBe(true);
     let menu = await openPlus("Novo grupo ou categoria");
     expect(labels(menu)).toEqual(["Novo grupo", "Nova categoria"]);
     await click(within(menu).getByRole("menuitem", { name: "Novo grupo" }));

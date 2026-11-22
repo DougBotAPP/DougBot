@@ -679,7 +679,8 @@
       "handoverFailedLead": "メールアドレスでログインするか、別のデバイスで新しいコードを表示してください。",
       "connecting": "接続を完了しています…",
       "refused": "ログインが完了しませんでした。",
-      "refusedLead": "アプリに戻ってもう一度お試しください。"
+      "refusedLead": "アプリに戻ってもう一度お試しください。",
+      "backToApp": "DougBot アプリに戻る"
     },
     "refused": {
       "cancelled": "ログインはキャンセルされました。",
@@ -15660,7 +15661,14 @@
     "phone": {
       "tokenInvalid": "通話サービスがこのトークンを拒否しました。",
       "unreachable": "そのアドレスの通話サービスに接続できませんでした。",
-      "noCredits": "ハウスボイスはクレジットで支払いますが、ここでは利用できません。"
+      "noCredits": "ハウスボイスはクレジットで支払いますが、ここでは利用できません。",
+      "aboutLong": "長すぎます。通話の目的を短く書いてください。",
+      "aboutNeeded": "通話の目的を書いてください。",
+      "noDoug": "このワークスペースには電話をかける Doug がいません。",
+      "noLine": "このワークスペースにはまだ電話回線が接続されていません。",
+      "notAllowed": "通話を依頼できるのはワークスペースのオーナーと管理者だけです。",
+      "numberInvalid": "国番号付きで番号を書いてください（例: +81 90 1234 5678）。",
+      "numberNeeded": "あなたの番号が一度だけ必要です（国番号付き）。"
     },
     "review": {
       "noConversation": "この作業の元になった会話はアーカイブされました。"
@@ -21760,6 +21768,12 @@
     "soon": {
       "line": "ここで、クライアント専用のリンクを使って、投稿や動画をクライアントと一緒に承認できるようになります。",
       "when": "近日公開"
+    },
+    "typesLower": {
+      "reel": "リール",
+      "carousel": "カルーセル",
+      "image": "画像",
+      "story": "ストーリー"
     }
   },
   "dougTeam": {
@@ -23528,7 +23542,8 @@
         "dark": "常にダーク"
       },
       "notificationsOn": "オン",
-      "notificationsOff": "オフ"
+      "notificationsOff": "オフ",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "MCP コネクタ",
@@ -23618,7 +23633,23 @@
       "idea": "アイデアを伝える",
       "noFiles": "この会話ではまだ何も作られていません。",
       "noScreen": "ここには専用のコンピューターがありません。",
-      "since_other": "{{count}} 分前に開始"
+      "since_other": "{{count}} 分前に開始",
+      "outcome": {
+        "cards_created_other": "カード{{count}}件を作成",
+        "cards_updated_other": "カード{{count}}件を更新",
+        "cards_moved_other": "カード{{count}}件を移動",
+        "cards_deleted_other": "カード{{count}}件を削除",
+        "posts_read_other": "投稿{{count}}件を確認",
+        "posts_in_client_other": "1クライアントの投稿{{count}}件",
+        "posts_in_clients_other": "{{of}}クライアントの投稿{{count}}件",
+        "posts_sent_other": "投稿{{count}}件を承認に送信",
+        "files_saved_other": "ファイル{{count}}件を保存",
+        "task_created": "タスク #{{n}} を作成",
+        "task_updated": "タスク #{{n}} を更新",
+        "messages_sent_other": "メッセージ{{count}}件を送信",
+        "results_found_other": "{{count}}件の結果"
+      },
+      "planAt": "{{at}}/{{of}}"
     },
     "reviewWaiting_other": "レビュー待ちの動画 {{count}} 本",
     "portalRing": "{{pct}}% 承認済み",
@@ -23659,6 +23690,7 @@
       "title": "アカウントとワークスペース",
       "company": "会社",
       "switch": "切り替え"
-    }
+    },
+    "searchShort": "検索"
   }
 }

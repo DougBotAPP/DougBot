@@ -327,6 +327,7 @@ import {
   unreadNow,
   whileHeld,
 } from "./run-inbox";
+import { keepRunPlan } from "./run-plan";
 import { type ProofMark, proofLines, runProof } from "./run-proof";
 import { deliverNoticeToRun } from "./run-resume";
 import { issueRunToolToken, revokeRunToolTokens } from "./run-tool-tokens";
@@ -5411,6 +5412,11 @@ async function executeRunInner(
               // The text it streams next is another model call's: never one reply with what it wrote before.
               deltas.toolEnded();
             },
+            // Its plan (Claude Code's TodoWrite, Codex's plan): kept on the run and told to the conversation, so the
+            // agent's pane shows the steps still to come and the working line how far it is ("3 de 4").
+            onPlan: (items) => {
+              later(() => keepRunPlan({ db, pubsub: deps.pubsub }, run, where.threadId, items));
+            },
             // Its CLI went quiet and the computer stopped it: on the trail, where it was and for how long.
             onStalled: (stall) => {
               const step = {
@@ -6862,6 +6868,8 @@ async function thinkOnce(
     onSpeedFallback?(message: string): void;
     /** The computer stopped the brain's CLI for its silence (`stalled`): resumed there, or the turn ends. */
     onStalled?(stall: Extract<BrainEvent, { type: "stalled" }>): void;
+    /** A computer brain's plan changed (`plan`): its steps, whole. */
+    onPlan?(items: Extract<BrainEvent, { type: "plan" }>["items"]): void;
     /** A failed turn that is the plan's refusal, though the CLI didn't call it a limit. */
     refusedByPlan?(message: string): boolean;
   } = {},
@@ -6907,6 +6915,7 @@ async function thinkOnce(
     if (event.type === "text_delta") onDelta(event.text);
     else if (event.type === "tool_started") hooks.onStarted?.(event);
     else if (event.type === "stalled") hooks.onStalled?.(event);
+    else if (event.type === "plan") hooks.onPlan?.(event.items);
     else if (event.type === "tool_call") {
       // Executed elsewhere (a computer brain through the runner bridge, which recorded its steps): shown only.
       if (event.executed) {

@@ -200,6 +200,8 @@ test("send asks a person with the exact action; approved, it sends once and is c
 
   const out = await m.tools.executeApproved(ctx, { ...r.approval, status: "approved" });
   expect(out.isError).toBeUndefined();
+  // What it did, as counts for the line under its step (`stepOutcome`): "Mensagem enviada".
+  expect(out.data?.outcome).toEqual({ code: "messages_sent", count: 1 });
   expect(m.box.state.sent).toEqual([
     {
       from: "hello@example.com",

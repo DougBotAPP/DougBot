@@ -32,6 +32,7 @@ import { can, getMembership, type Membership } from "./organizations";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
+import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 
@@ -459,7 +460,13 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         if (!client) {
           const clients = await portalOverview(portal, reviewsIn(ctx));
           if (!clients.length) return { content: "The approval portal has no clients yet." };
+          // What it read, for the line under the step: the work open on the board (what was posted is history).
+          const read = clients.reduce(
+            (sum, c) => sum + Object.values(c.counts).reduce((a, b) => a + b, 0) - c.counts.posted,
+            0,
+          );
           return {
+            data: { outcome: stepOutcomeOf("posts_read", read, { of: clients.length }) },
             content: clients
               .map(
                 (c) =>
@@ -482,8 +489,20 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         ]
           .filter(Boolean)
           .join("\n\n");
+        // What it read, for the line under the step: the client's cards and the posts it listed.
+        const read =
+          board.cards.todo.length +
+          board.cards.doing.length +
+          board.items.approval.length +
+          board.items.adjusting.length +
+          board.items.approved.length +
+          board.items.scheduled.length +
+          (input.posted === true ? Math.min(board.items.posted.length, 40) : 0);
         // Titles, captions and notes are typed by clients and by the team: outside text for a model.
-        return { content: text ? untrustedBlock(`approval portal, ${client}`, text) : `Nothing open for ${client}.` };
+        return {
+          content: text ? untrustedBlock(`approval portal, ${client}`, text) : `Nothing open for ${client}.`,
+          data: { outcome: stepOutcomeOf("posts_read", read, { of: 1 }) },
+        };
       } catch (error) {
         return failed(error);
       }
@@ -761,12 +780,15 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
             { ...fields, ...(list ? { list } : {}), ...(order === undefined ? {} : { order }), title },
             by,
           );
-          return { content: `Created card ${card.id} for ${card.client}: "${card.title}" (${card.state}).${told}` };
+          return {
+            content: `Created card ${card.id} for ${card.client}: "${card.title}" (${card.state}).${told}`,
+            data: { outcome: stepOutcomeOf("cards_created", 1) },
+          };
         }
         if (!str(input.card)) throw new ValidationError(`${String(input.action)} needs \`card\``);
         if (input.action === "delete") {
           await portal.deleteCard(str(input.card), by);
-          return { content: `Deleted card ${str(input.card)}.` };
+          return { content: `Deleted card ${str(input.card)}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
         }
         // A move: another list (made if new) and or a place in the list. Its order is set between its new
         // neighbours, as the apps' drag sets it.
@@ -782,7 +804,12 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
               : {};
         }
         const card = await portal.updateCard(str(input.card), { ...fields, ...place }, by);
-        return { content: `Card ${card.id} is now "${card.title}" (${card.state}).${told}` };
+        // A new list, place or stage is a move (the line under the step: "1 cartão movido").
+        const moved = Object.keys(place).length > 0 || input.state !== undefined;
+        return {
+          content: `Card ${card.id} is now "${card.title}" (${card.state}).${told}`,
+          data: { outcome: stepOutcomeOf(moved ? "cards_moved" : "cards_updated", 1) },
+        };
       } catch (error) {
         return failed(error);
       }
@@ -881,6 +908,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
               : `Sending to ${job.client}'s approval; a video takes a few minutes to finish at the portal.`) +
             (done.link ? ` Link: ${done.link}` : "") +
             (done.missing.length ? ` Still missing: ${done.missing.join(", ")}.` : ""),
+          data: { outcome: stepOutcomeOf("posts_sent", 1) },
         };
       } catch (error) {
         return failed(error);

@@ -92,7 +92,12 @@ export function ReviewHome() {
             {label(s)}
           </button>
         ))}
-        <Link to="/org/$orgId/review" params={{ orgId: org.id }} search={{ view: "list" }} className="rh__chip">
+        <Link
+          to="/org/$orgId/review"
+          params={{ orgId: org.id }}
+          search={{ view: "list" }}
+          className="rh__chip rh__chip--all"
+        >
           {t("reviewHome.all")}
         </Link>
       </fieldset>
@@ -197,6 +202,7 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [portrait, setPortrait] = useState(false);
   const [nowMs, setNowMs] = useState(0);
   const [duration, setDuration] = useState(0);
   const [draft, setDraft] = useState<{ atMs: number | null } | null>(null);
@@ -290,7 +296,12 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
 
   return (
     <section className="rh-feature" aria-label={review.title}>
-      <div className="rh-player" data-playing={playing || undefined} data-design={design || undefined}>
+      <div
+        className="rh-player"
+        data-playing={playing || undefined}
+        data-design={design || undefined}
+        data-portrait={portrait || undefined}
+      >
         {design ? (
           review.cover || latest?.pages[0] ? (
             <img
@@ -312,7 +323,11 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               playsInline
               preload="metadata"
               onClick={toggle}
-              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration * 1000 || 0)}
+              onLoadedMetadata={(e) => {
+                setDuration(e.currentTarget.duration * 1000 || 0);
+                // A cut taller than wide (a reel) gets a frame of its own shape, never pillarboxed in a 16:9 box.
+                setPortrait(e.currentTarget.videoHeight > e.currentTarget.videoWidth);
+              }}
               onPlay={() => setPlaying(true)}
               onPause={(e) => {
                 setPlaying(false);
@@ -329,9 +344,14 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           </button>
         )}
         <div className="rh-player__caption">
-          <b>
+          {/* The title opens the full review too (on a phone it is the way there: phone.html has no link under it). */}
+          <Link
+            to="/org/$orgId/review/$reviewId"
+            params={{ orgId: org.id, reviewId: review.id }}
+            className="rh-player__title"
+          >
             {review.title} · {t("reviewHome.version", { n: review.version })}
-          </b>
+          </Link>
           <span>{[makerShown, review.client, duration > 0 ? clock(duration) : ""].filter(Boolean).join(" · ")}</span>
         </div>
       </div>

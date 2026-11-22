@@ -275,6 +275,57 @@ describe("what the viewer sees", () => {
     ]);
   });
 
+  test("Agora's steps still to come: its plan's next ones after the calls, a hollow dot, read back on a reload", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    state.activeRuns = {
+      [channelId]: [
+        {
+          runId: "r-ada",
+          agentId: ADA_ID,
+          channelId,
+          threadId: `m-${channelId}`,
+          status: "running",
+          triggerMessageId: `m-${channelId}`,
+          startedAt: at,
+          heartbeatAt: at,
+          createdAt: at,
+          work: [
+            {
+              id: "t2",
+              tool: "googlesheets_create_spreadsheet",
+              connector: "Planilhas Google",
+              service: "Planilhas Google",
+              detail: "Montando a planilha",
+              running: true,
+              since: Date.now() - 60_000,
+            },
+          ],
+          plan: [
+            { text: "Ler os posts da semana", state: "done" },
+            { text: "Ver o que os clientes aprovaram", state: "done" },
+            { text: "Montando a planilha", state: "now" },
+            { text: "Te mostrar antes de enviar", state: "next" },
+          ],
+        } as ActiveRun,
+      ],
+    };
+    await openDm({ state });
+    const steps = [...(side() as HTMLElement).querySelectorAll(".vd-timeline__step")].map((li) => [
+      li.querySelector(".vd-timeline__text > span")?.textContent,
+      li.getAttribute("data-state"),
+    ]);
+    expect(steps).toEqual([
+      ["Montando a planilha", "run"],
+      ["Te mostrar antes de enviar", "next"],
+    ]);
+    const css = await Bun.file(new URL("../../../packages/ui/src/styles/vidro.css", import.meta.url)).text();
+    expect(css).toMatch(/\.vd-timeline__step\[data-state="next"\] \{\s*color: var\(--vd-ink-3\);/);
+  });
+
   test("whoever may watch: the picture, Assumir o controle, the eye", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const { calls } = await openDm();

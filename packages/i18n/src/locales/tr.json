@@ -693,7 +693,8 @@
       "handoverFailedLead": "E-postanızla giriş yapın veya diğer cihazda yeni bir kod gösterin.",
       "connecting": "Bağlantı tamamlanıyor…",
       "refused": "Giriş tamamlanmadı.",
-      "refusedLead": "Tekrar denemek için uygulamaya dönün."
+      "refusedLead": "Tekrar denemek için uygulamaya dönün.",
+      "backToApp": "DougBot uygulamasına dön"
     },
     "refused": {
       "cancelled": "Giriş iptal edildi.",
@@ -16167,7 +16168,14 @@
     "phone": {
       "tokenInvalid": "Arama hizmeti bu tokenı reddetti.",
       "unreachable": "O adresteki arama hizmetine ulaşılamadı.",
-      "noCredits": "Ev sesi kredilerle ödenir, krediler burada kullanılamıyor."
+      "noCredits": "Ev sesi kredilerle ödenir, krediler burada kullanılamıyor.",
+      "aboutLong": "Bu çok uzun. Aramanın ne için olduğunu birkaç kelimeyle yazın.",
+      "aboutNeeded": "Aramanın ne için olduğunu yazın.",
+      "noDoug": "Bu çalışma alanında aramayı yapacak bir Doug yok.",
+      "noLine": "Bu çalışma alanına henüz bir telefon hattı bağlanmadı.",
+      "notAllowed": "Arama isteğini yalnızca çalışma alanının sahipleri ve yöneticileri yapabilir.",
+      "numberInvalid": "Numarayı ülke koduyla yazın, örneğin +90 532 123 45 67.",
+      "numberNeeded": "Numaranız bir kez, ülke koduyla gerekli."
     },
     "review": {
       "noConversation": "Bu işin geldiği konuşma arşivlendi."
@@ -22361,6 +22369,12 @@
     "soon": {
       "line": "Burada gönderileri ve videoları müşterilerinizle, onlara özel bir bağlantıyla onaylayacaksınız.",
       "when": "Çok yakında"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carousel",
+      "image": "görsel",
+      "story": "hikaye"
     }
   },
   "dougTeam": {
@@ -24163,7 +24177,8 @@
         "dark": "Her zaman koyu"
       },
       "notificationsOn": "Açık",
-      "notificationsOff": "Kapalı"
+      "notificationsOff": "Kapalı",
+      "devTag": "DEV"
     },
     "dev": {
       "mcp": "MCP bağlayıcıları",
@@ -24256,7 +24271,34 @@
       "noFiles": "Bu sohbette henüz bir şey yapılmadı.",
       "noScreen": "Burada kendine ait bilgisayarı yok.",
       "since_other": "{{count}} dk önce başladı",
-      "since_one": "{{count}} dk önce başladı"
+      "since_one": "{{count}} dk önce başladı",
+      "outcome": {
+        "cards_created_one": "1 kart oluşturuldu",
+        "cards_created_other": "{{count}} kart oluşturuldu",
+        "cards_updated_one": "1 kart güncellendi",
+        "cards_updated_other": "{{count}} kart güncellendi",
+        "cards_moved_one": "1 kart taşındı",
+        "cards_moved_other": "{{count}} kart taşındı",
+        "cards_deleted_one": "1 kart silindi",
+        "cards_deleted_other": "{{count}} kart silindi",
+        "posts_read_one": "1 gönderi okundu",
+        "posts_read_other": "{{count}} gönderi okundu",
+        "posts_in_client_one": "1 müşteride 1 gönderi",
+        "posts_in_client_other": "1 müşteride {{count}} gönderi",
+        "posts_in_clients_one": "{{of}} müşteride 1 gönderi",
+        "posts_in_clients_other": "{{of}} müşteride {{count}} gönderi",
+        "posts_sent_one": "1 gönderi onaya gönderildi",
+        "posts_sent_other": "{{count}} gönderi onaya gönderildi",
+        "files_saved_one": "1 dosya kaydedildi",
+        "files_saved_other": "{{count}} dosya kaydedildi",
+        "task_created": "Görev #{{n}} oluşturuldu",
+        "task_updated": "Görev #{{n}} güncellendi",
+        "messages_sent_one": "Mesaj gönderildi",
+        "messages_sent_other": "{{count}} mesaj gönderildi",
+        "results_found_one": "1 sonuç",
+        "results_found_other": "{{count}} sonuç"
+      },
+      "planAt": "{{at}}/{{of}}"
     },
     "reviewWaiting_other": "İncelenecek {{count}} video",
     "portalRing": "%{{pct}} onaylandı",
@@ -24301,6 +24343,7 @@
       "title": "Hesabınız ve çalışma alanı",
       "company": "Şirket",
       "switch": "Değiştir"
-    }
+    },
+    "searchShort": "Ara"
   }
 }

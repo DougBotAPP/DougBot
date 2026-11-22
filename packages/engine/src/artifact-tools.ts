@@ -28,6 +28,7 @@ import { deleteFolder, folderAtPath, folderPaths, listFolders, splitFolderPath, 
 import type { ModelFile } from "./file-reader";
 import { personBehindCall } from "./requester";
 import { replyThreadOf } from "./runs";
+import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 
@@ -487,6 +488,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
           const path = splitFolderPath(str(input.folder)).join("/");
           return {
             content: `Filed ${moved.length} file${moved.length === 1 ? "" : "s"} ${path ? `in "${path}"` : "at the top of the Drive"}.`,
+            data: { outcome: stepOutcomeOf("files_saved", moved.length) },
           };
         } catch (error) {
           return failed(error);
