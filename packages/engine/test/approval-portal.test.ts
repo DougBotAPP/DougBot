@@ -468,7 +468,7 @@ describe("a member's work and a plan written by an agent", () => {
       expect(await memberIdsByName(f.db, f.org.id, ["ronny", "Dev"])).toEqual([ronny.id, f.agent.id]);
       expect(await memberIdsByName(f.db, f.org.id, ["@dev", "Ron"])).toEqual([f.agent.id, ronny.id]);
       await expect(memberIdsByName(f.db, f.org.id, ["Sony"])).rejects.toThrow(
-        'no member is called "Sony"; the people are: ',
+        'no member is called "Sony". The people are: ',
       );
       await addMember(f.db, f.org.id, "member", "Devi");
       // An exact name wins over a start: "Dev" is still the agent, "De" is anyone's.
