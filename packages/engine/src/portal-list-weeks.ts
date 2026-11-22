@@ -1,6 +1,6 @@
-import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 
-const { portalCards, portalLists } = schema;
+const { portalCards, portalLists, portalPosts } = schema;
 
 /**
  * A calendar day written `YYYY-MM-DD` (alone or with its time after it) that exists: "2027-02-28" is one,
@@ -20,12 +20,33 @@ export function realDay(value: string | null | undefined): string | null {
 /** How many lists one pass looks at. */
 const BACKFILL_BATCH = 200;
 
+const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+
+/**
+ * The week a list's posts cover (their days, `YYYY-MM-DD`, any order, repeats counted): the span from the first to the
+ * last when it fits in seven days; past that, the seven-day window that holds the most of them (the earliest on a
+ * tie), from its first post to its last. Null with no day.
+ */
+export function weekOfDays(days: string[]): { from: string; to: string } | null {
+  const sorted = [...days].sort();
+  let best: { from: string; to: string; count: number } | null = null;
+  for (let i = 0; i < sorted.length; i++) {
+    const start = dayNumber(sorted[i] as string);
+    let j = i;
+    while (j + 1 < sorted.length && dayNumber(sorted[j + 1] as string) - start <= 6) j++;
+    const count = j - i + 1;
+    if (!best || count > best.count) best = { from: sorted[i] as string, to: sorted[j] as string, count };
+  }
+  return best ? { from: best.from, to: best.to } : null;
+}
+
 /**
  * Schedule lists made before a list held its own week (docs/adr/doug-0057-redesign-vidro-celular.md, addenda of
- * 2026-11-22) take it once, from their own cards not sent to the client, when those fall within a week. It runs after
- * boot on the workers' tick, never in the boot path (a card's date is tenant data), and marks every list it looks at
- * (`week_backfilled`), so each is read once: a week a person cleared, or a list made without one, stays so. Dates that
- * aren't real days (`realDay`) are skipped. Returns how many lists it looked at.
+ * 2026-11-22) take it once, from the days of all their posts, sent to the client or not (a sent one's day is the one
+ * the client has, as the board reads it: the portal's scheduled day, else the card's own), through `weekOfDays`. It
+ * runs after boot on the workers' tick, never in the boot path (a card's date is tenant data), and marks every list it
+ * looks at (`week_backfilled`), so each is read once: a week a person cleared, or a list made without one, stays so.
+ * Dates that aren't real days (`realDay`) are skipped. Returns how many lists it looked at.
  */
 export async function backfillListWeeks(db: Database): Promise<number> {
   const lists = await db
@@ -36,19 +57,21 @@ export async function backfillListWeeks(db: Database): Promise<number> {
   if (lists.length === 0) return 0;
   const ids = lists.map((l) => l.id);
   const cards = await db
-    .select({ list: portalCards.list, date: portalCards.date, item: portalCards.item })
+    .select({
+      list: portalCards.list,
+      date: portalCards.date,
+      scheduledFor: portalPosts.scheduledFor,
+    })
     .from(portalCards)
+    .leftJoin(portalPosts, eq(sql`${portalPosts.id}::text`, portalCards.item))
     .where(inArray(portalCards.list, ids));
   for (const list of lists) {
     let week: { from: string; to: string } | null = null;
     if (list.kind === "plan" && !list.startsOn) {
       const days = cards
-        .filter((c) => c.list === list.id && !c.item)
-        .flatMap((c) => realDay(c.date) ?? [])
-        .sort();
-      const from = days[0];
-      const to = days[days.length - 1];
-      if (from && to && (Date.parse(to) - Date.parse(from)) / 86_400_000 <= 6) week = { from, to };
+        .filter((c) => c.list === list.id)
+        .flatMap((c) => realDay(c.scheduledFor ? c.scheduledFor.toISOString() : c.date) ?? []);
+      week = weekOfDays(days);
     }
     await db
       .update(portalLists)

@@ -15,6 +15,7 @@ import {
   realDay,
   revokeClientLink,
   upsertPortalClient,
+  weekOfDays,
 } from "../src";
 import { setup } from "./fixtures";
 
@@ -355,7 +356,8 @@ test("the workers' one pass gives an older list its week, skips impossible dates
   // What boot runs: nothing in it reads a card's date any more, so it goes through whatever the cards say.
   for (const statement of EXTRA_COLUMNS) await f.db.execute(sql.raw(statement));
   expect((await portal.lists("padaria-aurora")).find((l) => l.id === two.id)?.week).toBeNull();
-  // The workers' pass: the impossible date and the sent card don't count.
+  // The workers' pass: the impossible date doesn't count; the sent card (1 dez) does, but the seven days holding the
+  // most posts are 12 to 14 dez.
   expect(await backfillListWeeks(f.db)).toBeGreaterThan(0);
   expect((await portal.lists("padaria-aurora")).find((l) => l.id === two.id)?.week).toEqual({
     from: "2026-12-12",
@@ -368,6 +370,54 @@ test("the workers' one pass gives an older list its week, skips impossible dates
   await portal.createCard("padaria-aurora", { title: "Presentes", list: three.id, date: "2026-12-17" });
   await backfillListWeeks(f.db);
   expect((await portal.lists("padaria-aurora")).find((l) => l.id === three.id)?.week).toBeNull();
+});
+
+test("an older list's week counts its sent posts too: the old Semana 1 with posts sent on 3 and 7 dez is 3–7 dez", async () => {
+  await makeClient();
+  const one = await portal.createList("padaria-aurora", "Semana 1");
+  await f.db.update(schema.portalLists).set({ weekBackfilled: null }).where(eq(schema.portalLists.id, one.id));
+  await portal.createCard("padaria-aurora", {
+    title: "Notas de cacau",
+    list: one.id,
+    date: "2026-12-03T10:00",
+    item: "p-1",
+  });
+  await portal.createCard("padaria-aurora", { title: "Bastidores", list: one.id, date: "2026-12-05T09:00" });
+  await portal.createCard("padaria-aurora", { title: "Receita", list: one.id, date: "2026-12-06" });
+  await portal.createCard("padaria-aurora", {
+    title: "Lançamento",
+    list: one.id,
+    date: "2026-12-07T18:00",
+    item: "p-2",
+  });
+  await backfillListWeeks(f.db);
+  expect((await portal.lists("padaria-aurora")).find((l) => l.id === one.id)?.week).toEqual({
+    from: "2026-12-03",
+    to: "2026-12-07",
+  });
+});
+
+test("a list's week from its posts' days: their span up to seven days, else the seven days holding the most", () => {
+  expect(weekOfDays([])).toBeNull();
+  expect(weekOfDays(["2026-12-05"])).toEqual({ from: "2026-12-05", to: "2026-12-05" });
+  expect(weekOfDays(["2026-12-07", "2026-12-03", "2026-12-05"])).toEqual({ from: "2026-12-03", to: "2026-12-07" });
+  // Exactly seven days, first to last.
+  expect(weekOfDays(["2026-12-01", "2026-12-07"])).toEqual({ from: "2026-12-01", to: "2026-12-07" });
+  // Past seven days: the window with the most posts.
+  expect(weekOfDays(["2026-11-20", "2026-12-08", "2026-12-09", "2026-12-12"])).toEqual({
+    from: "2026-12-08",
+    to: "2026-12-12",
+  });
+  // A tie: the earliest window.
+  expect(weekOfDays(["2026-12-01", "2026-12-02", "2026-12-20", "2026-12-21"])).toEqual({
+    from: "2026-12-01",
+    to: "2026-12-02",
+  });
+  // Repeats count: two posts on one day outweigh one on each of two days.
+  expect(weekOfDays(["2026-12-01", "2026-12-02", "2026-12-15", "2026-12-15", "2026-12-15"])).toEqual({
+    from: "2026-12-15",
+    to: "2026-12-15",
+  });
 });
 
 test("a real day: only YYYY-MM-DD dates that exist", () => {

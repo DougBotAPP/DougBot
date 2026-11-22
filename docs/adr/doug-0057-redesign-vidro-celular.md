@@ -110,8 +110,14 @@ schedule list now holds its own week: `PortalList.week`, its first and last day,
   `createList`'s `week`, and `setListWeek` behind `PATCH …/portal/lists/{id}`. The bridge sends it as `semana`
   (`inicio`, `fim`); a portal that doesn't know it says no week.
 - **Who sets it.** "Nova lista" asks for it (optional), and a list's menu has "Semana da lista". A list made before
-  weeks existed takes it once, at boot, from its own cards that weren't sent to the client, when they fall within a
-  week. From then on the week is the list's, never its cards'.
+  weeks existed takes it once, from the days of all its posts, the ones already with the client included (their day
+  is the one the client has: the portal's scheduled day, else the card's own): the span they cover when it fits in
+  seven days, else the seven days that hold the most of them (`weekOfDays`, the earliest on a tie). Counting only the
+  posts not yet sent gave narrow weeks that marked the sent ones "fora da semana" on the first day. It runs on the
+  workers' tick after boot, never in the boot path, reads only days that exist (`realDay`), and marks each list it
+  reads (`week_backfilled`), so a week a person cleared, or a list made without one, stays so
+  (`backfillListWeeks` in `packages/engine/src/portal-list-weeks.ts`). From then on the week is the list's, never its
+  cards'.
 - **What reads it.** Only the week decides (`weekMoveFor` in `packages/client/src/lib/portal-week.ts`, both apps):
   - a card keeps its weekday and time in that week, or takes the week's nearest day when the week has no such weekday;
   - a card with no date takes the list's own first working day (Monday to Friday) within the week, never a calendar
