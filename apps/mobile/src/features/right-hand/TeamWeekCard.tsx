@@ -99,7 +99,11 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
     model: (id) => modelLabel(id) ?? id,
   };
   // Today's day card says what waits on the person now, the Decisões tab's own count, on its tile and its row alike.
-  const waitingNow = waitingNowOf(card, message.createdAt, pendingBadge(useWaitingCount(), useToSchedule().items.length));
+  const waitingNow = waitingNowOf(
+    card,
+    message.createdAt,
+    pendingBadge(useWaitingCount(), useToSchedule().items.length),
+  );
   const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
     row,
     state: teamWeekRowState(card, row, {
