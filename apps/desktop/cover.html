@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DougBot</title>
-    <!-- The DougBot ground before anything else paints (cover.rs paints the same behind it). -->
+    <!-- Transparent: the stage is the cover's own layer, which thins into the site on the way out (cover.rs paints the
+         dark ground behind it before this page paints). -->
     <style>
       html,
       body {
@@ -16,9 +17,13 @@
   </head>
   <body>
     <main class="cover" data-tauri-drag-region>
+      <div class="cover__stage" aria-hidden="true"></div>
       <div class="cover__in">
-        <span class="cover__agent" aria-hidden="true"></span>
-        <p class="cover__word" aria-label="DougBot">Doug<span>Bot</span></p>
+        <div class="cover__box" aria-hidden="true">
+          <span class="cover__glow"></span>
+          <span class="cover__tile"><span class="cover__ground"></span><span class="cover__head"></span></span>
+        </div>
+        <p class="cover__word" aria-label="DougBot"><b>Doug</b>Bot</p>
         <p class="cover__line" role="status" aria-live="polite"></p>
         <p class="cover__time" aria-hidden="true"></p>
         <div class="cover__acts"></div>

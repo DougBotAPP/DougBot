@@ -185,13 +185,14 @@ async function go(state: FakeState) {
 }
 
 describe("the button", () => {
-  test("on the signature's line, before the bell and the collapse: the task manager's icon at rest, its tip says nobody works", async () => {
+  test("at the foot with the person, before the gear: the task manager's icon at rest, its tip says nobody works", async () => {
     await go(seedState());
-    // DougBot: the signature's line carries Agora, the bell and the collapse; Ir para… has the line under it.
-    const row = nav().querySelector(".sidebar__brand-acts") as HTMLElement;
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): Agora, the bell (with something unread) and the gear sit
+    // beside the person at the sidebar's foot.
+    const row = nav().querySelector(".sidebar__me-acts") as HTMLElement;
     const labels = [...row.children].map((c) => c.getAttribute("aria-label") ?? c.className);
     expect(labels[0]).toBe("Agora");
-    expect(labels.at(-1)).toBe("Minimizar barra lateral");
+    expect(labels.at(-1)).toBe("Configurações");
     expect(agora().dataset.mark).toBe("idle");
     expect(agora().getAttribute("title")).toBe("Nenhum agente trabalhando agora");
     // No count on it: the bell and "Esperando você" count.
@@ -499,7 +500,8 @@ describe("the rail and the Mac app", () => {
     expect(css).toContain('.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
     expect(css).toContain('.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
     const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
-    expect(desktop).toContain("--titlebar-end: calc(var(--control-h-sm) + 12px);");
+    // ⌘K centred on the window, not between the bar's paddings (the Mac's buttons take more on the left).
+    expect(desktop).toContain("transform: translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2));");
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");
   });
 
@@ -520,14 +522,20 @@ describe("the rail and the Mac app", () => {
     }
   });
 
-  test("in the Mac app, Agora sits at the title bar's end", async () => {
+  test("in the Mac app, Agora is the title bar's nav pill's last button; nothing sits alone at the bar's end", async () => {
     const w = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
     w.__agentesDesktop = { version: "0.6.0" };
     w.__TAURI_INTERNALS__ = { invoke: async (cmd: string) => (cmd === "this_mac" ? { orgs: [] } : {}) };
     try {
       await go(seedState());
       const bar = document.querySelector("header.titlebar") as HTMLElement;
-      expect(bar.lastElementChild?.getAttribute("aria-label")).toBe("Agora");
+      const nav = bar.querySelector(".titlebar__nav") as HTMLElement;
+      const buttons = [...nav.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+      expect(buttons.at(-1)).toBe("Agora");
+      // On a Mac the end is empty (Windows' window buttons go there), so no round button reads as a window's own.
+      const end = bar.lastElementChild as HTMLElement;
+      expect(end.className).toBe("titlebar__end");
+      expect(end.children).toHaveLength(0);
     } finally {
       delete w.__agentesDesktop;
       delete w.__TAURI_INTERNALS__;

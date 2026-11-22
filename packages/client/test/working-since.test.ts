@@ -130,3 +130,50 @@ describe("live", () => {
     expect(since(s)).toBe(0);
   });
 });
+
+describe("a reload brings back the steps so far (docs/adr/doug-0055-redesign-vidro.md)", () => {
+  const call = {
+    id: "t1",
+    tool: "sheets_update",
+    connector: "Planilhas Google",
+    detail: "Relatório",
+    running: true,
+    since: T0,
+  };
+  test("a run first heard from the server takes its calls as live work", () => {
+    at(0);
+    const s = reconcileRuns(emptyStreams, "c1", [active({ work: [call] })], T0);
+    expect(s.runs.r1?.work).toEqual([
+      expect.objectContaining({ kind: "call", id: "t1", tool: "sheets_update", running: true, detail: "Relatório" }),
+    ]);
+  });
+  test("an ended call keeps what it came to, the line under it in the agent's pane", () => {
+    at(0);
+    const s = reconcileRuns(
+      emptyStreams,
+      "c1",
+      [active({ work: [{ ...call, running: false, result: "18 posts em 3 contas" }] })],
+      T0,
+    );
+    expect(s.runs.r1?.work).toEqual([
+      expect.objectContaining({ id: "t1", running: false, result: "18 posts em 3 contas" }),
+    ]);
+  });
+  test("a call heard live ends with what it came to (`agent.tool` end's result)", () => {
+    at(0);
+    const tool = (over: Record<string, unknown>) =>
+      ({ type: "agent.tool", channelId: "c1", threadId: "m1", agentId: "ada", runId: "r1", ...over }) as Ev;
+    let s = applyChannelEvent(emptyStreams, tool({ tool: "instagram_list_posts", toolUseId: "t9" }));
+    s = applyChannelEvent(s, tool({ tool: null, toolUseId: "t9", result: "18 posts em 3 contas" }));
+    expect(s.runs.r1?.work?.find((w) => w.kind === "call" && w.id === "t9")).toMatchObject({
+      running: false,
+      result: "18 posts em 3 contas",
+    });
+  });
+  test("a row that heard its own steps keeps them", () => {
+    let s = seenAtT0();
+    s = reconcileRuns(s, "c1", [active({ work: [call] })], T0 + 1000);
+    s = reconcileRuns(s, "c1", [active({ work: [{ ...call, id: "t2" }] })], T0 + 2000);
+    expect(s.runs.r1?.work?.map((w) => (w.kind === "call" ? w.id : w.kind))).toEqual(["t1"]);
+  });
+});

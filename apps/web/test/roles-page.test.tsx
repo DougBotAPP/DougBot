@@ -299,8 +299,9 @@ describe("Settings › Cargos, the list (W1)", () => {
   test("its own entry: Todos pinned under Base, then Dono and the cargos, each saying what it adds", async () => {
     await open("roles");
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    expect(within(nav).getByRole("link", { name: "Cargos" }).getAttribute("aria-current")).toBe("page");
-    expect(screen().queryByRole("tab", { name: "Cargos" })).toBeNull();
+    // A tab of Pessoas e agentes (docs/adr/doug-0055-redesign-vidro.md).
+    expect(within(nav).getByRole("link", { name: "Pessoas e agentes" }).getAttribute("aria-current")).toBe("page");
+    expect(screen().getByRole("tab", { name: "Cargos" }).getAttribute("aria-selected")).toBe("true");
     expect(screen().getByRole("heading", { level: 2, name: "Cargos" })).toBeTruthy();
     expect([...document.querySelectorAll(".roles-row__name")].map((n) => n.textContent)).toEqual([
       "Todos",
@@ -429,8 +430,9 @@ describe("a cargo's page (W2, W3, W4)", () => {
       "+2 permissões",
       "+1 canal",
     ]);
+    // The cargo's own tabs (its entry's, Membros to Cargos, are the settings' tablist above them).
     expect(
-      screen()
+      within(screen().getAllByRole("tablist").at(-1) as HTMLElement)
         .getAllByRole("tab")
         .map((t) => t.textContent),
     ).toEqual(["Permissões", "Canais", "Agentes", "Pessoas 2"]);
@@ -528,7 +530,7 @@ describe("a cargo's page (W2, W3, W4)", () => {
   test("Todos' own rows: one only some cargos have shows their marks and opens who may, those cargos ticked", async () => {
     const state = await open("roles/everyone");
     expect(
-      screen()
+      within(screen().getAllByRole("tablist").at(-1) as HTMLElement)
         .getAllByRole("tab")
         .map((t) => t.textContent),
     ).toEqual(["Permissões", "Canais", "Agentes"]);

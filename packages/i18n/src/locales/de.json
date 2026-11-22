@@ -693,7 +693,8 @@
       "handoverFailedLead": "Melde dich mit deiner E-Mail an oder lass dir auf dem anderen Gerät einen neuen Code zeigen.",
       "connecting": "Verbindung wird abgeschlossen…",
       "refused": "Die Anmeldung wurde nicht abgeschlossen.",
-      "refusedLead": "Geh zurück zur App, um es noch einmal zu versuchen."
+      "refusedLead": "Geh zurück zur App, um es noch einmal zu versuchen.",
+      "backToApp": "Zurück zur DougBot-App"
     },
     "refused": {
       "cancelled": "Die Anmeldung wurde abgebrochen.",
@@ -2403,7 +2404,11 @@
     "otherChannelsPersonal": "Weitere Gruppenunterhaltungen",
     "titleBar": {
       "back": "Zurück",
-      "forward": "Vorwärts"
+      "forward": "Vorwärts",
+      "minimize": "Minimieren",
+      "maximize": "Maximieren",
+      "restore": "Wiederherstellen",
+      "close": "Schließen"
     },
     "unshown": "Konnte nicht angezeigt werden",
     "more": "Mehr",
@@ -2649,7 +2654,8 @@
     "talksOnlyMore_other": "spricht nur mit {{name}} und {{count}} weiteren",
     "changeGroup": "In Abteilung verschieben",
     "newGroupWith": "Neue Abteilung mit {{name}}",
-    "dmsEmpty": "Deine Unterhaltungen mit Personen erscheinen hier."
+    "dmsEmpty": "Deine Unterhaltungen mit Personen erscheinen hier.",
+    "noAi": "ohne KI"
   },
   "sidebarPins": {
     "pin": "Oben anheften",
@@ -3846,7 +3852,8 @@
       "ready": "Der Computer ist bereit.",
       "useKey": "Jetzt einen API-Schlüssel nutzen",
       "connecting": "Der Computer dieses Servers verbindet sich innerhalb einer Minute. Sobald er so weit ist, meldest du dich hier an.",
-      "computerLater": "Konten brauchen einen Computer, und dieser Workspace hat noch keinen. Du kannst einen hinzufügen, sobald der Workspace offen ist."
+      "computerLater": "Konten brauchen einen Computer, und dieser Workspace hat noch keinen. Du kannst einen hinzufügen, sobald der Workspace offen ist.",
+      "computerNow": "Die KI läuft auf einem Computer von dir, und dieser Workspace hat noch keinen. Verbinde jetzt einen: Sobald er da ist, geht dieser Schritt von selbst weiter."
     },
     "theComputer": "Computer",
     "own": {
@@ -5303,6 +5310,11 @@
     "askPlainOther": "Ich brauche ein OK, um weiterzumachen:",
     "seeEmail": "E-Mail ansehen",
     "seeDetails": "Details ansehen",
+    "go": {
+      "post": "Posten",
+      "send": "Senden"
+    },
+    "seeFirst": "Erst ansehen",
     "notNow": "Nicht jetzt",
     "askMany_one": "Ich brauche dein OK, damit das weitergeht:",
     "askMany_other": "Ich brauche dein OK, damit diese {{count}} weitergehen:",
@@ -6140,6 +6152,17 @@
     "doneAt": "erledigt um {{time}}",
     "going": "in Arbeit",
     "failed": "nicht fertig geworden"
+  },
+  "agentProfile": {
+    "works": "So arbeitet es",
+    "asks": "Fragt dich vorher",
+    "knows": "Was es schon weiß",
+    "knowsCount_one": "{{count}} Sache",
+    "knowsCount_other": "{{count}} Sachen",
+    "uses": "{{name}} darf {{app}} nutzen",
+    "revokeTitle": "{{app}} von {{name}} wegnehmen?",
+    "revokeText": "{{name}} nutzt {{app}} ab jetzt nicht mehr. Du kannst es jederzeit zurückgeben.",
+    "revoke": "Wegnehmen"
   },
   "teamNow": {
     "title": "Dein Team jetzt",
@@ -11526,6 +11549,15 @@
     }
   },
   "composer": {
+    "plus": "Anhängen und mehr",
+    "dictation": {
+      "start": "Diktieren",
+      "stop": "Stoppen und eintragen",
+      "working": "Schreibe auf, was du gesagt hast…",
+      "blocked": "Das Mikrofon ist für diese Seite gesperrt. Erlaube es im Browser, um zu diktieren.",
+      "nothing": "Es war nichts zu hören. Versuch es noch einmal näher am Mikrofon.",
+      "failed": "Das Gesagte ließ sich nicht in Text umwandeln. Versuch es noch einmal."
+    },
     "commands": "Befehle",
     "report": "/bericht",
     "reportText": "{{name}} erstellt ein Dokument",
@@ -11680,7 +11712,7 @@
       "startWith_other": "Anruf mit {{count}} Agenten",
       "peopleOnly": "Anruf ohne Agenten",
       "callAgent": "{{name}} anrufen",
-      "keyWhere": "Um Agenten anzurufen, braucht dieser Workspace einen GPT-Live-Schlüssel unter Einstellungen › Sprachnachrichten.",
+      "keyWhere": "Um Agenten anzurufen, braucht dieser Workspace einen GPT-Live-Schlüssel unter Einstellungen › KI und Tarif › Sprachnachrichten.",
       "keyOpen": "Schlüssel hinzufügen",
       "keyAsk": "Bitte die Person, die den Workspace verwaltet, ihn hinzuzufügen.",
       "needsKeyTitle": "Für einen Anruf bei {{name}} braucht es einen GPT-Live-Schlüssel"
@@ -11826,7 +11858,7 @@
     },
     "errors": {
       "badAudio": "Das Audio konnte nicht gelesen werden. Versuch es noch einmal.",
-      "off": "Dieser Workspace hat keinen GPT-Live-Schlüssel. Füge einen unter Einstellungen › Sprachnachrichten hinzu.",
+      "off": "Dieser Workspace hat keinen GPT-Live-Schlüssel. Füge einen unter Einstellungen › KI und Tarif › Sprachnachrichten hinzu.",
       "keyInvalid": "OpenAI hat diesen Schlüssel abgelehnt.",
       "noAccess": "Das OpenAI-Projekt dieses Schlüssels hat keinen Zugriff auf GPT-Live.",
       "unchecked": "Der Schlüssel konnte nicht bei OpenAI geprüft werden. Versuch es noch einmal.",
@@ -11839,7 +11871,7 @@
       "ended": "Dieser Anruf ist beendet.",
       "notIn": "Du bist nicht mehr in diesem Anruf.",
       "noCredits": "Nicht genug Credits für eine Minute Anruf. Kauf Credits auf der Seite Medien.",
-      "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › Stimme erhöhen.",
+      "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › KI und Tarif › Sprachnachrichten erhöhen.",
       "updateApp": "Anrufe hier nutzen die Hausstimme. Aktualisiere die App, um anzurufen.",
       "noHouse": "Die Hausstimme ist hier nicht verfügbar.",
       "badLimit": "Ein Limit ist eine ganze Zahl von Credits."
@@ -16203,7 +16235,14 @@
     "phone": {
       "tokenInvalid": "Der Telefondienst hat dieses Token abgelehnt.",
       "unreachable": "Der Telefondienst war unter dieser Adresse nicht erreichbar.",
-      "noCredits": "Die Hausstimme wird mit Credits bezahlt, und die sind hier nicht verfügbar."
+      "noCredits": "Die Hausstimme wird mit Credits bezahlt, und die sind hier nicht verfügbar.",
+      "aboutLong": "Das ist zu lang. Sag in wenigen Worten, wofür der Anruf ist.",
+      "aboutNeeded": "Sag, wofür der Anruf ist.",
+      "noDoug": "Dieser Workspace hat keinen Doug, der anrufen kann.",
+      "noLine": "Dieser Workspace hat noch keine Telefonleitung verbunden.",
+      "notAllowed": "Nur die Inhaber und Admins des Workspace können Anrufe anfordern.",
+      "numberInvalid": "Schreib die Nummer mit Ländervorwahl, z. B. +49 151 23456789.",
+      "numberNeeded": "Deine Nummer wird einmal gebraucht, mit Ländervorwahl."
     },
     "review": {
       "noConversation": "Die Unterhaltung, aus der diese Arbeit stammt, wurde archiviert."
@@ -17988,7 +18027,9 @@
       "about": "Über DougBot",
       "generalPersonal": "Über dich",
       "keysPersonal": "KI und Apps",
-      "membersPersonal": "Personen"
+      "membersPersonal": "Personen",
+      "start": "Allgemein",
+      "developer": "Entwickler"
     },
     "advanced": "Erweitert",
     "tab": {
@@ -18024,7 +18065,9 @@
       "usagePersonal": "Wie viel KI deine Agenten nutzen, und dein Tarif.",
       "connectorsPersonal": "Deine Apps und MCP-Server, einmal für deine Agenten verbunden.",
       "membersPersonal": "Wer mit dir hier ist.",
-      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles."
+      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles.",
+      "start": "Die Grundlagen des Unternehmens. Um den Rest bitte Doug.",
+      "developer": "Die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Werkzeuge pro Agent und der technische Verlauf."
     },
     "support": {
       "title": "Support erreichen",
@@ -19319,7 +19362,9 @@
       },
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
-      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
+      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war.",
+      "phone_call_self": "Rufe dich unter {{to}} an",
+      "phone_call_someone": "Rufe {{name}} an"
     }
   },
   "builtinTools": {
@@ -21989,6 +22034,10 @@
       "askAboveHint": "Eine teurere Erstellung wird zu einer Freigabeanfrage im Chat. Leer: Es wird nie gefragt.",
       "never": "Fragt nie",
       "spent": "{{spent}} von {{monthly}} Credits in diesem Monat verbraucht"
+    },
+    "off": {
+      "title": "Medien sind hier nicht eingerichtet",
+      "text": "Bilder und Videos zu erstellen braucht den Mediendienst, und der ist noch nicht eingerichtet."
     }
   },
   "portalClients": {
@@ -22389,6 +22438,16 @@
       "more": "Mehr anzeigen",
       "add_one": "{{count}} Datei hinzufügen",
       "add_other": "{{count}} Dateien hinzufügen"
+    },
+    "soon": {
+      "line": "Hier gibst du Posts und Videos mit deinen Kunden frei, über einen Link nur für sie.",
+      "when": "Bald verfügbar"
+    },
+    "typesLower": {
+      "reel": "Reel",
+      "carousel": "Karussell",
+      "image": "Bild",
+      "story": "Story"
     }
   },
   "dougTeam": {
@@ -23934,5 +23993,435 @@
         "YEARFRAC": "Der Anteil eines Jahres zwischen zwei Daten"
       }
     }
+  },
+  "reviewHome": {
+    "chipsLabel": "Anzeigen",
+    "todo": "Anzusehen",
+    "todoCount": "Anzusehen · {{count}}",
+    "changes": "In Überarbeitung",
+    "approved": "Freigegeben",
+    "all": "Alle",
+    "version": "Version {{n}}",
+    "pins": "Kommentare im Video",
+    "pin": "Kommentar {{n}} bei {{time}}",
+    "comments": "Kommentare",
+    "noComments": "Keine Kommentare zu dieser Version. Pausiere, wo sich etwas ändern soll, und wähle Im Video kommentieren.",
+    "noCommentsClosed": "Keine Kommentare zu dieser Version.",
+    "you": "Du",
+    "resolvedBy": "erledigt von {{name}} ✓",
+    "resolvedBy_female": "erledigt von {{name}} ✓",
+    "sentTo": "an {{name}} gesendet",
+    "sentTo_female": "an {{name}} gesendet",
+    "slide": "Folie {{n}}",
+    "comment": "Im Video kommentieren",
+    "commentAt": "Kommentar bei {{time}}",
+    "commentPlaceholder": "Was ändert sich hier?",
+    "askChanges": "Änderungen anfragen · {{count}}",
+    "openFull": "Ganze Prüfung öffnen",
+    "openPiece": "Beitrag ansehen",
+    "others": "Auch anzusehen",
+    "more": "Weitere",
+    "seeAll": "Alle ansehen",
+    "backToReview": "Zurück zur Prüfung",
+    "emptyTodo": "Gerade nichts anzusehen",
+    "emptyTodoText": "Wenn ein Agent oder jemand aus dem Team ein Video oder einen Beitrag zur Prüfung schickt, erscheint es hier.",
+    "emptyChanges": "Nichts in Überarbeitung",
+    "emptyChangesText": "Was Änderungswünsche bekommen hat, wartet hier auf die nächste Version.",
+    "emptyApproved": "Noch nichts freigegeben",
+    "emptyApprovedText": "Was das Team freigibt, erscheint hier.",
+    "moreActions": "Weitere Aktionen"
+  },
+  "portalHome": {
+    "views": "Anzeigen",
+    "chips": {
+      "clients": "Kunden · {{count}}",
+      "replies": "Antworten · {{count}}",
+      "scheduled": "Geplant · {{count}}",
+      "full": "Gesamtansicht"
+    },
+    "search": "Suchen",
+    "clearSearch": "Suche leeren",
+    "clients": "Kunden",
+    "replies": "Antworten der Kunden",
+    "scheduled": "Geplant",
+    "approved_one": "{{count}} freigegeben",
+    "approved_other": "{{count}} freigegeben",
+    "waiting": "{{count}} wartend",
+    "adjusting": "{{count}} in Überarbeitung",
+    "making": "{{count}} in Produktion",
+    "visited": "besucht {{when}}",
+    "nothingOpen": "Keine offene Arbeit",
+    "waits_one": "{{count}} wartet auf das Team",
+    "waits_other": "{{count}} warten auf das Team",
+    "lastReply": "Letzte Antwort",
+    "reply": "Antworten",
+    "replyTo": "Antworten: {{title}}",
+    "goesOut": "erscheint {{when}}",
+    "noReplies": "Keine Antworten von Kunden",
+    "noRepliesText": "Wenn ein Kunde über das Portal Änderungen anfragt, erscheint die Anfrage hier.",
+    "noScheduled": "Nichts geplant",
+    "noScheduledText": "Geplante Beiträge erscheinen hier, mit dem Tag, an dem sie erscheinen.",
+    "noMatch": "Nichts gefunden für „{{query}}“"
+  },
+  "decisionsPage": {
+    "filters": "Anzeigen",
+    "filter": {
+      "all": "Alles",
+      "allCount": "Alles · {{count}}",
+      "approve": "Freigeben",
+      "connect": "Verbinden",
+      "spend": "Ausgaben"
+    },
+    "requests": "Anfragen",
+    "proposals": "Vorschläge",
+    "search": "Suchen",
+    "clearSearch": "Suche leeren",
+    "showAll": "Alles anzeigen",
+    "noneHere": "Hier ist nichts.",
+    "seeTip": "Details ansehen",
+    "open": "Öffnen",
+    "act": {
+      "connect": "Verbinden",
+      "see": "Ansehen",
+      "fold": "Schließen",
+      "portal": "An das Portal senden"
+    },
+    "changes": {
+      "title": "Änderungswünsche der Kunden",
+      "quote": "„{{note}}“",
+      "pass": "An {{name}} geben",
+      "sent": "An {{name}} übergeben",
+      "passed": "An {{name}} übergeben",
+      "openConversation": "Unterhaltung öffnen",
+      "openTip": "Im Portal öffnen",
+      "message": "Der Kunde {{client}} hat eine Änderung an „{{title}}“ angefragt:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ideen des Teams",
+      "all": "Alle ansehen",
+      "accept": "Annehmen",
+      "accepted": "Angenommen.",
+      "openTip": "Ganzen Vorschlag ansehen",
+      "makeRoutine": "Routine erstellen",
+      "routineMade": "Routine erstellt."
+    },
+    "history": "Was schon entschieden wurde"
+  },
+  "places": {
+    "nav": "Orte",
+    "conversations": "Unterhaltungen",
+    "portal": "Portal",
+    "decisions": "Entscheidungen",
+    "review": "Prüfung",
+    "tools": "Werkzeuge",
+    "portalWaiting": "Im Portal wartet etwas auf das Team",
+    "search": "Suchen oder fragen",
+    "fixed": "Angeheftet",
+    "clients": "Kunden",
+    "team": "Team",
+    "toolsLead": "Alles, was das Team nutzt, an einem Ort.",
+    "toolHint": {
+      "whatsapp": "Die Unterhaltungen deiner Nummern",
+      "notifications": "Alles, was passiert ist, der Reihe nach",
+      "memory": "Was die Agenten vom Team gelernt haben"
+    },
+    "pick": {
+      "use": "Nr. {{n}} nehmen",
+      "change": "Etwas ändern",
+      "useReply": "Nimm Nr. {{n}}.",
+      "saved": "Alle {{count}} in Dateien gespeichert",
+      "savedOne": "In Dateien gespeichert"
+    },
+    "tiles": {
+      "routines": "Routinen",
+      "drive": "Dateien",
+      "calendar": "Kalender",
+      "team": "Team",
+      "driveHint": "alles, was das Team gemacht hat",
+      "dashboardsHint": "die Zahlen der Woche",
+      "mediaHint": "Bilder und Videos",
+      "issuesIdle": "nichts in Arbeit",
+      "routinesIdle": "keine eingeschaltet",
+      "calendarIdle": "heute nichts",
+      "whatsappHint": "Chats deiner Nummern",
+      "kanbanHint": "Zeitpläne und Boards",
+      "wikiHint": "was das Team weiß",
+      "taskManagerHint": "was jeder Agent tut",
+      "proposalsHint": "Ideen zum Freigeben",
+      "notificationsHint": "alles, was passiert ist",
+      "memoryHint": "was die Agenten gelernt haben",
+      "doing_one": "{{count}} gerade in Arbeit",
+      "doing_other": "{{count}} gerade in Arbeit",
+      "auto_one": "{{count}} automatisch",
+      "auto_other": "{{count}} automatisch",
+      "today_one": "{{count}} heute",
+      "today_other": "{{count}} heute",
+      "agents_one": "{{count}} Agent",
+      "agents_other": "{{count}} Agenten",
+      "people_one": "{{count}} Person",
+      "people_other": "{{count}} Personen",
+      "approvalsHint": "was schon entschieden ist"
+    },
+    "session": {
+      "new": "Neue Sitzung",
+      "started": "Neue Sitzung. Der Agent fängt neu an, sein Gedächtnis bleibt.",
+      "more": "Mehr",
+      "earlier": "Frühere Sitzungen",
+      "none": "Noch keine früheren Sitzungen. Der Stift startet eine neue.",
+      "untitled": "Sitzung ohne Titel",
+      "continue": "Diese Sitzung fortsetzen",
+      "reopened": "Sitzung wieder geöffnet",
+      "messages_one": "{{count}} Nachricht",
+      "messages_other": "{{count}} Nachrichten"
+    },
+    "call": {
+      "me": "Ruf mich an",
+      "other": "Jemanden anrufen",
+      "you": "du",
+      "noLineTitle": "Doug hat noch keine Telefonleitung",
+      "noLineOwner": "Verbinde deinen Anrufdienst einmal unter Einstellungen › KI und Tarif › Sprachnachrichten, dann kann Doug anrufen.",
+      "noLineMember": "Ein Eigentümer des Arbeitsbereichs verbindet die Telefonleitung. Frag ihn.",
+      "notAllowed": "Nur Eigentümer und Admins bitten Doug um Anrufe.",
+      "toMine": "Doug ruft dich unter {{number}} an.",
+      "myNumber": "Deine Nummer",
+      "myNumberHint": "Mit Ländervorwahl. Wird fürs nächste Mal gespeichert.",
+      "number": "Nummer",
+      "name": "Wer",
+      "aboutMine": "Worum geht es? (optional)",
+      "about": "Wofür der Anruf ist",
+      "setUp": "Leitung verbinden",
+      "go": "Jetzt anrufen",
+      "cardTitle": "Anruf an {{who}}",
+      "calling": "Rufe {{number}} an…",
+      "failed": "Niemand hat abgenommen",
+      "showTranscript": "Unterhaltung ansehen",
+      "hideTranscript": "Unterhaltung ausblenden",
+      "ended_one": "Beendet · {{count}} Min.",
+      "ended_other": "Beendet · {{count}} Min."
+    },
+    "settings": {
+      "entry": {
+        "start": "Allgemein",
+        "members": "Personen und Agenten",
+        "connectors": "Verbundene Apps",
+        "usage": "KI und Tarif",
+        "account": "Dein Konto",
+        "developer": "Entwickler"
+      },
+      "devOnLead": "Dev-Modus ist an: Die technischen Einstellungen findest du unter Entwickler, im selben Look.",
+      "company": "Unternehmen",
+      "companySub": "{{name}} · Logo, Name und Zeitzone",
+      "about": "Über das Unternehmen",
+      "aboutSub": "Was jeder Agent vor der Arbeit weiß",
+      "media": "GIFs und Sticker",
+      "mediaSub": "Was Agenten im Chat senden",
+      "voice": "Stimme und Anrufe",
+      "voiceSub": "Live-Stimme und Dougs Telefonleitung",
+      "portal": "Kundenportal",
+      "portalSub": "Deine Kunden und ihre Links",
+      "approvals": "Meine Freigabe einholen",
+      "approvalsSub": "Vor dem Veröffentlichen, Senden oder Ausgeben",
+      "notifications": "Benachrichtigungen",
+      "notificationsSub": "Entscheidungen und Kundenanfragen",
+      "devMode": "Dev-Modus",
+      "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
+      "devModeOn": "Für dich an. Die anderen Mitglieder behalten den einfachen Modus.",
+      "valueChange": "Ändern",
+      "valueEdit": "Bearbeiten",
+      "valueSee": "Ansehen",
+      "brand": "Marke",
+      "brandSub": "Farben, Tonfall und Leitfaden",
+      "brandEmpty": "Noch keine Marke. Doug fragt in eurem Gespräch danach.",
+      "brandTone": "Tonfall",
+      "brandSite": "Website",
+      "brandAudience": "Für wen",
+      "brandFiles": "Dateien",
+      "brandOpen": "Leitfaden öffnen",
+      "approvalsLevel": {
+        "always": "Alles",
+        "risky": "Nur das Wichtige",
+        "never": "Nie"
+      },
+      "theme": {
+        "system": "Automatisch",
+        "light": "Hell",
+        "dark": "Dunkel"
+      },
+      "themeSub": {
+        "system": "Folgt dem Computer",
+        "light": "Immer hell",
+        "dark": "Immer dunkel"
+      },
+      "notificationsOn": "An",
+      "notificationsOff": "Aus",
+      "devTag": "DEV"
+    },
+    "dev": {
+      "mcp": "MCP-Konnektoren",
+      "mcpSub": "Die Server, die deine Agenten erreichen, und wie",
+      "keys": "API-Schlüssel und Zugangsdaten",
+      "keysSub": "Verschlüsselt verwahrt, nie angezeigt",
+      "webhooks": "Webhooks und Routinen nach Ereignis",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "Computer",
+      "computersSub": "Desktops und Terminals der Agenten",
+      "tools": "Werkzeuge pro Agent",
+      "toolsSub": "Die Berechtigungen jedes Agenten in jedem Konnektor",
+      "history": "Technischer Verlauf",
+      "historySub": "Werkzeugaufrufe, Kosten und Fehler",
+      "skills": "Fähigkeiten (Skills)",
+      "skillsSub": "Die SKILL.md-Dateien des Teams",
+      "vault": "Tresor",
+      "vaultSub": "Logins, Schlüssel und Kontakte",
+      "storage": "Speicher",
+      "storageSub": "Wo die Dateien liegen",
+      "import": "Importieren und exportieren",
+      "importSub": "Daten des Arbeitsbereichs holen oder mitnehmen",
+      "computersOnline": "{{count}} online · Desktop und Terminal der Agenten",
+      "mcpCount_one": "{{count}} Server · {{names}}",
+      "mcpCount_other": "{{count}} Server · {{names}}",
+      "valueOpen": "Öffnen"
+    },
+    "widgets": {
+      "title": "Widgets",
+      "add": "+ Widget",
+      "dragHint": "Zum Neuordnen ziehen",
+      "done": "Fertig",
+      "edit": "Bearbeiten",
+      "remove": "{{name}} entfernen",
+      "pages": "Widget-Seiten",
+      "page": "Seite {{n}} von {{count}}",
+      "addTitle": "Widget hinzufügen",
+      "addHint": "Tippe zum Hinzufügen oder Entfernen.",
+      "waiting": "wartend",
+      "fromClients": "von Kunden",
+      "working": "arbeiten",
+      "today": "heute",
+      "open": "offen",
+      "toReview": "zu prüfen",
+      "delivered": "geliefert",
+      "new": "neu",
+      "automatic": "automatisch",
+      "kind": {
+        "decisions": "Entscheidungen",
+        "changes": "Änderungen",
+        "working": "Team jetzt",
+        "agenda": "Heutige Termine",
+        "portal": "Portal",
+        "review": "Prüfung",
+        "deliveries": "Lieferungen der Woche",
+        "aiUsage": "KI-Nutzung",
+        "whatsapp": "WhatsApp",
+        "tasks": "Aufgaben",
+        "routines": "Routinen"
+      },
+      "what": {
+        "decisions": "Wichtige Entscheidungen",
+        "changes": "Änderungswünsche von Kunden",
+        "working": "Wer arbeitet",
+        "agenda": "Dein Kalender",
+        "portal": "Freigaben",
+        "review": "Videos",
+        "deliveries": "Gepostet und geplant",
+        "aiUsage": "Vom Tarif",
+        "whatsapp": "Neue Unterhaltungen",
+        "tasks": "Was auf dich wartet",
+        "routines": "Laufen von selbst"
+      }
+    },
+    "decisionsPage": {
+      "changes": "Änderungswünsche der Kunden",
+      "open": "Öffnen",
+      "adjusting_one": "{{count}} Änderung im Portal angefragt",
+      "adjusting_other": "{{count}} Änderungen im Portal angefragt"
+    },
+    "run": {
+      "tabs": "Was der Agent gerade tut",
+      "now": "Jetzt",
+      "screen": "Bildschirm",
+      "files": "Dateien",
+      "working": "arbeitet gerade",
+      "thinking": "Denkt nach",
+      "stop": "Stoppen",
+      "idea": "Idee einbringen",
+      "noFiles": "In dieser Unterhaltung ist noch nichts entstanden.",
+      "noScreen": "Hier kein eigener Computer.",
+      "since_one": "vor {{count}} Min. gestartet",
+      "since_other": "vor {{count}} Min. gestartet",
+      "outcome": {
+        "cards_created_one": "1 Karte erstellt",
+        "cards_created_other": "{{count}} Karten erstellt",
+        "cards_updated_one": "1 Karte aktualisiert",
+        "cards_updated_other": "{{count}} Karten aktualisiert",
+        "cards_moved_one": "1 Karte verschoben",
+        "cards_moved_other": "{{count}} Karten verschoben",
+        "cards_deleted_one": "1 Karte gelöscht",
+        "cards_deleted_other": "{{count}} Karten gelöscht",
+        "posts_read_one": "1 Post gelesen",
+        "posts_read_other": "{{count}} Posts gelesen",
+        "posts_in_client_one": "1 Post bei 1 Kunden",
+        "posts_in_client_other": "{{count}} Posts bei 1 Kunden",
+        "posts_in_clients_one": "1 Post bei {{of}} Kunden",
+        "posts_in_clients_other": "{{count}} Posts bei {{of}} Kunden",
+        "posts_sent_one": "1 Post zur Freigabe gesendet",
+        "posts_sent_other": "{{count}} Posts zur Freigabe gesendet",
+        "files_saved_one": "1 Datei gespeichert",
+        "files_saved_other": "{{count}} Dateien gespeichert",
+        "task_created": "Aufgabe #{{n}} erstellt",
+        "task_updated": "Aufgabe #{{n}} aktualisiert",
+        "messages_sent_one": "Nachricht gesendet",
+        "messages_sent_other": "{{count}} Nachrichten gesendet",
+        "results_found_one": "1 Ergebnis",
+        "results_found_other": "{{count}} Ergebnisse"
+      },
+      "planAt": "{{at}} von {{of}}"
+    },
+    "reviewWaiting_one": "{{count}} Video zu prüfen",
+    "reviewWaiting_other": "{{count}} Videos zu prüfen",
+    "portalRing": "{{pct}} % freigegeben",
+    "memory": {
+      "title": "Gedächtnis",
+      "search": "In den Erinnerungen suchen",
+      "all": "Alle",
+      "sky": "Konstellation",
+      "skyLabel": "Jeder Agent mit dem, was er gelernt hat. Grün: heute genutzt.",
+      "recent": "Gerade gelernt",
+      "mostUsed": "Am meisten genutzt",
+      "noMatch": "Keine Erinnerung dazu.",
+      "empty": "Noch nichts gelernt. Was du den Agenten in einem Gespräch beibringst, erscheint hier.",
+      "open": "Öffnen",
+      "line_one": "{{name}} · {{count}}-mal genutzt",
+      "line_other": "{{name}} · {{count}}-mal genutzt",
+      "agentLine_one": "{{count}} Erinnerung",
+      "agentLine_other": "{{count}} Erinnerungen"
+    },
+    "settingsTitle": "Einstellungen",
+    "workspaces": {
+      "title": "Deine Workspaces",
+      "line_one": "{{brand}} · {{n}} Workspace",
+      "line_other": "{{brand}} · {{n}} Workspaces",
+      "add": "Workspace hinzufügen oder bei einem anderen Konto anmelden"
+    },
+    "header": {
+      "portal": "Kundenportal",
+      "plan": "Zeitplan",
+      "search": "In dieser Unterhaltung suchen",
+      "materials": "Materialien",
+      "stages": "Nach Phase"
+    },
+    "composer": {
+      "agent": "Sprich mit {{name}}",
+      "agent_female": "Sprich mit {{name}}",
+      "person": "Sprich mit {{name}}",
+      "channel": "Sprich mit {{name}}",
+      "group": "Sprich mit der Gruppe"
+    },
+    "accountSheet": {
+      "title": "Dein Konto und der Workspace",
+      "company": "Unternehmen",
+      "switch": "Wechseln"
+    },
+    "searchShort": "Suchen",
+    "yourTeam": "Dein Team"
   }
 }

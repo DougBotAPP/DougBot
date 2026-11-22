@@ -283,9 +283,8 @@ describe("in the channel", () => {
       }),
     );
     await settle(3);
-    expect(document.querySelector('.ac-typing[data-active="true"] .ac-typing__text')?.textContent).toBe(
-      "Ada pensando…",
-    );
+    // At work: its quiet line under the last message (docs/adr/doug-0055-redesign-vidro.md).
+    expect(document.querySelector(".vd-inl__text")?.textContent).toBe("Ada · Pensando");
     expect(line().textContent).toContain("Você parou a Ada");
     expect(within(line()).queryByRole("button", { name: "Continuar" })).toBeNull();
   });

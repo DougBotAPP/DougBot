@@ -1,6 +1,7 @@
 {
   "app": {
     "pt-BR": [
+      "places.settings.brandSite",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -389,7 +390,17 @@
       "live.shell.formats.docx",
       "live.shell.formats.md",
       "live.doc.link.title",
-      "live.doc.keys.link"
+      "live.doc.keys.link",
+      "places.dev.webhooksSub",
+      "places.portal",
+      "places.widgets.add",
+      "places.widgets.kind.portal",
+      "places.widgets.kind.whatsapp",
+      "places.widgets.title",
+      "places.workspaces.line",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.story"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -728,7 +739,18 @@
       "live.shell.formats.pdf",
       "live.shell.formats.pptx",
       "live.shell.formats.xlsx",
-      "live.shell.shortcuts.general"
+      "live.shell.shortcuts.general",
+      "places.dev.webhooksSub",
+      "places.portal",
+      "places.settings.entry.start",
+      "places.widgets.add",
+      "places.widgets.kind.portal",
+      "places.widgets.kind.whatsapp",
+      "places.widgets.title",
+      "places.widgets.what.review",
+      "settings.section.start",
+      "places.settings.devTag",
+      "portal.typesLower.reel"
     ],
     "fr": [
       "channel.answers.sources",
@@ -1302,7 +1324,26 @@
       "live.slides.shapes.triangle",
       "live.slides.themes.graphite",
       "live.slides.tools.image",
-      "settings.kinds.image"
+      "settings.kinds.image",
+      "places.memory.sky",
+      "places.clients",
+      "places.conversations",
+      "places.dev.webhooksSub",
+      "places.session.messages",
+      "places.settings.notifications",
+      "places.widgets.add",
+      "places.widgets.kind.routines",
+      "places.widgets.kind.whatsapp",
+      "places.widgets.title",
+      "reviewHome.version",
+      "portalHome.chips.clients",
+      "portalHome.clients",
+      "places.tiles.routines",
+      "places.tiles.agents",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.image",
+      "portal.typesLower.story"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",
@@ -1858,7 +1899,17 @@
       "live.canvas.pen.short.m",
       "live.shell.versions.number",
       "live.slides.colors.orange",
-      "live.doc.style.code"
+      "live.doc.style.code",
+      "places.dev.webhooksSub",
+      "places.portal",
+      "places.team",
+      "places.widgets.add",
+      "places.widgets.kind.portal",
+      "places.widgets.kind.whatsapp",
+      "places.widgets.title",
+      "places.widgets.what.review",
+      "places.tiles.team",
+      "places.settings.devTag"
     ],
     "it": [
       "liveVoice.phoneLine.gptLive",
@@ -2318,7 +2369,14 @@
       "live.canvas.pen.short.m",
       "live.office.kind.file",
       "live.canvas.kinds.file",
-      "live.canvas.count.file"
+      "live.canvas.count.file",
+      "places.dev.webhooksSub",
+      "places.widgets.add",
+      "places.widgets.kind.whatsapp",
+      "places.tiles.team",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.story"
     ],
     "nl": [
       "liveVoice.phoneLine.gptLive",
@@ -3048,7 +3106,20 @@
       "live.sheet.args.criteria1",
       "live.sheet.args.criteria2",
       "live.sheet.args.k",
-      "live.sheet.args.x"
+      "live.sheet.args.x",
+      "places.dev.computers",
+      "places.dev.webhooksSub",
+      "places.team",
+      "places.widgets.add",
+      "places.widgets.kind.routines",
+      "places.widgets.kind.whatsapp",
+      "places.widgets.title",
+      "places.tiles.routines",
+      "places.tiles.team",
+      "places.tiles.agents",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.story"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -3281,7 +3352,10 @@
       "kanban.templates.content.labels.story",
       "live.sheet.args.k",
       "live.sheet.args.x",
-      "live.slides.link.placeholder"
+      "live.slides.link.placeholder",
+      "places.dev.webhooksSub",
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag"
     ],
     "ko": [
       "liveVoice.phoneLine.gptLive",
@@ -3508,7 +3582,10 @@
       "kanban.templates.content.labels.story",
       "live.sheet.args.k",
       "live.sheet.args.x",
-      "live.slides.link.placeholder"
+      "live.slides.link.placeholder",
+      "places.dev.webhooksSub",
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag"
     ],
     "zh-Hans": [
       "liveVoice.phoneLine.gptLive",
@@ -3723,7 +3800,11 @@
       "rightHand.field.ai_account",
       "simpleMode.ai.ai",
       "kanban.templates.content.labels.reel",
-      "kanban.templates.content.labels.story"
+      "kanban.templates.content.labels.story",
+      "places.dev.webhooksSub",
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag",
+      "portal.typesLower.reel"
     ],
     "id": [
       "liveVoice.phoneLine.gptLive",
@@ -4112,7 +4193,17 @@
       "live.shell.formats.md",
       "live.office.kind.file",
       "live.canvas.kinds.file",
-      "live.canvas.inspector.model"
+      "live.canvas.inspector.model",
+      "places.settings.valueEdit",
+      "places.dev.webhooksSub",
+      "places.portal",
+      "places.widgets.add",
+      "places.widgets.kind.portal",
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.carousel",
+      "portal.typesLower.story"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
@@ -4376,7 +4467,15 @@
       "live.shell.formats.pdf",
       "live.shell.formats.json",
       "live.shell.formats.docx",
-      "live.shell.formats.md"
+      "live.shell.formats.md",
+      "places.dev.webhooksSub",
+      "places.portal",
+      "places.widgets.add",
+      "places.widgets.kind.portal",
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag",
+      "portal.typesLower.reel",
+      "portal.typesLower.carousel"
     ],
     "pl": [
       "liveVoice.phoneLine.gptLive",
@@ -4759,7 +4858,13 @@
       "live.canvas.inspector.model",
       "live.sheet.args.a1",
       "live.sheet.args.k",
-      "live.sheet.args.x"
+      "live.sheet.args.x",
+      "places.dev.webhooksSub",
+      "places.portal",
+      "places.widgets.kind.portal",
+      "places.widgets.kind.whatsapp",
+      "places.tiles.agents",
+      "places.settings.devTag"
     ],
     "ru": [
       "liveVoice.phoneLine.gptLive",
@@ -4987,7 +5092,10 @@
       "live.shell.formats.pdf",
       "live.shell.formats.json",
       "live.shell.formats.docx",
-      "live.shell.formats.md"
+      "live.shell.formats.md",
+      "places.dev.webhooksSub",
+      "places.widgets.kind.whatsapp",
+      "places.settings.devTag"
     ]
   },
   "mobile-base": {

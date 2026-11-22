@@ -12,6 +12,7 @@ import {
   listBoards,
   updateCard,
 } from "./kanban";
+import { stepOutcomeOf } from "./step-outcome";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
 /**
@@ -222,7 +223,12 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
         const kd = withDb(deps, ctx);
         if (str(input.card_id)) {
           const card = await updateCard(kd, actorOf(ctx.agentId), ctx.orgId, str(input.card_id), patch);
-          return { content: `Saved the card "${card.title}" (card id ${card.id}).`, data: { cardId: card.id } };
+          // What it did, for the line under the step (`stepOutcome`): a new list or place is a move.
+          const moved = patch.listId !== undefined || patch.position !== undefined;
+          return {
+            content: `Saved the card "${card.title}" (card id ${card.id}).`,
+            data: { cardId: card.id, outcome: stepOutcomeOf(moved ? "cards_moved" : "cards_updated", 1) },
+          };
         }
         if (!str(input.board_id) || !patch.listId || !patch.title)
           return refusal("To add a card, send board_id, list_id and title (read_board gives the ids).");
@@ -231,7 +237,10 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
           title: patch.title,
           listId: patch.listId,
         });
-        return { content: `Added the card "${card.title}" (card id ${card.id}).`, data: { cardId: card.id } };
+        return {
+          content: `Added the card "${card.title}" (card id ${card.id}).`,
+          data: { cardId: card.id, outcome: stepOutcomeOf("cards_created", 1) },
+        };
       }),
   };
 

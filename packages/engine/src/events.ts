@@ -17,6 +17,7 @@ import { oneLine } from "./mail/text";
 import type { MessageMemory } from "./message-memories";
 import type { MessageView, ReactionCount } from "./messages";
 import { stripSentinel } from "./reply-policy";
+import type { RunPlanItem } from "./run-plan";
 import type { TeamProposalCard } from "./team-proposals";
 import { redactCredentials } from "./tool-detail";
 import type { WorkView } from "./works";
@@ -234,6 +235,13 @@ export type ChannelEvent =
       command?: string;
       /** On the end (`tool: null`): the tool answered with an error. Never the error itself (it can carry data). */
       failed?: boolean;
+      /**
+       * On an end that answered: what it came to in a few words (`stepResult`: the tool's own summary, else what it
+       * delivered), the line under the step in the agent's pane. Never its output.
+       */
+      result?: string;
+      /** On an end that did work: its counts (`stepOutcome`), which the apps put in words ("3 cartões movidos"). */
+      outcome?: { code: string; count: number; of?: number; n?: number };
       /** On a failed end: the gateway refused its arguments, the tool never ran. */
       slip?: boolean;
       /** On the end: it didn't run, it waits on a person (an approval, a question, a secret). */
@@ -263,6 +271,19 @@ export type ChannelEvent =
       agentId: string;
       tool: string;
       said?: string;
+    }
+  /**
+   * A computer brain's plan for the run (Claude Code's TodoWrite, Codex's plan), whole, each time it changes: each
+   * step's words (the model's own, plain, one line) and whether it is done, under way now or still to come
+   * (`run-plan.ts`). Kept as the run's `context` step `plan`, so a reload shows it again.
+   */
+  | {
+      type: "agent.plan";
+      channelId: string;
+      threadId: string | null;
+      runId: string;
+      agentId: string;
+      plan: RunPlanItem[];
     }
   /** What a computer command prints while it runs (throttled, ≤ 64 KB per call). */
   | {

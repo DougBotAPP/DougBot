@@ -75,6 +75,31 @@ const rowOf = (el: HTMLElement, title: string) =>
   [...el.querySelectorAll<HTMLElement>(".dk-crow")].find(
     (r) => r.querySelector(".dk-crow__title")?.textContent === title,
   );
+/**
+ * Whether a workspace's agents use this Mac: the first, checked item of its row's "···" (one control per row). Opens
+ * the menu with the keyboard, as any of our menus.
+ */
+async function openMore(el: HTMLElement, title: string) {
+  const more = rowOf(el, title)?.querySelector<HTMLButtonElement>(`button[aria-label="More for ${title}"]`);
+  more?.focus();
+  await act(async () => more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await until(() => document.querySelector('[role="menuitemcheckbox"]'));
+  return document.querySelector<HTMLElement>('[role="menuitemcheckbox"]') as HTMLElement;
+}
+async function closeMenu() {
+  await act(async () =>
+    document
+      .querySelector('[role="menu"]')
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+  );
+  await until(() => !document.querySelector('[role="menu"]'));
+}
+async function agentsOn(el: HTMLElement, title: string) {
+  const item = await openMore(el, title);
+  const checked = item.getAttribute("aria-checked");
+  await closeMenu();
+  return checked;
+}
 const toggle = (el: HTMLElement, title: string) =>
   rowOf(el, title)?.querySelector<HTMLElement>('[role="switch"]')?.click();
 /** The pairing's "What agents can do here" switches, by title. */
@@ -426,18 +451,21 @@ describe("pairing from the app", () => {
   });
 
   test(
-    "Preferences: a switch for every workspace here, Allow for one not here yet, which pairs it",
+    "Preferences: the agents' choice for every workspace here (its ··· menu), Allow for one not here yet, which pairs it",
     () =>
       mount("prefs", <General />, async (el, host, store) => {
         const norte = "Estúdio Norte";
         await until(() => rowOf(el, norte) && rowOf(el, "Acme")?.querySelector(".ac-chip"));
-        const on = (title: string) => rowOf(el, title)?.querySelector('[role="switch"]')?.getAttribute("aria-checked");
-        expect(on("Acme")).toBe("true");
-        expect(on("Horizonte")).toBe("true");
+        // One control per row (its "···"): no switch on the row; whether its agents use this Mac is the menu's first,
+        // checked item.
+        expect(rowOf(el, "Acme")?.querySelector('[role="switch"]')).toBeNull();
+        expect(await agentsOn(el, "Acme")).toBe("true");
+        expect(await agentsOn(el, "Horizonte")).toBe("true");
         // Where the workspace is, then its agents.
         expect(rowOf(el, "Acme")?.querySelector("small")?.textContent).toMatch(/^agentes\.tail1234\.ts\.net · /);
-        // One not here yet: Allow, never a switch.
+        // One not here yet: Allow, never the agents' choice.
         expect(rowOf(el, norte)?.querySelector('[role="switch"]')).toBeNull();
+        expect(rowOf(el, norte)?.querySelector(`button[aria-label="More for ${norte}"]`)).toBeNull();
         expect(rowOf(el, norte)?.querySelector("small")?.textContent).toBe(
           "agentes.tail1234.ts.net · Its agents don't use this Mac",
         );
@@ -455,17 +483,23 @@ describe("pairing from the app", () => {
         await act(async () => button(rowOf(el, "Another workspace"), "Add a workspace…")?.click());
         expect(host.window).toBe("welcome");
 
-        // Pausing one workspace pauses only its own agents. Every switch waits while another request is pending, and
-        // on a slow runner the fake runner's answer can come late or fail (a toast, the switch back on): click whenever
-        // it takes clicks and still shows on, until the pause shows. A second pause is the same pause.
-        const horizonte = () => rowOf(el, "Horizonte")?.querySelector<HTMLElement>('[role="switch"]');
-        await until(() => {
-          if (on("Horizonte") === "false") return true;
-          const s = horizonte();
-          if (s && !s.hasAttribute("disabled")) s.click();
-          return false;
-        }, 20_000);
-        expect(on("Acme")).toBe("true");
+        // Pausing one workspace pauses only its own agents. Every choice waits while another request is pending, and
+        // on a slow runner the fake runner's answer can come late or fail (a toast, the item back on): pick it whenever
+        // it takes picks and still shows on, until the pause shows. A second pause is the same pause.
+        for (let tries = 0; tries < 40; tries++) {
+          const item = await openMore(el, "Horizonte");
+          if (item.getAttribute("aria-checked") === "false") {
+            await closeMenu();
+            break;
+          }
+          if (item.getAttribute("aria-disabled") !== "true" && !item.hasAttribute("data-disabled")) {
+            await act(async () => item.click());
+          }
+          if (document.querySelector('[role="menu"]')) await closeMenu();
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        expect(await agentsOn(el, "Horizonte")).toBe("false");
+        expect(await agentsOn(el, "Acme")).toBe("true");
 
         // One at a time: the others wait for the pause to answer.
         await until(() => !button(rowOf(el, norte), "Allow")?.hasAttribute("disabled"));
@@ -475,7 +509,11 @@ describe("pairing from the app", () => {
           return true;
         };
         await act(async () => button(rowOf(el, norte), "Allow")?.click());
-        await until(() => pairedWith(store, "o-norte") && on(norte) === "true");
+        await until(
+          () =>
+            pairedWith(store, "o-norte") && rowOf(el, norte)?.querySelector(`button[aria-label="More for ${norte}"]`),
+        );
+        expect(await agentsOn(el, norte)).toBe("true");
         expect(asked).toBe("Estúdio Norte");
         expect(await host.autostart()).toBe(true);
       }),

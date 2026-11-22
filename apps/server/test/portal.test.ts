@@ -462,21 +462,46 @@ test("the strategic schedule: lists the team names, cards with labels and member
 test("the pipeline: every open piece of work across clients, with who is on it and what is late", async () => {
   const portal = createFakeApprovalPortal({
     items: [
-      item({ id: "up-1", status: "adjust_requested", lastNote: { at: null, by: "Client", text: "Shorter" } }),
+      item({
+        id: "up-1",
+        status: "adjust_requested",
+        lastNote: { at: "2026-11-20T09:30:00-03:00", by: "Client", text: "Shorter" },
+      }),
       item({ id: "up-2", client: "zeta", status: "approved" }),
       item({ id: "up-3", status: "published" }),
     ],
   });
   const { api } = await start(portal);
   await portal.createCard("acme", { title: "Late reel", members: ["u1"], produceOn: "2020-01-01" });
-  await portal.createCard("acme", { title: "Adjusting", members: ["u2"], item: "up-1", produceOn: "2020-01-01" });
-  type Entry = { client: string; kind: string; title: string; stage: string; late: boolean; note: string | null };
+  await portal.createCard("acme", {
+    title: "Adjusting",
+    members: ["u2"],
+    item: "up-1",
+    produceOn: "2020-01-01",
+    files: [{ id: "f-cover", name: "cover.png" }],
+  });
+  type Entry = {
+    client: string;
+    kind: string;
+    title: string;
+    stage: string;
+    late: boolean;
+    note: string | null;
+    noteAt: string | null;
+    file: { id: string; name: string } | null;
+  };
   const { entries } = (await (await api("/portal/pipeline")).json()) as { entries: Entry[] };
   expect(entries.map((e) => [e.client, e.kind, e.title, e.stage, e.late, e.note])).toEqual([
     ["acme", "card", "Late reel", "todo", true, null],
     // The card stands for its post: one entry, the portal's stage, the client's words.
     ["acme", "card", "Adjusting", "adjusting", true, "Shorter"],
     ["zeta", "post", "Launch reel", "approved", false, null],
+  ]);
+  // When the client wrote them and the card's first file: the overview's last reply (docs/adr/doug-0055-redesign-vidro.md).
+  expect(entries.map((e) => [e.noteAt, e.file?.id ?? null])).toEqual([
+    [null, null],
+    ["2026-11-20T09:30:00-03:00", "f-cover"],
+    [null, null],
   ]);
 });
 

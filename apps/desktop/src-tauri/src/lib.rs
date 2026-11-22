@@ -779,7 +779,10 @@ pub fn run() {
                 // Full screen in or out: the page's title bar keeps or drops the room for the buttons.
                 main_window::fit_page(window.app_handle());
             }
-            WindowEvent::ThemeChanged(theme) if window.label() == main_window::LABEL => {
+            // The system's light or dark, for a person who follows it: a theme of their own keeps its ground.
+            WindowEvent::ThemeChanged(theme)
+                if window.label() == main_window::LABEL && crate::cover::saved_theme(window.app_handle()).is_none() =>
+            {
                 let color = main_window::backdrop(*theme);
                 let _ = window.set_background_color(Some(color));
                 if let Some(page) = window.app_handle().get_webview(main_window::LABEL) {

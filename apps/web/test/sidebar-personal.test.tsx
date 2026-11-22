@@ -4,7 +4,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
 /* A personal workspace's sidebar (ADR 0159): the person on top, the agents with no header and New agent under them,
@@ -420,16 +421,48 @@ describe("a personal workspace's sidebar", () => {
     expect(nav().querySelector(".sidebar__new-channel")).toBeNull();
   });
 
-  test("a team's sidebar (DougBot): me with the workspace under my name and the bell on top, ⌘K under it with the tools' grid, the tools as rows, nothing at the foot", async () => {
-    await go(seedState());
+  test("a team's sidebar (docs/adr/doug-0055-redesign-vidro.md): the brand on top, the small search, the five places, Clientes and Time, me at the foot", async () => {
+    // The portal's workspace, with a client whose room is #eng: Clientes, then Time, as the mock.
+    const state = seedState({ authConfig: { approvalPortal: true } });
+    const api = createFakeApi(state);
+    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(10);
     expect(nav().querySelector(".sidebar__end")).toBeNull();
-    expect(nav().querySelector(".sidebar__jump")).not.toBeNull();
-    expect(nav().querySelector(".sidebar__brand-acts > .sidebar__bell")).not.toBeNull();
-    expect(nav().querySelector(".sidebar__org--head .sidebar__org-meta")?.textContent).toContain("Acme");
-    expect(nav().querySelector(".sidebar__foot .sidebar__me")).toBeNull();
-    expect(nav().querySelector(".sidebar__jump-row .sidebar__launch")).not.toBeNull();
-    expect(nav().querySelector(".sidebar__top .sidebar__nav")).not.toBeNull();
+    // The workspace switcher as the mock's brand block: "DougBot" over the workspace's name, the count in its tip.
+    const pill = nav().querySelector(".vd-wspill") as HTMLElement;
+    expect(pill.querySelector(".vd-wspill__text b")?.textContent).toBe("DougBot");
+    expect(pill.querySelector(".vd-wspill__text small")?.textContent).toBe("Acme");
+    expect(pill.getAttribute("title")).toMatch(/DougBot · \d+ workspaces?/);
+    expect(nav().querySelector(".sidebar__search")).not.toBeNull();
+    // Portal and Revisão show where the workspace has them; these three always.
+    const places = [...nav().querySelectorAll(".sidebar__top .places__item")].map((a) => a.getAttribute("href"));
+    for (const path of ["/home", "/waiting", "/tools"]) expect(places).toContain(`/org/${ORG_ID}${path}`);
+    expect(nav().querySelector(".sidebar__foot .sidebar__person")).not.toBeNull();
     expect(nav().querySelector(".sidebar__dock")).toBeNull();
-    expect(blocks()).toEqual(["channels", "agents", "people"]);
+    expect(blocks()).toEqual(["channels", "agents"]);
+  });
+});
+
+describe("the workspace switcher (docs/adr/doug-0055-redesign-vidro.md, the approved placement)", () => {
+  test("its list: every workspace, the current one checked, the others one click away, and adding one", async () => {
+    const state = seedState();
+    const me = state.me;
+    if (me)
+      me.organizations = [
+        ...me.organizations,
+        { ...(me.organizations[0] as (typeof me.organizations)[number]), id: "org-2", name: "Farol Filmes" },
+      ];
+    await go(state);
+    const pill = nav().querySelector(".vd-wspill") as HTMLElement;
+    expect(pill.getAttribute("title")).toBe("DougBot · 2 workspaces");
+    await act(async () => fireEvent.click(pill));
+    await settle(2);
+    const list = screen().getByRole("dialog", { name: "Seus workspaces" });
+    const rows = [...list.querySelectorAll(".vd-wsmenu__list .vd-wsmenu__row")];
+    expect(rows.map((r) => r.querySelector("b")?.textContent)).toEqual(["Acme", "Farol Filmes"]);
+    expect(rows[0]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[1]?.hasAttribute("aria-current")).toBe(false);
+    expect(within(list).getByRole("button", { name: "Adicionar workspace ou entrar em outra conta" })).toBeTruthy();
   });
 });

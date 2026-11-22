@@ -27,28 +27,71 @@ export const showsAdvanced = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } |
   !org || org.chatPrefs === undefined || org.chatPrefs.advanced === true;
 
 /**
- * A team's settings in simple mode, in this order: Account, Team (people, invitations and roles), Connected apps,
- * Usage and plan. Every other section the person may open is under Advanced. Ids are the settings sections'.
+ * Modo Dev (doug-0045's addendum of 2026-11-21, docs/adr/doug-0055-redesign-vidro.md): the same choice, "Mostrar opções
+ * avançadas" renamed and moved to Ajustes › Geral. On, the settings add Desenvolvedor with the technical sections and
+ * an agent's page shows everything; off, the five simple sections. Stored where it always was (`chatPrefs.advanced`).
  */
-export const SIMPLE_SETTINGS = ["account", "members", "connectors", "usage"] as const;
+export const devModeOn = showsAdvanced;
 
 /**
- * The sections each entry shows as tabs in simple mode: Team holds invitations and roles, Account what is the person's
- * own, Usage and plan the billing. Connected apps holds only the connectors (skills, the vault and the access table go
- * under Advanced), and Workspace keeps its two tabs there.
+ * A team's settings, in this order (the redesign's five sections): Geral (`start`, a list of the workspace's own pages),
+ * Pessoas e agentes, Apps conectados, IA e plano, Sua conta. Modo Dev adds Desenvolvedor (`DEV_SETTINGS`). Ids are the
+ * settings sections'.
+ */
+export const SIMPLE_SETTINGS = ["start", "members", "connectors", "usage", "account"] as const;
+/** The sixth entry, with Modo Dev on: a list of the technical sections. */
+export const DEV_SETTINGS = "developer";
+
+/**
+ * Which entry holds each section: its page shows it as a tab (Pessoas e agentes, Apps conectados, IA e plano, Sua conta)
+ * or a row of its list (Geral, Desenvolvedor). The technical sections are Desenvolvedor's; without Modo Dev they stay
+ * out of the list and still open by their address, under Geral.
  */
 export const SIMPLE_SETTINGS_PARTS: Readonly<Record<string, string>> = {
+  general: "start",
+  // Geral is the mock's six rows (docs/adr/doug-0055-redesign-vidro.md): what agents send goes with the team, the voice
+  // with the AI, the clients' portal with the connected apps.
+  media: "members",
+  voice: "usage",
+  portal: "connectors",
+  approvals: "start",
   invites: "members",
   roles: "members",
+  apps: "connectors",
+  billing: "usage",
   notifications: "account",
   download: "account",
-  approvals: "account",
-  apps: "account",
   support: "account",
-  billing: "usage",
-  media: "general",
-  voice: "general",
+  about: "account",
+  // Desenvolvedor is the mock's seven rows: the agents' logins and keys go with the connected apps, where the files
+  // live with the plan, bringing agents in or out with the team.
+  vault: "connectors",
+  storage: "usage",
+  import: "members",
+  skills: DEV_SETTINGS,
+  access: DEV_SETTINGS,
+  devices: DEV_SETTINGS,
+  audit: DEV_SETTINGS,
+  companies: DEV_SETTINGS,
 };
+
+/** The entries whose page lists its sections as rows instead of tabs. */
+export const LIST_ENTRIES: readonly string[] = ["start", DEV_SETTINGS];
+
+/**
+ * Desenvolvedor's rows, in the mock's order: each opens the section (or page) that holds that setting. `section` is a
+ * settings section, `to` a page of the workspace.
+ */
+export const DEV_ROWS = [
+  { id: "mcp", section: "connectors" },
+  { id: "keys", section: "usage" },
+  { id: "webhooks", to: "/routines" },
+  { id: "computers", section: "devices" },
+  { id: "tools", section: "access" },
+  { id: "history", section: "audit" },
+  { id: "skills", section: "skills" },
+] as const;
+export type DevRow = (typeof DEV_ROWS)[number];
 
 /** The four blocks of an agent's page in simple mode, in order: what it does, what it may use, its AI, its spend. */
 export const AGENT_SIMPLE_BLOCKS = ["does", "uses", "ai", "spend"] as const;

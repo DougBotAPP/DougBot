@@ -68,3 +68,17 @@ export const phoneCalls = pgTable(
   },
   (t) => [index().on(t.orgId, t.createdAt)],
 );
+
+/**
+ * A person's own phone number (docs/adr/doug-0055-redesign-vidro.md, "Me ligue"): asked once, the first time they ask the
+ * Doug to call them, and kept on their account for every workspace, so the next "Me ligue" just calls. E.164. Theirs
+ * alone: only they read or change it, and a call to it still goes through the workspace's phone rules. Created by
+ * `EXTRA_COLUMNS`.
+ */
+export const personPhones = pgTable("person_phones", {
+  userId: text()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  number: text().notNull(),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});

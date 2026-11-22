@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles/index.css",
     "./doug.css": "./src/styles/doug.css",
+    "./vidro.css": "./src/styles/vidro.css",
     "./testing": "./testing/index.ts",
     "./testing/dom": "./testing/dom.ts",
     "./agent/engine": {

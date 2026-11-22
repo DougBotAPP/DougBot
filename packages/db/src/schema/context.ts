@@ -241,6 +241,15 @@ export interface ProposedSettingLine {
  * are stored as a diff, access as lines. Never applied without a person who
  * may make that change. Stale when what it was made against changed since.
  */
+/** A routine an idea would make: its name, what the agent is asked, its schedule (no zone: the maker's), and where. */
+export interface ProposedRoutine {
+  name: string;
+  prompt: string;
+  rule: Record<string, unknown>;
+  channelId: string;
+  threadId?: string | null;
+}
+
 export const contextProposals = pgTable(
   "context_proposals",
   {
@@ -269,6 +278,12 @@ export const contextProposals = pgTable(
     rationale: text().notNull(),
     /** `skill` only: the skill's file it changes (its whole text in `proposed_text`); null: its body. */
     skillPath: text(),
+    /**
+     * An idea that is a routine to make (the team's ideas in Decisões, docs/adr/doug-0055-redesign-vidro.md): accepting
+     * it makes this routine as the person who accepts, as the "Aprendi a fazer isso" offer does (ADR 0120 addendum of
+     * 2026-11-20, `acceptRoutineOffer`), instead of changing the agent's text. Made by `EXTRA_COLUMNS`.
+     */
+    routine: jsonb().$type<ProposedRoutine>(),
     itemIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     status: proposalStatusEnum().notNull().default("pending"),
     decidedByUserId: text().references(() => users.id, { onDelete: "set null" }),

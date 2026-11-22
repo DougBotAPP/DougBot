@@ -6660,16 +6660,30 @@ const sidebarToolOrderKey = (orgId: string, personal: boolean) =>
   [...keys.sidebarToolOrder(orgId), personal ? "personal" : "team"] as const;
 
 /** The sidebar's sections in my order in this workspace (the default of its mode until it loads). */
-export const useSidebarOrder = (orgId: string, personal = false): SidebarSection[] => {
+export const useSidebarOrder = (orgId: string, personal = false): SidebarSection[] =>
+  useSidebarOrderState(orgId, personal).order;
+
+/**
+ * My section order and whether I saved it (`saved`: true, false for the default, null while unknown: an older server, or
+ * before the answer). An app places the default for the workspace's state (a team with no clients' rooms shows its
+ * Time first); an order I saved stays mine.
+ */
+export function useSidebarOrderState(
+  orgId: string,
+  personal = false,
+): { order: SidebarSection[]; saved: boolean | null } {
   const api = useApi();
-  return (
-    useQuery({
-      queryKey: sidebarOrderKey(orgId, personal),
-      queryFn: () => api.orgs.sidebarOrder(orgId),
-      staleTime: 60_000,
-    }).data ?? [...sidebarSections(personal)]
-  );
-};
+  const data = useQuery({
+    queryKey: sidebarOrderKey(orgId, personal),
+    queryFn: async (): Promise<SidebarOrderState> =>
+      api.orgs.sidebarOrderState
+        ? api.orgs.sidebarOrderState(orgId)
+        : { order: await api.orgs.sidebarOrder(orgId), saved: null },
+    staleTime: 60_000,
+  }).data;
+  return data ?? { order: [...sidebarSections(personal)], saved: null };
+}
+type SidebarOrderState = { order: SidebarSection[]; saved: boolean | null };
 
 /** Saves my section order (`null`: the default): the sidebar changes at once and goes back if the server refuses. */
 export function useSetSidebarOrder(orgId: string, personal = false) {
@@ -6681,12 +6695,15 @@ export function useSetSidebarOrder(orgId: string, personal = false) {
     mutationFn: (order: SidebarSection[] | null) => api.orgs.setSidebarOrder(orgId, order),
     onMutate: async (order) => {
       await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<SidebarSection[]>(key);
-      qc.setQueryData<SidebarSection[]>(key, order ?? [...sidebarSections(personal)]);
+      const before = qc.getQueryData<SidebarOrderState>(key);
+      qc.setQueryData<SidebarOrderState>(key, {
+        order: order ?? [...sidebarSections(personal)],
+        saved: order !== null,
+      });
       return { before };
     },
     onError: (_error, _order, context) => qc.setQueryData(key, context?.before),
-    onSuccess: (order) => qc.setQueryData(key, order),
+    onSuccess: (saved, order) => qc.setQueryData<SidebarOrderState>(key, { order: saved, saved: order !== null }),
   });
 }
 

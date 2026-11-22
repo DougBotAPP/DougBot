@@ -20,6 +20,25 @@ export type ChatTextSize = (typeof CHAT_TEXT_SIZES)[number];
 export const HOME_SECTIONS = ["team", "tasks", "board", "since", "routines"] as const;
 export type HomeSection = (typeof HOME_SECTIONS)[number];
 
+/**
+ * The widgets of the home's swipeable row (docs/adr/doug-0055-redesign-vidro.md), two to a page. Mirrored in
+ * packages/client/src/lib/chat-look.ts.
+ */
+export const HOME_WIDGETS = [
+  "decisions",
+  "changes",
+  "working",
+  "agenda",
+  "portal",
+  "review",
+  "deliveries",
+  "aiUsage",
+  "whatsapp",
+  "tasks",
+  "routines",
+] as const;
+export type HomeWidget = (typeof HOME_WIDGETS)[number];
+
 /** Only what the person chose: a key not here keeps the app's default. */
 export interface ChatPrefs {
   channelStyle?: ChatStyle;
@@ -37,6 +56,8 @@ export interface ChatPrefs {
   feedbackAuto?: boolean;
   /** Início's sections this person hid; kept here for the same reason (theirs alone, per workspace, every device). */
   homeHidden?: HomeSection[];
+  /** The home's widgets in the person's order; kept here for the same reason. An empty list is a choice: none. */
+  homeWidgets?: HomeWidget[];
   /**
    * "Mostrar opções avançadas" (docs/adr/doug-0045-simple-mode.md): every card of an agent's page and every settings
    * entry show; absent, simple mode. Kept here for the same reason (theirs alone, per workspace, every device).
@@ -61,6 +82,9 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     advanced: typeof o.advanced === "boolean" ? o.advanced : undefined,
     homeHidden: Array.isArray(o.homeHidden)
       ? [...new Set(o.homeHidden.filter((s): s is HomeSection => HOME_SECTIONS.includes(s as HomeSection)))]
+      : undefined,
+    homeWidgets: Array.isArray(o.homeWidgets)
+      ? [...new Set(o.homeWidgets.filter((s): s is HomeWidget => HOME_WIDGETS.includes(s as HomeWidget)))]
       : undefined,
   };
   return Object.fromEntries(Object.entries(picks).filter(([, v]) => v !== undefined));

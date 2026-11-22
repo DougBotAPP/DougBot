@@ -21,6 +21,12 @@ import { errorText } from "./errors";
 import { previewKindOfName } from "./files";
 
 /**
+ * A portal card's id as an address carries it (`?card=`): the bridge's (`c-…`) or the server's own portal's UUID
+ * (ADR 9001 §18), the same two the server's routes take.
+ */
+export const PORTAL_CARD_ID = /^(?:c-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
  * The approval portal's board (ADR 9001), as the apps show it: the columns in order, what each status reads as, what
  * a send may carry. The server decides which column a post is in; this only orders and words what it sent.
  */
@@ -683,3 +689,29 @@ export const portalWithResponsible = (members: readonly string[], id: string): s
 export const portalTaskNumbers = (
   tasks: readonly Pick<PortalTaskRef, "cardId" | "number">[] | undefined,
 ): Map<string, number> => new Map((tasks ?? []).map((ref) => [ref.cardId, ref.number]));
+
+/** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
+const plainName = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so the client
+ * whose key or name the group's name or shown name holds ("Café Aurora" in #cafe-aurora); null for any other group
+ * (#general, a team's HQ). The sidebar's "Clientes" and the conversation header's portal pills read it.
+ */
+export function clientRoomOf<C extends { client: string; name?: string | null }>(
+  channel: { name: string; displayName?: string | null },
+  clients: readonly C[],
+): C | null {
+  const here = [plainName(channel.name), plainName(channel.displayName ?? "")].filter(Boolean);
+  return (
+    clients.find((c) => {
+      const keys = [plainName(c.client), plainName(c.name ?? "")].filter((k) => k.length >= 3);
+      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
+    }) ?? null
+  );
+}

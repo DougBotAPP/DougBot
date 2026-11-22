@@ -1,12 +1,15 @@
 /**
- * Draws the desktop app's icons. DougBot: the tray glyphs are the Doug's head with his two eyes cut out of it
- * (the outline and the eyes are the identity's drawer's, apps/mobile/src/brand/dougbot-avatar.js), and the app icon
+ * Draws the desktop app's icons. DougBot: the tray glyphs are the official logo, the peek icon (the tile with the Doug's
+ * head leaning in from its bottom right corner, docs/adr/doug-0055-redesign-vidro.md) in one color: the tile's outline
+ * and the head solid in it, its eyes as holes (the head and eyes are the identity's drawer's,
+ * apps/mobile/src/brand/dougbot-avatar.js); the app icon
  * is the Doug's own drawing (apps/mobile/src/brand/bots.ts, the identity's code) rendered with resvg. Run by CI
  * before `tauri build` (`bun apps/desktop/scripts/icons.ts`), then `tauri icon` makes the .icns, .ico and PNG sizes
  * from a 1024 px master: app-icon.png on macOS, app-icon-tile.png on Windows and Linux (both the Doug here).
  *
  * Outputs (all ignored by git):
  *   src-tauri/icons/tray/{idle,working,paused,offline,update,browsing,needs}.png  36×36 template images (18 pt @2x)
+ *   src-tauri/icons/tray/color.png                                 64×64 the peek icon in color (Windows, Linux tray)
  *   app-icon.png                                                   1024×1024 app icon master, macOS's shape (ADR 0179)
  *   app-icon-tile.png                                              1024×1024 the same, a full rounded square (Windows, Linux)
  *   src-tauri/icons/app/<id>.png, <id>-tile.png                    the icons a person may pick, Dock and window
@@ -19,8 +22,9 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
 import { png, rounded } from "../../mobile/scripts/icon-png.mjs";
-import { DougBot, svgDoBot } from "../../mobile/src/brand/bots";
-import { iconSvg, READY_ICONS } from "../../mobile/src/brand/doug-icons.js";
+import { svgDoBot } from "../../mobile/src/brand/bots";
+import { ICON_LOOKS, iconSvg, READY_ICONS, SHIPPED_ICON, SIDE } from "../../mobile/src/brand/doug-icons.js";
+import DougAvatar from "../../mobile/src/brand/dougbot-avatar.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -80,95 +84,85 @@ export function encodePng(width: number, height: number, rgba: Uint8Array): Uint
   return out;
 }
 
+/* ---------- Tray: 36×36 template images (only alpha counts; macOS tints them) ---------- */
+
+type TrayState = "idle" | "working" | "paused" | "offline" | "update" | "browsing" | "needs";
+const TRAY_PX = 36;
+/** The tile's square inside the 36 px canvas (a menu bar glyph's 18 pt, with room for the corner badges). */
+const TB = { x: 2, y: 2, s: 32 };
+const SS = 4; // supersampling per axis
+/** Where the head is in the peek icon (doug-icons.js `PEEK`): bigger than the tile, low and right, leaning left. */
+const PEEK = { scale: 1.3, x: 0.64, y: 0.68, degrees: -18 };
 /**
- * DougBot: the body's silhouette is the Doug's head (`CABECA`, the drawer's path on its 120 frame: x 24…96, y
- * 20.9…102), in unit coordinates over the body's square: its height fills the square, its width sits centered.
+ * The tray's: the same head, larger, raised a little, toward the middle and leaning less, so at 16 px both eyes are
+ * three clear pixels inside the tile (at 1.3 they were two-pixel specks).
  */
-const HEAD = { top: 20.9, height: 81.1, middle: 60 };
-const unitX = (x: number) => 0.5 + (x - HEAD.middle) / HEAD.height;
-const unitY = (y: number) => (y - HEAD.top) / HEAD.height;
+const PEEK_TRAY = { scale: 1.5, x: 0.6, y: 0.62, degrees: -14 };
+/**
+ * Working, the eyes look aside (to the right): the head one 16 px pixel further left (36 / 16 canvas pixels, a share
+ * of the tile's side), so the right eye stays inside the tile's edge.
+ */
+const PEEK_TRAY_ASIDE = { ...PEEK_TRAY, x: PEEK_TRAY.x - 36 / 16 / TB.s };
+/** The tile's corners, a share of its side (the icon's rounded square at menu bar size). */
+const TILE_R = 0.25;
 
-/** The head's outline as a polygon: the path's curves (M, C, H, V, absolute) walked in short straight steps. */
-const OUTLINE: [number, number][] = (() => {
-  const words = DougBot.CABECA.match(/[MCHVZ]|-?\d*\.?\d+/g) ?? [];
-  const pts: [number, number][] = [];
-  let [x, y] = [0, 0];
-  let i = 0;
-  const num = () => Number(words[i++]);
-  while (i < words.length) {
-    const c = words[i++];
-    if (c === "M") {
-      [x, y] = [num(), num()];
-      pts.push([x, y]);
-    } else if (c === "H") {
-      x = num();
-      pts.push([x, y]);
-    } else if (c === "V") {
-      y = num();
-      pts.push([x, y]);
-    } else if (c === "C") {
-      const [x1, y1, x2, y2, x3, y3] = [num(), num(), num(), num(), num(), num()];
-      for (let k = 1; k <= 16; k++) {
-        const t = k / 16;
-        const m = 1 - t;
-        pts.push([
-          m * m * m * x + 3 * m * m * t * x1 + 3 * m * t * t * x2 + t * t * t * x3,
-          m * m * m * y + 3 * m * m * t * y1 + 3 * m * t * t * y2 + t * t * t * y3,
-        ]);
-      }
-      [x, y] = [x3, y3];
+/** What the eyes do in each state: the drawer's `olhar` (paused: asleep, working: looking aside). */
+const LOOK: Record<TrayState, string> = {
+  idle: ICON_LOOKS.normal,
+  working: ICON_LOOKS.aside,
+  paused: ICON_LOOKS.asleep,
+  offline: ICON_LOOKS.normal,
+  update: ICON_LOOKS.normal,
+  browsing: ICON_LOOKS.normal,
+  needs: ICON_LOOKS.normal,
+};
+
+/** The head in one flat color with its eyes cut out (the drawer's `chapado`), placed as the peek icon's. */
+function peekHead(look: string, color: string, id: string, at: typeof PEEK = PEEK): string {
+  const inner = DougAvatar.avatar({
+    bot: "doug",
+    tamanho: 120,
+    perto: false,
+    brilho: false,
+    peca: false,
+    material: "chapado",
+    cor: color,
+    olhar: look,
+    id,
+  })
+    .replace(/^<svg[^>]*>/, "")
+    .replace(/<\/svg>$/, "")
+    .replace(/<title>[^<]*<\/title>/, "");
+  const k = (SIDE * at.scale) / 120;
+  return `<g transform="translate(${SIDE * at.x} ${SIDE * at.y}) rotate(${at.degrees}) scale(${k}) translate(-60 -60)">${inner}</g>`;
+}
+
+/** The tile's outline in the template glyph, in the 36 px canvas's pixels (1.1 pt at 18 pt): it holds at 16 px. */
+const TRAY_RING = 2.4;
+
+/**
+ * The glyph's alpha, 0..1 per pixel, read as the color icon reads: the tile's outline, the head solid inside it and
+ * its eyes as holes (the head's own, `chapado`), so the Doug is the shape and not the gap around it; the head raised
+ * a little (`PEEK_TRAY`) so the eyes stay clear marks at 16 px. Offline: the same, faint.
+ */
+function trayAlpha(state: TrayState): Float32Array {
+  const k = TB.s / SIDE;
+  const ring = TRAY_RING / k;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TRAY_PX * SS}" height="${TRAY_PX * SS}" viewBox="0 0 ${TRAY_PX} ${TRAY_PX}"><defs><clipPath id="t"><rect width="${SIDE}" height="${SIDE}" rx="${SIDE * TILE_R}"/></clipPath></defs><g transform="translate(${TB.x} ${TB.y}) scale(${k})"><g clip-path="url(#t)"><rect x="${ring / 2}" y="${ring / 2}" width="${SIDE - ring}" height="${SIDE - ring}" rx="${SIDE * TILE_R - ring / 2}" fill="none" stroke="#000" stroke-width="${ring}"/>${peekHead(LOOK[state], "#000", "p", state === "working" ? PEEK_TRAY_ASIDE : PEEK_TRAY)}</g></g></svg>`;
+  const big = new Resvg(svg, { font: { loadSystemFonts: false } }).render();
+  const px = big.pixels;
+  const W = TRAY_PX * SS;
+  const out = new Float32Array(TRAY_PX * TRAY_PX);
+  for (let y = 0; y < TRAY_PX; y++)
+    for (let x = 0; x < TRAY_PX; x++) {
+      let sum = 0;
+      for (let sy = 0; sy < SS; sy++)
+        for (let sx = 0; sx < SS; sx++) sum += px[((y * SS + sy) * W + x * SS + sx) * 4 + 3] as number;
+      out[y * TRAY_PX + x] = sum / (SS * SS * 255);
     }
-  }
-  return pts.map(([px, py]) => [unitX(px), unitY(py)]);
-})();
-
-function inBody(u: number, v: number): boolean {
-  let inside = false;
-  for (let i = 0, j = OUTLINE.length - 1; i < OUTLINE.length; j = i++) {
-    const [ax, ay] = OUTLINE[i] as [number, number];
-    const [bx, by] = OUTLINE[j] as [number, number];
-    if (ay > v !== by > v && u < ((bx - ax) * (v - ay)) / (by - ay) + ax) inside = !inside;
-  }
-  return inside;
+  if (state === "offline") for (let i = 0; i < out.length; i++) out[i] = (out[i] as number) * 0.45;
+  return out;
 }
-
-/* ---------- Shapes (unit body coordinates: u, v in 0..1 over the body's square) ---------- */
-
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** A pill (rounded on its short side). */
-function inPill(u: number, v: number, b: Box): boolean {
-  if (u < b.x || u > b.x + b.w || v < b.y || v > b.y + b.h) return false;
-  const r = Math.min(b.w, b.h) / 2;
-  const cx = Math.min(Math.max(u, b.x + r), b.x + b.w - r);
-  const cy = Math.min(Math.max(v, b.y + r), b.y + b.h - r);
-  return (u - cx) ** 2 + (v - cy) ** 2 <= r * r;
-}
-
-/** His eyes at rest: two upright pills (the drawer's: 11 by 20.8 around x 46.6 and 73.2, y 69.6). */
-const ROUND_EYES: Box[] = [46.6, 73.2].map((x) => ({
-  x: unitX(x - 5.5),
-  y: unitY(69.6 - 10.4),
-  w: 11 / HEAD.height,
-  h: 20.8 / HEAD.height,
-}));
-
-function shifted(eyes: Box[], dx: number): Box[] {
-  return eyes.map((e) => ({ ...e, x: e.x + dx }));
-}
-
-/** Paused: the eyes are closed, a dash each (the drawer's: 18 by 6.8, a little under the eyes' middle). */
-const DASH_EYES: Box[] = [46.6, 73.2].map((x) => ({
-  x: unitX(x - 9),
-  y: unitY(70.9 - 3.4),
-  w: 18 / HEAD.height,
-  h: 6.8 / HEAD.height,
-}));
 
 function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax;
@@ -177,70 +171,56 @@ function distToSegment(px: number, py: number, ax: number, ay: number, bx: numbe
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-/* ---------- Tray: 36×36 template images (only alpha counts; macOS tints them) ---------- */
-
-type TrayState = "idle" | "working" | "paused" | "offline" | "update" | "browsing" | "needs";
-const TRAY_PX = 36;
-/** The body's square inside the 36 px canvas. */
-const TB = { x: 4, y: 4, s: 28 };
-const SS = 4; // supersampling per axis
-
-function trayCoverage(state: TrayState, px: number, py: number): boolean {
-  const u = (px - TB.x) / TB.s;
-  const v = (py - TB.y) / TB.s;
-  const eyes = state === "paused" ? DASH_EYES : state === "working" ? shifted(ROUND_EYES, 0.05) : ROUND_EYES;
-  const inEye = eyes.some((e) => inPill(u, v, e));
-  if (state === "offline") {
-    // Outline only, eyes filled.
-    if (inEye) return true;
-    const stroke = 2.6 / TB.s;
-    const inner = (uu: number, vv: number) =>
-      inBody((uu - stroke) / (1 - 2 * stroke), (vv - stroke) / (1 - 2 * stroke));
-    return inBody(u, v) && !inner(u, v);
-  }
+/**
+ * A badge in the top-right corner (the tile's solid part, clear of the eyes), cut out of the glyph with a gap around it: a ring while an agent is in its
+ * browser, a filled dot when one needs a person, a down arrow when a new version waits. `null`: no badge here.
+ */
+function badgeCoverage(state: TrayState, px: number, py: number): boolean | null {
   if (state === "browsing" || state === "needs") {
-    // A badge cut out of the bottom-right corner: a ring while an agent is in its browser, a
-    // filled dot when one needs a person. Same place and gap as the update badge.
-    const bx = 28;
-    const by = 28;
-    const d = Math.hypot(px - bx, py - by);
-    if (d <= 8) {
-      if (d > 6.4) return false; // the gap around the badge
-      return state === "needs" ? true : d >= 3.6;
-    }
+    const d = Math.hypot(px - 28, py - 8);
+    if (d > 8) return null;
+    if (d > 6.4) return false;
+    return state === "needs" ? true : d >= 3.6;
   }
   if (state === "update") {
-    // A round badge cut out of the bottom-right corner, with a down arrow in it.
-    const bx = 27;
-    const by = 27;
+    const [bx, by] = [27, 9];
     const d = Math.hypot(px - bx, py - by);
-    if (d <= 8.6) {
-      if (d > 7.2) return false; // the gap around the badge
-      const half = 1.15;
-      return (
-        distToSegment(px, py, bx, by - 4, bx, by + 3.2) <= half ||
-        distToSegment(px, py, bx - 3, by + 0.4, bx, by + 3.4) <= half ||
-        distToSegment(px, py, bx + 3, by + 0.4, bx, by + 3.4) <= half
-      );
-    }
+    if (d > 8.6) return null;
+    if (d > 7.2) return false;
+    const half = 1.15;
+    return (
+      distToSegment(px, py, bx, by - 4, bx, by + 3.2) <= half ||
+      distToSegment(px, py, bx - 3, by + 0.4, bx, by + 3.4) <= half ||
+      distToSegment(px, py, bx + 3, by + 0.4, bx, by + 3.4) <= half
+    );
   }
-  return inBody(u, v) && !inEye;
+  return null;
 }
 
 function trayPng(state: TrayState): Uint8Array {
+  const alpha = trayAlpha(state);
   const rgba = new Uint8Array(TRAY_PX * TRAY_PX * 4);
   for (let y = 0; y < TRAY_PX; y++)
     for (let x = 0; x < TRAY_PX; x++) {
-      let hits = 0;
+      let badge = 0;
+      let inBadge = 0;
       for (let sy = 0; sy < SS; sy++)
-        for (let sx = 0; sx < SS; sx++) if (trayCoverage(state, x + (sx + 0.5) / SS, y + (sy + 0.5) / SS)) hits++;
-      const i = (y * TRAY_PX + x) * 4;
-      rgba[i] = 0;
-      rgba[i + 1] = 0;
-      rgba[i + 2] = 0;
-      rgba[i + 3] = Math.round((hits / (SS * SS)) * 255);
+        for (let sx = 0; sx < SS; sx++) {
+          const hit = badgeCoverage(state, x + (sx + 0.5) / SS, y + (sy + 0.5) / SS);
+          if (hit === null) continue;
+          inBadge++;
+          if (hit) badge++;
+        }
+      const share = inBadge / (SS * SS);
+      const a = (alpha[y * TRAY_PX + x] as number) * (1 - share) + badge / (SS * SS);
+      rgba[(y * TRAY_PX + x) * 4 + 3] = Math.round(Math.min(1, a) * 255);
     }
   return encodePng(TRAY_PX, TRAY_PX, rgba);
+}
+
+/** Windows' and Linux's tray: the peek icon itself, in color, on its rounded tile (they show icons as drawn). */
+function trayColorPng(): Uint8Array {
+  return png(rounded(iconSvg({ ...SHIPPED_ICON, pose: "peek" })), 64);
 }
 
 /* ---------- App icon: 1024 px, the Doug's glass piece on a transparent canvas ---------- */
@@ -306,6 +286,7 @@ mkdirSync(trayDir, { recursive: true });
 for (const state of ["idle", "working", "paused", "offline", "update", "browsing", "needs"] as const) {
   writeFileSync(join(trayDir, `${state}.png`), trayPng(state));
 }
+writeFileSync(join(trayDir, "color.png"), trayColorPng());
 const icons = appIcons();
 writeFileSync(join(root, "app-icon.png"), icons.master);
 writeFileSync(join(root, "app-icon-tile.png"), icons.tile);
@@ -313,4 +294,6 @@ const appDir = join(root, "src-tauri", "icons", "app");
 mkdirSync(appDir, { recursive: true });
 for (const [id, bytes] of icons.dock) writeFileSync(join(appDir, `${id}.png`), bytes);
 for (const [id, bytes] of icons.window) writeFileSync(join(appDir, `${id}-tile.png`), bytes);
-console.log(`icons: tray (7 states), app-icon.png, app-icon-tile.png and ${icons.dock.size} app icons written`);
+console.log(
+  `icons: tray (7 states and the color one), app-icon.png, app-icon-tile.png and ${icons.dock.size} app icons written`,
+);

@@ -159,15 +159,17 @@ export async function whatsappChatPhoto(
   const http = deps.fetch ?? fetch;
   const ask = async () => {
     if (account.status !== "connected") return null;
+    // A token this server can't open (its key wrapper gone, a copied database) asks nothing: the conversation draws
+    // its initials (404), never an error page for each photo in a list. Not remembered, so a fixed key asks again.
+    const token = await accountToken(deps, account).catch(() => null);
+    if (!token) return undefined;
     const gateway = whatsappGateway(deps);
     // A photo WhatsApp never answers for (its own `0@s.whatsapp.net`, which the gateway waits 75 s on) counts as
     // none for the day, so the list doesn't ask for it again each time it opens.
-    const url = await gateway
-      .profilePhoto(await accountToken(deps, account), { jid: chat.jid })
-      .catch((error: unknown) => {
-        if (error instanceof WhatsAppGatewayError && /timed? ?out/i.test(error.message)) return null;
-        throw error;
-      });
+    const url = await gateway.profilePhoto(token, { jid: chat.jid }).catch((error: unknown) => {
+      if (error instanceof WhatsAppGatewayError && /timed? ?out/i.test(error.message)) return null;
+      throw error;
+    });
     const photoUrl = url && whatsappPhotoAddress(url) ? url : null;
     await deps.db
       .update(schema.whatsappChats)

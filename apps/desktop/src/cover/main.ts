@@ -9,10 +9,9 @@
  */
 
 import { CLOUD_SERVER, isTailnet, serverHost } from "@dougbot/client/lib/server";
-import DougBot from "@dougbot/ui/brand/dougbot-avatar";
 import { invoke } from "@tauri-apps/api/core";
-import "@fontsource-variable/onest/index.css";
-import "../fonts.css";
+import "@fontsource-variable/inter/index.css";
+import "@fontsource-variable/manrope/index.css";
 import "./cover.css";
 import {
   coverHere,
@@ -28,6 +27,8 @@ import { platformOf } from "../control/platform";
 import { SITE_URL } from "../control/version";
 import { desktopStrings, systemLocale } from "../i18n";
 import { elapsedClock, fillIn } from "../ui/time";
+import { type LaunchFrame, launchFrame } from "./launch";
+import { logoFigure, logoGround } from "./logo";
 import { stuckAction } from "./stuck";
 
 /** How long the cover waits before it asks whether the site can be reached, and how often after. */
@@ -40,7 +41,8 @@ const device = strings.device[platform];
 const root = document.querySelector<HTMLElement>(".cover");
 const line = document.querySelector<HTMLElement>(".cover__line");
 const time = document.querySelector<HTMLElement>(".cover__time");
-const agent = document.querySelector<HTMLElement>(".cover__agent");
+const ground = document.querySelector<HTMLElement>(".cover__ground");
+const figure = document.querySelector<HTMLElement>(".cover__head");
 const acts = document.querySelector<HTMLElement>(".cover__acts");
 document.documentElement.lang = systemLocale();
 
@@ -67,17 +69,52 @@ function sayAside(text: string) {
 let drawn = "";
 
 /**
- * The Doug over the cover (the identity's code, `dougbot-avatar.js`, as the site's avatars): at ease while the page
- * loads, asleep while the server can't be reached.
+ * The official logo over the cover (logo.ts): at ease while the page loads, asleep while the server can't be
+ * reached.
  */
 function drawDoug() {
-  if (!agent) return;
-  const estado = unreachable ? "dormindo" : "ok";
-  if (drawn === estado) return;
-  drawn = estado;
-  agent.innerHTML = DougBot.avatar({ bot: "doug", estado, tamanho: 72, brilho: true, id: "cover" });
+  const look = unreachable ? "dormindo" : "normal";
+  if (drawn === look) return;
+  drawn = look;
+  if (figure) figure.innerHTML = logoFigure(look);
 }
+if (ground) ground.innerHTML = logoGround();
 drawDoug();
+
+/** Motion the person asked the system to keep down: nothing moves, the logo fades in and out. */
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The opening's clock: when this showing started, when the page painted, and whether the intro plays. */
+let playFrom = performance.now();
+let exitAt: number | null = null;
+let skipIntro = false;
+let frameAsked = 0;
+
+/** One frame of launch.ts written as the cover's custom properties (only transform and opacity read them). */
+function paint(f: LaunchFrame) {
+  const set = (name: string, value: number | string) => root?.style.setProperty(name, String(value));
+  set("--l-stage", f.stage.toFixed(3));
+  set("--l-scale", f.scale.toFixed(4));
+  set("--l-lift", `${f.lift.toFixed(2)}px`);
+  set("--l-tile", f.tile.toFixed(3));
+  set("--l-glow", f.glow.toFixed(3));
+  set("--l-glow-scale", f.glowScale.toFixed(3));
+  set("--l-head", f.head.toFixed(4));
+  set("--l-head-op", f.headOpacity.toFixed(3));
+  set("--l-name", f.name.toFixed(3));
+}
+
+/** Plays the timeline until it holds still (the intro over, or the way out), then stops asking for frames. */
+function play() {
+  cancelAnimationFrame(frameAsked);
+  const step = () => {
+    const ms = performance.now() - playFrom;
+    const f = launchFrame(ms, exitAt === null ? null : exitAt - playFrom, reduced(), skipIntro);
+    paint(f);
+    if (!f.still) frameAsked = requestAnimationFrame(step);
+  };
+  step();
+}
+play();
 
 function say(text: string) {
   drawDoug();
@@ -125,6 +162,11 @@ function tick() {
 /** Shown again (cover.rs `show`): the Doug at ease again, nothing is said yet. */
 function shown() {
   shownAt = performance.now();
+  // Shown again over a page already open (a reload): the logo is there at once, no second opening.
+  playFrom = shownAt;
+  exitAt = null;
+  skipIntro = true;
+  play();
   unreachable = false;
   waitSince = null;
   stuckSteps = 0;
@@ -135,9 +177,11 @@ function shown() {
   void check();
 }
 
-/** On its way out (cover.rs `hide`): it fades, the site shows through. */
+/** On its way out (cover.rs `hide`): the tile lifts and goes, the stage thins into the site. */
 function fade() {
   root?.setAttribute("data-fading", "");
+  exitAt = performance.now();
+  play();
 }
 
 const w = window as { __coverShown?: () => void; __coverFade?: () => void };

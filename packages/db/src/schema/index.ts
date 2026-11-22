@@ -7,6 +7,7 @@ export * from "./company-requests";
 export * from "./connection-requests";
 export * from "./connectors";
 export * from "./context";
+export * from "./conversation-sessions";
 export * from "./dashboards";
 export * from "./databases";
 export * from "./early-access";

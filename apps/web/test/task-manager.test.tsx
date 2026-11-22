@@ -372,6 +372,10 @@ function withDm(over: Partial<FakeState> = {}) {
 
 /** The page at `path`; `queue`: a computer's line, as its dialog reads it. */
 const open = async (state: FakeState, path: string, queue?: ComputerQueue) => {
+  // A DM opens with the agent's pane closed, as the person left it: its "Agora" shows the work while it is docked
+  // (docs/adr/doug-0055-redesign-vidro.md), and the header's pill is the way to the tasks otherwise.
+  const me = state.me?.user.id;
+  if (path.startsWith("dm/") && me) localStorage.setItem(`agentes.dm.sidebar.${me}.${ORG_ID}`, "0");
   const api = createFakeApi(state);
   if (queue) fakeMachinesOf.get(api)?.setQueue(queue);
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
@@ -769,7 +773,7 @@ describe("the task manager page", () => {
       label: null,
     };
     api.working = { list: async () => [run], taskManager: api.working?.taskManager };
-    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await renderApp(`/org/${ORG_ID}/dashboards/home`, { api });
     await settle(6);
     const working = screen().getByRole("region", { name: "Trabalhando agora" });
     const link = within(working).getByRole("link", { name: "Abrir no gerenciador" });
@@ -899,13 +903,13 @@ describe("the task manager page", () => {
     expect(tip.textContent).toContain("--formato csv --saida rel");
   });
 
-  test("the sidebar's tools grid opens it", async () => {
+  test("Ferramentas' tile opens it", async () => {
     await open(seedState({ taskManager: busy() }), `c/${ENG_ID}`);
     const nav = document.getElementById("app-nav") as HTMLElement;
-    // DougBot's team sidebar keeps the tools it doesn't list in Ferramentas, beside Ir para….
-    await click(within(nav).getByRole("button", { name: "Ferramentas" }));
-    const more = screen().getByRole("dialog", { name: "Ferramentas" });
-    const link = within(more).getByRole("link", { name: /Atividade dos agentes/ });
+    // Every tool is a tile of Ferramentas, a place of the sidebar (docs/adr/doug-0055-redesign-vidro.md).
+    await click(within(nav).getByRole("link", { name: /^Ferramentas/ }));
+    await settle(6);
+    const link = within(screen().getByRole("main")).getByRole("link", { name: /Atividade dos agentes/ });
     expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/task-manager`);
   });
 });

@@ -1,7 +1,7 @@
 import type { ApprovalPortal, BlobStore, PortalCard, PortalItem, PortalJob, PortalState } from "@dougbot/adapters";
 import { ApprovalPortalError, PORTAL_FILE_BYTES } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
-import { and, asc, desc, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { portalWorkspaceOf } from "./approval-portal-clients";
 import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
@@ -350,12 +350,28 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
 
     createCard: async (client, input) => {
       const orgId = await org();
+      // Where the person asked for it ("Adicionar cartão" sends the end of its week), else after the list's last card.
+      const [last] =
+        input.order === undefined
+          ? await db
+              .select({ order: sql<number | null>`max(${portalCards.order})` })
+              .from(portalCards)
+              .where(
+                and(
+                  eq(portalCards.orgId, orgId),
+                  eq(portalCards.client, client),
+                  input.list ? eq(portalCards.list, input.list) : isNull(portalCards.list),
+                ),
+              )
+          : [];
+      const order = input.order ?? (last?.order == null ? 0 : Number(last.order) + 1);
       const [card] = await db
         .insert(portalCards)
         .values({
           orgId,
           client,
           title: input.title,
+          order,
           ...(input.type !== undefined ? { type: input.type } : {}),
           ...(input.state !== undefined ? { state: input.state } : {}),
           ...(input.caption !== undefined ? { caption: input.caption } : {}),

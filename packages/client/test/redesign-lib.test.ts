@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+import { inCurrentSession, phoneCallOf } from "../src/conversation/types";
+import { actionCardOf } from "../src/lib/action-cards";
+import {
+  DEFAULT_HOME_WIDGETS,
+  homeWidgetsOf,
+  moveWidget,
+  toggleWidget,
+  widgetChoices,
+  widgetPages,
+} from "../src/lib/home-widgets";
+import { PLACES, placeOfPath, TOOL_TILES, toolTilesHere } from "../src/lib/places";
+
+/** The redesign's pure rules (docs/adr/doug-0055-redesign-vidro.md, docs/adr/doug-0056-conversation-sessions.md). */
+
+describe("the five places", () => {
+  test("in order, and the page each place holds", () => {
+    expect(PLACES).toEqual(["conversations", "portal", "decisions", "review", "tools"]);
+    expect(placeOfPath("/org/o1")).toBe("conversations");
+    expect(placeOfPath("/org/o1/dm/agent/a1")).toBe("conversations");
+    expect(placeOfPath("/org/o1/c/c1")).toBe("conversations");
+    expect(placeOfPath("/org/o1/approvals")).toBe("decisions");
+    expect(placeOfPath("/org/o1/review/r1")).toBe("review");
+    expect(placeOfPath("/org/o1/issues/12")).toBe("tools");
+    expect(placeOfPath("/org/o1/settings/general")).toBeNull();
+  });
+
+  test("every old sidebar tool is a tile; the ones a workspace lacks or hid leave", () => {
+    expect(TOOL_TILES).toContain("routines");
+    expect(TOOL_TILES).toContain("taskManager");
+    const tiles = toolTilesHere(["wiki"], { media: false, whatsapp: true });
+    expect(tiles).not.toContain("wiki");
+    expect(tiles).not.toContain("media");
+    expect(tiles).toContain("whatsapp");
+  });
+});
+
+describe("the home's widgets", () => {
+  test("the defaults until the person chooses; an empty list is a choice", () => {
+    expect(homeWidgetsOf(undefined)).toEqual([...DEFAULT_HOME_WIDGETS]);
+    expect(homeWidgetsOf({ homeWidgets: [] })).toEqual([]);
+    expect(homeWidgetsOf({ homeWidgets: ["review", "nope", "review"] })).toEqual(["review"]);
+  });
+
+  test("where the workspace has no portal: other defaults, and no widget of the portal even when chosen", () => {
+    expect(homeWidgetsOf(undefined, false)).toEqual(["decisions", "working", "agenda", "tasks"]);
+    expect(homeWidgetsOf({ homeWidgets: ["changes", "review", "portal", "deliveries"] }, false)).toEqual(["review"]);
+    expect(widgetChoices(false)).not.toContain("changes");
+    expect(widgetChoices(true)).toContain("changes");
+  });
+
+  test("two to a page; put in, taken out and moved", () => {
+    expect(widgetPages(["decisions", "changes", "working"])).toEqual([["decisions", "changes"], ["working"]]);
+    expect(toggleWidget(["decisions"], "review")).toEqual(["decisions", "review"]);
+    expect(toggleWidget(["decisions", "review"], "decisions")).toEqual(["review"]);
+    expect(moveWidget(["decisions", "changes", "working"], "working", 0)).toEqual(["working", "decisions", "changes"]);
+  });
+});
+
+describe("a conversation's current session on screen", () => {
+  const current = {
+    id: "s2",
+    startedAt: "2026-11-21T10:00:00.000Z",
+    endedAt: null,
+    current: true,
+    title: null,
+    messages: 0,
+    spans: [{ from: "2026-11-20T09:00:00.000Z", until: "2026-11-20T10:00:00.000Z" }],
+    heldRunIds: ["run-old"],
+    continuesId: "s1",
+  };
+  test("its own stretch and the one it carries; never a held run's reply", () => {
+    expect(inCurrentSession({ createdAt: "2026-11-21T10:05:00.000Z" }, current)).toBe(true);
+    expect(inCurrentSession({ createdAt: "2026-11-20T09:30:00.000Z" }, current)).toBe(true);
+    expect(inCurrentSession({ createdAt: "2026-11-20T11:00:00.000Z" }, current)).toBe(false);
+    expect(inCurrentSession({ createdAt: "2026-11-21T10:05:00.000Z", agentRunId: "run-old" }, current)).toBe(false);
+    expect(inCurrentSession({ createdAt: "2020-01-01T00:00:00.000Z" }, null)).toBe(true);
+  });
+});
+
+describe("a call's card", () => {
+  test("read from the message's meta", () => {
+    const meta = { phoneCall: { id: "c1", target: "me", to: "+5511999990101", name: "Ana" } };
+    const call = { id: "c1", target: "me", to: "+5511999990101", name: "Ana" } as const;
+    expect(phoneCallOf(meta)).toEqual(call);
+    expect(actionCardOf(meta)).toEqual({ kind: "phone_call", call });
+    expect(phoneCallOf({})).toBeNull();
+  });
+});
+
+describe("a name as the screens show it", () => {
+  test("a name in capitals reads as a name; acronyms, handles and mixed case stay", async () => {
+    const { shownName } = await import("../src/lib/shown-name");
+    expect(shownName("ROSA")).toBe("Rosa");
+    expect(shownName("JOÃO SEO")).toBe("João Seo");
+    expect(shownName("MAX")).toBe("Max");
+    expect(shownName("IA")).toBe("IA");
+    expect(shownName("Ada")).toBe("Ada");
+    expect(shownName("Pesquisador Growth")).toBe("Pesquisador Growth");
+  });
+
+  test("a role's short form for a message's author line: its first part, whole words", async () => {
+    const { shortRole } = await import("../src/lib/shown-name");
+    expect(shortRole("Design e capas")).toBe("Design");
+    expect(shortRole("Vídeo e edição")).toBe("Vídeo");
+    expect(shortRole("Financeiro, cobrança")).toBe("Financeiro");
+    expect(shortRole("Research and writing")).toBe("Research");
+    expect(shortRole("CEO · braço direito")).toBe("CEO");
+    expect(shortRole("Social media")).toBe("Social media");
+    expect(shortRole("Edição de vídeo")).toBe("Edição de vídeo");
+  });
+
+  test("an agent's name in capitals inside a line reads as a name; other words in capitals stay", async () => {
+    const { shownNamesIn } = await import("../src/lib/shown-name");
+    const names = ["ROSA", "SONY", "Junin", "MAX"];
+    expect(shownNamesIn("ROSA revisa as capas do SONY", names)).toBe("Rosa revisa as capas do Sony");
+    expect(shownNamesIn("Relatório PDF para o MAX", names)).toBe("Relatório PDF para o Max");
+    expect(shownNamesIn("Junin fecha a semana", names)).toBe("Junin fecha a semana");
+    expect(shownNamesIn("ROSAS no jardim", names)).toBe("ROSAS no jardim");
+  });
+});

@@ -6,6 +6,7 @@ setupDom();
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createI18n } from "@/i18n";
+import { fromPlus } from "./composer-plus";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, NOW, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
@@ -29,10 +30,9 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const row = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
 
-/** The composer's one picker (ADR 0091), opened from its button. */
+/** The composer's one picker (ADR 0091), opened from its "+" menu (docs/adr/doug-0055-redesign-vidro.md). */
 const openPicker = async () => {
-  await click(screen().getByRole("button", { name: "Emojis, GIFs e figurinhas" }));
-  await settle(3);
+  await fromPlus("Emojis, GIFs e figurinhas");
   return screen().getByRole("dialog", { name: "Emojis, GIFs e figurinhas" });
 };
 const tabsOf = (dialog: HTMLElement) =>
@@ -104,8 +104,7 @@ describe("the composer's picker: Emojis, GIFs and Figurinhas (ADR 0091)", () => 
     const empty = seedState({ media: { gifs: false } });
     empty.agents = [];
     await open(empty);
-    await click(screen().getByRole("button", { name: "Emoji" }));
-    await settle(3);
+    await fromPlus("Emoji");
     const plain = screen().getByRole("dialog", { name: "Emojis" });
     expect(within(plain).queryByRole("tablist")).toBeNull();
     expect(within(plain).getByRole("searchbox", { name: "Buscar emoji" })).toBeTruthy();

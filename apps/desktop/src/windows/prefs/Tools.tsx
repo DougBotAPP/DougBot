@@ -9,19 +9,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import type { ControlStatus } from "@dougbot/adapters/runner-control";
 import { CLI_INSTALL_POLL_MS, GIT_FOR_WINDOWS_URL } from "@dougbot/client/lib/machines";
-import {
-  BrainPortrait,
-  type BrainPortraitState,
-  Button,
-  Chip,
-  Dialog,
-  DialogFooter,
-  Icon,
-  type IconName,
-  InfoHint,
-  ProviderLogo,
-  Switch,
-} from "@dougbot/ui";
+import { Button, Chip, Dialog, DialogFooter, Icon, type IconName, InfoHint, ProviderLogo, Switch } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
@@ -35,10 +23,10 @@ import { ToolAccounts } from "./Accounts";
 
 type Cli = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
 
-/** The coding programs agents think with, each with a switch of its own; the first two have a portrait. */
-const CLIS: { tool: Cli; kind: string; portrait?: "claude_code" | "codex" }[] = [
-  { tool: "claude", kind: "claude_code", portrait: "claude_code" },
-  { tool: "codex", kind: "codex", portrait: "codex" },
+/** The coding programs agents think with, each with a switch of its own. */
+const CLIS: { tool: Cli; kind: string }[] = [
+  { tool: "claude", kind: "claude_code" },
+  { tool: "codex", kind: "codex" },
   { tool: "cursor", kind: "cursor" },
   { tool: "opencode", kind: "opencode" },
   { tool: "grok", kind: "grok" },
@@ -143,17 +131,13 @@ export function Tools() {
       </Chip>
     );
 
-  /** Found and logged in: the engine at rest; not found or logged out: off. */
-  const engineState = (info: RunnerExecutorInfo | undefined): BrainPortraitState =>
-    info && info.loggedIn !== false ? "idle" : "off";
-
   const logo = (icon: IconName) => (
     <span className="dk-logo">
       <Icon name={icon} size={16} />
     </span>
   );
 
-  const cliRow = ({ tool: cli, kind, portrait }: (typeof CLIS)[number]) => {
+  const cliRow = ({ tool: cli, kind }: (typeof CLIS)[number]) => {
     const info = executors[cli];
     const said = executors.broken?.[cli];
     const name = t(`desktop.tools.${cli}Name`);
@@ -177,24 +161,10 @@ export function Tools() {
     return (
       <PrefRow
         key={cli}
-        lead={
-          portrait ? (
-            <BrainPortrait kind={portrait} state={engineState(info)} />
-          ) : (
-            <ProviderLogo id={kind} off={!info} />
-          )
-        }
+        // Every program by its maker's mark (the redesign has no pixel pictures: docs/adr/doug-0055-redesign-vidro.md).
+        lead={<ProviderLogo id={kind} off={!info} />}
         htmlFor={`tool-${cli}`}
-        title={
-          portrait ? (
-            <>
-              <ProviderLogo id={kind} size="xs" />
-              {name}
-            </>
-          ) : (
-            name
-          )
-        }
+        title={name}
         hint={hintFor(t, name, t(`desktop.tools.${cli}Desc`))}
         chip={exec(info, Boolean(said))}
         end={

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeWhatsAppGateway } from "@dougbot/adapters";
+import { createFakeWhatsAppGateway, WhatsAppGatewayError } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -207,6 +207,28 @@ describe("WhatsApp over HTTP", () => {
     expect(gateway?.last("photo")?.jid).toBe("5511999990000@s.whatsapp.net");
     expect((await list())[0]?.photo).toBe(false);
     expect((await api(`/accounts/${account.id}/chats/not-a-chat/photo`)).status).toBe(400);
+  });
+
+  test("a photo with the gateway down answers 502, and with a token this server can't open 404: never 500", async () => {
+    const { api, post, secret, gateway } = await start();
+    const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), hello);
+    const chat = ((await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] }).chats[0];
+    const photo = () => api(`/accounts/${account.id}/chats/${chat?.id}/photo`);
+    // The gateway doesn't answer (its status 0): WhatsApp isn't reachable, not our failure.
+    const down = gateway as NonNullable<typeof gateway>;
+    const original = down.profilePhoto;
+    down.profilePhoto = async () => {
+      throw new WhatsAppGatewayError(0, "The WhatsApp gateway didn't answer: connection refused");
+    };
+    const unreachable = await photo();
+    expect(unreachable.status).toBe(502);
+    expect(((await unreachable.json()) as { error: { code: string } }).error.code).toBe("whatsapp.unavailable");
+    down.profilePhoto = original;
+    // A sealed token this server has no key for (a copied database): no photo to ask for, the initials.
+    await t.db.update(schema.whatsappAccounts).set({ kekId: "x" }).where(eq(schema.whatsappAccounts.id, account.id));
+    expect((await photo()).status).toBe(404);
   });
 
   test("a file dropped in the conversation is sent as a form and shows there as the person's", async () => {

@@ -1,3 +1,4 @@
+import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -614,6 +615,32 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       removeConnection: (orgId, connectionId) =>
         request<void>(`${org(orgId)}/vault/connections/${enc(connectionId)}`, { method: "DELETE" }),
     },
+    sessions: {
+      list: (orgId, channelId) =>
+        request<{ sessions: ConversationSession[] }>(`${org(orgId)}/channels/${enc(channelId)}/sessions`),
+      start: (orgId, channelId) =>
+        request<{ session: ConversationSession | null }>(`${org(orgId)}/channels/${enc(channelId)}/sessions`, {
+          json: {},
+        }),
+      messages: (orgId, channelId, sessionId) =>
+        request<SessionMessages>(`${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/messages`),
+      reopen: (orgId, channelId, sessionId) =>
+        request<{ session: ConversationSession | null }>(
+          `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/reopen`,
+          { json: {} },
+        ),
+    },
+    phoneCalls: {
+      ready: (orgId) => request<PhoneCallReadiness>(`${org(orgId)}/phone-calls/ready`),
+      request: (orgId, input) =>
+        request<{ call: PhoneCall; channelId: string; messageId: string }>(`${org(orgId)}/phone-calls`, {
+          json: input,
+        }),
+      get: (orgId, callId) => request<PhoneCall>(`${org(orgId)}/phone-calls/${enc(callId)}`),
+      myNumber: () => request<{ number: string | null }>("/api/app/account/phone"),
+      saveMyNumber: (number) =>
+        request<{ number: string | null }>("/api/app/account/phone", { method: "PUT", json: { number } }),
+    },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),
       get: (orgId, reviewId) => request<VideoReview>(`${org(orgId)}/video-reviews/${enc(reviewId)}`),
@@ -929,6 +956,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ items: SidebarItems }>(`${org(orgId)}/me/sidebar`, { method: "PUT", json: { items } })).items,
       sidebarOrder: async (orgId) =>
         (await request<{ order: SidebarSection[] }>(`${org(orgId)}/me/sidebar/order`)).order,
+      sidebarOrderState: async (orgId) => {
+        const got = await request<{ order: SidebarSection[]; saved?: boolean }>(`${org(orgId)}/me/sidebar/order`);
+        // A server from before `saved`: an order other than the default is one the person saved.
+        return { order: got.order, saved: got.saved ?? null };
+      },
       setSidebarOrder: async (orgId, order) =>
         (
           await request<{ order: SidebarSection[] }>(`${org(orgId)}/me/sidebar/order`, {
@@ -1364,6 +1396,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (input.text?.trim()) form.set("text", input.text);
         if (input.attachments?.length) form.set("attachments", JSON.stringify(input.attachments));
         return files.upload<{ clipId: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice`, form);
+      },
+      dictate: (orgId, channelId, input) => {
+        const form = new FormData();
+        form.set("file", input.blob, input.blob.type.startsWith("audio/webm") ? "voice.webm" : "voice.m4a");
+        form.set("durationMs", String(Math.max(1, Math.round(input.durationMs))));
+        if (input.language) form.set("language", input.language);
+        return files.upload<{ text: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice/dictate`, form);
       },
     },
     chat: {
@@ -2099,6 +2138,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       plan: (orgId, client) => request<PortalPlan>(`${org(orgId)}/portal/clients/${enc(client)}/plan`),
       mine: (orgId) => request<PortalMine>(`${org(orgId)}/portal/mine`),
       pipeline: (orgId) => request<PortalPipeline>(`${org(orgId)}/portal/pipeline`),
+      pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
       toSchedule: (orgId) => request<{ items: PortalItem[] }>(`${org(orgId)}/portal/to-schedule`),
       tasks: async (orgId) => (await request<{ tasks: PortalTaskRef[] }>(`${org(orgId)}/portal/tasks`)).tasks,
       createList: async (orgId, client, name, kind) =>

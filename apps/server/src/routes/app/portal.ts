@@ -17,6 +17,7 @@ import {
   getPortalClient,
   listPortalClients,
   makeClientLink,
+  memberPortalPicture,
   myPortalWork,
   PORTAL_COLUMNS,
   PORTAL_SEND_FILES,
@@ -34,6 +35,7 @@ import {
   portalOverview,
   portalPipeline,
   portalPlan,
+  portalPostPictures,
   portalQueueOf,
   portalTaskRefs,
   portalToSchedule,
@@ -91,11 +93,26 @@ const PortalClient = z
     locale: z.string().nullable(),
     link: z.string().nullable().openapi({ description: "The client's page's own address; null while revoked." }),
     revoked: z.boolean(),
+    visitedAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "When the client last opened its newest link (within five minutes); null: never." }),
     createdAt: z.string(),
   })
   .openapi("PortalClient");
 const ClientId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
-const CardId = z.string().regex(/^c-[0-9a-f]{6,32}$/);
+/**
+ * A board's id as either portal mints it: the bridge's (`c-…`, `l-…`, `e-…`, `m-…`, ADR 9001) or the installation's
+ * own portal's, a UUID (`createEmbeddedApprovalPortal`, docs/adr/doug-0031-embedded-approval-portal.md). Accepting
+ * only the bridge's shape refused every move, add and edit on a server's own portal.
+ */
+const portalId = (prefix: string) =>
+  z
+    .string()
+    .regex(
+      new RegExp(`^(?:${prefix}-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`, "i"),
+    );
+const CardId = portalId("c");
 const ItemId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/);
 const Counts = z.object({
   todo: z.number().int(),
@@ -189,8 +206,8 @@ const PlanCard = Card.extend({
   postOn: z.string().nullable(),
   link: z.string().nullable(),
 }).openapi("PortalPlanCard");
-const ListId = z.string().regex(/^l-[0-9a-f]{6,32}$/);
-const LabelId = z.string().regex(/^e-[0-9a-f]{6,32}$/);
+const ListId = portalId("l");
+const LabelId = portalId("e");
 const ListKind = z.enum(PORTAL_LIST_KINDS).openapi({
   description:
     "`plan`: a list of the strategic schedule. `materials`: the client's materials (logins, links), no work.",
@@ -764,7 +781,7 @@ export function portalRoutes(deps: AppDeps) {
       security,
       summary: "Everything not posted yet across every client, one entry each: the overview's pipeline (members)",
       description:
-        "A team's card or a post at the portal no card stands for, with its stage, the members on it, its production and post dates, whether it is late, and the client's note when it waits on an adjustment.",
+        "A team's card or a post at the portal no card stands for, with its stage, the members on it, its production and post dates, whether it is late, and the client's note when it waits on an adjustment (and when it was written), and a card's first file.",
       request: { params: OrgParams },
       responses: {
         200: json(
@@ -784,6 +801,12 @@ export function portalRoutes(deps: AppDeps) {
                 postOn: z.string().nullable(),
                 late: z.boolean(),
                 note: z.string().nullable(),
+                noteAt: z.string().nullable(),
+                file: z.object({ id: z.string(), name: z.string() }).nullable(),
+                picture: z.string().nullable().openapi({
+                  description:
+                    "A post with no Drive file (sent with no card): its picture at this server's portal, read at `…/portal/pictures/{picture}`; null: none.",
+                }),
                 link: z.string().nullable(),
                 review: CardReview,
                 updatedAt: z.number(),
@@ -802,7 +825,19 @@ export function portalRoutes(deps: AppDeps) {
       const out = await guarded(c, (portal) => portalPipeline(portal, undefined, undefined, reviewsOf(orgId)));
       if (!out.ok) return out.response;
       const { hidden } = await portalClientNaming(db, orgId);
-      return c.json({ ...out.value, entries: out.value.entries.filter((e) => !hidden.has(e.client)) }, 200);
+      const entries = out.value.entries.filter((e) => !hidden.has(e.client));
+      const pictures = await portalPostPictures(
+        db,
+        orgId,
+        entries.filter((e) => e.kind === "post" && !e.file).map((e) => e.id),
+      );
+      return c.json(
+        {
+          ...out.value,
+          entries: entries.map((e) => ({ ...e, picture: e.file ? null : (pictures.get(e.id) ?? null) })),
+        },
+        200,
+      );
     },
   );
 
@@ -1286,6 +1321,15 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
+  // A post's picture at this server's portal, for the workspace's members: the overview's picture of a post sent with
+  // no card (`picture` in the pipeline). A file id names one version's file, which never changes: cached for good.
+  app.get("/organizations/:orgId/portal/pictures/:fileId", async (c) => {
+    const orgId = c.req.param("orgId");
+    await requirePermission(db, c.get("user").id, orgId, "read");
+    const file = await memberPortalPicture({ db, blobs: adapters.platformBlobs }, orgId, c.req.param("fileId"));
+    return file ? imageFile(file) : c.json({ error: { code: "not_found", message: "No such picture" } }, 404);
+  });
+
   // The logo's file, for the org's members, like a channel's photo. The name is a content hash: cached for good.
   app.get("/portal-logos/:orgId/:client/:file", async (c) =>
     imageFile(
@@ -1329,7 +1373,7 @@ export function portalRoutes(deps: AppDeps) {
       security,
       summary: "Delete a comment: one's own, or any with assign_work",
       request: {
-        params: OrgParams.extend({ cardId: CardId, commentId: z.string().regex(/^m-[0-9a-f]{6,32}$/) }),
+        params: OrgParams.extend({ cardId: CardId, commentId: portalId("m") }),
       },
       responses: { 200: json(z.object({ card: Card })), 502: unavailable, ...errors, 404: off },
     }),

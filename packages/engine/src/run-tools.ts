@@ -28,10 +28,12 @@ import {
 } from "./questions";
 import { PASS_TOOL } from "./reply-policy";
 import { routineBriefOf } from "./routine-brief";
+import { stepResult } from "./run-proof";
 import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
+import { type StepOutcome, stepOutcome } from "./step-outcome";
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
 import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
@@ -137,6 +139,8 @@ export interface ToolSideEffects {
   toolOff?: { machineId: string; tool: string };
   /** The line it told them on the way (`say_now`, ADR 0207): never its reply, which it still owes. */
   saidNow?: SaidNow[];
+  /** The file it would use among the options its reply offers (`suggest_file`): the reply's `meta.pick`. */
+  pick?: string;
 }
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
@@ -290,6 +294,8 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   const said = data.saidNow as { text?: unknown; messageId?: unknown } | undefined;
   if (said && typeof said.text === "string" && typeof said.messageId === "string")
     t.saidNow = [...(t.saidNow ?? []), { text: said.text, messageId: said.messageId }];
+  const picked = data.pick as { artifactId?: unknown } | undefined;
+  if (picked && typeof picked.artifactId === "string") t.pick = picked.artifactId;
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;
@@ -313,6 +319,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.feedbackOffer) t.feedbackOffer = e.feedbackOffer;
   if (e.toolOff) t.toolOff = e.toolOff;
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
+  if (e.pick) t.pick = e.pick;
 }
 
 const hasEffects = (e: ToolSideEffects) =>
@@ -331,7 +338,8 @@ const hasEffects = (e: ToolSideEffects) =>
       e.tasks?.length ||
       e.feedbackOffer ||
       e.toolOff ||
-      e.saidNow?.length,
+      e.saidNow?.length ||
+      e.pick,
   );
 
 /** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
@@ -447,6 +455,8 @@ export interface RunToolScope {
 /** How a call ended, as its `agent.tool` end says it. */
 type ChipEnd = {
   failed?: boolean;
+  result?: string | null;
+  outcome?: StepOutcome | null;
   slip?: boolean;
   held?: boolean;
   why?: string;
@@ -458,6 +468,8 @@ type ChipEnd = {
 /** The end's fields that say something. */
 const endFields = (end: ChipEnd) => ({
   ...(end.failed ? { failed: true } : {}),
+  ...(end.result ? { result: end.result } : {}),
+  ...(end.outcome ? { outcome: end.outcome } : {}),
   ...(end.slip ? { slip: true } : {}),
   ...(end.held ? { held: true } : {}),
   ...(end.why ? { why: end.why } : {}),
@@ -586,6 +598,15 @@ export async function invokeWithChip(
             ? promptEnd(outcome.output)
             : {
                 failed: outcome.output.isError === true,
+                // What it came to, under the step in the agent's pane (the same reading as its tool_result step).
+                result: stepResult({
+                  name: use.name,
+                  isError: outcome.output.isError === true,
+                  external: def?.external === true,
+                  content: outcome.output.content,
+                  data: outcome.output.data ?? null,
+                }),
+                outcome: stepOutcome({ isError: outcome.output.isError === true, data: outcome.output.data ?? null }),
                 slip: outcome.output.isError === true && codeOf(outcome.output.content) === "tool.invalid_input",
                 ...gatewayRefusal(outcome.output),
                 autoApproved: outcome.autoApproved,

@@ -114,7 +114,11 @@ describe("web_search", () => {
   test("Brave first when its key is set; on its failure, the next provider", async () => {
     const brave = { web: { results: [{ title: "B", url: "https://b.example.com", description: "d" }] } };
     const ok = web({ "https://api.search.brave.com/": () => Response.json(brave) }, { braveKey: "k" });
-    expect((await ok.run("web_search", { query: "x" })).data).toMatchObject({ provider: "brave" });
+    expect((await ok.run("web_search", { query: "x" })).data).toMatchObject({
+      provider: "brave",
+      // What it found, as counts for the line under its step (`stepOutcome`): "1 resultado".
+      outcome: { code: "results_found", count: 1 },
+    });
     const down = web(
       {
         "https://api.search.brave.com/": () => new Response("", { status: 500 }),

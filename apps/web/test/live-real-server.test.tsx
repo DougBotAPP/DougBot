@@ -55,6 +55,7 @@ setupDom();
 import { createHttpApi, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { DESKTOP_QUERY } from "@/components/NavDrawer";
+import { STORAGE_KEYS } from "@/lib/storage";
 import { renderApp, settle } from "./render";
 
 type SocketFactory = NonNullable<Parameters<typeof renderApp>[1]["createSocket"]>;
@@ -89,6 +90,8 @@ async function workspace(options: AppOptions = {}) {
   const member = await joinByInvitation(t, me, orgId, `member${n}@example.com`);
   const ids = { me: await userId(me), admin: await userId(admin), member: await userId(member) };
   const names = { me: `me${n}`, admin: `admin${n}`, member: `member${n}` };
+  // The members column starts closed since the redesign (docs/adr/doug-0055-redesign-vidro.md): mine was left open.
+  localStorage.setItem(`${STORAGE_KEYS.membersColumn}.${ids.me}.${orgId}`, "1");
   await openApp(me, `/org/${orgId}/c/${channelId}`, options);
   await real();
   const people = { me, admin, member };
@@ -357,7 +360,9 @@ describe("other things that appear after my socket connected", () => {
 
   test("a task someone else creates shows on my board", async () => {
     const w = await workspace();
-    await click(links().find((a) => a.getAttribute("href")?.endsWith("/issues")));
+    // Tarefas is a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md).
+    await click(document.querySelector('a.places__item[data-place="tools"]'));
+    await click(document.querySelector('a.tools-tile[data-tool="issues"]'));
     expect((await w.as.admin("/issues", { json: { title: "Revisar contrato" } })).status).toBe(201);
     await burst();
     expect(mainText()).toContain("Revisar contrato");
@@ -453,8 +458,8 @@ describe("a conversation shown again after another page", () => {
     await burst();
     const first = await openThread(root.id);
     expect(first.textContent).toContain("primeira resposta");
-    // Esperando você, where the approvals wait (the sidebar has no Aprovações row of its own).
-    await click(links().find((a) => a.getAttribute("href")?.endsWith("/waiting")));
+    // Decisões, where the approvals wait (a place of the sidebar, docs/adr/doug-0055-redesign-vidro.md).
+    await click(document.querySelector('.places a[href$="/waiting"]'));
     await w.as.admin(`/channels/${w.general}/messages`, {
       json: { body: "resposta enquanto eu aprovava", threadId: root.id },
     });

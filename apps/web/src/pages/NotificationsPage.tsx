@@ -17,7 +17,17 @@ import {
 } from "@dougbot/client";
 import { approvalCardItems } from "@dougbot/client/lib/approval-card";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
+import { approvalTitle } from "@dougbot/client/lib/approval-words";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
+import { channelTitle } from "@dougbot/client/lib/channel-name";
+import {
+  approvalAsks,
+  type DecisionFilter,
+  decisionKindOf,
+  inDecisionFilter,
+  matchesQuery,
+  notificationTexts,
+} from "@dougbot/client/lib/decisions";
 import { deviceNoticeOf } from "@dougbot/client/lib/devices";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
 import { daysBetween, formatShortDate, formatTime, namesText, timeLeft } from "@dougbot/client/lib/format";
@@ -50,6 +60,7 @@ import {
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { routineNotificationWords } from "@dougbot/client/lib/routine-view";
 import { secretNoticeLine } from "@dougbot/client/lib/secret-requests";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Button,
   Chip,
@@ -87,24 +98,28 @@ import {
 import { useTranslation } from "react-i18next";
 import { AdminAskActions } from "@/components/AdminAsk";
 import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
-import { ApprovalsTabs } from "@/components/ApprovalsTabs";
 import { useConnectAi } from "@/components/ConnectAi";
 import { DeviceNoticeActions, deviceNoticeLine } from "@/components/devices/DeviceNotice";
 import { ErrorState, LoadingCards } from "@/components/Loading";
+import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useNotificationHref, useNotificationOpener } from "@/components/NotificationOpen";
 import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { UsageLimitActions } from "@/components/PeopleUsage";
+import { ClientChanges } from "@/components/portal/ClientChanges";
 import { AllowTalkButton } from "@/components/ReachLines";
 import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { colorOf, prepareBurst } from "@/components/Sky";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
+import { ApproveButton } from "./ApprovalsPage";
+import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
 import "./notifications.css";
 
 const TTL_MS = 24 * 3_600_000;
@@ -221,7 +236,8 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
         ? t("notifications.source.thread", { channel: name })
         : t("notifications.source.threadOnly"),
     ];
-  } else if (channel && !headlineNames(n, channelName(channel)))
+  } else if (channel && channelName(channel) && !headlineNames(n, channelName(channel)))
+    // A conversation whose name this person can't read (a DM, one they aren't in) says nothing, never a bare "#".
     [icon, label] = ["channel", t("notifications.source.channel", { name: channelName(channel) })];
   return label ? [icon, label] : null;
 }
@@ -961,6 +977,7 @@ function WaitCard({
   mine,
   resolving,
   channelName,
+  nested = false,
 }: {
   n: AppNotification;
   s: RowState;
@@ -969,6 +986,8 @@ function WaitCard({
   mine: string | null;
   resolving: boolean;
   channelName: (id: string) => string;
+  /** Opened under its row on Decisões: the row is the item the keys move to, this only its whole card. */
+  nested?: boolean;
 }) {
   const { t } = useTranslation();
   const first = n.actors[0];
@@ -1035,6 +1054,7 @@ function WaitCard({
         who={first && !asked ? name : undefined}
         face={face}
         tail={tail}
+        nested={nested}
       >
         {n.kind === "approval" && l.expiresAt && (
           <ExpiryFuse
@@ -1168,9 +1188,9 @@ function WaitCard({
   return (
     <article
       className={cx("nt-wi", unread && "is-unread", s.cur && "is-cur", s.fresh && "is-new", s.leaving && "is-leaving")}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a focusable item (J/K, E, R, Enter) with its own actions inside
-      tabIndex={0}
-      data-n={n.id}
+      // A focusable item (J/K, E, R, Enter) with its own actions inside, unless its row on Decisões is.
+      tabIndex={nested ? undefined : 0}
+      data-n={nested ? undefined : n.id}
       data-wait=""
       data-burst=""
       aria-label={label}
@@ -1232,6 +1252,19 @@ function WaitApproval({
 }
 
 /**
+ * What a waiting item that only points somewhere is about, under its headline. A request to join and what the right
+ * hand found say it all in their headline; an agent's hand and an approval add what they are about, a secret its name
+ * and what it is for.
+ */
+function waitSubLine(t: TFunction, n: AppNotification, dir: Dir) {
+  if (n.kind === "join_request" || teamWatchOf(n)) return null;
+  if (n.kind === "secret_request") return secretNoticeLine(n);
+  if (n.kind === "usage_limit") return usageLimitLine(t, n);
+  if (deviceNoticeOf(n)) return deviceNoticeLine(t, n);
+  return widgetNoticeLine(t, n, dir) ?? n.latest.title ?? n.latest.text;
+}
+
+/**
  * A waiting item that only points somewhere, on a card of the requests' shape: where it is from and when on top, its
  * words and what it is about, then Open, Remind me later and Done in the footer. A click anywhere on it opens it, as
  * Open does.
@@ -1247,12 +1280,15 @@ function WaitRow({
   face,
   tail,
   children,
+  nested = false,
 }: {
   n: AppNotification;
   s: RowState;
   h: RowHandlers;
   dir: Dir;
   channelName: (id: string) => string;
+  /** Opened under its row on Decisões (`WaitCard`'s `nested`). */
+  nested?: boolean;
   label: string;
   /** Who it is from, before where (a request to join names its people in the headline). */
   who?: string;
@@ -1262,19 +1298,8 @@ function WaitRow({
 }) {
   const { t, i18n } = useTranslation();
   const unread = n.readAt === null;
-  // A request to join and what the right hand found say it all in their headline; an agent's hand and an approval
-  // add what they are about, a secret its name and what it is for.
   const found = teamWatchOf(n);
-  const sub =
-    n.kind === "join_request" || found
-      ? null
-      : n.kind === "secret_request"
-        ? secretNoticeLine(n)
-        : n.kind === "usage_limit"
-          ? usageLimitLine(t, n)
-          : deviceNoticeOf(n)
-            ? deviceNoticeLine(t, n)
-            : (widgetNoticeLine(t, n, dir) ?? n.latest.title ?? n.latest.text);
+  const sub = waitSubLine(t, n, dir);
   const source = sourceOf(t, n, channelName);
   const when = whenText(t, i18n.language, n.createdAt);
   return (
@@ -1286,9 +1311,9 @@ function WaitRow({
         s.fresh && "is-new",
         s.leaving && "is-leaving",
       )}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a focusable item (J/K, E, Enter) with its own actions inside
-      tabIndex={0}
-      data-n={n.id}
+      // A focusable item (J/K, E, R, Enter) with its own actions inside, unless its row on Decisões is.
+      tabIndex={nested ? undefined : 0}
+      data-n={nested ? undefined : n.id}
       data-wait=""
       data-burst=""
       aria-label={unread ? t("notifications.unreadItem", { name: label }) : label}
@@ -1335,6 +1360,174 @@ function WaitRow({
       </div>
       {children}
     </article>
+  );
+}
+
+/** What only Decisões' whole card answers (its own buttons inside it): the row's button opens it there. */
+function answeredInCard(n: AppNotification) {
+  return (
+    n.kind === "approval" ||
+    n.kind === "usage_limit" ||
+    n.kind === "change_request" ||
+    (n.kind === "admin_ask" && n.latest.reason === "channel_agent") ||
+    deviceNoticeOf(n) !== null ||
+    WIDGET_NOTICES.has(n.kind)
+  );
+}
+
+/**
+ * One thing waiting on Decisões (docs/adr/doug-0055-redesign-vidro.md §9), as the mock's glass row: the piece's own
+ * picture or an icon, what it is, who · where · when, and the one action that answers it (an approval's own Aprovar,
+ * Responder, Conectar, Ver or Abrir, doing what the card's does). A click on the rest opens its whole card under it,
+ * the inbox's own (`WaitCard`), with every way to answer it, remind later or mark it done; another folds it. It is
+ * the item the keys move to (J/K, E, R, Enter), as the cards were.
+ */
+function DecisionRow({
+  n,
+  s,
+  h,
+  dir,
+  mine,
+  resolving,
+  channelName,
+  connectsAi,
+}: {
+  n: AppNotification;
+  s: RowState;
+  h: RowHandlers;
+  dir: Dir;
+  mine: string | null;
+  resolving: boolean;
+  channelName: (id: string) => string;
+  /** Its next step is connecting an AI (`opensConnectAi`): Conectar, which Open leads to. */
+  connectsAi: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const first = n.actors[0];
+  const name = first ? shownName(nameOf(t, dir, first)) : "";
+  const l = n.latest;
+  const approvalId = n.kind === "approval" ? n.source.approvalId : undefined;
+  const approvals = useApprovals(org.id);
+  const listed = approvalId ? approvals.data?.find((a) => a.id === approvalId) : undefined;
+  const one = useApproval(org.id, approvalId ?? "", Boolean(approvalId) && !listed && approvals.isSuccess);
+  const a = approvalId ? (listed ?? one.data) : undefined;
+  const grouped =
+    a !== undefined &&
+    (a.messageId ? approvalCardItems(approvals.data, a.messageId, a) : [a]).filter((x) => x.status === "pending")
+      .length > 1;
+  const picture = usePictureUrl(approvalPictureId(a?.params));
+  const kind = decisionKindOf(n, a);
+  const asks = a ? approvalAsks(a) : null;
+  const found = teamWatchOf(n);
+  const source = sourceOf(t, n, channelName);
+  const when = whenText(t, i18n.language, n.createdAt);
+  const open = s.open || s.replying;
+  const tt = t as unknown as (key: string) => string;
+  const words = a ? approvalTitle(t, a) : (l.title ?? l.text ?? "");
+  const label = [name, words].filter(Boolean).join(": ");
+  // An agent asking to connect an app reads as the mock's row: "Conectar Gmail", then who asks and why.
+  const connectAsk = n.kind === "admin_ask" && l.reason === "connector" && Boolean(l.title);
+  const title: ReactNode = connectAsk ? (
+    t("connectors.connectName", { name: l.title ?? "" })
+  ) : a || n.kind === "agent_question" ? (
+    words
+  ) : (
+    <Headline n={n} dir={dir} channelName={channelName} />
+  );
+  const where = a ? channelName(a.channelId) || source?.[1] : source?.[1];
+  // Who asks, where and when; a row whose headline names who says what it is about instead (a secret's name).
+  const asked = n.kind === "approval" || n.kind === "agent_question";
+  // An approval says what it is about where its detail has a last part of its own ("Instagram do Café Aurora ·
+  // amanhã 10h" → "amanhã 10h"), as the mock; else when it came.
+  const about = a?.detail.includes(" · ") ? a.detail.split(" · ").pop()?.trim() : undefined;
+  const meta = (connectAsk ? [name, l.text, when] : [asked ? name : waitSubLine(t, n, dir), where, about || when])
+    .filter(Boolean)
+    .join(" · ");
+  const icon: IconName =
+    kind === "approve" ? "approve" : kind === "connect" ? "plug" : kind === "spend" ? "coin" : (source?.[0] ?? "bell");
+  const act = (() => {
+    // The words by what it asks, as the mock: a spend opens to be seen first ("Ver", its Aprovar inside), a piece for
+    // the client goes to the portal ("Enviar ao portal"), the rest "Aprovar".
+    if (a && a.status === "pending" && a.canDecide && !grouped && asks === "spend")
+      return (
+        <Button size="sm" aria-expanded={open} onClick={() => h.onToggle(n)}>
+          {open ? t("decisionsPage.act.fold") : t("decisionsPage.act.see")}
+        </Button>
+      );
+    if (a && a.status === "pending" && a.canDecide && !grouped)
+      return <ApproveButton approval={a} label={asks === "portal" ? t("decisionsPage.act.portal") : undefined} />;
+    if (n.kind === "agent_question")
+      return (
+        <Button size="sm" variant="primary" icon="reply" onClick={() => h.onReply(n)}>
+          {t("notifications.reply")}
+        </Button>
+      );
+    if (connectsAi || (kind === "connect" && n.kind !== "secret_request" && n.kind !== "browser_handoff"))
+      return (
+        <Button size="sm" onClick={() => h.onOpen(n)}>
+          {found?.act ? tt(found.act) : t("decisionsPage.act.connect")}
+        </Button>
+      );
+    if (answeredInCard(n))
+      return (
+        <Button size="sm" aria-expanded={open} onClick={() => h.onToggle(n)}>
+          {open ? t("decisionsPage.act.fold") : t("decisionsPage.act.see")}
+        </Button>
+      );
+    return (
+      <Button size="sm" title={t("notifications.openTip")} onClick={() => h.onOpen(n)}>
+        {found?.act ? tt(found.act) : t("notifications.open")}
+      </Button>
+    );
+  })();
+  return (
+    <li
+      className={cx(
+        "dc-item",
+        open && "is-open",
+        n.readAt === null && "is-unread",
+        s.cur && "is-cur",
+        s.fresh && "is-new",
+        s.leaving && "is-leaving",
+      )}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a focusable item (J/K, E, R, Enter) with its own actions inside
+      tabIndex={0}
+      data-n={n.id}
+      aria-label={n.readAt === null ? t("notifications.unreadItem", { name: label }) : label}
+    >
+      <div className="dc-row vd-card">
+        <button
+          type="button"
+          className="dc-row__main"
+          aria-expanded={open}
+          title={open ? t("decisionsPage.act.fold") : t("decisionsPage.seeTip")}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey) h.onOpenNew(n);
+            else h.onToggle(n);
+          }}
+          onAuxClick={(e) => {
+            if (e.button === 1) h.onOpenNew(n);
+          }}
+        >
+          <DecisionLead picture={picture} icon={icon}>
+            {!picture && n.kind === "agent_question" && first ? (
+              <Face actor={first} dir={dir} state={resolving ? "writing" : "waiting"} />
+            ) : undefined}
+          </DecisionLead>
+          <span className="dc-row__text">
+            <b className="dc-row__title">{title}</b>
+            {meta && <small className="dc-row__meta">{meta}</small>}
+          </span>
+        </button>
+        <span className="dc-row__act">{act}</span>
+      </div>
+      {open && (
+        <div className="dc-item__card">
+          <WaitCard n={n} s={s} h={h} dir={dir} mine={mine} resolving={resolving} channelName={channelName} nested />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -1391,10 +1584,14 @@ function useArrivals(items: AppNotification[], filter: NotificationFilter, ready
 }
 
 /**
- * Notificações: what waits on me on top, the rest by day, grouped by conversation. `waitingOnly`: "Esperando você"
- * (ADR 0172), the same inbox showing only what waits, each card answered in place as here.
+ * Notificações: what waits on me on top, the rest by day, grouped by conversation. `waitingOnly`: Decisões (ADR 0172,
+ * docs/adr/doug-0055-redesign-vidro.md §9), the same inbox showing only what waits, as rows sorted by the chips and
+ * found by the search, each opening its card to answer it in place as here, then the clients' change requests and the
+ * team's ideas.
  */
 export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boolean }) {
+  // A phone's Decisões puts the team's ideas before the clients' change requests (phone.html?s=dec).
+  const phone = useMediaQuery(COMPACT_QUERY);
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -1404,8 +1601,12 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
   const live = useLiveStore();
   const [filter, setFilter] = useState<NotificationFilter>(waitingOnly ? "waiting" : "all");
   const list = useNotifications(org.id, filter);
-  const title = waitingOnly ? t("shell.waiting") : t("notifications.title");
+  // "Esperando você" is Decisões now, one of the five places (docs/adr/doug-0055-redesign-vidro.md).
+  const title = waitingOnly ? t("places.decisions") : t("notifications.title");
   const badge = useNotificationCount(org.id);
+  const decisionsCount = useDecisionsCount();
+  // The requests themselves: a spend goes under Gastos (`decisionKindOf`).
+  const approvalList = useApprovals(org.id).data;
   const action = useNotificationAction(org.id);
   const reply = useNotificationReply(org.id);
   const [cur, setCur] = useState<string | null>(null);
@@ -1416,13 +1617,20 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
   const [replied, setReplied] = useState<Record<string, string>>({});
   const [resolving, setResolving] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
+  // Decisões' chips and search (docs/adr/doug-0055-redesign-vidro.md §9): the rows shown, nothing asked of the server.
+  const [kindFilter, setKindFilter] = useState<DecisionFilter>("all");
+  const [query, setQuery] = useState("");
   const later = useLater();
 
   const items = allItems(list.data);
   const counts = list.data?.pages[0]?.counts;
   const { fresh, pulse } = useArrivals(items, filter, list.isSuccess && !list.isPlaceholderData);
   const mine = dir.memberById.get(me.user.id)?.handle ?? null;
-  const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? "";
+  // What everyone sees (a client's room is "Café Aurora", never its slug "cafe-aurora").
+  const channelName = (id: string) => {
+    const c = channels.data?.find((x) => x.id === id);
+    return c ? channelTitle(c) : "";
+  };
   // "Concluídas": by when each was marked done, waiting or not.
   const doneView = filter === "done";
   const waiting = doneView ? [] : sortWaiting(items.filter((n) => n.waiting));
@@ -1747,96 +1955,182 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
     busy: bulk,
   });
 
-  const summary = waitingOnly
-    ? waitingTotal > 0 && t("notifications.summaryWaiting", { count: waitingTotal })
-    : nothing
-      ? t("notifications.summaryNothing")
-      : [
-          waitingTotal ? t("notifications.summaryWaiting", { count: waitingTotal }) : "",
-          unreadTotal ? t("notifications.summaryUnread", { count: unreadTotal }) : t("notifications.summaryAllRead"),
-        ]
-          .filter(Boolean)
-          .join(" · ");
+  const summary = nothing
+    ? t("notifications.summaryNothing")
+    : [
+        waitingTotal ? t("notifications.summaryWaiting", { count: waitingTotal }) : "",
+        unreadTotal ? t("notifications.summaryUnread", { count: unreadTotal }) : t("notifications.summaryAllRead"),
+      ]
+        .filter(Boolean)
+        .join(" · ");
   const calmLook = lookOf(dir.agents[0]) ?? true;
   // What the keys act on: Atalhos' rows other than moving wait for one.
   const onCur = cur !== null && items.some((x) => x.id === cur);
+
+  /** Atalhos: the keys' menu, its rows pressing the same keys. */
+  // The keys' list: its own menu on the inbox, the end of Decisões' "···" there.
+  const onKeysClosed = () => {
+    const moved = movedByMenu.current ? keyState.current.cur : null;
+    if (moved) element(moved)?.focus({ preventScroll: true });
+    movedByMenu.current = false;
+  };
+  const keysItems = (
+    <>
+      <MenuHeading>{t("notifications.keys.title")}</MenuHeading>
+      <MenuItem hint="J · K" disabled={items.length === 0} onSelect={() => menuPress("j")}>
+        {t("notifications.keys.move")}
+      </MenuItem>
+      <MenuItem hint="E" disabled={!onCur} onSelect={() => menuPress("e")}>
+        {t("notifications.keys.done")}
+      </MenuItem>
+      <MenuItem hint="R" disabled={!onCur} onSelect={() => menuPress("r")}>
+        {t("notifications.keys.reply")}
+      </MenuItem>
+      <MenuItem hint="↵" disabled={!onCur} onSelect={() => menuPress("enter")}>
+        {t("notifications.keys.open")}
+      </MenuItem>
+    </>
+  );
+  const keysMenu = (trigger: ReactNode) => (
+    <Menu align="end" label={t("notifications.keys.title")} onClosed={onKeysClosed} trigger={trigger}>
+      {keysItems}
+    </Menu>
+  );
+
+  if (waitingOnly) {
+    // Proposals have their own section (Ideias do time): their pointer row would say them twice.
+    const decisions = waiting.filter((n) => n.kind !== "proposal_waiting");
+    const shown = decisions.filter(
+      (n) =>
+        inDecisionFilter(
+          kindFilter,
+          n,
+          n.kind === "approval" ? approvalList?.find((x) => x.id === n.source.approvalId) : undefined,
+        ) && matchesQuery(query, notificationTexts(n, [nameOf(t, dir, n.actors[0]), sourceOf(t, n, channelName)?.[1]])),
+    );
+    const narrowed = kindFilter !== "all" || query.trim() !== "";
+    return (
+      <div className="page page--list nt dc">
+        <DecisionsHead
+          title={title}
+          filter={kindFilter}
+          onFilter={(f) => {
+            setKindFilter(f);
+            setCur(null);
+          }}
+          // One count everywhere (the sidebar's, the home's widget and the phone's tab bar read the same).
+          total={decisionsCount ?? decisions.length}
+          query={query}
+          onQuery={setQuery}
+        />
+        {list.isPending && <LoadingCards count={3} />}
+        {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
+        {list.isSuccess && shown.length === 0 && (
+          <EmptyState
+            size="panel"
+            agent={narrowed ? undefined : calmLook}
+            mood="deal"
+            actions={
+              narrowed ? (
+                <Button
+                  onClick={() => {
+                    setKindFilter("all");
+                    setQuery("");
+                  }}
+                >
+                  {t("decisionsPage.showAll")}
+                </Button>
+              ) : undefined
+            }
+          >
+            {narrowed ? t("decisionsPage.noneHere") : t("notifications.noneWaiting")}
+          </EmptyState>
+        )}
+        {shown.length > 0 && (
+          <section className="dc-section dc-section--first" aria-label={t("notifications.wait.title")}>
+            <ul className="dc-grid">
+              {shown.map((n) => (
+                <DecisionRow
+                  key={n.id}
+                  n={n}
+                  s={stateOf(n)}
+                  h={handlers}
+                  dir={dir}
+                  mine={mine}
+                  resolving={resolving === n.id}
+                  channelName={channelName}
+                  connectsAi={connectsAi(n)}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+        {list.hasNextPage && (
+          <div className="nt-more-pages">
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={list.isFetchingNextPage}
+              onClick={() => void list.fetchNextPage()}
+            >
+              {t("notifications.more")}
+            </Button>
+          </div>
+        )}
+        {/* The clients' change requests, read from the portal, and the team's ideas, from the proposals: no store of
+            their own. Under a chip, only the ideas (a yes or no) stay, with Aprovar. */}
+        {/* A phone has the team's ideas right under the decisions (phone.html?s=dec, on its first screen); the
+            clients' change requests follow. The wide screen keeps the mock's order: the requests, then the ideas. */}
+        {phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
+        {kindFilter === "all" && <ClientChanges query={query} />}
+        {!phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
+      </div>
+    );
+  }
 
   return (
     <div className="page page--list nt">
       <PageHeader
         title={title}
-        // The counts the sidebar already has show at once, the list's own replace them: on the title's row in
-        // Notifications; on "Esperando você" the line under the title, as the Approvals page says what waits.
-        count={waitingOnly ? undefined : (list.isSuccess || badge.isSuccess) && summary}
-        meta={waitingOnly ? ((list.isSuccess || badge.isSuccess) && summary) || undefined : undefined}
+        // The counts the sidebar already has show at once, the list's own replace them, on the title's row.
+        count={(list.isSuccess || badge.isSuccess) && summary}
         actions={
           <>
-            <Menu
-              align="end"
-              label={t("notifications.keys.title")}
-              onClosed={() => {
-                const moved = movedByMenu.current ? keyState.current.cur : null;
-                if (moved) element(moved)?.focus({ preventScroll: true });
-                movedByMenu.current = false;
-              }}
-              trigger={
-                <Button variant="ghost" className="nt-keys-btn">
-                  {t("notifications.keys.title")}
-                </Button>
-              }
-            >
-              <MenuHeading>{t("notifications.keys.title")}</MenuHeading>
-              <MenuItem hint="J · K" disabled={items.length === 0} onSelect={() => menuPress("j")}>
-                {t("notifications.keys.move")}
-              </MenuItem>
-              <MenuItem hint="E" disabled={!onCur} onSelect={() => menuPress("e")}>
-                {t("notifications.keys.done")}
-              </MenuItem>
-              <MenuItem hint="R" disabled={!onCur} onSelect={() => menuPress("r")}>
-                {t("notifications.keys.reply")}
-              </MenuItem>
-              <MenuItem hint="↵" disabled={!onCur} onSelect={() => menuPress("enter")}>
-                {t("notifications.keys.open")}
-              </MenuItem>
-            </Menu>
-            {!waitingOnly && (
-              <Button disabled={doneView || !counts?.unread || action.isPending || bulk} onClick={readAll}>
-                {t("notifications.readAll")}
-              </Button>
+            {keysMenu(
+              <Button variant="ghost" className="nt-keys-btn">
+                {t("notifications.keys.title")}
+              </Button>,
             )}
-            {!waitingOnly && (
-              <Button disabled={!canClearAll(filter, counts, items) || action.isPending || bulk} onClick={doneAll}>
-                {t("notifications.doneAll")}
-              </Button>
-            )}
+            <Button disabled={doneView || !counts?.unread || action.isPending || bulk} onClick={readAll}>
+              {t("notifications.readAll")}
+            </Button>
+            <Button disabled={!canClearAll(filter, counts, items) || action.isPending || bulk} onClick={doneAll}>
+              {t("notifications.doneAll")}
+            </Button>
           </>
         }
       />
 
-      {/* "Esperando você" is the first tab of the one place for what waits on me (ADR 0172 addendum). */}
-      {waitingOnly && <ApprovalsTabs value="waiting" />}
-      {!waitingOnly && (
-        <div className="nt-tb">
-          <div className="nt-segwrap">
-            <Segmented
-              label={t("notifications.filters")}
-              value={filter}
-              onValueChange={(f) => {
-                setFilter(f);
-                setCur(null);
-              }}
-              options={[
-                ...NOTIFICATION_FILTERS.map((f) => ({
-                  value: f,
-                  label: t(`notifications.filter.${f}`),
-                  hint: counts?.[f] ? counts[f] : undefined,
-                })),
-                { value: "done" as const, label: t("notifications.filter.done"), hint: undefined },
-              ]}
-            />
-          </div>
+      <div className="nt-tb">
+        <div className="nt-segwrap">
+          <Segmented
+            label={t("notifications.filters")}
+            value={filter}
+            onValueChange={(f) => {
+              setFilter(f);
+              setCur(null);
+            }}
+            options={[
+              ...NOTIFICATION_FILTERS.map((f) => ({
+                value: f,
+                label: t(`notifications.filter.${f}`),
+                hint: counts?.[f] ? counts[f] : undefined,
+              })),
+              { value: "done" as const, label: t("notifications.filter.done"), hint: undefined },
+            ]}
+          />
         </div>
-      )}
+      </div>
 
       {list.isPending && <LoadingCards count={3} />}
       {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
@@ -1879,8 +2173,7 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
       <div className="ac-groups">
         {waiting.length > 0 && (
           <section className="nt-wait" aria-label={t("notifications.wait.title")}>
-            {/* The page's own title says it there. */}
-            {!waitingOnly && <GroupHeading title={t("notifications.wait.title")} count={waiting.length} />}
+            <GroupHeading title={t("notifications.wait.title")} count={waiting.length} />
             <div className="nt-wait__cards">
               {waiting.map((n) => (
                 <WaitCard

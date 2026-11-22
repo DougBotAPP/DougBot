@@ -15,6 +15,7 @@ import { cutText } from "../format";
 import { recordOperatorEvent } from "../operator-events";
 import { ownerApprovers, personalUseCheck } from "../personal-use";
 import { replyThreadOf } from "../runs";
+import { stepOutcomeOf } from "../step-outcome";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import {
@@ -683,7 +684,12 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           });
           return {
             content: `Sent "${oneLine(p.subject, 120)}" to ${recipients.join(", ")} from ${p.from}.`,
-            data: { mailAccountId: account.id, recipients, providerMessageId: sent.id },
+            data: {
+              mailAccountId: account.id,
+              recipients,
+              providerMessageId: sent.id,
+              outcome: stepOutcomeOf("messages_sent", 1),
+            },
           };
         } catch (error) {
           return failure(ctx.db, account, error);

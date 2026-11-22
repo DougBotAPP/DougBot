@@ -356,7 +356,8 @@ describe("Configurações → Dispositivos (self-host)", () => {
     const links = within(nav)
       .getAllByRole("link")
       .map((l) => l.textContent);
-    expect(links).toContain("Dispositivos");
+    // A technical section: Desenvolvedor's (docs/adr/doug-0055-redesign-vidro.md).
+    expect(links.some((l) => l?.endsWith("Desenvolvedor"))).toBe(true);
     expect(links).not.toContain("Sandbox");
     const body = document.querySelector(".settings__body") as HTMLElement;
     expect(body.textContent).toContain(

@@ -1,5 +1,13 @@
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
-import type { ActiveRun, BrowserProfileWait, ChannelEvent, Message, RunStatus } from "../api/types";
+import type {
+  ActiveRun,
+  BrowserProfileWait,
+  ChannelEvent,
+  Message,
+  RunPlanItem,
+  RunStatus,
+  StepOutcome,
+} from "../api/types";
 import { isMediaAfterReply } from "../lib/media";
 import { NO_AI } from "../lib/no-ai";
 
@@ -155,6 +163,11 @@ export interface LiveRun {
   work?: LiveWork[];
   /** That call's output so far (`agent.tool.output`), in order. */
   output?: LiveOutput[];
+  /**
+   * Its computer brain's plan (`agent.plan`, whole each time it changes; on a reload, `ActiveRun.plan`): the steps
+   * still to come in the agent's pane, and how far it is on the working line ("3 de 4"). None on the API.
+   */
+  plan?: RunPlanItem[];
   /** Messages sent with "Parar e mandar" it hasn't read yet. */
   steerNow?: string[];
   /**
@@ -214,6 +227,10 @@ export type LiveWork =
       ms?: number;
       /** The tool answered with an error (`agent.tool` end with `failed`). */
       failed?: boolean;
+      /** What it delivered in a few words, once it ended (`agent.tool` end's `result`): the pane's line under it. */
+      result?: string;
+      /** Its counts, once a call that did work ended (`agent.tool` end's `outcome`), put in words by the apps. */
+      outcome?: StepOutcome;
       /** That error was its arguments refused: a later call may make it right (`toolItemsLive`). */
       slip?: boolean;
       /** It didn't run: it waits on a person (an approval, a question, a secret). */
@@ -303,6 +320,10 @@ export interface AgentToolEvent {
   toolUseId?: string;
   /** On the end (`tool: null`): the tool answered with an error. */
   failed?: boolean;
+  /** On an end that answered: what it delivered in a few words (a file's title), never its output. */
+  result?: string | null;
+  /** On an end that did work: its counts ("3 cartões movidos" once put in words). */
+  outcome?: StepOutcome | null;
   /** On a failed end: its arguments were refused, the tool never ran. */
   slip?: boolean;
   /** On the end: it didn't run, it waits on a person. */
@@ -317,6 +338,16 @@ export interface AgentToolEvent {
    * answer to that request (`failed` when they said no), which ends the line that waited for it.
    */
   requestId?: string | null;
+}
+
+/** A computer brain's plan for the run, whole, each time it changes (`run-plan.ts`). */
+export interface AgentPlanEvent {
+  type: "agent.plan";
+  channelId: string;
+  threadId: string;
+  runId: string;
+  agentId: string;
+  plan: RunPlanItem[];
 }
 
 /** A computer brain's own call (Claude Code's Read, Codex's shell) that ended with no `agent.tool`: its step line. */
@@ -453,6 +484,7 @@ type StreamEvent =
   | ChannelEvent
   | AgentToolEvent
   | AgentStepEvent
+  | AgentPlanEvent
   | AgentToolOutputEvent
   | RunCanceledEvent
   | RunSteeredEvent
@@ -537,12 +569,17 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       let work = current?.work ?? [];
       const end = (
         w: Extract<LiveWork, { kind: "call" }>,
-        how: Pick<AgentToolEvent, "failed" | "slip" | "held" | "why" | "refusal" | "requestId" | "autoApproved"> = {},
+        how: Pick<
+          AgentToolEvent,
+          "failed" | "slip" | "held" | "why" | "refusal" | "requestId" | "autoApproved" | "result" | "outcome"
+        > = {},
       ) => ({
         ...w,
         running: false,
         ...(w.since !== undefined ? { ms: Math.max(0, Date.now() - w.since) } : {}),
         ...(how.failed ? { failed: true } : {}),
+        ...(how.result ? { result: how.result } : {}),
+        ...(how.outcome ? { outcome: how.outcome } : {}),
         ...(how.slip ? { slip: true } : {}),
         ...(how.held ? { held: true } : {}),
         ...(how.why ? { why: how.why } : {}),
@@ -602,6 +639,10 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
         // A new call is the step now: its own words, or none (the call's verb says it).
         ...(newCall ? { step: event.said ? { said: event.said } : undefined } : {}),
       });
+    }
+    case "agent.plan": {
+      if (state.finished[event.runId] || !state.runs[event.runId]) return state;
+      return upsert(state, event, { plan: event.plan });
     }
     case "agent.step": {
       if (state.finished[event.runId] || !state.runs[event.runId]) return state;
@@ -843,6 +884,9 @@ export function reconcileRuns(
           ...s.runs,
           [a.runId]: {
             ...r,
+            // Its steps so far, when this device heard none of them (a reload, a reconnect after a long gap).
+            ...(!r.work?.length && a.work?.length ? { work: liveWorkOf(a.work) } : {}),
+            ...(!r.plan?.length && a.plan?.length ? { plan: a.plan } : {}),
             ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
             ...(startedAt ? { startedAt } : {}),
             ...(workingSince !== undefined ? { workingSince } : {}),
@@ -861,10 +905,31 @@ export function reconcileRuns(
       workingSince: served ?? startedAt ?? now,
       lastEventAt: now,
       ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
+      ...(a.work?.length ? { work: liveWorkOf(a.work) } : {}),
+      ...(a.plan?.length ? { plan: a.plan } : {}),
     });
   }
   return s;
 }
+
+/** A run's calls as the server listed them, as the live events would have built them (`ActiveRun.work`). */
+const liveWorkOf = (calls: NonNullable<ActiveRun["work"]>): LiveWork[] =>
+  calls.map((c) => ({
+    kind: "call" as const,
+    id: c.id,
+    tool: c.tool,
+    connector: c.connector,
+    ...(c.service !== undefined ? { service: c.service } : {}),
+    ...(c.serviceIcon !== undefined ? { serviceIcon: c.serviceIcon } : {}),
+    detail: c.detail,
+    code: null,
+    output: [],
+    running: c.running,
+    since: c.since,
+    ...(c.failed ? { failed: true } : {}),
+    ...(c.result ? { result: c.result } : {}),
+    ...(c.outcome ? { outcome: c.outcome } : {}),
+  }));
 
 /** Forget a failed run after the person has seen it. */
 export function dismissRun(state: StreamsState, runId: string): StreamsState {

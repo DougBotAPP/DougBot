@@ -25,6 +25,25 @@ export type ChatTextSize = (typeof CHAT_TEXT_SIZES)[number];
 export const HOME_SECTIONS = ["team", "tasks", "board", "since", "routines"] as const;
 export type HomeSection = (typeof HOME_SECTIONS)[number];
 
+/**
+ * The widgets of the home's swipeable row (docs/adr/doug-0055-redesign-vidro.md): what the app shows as a widget, two
+ * to a page. Mirrored in packages/engine/src/chat-prefs.ts; the defaults and words in lib/home-widgets.ts.
+ */
+export const HOME_WIDGETS = [
+  "decisions",
+  "changes",
+  "working",
+  "agenda",
+  "portal",
+  "review",
+  "deliveries",
+  "aiUsage",
+  "whatsapp",
+  "tasks",
+  "routines",
+] as const;
+export type HomeWidget = (typeof HOME_WIDGETS)[number];
+
 /** Only what the person chose: a key not here follows the defaults below, so they can change for everyone else. */
 export interface ChatPrefs {
   channelStyle?: ChatStyle;
@@ -39,6 +58,8 @@ export interface ChatPrefs {
   feedbackAuto?: boolean;
   /** Início's sections I hid ("Personalizar"). */
   homeHidden?: HomeSection[];
+  /** The home's widgets in my order ("Segure para editar"); absent: the defaults (`DEFAULT_HOME_WIDGETS`). */
+  homeWidgets?: HomeWidget[];
   /** "Mostrar opções avançadas" (`showsAdvanced` in simple-mode.ts); absent: simple mode. */
   advanced?: boolean;
 }

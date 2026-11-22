@@ -6,6 +6,7 @@ import {
   carriesWork,
   conversationWork,
   createPortalToolSource,
+  PORTAL_BOARD_TOOL,
   PORTAL_CARD_TOOL,
   type ToolContext,
   workRef,
@@ -274,5 +275,34 @@ describe("a card made from a conversation carries its work", () => {
     expect(carriesWork(SUMMARY, COPY)).toBe(false);
     expect(carriesWork("", COPY)).toBe(false);
     expect(carriesWork(COPY.toUpperCase().replace(/\n/g, " "), COPY)).toBe(true);
+  });
+});
+
+describe("what the portal's tools did, as counts for the line under the step (`stepOutcome`)", () => {
+  test("a card made, moved, changed and deleted; the board read, posts across its clients", async () => {
+    f = await setup();
+    const ask = await post("cria um cartão pro reel novo da semana que vem", 10);
+    const { portal, tool } = await cardTool();
+    const ctx = ctxOf(ask, ask);
+    const made = await tool.execute({ action: "create", client: "lexeer", title: "Reel novo" }, ctx);
+    expect(made.data?.outcome).toEqual({ code: "cards_created", count: 1 });
+    const id = (await portal.cards())[0]?.id ?? "";
+    const moved = await tool.execute({ action: "update", card: id, list: "Semana 2" }, ctx);
+    expect(moved.data?.outcome).toEqual({ code: "cards_moved", count: 1 });
+    const renamed = await tool.execute({ action: "update", card: id, title: "Reel da semana" }, ctx);
+    expect(renamed.data?.outcome).toEqual({ code: "cards_updated", count: 1 });
+    await tool.execute({ action: "create", client: "acme", title: "Carrossel" }, ctx);
+
+    const tools = await createPortalToolSource({ portal, artifacts: {} as ArtifactDeps, here: async () => true }).tools(
+      ctx,
+    );
+    const board = tools.find((t) => t.name === PORTAL_BOARD_TOOL);
+    const all = await board?.execute({}, ctx);
+    expect(all?.data?.outcome).toEqual({ code: "posts_read", count: 2, of: 2 });
+    const one = await board?.execute({ client: "lexeer" }, ctx);
+    expect(one?.data?.outcome).toEqual({ code: "posts_read", count: 1, of: 1 });
+
+    const gone = await tool.execute({ action: "delete", card: id }, ctx);
+    expect(gone.data?.outcome).toEqual({ code: "cards_deleted", count: 1 });
   });
 });

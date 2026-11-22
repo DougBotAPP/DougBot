@@ -1182,15 +1182,18 @@ describe("Calendário", () => {
 });
 
 describe("sidebar", () => {
-  test("Issues, Rotinas and Calendário are in the workspace navigation", async () => {
-    await go("issues");
-    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+  test("Tarefas, Rotinas and Agenda are tiles of Ferramentas, by the mock's names (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+    await go("tools");
     for (const [name, path] of [
       ["Tarefas", "issues"],
-      ["Repetições", "routines"],
-      ["Calendário", "calendar"],
+      ["Rotinas", "routines"],
+      ["Agenda", "calendar"],
     ]) {
-      expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(`/org/${ORG_ID}/${path}`);
+      expect(
+        screen()
+          .getByRole("link", { name: new RegExp(`^${name}`) })
+          .getAttribute("href"),
+      ).toBe(`/org/${ORG_ID}/${path}`);
     }
   });
 });

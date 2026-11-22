@@ -169,6 +169,7 @@ describe("the agent's tools", () => {
 
   test("an agent saves into a project folder as a draft, sees the folders and files loose files", async () => {
     const results: string[] = [];
+    let filing = "";
     f = await setup({
       artifactTools: true,
       reply: (req) => {
@@ -194,6 +195,11 @@ describe("the agent's tools", () => {
             ],
           };
         if (text.includes("quais pastas")) return { chunks: [], toolUses: [{ name: "drive_folders", input: {} }] };
+        if (text.includes("arquiva o teste"))
+          return {
+            chunks: [],
+            toolUses: [{ name: "file_artifacts", input: { artifact_ids: [filing], folder: "Arquivo" } }],
+          };
         return { chunks: ["ok"] };
       },
     });
@@ -213,6 +219,15 @@ describe("the agent's tools", () => {
     await drainOutbox(f.db, f.handlers);
     expect(results.at(-1)).toContain("Clientes/Alliance — 1 file");
     expect(results.at(-1)).toContain("In no folder: 0 files.");
+
+    // Filing says what it did as counts, for the line under its step (`stepOutcome`): "1 arquivo salvo".
+    filing = row?.id ?? "";
+    await post("@dev arquiva o teste");
+    await drainOutbox(f.db, f.handlers);
+    const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "tool_result"));
+    const filed = steps.find((s) => (s.data as { name?: string }).name === "file_artifacts");
+    const filedData = filed?.data as { data?: { outcome?: unknown } } | undefined;
+    expect(filedData?.data?.outcome).toEqual({ code: "files_saved", count: 1 });
   });
 });
 

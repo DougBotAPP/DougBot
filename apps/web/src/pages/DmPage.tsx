@@ -1,37 +1,39 @@
 import type { DmTarget } from "@dougbot/client";
 import { addDm } from "@dougbot/client";
 import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audience";
-import { greetingSuggestions } from "@dougbot/client/lib/chat";
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
-import { Avatar, Button, EmptyState } from "@dougbot/ui";
+import { Avatar, Button, EmptyState, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AudienceChip } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
+import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
-import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
+import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
-import { HeaderSearch } from "@/components/search/HeaderSearch";
+import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
-import { CallButton } from "@/live-voice/LiveVoice";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
   const { t } = useTranslation();
+  const headerSearch = useHeaderSearch();
   const { org, me } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
@@ -106,7 +108,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     const sideSays = Boolean(side?.open && side.docked) || compact;
     return (
       <header className="channel__header">
-        <NavToggle />
+        <NavBack />
         {/* Who it is with and the header's glyphs: the glyphs go under a name that can't keep its line beside them. */}
         <div className="ac-actline channel__line">
           <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
@@ -120,8 +122,12 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 <span className="channel__name">{name}</span>
                 {agent && <AudienceChip agent={agent} />}
               </h1>
+              {agent && <AgentDoingLine agentId={agent.id} />}
               {agent && (
-                <span className="channel__topic channel__topic--line" data-right-hand={rightHand || undefined}>
+                <span
+                  className="channel__topic channel__topic--line channel__topic--role"
+                  data-right-hand={rightHand || undefined}
+                >
                   {rightHand
                     ? // Doug: a phone keeps the right hand's line to what it is, as it keeps every agent's to its role.
                       // With the rest the line took the whole row and the header's glyphs went under it, a second
@@ -142,15 +148,14 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           </DmWho>
           <div className="channel__acts">
             {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
-            {agent && <AgentTasksPill />}
+            {/* The docked pane's "Agora" already shows its work (the mock's header has only the toggle and the pill). */}
+            {agent && !side?.docked && <AgentTasksPill />}
             {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
               card gets the sidebar's head alone, so the way in stays for one who may still watch the computer. */}
             {/* Doug: the header leaves how it thinks to the side panel's Como pensa while that panel says it (open
               beside the chat, or one tap away on a phone), so the line of glyphs keeps to one row. */}
             {agent && !rightHand && !sideSays && <ModelPickerButton agent={agent} className="channel__brain" />}
             {agent && !rightHand && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
-            {/* A voice call with this agent or person (ADR doug-0006). */}
-            <CallButton channelId={dm.data.channelId} title={name} agents={agent ? [agent] : []} dmAgent={agent} />
             {/* The same field as a channel's, held to this DM. */}
             <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
             {side && (
@@ -166,6 +171,18 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 onClick={side.toggle}
               />
             )}
+            {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice call is the composer's waveform. */}
+            <ConversationPill
+              channelId={dm.data.channelId}
+              more={
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearch?.field)}>
+                    {t("places.header.search")}
+                  </MenuItem>
+                </>
+              }
+            />
           </div>
         </div>
       </header>
@@ -203,7 +220,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         lockedAction: agent ? <LetMeTalkButton agent={agent} /> : undefined,
         emptyText: agent ? t("dm.emptyAgent", agentGrammar(agent.name)) : undefined,
         emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name)) : t("chat.sayHiPerson", { name }),
-        suggestions: agent ? greetingSuggestions(t, agent.role) : [],
       }}
     />
   );

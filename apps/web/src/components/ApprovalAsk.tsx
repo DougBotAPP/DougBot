@@ -10,7 +10,7 @@ import {
   type LinePlace,
   runKeys,
 } from "@dougbot/client/lib/approval-card";
-import { aheadPhase } from "@dougbot/client/lib/approval-kind";
+import { aheadPhase, approvalAction } from "@dougbot/client/lib/approval-kind";
 import { approvalOriginShort, approvalWords } from "@dougbot/client/lib/approval-origin";
 import {
   aheadEndLine,
@@ -26,9 +26,9 @@ import {
 } from "@dougbot/client/lib/approval-words";
 import { changesWhenAsks } from "@dougbot/client/lib/approvals-level";
 import { formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
-import { Button } from "@dougbot/ui";
+import { Button, Dialog, Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AheadLine, ApproveAlways, CancelAhead } from "@/components/ApprovalItem";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
@@ -43,7 +43,15 @@ import {
   expiryText,
   RefuseBox,
 } from "@/pages/ApprovalsPage";
-import { type RequestAnswer, RequestCard, RequestFuse, useExpired } from "./RequestCard";
+import { approvalPictureId, usePictureUrl } from "@/pages/Decisions";
+import {
+  OutsideAsks,
+  type RequestAnswer,
+  RequestCard,
+  RequestFuse,
+  useAskRegistration,
+  useExpired,
+} from "./RequestCard";
 
 /** The whole time a request has (24 h when the row doesn't say): the fuse burns down over it. */
 const DAY_MS = 24 * 3_600_000;
@@ -63,6 +71,7 @@ export function ApprovalAsk({
   who,
   tail,
   summary = false,
+  headless = false,
 }: {
   approval: Approval;
   agent: Agent | undefined;
@@ -73,6 +82,8 @@ export function ApprovalAsk({
   tail?: ReactNode;
   /** One of a summary's cards: the line over them says what they are, so it has no header and no asking line. */
   summary?: boolean;
+  /** Inside the conversation card's "Ver antes": the dialog's title says what it is, so no header. */
+  headless?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -103,22 +114,12 @@ export function ApprovalAsk({
       agent={agent}
       runId={approval.runId}
       who={who}
-      label={t(
-        pending
-          ? "approval.group"
-          : approval.status === "approved"
-            ? "approval.groupDone"
-            : approval.status === "expired"
-              ? "approval.groupExpired"
-              : approval.status === "canceled"
-                ? "approval.groupCanceled"
-                : "approval.groupRefused",
-      )}
+      label={t(approvalGroupKey(approval, pending))}
       mine={approval.canDecide}
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
       answer={pending ? undefined : approvalAnswer(t, i18n.language, approval, me.user.id, members)}
       lead={why ?? (summary ? undefined : approvalAskLine(t, pending && approval.canDecide))}
-      headless={summary}
+      headless={summary || headless}
       preview={previewed ? <ApprovalPreview approval={approval} /> : undefined}
       object={{
         logo: <ConnectorMark approval={approval} />,
@@ -568,5 +569,129 @@ function GroupItem({
       )}
       {refusing && <RefuseBox approval={approval} agent={agent} onCancel={() => setRefusing(false)} />}
     </li>
+  );
+}
+
+/** A request that posts something (a social post, a scheduled publication): its yes reads "Pode postar". */
+const POSTS = /instagram|tiktok|linkedin|facebook|social|post_|_post|schedul|publish/;
+
+/** The yes of a conversation's card, in the mock's words: "Pode postar", "Pode enviar", else the action's verb. */
+function goLabel(t: TFunction, approval: Approval) {
+  const action = approvalAction(approval);
+  if (action === "send") return t("approval.go.send");
+  if ((action === "publish" || action === "other") && POSTS.test(`${approval.tool} ${approval.scope}`.toLowerCase()))
+    return t("approval.go.post");
+  return t(`approval.approve.${action}`);
+}
+
+/** What a request's card is called for a screen reader, by where it stands ("Pedido de autorização", "Pedido aprovado"…). */
+function approvalGroupKey(approval: Approval, pending: boolean) {
+  return pending
+    ? "approval.group"
+    : approval.status === "approved"
+      ? "approval.groupDone"
+      : approval.status === "expired"
+        ? "approval.groupExpired"
+        : approval.status === "canceled"
+          ? "approval.groupCanceled"
+          : "approval.groupRefused";
+}
+
+/**
+ * An approval in the conversation, as the mock draws it (docs/adr/doug-0055-redesign-vidro.md): the piece's picture
+ * (or a glass tile with the app's mark), its title, one line under it, then the yes in the request's own words ("Pode
+ * postar", held for high risk) and "Ver antes". Everything else the request says (why, the exact action, "Agora não",
+ * "Aprovar sempre", its deadline, "Mudar quando perguntar") is the full card, behind "Ver antes" in a dialog. Who
+ * can't decide reads who it waits for; decided, its line says how it ended.
+ */
+export function ApprovalCompact({
+  approval: row,
+  agent,
+  members,
+}: {
+  approval: Approval;
+  agent: Agent | undefined;
+  members: Map<string, Member>;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org, me } = useOrg();
+  const deciding = useApprovalsDeciding(org.id, [row.id]);
+  const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
+  const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
+  const [open, setOpen] = useState(false);
+  const picture = usePictureUrl(approvalPictureId(approval.params));
+  const [broken, setBroken] = useState(false);
+  const pending = approval.status === "pending";
+  const title = approvalTitle(t, approval);
+  const owner = agent?.ownerUserId ? members.get(agent.ownerUserId) : undefined;
+  const waits = approvalWaitsFor(approval, owner?.name);
+  const email = approval.email;
+  // Waiting for the viewer: the bar above the composer says it once the card leaves the screen, as any request's.
+  const root = useRef<HTMLDivElement>(null);
+  useAskRegistration(root, pending && approval.canDecide, {
+    id: approval.id,
+    kind: "approval",
+    agentId: agent?.id ?? approval.agentId,
+    runId: approval.runId,
+    what: title,
+  });
+  const line = pending
+    ? email
+      ? [email.to.join(", "), email.subject].filter(Boolean).join(" · ")
+      : approvalDetail(approval, i18n.language)
+    : [
+        decisionOutcome(t, approval, me.user.id, (id) => members.get(id)?.name),
+        approval.decidedAt && formatTime(i18n.language, approval.decidedAt),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled group, as the full card's (`RequestCard`)
+    <div
+      ref={root}
+      role="group"
+      aria-label={t(approvalGroupKey(approval, pending))}
+      className="vd-apc"
+      data-ask-id={pending ? approval.id : undefined}
+      data-status={approval.status}
+      aria-busy={deciding || undefined}
+    >
+      <div className="vd-apc__head">
+        {picture && !broken ? (
+          <img className="vd-apc__thumb" src={picture} alt="" onError={() => setBroken(true)} />
+        ) : (
+          <span className="vd-apc__thumb vd-apc__thumb--mark">
+            {email ? <Icon name="mail" size={20} aria-hidden="true" /> : <ConnectorMark approval={approval} />}
+          </span>
+        )}
+        <span className="vd-apc__text">
+          <b>{title}</b>
+          {line && <small>{inlineWords(line, "apc")}</small>}
+        </span>
+      </div>
+      <div className="vd-apc__acts">
+        {pending && approval.canDecide && <ApproveButton approval={approval} label={goLabel(t, approval)} />}
+        {pending && !approval.canDecide && (
+          <span className="vd-apc__wait">
+            {waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
+          </span>
+        )}
+        <Button size="sm" className="vd-apc__see" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {pending ? t("approval.seeFirst") : t("approval.seeDetails")}
+        </Button>
+      </div>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        width={560}
+        closeLabel={t("common.close")}
+        className="vd-apc-dialog"
+      >
+        <OutsideAsks>
+          <ApprovalAsk approval={row} agent={agent} members={members} headless />
+        </OutsideAsks>
+      </Dialog>
+    </div>
   );
 }

@@ -326,19 +326,13 @@ describe("the account menu", () => {
     localStorage.removeItem("agentes.signedOut");
   });
 
-  test("on a phone, the person on top opens the full-screen menu: Você (status, profile, account, Sair), then the workspace", async () => {
+  test("on a phone, the person's face opens the account sheet (phone.html's conta): me, Sua conta and Sair", async () => {
     onPhone();
     await go();
-    await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
-    await click(account());
-    const you = within(screen().getByRole("dialog")).getByRole("menu", { name: "Você" });
-    expect(you.textContent).toContain("Walter");
-    expect(names(within(you).getAllByRole("menuitem"))).toEqual([
-      "Definir status",
-      "Editar perfil",
-      "Sua conta",
-      "Sair",
-    ]);
-    expect(within(screen().getByRole("dialog")).getByRole("menu", { name: "Menu do workspace Acme" })).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Sua conta e o workspace" }));
+    const sheet = screen().getByRole("dialog", { name: "Sua conta e o workspace" });
+    expect(sheet.textContent).toContain("Walter");
+    expect(within(sheet).getByRole("button", { name: /Sua conta/ })).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: "Sair" })).toBeTruthy();
   });
 });

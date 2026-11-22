@@ -375,6 +375,13 @@ const KNOWN = {
   "phone.token_invalid": "errors.phone.tokenInvalid",
   "phone.unreachable": "errors.phone.unreachable",
   "phone.no_credits": "errors.phone.noCredits",
+  "phone.about_long": "errors.phone.aboutLong",
+  "phone.about_needed": "errors.phone.aboutNeeded",
+  "phone.no_doug": "errors.phone.noDoug",
+  "phone.no_line": "errors.phone.noLine",
+  "phone.not_allowed": "errors.phone.notAllowed",
+  "phone.number_invalid": "errors.phone.numberInvalid",
+  "phone.number_needed": "errors.phone.numberNeeded",
   // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
   "media.ref_too_large": "errors.media.refTooLarge",
   "media.ref_type": "errors.media.refType",

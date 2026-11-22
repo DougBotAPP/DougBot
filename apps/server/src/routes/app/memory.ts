@@ -170,6 +170,10 @@ const Proposal = z
     askedAt: z.string().nullable().openapi({
       description: 'When the person who asked sent it to whoever may decide it (`POST …/ask`, "Pedir a um admin").',
     }),
+    routine: z.object({ name: z.string() }).nullable().openapi({
+      description:
+        "An idea that is a routine to make (Decisões' team ideas): accepting it makes this routine as you, on the agent, and leaves its text as it is. Null: a change of text, role, access or settings.",
+    }),
     undoActionId: z.string().nullable().openapi({
       description:
         "`agent_settings` once applied: its receipt on the card, for Desfazer (`POST …/agent-actions/{id}/undo`).",
@@ -465,6 +469,7 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
         ? { userId: r.requestedByUserId, name: users.get(r.requestedByUserId) ?? "" }
         : null,
       askedAt: r.askedAt ? r.askedAt.toISOString() : null,
+      routine: r.routine ? { name: r.routine.name } : null,
       undoActionId: receiptOf.get(r.id) ?? null,
       title: TITLE[r.target](r.target === "skill" ? (r.access?.[0]?.label ?? "") : name),
       ...proposalWhy(r, sourceItems),

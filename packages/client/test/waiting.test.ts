@@ -25,6 +25,15 @@ test("only this conversation's items whose card isn't loaded count; a thread's v
   expect(waitingAway(undefined, "c1", null, loaded)).toEqual([]);
 });
 
+test("what an earlier session left waiting isn't this session's line: it is behind Sessões anteriores and in Decisões", () => {
+  const items = [
+    { ...item("before", { channelId: "c1", messageId: "m-before" }), since: "2026-01-05T09:00:00.000Z" },
+    { ...item("now", { channelId: "c1", messageId: "m-now" }), since: "2026-01-05T11:00:00.000Z" },
+  ];
+  expect(waitingAway(items, "c1", null, new Set(), "2026-01-05T10:00:00.000Z").map((i) => i.id)).toEqual(["now"]);
+  expect(waitingAway(items, "c1", null, new Set(), null).map((i) => i.id)).toEqual(["before", "now"]);
+});
+
 test("an item opens as its inbox row: same id, kind, asker and source", () => {
   const n = waitingNotification(item("q", { channelId: "c1", messageId: "m1", questionId: "q1" }));
   expect(n).toMatchObject({

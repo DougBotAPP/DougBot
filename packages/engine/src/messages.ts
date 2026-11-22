@@ -1981,7 +1981,8 @@ const longWorkOf = (m: Message, works: Map<string, WorkView>) => {
 /** Message views with what lists carry: receipts, usage, reactions, memory marks, pins, wiki links. */
 export const withMessageDetails = (db: Database, orgId: string, list: Message[]) => withReceipts(db, orgId, list);
 
-async function withReceipts(db: Database, orgId: string, list: Message[]): Promise<MessageView[]> {
+/** Messages as the apps read them (receipts and the rest), for a list read elsewhere (a session's view). */
+export async function withReceipts(db: Database, orgId: string, list: Message[]): Promise<MessageView[]> {
   const agentMessageIds = list.flatMap((m) => (m.authorType === "agent" ? [m.id] : []));
   const workIds = list.flatMap((m) => {
     const id = (m.meta.longWork as { id?: unknown } | undefined)?.id;
