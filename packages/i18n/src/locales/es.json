@@ -24806,7 +24806,17 @@
       "reopened": "Sesión reabierta",
       "messages_one": "{{count}} mensaje",
       "messages_many": "{{count}} mensajes",
-      "messages_other": "{{count}} mensajes"
+      "messages_other": "{{count}} mensajes",
+      "startedBy": "{{name}} empezó una nueva sesión",
+      "startedByYou": "Empezaste una nueva sesión",
+      "startedNote": "Los agentes empiezan de cero aquí. Lo que importaba antes queda en su memoria.",
+      "notAllowed": "Solo quien puede escribir en esta conversación puede empezar una nueva sesión en ella.",
+      "summarizing": "Escribiendo el resumen de esta sesión…",
+      "summaryFailed": "No se pudo escribir el resumen de esta sesión. Todos los mensajes están aquí.",
+      "decided": "Decidido",
+      "stillOpen": "Pendiente",
+      "files": "Archivos",
+      "messagesTitle": "Mensajes"
     },
     "call": {
       "me": "Llámame",

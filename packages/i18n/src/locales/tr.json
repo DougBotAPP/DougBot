@@ -24100,7 +24100,17 @@
       "continue": "Bu oturuma devam et",
       "reopened": "Oturum yeniden açıldı",
       "messages_other": "{{count}} mesaj",
-      "messages_one": "{{count}} mesaj"
+      "messages_one": "{{count}} mesaj",
+      "startedBy": "{{name}} yeni bir oturum başlattı",
+      "startedByYou": "Yeni bir oturum başlattın",
+      "startedNote": "Ajanlar burada sıfırdan başlar. Önceden önemli olan şeyler hafızalarında kalır.",
+      "notAllowed": "Bu sohbette yeni bir oturumu yalnızca burada yazabilenler başlatabilir.",
+      "summarizing": "Bu oturumun özeti yazılıyor…",
+      "summaryFailed": "Bu oturumun özeti yazılamadı. Tüm mesajlar burada.",
+      "decided": "Kararlaştırılan",
+      "stillOpen": "Hâlâ açık",
+      "files": "Dosyalar",
+      "messagesTitle": "Mesajlar"
     },
     "call": {
       "me": "Beni ara",

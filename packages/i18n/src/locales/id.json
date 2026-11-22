@@ -23569,7 +23569,17 @@
       "untitled": "Sesi tanpa judul",
       "continue": "Lanjutkan sesi ini",
       "reopened": "Sesi dibuka lagi",
-      "messages_other": "{{count}} pesan"
+      "messages_other": "{{count}} pesan",
+      "startedBy": "{{name}} memulai sesi baru",
+      "startedByYou": "Anda memulai sesi baru",
+      "startedNote": "Agen mulai dari awal di sini. Yang penting sebelumnya tetap ada di ingatan mereka.",
+      "notAllowed": "Hanya orang yang bisa menulis di percakapan ini yang bisa memulai sesi baru di sini.",
+      "summarizing": "Menulis ringkasan sesi ini…",
+      "summaryFailed": "Ringkasan sesi ini tidak bisa ditulis. Semua pesannya ada di sini.",
+      "decided": "Diputuskan",
+      "stillOpen": "Masih terbuka",
+      "files": "File",
+      "messagesTitle": "Pesan"
     },
     "call": {
       "me": "Telepon saya",

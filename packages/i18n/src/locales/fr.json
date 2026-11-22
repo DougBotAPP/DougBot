@@ -24955,7 +24955,17 @@
       "reopened": "Session rouverte",
       "messages_one": "{{count}} message",
       "messages_many": "{{count}} messages",
-      "messages_other": "{{count}} messages"
+      "messages_other": "{{count}} messages",
+      "startedBy": "{{name}} a commencé une nouvelle session",
+      "startedByYou": "Vous avez commencé une nouvelle session",
+      "startedNote": "Les agents repartent de zéro ici. Ce qui comptait avant reste dans leur mémoire.",
+      "notAllowed": "Seules les personnes qui peuvent écrire dans cette conversation peuvent y commencer une nouvelle session.",
+      "summarizing": "Rédaction du résumé de cette session…",
+      "summaryFailed": "Le résumé de cette session n'a pas pu être rédigé. Tous les messages sont ici.",
+      "decided": "Décidé",
+      "stillOpen": "Encore ouvert",
+      "files": "Fichiers",
+      "messagesTitle": "Les messages"
     },
     "call": {
       "me": "Appelez-moi",

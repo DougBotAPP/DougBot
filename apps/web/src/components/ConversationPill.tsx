@@ -1,5 +1,6 @@
 import type { ConversationSession, Message } from "@dougbot/client";
 import {
+  sessionTitle,
   useCurrentSession,
   useMessages,
   usePhoneCallReadiness,
@@ -117,7 +118,7 @@ function SessionsDialog({ channelId, onClose }: { channelId: string; onClose: ()
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={picked ? (picked.title ?? t("places.session.untitled")) : t("places.session.earlier")}
+      title={picked ? (sessionTitle(picked) ?? t("places.session.untitled")) : t("places.session.earlier")}
       closeLabel={t("common.close")}
       width={520}
     >
@@ -132,10 +133,13 @@ function SessionsDialog({ channelId, onClose }: { channelId: string; onClose: ()
               {earlier.map((s) => (
                 <li key={s.id ?? "first"}>
                   <button type="button" className="vd-sessions__row" onClick={() => setPicked(s)}>
-                    <span className="vd-sessions__title">{s.title ?? t("places.session.untitled")}</span>
+                    <span className="vd-sessions__title">{sessionTitle(s) ?? t("places.session.untitled")}</span>
                     <span className="vd-sessions__meta">
                       {when(s.startedAt, i18n.language)} · {t("places.session.messages", { count: s.messages })}
                     </span>
+                    {s.summary?.status === "done" && s.summary.text && (
+                      <span className="vd-sessions__summary">{s.summary.text}</span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -168,6 +172,10 @@ function SessionView({
   return (
     <>
       <DialogBody>
+        <SessionSummaryCard session={session} />
+        {session.summary?.status === "done" && session.summary.text && (
+          <h3 className="vd-sessionview__heading">{t("places.session.messagesTitle")}</h3>
+        )}
         <ol className="vd-sessionview">
           {(messages.data ?? []).map((m) => (
             <li key={m.id} className="vd-sessionview__msg">
@@ -198,6 +206,65 @@ function SessionView({
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/**
+ * What a closed session left (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21): its summary, what
+ * was decided, what is still open and its files; "Escrevendo o resumo…" while the job writes it, and one quiet line
+ * when it couldn't (the job keeps trying, and the summary replaces the line once written).
+ */
+export function SessionSummaryCard({ session }: { session: ConversationSession }) {
+  const { t } = useTranslation();
+  const summary = session.summary;
+  if (!summary || summary.status === "empty") return null;
+  if (summary.status === "pending") return <p className="vd-muted vd-sessionsum">{t("places.session.summarizing")}</p>;
+  if (summary.status === "failed" || !summary.text)
+    return <p className="vd-muted vd-sessionsum">{t("places.session.summaryFailed")}</p>;
+  const lists: [string, string[]][] = [
+    [t("places.session.decided"), summary.decisions],
+    [t("places.session.stillOpen"), summary.openItems],
+    [t("places.session.files"), summary.files],
+  ];
+  return (
+    <div className="vd-sessionsum vd-card">
+      <p>{summary.text}</p>
+      {lists.map(([label, items]) =>
+        items.length > 0 ? (
+          <div key={label} className="vd-sessionsum__list">
+            <b>{label}</b>
+            <ul>
+              {items.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+/**
+ * The quiet line at the top of a session someone started with the pencil: who started it (in a channel it is
+ * everyone's) and that the agents start fresh with their memory.
+ */
+export function SessionStartLine({ session, meId }: { session: ConversationSession; meId: string }) {
+  const { t, i18n } = useTranslation();
+  const by = session.startedBy;
+  return (
+    <div className="vd-sessionline" role="note">
+      <span className="vd-sessionline__who">
+        {by?.id === meId
+          ? t("places.session.startedByYou")
+          : by?.name
+            ? t("places.session.startedBy", { name: by.name })
+            : t("places.session.new")}
+        {" · "}
+        {when(session.startedAt, i18n.language)}
+      </span>
+      <span className="vd-sessionline__note">{t("places.session.startedNote")}</span>
+    </div>
   );
 }
 

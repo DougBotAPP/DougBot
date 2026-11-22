@@ -58461,6 +58461,36 @@
   "places.session.reopened": {
     "value": "Session reopened"
   },
+  "places.session.startedBy": {
+    "value": "{{name}} started a new session"
+  },
+  "places.session.startedByYou": {
+    "value": "You started a new session"
+  },
+  "places.session.startedNote": {
+    "value": "The agents start fresh here. What mattered before stays in their memory."
+  },
+  "places.session.notAllowed": {
+    "value": "Only people who can write in this conversation can start a new session in it."
+  },
+  "places.session.summarizing": {
+    "value": "Writing this session's summary…"
+  },
+  "places.session.summaryFailed": {
+    "value": "This session's summary couldn't be written. Its messages are all here."
+  },
+  "places.session.decided": {
+    "value": "Decided"
+  },
+  "places.session.stillOpen": {
+    "value": "Still open"
+  },
+  "places.session.files": {
+    "value": "Files"
+  },
+  "places.session.messagesTitle": {
+    "value": "Messages"
+  },
   "places.call.me": {
     "value": "Call me"
   },

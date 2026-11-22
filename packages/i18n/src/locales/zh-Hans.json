@@ -23652,7 +23652,17 @@
       "untitled": "未命名会话",
       "continue": "继续此会话",
       "reopened": "会话已重新打开",
-      "messages_other": "{{count}} 条消息"
+      "messages_other": "{{count}} 条消息",
+      "startedBy": "{{name}} 开始了新会话",
+      "startedByYou": "你开始了新会话",
+      "startedNote": "智能体在这里从头开始。之前重要的内容会留在它们的记忆里。",
+      "notAllowed": "只有能在这个对话里发言的人，才能在这里开始新会话。",
+      "summarizing": "正在写这次会话的摘要…",
+      "summaryFailed": "无法写出这次会话的摘要。所有消息都在这里。",
+      "decided": "已决定",
+      "stillOpen": "待处理",
+      "files": "文件",
+      "messagesTitle": "消息"
     },
     "call": {
       "me": "给我打电话",

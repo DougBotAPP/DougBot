@@ -24356,7 +24356,17 @@
       "continue": "Deze sessie voortzetten",
       "reopened": "Sessie heropend",
       "messages_one": "{{count}} bericht",
-      "messages_other": "{{count}} berichten"
+      "messages_other": "{{count}} berichten",
+      "startedBy": "{{name}} is een nieuwe sessie begonnen",
+      "startedByYou": "Je bent een nieuwe sessie begonnen",
+      "startedNote": "De agents beginnen hier opnieuw. Wat eerder belangrijk was, blijft in hun geheugen.",
+      "notAllowed": "Alleen wie in dit gesprek mag schrijven, kan er een nieuwe sessie in beginnen.",
+      "summarizing": "De samenvatting van deze sessie wordt geschreven…",
+      "summaryFailed": "De samenvatting van deze sessie kon niet worden geschreven. Alle berichten staan hier.",
+      "decided": "Besloten",
+      "stillOpen": "Nog open",
+      "files": "Bestanden",
+      "messagesTitle": "Berichten"
     },
     "call": {
       "me": "Bel mij",

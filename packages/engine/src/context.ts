@@ -73,6 +73,7 @@ import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { othersHere } from "./run-inbox";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
+import { earlierSessionsBlock } from "./session-compaction";
 import { stretchCardOf } from "./stretch";
 import { channelReaderSql, channelReadersSql } from "./task-access";
 import { taskConversationOf, taskOfThread } from "./task-conversation";
@@ -777,6 +778,10 @@ export async function buildRunContext(
   const session = background
     ? null
     : await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt).catch(() => null);
+  // What the sessions closed before this one left (their compacted summaries), never their messages.
+  const earlierSessions = session
+    ? earlierSessionsBlock(db, run.orgId, run.channelId, session.from).catch(() => null)
+    : null;
   const rootTime = rootIsTrigger
     ? sql`${trigger.createdAt.toISOString()}::timestamptz`
     : sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`;
@@ -933,6 +938,10 @@ export async function buildRunContext(
         join agents a on a.id = r.agent_id
         join channels c on c.id = r.channel_id
         where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
+          ${
+            // A new session starts fresh: what was done here before it is in its summary and memory, not here.
+            session ? sql`and r.created_at >= ${session.from.toISOString()}::timestamptz` : sql``
+          }
           ${
             channel.kind !== "channel"
               ? sql``
@@ -1271,6 +1280,7 @@ export async function buildRunContext(
           },
         ]
       : []),
+    ...(earlierSessions ? await earlierSessions.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
     ...(briefing ? await briefing.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
     ...(issueBrief ? [{ conversation: true, text: issueBrief }] : []),
     ...(fileBrief ? [{ conversation: true, text: fileBrief }] : []),

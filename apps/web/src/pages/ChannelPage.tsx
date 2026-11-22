@@ -328,6 +328,7 @@ import {
   useConsultGroups,
   useReplyConsults,
 } from "@/components/ConsultGroup";
+import { SessionStartLine } from "@/components/ConversationPill";
 import { CorrectionAsk } from "@/components/CorrectionAsk";
 import { type ChannelActions, ChannelActionsContext, useChannelActions } from "@/components/channel-actions";
 import { DatePill, type DatePillHandle } from "@/components/DatePill";
@@ -1342,6 +1343,16 @@ function ChannelView({
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the screen shows the current session only, so older
   // pages stop at its earliest stretch.
   const session = useCurrentSession(org.id, chrome?.panel ? null : channel.id);
+  // A session someone started: an empty screen with its quiet line, no intro, setup card or suggestions.
+  const inNewSession = session !== null && !thread;
+  // Its quiet line for the Timeline (memoized: the Timeline redraws only when what it shows changes).
+  const sessionStart = useMemo(
+    () =>
+      inNewSession && session
+        ? { at: session.startedAt, line: <SessionStartLine session={session} meId={me.user.id} /> }
+        : undefined,
+    [inNewSession, session, me.user.id],
+  );
   const sessionFloor = session
     ? [session.startedAt, ...session.spans.map((s) => s.from)].reduce((a, b) => (b < a ? b : a))
     : null;
@@ -2778,7 +2789,7 @@ function ChannelView({
                         onClose={arrival.close}
                       />
                     )}
-                    {!chrome && isMember && !arriving && (
+                    {!chrome && isMember && !arriving && !inNewSession && (
                       <ChannelWelcome channelId={channel.id} messages={messages.data} agents={channelAgents} />
                     )}
 
@@ -2880,7 +2891,10 @@ function ChannelView({
                             {/* Pushes short channels down, next to the composer. */}
                             <div className="channel__spacer" aria-hidden="true" />
                             {chrome?.top}
-                            {intro}
+                            {/* A session someone started opens clean: its line shows only below messages of this same view
+                                (the Timeline's `sessionStart`), never as the first thing on the screen: earlier sessions are
+                                behind "Sessões anteriores". */}
+                            {inNewSession ? null : intro}
                             {messages.isLoading && <LoadingConversation />}
                             {messages.isError && !messages.data && (
                               <ErrorState error={messages.error} onRetry={() => void messages.refetch()} />
@@ -2890,6 +2904,7 @@ function ChannelView({
                               slots.length === 0 &&
                               !thread &&
                               !adjusting &&
+                              !inNewSession &&
                               !intro && (
                                 <div className="channel__empty">
                                   <EmptyState
@@ -2943,6 +2958,7 @@ function ChannelView({
                                   seenId={thread ? null : seenId}
                                   marks={contextMarkIds}
                                   progressive={opensAtEnd}
+                                  sessionStart={sessionStart}
                                 />
                                 {/* Under the last message: the quiet line of what an agent is doing (ActivityBar). */}
                                 <div className="vd-inl-slot" ref={setInlineSlot} />
@@ -3457,6 +3473,7 @@ const Timeline = memo(function Timeline({
   seenId = null,
   marks,
   progressive = false,
+  sessionStart,
 }: {
   items: ReturnType<typeof buildTimeline>;
   /** The first page loaded: rows from then on slide in. */
@@ -3478,6 +3495,11 @@ const Timeline = memo(function Timeline({
   seenId?: string | null;
   /** Messages that are a thread's context and still in the channel: the gutter mark. */
   marks: ReadonlySet<string>;
+  /**
+   * The current session's start, when someone started one: its line goes before the session's first message, only
+   * where messages of this view are drawn above it (a session that continued an earlier one's), never on top.
+   */
+  sessionStart?: { at: string; line: ReactNode };
   /** It opens at its end: the last rows are drawn first, the ones above them right after (`FIRST_ROWS`). */
   progressive?: boolean;
 }) {
@@ -3615,6 +3637,7 @@ const Timeline = memo(function Timeline({
       />
     );
   };
+  let sessionPlaced = false;
   for (const [at, item] of items.entries()) {
     if (at < from) continue;
     const grouped = item.kind === "message" && item.grouped && !afterUnshown();
@@ -3640,6 +3663,10 @@ const Timeline = memo(function Timeline({
     }
     if (item.kind !== "message") continue;
     const m = item.message;
+    if (sessionStart && !sessionPlaced && m.createdAt >= sessionStart.at) {
+      sessionPlaced = true;
+      if (rows.some((r) => r.props.message)) rows.push(<Fragment key="session-start">{sessionStart.line}</Fragment>);
+    }
     const special = threadRow(item.key, m);
     if (special) {
       rows.push(special);

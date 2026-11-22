@@ -23466,7 +23466,17 @@
       "untitled": "無題のセッション",
       "continue": "このセッションを続ける",
       "reopened": "セッションを再開しました",
-      "messages_other": "{{count}} 件のメッセージ"
+      "messages_other": "{{count}} 件のメッセージ",
+      "startedBy": "{{name}}さんが新しいセッションを始めました",
+      "startedByYou": "新しいセッションを始めました",
+      "startedNote": "エージェントはここでゼロから始めます。それまでの大事なことは記憶に残ります。",
+      "notAllowed": "この会話に書き込める人だけが、新しいセッションを始められます。",
+      "summarizing": "このセッションの要約を書いています…",
+      "summaryFailed": "このセッションの要約を書けませんでした。メッセージはすべてここにあります。",
+      "decided": "決まったこと",
+      "stillOpen": "未完了",
+      "files": "ファイル",
+      "messagesTitle": "メッセージ"
     },
     "call": {
       "me": "自分に電話",

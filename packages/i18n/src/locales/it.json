@@ -24964,7 +24964,17 @@
       "reopened": "Sessione riaperta",
       "messages_one": "{{count}} messaggio",
       "messages_many": "{{count}} messaggi",
-      "messages_other": "{{count}} messaggi"
+      "messages_other": "{{count}} messaggi",
+      "startedBy": "{{name}} ha iniziato una nuova sessione",
+      "startedByYou": "Hai iniziato una nuova sessione",
+      "startedNote": "Gli agenti ripartono da zero qui. Quello che contava prima resta nella loro memoria.",
+      "notAllowed": "Solo chi può scrivere in questa conversazione può iniziarvi una nuova sessione.",
+      "summarizing": "Sto scrivendo il riepilogo di questa sessione…",
+      "summaryFailed": "Non è stato possibile scrivere il riepilogo di questa sessione. Tutti i messaggi sono qui.",
+      "decided": "Deciso",
+      "stillOpen": "Ancora aperto",
+      "files": "File",
+      "messagesTitle": "Messaggi"
     },
     "call": {
       "me": "Chiamami",
