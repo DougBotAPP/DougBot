@@ -23659,7 +23659,9 @@
         "picked": "Podniesiono: {{title}}.",
         "moved": "{{title}}: {{group}}, {{position}} z {{total}}.",
         "dropped": "Upuszczono {{title}} w: {{group}}.",
-        "canceled": "{{title}} wraca na miejsce."
+        "canceled": "{{title}} wraca na miejsce.",
+        "dateMoved": "Data przeniesiona na {{day}}",
+        "undo": "Cofnij"
       }
     },
     "calendar": {

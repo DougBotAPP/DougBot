@@ -21639,7 +21639,9 @@
         "picked": "{{title}} 카드를 집었어요.",
         "moved": "{{title}}: {{group}}, {{total}}개 중 {{position}}번째.",
         "dropped": "{{title}} 카드를 {{group}}에 내려놓았어요.",
-        "canceled": "{{title}} 카드가 제자리로 돌아갔어요."
+        "canceled": "{{title}} 카드가 제자리로 돌아갔어요.",
+        "dateMoved": "날짜를 {{day}}(으)로 옮겼어요",
+        "undo": "실행 취소"
       }
     },
     "calendar": {

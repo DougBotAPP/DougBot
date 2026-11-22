@@ -23041,6 +23041,8 @@ export const en = {
         moved: "{{title}}: {{group}}, {{position}} of {{total}}.",
         dropped: "{{title}} dropped in {{group}}.",
         canceled: "{{title}} went back.",
+        dateMoved: "Date moved to {{day}}",
+        undo: "Undo",
       },
     },
     calendar: {

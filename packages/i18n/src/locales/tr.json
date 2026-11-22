@@ -22242,7 +22242,9 @@
         "picked": "{{title}} alındı.",
         "moved": "{{title}}: {{group}}, {{position}}/{{total}}.",
         "dropped": "{{title}} şuraya bırakıldı: {{group}}.",
-        "canceled": "{{title}} yerine döndü."
+        "canceled": "{{title}} yerine döndü.",
+        "dateMoved": "Tarih {{day}} tarihine taşındı",
+        "undo": "Geri al"
       }
     },
     "calendar": {

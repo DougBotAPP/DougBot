@@ -416,35 +416,8 @@ export function listSpan(cards: readonly { postOn: string | null }[]): { from: s
   return from && to ? { from, to } : null;
 }
 
-/** A `YYYY-MM-DD` as a count of days, and back: the arithmetic of a move by whole weeks, free of time zones. */
-const dayCount = (ymd: string) =>
-  Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))) / 86_400_000;
-const dayOfCount = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
-
-/**
- * The date a card takes when it is carried to another list of the schedule (docs/adr/doug-0057-redesign-vidro-celular.md,
- * "A card carried to another week"): the lists are weeks, so in a list whose posts fall within one week it goes out on
- * the same weekday of that week, at the same time ("5 dez → 12 dez"). Null when it keeps its date: the list holds no
- * dated post or spans more than a week, the card is already in that week, its date isn't a day (written in words), or
- * it isn't the team's to move any more (sent to the portal, finished, a material). `list`: the list's cards; the card
- * itself, if it is among them, doesn't count.
- */
-export function weekMoveOf(
-  card: Pick<PlanCard, "id" | "date" | "item" | "done" | "material">,
-  list: readonly Pick<PlanCard, "id" | "postOn">[],
-): string | null {
-  if (card.material || card.done || card.item || !card.date) return null;
-  const day = portalDayOf(card.date);
-  const span = listSpan(list.filter((c) => c.id !== card.id));
-  if (!day || !span) return null;
-  const from = dayCount(span.from);
-  const to = dayCount(span.to);
-  if (to - from > 6) return null;
-  const weeks = Math.round(((from + to) / 2 - dayCount(day)) / 7);
-  if (weeks === 0) return null;
-  // Only the day changes: its time, and whatever else the portal wrote after it, stay as they were.
-  return `${dayOfCount(dayCount(day) + weeks * 7)}${card.date.slice(10)}`;
-}
+/** The date a card carried to another week takes: the web's and the phone's one rule (`@dougbot/client/lib/portal-week`). */
+export { weekMoveOf } from "@dougbot/client/lib/portal-week";
 
 /** A day (`YYYY-MM-DD`, or with its time) as the card's badge says it: "3 dez", "3 Dec", with no dot or year. */
 export function shortDay(locale: string, date: string): string {

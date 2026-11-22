@@ -23071,7 +23071,9 @@
         "picked": "Scheda presa: {{title}}.",
         "moved": "{{title}}: {{group}}, {{position}} di {{total}}.",
         "dropped": "{{title}} rilasciata in {{group}}.",
-        "canceled": "{{title}} è tornata al suo posto."
+        "canceled": "{{title}} è tornata al suo posto.",
+        "dateMoved": "Data spostata al {{day}}",
+        "undo": "Annulla"
       }
     },
     "calendar": {

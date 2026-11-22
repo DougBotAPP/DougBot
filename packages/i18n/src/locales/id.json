@@ -21749,7 +21749,9 @@
         "picked": "{{title}} diambil.",
         "moved": "{{title}}: {{group}}, {{position}} dari {{total}}.",
         "dropped": "{{title}} diletakkan di {{group}}.",
-        "canceled": "{{title}} kembali ke tempatnya."
+        "canceled": "{{title}} kembali ke tempatnya.",
+        "dateMoved": "Tanggal dipindah ke {{day}}",
+        "undo": "Urungkan"
       }
     },
     "calendar": {

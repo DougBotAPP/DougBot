@@ -105,6 +105,19 @@ describe("the redesign's portal board (docs/adr/doug-0057-redesign-vidro-celular
     expect(weekMoveOf({ ...card, date: "2026-12-29" }, [{ id: "a", postOn: "2027-01-05" }])).toBe("2027-01-05");
   });
 
+  test("a card with no date yet takes that week's first working day, Monday", () => {
+    const card = { id: "c", date: null, item: null, done: false, material: false };
+    // 10 to 12 Dec 2026 (Thursday to Saturday): that week's Monday is 7 Dec.
+    expect(
+      weekMoveOf(card, [
+        { id: "a", postOn: "2026-12-10" },
+        { id: "b", postOn: "2026-12-12T09:00" },
+      ]),
+    ).toBe("2026-12-07");
+    // A list with no dated post says no week.
+    expect(weekMoveOf(card, [{ id: "a", postOn: null }])).toBeNull();
+  });
+
   test("a card keeps its date where the list isn't one other week, or the card isn't the team's to move", () => {
     const card = { id: "c", date: "2026-12-05", item: null, done: false, material: false };
     const week2 = [{ id: "a", postOn: "2026-12-10" }];
@@ -125,8 +138,7 @@ describe("the redesign's portal board (docs/adr/doug-0057-redesign-vidro-celular
     ).toBeNull();
     // Its own date in the list doesn't count.
     expect(weekMoveOf(card, [{ id: "c", postOn: "2026-12-05" }, ...week2])).toBe("2026-12-12");
-    // No day, words, sent to the portal, finished, a material.
-    expect(weekMoveOf({ ...card, date: null }, week2)).toBeNull();
+    // Words, sent to the portal, finished, a material.
     expect(weekMoveOf({ ...card, date: "semana que vem" }, week2)).toBeNull();
     expect(weekMoveOf({ ...card, item: "post-1" }, week2)).toBeNull();
     expect(weekMoveOf({ ...card, done: true }, week2)).toBeNull();

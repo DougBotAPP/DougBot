@@ -22914,7 +22914,9 @@
         "picked": "Tomaste {{title}}.",
         "moved": "{{title}}: {{group}}, {{position}} de {{total}}.",
         "dropped": "{{title}} quedó en {{group}}.",
-        "canceled": "{{title}} volvió a su lugar."
+        "canceled": "{{title}} volvió a su lugar.",
+        "dateMoved": "Fecha movida al {{day}}",
+        "undo": "Deshacer"
       }
     },
     "calendar": {

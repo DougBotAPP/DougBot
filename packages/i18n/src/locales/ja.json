@@ -21647,7 +21647,9 @@
         "picked": "{{title}} を持ち上げました。",
         "moved": "{{title}}：{{group}}、{{total}} 件中 {{position}} 番目。",
         "dropped": "{{title}} を {{group}} に置きました。",
-        "canceled": "{{title}} は元の位置に戻りました。"
+        "canceled": "{{title}} は元の位置に戻りました。",
+        "dateMoved": "日付を {{day}} に移動しました",
+        "undo": "元に戻す"
       }
     },
     "calendar": {

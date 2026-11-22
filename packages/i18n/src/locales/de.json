@@ -22313,7 +22313,9 @@
         "picked": "{{title}} aufgenommen.",
         "moved": "{{title}}: {{group}}, {{position}} von {{total}}.",
         "dropped": "{{title}} in {{group}} abgelegt.",
-        "canceled": "{{title}} ist wieder am alten Platz."
+        "canceled": "{{title}} ist wieder am alten Platz.",
+        "dateMoved": "Datum auf den {{day}} verschoben",
+        "undo": "Rückgängig"
       }
     },
     "calendar": {

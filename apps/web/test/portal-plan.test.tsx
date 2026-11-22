@@ -1080,3 +1080,70 @@ describe("the client's materials (ADR 9001 §20)", () => {
     expect(lists()).toEqual(["Acessos", "Marca"]);
   });
 });
+
+// A card carried to another week (docs/adr/doug-0057-redesign-vidro-celular.md item 9, the web as the phone): the
+// lists are weeks, so it goes out on that week's same weekday and time (`weekMoveOf`, packages/client).
+describe("a card carried to another week takes that week's date", () => {
+  const weeks = (portal: FakePortal) => {
+    fill(portal);
+    portal.cards = [
+      portalCard({
+        id: "c-000011",
+        client: "acme",
+        title: "Reel do treino",
+        list: "l-000001",
+        order: 1,
+        date: "2026-11-04T18:00",
+      }),
+      portalCard({
+        id: "c-000012",
+        client: "acme",
+        title: "Carrossel",
+        list: "l-000001",
+        order: 2,
+        date: "2026-11-05",
+        item: "p1",
+      }),
+      portalCard({ id: "c-000013", client: "acme", title: "Story", list: "l-000002", order: 1, date: "2026-11-11" }),
+      portalCard({ id: "c-000014", client: "acme", title: "Ideia solta", order: 5 }),
+    ];
+  };
+  const moveTo = async (title: string, to: string) => {
+    const menu = await openMenu(within(card(title)).getByRole("button", { name: `Ações: ${title}` }));
+    await click(within(menu).getByRole("menuitem", { name: `Mover para ${to}` }));
+  };
+
+  test("same weekday and time a week on, with a short toast whose Desfazer puts back the list, order and date", async () => {
+    const { state } = await go(PLAN, withPortal(), weeks);
+    await moveTo("Reel do treino", "Semana 09 a 13/11");
+    const [moved] = calls(state, "portal.updateCard");
+    expect(moved?.[1]).toBe("c-000011");
+    expect(moved?.[2]).toMatchObject({ list: "l-000002", date: "2026-11-11T18:00" });
+    expect(document.body.textContent).toContain("Data movida para 11/11");
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    expect(calls(state, "portal.updateCard")[1]?.[2]).toEqual({ list: "l-000001", order: 1, date: "2026-11-04T18:00" });
+  });
+
+  test("a card with no date takes the week's first working day; one sent to the portal keeps its date", async () => {
+    const { state } = await go(PLAN, withPortal(), weeks);
+    await moveTo("Ideia solta", "Semana 09 a 13/11");
+    // 11 Nov 2026 is a Wednesday: that week's Monday is the 9th.
+    expect(calls(state, "portal.updateCard")[0]?.[2]).toMatchObject({ list: "l-000002", date: "2026-11-09" });
+    await moveTo("Carrossel", "Semana 09 a 13/11");
+    const sent = calls(state, "portal.updateCard").at(-1)?.[2] as Record<string, unknown>;
+    expect(sent.list).toBe("l-000002");
+    expect("date" in sent).toBe(false);
+  });
+
+  test("a card moved inside its own week's list keeps its date", async () => {
+    const { state } = await go(PLAN, withPortal(), weeks);
+    const face = card("Reel do treino");
+    face.focus();
+    await key(face, " ");
+    await key(document.activeElement ?? face, "ArrowDown");
+    await key(document.activeElement ?? face, " ");
+    const sent = calls(state, "portal.updateCard").at(-1)?.[2] as Record<string, unknown>;
+    expect(sent.list).toBe("l-000001");
+    expect("date" in sent).toBe(false);
+  });
+});

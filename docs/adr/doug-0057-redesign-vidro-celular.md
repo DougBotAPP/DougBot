@@ -85,3 +85,17 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
   our bar on every phone.
 - The look can't be checked here (no simulator or emulator on the build server): the shapes, sizes and rules are unit
   tested, and the real-device pass is listed in the pull request.
+
+## Addendum 2026-11-22: a card carried to another week, on the web too
+
+Item 9's rule is now one helper for both apps, `weekMoveOf` in `packages/client/src/lib/portal-week.ts`, and the web's
+Cronograma follows it (`moveTo` in `apps/web/src/components/portal/PlanBoard.tsx`: a drag, the arrows or the card's
+"Mover para"), saving the date with the move through the phone's route (`useMovePortalCard`, `PortalMove.date`).
+
+- The day of the week and the time stay; only the week changes. Inside its own list a card keeps its date.
+- A card with no date yet takes that week's first working day, Monday (the owner's call of 2026-11-22; before it the
+  phone left such a card undated).
+- A card sent to the portal (which the client approves or schedules there), finished, or a material keeps its date, as
+  on the phone, so nothing there asks to confirm.
+- The web says it in a short toast, "Data movida para 24/11 · Desfazer"; Desfazer puts back the list, the order and the
+  date the card had (none, for one that had none: `PortalMove.date` null clears it).

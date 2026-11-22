@@ -23570,7 +23570,9 @@
         "picked": "Взято: {{title}}.",
         "moved": "{{title}}: {{group}}, {{position}} из {{total}}.",
         "dropped": "{{title}}: отпущено в «{{group}}».",
-        "canceled": "{{title}}: возвращено на место."
+        "canceled": "{{title}}: возвращено на место.",
+        "dateMoved": "Дата перенесена на {{day}}",
+        "undo": "Отменить"
       }
     },
     "calendar": {

@@ -53988,6 +53988,12 @@
   "portal.plan.drag.canceled": {
     "value": "{{title}} went back."
   },
+  "portal.plan.drag.dateMoved": {
+    "value": "Date moved to {{day}}"
+  },
+  "portal.plan.drag.undo": {
+    "value": "Undo"
+  },
   "portal.calendar.by": {
     "value": "Show by"
   },

@@ -23063,7 +23063,9 @@
         "picked": "{{title}} saisie.",
         "moved": "{{title}} : {{group}}, {{position}} sur {{total}}.",
         "dropped": "{{title}} déposée dans {{group}}.",
-        "canceled": "{{title}} est revenue à sa place."
+        "canceled": "{{title}} est revenue à sa place.",
+        "dateMoved": "Date déplacée au {{day}}",
+        "undo": "Annuler"
       }
     },
     "calendar": {

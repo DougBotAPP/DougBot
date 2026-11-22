@@ -348,13 +348,18 @@ export function movedInPlan(
   cardId: string,
   list: string | null,
   order: number,
-  date?: string,
+  date?: string | null,
 ): PortalPlan {
   const card = planCards(plan).find((c) => c.id === cardId);
   if (!card) return plan;
-  // A new date with the move (a card carried to another week, on the phone): a card the portal doesn't have yet, so
-  // its post date too.
-  const moved = date ? { ...card, list, order, date, postOn: date } : { ...card, list, order };
+  // A new date with the move (a card carried to another week): a card the portal doesn't have yet, so its post date
+  // too. Null: its date cleared (an undo back to a card that had none).
+  const moved =
+    date === null
+      ? { ...card, list, order, date: null, postOn: null }
+      : date
+        ? { ...card, list, order, date, postOn: date }
+        : { ...card, list, order };
   const without = (cards: PlanCard[]) => cards.filter((c) => c.id !== cardId);
   const withIt = (cards: PlanCard[]) => [...without(cards), moved].sort((a, b) => a.order - b.order);
   const known = list !== null && plan.lists.some((l) => l.id === list);
@@ -374,7 +379,8 @@ export type PortalMove = {
   list: string | null;
   order: number;
   renumber?: readonly { cardId: string; order: number }[];
-  date?: string;
+  /** Null clears it (an undo back to a card with no date yet). */
+  date?: string | null;
 };
 
 /** The schedule with some cards' orders changed (a list numbered again), before the portal answers. */

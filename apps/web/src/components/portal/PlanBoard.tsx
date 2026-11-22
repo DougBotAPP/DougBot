@@ -12,6 +12,7 @@ import {
   portalReadyToSend,
   portalWhen,
 } from "@dougbot/client/lib/portal";
+import { weekMoveOf } from "@dougbot/client/lib/portal-week";
 import { Button, Chip, Dialog, DialogFooter, Input, type LineFact, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -154,9 +155,31 @@ export function PlanBoard({
   const moveTo = (card: PlanCard, to: string, index: number) => {
     const cardsOf = [...columns, ...elsewhere].find((c) => c.id === to)?.cards ?? [];
     const others = cardsOf.filter((c) => c.id !== card.id);
+    const list = to === PORTAL_NO_LIST ? null : to;
+    // Carried to another week's list, it goes out on that week's same weekday and time, the phone's one rule
+    // (`weekMoveOf`, docs/adr/doug-0057-redesign-vidro-celular.md item 9); inside its own list the date stays.
+    const date = list !== null && list !== card.list ? weekMoveOf(card, cardsOf) : null;
     move.mutate(
-      { cardId: card.id, list: to === PORTAL_NO_LIST ? null : to, ...portalPlaceAt(others, index) },
-      { onError: failed },
+      { cardId: card.id, list, ...portalPlaceAt(others, index), ...(date ? { date } : {}) },
+      {
+        onError: failed,
+        onSuccess: () => {
+          if (!date) return;
+          const [, m = "1", d = "1"] = date.slice(0, 10).split("-");
+          const day = new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
+            new Date(2000, Number(m) - 1, Number(d)),
+          );
+          toast.show(t("portal.plan.drag.dateMoved", { day }), "success", {
+            label: t("portal.plan.drag.undo"),
+            // Back where it was, with the date it had (none, for a card that had none).
+            run: () =>
+              move.mutate(
+                { cardId: card.id, list: card.list ?? null, order: card.order, date: card.date ?? null },
+                { onError: failed },
+              ),
+          });
+        },
+      },
     );
   };
   /** A list, with its cards, to the other part of the page. */

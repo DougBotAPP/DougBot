@@ -22926,6 +22926,8 @@ export const ptBR = {
         moved: "{{title}}: {{group}}, {{position}} de {{total}}.",
         dropped: "{{title}} solto em {{group}}.",
         canceled: "{{title}} voltou.",
+        dateMoved: "Data movida para {{day}}",
+        undo: "Desfazer",
       },
     },
     calendar: {

@@ -8210,7 +8210,7 @@ export function useMovePortalCard(orgId: string, client: string) {
       return portalOf(api).updateCard(orgId, input.cardId, {
         list: input.list,
         order: input.order,
-        ...(input.date ? { date: input.date } : {}),
+        ...(input.date !== undefined ? { date: input.date } : {}),
       });
     },
     meta: { silent: true },

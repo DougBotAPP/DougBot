@@ -22497,7 +22497,9 @@
         "picked": "{{title}} opgepakt.",
         "moved": "{{title}}: {{group}}, {{position}} van {{total}}.",
         "dropped": "{{title}} neergezet in {{group}}.",
-        "canceled": "{{title}} ging terug."
+        "canceled": "{{title}} ging terug.",
+        "dateMoved": "Datum verplaatst naar {{day}}",
+        "undo": "Ongedaan maken"
       }
     },
     "calendar": {

@@ -21832,7 +21832,9 @@
         "picked": "已拿起 {{title}}。",
         "moved": "{{title}}：{{group}}，第 {{position}} 张，共 {{total}} 张。",
         "dropped": "已将 {{title}} 放到 {{group}}。",
-        "canceled": "{{title}} 已回到原位。"
+        "canceled": "{{title}} 已回到原位。",
+        "dateMoved": "日期已移到 {{day}}",
+        "undo": "撤销"
       }
     },
     "calendar": {
