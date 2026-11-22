@@ -273,7 +273,7 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(within(section).queryByRole("button", { name: "Criar rotina" })).toBeNull();
   });
 
-  test("the chips are the mock's four; the old views keep their addresses behind the head's \"···\"", async () => {
+  test("the chips are the mock's four and the head ends on the search; what was decided is in Ferramentas › Mais", async () => {
     const { router } = await go();
     const chips = screen().getByRole("group", { name: "Mostrar" });
     expect(within(chips).queryAllByRole("link")).toHaveLength(0);
@@ -282,47 +282,29 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual([tudo().textContent, "Aprovar", "Conectar", "Gastos"]);
-    // Nothing under the cards (the mock): what was decided before is the head's "···", after the search.
+    // Nothing after the search and nothing under the cards (the mock).
+    expect(document.querySelector(".dc-head__end")?.querySelectorAll("button").length).toBe(
+      document.querySelector(".dc-search")?.querySelectorAll("button").length,
+    );
+    expect(screen().queryByRole("button", { name: "O que já foi decidido" })).toBeNull();
     expect(screen().queryByRole("navigation", { name: "O que já foi decidido" })).toBeNull();
-    expect(document.querySelector(".dc-decided")).toBeNull();
-    const trigger = () => screen().getByRole("button", { name: "O que já foi decidido" });
-    expect(trigger().closest(".dc-head__end")).not.toBeNull();
-    const openMore = async () => {
-      const more = trigger();
-      more.focus();
-      await act(async () => {
-        fireEvent.keyDown(more, { key: "Enter" });
-        fireEvent.keyUp(more, { key: "Enter" });
-      });
-      await settle(2);
-      return within(screen().getByRole("menu", { name: "O que já foi decidido" }));
-    };
-    let menu = await openMore();
-    // The history first, each kind's own page; then the page's keys.
-    expect(
-      menu
-        .getAllByRole("menuitem")
-        .slice(0, 2)
-        .map((l) => l.textContent),
-    ).toEqual(["Pedidos", "Propostas"]);
-    expect(menu.getByRole("menuitem", { name: /Mover entre as notificações/ })).toBeTruthy();
-    await click(menu.getByRole("menuitem", { name: "Pedidos" }));
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
-    await act(async () => router.history.back());
-    await settle(6);
-    menu = await openMore();
-    await click(menu.getByRole("menuitem", { name: "Propostas" }));
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/proposals`);
+    // The old views keep their addresses, from Ferramentas' Mais.
+    await act(async () => void router.navigate({ to: "/org/$orgId/tools", params: { orgId: ORG_ID } }));
+    await settle(8);
+    const more = [...document.querySelectorAll(".tools-grid")].at(-1) as HTMLElement;
+    const links = [...more.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(links).toContain(`/org/${ORG_ID}/approvals`);
+    expect(links).toContain(`/org/${ORG_ID}/proposals`);
   });
 
-  test("a phone's head ends on the search (phone.html); what was decided is two links at the page's foot", async () => {
+  test("a phone puts the team's ideas right under the decisions, the clients' change requests after them", async () => {
     const real = window.matchMedia.bind(window);
     const narrow = { matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList;
     const media = spyOn(window, "matchMedia").mockImplementation((q: string) =>
       q === "(max-width: 760px)" ? narrow : real(q),
     );
     try {
-      const { router } = await go(state(), (portal) => {
+      await go(state(), (portal) => {
         portal.items = [
           portalItem({
             id: "p9",
@@ -333,19 +315,10 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
           }),
         ];
       });
-      // The team's ideas right under the decisions, the clients' change requests after them.
       const ideas = screen().getByRole("region", { name: "Ideias do time" });
       const changes = screen().getByRole("region", { name: "Pedidos de alteração dos clientes" });
       expect(ideas.compareDocumentPosition(changes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      const foot = screen().getByRole("navigation", { name: "O que já foi decidido" });
-      expect(foot.closest(".page")?.lastElementChild).toBe(foot);
-      expect(
-        within(foot)
-          .getAllByRole("link")
-          .map((l) => l.textContent),
-      ).toEqual(["Pedidos", "Propostas"]);
-      await click(within(foot).getByRole("link", { name: "Pedidos" }));
-      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
+      expect(screen().queryByRole("navigation", { name: "O que já foi decidido" })).toBeNull();
     } finally {
       media.mockRestore();
     }

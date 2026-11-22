@@ -5,12 +5,11 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { isOpen, proposalTitle, proposalWhy, proposerOf, sortProposals } from "@dougbot/client/lib/proposals";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, Icon, type IconName, Menu, MenuItem, MenuSeparator, SearchField } from "@dougbot/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Button, Icon, type IconName, SearchField } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -19,8 +18,8 @@ import "./decisions.css";
 /**
  * Decisões' head (docs/adr/doug-0055-redesign-vidro.md §9): the title, the chips that sort what waits by what it asks
  * (Tudo with its count, Aprovar, Conectar, Gastos: the mock's four, nothing more), a small search at the right that
- * filters every row on the page by its words, and a quiet "···" after it: what was decided before (each kind's own
- * page, Pedidos de autorização and Propostas de melhoria), then `menu` (the page's keys). Nothing under the cards.
+ * filters every row on the page by its words. Nothing else, as the mock: what was decided before is in Ferramentas › Mais
+ * (Pedidos de autorização, Propostas de melhoria), and nothing is under the cards.
  */
 export function DecisionsHead({
   title,
@@ -29,8 +28,6 @@ export function DecisionsHead({
   total,
   query,
   onQuery,
-  menu,
-  onMenuClosed,
 }: {
   title: string;
   filter: DecisionFilter;
@@ -39,13 +36,8 @@ export function DecisionsHead({
   total: number;
   query: string;
   onQuery: (query: string) => void;
-  /** More items for the "···", after the history (the keys' list). */
-  menu?: ReactNode;
-  onMenuClosed?: () => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const go = useNavigate();
   return (
     <header className="dc-head">
       <h1 className="dc-head__title">{title}</h1>
@@ -70,57 +62,8 @@ export function DecisionsHead({
           placeholder={t("decisionsPage.search")}
           aria-label={t("decisionsPage.search")}
         />
-        <Menu
-          align="end"
-          label={t("decisionsPage.history")}
-          onClosed={onMenuClosed}
-          trigger={
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="more"
-              className="dc-more"
-              aria-label={t("decisionsPage.history")}
-              title={t("decisionsPage.history")}
-            />
-          }
-        >
-          <MenuItem icon="waiting" onSelect={() => void go({ to: "/org/$orgId/approvals", params: { orgId: org.id } })}>
-            {t("decisionsPage.requests")}
-          </MenuItem>
-          <MenuItem icon="bulb" onSelect={() => void go({ to: "/org/$orgId/proposals", params: { orgId: org.id } })}>
-            {t("decisionsPage.proposals")}
-          </MenuItem>
-          {menu && <MenuSeparator />}
-          {menu}
-        </Menu>
       </div>
     </header>
-  );
-}
-
-/**
- * What was decided already, at the page's foot on a phone (docs/adr/doug-0055-redesign-vidro.md): the head's "···" is
- * the wide screen's (its other items are keys, which a phone has none of), so the phone's head ends on the search as
- * phone.html's and its history is these two links under the list. The wide screen draws none (the mock's cards end the
- * page).
- */
-export function DecisionsHistoryFoot() {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const phone = useMediaQuery(COMPACT_QUERY);
-  if (!phone) return null;
-  return (
-    <nav className="dc-foot" aria-label={t("decisionsPage.history")}>
-      <span className="dc-foot__label">{t("decisionsPage.history")}</span>
-      <Link className="dc-foot__link" to="/org/$orgId/approvals" params={{ orgId: org.id }}>
-        {t("decisionsPage.requests")}
-      </Link>
-      <Link className="dc-foot__link" to="/org/$orgId/proposals" params={{ orgId: org.id }}>
-        {t("decisionsPage.proposals")}
-      </Link>
-    </nav>
   );
 }
 

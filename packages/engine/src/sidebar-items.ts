@@ -194,15 +194,26 @@ async function defaultsOf(db: Database, orgId: string) {
 
 /** The person's section order in this workspace. */
 export async function mySidebarOrder(db: Database, orgId: string, userId: string): Promise<SidebarSection[]> {
+  return (await mySidebarOrderState(db, orgId, userId)).order;
+}
+
+/**
+ * The person's section order and whether they saved one (`saved: false`: the mode's default, which an app may place
+ * otherwise for a workspace's state, as a team with no clients' rooms showing its Time first; a saved order is theirs).
+ */
+export async function mySidebarOrderState(
+  db: Database,
+  orgId: string,
+  userId: string,
+): Promise<{ order: SidebarSection[]; saved: boolean }> {
   await requirePermission(db, userId, orgId, "read");
   const [row] = await db
     .select({ items: organizationMembers.sidebarItems })
     .from(organizationMembers)
     .where(mine(orgId, userId));
-  return sidebarOrderOf(
-    (row?.items as Record<string, unknown> | undefined)?.[ORDER_KEY],
-    (await defaultsOf(db, orgId)).sections,
-  );
+  const raw = (row?.items as Record<string, unknown> | undefined)?.[ORDER_KEY];
+  const order = sidebarOrderOf(raw, (await defaultsOf(db, orgId)).sections);
+  return { order, saved: Array.isArray(raw) && sidebarOrderOf(raw).join() === (raw as unknown[]).join() };
 }
 
 /** Saves the person's section order in this workspace (`null`: back to the default); the tools' places stay. */

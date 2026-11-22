@@ -23454,7 +23454,8 @@
       "auto_other": "{{count}}件が自動",
       "today_other": "今日{{count}}件",
       "agents_other": "エージェント{{count}}人",
-      "people_other": "メンバー{{count}}人"
+      "people_other": "メンバー{{count}}人",
+      "approvalsHint": "決定済みのこと"
     },
     "session": {
       "new": "新しいセッション",
@@ -23705,6 +23706,7 @@
       "company": "会社",
       "switch": "切り替え"
     },
-    "searchShort": "検索"
+    "searchShort": "検索",
+    "yourTeam": "あなたのチーム"
   }
 }

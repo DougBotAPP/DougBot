@@ -956,6 +956,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ items: SidebarItems }>(`${org(orgId)}/me/sidebar`, { method: "PUT", json: { items } })).items,
       sidebarOrder: async (orgId) =>
         (await request<{ order: SidebarSection[] }>(`${org(orgId)}/me/sidebar/order`)).order,
+      sidebarOrderState: async (orgId) => {
+        const got = await request<{ order: SidebarSection[]; saved?: boolean }>(`${org(orgId)}/me/sidebar/order`);
+        // A server from before `saved`: an order other than the default is one the person saved.
+        return { order: got.order, saved: got.saved ?? null };
+      },
       setSidebarOrder: async (orgId, order) =>
         (
           await request<{ order: SidebarSection[] }>(`${org(orgId)}/me/sidebar/order`, {
@@ -2133,6 +2138,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       plan: (orgId, client) => request<PortalPlan>(`${org(orgId)}/portal/clients/${enc(client)}/plan`),
       mine: (orgId) => request<PortalMine>(`${org(orgId)}/portal/mine`),
       pipeline: (orgId) => request<PortalPipeline>(`${org(orgId)}/portal/pipeline`),
+      pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
       toSchedule: (orgId) => request<{ items: PortalItem[] }>(`${org(orgId)}/portal/to-schedule`),
       tasks: async (orgId) => (await request<{ tasks: PortalTaskRef[] }>(`${org(orgId)}/portal/tasks`)).tasks,
       createList: async (orgId, client, name, kind) =>

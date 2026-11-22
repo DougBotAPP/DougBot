@@ -24087,7 +24087,8 @@
       "agents_one": "{{count}} ajan",
       "agents_other": "{{count}} ajan",
       "people_one": "{{count}} kişi",
-      "people_other": "{{count}} kişi"
+      "people_other": "{{count}} kişi",
+      "approvalsHint": "karara bağlananlar"
     },
     "session": {
       "new": "Yeni oturum",
@@ -24358,6 +24359,7 @@
       "company": "Şirket",
       "switch": "Değiştir"
     },
-    "searchShort": "Ara"
+    "searchShort": "Ara",
+    "yourTeam": "Ekibin"
   }
 }

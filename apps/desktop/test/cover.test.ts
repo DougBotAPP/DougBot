@@ -76,7 +76,33 @@ test("the cover and the window's ground follow the person's own theme, then the 
   // `page_ready` takes the site's choice and keeps it; the cover page gets it before it paints, its ground too.
   expect(cover).toContain("pub fn page_ready(app: AppHandle, webview: tauri::Webview, theme: Option<String>)");
   expect(cover).toContain("remember_theme(&app, theme)");
-  expect(cover).toContain("document.documentElement.dataset.theme");
+  // The script, as Rust's `format!` writes it, runs where `<html>` doesn't exist yet (WebView2) and sets it once parsed.
+  const literal = cover.match(/initialization_script\(&format!\(\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? "";
+  const script = literal
+    .replaceAll('\\"', '"')
+    .replaceAll("{{", "{")
+    .replaceAll("}}", "}")
+    .replaceAll("{name}", "light");
+  expect(script).toContain("DOMContentLoaded");
+  const attrs = new Map<string, string>();
+  const root = { setAttribute: (k: string, v: string) => void attrs.set(k, v) };
+  let parsed: (() => void) | null = null;
+  const early = {
+    documentElement: null as null | typeof root,
+    addEventListener: (type: string, fn: () => void) => {
+      if (type === "DOMContentLoaded") parsed = fn;
+    },
+  };
+  expect(() => new Function("document", script)(early)).not.toThrow();
+  expect(attrs.get("data-theme")).toBeUndefined();
+  early.documentElement = root;
+  (parsed as (() => void) | null)?.();
+  expect(attrs.get("data-theme")).toBe("light");
+  // Where it exists already, at once.
+  const ready = { documentElement: root, addEventListener: () => {} };
+  attrs.clear();
+  new Function("document", script)(ready);
+  expect(attrs.get("data-theme")).toBe("light");
   expect(cover).toContain(".background_color(ground)");
   expect(cover).not.toContain(".background_color(SKY)");
   // The window's ground at its making, and the system's change only for whom follows it.

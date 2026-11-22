@@ -24792,7 +24792,8 @@
       "agents_one": "{{count}} agente",
       "agents_other": "{{count}} agentes",
       "people_one": "{{count}} persona",
-      "people_other": "{{count}} personas"
+      "people_other": "{{count}} personas",
+      "approvalsHint": "lo que ya se decidió"
     },
     "session": {
       "new": "Nueva sesión",
@@ -25083,6 +25084,7 @@
       "company": "Empresa",
       "switch": "Cambiar"
     },
-    "searchShort": "Buscar"
+    "searchShort": "Buscar",
+    "yourTeam": "Tu equipo"
   }
 }

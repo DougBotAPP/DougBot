@@ -313,6 +313,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   start_poll: "startingPoll",
   ask_choices: "askingChoices",
   offer_answers: "askingChoices",
+  // Which of the files its reply offers it would use (the reply's `meta.pick`): part of asking with options.
+  suggest_file: "askingChoices",
   vault_list: "usingVault",
   vault_save: "usingVault",
   vault_delete: "usingVault",

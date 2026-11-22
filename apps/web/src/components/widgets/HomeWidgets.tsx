@@ -198,9 +198,13 @@ export function HomeWidgets() {
   const { org } = useOrg();
   const save = useSetChatPrefs(org.id);
   const portalOn = usePortalOn();
-  const list = homeWidgetsOf(org.chatPrefs, portalOn);
-  const faces = useWidgetFaces(list);
+  // The clients' changes come from the portal: when its read failed they are unknown, and the widget steps aside rather
+  // than say "0 de clientes" (it comes back once a later read works).
+  // Editing, the person's whole list (what is saved keeps it).
+  const portalUnknown = usePortalOverview(org.id, portalOn).isError;
   const [editing, setEditing] = useState(false);
+  const list = homeWidgetsOf(org.chatPrefs, portalOn).filter((w) => editing || !(portalUnknown && w === "changes"));
+  const faces = useWidgetFaces(list);
   const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(0);
   const track = useRef<HTMLDivElement>(null);

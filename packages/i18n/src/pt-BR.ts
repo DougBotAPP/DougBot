@@ -24717,6 +24717,7 @@ export const ptBR = {
   // vidro:start
   // The redesign's places, Ferramentas, settings and widgets (docs/adr/doug-0055-redesign-vidro.md).
   places: {
+    yourTeam: "Seu time",
     /** The phone's account sheet (phone.html's `conta`): the person's face in the narrow top bar opens it. */
     accountSheet: {
       title: "Sua conta e o workspace",
@@ -24794,6 +24795,7 @@ export const ptBR = {
       wikiHint: "o que o time sabe",
       taskManagerHint: "o que cada agente faz",
       proposalsHint: "ideias para aprovar",
+      approvalsHint: "o que já foi decidido",
       notificationsHint: "tudo o que aconteceu",
       memoryHint: "o que os agentes aprenderam",
       doing_one: "{{count}} fazendo agora",

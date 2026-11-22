@@ -98,6 +98,11 @@ const PEEK = { scale: 1.3, x: 0.64, y: 0.68, degrees: -18 };
  * three clear pixels inside the tile (at 1.3 they were two-pixel specks).
  */
 const PEEK_TRAY = { scale: 1.5, x: 0.6, y: 0.62, degrees: -14 };
+/**
+ * Working, the eyes look aside (to the right): the head one 16 px pixel further left (36 / 16 canvas pixels, a share
+ * of the tile's side), so the right eye stays inside the tile's edge.
+ */
+const PEEK_TRAY_ASIDE = { ...PEEK_TRAY, x: PEEK_TRAY.x - 36 / 16 / TB.s };
 /** The tile's corners, a share of its side (the icon's rounded square at menu bar size). */
 const TILE_R = 0.25;
 
@@ -143,7 +148,7 @@ const TRAY_RING = 2.4;
 function trayAlpha(state: TrayState): Float32Array {
   const k = TB.s / SIDE;
   const ring = TRAY_RING / k;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TRAY_PX * SS}" height="${TRAY_PX * SS}" viewBox="0 0 ${TRAY_PX} ${TRAY_PX}"><defs><clipPath id="t"><rect width="${SIDE}" height="${SIDE}" rx="${SIDE * TILE_R}"/></clipPath></defs><g transform="translate(${TB.x} ${TB.y}) scale(${k})"><g clip-path="url(#t)"><rect x="${ring / 2}" y="${ring / 2}" width="${SIDE - ring}" height="${SIDE - ring}" rx="${SIDE * TILE_R - ring / 2}" fill="none" stroke="#000" stroke-width="${ring}"/>${peekHead(LOOK[state], "#000", "p", PEEK_TRAY)}</g></g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TRAY_PX * SS}" height="${TRAY_PX * SS}" viewBox="0 0 ${TRAY_PX} ${TRAY_PX}"><defs><clipPath id="t"><rect width="${SIDE}" height="${SIDE}" rx="${SIDE * TILE_R}"/></clipPath></defs><g transform="translate(${TB.x} ${TB.y}) scale(${k})"><g clip-path="url(#t)"><rect x="${ring / 2}" y="${ring / 2}" width="${SIDE - ring}" height="${SIDE - ring}" rx="${SIDE * TILE_R - ring / 2}" fill="none" stroke="#000" stroke-width="${ring}"/>${peekHead(LOOK[state], "#000", "p", state === "working" ? PEEK_TRAY_ASIDE : PEEK_TRAY)}</g></g></svg>`;
   const big = new Resvg(svg, { font: { loadSystemFonts: false } }).render();
   const px = big.pixels;
   const W = TRAY_PX * SS;

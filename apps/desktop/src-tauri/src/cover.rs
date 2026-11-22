@@ -77,8 +77,12 @@ pub fn attach(app: &AppHandle, window: &tauri::Window) -> tauri::Result<()> {
             .transparent(!cfg!(target_os = "windows"))
             .background_color(ground)
             .auto_resize();
+        // An init script can run before `<html>` exists (WebView2 does): set it now when it does, else as soon as the
+        // document is parsed.
         if let Some(name) = saved_theme(app).map(theme_name) {
-            cover = cover.initialization_script(&format!("document.documentElement.dataset.theme = \"{name}\";"));
+            cover = cover.initialization_script(&format!(
+                "(() => {{ const set = () => document.documentElement && document.documentElement.setAttribute(\"data-theme\", \"{name}\"); if (document.documentElement) set(); else document.addEventListener(\"DOMContentLoaded\", set, {{ once: true }}); }})();"
+            ));
         }
         window.add_child(cover, LogicalPosition::new(0.0, 0.0), size)?;
     }

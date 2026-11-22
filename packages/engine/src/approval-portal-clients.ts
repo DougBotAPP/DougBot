@@ -921,3 +921,49 @@ export async function setPortalClientHidden(
     details: { client },
   });
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Each post's picture at this server's own portal, by post id: its current version's cover (a reel's), else its first
+ * picture. The overview's "Última resposta" shows a post sent with no card by it (docs/adr/doug-0055-redesign-vidro.md):
+ * the post keeps its own copies at the portal, which only this read reaches. A bridge's posts (ids of its own) have none.
+ */
+export async function portalPostPictures(db: Database, orgId: string, postIds: readonly string[]) {
+  const ids = postIds.filter((id) => UUID.test(id));
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select({ postId: portalPostFiles.postId, id: portalPostFiles.id })
+    .from(portalPostFiles)
+    .innerJoin(portalPosts, eq(portalPosts.id, portalPostFiles.postId))
+    .where(
+      and(
+        eq(portalPostFiles.orgId, orgId),
+        inArray(portalPostFiles.postId, ids),
+        eq(portalPostFiles.version, portalPosts.version),
+        sql`${portalPostFiles.contentType} like 'image/%'`,
+      ),
+    )
+    .orderBy(desc(sql`${portalPostFiles.role} = 'cover'`), asc(portalPostFiles.position));
+  for (const r of rows) if (!out.has(r.postId)) out.set(r.postId, r.id);
+  return out;
+}
+
+/** A post's picture for a member of its workspace (`portalPostPictures`): the bytes and their type; null: none here. */
+export async function memberPortalPicture(deps: { db: Database; blobs: BlobStore }, orgId: string, fileId: string) {
+  if (!UUID.test(fileId)) return null;
+  const [row] = await deps.db
+    .select({ blobKey: portalPostFiles.blobKey, contentType: portalPostFiles.contentType })
+    .from(portalPostFiles)
+    .where(
+      and(
+        eq(portalPostFiles.orgId, orgId),
+        eq(portalPostFiles.id, fileId),
+        sql`${portalPostFiles.contentType} like 'image/%'`,
+      ),
+    );
+  if (!row) return null;
+  const object = await deps.blobs.get(row.blobKey);
+  return object ? { body: object.body, contentType: row.contentType } : null;
+}
