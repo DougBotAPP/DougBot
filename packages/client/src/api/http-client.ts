@@ -1929,6 +1929,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<ArtifactPage>(`${org(orgId)}/artifacts`, { query: artifactQuery(filters) })).artifacts,
       page: (orgId, filters = {}, cursor) =>
         request<ArtifactPage>(`${org(orgId)}/artifacts`, { query: { ...artifactQuery(filters), cursor } }),
+      week: async (orgId, who, tz) =>
+        (await request<{ days: number[] }>(`${org(orgId)}/artifacts/week`, { query: { who, tz } })).days,
       get: (orgId, id, version) =>
         request<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}`, { query: { version } }),
       conversation: (orgId, id) =>

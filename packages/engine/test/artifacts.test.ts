@@ -6,6 +6,7 @@ import {
   addChannelMember,
   artifactDownload,
   artifactFile,
+  artifactsMadeByDay,
   ConflictError,
   createArtifact,
   createChannel,
@@ -379,5 +380,36 @@ describe("visibility and editing", () => {
       mermaid: "graph TD; A-->B",
     });
     expect(tableToCsv(["a"], [['say "hi"']])).toBe('a\r\n"say ""hi"""');
+  });
+});
+
+describe("Entregas da semana: the files the agents made on each of the last seven days", () => {
+  test("one count per day in the person's time zone, today last; older files and people's left out", async () => {
+    f = await setup();
+    const agent = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
+    const doc = (title: string) => ({
+      title,
+      channelId: f.general.id,
+      content: { kind: "document" as const, markdown: "x" },
+    });
+    const today = await createArtifact(f.artifactDeps, agent, f.org.id, doc("Hoje"));
+    const threeAgo = await createArtifact(f.artifactDeps, agent, f.org.id, doc("Três dias"));
+    const tenAgo = await createArtifact(f.artifactDeps, agent, f.org.id, doc("Dez dias"));
+    await createArtifact(f.artifactDeps, person(f.owner.id), f.org.id, doc("De uma pessoa"));
+    const back = (days: number) => new Date(Date.now() - days * 86_400_000);
+    await f.db
+      .update(schema.artifacts)
+      .set({ createdAt: back(3) })
+      .where(eq(schema.artifacts.id, threeAgo.id));
+    await f.db
+      .update(schema.artifacts)
+      .set({ createdAt: back(10) })
+      .where(eq(schema.artifacts.id, tenAgo.id));
+    const days = await artifactsMadeByDay(f.db, person(f.owner.id), f.org.id, { who: "agents", timeZone: "UTC" });
+    expect(days).toHaveLength(7);
+    expect(days[6]).toBe(1);
+    expect(days[3]).toBe(1);
+    expect(days.reduce((a, b) => a + b, 0)).toBe(2);
+    expect(today.id).toBeTruthy();
   });
 });

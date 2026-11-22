@@ -4616,6 +4616,21 @@ export function useStartMigration(orgId: string) {
 }
 
 /**
+ * "Entregas da semana": the files the agents (or people) made on each of the last seven days, in this device's time
+ * zone, oldest first and today last. One count on the server: a busy week is counted whole.
+ */
+export function useArtifactsWeek(orgId: string, who: "agents" | "people", enabled = true) {
+  const api = useApi();
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return useQuery({
+    queryKey: keys.artifactWeek(orgId, who, tz),
+    queryFn: () => api.artifacts.week(orgId, who, tz),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/**
  * The Drive's files for `filters`, a page of 100 at a time (`fetchNextPage` while `hasNextPage`): `artifacts` is what
  * loaded so far, `counts` how many each kind has for these filters (kinds left out), from the first page.
  */

@@ -9,6 +9,7 @@ import {
   artifactDownload,
   artifactFile,
   artifactPicture,
+  artifactsMadeByDay,
   artifactThumbnail,
   attachmentDisposition,
   BLOCK_REPLY_CHARS,
@@ -254,6 +255,16 @@ const FileConversation = FileConversationRef.extend({
   participants: z.array(Author).openapi({ description: "The first ones to write, oldest first (at most 5)." }),
   working: z.boolean().openapi({ description: "An agent's turn is live in it." }),
 }).openapi("FileConversation");
+
+/** Whether `tz` names a time zone this server knows (`Intl`), before it reaches a query. */
+const validTimeZone = (tz: string) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export const Artifact = z
   .object({
@@ -533,6 +544,41 @@ export function artifactRoutes(deps: AppDeps) {
         },
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/artifacts/week",
+      tags,
+      security,
+      summary: "How many files you see were made on each of the last seven days, in your time zone",
+      request: {
+        params: OrgParams,
+        query: z.object({
+          who: z.enum(["agents", "people"]).optional().openapi({ description: "Made by an agent or by a person." }),
+          tz: z
+            .string()
+            .max(64)
+            .refine(validTimeZone, "an IANA time zone")
+            .openapi({ description: "The person's IANA time zone (`America/Sao_Paulo`): whose days are counted." }),
+        }),
+      },
+      responses: {
+        200: json(
+          z.object({
+            days: z.array(z.number().int()).openapi({ description: "Seven counts, oldest day first and today last." }),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { who, tz } = c.req.valid("query");
+      const days = await artifactsMadeByDay(db, person(c.get("user").id), orgId, { who, timeZone: tz });
+      return c.json({ days }, 200);
     },
   );
 

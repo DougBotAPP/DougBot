@@ -1,6 +1,6 @@
 import {
   type AppNotification,
-  useArtifacts,
+  useArtifactsWeek,
   useOverview,
   usePortalOverview,
   useRoutines,
@@ -30,7 +30,7 @@ import { usePortalOn } from "../portal/hooks";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { useWorkingNow } from "../shared/queries";
-import { type HomeWidget, weekBars, widgetChoices } from "./widgets";
+import { type HomeWidget, widgetChoices } from "./widgets";
 
 /** A widget's height (rule 11: compact, about 144). */
 export const WIDGET_H = 144;
@@ -310,21 +310,15 @@ function Review({ lit }: { lit: boolean }) {
 function Deliveries({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
-  const files = useArtifacts(useOrgId(), { who: "agents" }).artifacts;
-  const bars = useMemo(
-    () =>
-      weekBars(
-        (files ?? []).map((f) => f.createdAt),
-        new Date(),
-      ),
-    [files],
-  );
+  // The seven days counted on the server, the web's number: a busy week is counted whole.
+  const days = useArtifactsWeek(useOrgId(), "agents").data;
+  const bars = days ?? [0, 0, 0, 0, 0, 0, 0];
   const total = bars.reduce((a, b) => a + b, 0);
   const top = Math.max(1, ...bars);
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.deliveries")}
-      big={files ? String(total) : "—"}
+      big={days ? String(total) : "—"}
       small={t("mobile.vidro.home.thisWeek")}
       lit={lit}
     >

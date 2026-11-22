@@ -2230,6 +2230,11 @@ export interface ApiClient {
     list(orgId: string, filters?: ArtifactFilters): Promise<Artifact[]>;
     /** One page of what the viewer can see (`cursor`: the page before's `nextCursor`), the first with counts. */
     page(orgId: string, filters?: ArtifactFilters, cursor?: string): Promise<ArtifactPage>;
+    /**
+     * "Entregas da semana": how many files the viewer sees were made on each of the last seven days in `tz` (an IANA
+     * time zone), oldest first and today last, by agents or people.
+     */
+    week(orgId: string, who: "agents" | "people" | undefined, tz: string): Promise<number[]>;
     /** One artifact at `version` (default: latest), with content. */
     get(orgId: string, id: string, version?: number): Promise<ArtifactDetail>;
     /**

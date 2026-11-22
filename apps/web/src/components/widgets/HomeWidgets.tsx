@@ -1,7 +1,7 @@
 import {
   MISSIONS_WAITING_COUNT,
   useApprovals,
-  useArtifacts,
+  useArtifactsWeek,
   useCalendar,
   useMissionList,
   usePortalOverview,
@@ -20,7 +20,6 @@ import {
   moveWidget,
   toggleWidget,
   WIDGET_ICONS,
-  weekBars,
   widgetChoices,
   widgetPages,
 } from "@dougbot/client/lib/home-widgets";
@@ -102,7 +101,7 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
   const asked = clientChangeRequests(usePortalPipeline(org.id, portalOn && has("changes")).data?.entries)[0];
   const portal = portalQuery.data;
   const workingQuery = useWorkingRuns(org.id, has("working"));
-  const deliveredQuery = useArtifacts(org.id, { who: "agents" }, has("deliveries"));
+  const weekQuery = useArtifactsWeek(org.id, "agents", has("deliveries"));
   const working = workingQuery.data;
   const reviewsQuery = useVideoReviews(org.id);
   const routinesQuery = useRoutines(org.id);
@@ -177,15 +176,8 @@ function useWidgetFaces(shown: readonly HomeWidget[]): Record<HomeWidget, Face |
       line: inReview[0]?.title ?? null,
     },
     deliveries: {
-      // What the agents made this week in the Drive, the phone's count (`weekBars`), with or without the portal.
-      number: deliveredQuery.artifacts
-        ? weekBars(
-            deliveredQuery.artifacts.map((f) => f.createdAt),
-            new Date(),
-          ).reduce((a, b) => a + b, 0)
-        : deliveredQuery.isLoading && has("deliveries")
-          ? null
-          : 0,
+      // What the agents made in the Drive these seven days, counted on the server (the phone's bars add up to it).
+      number: countOf(weekQuery, (days) => days.reduce((a, b) => a + b, 0)),
       word: t("places.widgets.delivered"),
       line: null,
     },

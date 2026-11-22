@@ -2302,6 +2302,38 @@ export async function countArtifacts(
   return Object.fromEntries(rows.map((r) => [r.kind, r.n]));
 }
 
+/** How many days "Entregas da semana" counts: today and the six before. */
+export const WEEK_DAYS = 7;
+
+/**
+ * "Entregas da semana" (docs/adr/doug-0055-redesign-vidro.md): how many files a person sees were made on each of the
+ * last seven days in `timeZone` (oldest first, today last), by agents or people (`who`). One grouped count, never the
+ * files themselves, so a busy week is counted whole.
+ */
+export async function artifactsMadeByDay(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "person" }>,
+  orgId: string,
+  options: { who?: "agents" | "people"; timeZone: string },
+): Promise<number[]> {
+  const { where } = await artifactScope(db, actor, orgId, { who: options.who });
+  const tz = options.timeZone;
+  // Days ago in the person's own calendar: 0 is today there.
+  const ago = sql<number>`((now() at time zone ${tz})::date - (${artifacts.createdAt} at time zone ${tz})::date)`;
+  const rows = await db
+    .select({ ago, n: sql<number>`count(*)::int` })
+    .from(artifacts)
+    .where(and(where, gte(artifacts.createdAt, sql`now() - interval '8 days'`)))
+    // By the first column: the same expression bound twice would be two parameters, never the same group.
+    .groupBy(sql`1`);
+  const days = Array.from({ length: WEEK_DAYS }, () => 0);
+  for (const r of rows) {
+    const back = Number(r.ago);
+    if (back >= 0 && back < WEEK_DAYS) days[WEEK_DAYS - 1 - back] = r.n;
+  }
+  return days;
+}
+
 /**
  * Conversations (channels and DMs, not archived) where both the agent and
  * this person are members: what the agent may look at on that person's
