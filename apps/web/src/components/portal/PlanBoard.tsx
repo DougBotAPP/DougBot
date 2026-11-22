@@ -637,7 +637,9 @@ export function PlanCardFace({
           },
         ]
       : []),
-    ...(outside ? [{ key: "outside", text: t("portal.plan.outsideWeek"), tone: "warn" as const }] : []),
+    ...(outside
+      ? [{ key: "outside", icon: "calendar" as const, text: t("portal.plan.outsideWeek"), tone: "attention" as const }]
+      : []),
     ...(produce
       ? [
           {

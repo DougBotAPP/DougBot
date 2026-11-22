@@ -1148,6 +1148,10 @@ describe("a card carried to another week takes that week's date", () => {
     expect(document.body.textContent).toContain("Já está com o cliente: a data continua 10/12");
     // Its date falls outside Semana 3, and the card says so; the list's head keeps its own week.
     expect(card("Natal no Café Aurora").textContent).toContain("fora da semana");
+    // In the theme's attention colour with its small icon, as on the phone.
+    const mark = card("Natal no Café Aurora").querySelector('[data-fact="outside"]');
+    expect(mark?.getAttribute("data-tone")).toBe("attention");
+    expect(mark?.querySelector("svg")).toBeTruthy();
     expect(list("Semana 3").textContent).toContain("17–21 dez");
     await moveTo("Enquete", "Semana 3");
     expect(calls(state, "portal.updateCard").at(-1)?.[2]).toMatchObject({ list: "l-000003", date: "2026-12-19" });

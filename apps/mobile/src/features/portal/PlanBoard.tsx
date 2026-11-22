@@ -1158,7 +1158,10 @@ export const BoardCard = memo(function BoardCard({
               </View>
             ) : null}
             {outside ? (
-              <RNText style={[styles.factWord, { color: c.amber }]}>{t("portal.plan.outsideWeek")}</RNText>
+              <View style={styles.fact}>
+                <Icon name="calendar" size={12} color={c.amber} />
+                <RNText style={[styles.factWord, { color: c.amber }]}>{t("portal.plan.outsideWeek")}</RNText>
+              </View>
             ) : null}
             {facts.map((f) => (
               <View key={f.icon} style={styles.fact}>

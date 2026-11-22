@@ -7,7 +7,7 @@ import { Icon, type IconName } from "../icons/Icon";
  * icon (high priority); `ok`: the icon in green (everything done); `bold`: the words heavier (unread); `label`: the
  * line's one pill (a label nobody presses).
  */
-export type LineFactTone = "warn" | "warn-icon" | "ok" | "bold" | "label";
+export type LineFactTone = "warn" | "warn-icon" | "ok" | "bold" | "label" | "attention";
 
 export interface LineFact {
   key: string;
