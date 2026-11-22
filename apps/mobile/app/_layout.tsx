@@ -201,6 +201,7 @@ function Gate() {
           waiting={down ? <ServerDownPanel down={down} /> : null}
           eyesClosed={down !== null && !down.checking}
           dusk={down !== null && skyHourOf(serverHost(down.server)) === "dusk"}
+          toHeader={signedIn}
         />
       ) : null}
     </NavigationThemeProvider>

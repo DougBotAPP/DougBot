@@ -1,12 +1,20 @@
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { DB_FONTES } from "../brand/tokens";
 import { barTint, GLASS_END, GLASS_START, glassInk, glassLook, pendingDot, stageLook } from "./glass-look";
 import { haptics } from "./haptics";
+import { TabPill } from "./motion/TabPill";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
 
@@ -22,6 +30,9 @@ export interface TabBarItem {
   /** Read after the label by a screen reader ("3 waiting"). */
   a11y?: string;
 }
+
+/** The chosen glyph's pop as the pill arrives. */
+const POP = { damping: 12, stiffness: 320, mass: 0.6 };
 
 /** The bar's height, its sides' margin, and the room a tab root keeps under its list for it (`tabBarRoom`). */
 export const TAB_BAR_H = 64;
@@ -105,10 +116,19 @@ const Tab = memo(function Tab({
   onPress: (key: string) => void;
   onLongPress: (key: string) => void;
 }) {
-  const { scheme } = useTheme();
+  const { scheme, reducedMotion } = useTheme();
   const ink = glassInk(scheme);
-  const clear = glassLook(scheme, "clear");
   const dot = pendingDot(scheme);
+  const k = useSharedValue(1);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (selected && !reducedMotion) k.value = withSequence(withTiming(0.86, { duration: 90 }), withSpring(1, POP));
+  }, [selected, reducedMotion, k]);
+  const pop = useAnimatedStyle(() => ({ transform: [{ scale: k.value }] }));
   const glyphColor = selected ? (scheme === "dark" ? "#C5FF52" : "#3F8500") : ink.ink3;
   return (
     <Pressable
@@ -119,18 +139,10 @@ const Tab = memo(function Tab({
       accessibilityLabel={item.a11y ? `${item.label}, ${item.a11y}` : item.label}
       style={styles.tab}
     >
-      {selected ? (
-        <View style={[StyleSheet.absoluteFill, styles.chosen, { ...clear.rim, borderWidth: clear.rimWidth }]}>
-          <LinearGradient
-            colors={clear.fill}
-            locations={clear.locations}
-            start={GLASS_START}
-            end={GLASS_END}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
-      ) : null}
-      <Glyph name={item.glyph} color={glyphColor} />
+      {/* The chosen tab's glass is the bar's one sliding pill (`TabPill`); the glyph pops as it arrives. */}
+      <Animated.View style={pop}>
+        <Glyph name={item.glyph} color={glyphColor} />
+      </Animated.View>
       {item.dot ? (
         <View
           style={[
@@ -173,6 +185,8 @@ export function FloatingTabBar({ items, current, onSelect, onReselect }: Floatin
   const card = glassLook(scheme, "card");
   const bottom = tabBarBottom(safe.bottom);
   const stage = stageLook(scheme).base;
+  // The bar's inner width (its padding off), for the sliding pill.
+  const [inner, setInner] = useState(0);
   const press = (key: string) => {
     if (key === current) onReselect?.(key);
     else {
@@ -190,6 +204,7 @@ export function FloatingTabBar({ items, current, onSelect, onReselect }: Floatin
       />
       <View
         accessibilityRole="tablist"
+        onLayout={(e) => setInner(e.nativeEvent.layout.width - 12 - 2 * card.rimWidth)}
         style={[
           styles.bar,
           { bottom, ...card.rim, borderWidth: card.rimWidth },
@@ -209,6 +224,7 @@ export function FloatingTabBar({ items, current, onSelect, onReselect }: Floatin
             style={StyleSheet.absoluteFill}
           />
         </View>
+        <TabPill index={items.findIndex((i) => i.key === current)} count={items.length} width={inner} />
         {items.map((item) => (
           <Tab key={item.key} item={item} selected={item.key === current} onPress={press} onLongPress={press} />
         ))}
@@ -232,7 +248,6 @@ const styles = StyleSheet.create({
   lift: { shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 12 } },
   clip: { borderRadius: TAB_BAR_H / 2, overflow: "hidden" },
   tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, borderRadius: 26 },
-  chosen: { borderRadius: 26, overflow: "hidden" },
   label: { fontFamily: DB_FONTES.texto500, fontSize: 9.5, lineHeight: 12 },
   dot: { position: "absolute", top: 7, left: "57%", width: 7, height: 7, borderRadius: 4 },
 });

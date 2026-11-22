@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { haptics } from "./haptics";
+import { PressDepth } from "./motion/press";
 import { useTheme } from "./theme";
 
 export interface PressScaleProps extends Omit<PressableProps, "style" | "children"> {
@@ -34,7 +35,8 @@ export interface PressScaleProps extends Omit<PressableProps, "style" | "childre
 
 /**
  * The design system's tactile press: a spring down on press in and back on release (no spring with
- * reduced motion), with a light haptic. Everything pressable in src/ui uses it.
+ * reduced motion), with a light haptic. Everything pressable in src/ui uses it. A glass card inside brightens its rim
+ * as it goes down (`PressDepth`, docs/adr/doug-0060-animations.md).
  */
 export function PressScale({
   to = 0.97,
@@ -55,24 +57,26 @@ export function PressScale({
     transform: [{ scale: 1 - (1 - to) * k.value }, { translateY: sink ? 0.5 * k.value : 0 }],
   }));
   return (
-    <Animated.View style={[style, animated]}>
-      <Pressable
-        {...rest}
-        disabled={disabled}
-        style={[fill ? styles.fill : undefined, contentStyle]}
-        onPressIn={(e) => {
-          k.value = reducedMotion ? withTiming(1, { duration: 0 }) : withSpring(1, motion.press);
-          if (haptic && !disabled) haptics.light();
-          onPressIn?.(e);
-        }}
-        onPressOut={(e) => {
-          k.value = reducedMotion ? withTiming(0, { duration: 0 }) : withSpring(0, motion.press);
-          onPressOut?.(e);
-        }}
-      >
-        {children}
-      </Pressable>
-    </Animated.View>
+    <PressDepth.Provider value={k}>
+      <Animated.View style={[style, animated]}>
+        <Pressable
+          {...rest}
+          disabled={disabled}
+          style={[fill ? styles.fill : undefined, contentStyle]}
+          onPressIn={(e) => {
+            k.value = reducedMotion ? withTiming(1, { duration: 0 }) : withSpring(1, motion.press);
+            if (haptic && !disabled) haptics.light();
+            onPressIn?.(e);
+          }}
+          onPressOut={(e) => {
+            k.value = reducedMotion ? withTiming(0, { duration: 0 }) : withSpring(0, motion.press);
+            onPressOut?.(e);
+          }}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
+    </PressDepth.Provider>
   );
 }
 

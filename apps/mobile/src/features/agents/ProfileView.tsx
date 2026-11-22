@@ -7,10 +7,10 @@ import type { AgentLookInput } from "@/agent/looks";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { DB_FONTES } from "@/brand/tokens";
 import { AgentAvatar, type AgentMode, Button, Icon, type IconName, useTheme } from "@/ui";
-import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
+import { DougFace } from "@/ui/motion/DougFace";
 import { PressScale } from "@/ui/PressScale";
 import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
@@ -159,7 +159,7 @@ export function ProfileView(p: ProfileViewProps) {
         <View style={styles.prof}>
           <View style={styles.face}>
             {p.doug ? (
-              <DougLogo size={FACE} />
+              <DougFace size={FACE} face="idle" />
             ) : (
               <AgentAvatar
                 agent={p.face.look}

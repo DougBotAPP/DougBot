@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { memo, type ReactNode } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { GLASS_END, GLASS_START, type GlassKind, glassBox, glassLook, litCorner } from "./glass-look";
+import { PressRim } from "./motion/press";
 import { useTheme } from "./theme";
 
 export interface GlassCardProps {
@@ -48,6 +49,7 @@ export const GlassCard = memo(function GlassCard({
         />
       ) : null}
       {children}
+      <PressRim radius={radius} scheme={scheme} />
     </View>
   );
 });

@@ -1,8 +1,8 @@
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { useTheme } from "@/ui";
-import { DougLogo } from "@/ui/DougLogo";
 import { glassInk } from "@/ui/glass-look";
+import { DougFace } from "@/ui/motion/DougFace";
 
 /**
  * A new session's empty screen (the pencil, docs/adr/doug-0057-redesign-vidro-celular.md): nothing but the composer
@@ -32,7 +32,8 @@ export function FreshSession({
       ) : null}
       {doug ? (
         <View style={styles.faint}>
-          <DougLogo size={72} />
+          {/* Awake and waiting for the first words: he blinks now and then (docs/adr/doug-0060-animations.md). */}
+          <DougFace size={72} face="idle" />
         </View>
       ) : null}
     </View>

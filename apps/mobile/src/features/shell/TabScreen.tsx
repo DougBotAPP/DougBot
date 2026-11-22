@@ -31,6 +31,7 @@ import { DougLogo } from "@/ui/DougLogo";
 import { blurHere, tabBarRoom, useReducedTransparency } from "@/ui/FloatingTabBar";
 import { GlassCard } from "@/ui/GlassCard";
 import { barTint, glassInk, glassLook } from "@/ui/glass-look";
+import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
@@ -415,6 +416,8 @@ export function TabScreen({
   const focused = useIsFocused();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
+  // Pull to refresh with the Doug (docs/adr/doug-0060-animations.md): he rises in the gap under the top bar.
+  const pull = useDougRefresh(refreshControl);
   // A press on the tab already on show takes its list back to the top, as the system's bar did.
   const list = useRef<Animated.ScrollView>(null);
   useScrollToTop(list);
@@ -428,7 +431,7 @@ export function TabScreen({
           onScrollBeginDrag={onScrollBeginDrag}
           scrollEventThrottle={16}
           scrollEnabled={scrollEnabled}
-          refreshControl={refreshControl}
+          refreshControl={pull.refreshControl}
           contentInsetAdjustmentBehavior="never"
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
@@ -450,6 +453,9 @@ export function TabScreen({
         locations={[0, 0.65]}
         style={styles.fade}
       />
+      {refreshControl ? (
+        <PullDoug y={y} top={safe.top + TOP_ROW} refreshing={pull.refreshing} done={pull.done} />
+      ) : null}
       <TabTop y={y} />
       {foot?.node}
     </View>
