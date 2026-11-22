@@ -19,23 +19,14 @@ const ids = (entries: readonly { id: string }[]) => entries.map((s) => s.id);
 const flat = (file: string) => readFileSync(join(import.meta.dir, "..", "..", file), "utf8").replace(/\s+/g, " ");
 
 describe("a team's settings in simple mode", () => {
-  test("Team, Connected apps, Usage and plan; Team holds invitations and roles; the rest under Advanced", () => {
+  test("Team, Connected apps, Usage and plan; Team holds what the shared rule gives it; the rest under Advanced", () => {
     const org = as("owner", [...ALL, "manage_roles"]);
     const { main, team, advanced } = simpleSections(org);
     expect(ids(main)).toEqual(["members", "connectors", "usage"]);
-    expect(ids(team)).toEqual(["invites", "roles"]);
-    expect(ids(advanced)).toEqual([
-      "general",
-      "media",
-      "skills",
-      "vault",
-      "access",
-      "apps",
-      "computers",
-      "storage",
-      "import",
-      "audit",
-    ]);
+    // The shared rule (`SIMPLE_SETTINGS_PARTS`, docs/adr/doug-0055-redesign-vidro.md): what agents send and bringing
+    // agents in or out go with the team.
+    expect(ids(team)).toEqual(["media", "invites", "roles", "import"]);
+    expect(ids(advanced)).toEqual(["general", "skills", "vault", "access", "apps", "computers", "storage", "audit"]);
     // Each section this person opens is listed once, in one place or another.
     expect(main.length + team.length + advanced.length).toBe(visibleSections(org).length);
   });
