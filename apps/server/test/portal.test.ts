@@ -754,3 +754,25 @@ test("an admin takes tools out of the workspace's sidebar: settings and /me say 
   const back = await owner(`${base}/settings`, { method: "PATCH", json: { hiddenTools: [] } });
   expect(((await back.json()) as { hiddenTools: string[] }).hiddenTools).toEqual([]);
 });
+
+test("an outside portal that doesn't keep a list's week: the week is refused in words, never saved in silence", async () => {
+  const portal = createFakeApprovalPortal();
+  // An older bridge: it answers the list as it is, without `semana`.
+  portal.setListWeek = async (id) => {
+    const list = (await portal.lists("acme")).find((l) => l.id === id);
+    if (!list) throw new Error("no list");
+    return { ...list, week: null };
+  };
+  const { api } = await start(portal);
+  const made = (await (await api("/portal/clients/acme/lists", { json: { name: "Semana 1" } })).json()) as {
+    list: { id: string };
+  };
+  const res = await api(`/portal/lists/${made.list.id}`, {
+    method: "PATCH",
+    json: { week: { from: "2026-12-03", to: "2026-12-07" } },
+  });
+  expect(res.status).toBe(409);
+  expect(await code(res)).toBe("portal.no_weeks");
+  // Clearing one asks nothing of it.
+  expect((await api(`/portal/lists/${made.list.id}`, { method: "PATCH", json: { week: null } })).status).toBe(200);
+});

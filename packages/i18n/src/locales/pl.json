@@ -23637,6 +23637,7 @@
       "weekFrom": "Zaczyna się",
       "weekTo": "Kończy się",
       "weekInvalid": "Tydzień biegnie do przodu i ma najwyżej 7 dni.",
+      "weekUnsupported": "Połączony portal akceptacji nie zapisuje tygodnia list. Po zmianie listy karty zachowują datę.",
       "outsideWeek": "poza tygodniem",
       "moveLeft": "Przenieś w lewo",
       "moveRight": "Przenieś w prawo",

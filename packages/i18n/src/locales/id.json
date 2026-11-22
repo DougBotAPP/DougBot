@@ -21730,6 +21730,7 @@
       "weekFrom": "Mulai",
       "weekTo": "Berakhir",
       "weekInvalid": "Satu minggu berjalan maju dan paling lama 7 hari.",
+      "weekUnsupported": "Portal persetujuan yang terhubung tidak menyimpan minggu daftar. Saat pindah daftar, kartu tetap memakai tanggalnya.",
       "outsideWeek": "di luar minggu",
       "moveLeft": "Pindahkan ke kiri",
       "moveRight": "Pindahkan ke kanan",

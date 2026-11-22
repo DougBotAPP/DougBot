@@ -22477,6 +22477,7 @@
       "weekFrom": "Begint op",
       "weekTo": "Eindigt op",
       "weekInvalid": "Een week loopt vooruit en duurt hoogstens 7 dagen.",
+      "weekUnsupported": "Het gekoppelde goedkeuringsportaal bewaart geen week per lijst. Kaarten houden hun datum als ze van lijst wisselen.",
       "outsideWeek": "buiten de week",
       "moveLeft": "Naar links verplaatsen",
       "moveRight": "Naar rechts verplaatsen",

@@ -22222,6 +22222,7 @@
       "weekFrom": "Başlangıç",
       "weekTo": "Bitiş",
       "weekInvalid": "Bir hafta ileri doğru gider ve en fazla 7 gündür.",
+      "weekUnsupported": "Bağlı onay portalı listelerin haftasını saklamıyor. Liste değiştiren kartlar tarihlerini korur.",
       "outsideWeek": "hafta dışında",
       "moveLeft": "Sola taşı",
       "moveRight": "Sağa taşı",

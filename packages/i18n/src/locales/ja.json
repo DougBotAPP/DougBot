@@ -21628,6 +21628,7 @@
       "weekFrom": "開始日",
       "weekTo": "終了日",
       "weekInvalid": "週は前に進み、最大7日です。",
+      "weekUnsupported": "接続中の承認ポータルはリストの週を保存しません。リストを移してもカードの日付は変わりません。",
       "outsideWeek": "週の外",
       "moveLeft": "左に移動",
       "moveRight": "右に移動",

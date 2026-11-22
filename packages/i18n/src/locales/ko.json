@@ -21620,6 +21620,7 @@
       "weekFrom": "시작일",
       "weekTo": "종료일",
       "weekInvalid": "한 주는 앞으로 가고 최대 7일이에요.",
+      "weekUnsupported": "연결된 승인 포털은 목록의 주를 저장하지 않아요. 목록을 옮겨도 카드 날짜는 그대로예요.",
       "outsideWeek": "주 밖",
       "moveLeft": "왼쪽으로 이동",
       "moveRight": "오른쪽으로 이동",

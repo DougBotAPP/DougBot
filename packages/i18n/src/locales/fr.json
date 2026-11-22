@@ -23042,6 +23042,7 @@
       "weekFrom": "Commence le",
       "weekTo": "Finit le",
       "weekInvalid": "Une semaine va vers l'avant et dure 7 jours au plus.",
+      "weekUnsupported": "Le portail de validation connecté ne garde pas la semaine des listes. En changeant de liste, les cartes gardent leur date.",
       "outsideWeek": "hors de la semaine",
       "moveLeft": "Déplacer à gauche",
       "moveRight": "Déplacer à droite",

@@ -22293,6 +22293,7 @@
       "weekFrom": "Beginnt am",
       "weekTo": "Endet am",
       "weekInvalid": "Eine Woche läuft vorwärts und hat höchstens 7 Tage.",
+      "weekUnsupported": "Das verbundene Freigabeportal speichert keine Woche für Listen. Karten behalten ihr Datum, wenn sie die Liste wechseln.",
       "outsideWeek": "außerhalb der Woche",
       "moveLeft": "Nach links verschieben",
       "moveRight": "Nach rechts verschieben",

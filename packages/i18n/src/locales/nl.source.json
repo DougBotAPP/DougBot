@@ -53952,6 +53952,9 @@
   "portal.plan.weekInvalid": {
     "value": "A week runs forward and is 7 days at most."
   },
+  "portal.plan.weekUnsupported": {
+    "value": "The connected approval portal doesn't keep a list's week. Cards keep their date when they change lists."
+  },
   "portal.plan.outsideWeek": {
     "value": "outside the week"
   },

@@ -23050,6 +23050,7 @@
       "weekFrom": "Inizia il",
       "weekTo": "Finisce il",
       "weekInvalid": "Una settimana va in avanti e dura al massimo 7 giorni.",
+      "weekUnsupported": "Il portale di approvazione collegato non salva la settimana delle liste. Cambiando lista, le schede mantengono la data.",
       "outsideWeek": "fuori dalla settimana",
       "moveLeft": "Sposta a sinistra",
       "moveRight": "Sposta a destra",

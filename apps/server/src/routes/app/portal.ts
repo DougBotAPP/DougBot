@@ -1070,7 +1070,11 @@ export function portalRoutes(deps: AppDeps) {
         if (kind !== undefined) list = await portal.setListKind(listId, kind);
         return list as NonNullable<typeof list>;
       });
-      return out.ok ? c.json({ list: out.value }, 200) : out.response;
+      if (!out.ok) return out.response;
+      // An outside portal that doesn't keep a list's week answers without it: said in plain words, never a silent save.
+      if (week && !out.value.week)
+        return apiError(c, 409, "portal.no_weeks", "This approval portal doesn't keep a list's week");
+      return c.json({ list: out.value }, 200);
     },
   );
 

@@ -217,6 +217,7 @@ export function portalErrorText(t: TFunction, error: unknown, locale?: string): 
     if (error.code === "portal.refused" && error.message) return error.message;
     if (error.code === "portal.unavailable") return t("portal.unavailable");
     if (error.code === "portal.off") return t("portal.off.title");
+    if (error.code === "portal.no_weeks") return t("portal.plan.weekUnsupported");
   }
   return errorText(t, error, locale);
 }

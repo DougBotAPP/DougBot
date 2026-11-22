@@ -21813,6 +21813,7 @@
       "weekFrom": "开始于",
       "weekTo": "结束于",
       "weekInvalid": "一周往后排，最多 7 天。",
+      "weekUnsupported": "已连接的审批门户不保存列表的周。卡片换列表时会保留原来的日期。",
       "outsideWeek": "不在这一周",
       "moveLeft": "向左移动",
       "moveRight": "向右移动",

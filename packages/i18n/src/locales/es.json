@@ -22893,6 +22893,7 @@
       "weekFrom": "Empieza el",
       "weekTo": "Termina el",
       "weekInvalid": "Una semana va hacia adelante y tiene como máximo 7 días.",
+      "weekUnsupported": "El portal de aprobación conectado no guarda la semana de las listas. Al cambiar de lista, las tarjetas mantienen su fecha.",
       "outsideWeek": "fuera de la semana",
       "moveLeft": "Mover a la izquierda",
       "moveRight": "Mover a la derecha",
