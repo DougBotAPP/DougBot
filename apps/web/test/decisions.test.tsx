@@ -322,7 +322,21 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
       q === "(max-width: 760px)" ? narrow : real(q),
     );
     try {
-      const { router } = await go();
+      const { router } = await go(state(), (portal) => {
+        portal.items = [
+          portalItem({
+            id: "p9",
+            client: "acme-foods",
+            title: "Promo",
+            status: "adjust_requested",
+            lastNote: { at: ago(30), by: "Joana", text: "Outra foto?" },
+          }),
+        ];
+      });
+      // The team's ideas right under the decisions, the clients' change requests after them.
+      const ideas = screen().getByRole("region", { name: "Ideias do time" });
+      const changes = screen().getByRole("region", { name: "Pedidos de alteração dos clientes" });
+      expect(ideas.compareDocumentPosition(changes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       const foot = screen().getByRole("navigation", { name: "O que já foi decidido" });
       expect(foot.closest(".page")?.lastElementChild).toBe(foot);
       expect(
