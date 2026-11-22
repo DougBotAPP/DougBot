@@ -1,38 +1,22 @@
+import {
+  DEFAULT_HOME_WIDGETS,
+  DEFAULT_HOME_WIDGETS_NO_PORTAL,
+  HOME_WIDGETS,
+  type HomeWidget,
+  homeWidgetsOf as sharedHomeWidgetsOf,
+  widgetChoices,
+} from "@dougbot/client/lib/home-widgets";
+
 /**
  * The home's widgets (docs/adr/doug-0057-redesign-vidro-celular.md, rule 11): a row that swipes sideways, two to a page, each
- * person's own choice and order. Pure, so it is unit-tested. The ids are the web's (`HOME_WIDGETS` in
- * `@dougbot/client/lib/chat-look`, kept by the server in `chatPrefs.homeWidgets`); until a server keeps them, the
- * phone keeps the choice on itself per workspace (`STORED.homeWidgets`).
+ * person's own choice and order. Pure, so it is unit-tested. The ids, the defaults and what a workspace without the
+ * approval portal can show are the web's (`@dougbot/client/lib/home-widgets`: `homeWidgetsOf`, `widgetChoices`), so
+ * both apps agree; until a server keeps the choice (`chatPrefs.homeWidgets`), the phone keeps it on itself per
+ * workspace (`STORED.homeWidgets`).
  */
-export const HOME_WIDGETS = [
-  "decisions",
-  "changes",
-  "working",
-  "agenda",
-  "portal",
-  "review",
-  "deliveries",
-  "aiUsage",
-  "whatsapp",
-  "tasks",
-  "routines",
-] as const;
-export type HomeWidget = (typeof HOME_WIDGETS)[number];
+export { DEFAULT_HOME_WIDGETS, DEFAULT_HOME_WIDGETS_NO_PORTAL, HOME_WIDGETS, type HomeWidget, widgetChoices };
 
 export const WIDGETS_PER_PAGE = 2;
-
-/**
- * A person who never chose: the decisions that wait on them and the clients' change requests first, then the team at
- * work and the day's agenda, then the week's deliveries and the AI's use (the mockups' three pages).
- */
-export const DEFAULT_HOME_WIDGETS: readonly HomeWidget[] = [
-  "decisions",
-  "changes",
-  "working",
-  "agenda",
-  "deliveries",
-  "aiUsage",
-];
 
 /** What closes a default row that lost a widget it can't show here, so no page of the row is half empty. */
 const DEFAULT_FILL: readonly HomeWidget[] = [
@@ -53,9 +37,14 @@ export function readWidgets(value: unknown): HomeWidget[] | null {
   return [...new Set(value.filter(known))];
 }
 
-/** The person's widgets: the server's choice, else the phone's, else the defaults. An empty list is a choice. */
-export function homeWidgetsOf(server: unknown, local: unknown): HomeWidget[] {
-  return readWidgets(server) ?? readWidgets(local) ?? [...DEFAULT_HOME_WIDGETS];
+/**
+ * The person's widgets: the server's choice, else the phone's, else the defaults, through the web's own
+ * `homeWidgetsOf` (`portal`: whether the workspace has the approval portal, `portalHere`; without it the defaults are
+ * the ones without the portal and no portal widget shows). An empty list is a choice.
+ */
+export function homeWidgetsOf(server: unknown, local: unknown, portal = true): HomeWidget[] {
+  const chosen = readWidgets(server) ?? readWidgets(local);
+  return sharedHomeWidgetsOf(chosen ? { homeWidgets: chosen } : null, portal);
 }
 
 /** Whether the person chose their widgets (here or on another device); never chose: the defaults show. */

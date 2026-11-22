@@ -30,7 +30,7 @@ import { usePortalOn } from "../portal/hooks";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { useWorkingNow } from "../shared/queries";
-import { type HomeWidget, weekBars } from "./widgets";
+import { type HomeWidget, weekBars, widgetChoices } from "./widgets";
 
 /** A widget's height (rule 11: compact, about 144). */
 export const WIDGET_H = 144;
@@ -522,11 +522,11 @@ export const WidgetBody = memo(function WidgetBody({ id, lit }: { id: HomeWidget
 export function useAvailableWidgets(whatsapp: boolean): Set<HomeWidget> {
   const portal = usePortalOn();
   return useMemo(() => {
-    const all = new Set<HomeWidget>(Object.keys(BODIES).filter((k) => BODIES[k as HomeWidget]) as HomeWidget[]);
-    if (!portal) {
-      all.delete("changes");
-      all.delete("portal");
-    }
+    // What the workspace can show is the web's rule (`widgetChoices`): without the portal none of its widgets.
+    const here = widgetChoices(portal) as readonly string[];
+    const all = new Set<HomeWidget>(
+      Object.keys(BODIES).filter((k) => BODIES[k as HomeWidget] && here.includes(k)) as HomeWidget[],
+    );
     if (!whatsapp) all.delete("whatsapp");
     return all;
   }, [portal, whatsapp]);

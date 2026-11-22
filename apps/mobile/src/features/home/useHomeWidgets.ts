@@ -3,6 +3,7 @@ import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
 import { useCallback, useEffect, useState } from "react";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
+import { usePortalOn } from "../portal/hooks";
 import { type HomeWidget, homeWidgetsOf, localWidgetsOf, widgetsChosen, withLocalWidgets } from "./widgets";
 
 /**
@@ -29,7 +30,7 @@ export function useHomeWidgets(): {
       alive = false;
     };
   }, [orgId]);
-  const widgets = homeWidgetsOf(server, local);
+  const widgets = homeWidgetsOf(server, local, usePortalOn());
   const defaults = !widgetsChosen(server, local);
   const { mutate } = prefs;
   const setWidgets = useCallback(

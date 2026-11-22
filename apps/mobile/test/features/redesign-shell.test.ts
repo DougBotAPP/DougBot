@@ -6,6 +6,7 @@ import { TOOLS } from "../../src/features/chats/all-tools";
 import { teamLast } from "../../src/features/chats/logic";
 import {
   DEFAULT_HOME_WIDGETS,
+  DEFAULT_HOME_WIDGETS_NO_PORTAL,
   dropIndex,
   HOME_WIDGETS,
   type HomeWidget,
@@ -15,6 +16,7 @@ import {
   readWidgets,
   toggleWidget,
   weekBars,
+  widgetChoices,
   widgetPages,
   widgetsShown,
   withLocalWidgets,
@@ -123,10 +125,16 @@ describe("the home's widgets (rule 11)", () => {
     expect(homeWidgetsOf([], ["review"])).toEqual([]);
   });
 
+  test("the web's defaults and choices (`@dougbot/client/lib/home-widgets`): without the portal, its own defaults", () => {
+    expect(homeWidgetsOf(undefined, null, false)).toEqual([...DEFAULT_HOME_WIDGETS_NO_PORTAL]);
+    expect(homeWidgetsOf(["changes", "tasks"], null, false)).toEqual(["tasks"]);
+    expect(src("features/home/useHomeWidgets.ts")).toContain("homeWidgetsOf(server, local, usePortalOn())");
+  });
+
   test("by default no page is half empty: a widget that can't show gives way and the next that can closes the row", () => {
     const here = new Set<HomeWidget>(["decisions", "changes", "working", "deliveries", "aiUsage", "tasks"]);
     const shown = widgetsShown(DEFAULT_HOME_WIDGETS, here, true);
-    expect(shown).toEqual(["decisions", "changes", "working", "deliveries", "aiUsage", "tasks"]);
+    expect(shown).toEqual(["decisions", "changes", "working", "deliveries"]);
     expect(widgetPages(shown).every((p) => p.length === 2)).toBe(true);
     // A person's own choice shows as it is.
     expect(widgetsShown(["decisions", "agenda", "working"], here)).toEqual(["decisions", "working"]);
@@ -136,12 +144,12 @@ describe("the home's widgets (rule 11)", () => {
     const every = new Set<HomeWidget>(HOME_WIDGETS);
     expect(widgetsShown(DEFAULT_HOME_WIDGETS, every, true)).toEqual([...DEFAULT_HOME_WIDGETS]);
     // `useAvailableWidgets`: without the portal neither Alterações nor Portal can show, nor be added.
-    const noPortal = new Set<HomeWidget>(HOME_WIDGETS.filter((w) => w !== "changes" && w !== "portal"));
-    const shown = widgetsShown(DEFAULT_HOME_WIDGETS, noPortal, true);
-    expect(shown).toEqual(["decisions", "working", "agenda", "deliveries", "aiUsage", "tasks"]);
+    const noPortal = new Set<HomeWidget>(widgetChoices(false));
+    expect(noPortal.has("changes") || noPortal.has("portal")).toBe(false);
+    const shown = widgetsShown(homeWidgetsOf(undefined, null, false), noPortal, true);
+    expect(shown).toEqual(["decisions", "working", "agenda", "tasks"]);
     expect(widgetPages(shown)[0]).toEqual(["decisions", "working"]);
-    expect(src("features/home/WidgetBodies.tsx")).toContain('all.delete("changes");');
-    expect(src("features/home/WidgetBodies.tsx")).toContain('all.delete("portal");');
+    expect(src("features/home/WidgetBodies.tsx")).toContain("widgetChoices(portal)");
     expect(src("features/home/AddWidgetSheet.tsx")).toContain("HOME_WIDGETS.filter((w) => available.has(w))");
     // While the person never chose, an edit (the sheet's tap, a "−", a drag) starts from the row as it shows, Time
     // agora and the widget that closed the row included, never from the defaults with Alterações hidden in them.
