@@ -9,6 +9,19 @@ import { type SQL, sql } from "@dougbot/db";
 export const inChannelRun = (r: SQL) => sql`(${r}.thread_root_id = ${r}.trigger_message_id)`;
 
 /**
+ * SQL: the run `r` belongs to its conversation's current session, so a new message there may join it
+ * (docs/adr/doug-0056-conversation-sessions.md). A run that answers the conversation itself and began before its latest
+ * "Nova sessão" is the session before's: it may finish, its reply stays there, and a message sent after the pencil
+ * starts a run of its own in the new session instead of reading the old one's context. A run in a thread is that
+ * thread's (the pencil is the conversation's), so it keeps taking the thread's replies. The one rule for every way a
+ * message reaches a run: the insert (`insertMessageWithRuns`), joining one (`startOrJoinRun`, the steering's
+ * hand-ons) and the run inbox (`queueOnRun`).
+ */
+export const inCurrentSession = (r: SQL) =>
+  sql`(not ${inChannelRun(r)} or not exists (select 1 from conversation_sessions cs
+    where cs.org_id = ${r}.org_id and cs.channel_id = ${r}.channel_id and cs.started_at > ${r}.created_at))`;
+
+/**
  * SQL: the run `r` may take a new message where it is. Background work (ADR 0121) stepped out of the conversation it
  * was asked in: only a work with its own thread (the anchor's) still takes replies there; one asked inside a thread
  * leaves that thread to the agent's other runs.

@@ -48,7 +48,7 @@ import { maySql } from "./permissions";
 import { afterReplyAnswered } from "./questions";
 import { isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
-import { inChannelRun, waitsOnUsage, workKeepsThread, workTakesPersonMessage } from "./run-scope";
+import { inChannelRun, inCurrentSession, waitsOnUsage, workKeepsThread, workTakesPersonMessage } from "./run-scope";
 import { computerWaitSql, KEPT_ON_HOLD, NO_AI, outageParkedSql, passedSql, runErrorDetail, usageWaitSql } from "./runs";
 import { accountInUse, closedRefusal } from "./standing";
 import { afterSteered } from "./steering";
@@ -963,6 +963,8 @@ export async function insertMessageWithRuns(
         where ${deliver}::boolean and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
           and r.status in ('queued', 'running', 'waiting_input')
           and not r.background
+          -- A run from before the conversation's latest "Nova sessão" takes nothing new: the message starts its own.
+          and ${inCurrentSession(sql`r`)}
           -- Background work (ADR 0121) never holds a person's message while it works: a reply turn answers it.
           and ${workTakesPersonMessage(sql`r`, userId)}
           and r.agent_id not in (select agent_id from answered)

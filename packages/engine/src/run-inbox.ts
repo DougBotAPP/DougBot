@@ -9,7 +9,7 @@ import { cutText } from "./format";
 import type { Message } from "./messages";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
-import { inChannelRun } from "./run-scope";
+import { inChannelRun, inCurrentSession } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 
 const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approvals, channels, messages, users } =
@@ -78,7 +78,8 @@ export async function stoppedToSend(
 
 /**
  * Queues a message on a run, only while the run is still active (status-guarded: a run that ended
- * meanwhile is never appended to). Idempotent. False: the run ended; the caller starts a run instead.
+ * meanwhile is never appended to) and of its conversation's current session (`inCurrentSession`). Idempotent. False:
+ * the run ended or is the session before's; the caller starts a run instead.
  */
 export async function queueOnRun(tx: Executor, runId: string, messageId: string): Promise<boolean> {
   const queued = await tx
@@ -88,7 +89,13 @@ export async function queueOnRun(tx: Executor, runId: string, messageId: string)
         then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${messageId}::uuid) end`,
       updatedAt: new Date(),
     })
-    .where(and(eq(agentRuns.id, runId), inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES])))
+    .where(
+      and(
+        eq(agentRuns.id, runId),
+        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+        inCurrentSession(sql`${agentRuns}`),
+      ),
+    )
     .returning({ id: agentRuns.id });
   return queued.length > 0;
 }
