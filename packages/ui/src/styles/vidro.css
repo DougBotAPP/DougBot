@@ -3790,20 +3790,21 @@ html[data-theme] .ac-composer .ac-btn {
 }
 
 /*
- * A section kept below the fold with its rows (Sidebar.tsx `belowFold`): a small glass pill over the list's foot that
- * names it and goes to it ("Time ↓"), so the team is never out of sight without a word. 44 px to press, its 28 px
- * pill drawn inside.
+ * A section kept below the fold with its rows (Sidebar.tsx `belowFold`): a small glass pill under the list that names
+ * it and goes to it ("Grupos ↓"), so what is further down is never out of sight without a word. 44 px to press, its
+ * 28 px pill drawn inside, in a room of its own under the list (the list gives it the room): it never covers the last
+ * row in sight.
  */
 .sidebar__below {
   all: unset;
   position: relative;
   z-index: 3;
+  flex: none;
   align-self: center;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  margin-top: -44px;
   padding: 0 14px;
   color: var(--vd-ink);
   font-size: 12.5px;
