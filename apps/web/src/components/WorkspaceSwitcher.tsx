@@ -47,8 +47,9 @@ export function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) 
 }
 
 /**
- * The workspace switcher on top of a team's sidebar (docs/adr/doug-0055-redesign-vidro.md, the approved placement): a
- * clear glass pill with the logo, the workspace's name and "DougBot · N workspaces"; a click lists every workspace of
+ * The workspace switcher on top of a team's sidebar (docs/adr/doug-0055-redesign-vidro.md): the mock's brand block, the
+ * logo with the product's name over the workspace's ("DougBot / Estúdio Farol"), "DougBot · N workspaces" in its tip;
+ * at a desk's width it has no plate until hovered (vidro.css `.vd-wspill--brand`). A click lists every workspace of
  * every account signed in here (their unread counts, the current one checked) and "Adicionar workspace ou entrar em
  * outra conta". The workspace's own menu (invite, members, settings) stays on the person's menu at the foot. In the
  * desktop app it sits in the title bar instead (`bar`: one line, the logo smaller; DesktopTitleBar.tsx), and at a
@@ -67,6 +68,11 @@ export function WorkspaceSwitcher({
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const [open, setOpen] = useState(false);
+  const line = t("places.workspaces.line", {
+    brand,
+    count: me.organizations.length,
+    n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
+  });
   return (
     <Popover
       open={open}
@@ -78,30 +84,28 @@ export function WorkspaceSwitcher({
       trigger={
         <button
           type="button"
-          className={bar ? "vd-wspill vd-wspill--bar" : phone ? "vd-wspill vd-wspill--phone" : "vd-wspill"}
+          className={
+            bar ? "vd-wspill vd-wspill--bar" : phone ? "vd-wspill vd-wspill--phone" : "vd-wspill vd-wspill--brand"
+          }
           aria-label={t("shell.workspaceMenuOf", { name: org.name })}
           aria-haspopup="dialog"
+          title={bar || phone ? undefined : line}
         >
           <DougLogoImage size={bar ? 22 : phone ? 34 : 30} className="sidebar__brand-logo" label="" />
-          <span className="vd-wspill__text">
-            <b>
-              {org.name}
-              {phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
-            </b>
-            {phone ? (
-              <small>{brand}</small>
-            ) : (
-              !bar && (
-                <small>
-                  {t("places.workspaces.line", {
-                    brand,
-                    count: me.organizations.length,
-                    n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
-                  })}
-                </small>
-              )
-            )}
-          </span>
+          {bar || phone ? (
+            <span className="vd-wspill__text">
+              <b>
+                {org.name}
+                {phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
+              </b>
+              {phone && <small>{brand}</small>}
+            </span>
+          ) : (
+            <span className="vd-wspill__text">
+              <b>{brand}</b>
+              <small>{org.name}</small>
+            </span>
+          )}
           {!phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
         </button>
       }

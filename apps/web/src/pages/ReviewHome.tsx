@@ -17,6 +17,7 @@ import { useApi } from "@/api/context";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { openPalette } from "@/components/shell-events";
 import { SendWorkDialog } from "@/components/video-review/SendWork";
 import { type ReviewWords, useReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
@@ -71,10 +72,23 @@ export function ReviewHome() {
       <PageHeader
         title={w.title}
         actions={
-          <button type="button" className="rh__send vd-pill" onClick={() => setSending(true)}>
-            <Icon name="upload" size={14} />
-            <span className="rh__send-label">{w.team.send}</span>
-          </button>
+          <>
+            <button type="button" className="rh__send vd-pill" onClick={() => setSending(true)}>
+              <Icon name="upload" size={14} />
+              <span className="rh__send-label">{w.team.send}</span>
+            </button>
+            {/* The phone's small search beside the title, at the row's end (phone.html?s=rev); hidden on a wide
+                window, where the sidebar has its own. */}
+            <button
+              type="button"
+              className="vd-home-search vd-pill"
+              aria-label={t("places.search")}
+              onClick={openPalette}
+            >
+              <Icon name="search" size={14} />
+              <span>{t("places.searchShort")}</span>
+            </button>
+          </>
         }
       />
       <fieldset className="rh__chips" aria-label={t("reviewHome.chipsLabel")}>
@@ -350,7 +364,10 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             params={{ orgId: org.id, reviewId: review.id }}
             className="rh-player__title"
           >
-            {review.title} · {t("reviewHome.version", { n: review.version })}
+            {/* The dot stays with the title: a narrow frame breaks before the version, never before the dot. */}
+            {review.title}
+            {"\u00a0· "}
+            {t("reviewHome.version", { n: review.version })}
           </Link>
           <span>{[makerShown, review.client, duration > 0 ? clock(duration) : ""].filter(Boolean).join(" · ")}</span>
         </div>

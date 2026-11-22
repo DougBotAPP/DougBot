@@ -163,11 +163,11 @@ describe("Agentes and its groups", () => {
     if (ada) ada.audience = { mode: "owner", userIds: [] };
     await go(state);
     expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
-    // The one not listed is in Equipe, and the row under the agents says how many.
-    expect(within(nav()).getByRole("link", { name: "Mais 1 agente na Equipe" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/team`,
-    );
+    // The one not listed is in Equipe: Time's "···" says how many (no row under the agents in a team's full sidebar,
+    // docs/adr/doug-0055-redesign-vidro.md).
+    expect(nav().querySelector(".sidebar__see-all")).toBeNull();
     const menu = await openMenu("Opções de Agentes");
+    expect(within(menu).getByRole("menuitem", { name: "Mais 1 agente na Equipe" })).toBeTruthy();
     await click(within(menu).getByRole("menuitemcheckbox", { name: "Mostrar agentes que não falam comigo" }));
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
@@ -188,7 +188,10 @@ describe("Agentes and its groups", () => {
     };
     await go(hidingAda(seedState()));
     expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
-    expect(within(nav()).getByRole("link", { name: "Mais 1 agente na Equipe" })).toBeTruthy();
+    const told = await openMenu("Opções de Agentes");
+    expect(within(told).getByRole("menuitem", { name: "Mais 1 agente na Equipe" })).toBeTruthy();
+    await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
+    await settle(2);
     cleanup();
     // Someone else's private agent (it answers only its owner) is unlisted: not even counted.
     const personal = asMember(seedState());
@@ -196,7 +199,10 @@ describe("Agentes and its groups", () => {
     if (ada) Object.assign(ada, { ownerUserId: "u-other", audience: { mode: "owner", userIds: [] } });
     await go(personal);
     expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
-    expect(nav().querySelector(".sidebar__see-all")).toBeNull();
+    const none = await openMenu("Opções de Agentes");
+    expect(within(none).queryByRole("menuitem", { name: /na Equipe$/ })).toBeNull();
+    await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
+    await settle(2);
     cleanup();
     const off = hidingAda(seedState());
     off.roles = seedRoles().map((r) =>
@@ -204,7 +210,8 @@ describe("Agentes and its groups", () => {
     );
     await go(off);
     expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
-    expect(nav().querySelector(".sidebar__see-all")).toBeNull();
+    const off2 = await openMenu("Opções de Agentes");
+    expect(within(off2).queryByRole("menuitem", { name: /na Equipe$/ })).toBeNull();
   });
 });
 
@@ -420,7 +427,8 @@ describe("Fixar no topo", () => {
     const eng = () => nav().querySelector(`a.sidebar__item[title="#eng"]`) as HTMLElement;
     await rightClick(eng());
     await pick("Fixar no topo");
-    const canais = section("Clientes");
+    // With no portal client among them, the groups' part is "Grupos" (sidebar-clients.test.tsx has "Clientes").
+    const canais = section("Grupos");
     expect(canais.querySelector("a.sidebar__item")?.getAttribute("title")).toBe("#eng");
     expect(canais.querySelector(".sidebar__pins-end")).not.toBeNull();
     expect(views(state).at(-1)).toMatchObject({ pins: { channels: [ENG_ID] } });

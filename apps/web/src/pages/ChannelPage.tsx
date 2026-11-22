@@ -267,7 +267,7 @@ import { useConversationLook } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
 import { useBrowserOffline } from "@/chat/offline";
 import { OpenPickContext, PickedFiles } from "@/chat/PickedFiles";
-import { readingLanding } from "@/chat/reading";
+import { ownLanding, readingLanding } from "@/chat/reading";
 // Doug: the text a failed run copies.
 import { failedRunDetails } from "@/chat/run-details";
 import {
@@ -574,6 +574,23 @@ interface PendingFile {
   preview?: string;
   status: "uploading" | "done" | "failed";
   ref?: ArtifactRef;
+}
+
+/** The person's own rows, in either look (`Message`: a bubble's class, the compact row's mark). */
+const OWN_ROW = ".ac-msg--own, [data-own]";
+
+/**
+ * Where the person's last run of their own rows starts (its "Você" line), in the list's content coordinates; null when
+ * they wrote nothing here or nothing drawn has a size.
+ */
+function ownRunTop(scroller: HTMLElement) {
+  let row = [...scroller.querySelectorAll<HTMLElement>(OWN_ROW)].at(-1);
+  if (!row || row.offsetHeight === 0) return null;
+  for (let prev = row.previousElementSibling; prev instanceof HTMLElement && prev.matches(OWN_ROW); ) {
+    row = prev;
+    prev = row.previousElementSibling;
+  }
+  return row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
 }
 
 /** Scrolls to a message on screen and gives it the soft highlight; false when it isn't there. */
@@ -1644,6 +1661,19 @@ function ChannelView({
     const id = row?.dataset.readId;
     // Rows there while the conversation opens were already read: it opens at the end.
     const opening = !readyAt.current || Date.now() - readyAt.current < 1500;
+    // A group opening at its end: the person's own last message, its "Você" line included, stays in view when what
+    // came after it runs a little past one screen (`ownLanding`). From there the list waits for the person.
+    const ownTop = opening && look.names !== false ? ownRunTop(el) : null;
+    const ownLand =
+      ownTop === null ? null : ownLanding({ clientHeight: el.clientHeight, scrollHeight: el.scrollHeight, ownTop });
+    if (ownLand !== null) {
+      if (row && id) landed.current.add(id);
+      stick.current = false;
+      el.scrollTop = ownLand;
+      measureFar(el);
+      clearUnseen();
+      return;
+    }
     if (row && id && opening) landed.current.add(id);
     else if (row && id && !landed.current.has(id)) {
       const box = el.getBoundingClientRect();

@@ -25,8 +25,8 @@ afterEach(() => {
 const EXAMPLE = { name: "Padaria Aurora", accent: "#C2410C" };
 const styled = () => document.documentElement.style.getPropertyValue("--client-accent");
 const marked = () => document.documentElement.hasAttribute("data-client-accent");
-/** The product's name on top of the sidebar: the workspace switcher's line ("DougBot · 1 workspace"). */
-const productLine = () => document.querySelector(".sidebar .vd-wspill .vd-wspill__text small")?.textContent ?? "";
+/** The product's name on top of the sidebar: the brand block's first line ("DougBot" over the workspace's name). */
+const productLine = () => document.querySelector(".sidebar .vd-wspill .vd-wspill__text b")?.textContent ?? "";
 
 describe("a client's name and color in the web app (ADR doug-0032)", () => {
   test("the name the boot set is not cleared before the answers arrive, and arrives with the color", async () => {
@@ -42,7 +42,7 @@ describe("a client's name and color in the web app (ADR doug-0032)", () => {
     // themes itself reads it too (doug.css).
     expect(styled()).toBe(EXAMPLE.accent);
     expect(marked()).toBe(true);
-    // And the name reads as the client's, not the build's: the product's name under the workspace's on top of the
+    // And the name reads as the client's, not the build's: the product's name over the workspace's on top of the
     // sidebar (docs/adr/doug-0055-redesign-vidro.md, the workspace switcher).
     expect(productLine()).toStartWith(EXAMPLE.name);
     expect(productLine()).not.toContain("DougBot");

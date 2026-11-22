@@ -2678,3 +2678,42 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
     display: none;
   }
 }
+
+/*
+ * A phone's tap targets on the Cronograma (WCAG 2.5.5): a week's name (renamed on a tap), its "Ações", "Adicionar
+ * cartão" and "Adicionar lista", the client's menu and the way back are 44 px boxes; negative margins keep the lines
+ * where they were, so the board reads as before.
+ */
+@media (max-width: 760px) {
+  /* Above the cards their negative margins reach over. */
+  .portal-plan .plan-col > .issues-col__head :is(.plan-col__name, .ac-btn--icon) {
+    position: relative;
+    z-index: 1;
+  }
+  .portal-plan .plan-col > .issues-col__head .plan-col__name {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -12px;
+  }
+  .portal-plan .plan-col > .issues-col__head .ac-btn--icon {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -6px;
+  }
+  .portal-plan .plan-col__add.ac-btn {
+    min-height: 44px;
+    margin-block: -6px;
+  }
+  .portal-plan .ac-btn--block {
+    min-height: 44px;
+  }
+  .page.portal .portal-head-who {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -2px;
+  }
+  .page.portal .portal-back.ac-btn {
+    min-width: 44px;
+  }
+}

@@ -173,8 +173,17 @@ body {
   color: var(--vd-accent);
 }
 .dk-psec + .dk-psec,
-.dk-pop__foot--ruled > .dk-psec:first-child {
+.dk-pop__foot--ruled > .dk-psec:first-child,
+.dk-psec + .dk-pop__mark + .dk-pcap--now,
+.dk-pcap--now[data-stuck] {
   border-top-color: var(--vd-hair);
+}
+/* On the fold, the panel's own glass where it sits (low in the panel: the gradient's quiet middle). */
+.dk-pcap--now[data-stuck] {
+  background: color-mix(in srgb, #fff 3%, var(--vd-base));
+}
+[data-theme="light"] .dk-pcap--now[data-stuck] {
+  background: color-mix(in srgb, #fff 66%, var(--vd-base));
 }
 
 /* ── Preferences: the nav as the web's Ajustes list in its own glass panel, the page beside it ── */

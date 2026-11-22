@@ -273,7 +273,7 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(within(section).queryByRole("button", { name: "Criar rotina" })).toBeNull();
   });
 
-  test("the chips are the mock's four; the old views keep their addresses on the page's last line", async () => {
+  test("the chips are the mock's four; the old views keep their addresses behind the head's \"···\"", async () => {
     const { router } = await go();
     const chips = screen().getByRole("group", { name: "Mostrar" });
     expect(within(chips).queryAllByRole("link")).toHaveLength(0);
@@ -282,16 +282,37 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual([tudo().textContent, "Aprovar", "Conectar", "Gastos"]);
-    // The head holds the title, the chips and the search only (the mock): no "···".
-    expect(screen().queryByRole("button", { name: "O que já foi decidido" })).toBeNull();
-    const decided = screen().getByRole("navigation", { name: "O que já foi decidido" });
+    // Nothing under the cards (the mock): what was decided before is the head's "···", after the search.
+    expect(screen().queryByRole("navigation", { name: "O que já foi decidido" })).toBeNull();
+    expect(document.querySelector(".dc-decided")).toBeNull();
+    const trigger = () => screen().getByRole("button", { name: "O que já foi decidido" });
+    expect(trigger().closest(".dc-head__end")).not.toBeNull();
+    const openMore = async () => {
+      const more = trigger();
+      more.focus();
+      await act(async () => {
+        fireEvent.keyDown(more, { key: "Enter" });
+        fireEvent.keyUp(more, { key: "Enter" });
+      });
+      await settle(2);
+      return within(screen().getByRole("menu", { name: "O que já foi decidido" }));
+    };
+    let menu = await openMore();
+    // The history first, each kind's own page; then the page's keys.
     expect(
-      within(decided)
-        .getAllByRole("link")
+      menu
+        .getAllByRole("menuitem")
+        .slice(0, 2)
         .map((l) => l.textContent),
     ).toEqual(["Pedidos", "Propostas"]);
-    await click(within(decided).getByRole("link", { name: "Pedidos" }));
+    expect(menu.getByRole("menuitem", { name: /Mover entre as notificações/ })).toBeTruthy();
+    await click(menu.getByRole("menuitem", { name: "Pedidos" }));
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
+    await act(async () => router.history.back());
+    await settle(6);
+    menu = await openMore();
+    await click(menu.getByRole("menuitem", { name: "Propostas" }));
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/proposals`);
   });
 });
 

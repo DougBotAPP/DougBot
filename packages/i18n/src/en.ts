@@ -4139,9 +4139,12 @@ export const en = {
       ready: "The computer is ready.",
       useKey: "Use an API key now",
       connecting: "This server's computer connects within a minute. You sign in here as soon as it does.",
-      /** On the onboarding with no computer: one is connected only once the workspace opens. */
+      /** On the onboarding with no computer, for whoever may not pair one: it is connected once the workspace opens. */
       computerLater:
         "Accounts need a computer, and this workspace has none yet. You can add one once the workspace opens.",
+      /** On the onboarding with no computer, beside "Connect a computer": what happens once one is connected. */
+      computerNow:
+        "The AI runs on a computer of yours, and this workspace has none yet. Connect one now: as soon as it shows up, this step goes on by itself.",
     },
     /** The Cloud's one computer in a plan's sign-in, unnamed: "Send to the computer". */
     theComputer: "the computer",

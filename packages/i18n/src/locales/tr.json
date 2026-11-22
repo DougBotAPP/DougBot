@@ -3840,7 +3840,8 @@
       "ready": "Bilgisayar hazır.",
       "useKey": "Şimdi bir API anahtarı kullan",
       "connecting": "Bu sunucunun bilgisayarı bir dakika içinde bağlanır. Bağlanır bağlanmaz burada giriş yaparsınız.",
-      "computerLater": "Hesapların bir bilgisayara ihtiyacı var ve bu çalışma alanında henüz yok. Çalışma alanı açılınca bir tane ekleyebilirsiniz."
+      "computerLater": "Hesapların bir bilgisayara ihtiyacı var ve bu çalışma alanında henüz yok. Çalışma alanı açılınca bir tane ekleyebilirsiniz.",
+      "computerNow": "Yapay zekâ sizin bir bilgisayarınızda çalışır ve bu çalışma alanında henüz yok. Şimdi bir tane bağlayın: görünür görünmez bu adım kendiliğinden devam eder."
     },
     "theComputer": "bilgisayar",
     "own": {

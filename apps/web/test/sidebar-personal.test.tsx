@@ -423,10 +423,11 @@ describe("a personal workspace's sidebar", () => {
   test("a team's sidebar (docs/adr/doug-0055-redesign-vidro.md): the brand on top, the small search, the five places, Clientes and Time, me at the foot", async () => {
     await go(seedState());
     expect(nav().querySelector(".sidebar__end")).toBeNull();
-    // The workspace switcher (the approved placement): the workspace's name and "DougBot · N workspace(s)".
+    // The workspace switcher as the mock's brand block: "DougBot" over the workspace's name, the count in its tip.
     const pill = nav().querySelector(".vd-wspill") as HTMLElement;
-    expect(pill.textContent).toContain("Acme");
-    expect(pill.textContent).toMatch(/DougBot · \d+ workspaces?/);
+    expect(pill.querySelector(".vd-wspill__text b")?.textContent).toBe("DougBot");
+    expect(pill.querySelector(".vd-wspill__text small")?.textContent).toBe("Acme");
+    expect(pill.getAttribute("title")).toMatch(/DougBot · \d+ workspaces?/);
     expect(nav().querySelector(".sidebar__search")).not.toBeNull();
     // Portal and Revisão show where the workspace has them; these three always.
     const places = [...nav().querySelectorAll(".sidebar__top .places__item")].map((a) => a.getAttribute("href"));
@@ -448,7 +449,7 @@ describe("the workspace switcher (docs/adr/doug-0055-redesign-vidro.md, the appr
       ];
     await go(state);
     const pill = nav().querySelector(".vd-wspill") as HTMLElement;
-    expect(pill.textContent).toContain("DougBot · 2 workspaces");
+    expect(pill.getAttribute("title")).toBe("DougBot · 2 workspaces");
     await act(async () => fireEvent.click(pill));
     await settle(2);
     const list = screen().getByRole("dialog", { name: "Seus workspaces" });

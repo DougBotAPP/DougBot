@@ -123,6 +123,14 @@ function ContactWho({
       className="wa-conv__who-is"
       size="sm"
       aria-label={w.who.label}
+      // A person's mark before who they are: on a phone the mark alone (whatsapp.css), so the contact's name and
+      // number read whole; the list keeps the words.
+      renderValue={(o) => (
+        <span className="wa-who-is__value">
+          <Icon name="person" size={16} />
+          <span className="wa-who-is__label">{o.label}</span>
+        </span>
+      )}
       value={value}
       disabled={set.isPending}
       options={options}

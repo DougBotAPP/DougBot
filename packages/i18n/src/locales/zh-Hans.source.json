@@ -9310,6 +9310,9 @@
   "connectAi.wait.computerLater": {
     "value": "Accounts need a computer, and this workspace has none yet. You can add one once the workspace opens."
   },
+  "connectAi.wait.computerNow": {
+    "value": "The AI runs on a computer of yours, and this workspace has none yet. Connect one now: as soon as it shows up, this step goes on by itself."
+  },
   "connectAi.theComputer": {
     "value": "the computer"
   },

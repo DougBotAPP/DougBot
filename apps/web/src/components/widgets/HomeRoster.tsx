@@ -42,8 +42,10 @@ export function HomeRoster() {
     .filter((c) => c.isMember && c.lastMessage)
     .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""));
   const isClientRoom = (c: (typeof recent)[number]) => Boolean(portalClients && clientRoomOf(c, portalClients));
-  const clients = recent.filter(isClientRoom).slice(0, CLIENTS);
-  const groups = recent.filter((c) => !isClientRoom(c)).slice(0, CLIENTS);
+  // While the clients load, one list under a quiet bar (the sidebar's `pending`): the title never flips.
+  const clientsKnown = !portalOn || portalClients !== undefined;
+  const clients = clientsKnown ? recent.filter(isClientRoom).slice(0, CLIENTS) : recent.slice(0, CLIENTS);
+  const groups = clientsKnown ? recent.filter((c) => !isClientRoom(c)).slice(0, CLIENTS) : [];
   const time = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
   return (
@@ -59,19 +61,27 @@ export function HomeRoster() {
             <AgentAvatar agentId={doug.id} name={shownName(doug.name)} size="md" />
             <span className="vd-roster__text">
               <b>{shownName(doug.name)}</b>
-              {working ? <AgentDoingLine agentId={doug.id} className="vd-roster__doing" /> : <small>{doug.role}</small>}
+              {working ? (
+                <AgentDoingLine agentId={doug.id} className="vd-roster__doing" askStep />
+              ) : (
+                <small>{doug.role}</small>
+              )}
             </span>
           </Link>
         </section>
       )}
       {[
-        { key: "clients", title: t("places.clients"), list: clients },
+        { key: "clients", title: clientsKnown ? t("places.clients") : null, list: clients },
         { key: "groups", title: t("shell.channels"), list: groups },
       ].map(
         ({ key, title, list }) =>
           list.length > 0 && (
-            <section key={key} aria-label={title}>
-              <h2 className="vd-roster__title">{title}</h2>
+            <section key={key} aria-label={title ?? t("common.loadingList")}>
+              {title ? (
+                <h2 className="vd-roster__title">{title}</h2>
+              ) : (
+                <span className="vd-roster__title sidebar__label--wait" aria-hidden="true" />
+              )}
               {list.map((c) => {
                 const last = c.lastMessage;
                 if (!last) return null;

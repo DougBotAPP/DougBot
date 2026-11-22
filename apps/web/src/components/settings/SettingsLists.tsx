@@ -14,7 +14,7 @@ import { DEV_ROWS, devModeOn } from "@dougbot/client/lib/simple-mode";
 import { Dialog, DialogBody, Icon, type IconName, Menu, MenuRadioGroup, Switch } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { type ThemePreference, useTheme } from "@/lib/theme";
@@ -360,8 +360,41 @@ function DevRows() {
 }
 
 /**
- * Geral: the mock's six rows and Modo Dev; with Modo Dev on, the page ends with its switch and the technical groups
- * under it, as the mock's (the business rows stay reachable above them).
+ * With Modo Dev on, Geral's own rows after the technical groups, folded under one "Geral" row that opens them in
+ * place (the mock's dev view ends with the groups; every row stays reachable).
+ */
+function GeneralFold() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <div className="vd-menu vd-card">
+        <button
+          type="button"
+          className="vd-menu__row vd-fold"
+          data-row="general-fold"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className="vd-menu__text">
+            <span className="vd-menu__title">{t("settings.section.start")}</span>
+            <small className="vd-menu__sub">{t("settings.sectionText.start")}</small>
+          </span>
+          <Icon name="chevronDown" size={16} className="vd-menu__chev vd-fold__chev" />
+        </button>
+      </div>
+      <div id={id} hidden={!open}>
+        {open && <GeneralRows />}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Geral: the mock's six rows and Modo Dev; with Modo Dev on, the mock's dev view: the switch, then Desenvolvedor's
+ * groups, then Geral's own rows folded under one row (`GeneralFold`).
  */
 export function StartSection() {
   const { t } = useTranslation();
@@ -375,10 +408,10 @@ export function StartSection() {
       </header>
       {dev ? (
         <>
-          <GeneralRows />
           <DevModeCard />
           <h3 className="vd-settings__group">{t("settings.section.developer")}</h3>
           <DevRows />
+          <GeneralFold />
         </>
       ) : (
         <>
