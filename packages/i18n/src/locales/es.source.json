@@ -59636,5 +59636,14 @@
   },
   "places.run.planAt": {
     "value": "{{at}} of {{of}}"
+  },
+  "sidebarAgents.noAi": {
+    "value": "no AI yet"
+  },
+  "reviewHome.moreActions": {
+    "value": "More actions"
+  },
+  "places.composer.group": {
+    "value": "Talk to the group"
   }
 }

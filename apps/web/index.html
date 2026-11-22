@@ -180,16 +180,22 @@
         .boot__doug::before { display: none; }
         .boot__name { opacity: 1; transform: none; animation: none; }
       }
-      /* A boot that failed (the script above): white on the sky, the primary button in white. */
+      /* A boot that failed (the script above): the theme's ink on its ground and the brand's type, as the opening it
+         replaces; the button the theme's own primary (white on dark, the ink on light). */
       .boot__box { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 420px;
-        padding: 0 24px; color: #fff; text-align: center; font: 15px/1.5 Onest, "Segoe UI", system-ui, sans-serif; }
-      .boot__box h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.03em;
+        padding: 0 24px; color: #f2f3ef; text-align: center;
+        font: 15px/1.5 "Manrope Variable", Manrope, system-ui, -apple-system, "Segoe UI", sans-serif; }
+      .boot__box h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 800; letter-spacing: -0.02em;
         text-wrap: balance; }
-      .boot__box p { margin: 0; color: rgba(255, 255, 255, 0.84); }
-      .boot__box button { height: 40px; margin-top: 8px; padding: 0 14px; border: 0; border-radius: 12px;
-        background: #fff; color: #151514; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+      .boot__box p { margin: 0; color: rgba(242, 243, 239, 0.78); }
+      .boot__box button { height: 44px; margin-top: 8px; padding: 0 18px; border: 0; border-radius: 999px;
+        background: #f2f3ef; color: #0d0e0c; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
       .boot__box button:hover { opacity: 0.88; }
-      .boot__box button:focus-visible { outline: none; box-shadow: 0 0 0 2px #0a0a0a, 0 0 0 4px #fff; }
+      .boot__box button:focus-visible { outline: none; box-shadow: 0 0 0 2px #070807, 0 0 0 4px #f2f3ef; }
+      html[data-theme="light"] .boot__box { color: #0d0e0c; }
+      html[data-theme="light"] .boot__box p { color: rgba(13, 14, 12, 0.72); }
+      html[data-theme="light"] .boot__box button { background: #0d0e0c; color: #f2f3ef; }
+      html[data-theme="light"] .boot__box button:focus-visible { box-shadow: 0 0 0 2px #eef0ec, 0 0 0 4px #0d0e0c; }
       .boot__strip { position: fixed; inset: 0 0 auto; height: 40px; }
     </style>
   </head>

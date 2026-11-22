@@ -2793,7 +2793,8 @@
     "talksOnlyMore_other": "rozmawia tylko z {{name}} i {{count}} innymi",
     "changeGroup": "Przenieś do działu",
     "newGroupWith": "Nowy dział z {{name}}",
-    "dmsEmpty": "Tu pojawiają się twoje rozmowy z ludźmi."
+    "dmsEmpty": "Tu pojawiają się twoje rozmowy z ludźmi.",
+    "noAi": "bez AI"
   },
   "sidebarPins": {
     "pin": "Przypnij na górze",
@@ -25435,7 +25436,8 @@
     "emptyChanges": "Nic w poprawkach",
     "emptyChangesText": "To, o czego zmiany poproszono, czeka tu na następną wersję.",
     "emptyApproved": "Jeszcze nic nie zatwierdzono",
-    "emptyApprovedText": "To, co zespół zatwierdzi, pojawi się tutaj."
+    "emptyApprovedText": "To, co zespół zatwierdzi, pojawi się tutaj.",
+    "moreActions": "Więcej działań"
   },
   "portalHome": {
     "views": "Co pokazać",
@@ -25882,7 +25884,8 @@
       "agent": "Napisz do: {{name}}",
       "agent_female": "Napisz do: {{name}}",
       "person": "Napisz do: {{name}}",
-      "channel": "Napisz do: {{name}}"
+      "channel": "Napisz do: {{name}}",
+      "group": "Napisz do grupy"
     },
     "accountSheet": {
       "title": "Twoje konto i workspace",

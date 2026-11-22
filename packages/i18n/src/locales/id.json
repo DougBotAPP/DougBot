@@ -2586,7 +2586,8 @@
     "talksOnlyMore_other": "hanya berbicara dengan {{name}} dan {{count}} lainnya",
     "changeGroup": "Pindahkan ke departemen",
     "newGroupWith": "Departemen baru dengan {{name}}",
-    "dmsEmpty": "Percakapanmu dengan orang muncul di sini."
+    "dmsEmpty": "Percakapanmu dengan orang muncul di sini.",
+    "noAi": "tanpa AI"
   },
   "sidebarPins": {
     "pin": "Sematkan di atas",
@@ -23432,7 +23433,8 @@
     "emptyChanges": "Tidak ada yang sedang direvisi",
     "emptyChangesText": "Karya yang diminta revisi menunggu versi berikutnya di sini.",
     "emptyApproved": "Belum ada yang disetujui",
-    "emptyApprovedText": "Yang disetujui tim muncul di sini."
+    "emptyApprovedText": "Yang disetujui tim muncul di sini.",
+    "moreActions": "Tindakan lain"
   },
   "portalHome": {
     "views": "Yang ditampilkan",
@@ -23798,7 +23800,8 @@
       "agent": "Bicara dengan {{name}}",
       "agent_female": "Bicara dengan {{name}}",
       "person": "Bicara dengan {{name}}",
-      "channel": "Bicara dengan {{name}}"
+      "channel": "Bicara dengan {{name}}",
+      "group": "Bicara dengan grup"
     },
     "accountSheet": {
       "title": "Akunmu dan workspace",

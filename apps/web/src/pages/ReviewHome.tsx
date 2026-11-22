@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, EmptyState, Icon, PageHeader, Spinner, Textarea } from "@dougbot/ui";
+import { Button, EmptyState, Icon, Menu, MenuItem, PageHeader, Spinner, Textarea } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -88,6 +88,27 @@ export function ReviewHome() {
               <Icon name="search" size={14} />
               <span>{t("places.searchShort")}</span>
             </button>
+            {/* A phone's head is the title and the search, as phone.html?s=rev: sending one's own work is in a quiet
+                "···" after them (the wide window keeps its pill). */}
+            <Menu
+              align="end"
+              label={t("reviewHome.moreActions")}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="more"
+                  className="rh__more"
+                  aria-label={t("reviewHome.moreActions")}
+                  title={t("reviewHome.moreActions")}
+                />
+              }
+            >
+              <MenuItem icon="upload" onSelect={() => setSending(true)}>
+                {w.team.send}
+              </MenuItem>
+            </Menu>
           </>
         }
       />
@@ -209,6 +230,28 @@ export function shownNotes(review: VideoReview): VideoReviewNote[] {
   return [...now, ...before].sort((a, b) => at(a) - at(b));
 }
 
+/**
+ * Where this person stopped watching a version, kept in this browser (a convenience: nothing anyone else sees): the
+ * piece opens there again and the timeline's lime shows how far they got, as the mock's. Seconds, per version.
+ */
+const watchedKey = (reviewId: string, version: number) => `agentes.review.watched.${reviewId}.${version}`;
+export function watchedAt(reviewId: string, version: number): number {
+  try {
+    const ms = Number(localStorage.getItem(watchedKey(reviewId, version)));
+    return Number.isFinite(ms) && ms > 0 ? ms : 0;
+  } catch {
+    return 0;
+  }
+}
+function keepWatched(reviewId: string, version: number, ms: number) {
+  try {
+    if (ms > 0) localStorage.setItem(watchedKey(reviewId, version), String(Math.round(ms)));
+    else localStorage.removeItem(watchedKey(reviewId, version));
+  } catch {
+    // No storage here (a private window): the piece opens at its start, as before.
+  }
+}
+
 function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const { org, me } = useOrg();
   const api = useApi();
@@ -217,7 +260,7 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const video = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [portrait, setPortrait] = useState(false);
-  const [nowMs, setNowMs] = useState(0);
+  const [nowMs, setNowMs] = useState(() => watchedAt(review.id, review.version));
   const [duration, setDuration] = useState(0);
   const [draft, setDraft] = useState<{ atMs: number | null } | null>(null);
   const [text, setText] = useState("");
@@ -339,6 +382,9 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               onClick={toggle}
               onLoadedMetadata={(e) => {
                 setDuration(e.currentTarget.duration * 1000 || 0);
+                // Back where this person stopped (`watchedAt`), unless that was its end.
+                const back = watchedAt(review.id, review.version);
+                if (back > 0 && back < e.currentTarget.duration * 1000 - 500) e.currentTarget.currentTime = back / 1000;
                 // A cut taller than wide (a reel) gets a frame of its own shape, never pillarboxed in a 16:9 box.
                 setPortrait(e.currentTarget.videoHeight > e.currentTarget.videoWidth);
               }}
@@ -346,8 +392,12 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               onPause={(e) => {
                 setPlaying(false);
                 setNowMs(Math.round(e.currentTarget.currentTime * 1000));
+                keepWatched(review.id, review.version, e.currentTarget.currentTime * 1000);
               }}
-              onEnded={() => setPlaying(false)}
+              onEnded={() => {
+                setPlaying(false);
+                keepWatched(review.id, review.version, 0);
+              }}
               onSeeked={(e) => setNowMs(Math.round(e.currentTarget.currentTime * 1000))}
             />
           )

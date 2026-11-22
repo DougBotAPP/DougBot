@@ -2724,7 +2724,8 @@
     "talksOnlyMore_other": "parla solo con {{name}} e altri {{count}}",
     "changeGroup": "Sposta in un reparto",
     "newGroupWith": "Nuovo reparto con {{name}}",
-    "dmsEmpty": "Le tue conversazioni con le persone appaiono qui."
+    "dmsEmpty": "Le tue conversazioni con le persone appaiono qui.",
+    "noAi": "senza IA"
   },
   "sidebarPins": {
     "pin": "Fissa in alto",
@@ -24816,7 +24817,8 @@
     "emptyChanges": "Niente in modifica",
     "emptyChangesText": "Ciò che ha ricevuto richieste di modifiche aspetta qui la prossima versione.",
     "emptyApproved": "Ancora niente di approvato",
-    "emptyApprovedText": "Ciò che il team approva appare qui."
+    "emptyApprovedText": "Ciò che il team approva appare qui.",
+    "moreActions": "Altre azioni"
   },
   "portalHome": {
     "views": "Cosa mostrare",
@@ -25231,7 +25233,8 @@
       "agent": "Parla con {{name}}",
       "agent_female": "Parla con {{name}}",
       "person": "Parla con {{name}}",
-      "channel": "Parla con {{name}}"
+      "channel": "Parla con {{name}}",
+      "group": "Parla con il gruppo"
     },
     "accountSheet": {
       "title": "Il tuo account e il workspace",

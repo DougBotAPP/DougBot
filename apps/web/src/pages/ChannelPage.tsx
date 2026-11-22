@@ -374,7 +374,7 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { NavToggle } from "@/components/NavDrawer";
+import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { CHANNEL_NAME, ChannelAccessChoice, toChannelName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { useNotificationOpener } from "@/components/NotificationOpen";
@@ -557,6 +557,10 @@ const GESTURE_MS = 1500;
  * a new message brings the list to it instead of waiting behind the pill.
  */
 const IDLE_CATCH_UP_MS = 20_000;
+/** How long a conversation's rows must stand still before where it opened is final (`deciding` in the list). */
+const OPEN_SETTLE_MS = 500;
+/** The longest a conversation's opening place is decided again, whatever keeps loading. */
+const OPEN_DECIDE_MS = 6000;
 /** Older messages per scroll-up page. */
 const OLDER_PAGE = 50;
 /** Older pages a channel already loaded, and whether there are no more. */
@@ -1535,6 +1539,11 @@ function ChannelView({
   // Opened at a message: not pinned to the bottom until the person scrolls down.
   const [opensAtEnd] = useState(() => !focusMessageId && !readFrom);
   const stick = useRef(opensAtEnd);
+  // Opening at the end, where it lands (the end, or the person's own last message, `ownLanding`) is decided again on
+  // every change of size until the rows have stood still for `OPEN_SETTLE_MS` (a file's details, a card, the fonts
+  // drawn late), at most `OPEN_DECIDE_MS`: what loads late never races the decision. A gesture of the person's ends it.
+  const deciding = useRef(opensAtEnd);
+  const groupOpening = useRef(true);
   const lastScrollTop = useRef<number | null>(null);
   // A smooth scroll in progress: its intermediate positions don't mean "the person scrolled up".
   const autoScrollUntil = useRef(0);
@@ -1660,7 +1669,7 @@ function ChannelView({
     const row = newestAnswer();
     const id = row?.dataset.readId;
     // Rows there while the conversation opens were already read: it opens at the end.
-    const opening = !readyAt.current || Date.now() - readyAt.current < 1500;
+    const opening = deciding.current || !readyAt.current || Date.now() - readyAt.current < 1500;
     // A group opening at its end: the person's own last message, its "Você" line included, stays in view when what
     // came after it runs a little past one screen (`ownLanding`). From there the list waits for the person.
     const ownTop = opening && look.names !== false ? ownRunTop(el) : null;
@@ -1765,9 +1774,50 @@ function ChannelView({
       if (now < top && !stick.current && Date.now() >= autoScrollUntil.current) el.scrollTop -= top - now;
       top = now;
     };
+    // Still deciding where the conversation opens: every resize lands it again from the end (`follow`), and the
+    // decision holds once nothing moved for a while.
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      deciding.current = false;
+    };
+    const cap = setTimeout(done, OPEN_DECIDE_MS);
+    // Still coming: a picture in or near view that hasn't loaded (a cold load's covers, faces), or the fonts. The
+    // decision doesn't settle while they come; each one that loads decides again (`load` below).
+    const pending = () => {
+      if (document.fonts?.status === "loading") return true;
+      const box = el.getBoundingClientRect();
+      return Array.from(el.querySelectorAll("img")).some((img) => {
+        if (img.complete) return false;
+        const r = img.getBoundingClientRect();
+        return r.bottom > box.top - box.height && r.top < box.bottom + box.height;
+      });
+    };
+    const decide = () => {
+      if (!deciding.current) return false;
+      if (!groupOpening.current || lastGesture.current > openedAt.current) {
+        done();
+        return false;
+      }
+      stick.current = true;
+      followRef.current();
+      clearTimeout(settle);
+      if (readyAt.current && !pending()) settle = setTimeout(done, OPEN_SETTLE_MS);
+      return true;
+    };
+    const loaded = () => {
+      decide();
+    };
+    el.addEventListener("load", loaded, true);
+    el.addEventListener("error", loaded, true);
+    void document.fonts?.ready.then(loaded);
+    // Anything the person does on the page (a press, a key, the wheel, a finger: "Ver mais", a message sent) ends the
+    // decision there: from then on the list is theirs.
+    const PERSON = ["pointerdown", "keydown", "wheel", "touchstart", "click"] as const;
+    for (const type of PERSON) window.addEventListener(type, done, { capture: true, passive: true });
     const ro = new ResizeObserver((entries) => {
       keep();
       hold(entries);
+      if (decide()) return;
       pin();
     });
     for (const child of Array.from(el.children)) ro.observe(child);
@@ -1782,6 +1832,11 @@ function ChannelView({
     mo?.observe(el, { childList: true });
     return () => {
       clearTimeout(later);
+      clearTimeout(settle);
+      clearTimeout(cap);
+      el.removeEventListener("load", loaded, true);
+      el.removeEventListener("error", loaded, true);
+      for (const type of PERSON) window.removeEventListener(type, done, { capture: true });
       ro.disconnect();
       mo?.disconnect();
     };
@@ -1913,11 +1968,15 @@ function ChannelView({
   // `[[` in the composer links wiki pages.
   const wikiPages = useWikiTree(org.id);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
+  // A phone's composer says "Fale com o grupo" in a group: its name, cut, read "Fale com Café Aur…".
+  const narrow = useMediaQuery(COMPACT_QUERY);
   const look = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
     dmAgent ? colorOf(dmAgent) : undefined,
   );
   const namedLook = useMemo(() => ({ ...look, names: true, faces: true }), [look]);
+  // Only a conversation that names its authors (a group) opens on the person's own message: a DM decides at once.
+  groupOpening.current = look.names !== false;
   const draftAgents = useMemo(
     () =>
       [
@@ -3112,7 +3171,9 @@ function ChannelView({
                                           ...agentGrammar(chrome.composerTarget, shownName(chrome.composerTarget)),
                                         })
                                       : t("places.composer.person", { name: chrome.composerTarget })
-                                    : t("places.composer.channel", { name: channelTitle(channel) })
+                                    : narrow
+                                      ? t("places.composer.group")
+                                      : t("places.composer.channel", { name: channelTitle(channel) })
                                 }
                                 sendLabel={t("channel.send")}
                                 sendText={t("channel.send")}

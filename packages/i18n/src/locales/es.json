@@ -2723,7 +2723,8 @@
     "talksOnlyMore_other": "solo habla con {{name}} y {{count}} más",
     "changeGroup": "Mover a departamento",
     "newGroupWith": "Nuevo departamento con {{name}}",
-    "dmsEmpty": "Tus conversaciones con personas aparecen aquí."
+    "dmsEmpty": "Tus conversaciones con personas aparecen aquí.",
+    "noAi": "sin IA"
   },
   "sidebarPins": {
     "pin": "Fijar arriba",
@@ -24658,7 +24659,8 @@
     "emptyChanges": "Nada en cambios",
     "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
     "emptyApproved": "Nada aprobado todavía",
-    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí."
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí.",
+    "moreActions": "Más acciones"
   },
   "portalHome": {
     "views": "Qué mostrar",
@@ -25073,7 +25075,8 @@
       "agent": "Habla con {{name}}",
       "agent_female": "Habla con {{name}}",
       "person": "Habla con {{name}}",
-      "channel": "Habla con {{name}}"
+      "channel": "Habla con {{name}}",
+      "group": "Habla con el grupo"
     },
     "accountSheet": {
       "title": "Tu cuenta y el workspace",

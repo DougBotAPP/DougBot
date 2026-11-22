@@ -2614,9 +2614,10 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
     background: var(--vd-pill);
     box-shadow: var(--vd-pill-shadow);
   }
+  /* A list a little narrower than the screen, so about 60 px of the next one shows at its right, as the mock's. */
   [data-theme] .portal-plan .plan-board,
   [data-theme] .page.portal .portal-board {
-    --cw: calc(100cqw - 48px);
+    --cw: calc(100cqw - 70px);
   }
 }
 

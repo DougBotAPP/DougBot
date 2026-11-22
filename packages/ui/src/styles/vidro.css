@@ -3362,6 +3362,11 @@ html[data-theme] .ac-composer .ac-btn {
     min-width: 44px;
     height: 44px;
   }
+  /* The "+" as phone.html's composer: the glyph alone in its 44 px box, no ring or plate (the bar is the glass). */
+  [data-theme] .ac-composer__plus.ac-btn:is(*, :hover) {
+    background: none;
+    box-shadow: none;
+  }
   [data-theme] .channel__header .nav-back {
     width: 44px;
   }
@@ -3508,6 +3513,13 @@ html[data-theme] .ac-composer .ac-btn {
   }
   [data-theme] .ac-msg:not(.ac-msg--own) .ac-msg__stamp {
     display: none;
+  }
+  /* With no time drawn, the last line keeps no room for one: its unseen spacer (looks.css) wrapped onto a line of its
+     own after a full last line, 20 px of nothing over the working line (the mock's "Montando a planilha" sits right
+     under the words). */
+  [data-theme] .ac-msg[data-look]:not(.ac-msg--own) .ac-msg__text .md > p:last-child::after,
+  [data-theme] .ac-msg[data-look]:not(.ac-msg--own) .ac-msg__text .md > :is(ul, ol):last-child > li:last-child::after {
+    content: none;
   }
   [data-theme] .artifact-cards[data-options] .artifact-tile img {
     object-position: left center;
@@ -3670,6 +3682,33 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .channel__latest-btn.ac-btn {
     width: 44px;
     height: 44px;
+  }
+}
+
+/*
+ * The last small controls of a conversation at a phone's width, each with a press area of 44 × 44 at least around its
+ * drawing (WCAG 2.5.5), the drawing unchanged: a cover's Baixar and "···" (32), the jump to the latest messages, a read
+ * receipt's mark (20) and an author's name (a group's "Rosa", 20 high). A cover shows "···" alone there (Baixar is
+ * in it, ArtifactCard.tsx `TileActions`). An unseen layer, centered on the control,
+ * as wide and tall as the larger of 44 px and the control itself; it reaches over nothing else that presses.
+ */
+@media (max-width: 760px) {
+  [data-theme] :is(.artifact-tile__acts .ac-btn, .channel__latest-btn.ac-btn, .ac-receipt__check) {
+    position: relative;
+  }
+  /* A receipt's mark over the next row's raised name box (it reaches up 13 px over the gap between them). */
+  [data-theme] .ac-receipt__check {
+    z-index: 2;
+  }
+  [data-theme] :is(.artifact-tile__acts .ac-btn, .channel__latest-btn.ac-btn, .ac-receipt__check)::after,
+  [data-theme] .ac-msg .profile-trigger--name::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2));
+  }
+  [data-theme] .ac-msg .profile-trigger--name {
+    position: relative;
+    z-index: 1;
   }
 }
 

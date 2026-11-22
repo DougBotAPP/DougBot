@@ -134,6 +134,27 @@ html:not([data-pointer]) .tools-tile:focus-visible {
   }
 }
 
+/* A phone's two columns: a tile alone in the last row takes the row, its icon beside its name and line. */
+@media (max-width: 760px) {
+  .tools-grid > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .tools-grid > li:last-child:nth-child(odd) > .tools-tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+  .tools-grid > li:last-child:nth-child(odd) .tools-tile__icon {
+    grid-row: 1 / 3;
+    margin: 0;
+  }
+  .tools-grid > li:last-child:nth-child(odd) .tools-tile__name {
+    margin: 0;
+  }
+}
+
 /* "Mais": the tools after the mock's eight tiles, under their own small label, past the first screen. */
 .tools-more {
   margin: 22px 0 0;

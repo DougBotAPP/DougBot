@@ -52,6 +52,7 @@ import {
   PORTAL_BOARD_TOOL,
   postPauseCards,
   RIGHT_HAND,
+  sendForApproval,
   sendForReview,
   setMySidebarView,
   syncPortalTasks,
@@ -737,6 +738,8 @@ async function sentBack(input: {
   title: string;
   type: "carousel" | "reel";
   files: { name: string; bytes: Uint8Array }[];
+  /** Drive files instead of loose bytes: the send then goes as the team's does (`sendForApproval`). */
+  drive?: { id: string; name: string; bytes: Uint8Array }[];
   card?: string;
   note: string;
   atSeconds?: number;
@@ -745,17 +748,35 @@ async function sentBack(input: {
 }) {
   const before = await postNamed(input.client, input.title);
   if (before) return { postId: before.id, skipped: true };
-  const uploads = [];
-  for (const f of input.files) uploads.push(await portal.upload(f.name, f.bytes));
-  const job = await portal.send({
-    client: input.client,
-    type: input.type,
-    files: uploads,
-    title: input.title,
-    ...(input.card ? { card: input.card } : {}),
-    key: `demo:${input.client}:${input.title}`,
-    by: `user:${anaId}`,
-  });
+  const key = `demo:${input.client}:${input.title}`;
+  const drive = input.drive ?? [];
+  const job = drive.length
+    ? await sendForApproval(
+        portal,
+        async (id) => {
+          const f = drive.find((d) => d.id === id);
+          if (!f) throw new Error(`no Drive file ${id}`);
+          return f;
+        },
+        {
+          client: input.client,
+          type: input.type,
+          artifactIds: drive.map((d) => d.id),
+          title: input.title,
+          ...(input.card ? { card: input.card } : {}),
+          key,
+          by: `user:${anaId}`,
+        },
+      )
+    : await portal.send({
+        client: input.client,
+        type: input.type,
+        files: await Promise.all(input.files.map((f) => portal.upload(f.name, f.bytes))),
+        title: input.title,
+        ...(input.card ? { card: input.card } : {}),
+        key,
+        by: `user:${anaId}`,
+      });
   if (!job.item) throw new Error(`the send of ${input.title} made no post`);
   await clientDecision(
     { db },
@@ -790,31 +811,38 @@ async function seedClientChanges() {
       by: `user:${anaId}`,
     });
   }
-  // Ipê's carousel, tied to its card on the schedule (a carousel, as its name says).
-  const [cdbCard] = await db
+  // Who made each piece is on its card (Rosa the carousel, Sony the reel): Decisões hands the request back to them.
+  const [rosaMember, sonyMember] = await memberIdsByName(db, ORG_ID, ["rosa", "sony"]);
+  // Ipê's carousel: its card on the schedule, and Rosa's three slides in the Drive, sent as the team sends
+  // (`sendForApproval` with the card), which leaves them on the card: the overview's "Última resposta" pictures the
+  // post by its first slide (`PipelineEntry.file`).
+  const [cdbFound] = await db
     .select({ id: schema.portalCards.id })
     .from(schema.portalCards)
     .where(
       and(
         eq(schema.portalCards.orgId, ORG_ID),
         eq(schema.portalCards.client, "ipe"),
-        eq(schema.portalCards.title, "Carrossel: o que é CDB"),
+        eq(schema.portalCards.title, "O que é CDB"),
       ),
     );
-  // Who made each piece is on its card (Rosa the carousel, Sony the reel): Decisões hands the request back to them.
-  const [rosaMember, sonyMember] = await memberIdsByName(db, ORG_ID, ["rosa", "sony"]);
-  // Its first slide is on the card as a Drive file, as Rosa attaches what she made before it goes up: the overview's
-  // "Última resposta" shows the post by it (`PipelineEntry.file`).
-  const cdbHasFile = cdbCard
-    ? Boolean((await portal.cards("ipe")).find((c) => c.id === cdbCard.id)?.files.length)
-    : true;
-  const cdbSlide = cdbHasFile ? null : await agentPicture(rosa, ipe, null, "o-que-e-cdb-1.png", cdbPng);
-  if (cdbCard)
-    await portal.updateCard(cdbCard.id, {
+  const cdbCard =
+    cdbFound ??
+    (await portal.createCard("ipe", {
+      title: "O que é CDB",
       type: "carousel",
-      ...(rosaMember ? { members: [rosaMember] } : {}),
-      ...(cdbSlide ? { files: [{ id: cdbSlide, name: "o-que-e-cdb-1.png" }] } : {}),
-    });
+      state: "doing",
+      members: rosaMember ? [rosaMember] : [],
+    }));
+  const cdbSent = Boolean(await postNamed("ipe", "O que é CDB"));
+  const cdbSlides = cdbSent
+    ? []
+    : await Promise.all(
+        [1, 2, 3].map(async (n) => {
+          const name = `o-que-e-cdb-${n}.png`;
+          return { id: await agentPicture(rosa, ipe, null, name, cdbPng), name, bytes: cdbPng };
+        }),
+      );
   const [vistaCard] = await db
     .select({ id: schema.portalCards.id })
     .from(schema.portalCards)
@@ -843,7 +871,8 @@ async function seedClientChanges() {
       { name: "o-que-e-cdb-2.png", bytes: cdbPng },
       { name: "o-que-e-cdb-3.png", bytes: cdbPng },
     ],
-    ...(cdbCard ? { card: cdbCard.id } : {}),
+    drive: cdbSlides,
+    card: cdbCard.id,
     note: "Pode ser num verde mais claro?",
     by: "Ipê Investimentos",
     minutesAgo: 60,

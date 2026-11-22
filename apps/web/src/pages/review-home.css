@@ -618,3 +618,22 @@ button.rh-tc {
     inset: -12px 0;
   }
 }
+
+/* "···" (Mandar para revisão) is a phone's: the wide window keeps the send's pill. On a phone the pill steps aside and
+   the head reads the title, the search and a quiet glyph in a 44 px box, as phone.html?s=rev. */
+.rh__more.ac-btn {
+  display: none;
+}
+@media (max-width: 760px) {
+  .rh .rh__send {
+    display: none;
+  }
+  .rh .rh__more.ac-btn {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    background: none;
+    box-shadow: none;
+    color: var(--vd-ink-3);
+  }
+}

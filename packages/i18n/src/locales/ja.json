@@ -2586,7 +2586,8 @@
     "talksOnlyMore_other": "{{name}} とほか {{count}} 件とだけ話します",
     "changeGroup": "部署を移動",
     "newGroupWith": "{{name}} を含む新しい部署",
-    "dmsEmpty": "メンバーとの会話はここに表示されます。"
+    "dmsEmpty": "メンバーとの会話はここに表示されます。",
+    "noAi": "AIなし"
   },
   "sidebarPins": {
     "pin": "上部に固定",
@@ -23329,7 +23330,8 @@
     "emptyChanges": "修正中のものはありません",
     "emptyChangesText": "修正を依頼されたものは、次のバージョンまでここで待ちます。",
     "emptyApproved": "まだ承認されたものはありません",
-    "emptyApprovedText": "チームが承認したものはここに表示されます。"
+    "emptyApprovedText": "チームが承認したものはここに表示されます。",
+    "moreActions": "その他の操作"
   },
   "portalHome": {
     "views": "表示する内容",
@@ -23695,7 +23697,8 @@
       "agent": "{{name}} と話す",
       "agent_female": "{{name}} と話す",
       "person": "{{name}} と話す",
-      "channel": "{{name}} と話す"
+      "channel": "{{name}} と話す",
+      "group": "グループと話す"
     },
     "accountSheet": {
       "title": "アカウントとワークスペース",

@@ -120,7 +120,8 @@ fn open_outside(app: &AppHandle, url: &Url) {
 }
 
 /// What the window shows before the site paints: the site's own background (packages/ui tokens.css `--side`),
-/// never the web view's white. Follows the system's light/dark (lib.rs updates it on `ThemeChanged`).
+/// never the web view's white. Follows the person's light or dark in DougBot (cover.rs `saved_theme`), else the
+/// system's (lib.rs updates it on `ThemeChanged` then).
 pub fn backdrop(theme: Theme) -> Color {
     match theme {
         Theme::Dark => Color(10, 10, 9, 255),
@@ -200,10 +201,10 @@ pub fn open(app: &AppHandle, url: Option<Url>) -> Result<(), String> {
     let on_title = app.clone();
     let saved = crate::window_state::load(app);
     let version = app.package_info().version.to_string();
-    // The popover is made at start, so it already knows the system's appearance.
-    let theme = app
-        .get_webview_window("popover")
-        .and_then(|w| w.theme().ok())
+    // The person's own theme in DougBot when the site told it (cover.rs `saved_theme`), else the system's: the
+    // popover is made at start, so it already knows the system's appearance.
+    let theme = crate::cover::saved_theme(app)
+        .or_else(|| app.get_webview_window("popover").and_then(|w| w.theme().ok()))
         .unwrap_or(Theme::Light);
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url.unwrap_or_else(|| site.clone())))
         .title("DougBot") // DougBot: the window's name

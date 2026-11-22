@@ -60,13 +60,10 @@ export function ToolsPage() {
   const whatsapp = useWhatsApp(org.id).data;
   const whatsappOn = !!whatsapp?.on && (whatsapp.manage || whatsapp.accounts.length > 0);
   const tiles = toolTilesHere(hidden, { media, whatsapp: whatsappOn });
-  // The first tiles close in pairs, as the mock's two columns: where one is left alone (Mídia off leaves Time so), it
-  // opens "Mais" instead.
-  const top = tiles.filter((id) => !MORE.has(id));
-  const rest = tiles.filter((id) => MORE.has(id));
-  const lone = top.length % 2 === 1 && rest.length > 0 ? top.slice(-1) : [];
-  const first = top.slice(0, top.length - lone.length);
-  const more = [...lone, ...rest];
+  // The mock's tiles first, Time among them; one left alone in the phone's last row of two (Mídia off leaves Time so)
+  // takes the row's width, its icon beside its words (tools.css), so the grid never ends on a gap.
+  const first = tiles.filter((id) => !MORE.has(id));
+  const more = tiles.filter((id) => MORE.has(id));
   const unread = useNotificationCount(org.id).data?.unread ?? 0;
   const overview = useOverview(org.id).data;
   const proposals = overview?.proposalsWaitingForMe ?? 0;

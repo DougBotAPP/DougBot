@@ -2586,7 +2586,8 @@
     "talksOnlyMore_other": "{{name}} 외 {{count}}명과만 대화",
     "changeGroup": "부서 옮기기",
     "newGroupWith": "{{name}}이(가) 있는 새 부서",
-    "dmsEmpty": "사람과의 대화가 여기에 표시돼요."
+    "dmsEmpty": "사람과의 대화가 여기에 표시돼요.",
+    "noAi": "AI 없음"
   },
   "sidebarPins": {
     "pin": "맨 위에 고정",
@@ -23321,7 +23322,8 @@
     "emptyChanges": "수정 중인 것이 없어요",
     "emptyChangesText": "수정 요청을 받은 작업은 다음 버전이 올 때까지 여기서 기다려요.",
     "emptyApproved": "아직 승인된 것이 없어요",
-    "emptyApprovedText": "팀이 승인한 것이 여기에 표시돼요."
+    "emptyApprovedText": "팀이 승인한 것이 여기에 표시돼요.",
+    "moreActions": "더 보기"
   },
   "portalHome": {
     "views": "표시할 항목",
@@ -23687,7 +23689,8 @@
       "agent": "{{name}}에게 말하기",
       "agent_female": "{{name}}에게 말하기",
       "person": "{{name}}에게 말하기",
-      "channel": "{{name}}에게 말하기"
+      "channel": "{{name}}에게 말하기",
+      "group": "그룹에게 말하기"
     },
     "accountSheet": {
       "title": "내 계정과 워크스페이스",

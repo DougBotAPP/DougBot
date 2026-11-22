@@ -198,6 +198,21 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
 .ph-reply__go {
   flex: none;
 }
+/* A reply's words on two lines at most and its line of facts on one, as phone.html?s=portal (2 + 1). */
+.ph-reply__line {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ph-reply__what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ph-reply__when {
+  flex: none;
+  white-space: pre;
+}
 .ph-reply--scheduled > .ac-icon {
   flex: none;
   color: var(--vd-ink-3);

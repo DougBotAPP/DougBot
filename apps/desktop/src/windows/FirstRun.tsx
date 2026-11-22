@@ -340,9 +340,10 @@ function Choose({
       {/* The official logo large on its lime light, the place chosen as a glass chip under it (docs/adr/
           doug-0055-redesign-vidro.md): the brand first, then where it will live. */}
       <div className="dk-choose__sky" aria-hidden="true">
-        <span className="dk-choose__brand">DougBot</span>
         <span className="dk-choose__hero">
           <BrandFace size="xl" />
+          {/* The wordmark under the logo, one lockup as the web's opening (not a small label in the corner). */}
+          <span className="dk-choose__brand">DougBot</span>
           {/* The chosen place as its drawing alone: the selected row beside it already says its name, so the badge
               under the logo doesn't say it twice (docs/adr/doug-0055-redesign-vidro.md). */}
           <span

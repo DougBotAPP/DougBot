@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use tauri::window::Color;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewBuilder, WebviewUrl};
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Theme, WebviewBuilder, WebviewUrl};
 
 use crate::main_window;
 
@@ -32,6 +32,9 @@ const SKY: Color = Color(10, 10, 10, 255);
 /// Written when the window opens, removed when the site paints: still there at the next opening, the last one
 /// never painted. It holds how that opening drew (graphics.rs `marker`), and whether its page arrived.
 pub const PENDING_FILE: &str = "page-pending";
+/// The person's theme in DougBot ("light", "dark" or "system"), as the site said it the last time it painted
+/// (`page_ready`): the window's ground and the cover follow it from the next opening, not only the system's.
+const THEME_FILE: &str = "theme";
 /// The marker is removed (`page_ready`) and moved on (`site_loaded`) from different threads.
 static MARKER: Mutex<()> = Mutex::new(());
 
@@ -64,12 +67,19 @@ fn window_points(window: &tauri::Window) -> tauri::Result<LogicalSize<f64>> {
 pub fn attach(app: &AppHandle, window: &tauri::Window) -> tauri::Result<()> {
     if OVER_THE_SITE {
         let size = window_points(window)?;
-        let cover = WebviewBuilder::new(LABEL, WebviewUrl::App("cover.html".into()))
+        // The person's own theme when the site told it, else the system's: the ground before the cover paints, and
+        // the cover page's colors (set before its first paint).
+        let theme = saved_theme(app).or_else(|| window.theme().ok());
+        let ground = theme.map(main_window::backdrop).unwrap_or(SKY);
+        let mut cover = WebviewBuilder::new(LABEL, WebviewUrl::App("cover.html".into()))
             // Transparent only where the site shows through it as it fades: a transparent WebView2 shows black, not
             // the web view under it, and drops the color.
             .transparent(!cfg!(target_os = "windows"))
-            .background_color(SKY)
+            .background_color(ground)
             .auto_resize();
+        if let Some(name) = saved_theme(app).map(theme_name) {
+            cover = cover.initialization_script(&format!("document.documentElement.dataset.theme = \"{name}\";"));
+        }
         window.add_child(cover, LogicalPosition::new(0.0, 0.0), size)?;
     }
     let mut shown = lock(app);
@@ -188,9 +198,12 @@ pub fn over_server_here(app: &AppHandle) {
 
 /// The site, once it painted its first screen (apps/web `pageReady`).
 #[tauri::command]
-pub fn page_ready(app: AppHandle, webview: tauri::Webview) -> Result<(), String> {
+pub fn page_ready(app: AppHandle, webview: tauri::Webview, theme: Option<String>) -> Result<(), String> {
     if webview.label() != main_window::LABEL {
         return Err("only the site says it painted".into());
+    }
+    if let Some(theme) = theme.as_deref() {
+        remember_theme(&app, theme);
     }
     if let Some(path) = pending_path(&app).filter(|p| p.exists()) {
         let _marker = MARKER.lock();
@@ -237,6 +250,38 @@ pub fn unpainted_on_gpu(app: &AppHandle) -> bool {
     pending_path(app)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .is_some_and(|m| m == crate::graphics::GPU_LOADED)
+}
+
+/// The person's own light or dark (`THEME_FILE`); `None` when they follow the system's, or the site never said.
+pub fn saved_theme(app: &AppHandle) -> Option<Theme> {
+    let path = app.path().app_config_dir().ok()?.join(THEME_FILE);
+    match std::fs::read_to_string(path).ok()?.trim() {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
+fn theme_name(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Dark => "dark",
+        _ => "light",
+    }
+}
+
+/// Keeps the theme the site painted with ("light", "dark" or "system"; anything else is ignored), written only when
+/// it changed.
+fn remember_theme(app: &AppHandle, theme: &str) {
+    if !matches!(theme, "light" | "dark" | "system") {
+        return;
+    }
+    let Ok(dir) = app.path().app_config_dir() else { return };
+    let path = dir.join(THEME_FILE);
+    if std::fs::read_to_string(&path).is_ok_and(|now| now.trim() == theme) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(path, theme);
 }
 
 fn pending_path(app: &AppHandle) -> Option<PathBuf> {
