@@ -795,9 +795,11 @@
   font-size: 12.5px;
   color: var(--vd-ink-3);
 }
+/* 12px of room on each side inside the scroll (it would clip a tint reaching out), taken back by the margin: the
+   rows' words stay where the dialog's other words are. */
 .vd-sessionview {
-  margin: 0;
-  padding: 0;
+  margin: 0 -12px;
+  padding: 0 12px;
   list-style: none;
   display: flex;
   flex-direction: column;
@@ -887,9 +889,11 @@ html:not([data-pointer]) .vd-sessionline__open:focus-visible {
   border-radius: 4px;
 }
 /* The message a late reply's "Ver" opened at. */
-/* Its tint has an inset of its own: the words sit 12px inside it, never flush with its edge. */
+/* Its tint reaches 12px past the words on each side (negative margin, the same padding): the words stay in line with
+   the rows around it, and never sit flush with the tint's edge. */
 .vd-sessionview__msg[data-focus] {
-  padding: 8px 12px;
+  margin-inline: -12px;
+  padding: 6px 12px;
   border-radius: 10px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
