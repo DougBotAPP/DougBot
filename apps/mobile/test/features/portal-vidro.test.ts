@@ -174,3 +174,18 @@ describe("the redesign's portal board (docs/adr/doug-0057-redesign-vidro-celular
     expect(got.map((x) => x.id)).toEqual(["d", "a"]);
   });
 });
+
+test("the harness board has its lists' weeks: the heads say their range and the held card says 5 dez → 12 dez", async () => {
+  const { BOARD_FIXTURES } = await import("../../harness/areas/board");
+  const plan = BOARD_FIXTURES[0]?.body as {
+    lists: { id: string; week?: { from: string; to: string } | null; cards: { id: string; date: string | null }[] }[];
+  };
+  const [one, two] = plan.lists;
+  expect(one?.week).toEqual({ from: "2026-12-03", to: "2026-12-07" });
+  expect(two?.week).toEqual({ from: "2026-12-10", to: "2026-12-14" });
+  const jeitos = one?.cards.find((c) => c.id === "pc-2");
+  if (!jeitos) throw new Error("no card");
+  expect(weekMoveOf({ ...jeitos, postOn: jeitos.date, item: null, done: false, material: false }, two?.week)).toBe(
+    "2026-12-12",
+  );
+});

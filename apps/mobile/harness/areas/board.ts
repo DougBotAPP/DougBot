@@ -93,8 +93,16 @@ export const BOARD_FIXTURES: Fixture[] = [
   get(`/portal/clients/${CLIENT}/plan`, {
     client: CLIENT,
     lists: [
-      { id: "pl-1", name: "Semana 1 · Lançamento", kind: "plan", cards: WEEK_1 },
-      { id: "pl-2", name: "Semana 2", kind: "plan", cards: WEEK_2 },
+      // Each list's own week, Thursday to Monday as the seed's (docs/adr/doug-0057-redesign-vidro-celular.md): the
+      // heads say "3–7 dez", "10–14 dez", and a card held over Semana 2 says "5 dez → 12 dez" (`cronodrag`).
+      {
+        id: "pl-1",
+        name: "Semana 1 · Lançamento",
+        kind: "plan",
+        week: { from: "2026-12-03", to: "2026-12-07" },
+        cards: WEEK_1,
+      },
+      { id: "pl-2", name: "Semana 2", kind: "plan", week: { from: "2026-12-10", to: "2026-12-14" }, cards: WEEK_2 },
       { id: "pl-m", name: "Materiais", kind: "materials", cards: [] },
     ],
     unlisted: [],
