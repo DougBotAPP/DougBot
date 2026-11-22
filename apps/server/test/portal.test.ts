@@ -773,6 +773,17 @@ test("an outside portal that doesn't keep a list's week: the week is refused in 
   });
   expect(res.status).toBe(409);
   expect(await code(res)).toBe("portal.no_weeks");
-  // Clearing one asks nothing of it.
+  // A name and a week in one request: refused whole, the name unchanged.
+  const both = await api(`/portal/lists/${made.list.id}`, {
+    method: "PATCH",
+    json: { name: "Semana 1 renomeada", week: { from: "2026-12-03", to: "2026-12-07" } },
+  });
+  expect(both.status).toBe(409);
+  expect(await code(both)).toBe("portal.no_weeks");
+  expect((await portal.lists("acme")).find((l) => l.id === made.list.id)?.name).toBe("Semana 1");
+  // Clearing one asks nothing of it, and a name with no week goes through.
   expect((await api(`/portal/lists/${made.list.id}`, { method: "PATCH", json: { week: null } })).status).toBe(200);
+  const renamed = await api(`/portal/lists/${made.list.id}`, { method: "PATCH", json: { name: "Semana 1b" } });
+  expect(renamed.status).toBe(200);
+  expect(((await renamed.json()) as { list: { name: string } }).list.name).toBe("Semana 1b");
 });

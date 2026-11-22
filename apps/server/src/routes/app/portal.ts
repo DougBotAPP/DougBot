@@ -1065,15 +1065,17 @@ export function portalRoutes(deps: AppDeps) {
       await requireChangePermission(db, c.get("user").id, orgId, "assign_work");
       const { name, kind, week } = c.req.valid("json");
       const out = await guarded(c, async (portal) => {
-        let list = name !== undefined ? await portal.renameList(listId, name) : null;
-        if (week !== undefined) list = await portal.setListWeek(listId, week);
+        // The week goes first: an outside portal from before weeks answers without it (its write changed nothing),
+        // and then nothing else is written either, so the request is applied whole or refused whole.
+        let list = week !== undefined ? await portal.setListWeek(listId, week) : null;
+        if (week && !list?.week) return null;
+        if (name !== undefined) list = await portal.renameList(listId, name);
         if (kind !== undefined) list = await portal.setListKind(listId, kind);
         return list as NonNullable<typeof list>;
       });
       if (!out.ok) return out.response;
-      // An outside portal that doesn't keep a list's week answers without it: said in plain words, never a silent save.
-      if (week && !out.value.week)
-        return apiError(c, 409, "portal.no_weeks", "This approval portal doesn't keep a list's week");
+      // Said in plain words, never a silent save.
+      if (!out.value) return apiError(c, 409, "portal.no_weeks", "This approval portal doesn't keep a list's week");
       return c.json({ list: out.value }, 200);
     },
   );
