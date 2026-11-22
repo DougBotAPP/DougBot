@@ -359,9 +359,7 @@ export function PhoneCallDialog({
         )}
       </DialogBody>
       <DialogFooter>
-        <Button onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
         {state === "no_line" && ready.data?.canSetUp ? (
           <Button
             variant="primary"
