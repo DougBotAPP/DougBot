@@ -234,7 +234,7 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       security,
       summary: "Ask the Doug to call: you (`me`) or someone else (`other`)",
       description:
-        "`me` calls your own number: `to` once (kept on your account), then nothing (422 `phone.number_needed` while none is kept). `other` needs `to` and `about`. The workspace's phone rules apply: owners and administrators only (403 `phone.not_allowed`), an owner's line (422 `phone.no_line`), the voice and its credits (`phone.engine`, `phone.no_wallet`, `phone.no_credits`); `phone.failed` when the calling service refused. The call shows in `channelId` (default: your DM with the Doug) as a card, and what was said comes back to the Doug there.",
+        "`me` calls your own number: `to` once (kept on your account), then nothing (400 `phone.number_needed` while none is kept). `other` needs `to` and `about`. The workspace's phone rules apply: owners and administrators only (403 `phone.not_allowed`), an owner's line (400 `phone.no_line`), the voice and its credits (`phone.engine`, `phone.no_wallet`, `phone.no_credits`); `phone.failed` when the calling service refused. The call shows in `channelId` (default: your DM with the Doug) as a card, and what was said comes back to the Doug there.",
       request: {
         params: OrgParams,
         body: body(
@@ -296,7 +296,7 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       tags: ["Phone calls"],
       security,
       summary: "Save or forget your own number for “Me ligue”",
-      description: "E.164, with the country code (422 `phone.number_invalid`); null forgets it. Yours alone.",
+      description: "E.164, with the country code (400 `phone.number_invalid`); null forgets it. Yours alone.",
       request: { body: body(z.object({ number: z.string().trim().max(40).nullable() })) },
       responses: { 200: json(z.object({ number: z.string().nullable() })), ...errors },
     }),
