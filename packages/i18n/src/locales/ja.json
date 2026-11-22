@@ -2879,6 +2879,8 @@
     "runFailed": "{{agent}}は返信できませんでした: {{reason}}",
     "runRefused": "{{agent}}は返信しませんでした。{{reason}}",
     "runFailedNoReason": "{{agent}}は返信できませんでした。もう一度お試しください。",
+    "copyRunDetails": "詳細をコピー",
+    "runDetailsCopied": "詳細をコピーしました。",
     "runBusy": "{{agent}}は返信できませんでした。コンピューターが他のタスクで埋まっていました。少し待ってからもう一度お試しください。",
     "waitingApproval": "承認待ち",
     "notMemberTitle": "このチャンネルに参加していません",
@@ -2986,6 +2988,7 @@
     },
     "unreadDivider": "新着",
     "offline": "接続されていません。送信したものは、接続が戻ると自動で送られます。",
+    "serverReconnecting": "DougBotに再接続しています。送ったものは、戻りしだい自動で送信されます。",
     "backOnline": "再接続しました",
     "sendingOffline": "接続が戻ると送信されます",
     "endOfReply": "返信の終わり",
@@ -7543,6 +7546,7 @@
     "create": "{{name}} を作成",
     "createBlank": "エージェントを作成",
     "failed": "作成できませんでした: {{reason}}",
+    "stillCreating": "まだ作成中です。もう少しかかることがあります。",
     "level": {
       "read": "読む",
       "write": "読み書き"
@@ -10872,7 +10876,6 @@
       "needsCloud": {
         "online": "{{computer}}は再起動または再接続中です。戻りしだい自動で切り替わります。",
         "installing": "{{computer}}に{{program}}をインストール中です。終わりしだい自動で切り替わります。",
-        "updating": "{{computer}}の{{program}}をアップデート中です。終わりしだい自動で切り替わります。",
         "runnerOld": "{{computer}}のDougBotプログラムが古く、アップデートを準備中です。終わりしだい自動で切り替わります。",
         "execOff": "{{computer}}はまだ{{program}}を実行できません。対応中で、自動で切り替わります。",
         "toolOff": "{{computer}}では{{program}}がまだ許可されていません。こちら側の問題です。後でもう一度お試しください。",
@@ -11061,6 +11064,22 @@
     "note": "編集とは、{{name}}の指示、役割、スキル、ルーティンを変更することです。アプリ、予算、オーナーは、引き続きエージェントを編集できる人が管理します。",
     "summary": {
       "owner": "担当者のみ"
+    },
+    "change": "変更",
+    "saved": "{{name}}を編集できる人を保存しました",
+    "access": {
+      "text": "{{name}}の働き方を変えられる人をほかに選んでください：働き方、役割、スキル、繰り返しのタスク。",
+      "base": "{{name}}の担当",
+      "baseDetail": "担当者、管理者、エージェントを編集でき話せる人",
+      "level": "編集できる",
+      "out": "編集しない",
+      "roleDetail": "このロールを持つ全員（今後も含む）",
+      "roles": "ロール",
+      "people": "人",
+      "add": "ロールまたは人を追加",
+      "addSearch": "ロールと人を検索",
+      "noMatch": "見つかりません",
+      "levelOf": "{{name}}ができること"
     }
   },
   "composer": {
@@ -14658,6 +14677,16 @@
       "read_artifact": "Driveのファイルを読み取り",
       "list_artifacts": "Driveのファイルを一覧表示",
       "share_artifact": "ファイルを共有",
+      "read_spreadsheet": "スプレッドシートを読み取り",
+      "edit_spreadsheet": "スプレッドシートを編集",
+      "create_presentation": "プレゼンテーションを作成",
+      "read_presentation": "プレゼンテーションを読み取り",
+      "edit_presentation": "プレゼンテーションを編集",
+      "create_canvas": "キャンバスを作成",
+      "read_canvas": "キャンバスを読み取り",
+      "edit_canvas": "キャンバスを編集",
+      "read_document": "ドキュメントを読み取り",
+      "edit_document": "ドキュメントを編集",
       "upload_file": "ファイルをアップロード",
       "import_file": "ファイルをインポート",
       "export_file": "ファイルをエクスポート",
@@ -14671,6 +14700,8 @@
       "commit_co_author": "コミットのエージェント表記をオンまたはオフ",
       "web_search": "Webを検索",
       "web_fetch": "Webページを読み取り",
+      "image_search": "画像を検索",
+      "place_search": "場所を検索",
       "create_routine": "ルーティンを作成",
       "update_routine": "ルーティンを更新",
       "delete_routine": "ルーティンを削除",
@@ -14720,19 +14751,7 @@
       "ignore_usage_limit": "利用上限を無視",
       "send_feedback": "フィードバックを送信",
       "offer_feedback": "問題の報告を提案",
-      "contact_support": "サポートに助けを求める",
-      "read_spreadsheet": "スプレッドシートを読み取り",
-      "edit_spreadsheet": "スプレッドシートを編集",
-      "create_presentation": "プレゼンテーションを作成",
-      "read_presentation": "プレゼンテーションを読み取り",
-      "edit_presentation": "プレゼンテーションを編集",
-      "create_canvas": "キャンバスを作成",
-      "read_canvas": "キャンバスを読み取り",
-      "edit_canvas": "キャンバスを編集",
-      "read_document": "ドキュメントを読み取り",
-      "edit_document": "ドキュメントを編集",
-      "image_search": "画像を検索",
-      "place_search": "場所を検索"
+      "contact_support": "サポートに助けを求める"
     }
   },
   "toolReview": {
@@ -15606,7 +15625,17 @@
       "off": "このワークスペースではGIFとステッカーがオフになっています。",
       "notFound": "そのGIFはもう利用できません。別のものを選んでください。",
       "gifsOff": "このワークスペースではGIFがオフになっています。",
-      "gifsUnavailable": "GIF検索が応答しませんでした。少し待ってからお試しください。"
+      "gifsUnavailable": "GIF検索が応答しませんでした。少し待ってからお試しください。",
+      "refTooLarge": "このファイルは参照に使うには大きすぎます。",
+      "refType": "参照には画像、動画、または音声ファイルを使ってください。"
+    },
+    "phone": {
+      "tokenInvalid": "通話サービスがこのトークンを拒否しました。",
+      "unreachable": "そのアドレスの通話サービスに接続できませんでした。",
+      "noCredits": "ハウスボイスはクレジットで支払いますが、ここでは利用できません。"
+    },
+    "review": {
+      "noConversation": "この作業の元になった会話はアーカイブされました。"
     },
     "role": {
       "nameRequired": "ロールには名前が必要です。",
@@ -15797,6 +15826,29 @@
       "foldersFull": "このワークスペースにはすでに{{max}}個のフォルダがあります。",
       "folderName": "フォルダの名前を入力してください。"
     },
+    "live": {
+      "readOnly": "このファイルは現在読み取り専用のため、変更できません。",
+      "tooLarge": "このファイルはサイズの上限に達しています。先に何かを削除してください。",
+      "assetTooLarge": "画像が1枚あたりの上限である{{max}} MBを超えています。",
+      "assetType": "このファイルに入れられるのは画像（PNG、JPEG、WebP、GIF）だけです。",
+      "liveOnly": "このファイルはその場で直接編集するため、まるごと置き換えることはできません。"
+    },
+    "office": {
+      "unreadable": "このファイルはここでは開けませんでした。破損している可能性があります。ダウンロードして対応するアプリで開いてください。",
+      "tooLarge": "このファイルは大きすぎるため、ここでは開けません。ダウンロードして対応するアプリで表示してください。",
+      "unsupported": "この種類のファイルはダウンロードのみできます。",
+      "encrypted": "このファイルはパスワードで保護されているため、対応するアプリでしか開けません。",
+      "tooLargeToEdit": "このファイルは大きすぎるため、ここでは編集できません。表示とダウンロードはできます。"
+    },
+    "images": {
+      "noModel": "画像を作成するには、ワークスペースの設定でOpenAI、Gemini、OpenRouterのいずれかのキーを追加してください。",
+      "modelUnavailable": "この画像AIはワークスペースで使えなくなりました。別のものを選んでください。",
+      "reference": "元にする画像を、このキャンバスから4枚まで選んでください。",
+      "notCanvas": "画像はキャンバス上でのみ作成できます。",
+      "rate": "直近1時間に多くの画像をリクエストしました。しばらくしてからもう一度お試しください。",
+      "personLimit": "今月のAI利用の上限に達しました。",
+      "provider": "AIが今は処理できませんでした。しばらくしてからもう一度お試しください。"
+    },
     "device": {
       "notLinkMaker": "このコンピューターを参加させられるのは、リンクを作った人だけです。",
       "widenForbidden": "管理者は、誰かの個人デバイスを使える人を絞ることしかできません。",
@@ -15846,7 +15898,9 @@
       "linkHoldsSeveral": "リンクに複数のスキルが含まれるようになりました。このスキル専用のフォルダーからもう一度インストールしてください。",
       "linkRenamed": "リンクのスキルが{{name}}になりました。",
       "noLink": "リンクからインストールしたスキルだけが、そのリンクから更新されます。",
-      "noPendingUpdate": "このスキルの更新待ちはありません。"
+      "noPendingUpdate": "このスキルの更新待ちはありません。",
+      "fileTooLarge": "{{name}} はスキルの .zip には大きすぎます。",
+      "notASkillFile": "{{name}} はスキルではありません。スキルのフォルダを .zip で送るか、その SKILL.md を送ってください。"
     },
     "agentGroup": {
       "notFound": "この部署はもうありません。",
@@ -15924,29 +15978,6 @@
     "feedback": {
       "filesGone": "追加したファイルがなくなりました。もう一度追加してください。",
       "filesPending": "送信待ちのファイルが多すぎます。いくつか送信するか外してから、もう一度お試しください。"
-    },
-    "live": {
-      "readOnly": "このファイルは現在読み取り専用のため、変更できません。",
-      "tooLarge": "このファイルはサイズの上限に達しています。先に何かを削除してください。",
-      "assetTooLarge": "画像が1枚あたりの上限である{{max}} MBを超えています。",
-      "assetType": "このファイルに入れられるのは画像（PNG、JPEG、WebP、GIF）だけです。",
-      "liveOnly": "このファイルはその場で直接編集するため、まるごと置き換えることはできません。"
-    },
-    "office": {
-      "unreadable": "このファイルはここでは開けませんでした。破損している可能性があります。ダウンロードして対応するアプリで開いてください。",
-      "tooLarge": "このファイルは大きすぎるため、ここでは開けません。ダウンロードして対応するアプリで表示してください。",
-      "unsupported": "この種類のファイルはダウンロードのみできます。",
-      "encrypted": "このファイルはパスワードで保護されているため、対応するアプリでしか開けません。",
-      "tooLargeToEdit": "このファイルは大きすぎるため、ここでは編集できません。表示とダウンロードはできます。"
-    },
-    "images": {
-      "noModel": "画像を作成するには、ワークスペースの設定でOpenAI、Gemini、OpenRouterのいずれかのキーを追加してください。",
-      "modelUnavailable": "この画像AIはワークスペースで使えなくなりました。別のものを選んでください。",
-      "reference": "元にする画像を、このキャンバスから4枚まで選んでください。",
-      "notCanvas": "画像はキャンバス上でのみ作成できます。",
-      "rate": "直近1時間に多くの画像をリクエストしました。しばらくしてからもう一度お試しください。",
-      "personLimit": "今月のAI利用の上限に達しました。",
-      "provider": "AIが今は処理できませんでした。しばらくしてからもう一度お試しください。"
     }
   },
   "machines": {
@@ -18343,6 +18374,11 @@
         "testingOnPhone": "スマートフォンでテストしました",
         "waitingForDevice": "デバイスを待ちました",
         "readingDashboards": "ダッシュボードを確認しました",
+        "creatingVideo": "動画を作成しました",
+        "readingWhatsApp": "WhatsAppを確認しました",
+        "sendingWhatsApp": "WhatsAppでメッセージを送りました",
+        "readingBoards": "ボードを確認しました",
+        "updatingBoard": "ボードを更新しました",
         "pushingBranch": "コードの送信を依頼しました",
         "deletingBranches": "ブランチを削除しました",
         "postingMessage": "メッセージを投稿しました",
@@ -18467,6 +18503,11 @@
       "testingOnPhone": "スマートフォンでテスト中",
       "waitingForDevice": "デバイスを待機中",
       "readingDashboards": "ダッシュボードを確認中",
+      "creatingVideo": "動画を作成中",
+      "readingWhatsApp": "WhatsAppを確認中",
+      "sendingWhatsApp": "WhatsAppでメッセージを送信中",
+      "readingBoards": "ボードを確認中",
+      "updatingBoard": "ボードを更新中",
       "pushingBranch": "コードの送信を依頼中",
       "deletingBranches": "ブランチを削除中",
       "postingMessage": "メッセージを投稿中",
@@ -18756,6 +18797,54 @@
       "label": "自分のファイルを片付ける",
       "description": "自分が作成して誰も使わないファイルをゴミ箱に移動します（30日間は復元できます）。"
     },
+    "read_spreadsheet": {
+      "label": "スプレッドシートを読む",
+      "description": "スプレッドシートのセルと数式を読みます。"
+    },
+    "read_presentation": {
+      "label": "プレゼンテーションを読む",
+      "description": "プレゼンテーションのスライドとノートを読みます。"
+    },
+    "read_canvas": {
+      "label": "キャンバスを読む",
+      "description": "キャンバス上にあるもの（画像、付箋、テキスト）を読みます。"
+    },
+    "create_spreadsheet": {
+      "label": "スプレッドシートを作成",
+      "description": "最初の行を入れたスプレッドシートを作成します。"
+    },
+    "edit_spreadsheet": {
+      "label": "スプレッドシートを編集",
+      "description": "みんなが見ている前で、セル、数式、書式、行、シートを変更します。"
+    },
+    "create_presentation": {
+      "label": "プレゼンテーションを作成",
+      "description": "スライドの入ったプレゼンテーションを作成します。"
+    },
+    "edit_presentation": {
+      "label": "プレゼンテーションを編集",
+      "description": "みんなが見ている前で、スライドとそのテキスト、画像、グラフ、ノートを変更します。"
+    },
+    "create_canvas": {
+      "label": "キャンバスを作成",
+      "description": "画像、付箋、アイデアを置くキャンバスを作成します。"
+    },
+    "edit_canvas": {
+      "label": "キャンバスを編集",
+      "description": "付箋、テキスト、画像、矢印を追加したり動かしたりします。"
+    },
+    "read_document": {
+      "label": "ドキュメントを読む",
+      "description": "ドキュメントのテキストをブロックごとに読みます。"
+    },
+    "edit_document": {
+      "label": "ドキュメントを編集",
+      "description": "みんなが見ている前で、ドキュメントのテキストを書いたり、書き直したり、整えたりします。"
+    },
+    "generate_image": {
+      "label": "画像を生成",
+      "description": "ワークスペースのメディアクレジットで画像を作ります。画像はDriveに入り、頼まれればライブファイルにも入ります。"
+    },
     "list_issues": {
       "label": "タスクを見る",
       "description": "タスクを一覧表示して開きます。"
@@ -19039,54 +19128,6 @@
     "desktop_screenshot": {
       "label": "デスクトップのスクリーンショットを撮る",
       "description": "エージェントのデスクトップの画像を自分のフォルダに保存します。"
-    },
-    "read_spreadsheet": {
-      "label": "スプレッドシートを読む",
-      "description": "スプレッドシートのセルと数式を読みます。"
-    },
-    "read_presentation": {
-      "label": "プレゼンテーションを読む",
-      "description": "プレゼンテーションのスライドとノートを読みます。"
-    },
-    "read_canvas": {
-      "label": "キャンバスを読む",
-      "description": "キャンバス上にあるもの（画像、付箋、テキスト）を読みます。"
-    },
-    "create_spreadsheet": {
-      "label": "スプレッドシートを作成",
-      "description": "最初の行を入れたスプレッドシートを作成します。"
-    },
-    "edit_spreadsheet": {
-      "label": "スプレッドシートを編集",
-      "description": "みんなが見ている前で、セル、数式、書式、行、シートを変更します。"
-    },
-    "create_presentation": {
-      "label": "プレゼンテーションを作成",
-      "description": "スライドの入ったプレゼンテーションを作成します。"
-    },
-    "edit_presentation": {
-      "label": "プレゼンテーションを編集",
-      "description": "みんなが見ている前で、スライドとそのテキスト、画像、グラフ、ノートを変更します。"
-    },
-    "create_canvas": {
-      "label": "キャンバスを作成",
-      "description": "画像、付箋、アイデアを置くキャンバスを作成します。"
-    },
-    "edit_canvas": {
-      "label": "キャンバスを編集",
-      "description": "付箋、テキスト、画像、矢印を追加したり動かしたりします。"
-    },
-    "read_document": {
-      "label": "ドキュメントを読む",
-      "description": "ドキュメントのテキストをブロックごとに読みます。"
-    },
-    "edit_document": {
-      "label": "ドキュメントを編集",
-      "description": "みんなが見ている前で、ドキュメントのテキストを書いたり、書き直したり、整えたりします。"
-    },
-    "generate_image": {
-      "label": "画像を生成",
-      "description": "ワークスペースの画像AIで、会話やキャンバスに画像を作成します。費用はその予算から支払われます。"
     }
   },
   "browser": {
@@ -20776,18 +20817,18 @@
     "savedEveryonePersonal": "ここにいる全員がファイルを見られるようになりました。",
     "savedPeople": "選んだ人がファイルを見られるようになりました。",
     "savedConversation": "会話にいる人だけがファイルを見られるようになりました。",
-    "undo": "元に戻す",
-    "fileRef": "ファイル {{title}}",
-    "fileRefNone": "アクセスできないファイル",
-    "also": "{{text}}。{{who}}とも共有しています。",
-    "someOnlyHere": "これらのリンクの一部は、すでにファイルを見られる人しか開けません。",
     "onlyYou": "あなただけ",
     "onlyMaker": "{{name}}だけ",
     "onlyYouLink": "このリンクを開けるのはあなただけです。",
     "onlyMakerLink": "このリンクを開けるのは{{name}}だけです。",
     "readOnlyDrive": "閲覧できる人を変えられるのは、ファイルを作成した人と管理者だけです。",
     "savedOnlyYou": "あなただけがファイルを見られるようになりました。",
-    "savedOnlyMaker": "{{name}}だけがファイルを見られるようになりました。"
+    "savedOnlyMaker": "{{name}}だけがファイルを見られるようになりました。",
+    "undo": "元に戻す",
+    "fileRef": "ファイル {{title}}",
+    "fileRefNone": "アクセスできないファイル",
+    "also": "{{text}}。{{who}}とも共有しています。",
+    "someOnlyHere": "これらのリンクの一部は、すでにファイルを見られる人しか開けません。"
   },
   "linkErrors": {
     "signIn": {
@@ -21131,6 +21172,8 @@
     "photosHint": "写真は{{imageMb}} MBまでを{{images}}枚。",
     "photoType": "添付できるのは写真だけです。",
     "photosTooMany": "1件のフィードバックに添付できるのは、写真{{images}}枚までです。",
+    "device": "デバイスの情報を含める",
+    "deviceHint": "ブラウザ、ウィンドウのサイズ、テーマ、タイムゾーン、最近のエラー。問題を見つけるのに役立ちます。",
     "send": "送信",
     "thanks": "届きました。ありがとうございます。",
     "reply": "すべて読まれます。返信が必要な場合は{{email}}に届きます。",
@@ -21328,6 +21371,12 @@
     "revoke": "リンクを無効にする"
   },
   "portal": {
+    "teamReview": {
+      "approved": "チームが承認",
+      "in_review": "チームのレビュー中",
+      "changes": "チームが求めた修正",
+      "open": "レビューで開く"
+    },
     "title": "ポータル",
     "subtitle": "クライアントが承認するものを、クライアントごとに",
     "overview": "概要",
@@ -21639,6 +21688,7 @@
       "clients": "クライアント",
       "status": {
         "late_other": "{{count}}件遅れ",
+        "send_other": "アップロード待ち {{count}} 件",
         "schedule_other": "{{count}}件予約待ち",
         "client_other": "{{count}}件クライアント確認中",
         "clear": "すべて順調です",

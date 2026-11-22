@@ -64,13 +64,14 @@ describe("the sidebar's toggle stays in one place at every width", () => {
       const expanded = place();
       const button = toggle();
       expect(button.getAttribute("aria-expanded")).toBe("true");
+      button.focus();
       await click(button);
       expect(nav().dataset.rail).toBe("true");
       const railed = place();
-      // The same button where it was: focus stays on it for the next press.
-      expect(toggle()).toBe(button);
-      expect(button.getAttribute("aria-label")).toBe("Expandir barra lateral");
-      await click(button);
+      // The full sidebar has it on top and the rail at its foot: focus follows it for the next press.
+      expect(document.activeElement === toggle()).toBe(true);
+      expect(toggle().getAttribute("aria-label")).toBe("Expandir barra lateral");
+      await click(toggle());
       cleanup();
       media?.mockRestore();
 
@@ -113,7 +114,7 @@ describe("the sidebar's toggle stays in one place at every width", () => {
     row.focus();
     await act(async () => fireEvent.keyDown(row, { key: "Escape" }));
     expect(nav().dataset.rail).toBe("true");
-    expect(document.activeElement).toBe(toggle());
+    expect(document.activeElement === toggle()).toBe(true);
     await click(toggle());
     expect(nav().dataset.float).toBe("true");
     await act(async () => (within(screen().getByRole("main")).getAllByRole("button")[0] as HTMLElement).focus());

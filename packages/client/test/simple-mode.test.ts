@@ -107,7 +107,9 @@ describe("an agent's page in simple mode", () => {
     expect(AGENT_SIMPLE_BLOCKS).toEqual(["does", "uses", "ai", "spend"]);
   });
 
-  const models = [{ id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", available: true }] as Model[];
+  const models = [
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", available: true },
+  ] as Model[];
   const agent = (over: Partial<Agent>) => ({ id: "a1", model: "auto", brain: null, ...over }) as Agent;
 
   test("on a plan: the plan's AI, the chosen model and its effort", () => {

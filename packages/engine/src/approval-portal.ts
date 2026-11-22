@@ -227,7 +227,7 @@ export async function sendForApproval(
     throw new ValidationError(`A send takes at most ${PORTAL_SEND_FILES} files`);
   }
   if (input.type === "reel" && input.artifactIds.length !== 1) {
-    throw new ValidationError("A reel is one video; its cover goes as the cover, not as a second file");
+    throw new ValidationError("A reel is one video. Its cover goes as the cover, not as a second file");
   }
   // Every file is read before the first goes up: a file the caller can't open stops the send with nothing sent.
   const files = [];
@@ -292,7 +292,7 @@ export async function sendNewVersion(
   }
   if (portalColumnOf(post) !== "adjusting") {
     throw new ValidationError(
-      `A new version only goes up on a post the client asked a change on; this one is ${post.status}`,
+      `A new version only goes up on a post the client asked a change on. This one is ${post.status}`,
     );
   }
   if (post.type === "reel" && input.artifactIds.length !== 1) {
@@ -347,7 +347,7 @@ export async function approveForClient(portal: ApprovalPortal, input: ApproveFor
   if (!post) throw new ValidationError(`No post ${input.item} of ${input.client} at the portal`);
   if (portalColumnOf(post) !== "approval") {
     throw new ValidationError(
-      `Only a post waiting on the client's approval can be approved; this one is ${post.status}`,
+      `Only a post waiting on the client's approval can be approved. This one is ${post.status}`,
     );
   }
   const note = input.note?.trim().slice(0, TEAM_APPROVAL_NOTE) ?? "";

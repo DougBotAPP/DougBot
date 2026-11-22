@@ -47,37 +47,28 @@ const open = async (path: string, prepare?: (fake: FakeDashboards) => void, stat
 };
 const section = (name: string) => screen().getByRole("region", { name });
 
-describe("Dashboards: in the sidebar's More, and the list (ADR 0135 §14)", () => {
-  test("More opens the Dashboards page, which then shows under More, on a board's page too", async () => {
+describe("Dashboards: in the sidebar, and the list (ADR 0135 §14)", () => {
+  test("Painéis is one of the sidebar's tool rows: it opens the list and stays marked on a board's page", async () => {
+    // DougBot's team sidebar lists the tools as named rows under Ir para… (the rest in Ferramentas' grid), so Painéis
+    // is a row of its own, not behind a More.
     const { router } = await open(`/org/${ORG_ID}/home`, (fake) => {
       fake.addBoard({ id: "dash-m", title: "Metas", audience: "workspace" });
     });
-    const tools = [...nav().querySelectorAll(".sidebar__tools > a.sidebar__item .sidebar__item-label")].map(
-      (l) => l.textContent,
-    );
-    expect(tools).not.toContain("Painéis");
-    const active = () =>
-      [...nav().querySelectorAll('.sidebar__more-active > [data-status="active"] .sidebar__item-label')].map(
-        (l) => l.textContent,
-      );
-    expect(active()).toEqual([]);
-    await click(within(nav()).getByRole("button", { name: "Mais" }));
-    await settle(3);
-    const more = screen().getByRole("dialog", { name: "Mais" });
-    const row = within(more).getByRole("link", { name: /Painéis/ });
-    expect(row.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
-    expect(row.textContent).toContain("Números e gráficos que os agentes mantêm em dia");
-    await click(row);
+    const tools = () => nav().querySelector(".sidebar__tools") as HTMLElement;
+    const row = () => within(tools()).getByRole("link", { name: /^Painéis/ });
+    expect(row().getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
+    expect(row().dataset.status).toBeUndefined();
+    await click(row());
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dashboards`);
     expect(screen().getByRole("heading", { name: "Painéis", level: 1 })).toBeTruthy();
-    expect(active()).toEqual(["Painéis"]);
+    expect(row().dataset.status).toBe("active");
     await act(() =>
       router.navigate({ to: "/org/$orgId/dashboards/$dashboardId", params: { orgId: ORG_ID, dashboardId: "dash-m" } }),
     );
     await settle(6);
     expect(screen().getByRole("heading", { name: "Metas", level: 1 })).toBeTruthy();
-    expect(active()).toEqual(["Painéis"]);
+    expect(row().dataset.status).toBe("active");
   });
 
   test("My Home first, then the workspace's, the roles' and only mine, each card with who made it", async () => {

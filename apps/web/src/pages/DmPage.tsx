@@ -121,7 +121,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 {agent && <AudienceChip agent={agent} />}
               </h1>
               {agent && (
-                <span className="channel__topic" data-right-hand={rightHand || undefined}>
+                <span className="channel__topic channel__topic--line" data-right-hand={rightHand || undefined}>
                   {rightHand
                     ? // Doug: a phone keeps the right hand's line to what it is, as it keeps every agent's to its role.
                       // With the rest the line took the whole row and the header's glyphs went under it, a second

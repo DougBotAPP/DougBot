@@ -609,6 +609,7 @@
       "teamTemplates.agents.ada.role",
       "teamTemplates.channels.ada",
       "team.list.col.roles",
+      "editors.access.roles",
       "connectAi.pick.plan",
       "linkPills.pull",
       "linkPills.merge",

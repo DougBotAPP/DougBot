@@ -2879,6 +2879,8 @@
     "runFailed": "{{agent}}이(가) 답하지 못했어요: {{reason}}",
     "runRefused": "{{agent}}이(가) 답하지 않았어요. {{reason}}",
     "runFailedNoReason": "{{agent}}이(가) 답하지 못했어요. 다시 시도하세요.",
+    "copyRunDetails": "세부 정보 복사",
+    "runDetailsCopied": "세부 정보를 복사했어요.",
     "runBusy": "{{agent}}이(가) 답하지 못했어요: 컴퓨터가 다른 작업으로 계속 바빴어요. 잠시 후 다시 시도하세요.",
     "waitingApproval": "승인 대기 중",
     "notMemberTitle": "이 채널의 멤버가 아니에요",
@@ -2986,6 +2988,7 @@
     },
     "unreadDivider": "새 메시지",
     "offline": "연결이 끊겼어요. 보낸 내용은 연결되면 자동으로 전송돼요.",
+    "serverReconnecting": "DougBot에 다시 연결하는 중이에요. 보낸 내용은 연결이 돌아오면 자동으로 전송돼요.",
     "backOnline": "다시 연결됐어요",
     "sendingOffline": "연결되면 전송돼요",
     "endOfReply": "답변 끝",
@@ -7540,6 +7543,7 @@
     "create": "{{name}} 만들기",
     "createBlank": "에이전트 만들기",
     "failed": "만들지 못했어요: {{reason}}",
+    "stillCreating": "아직 만드는 중이에요. 조금 더 걸릴 수 있어요.",
     "level": {
       "read": "읽기",
       "write": "읽기와 쓰기"
@@ -10866,7 +10870,6 @@
       "needsCloud": {
         "online": "{{computer}}이(가) 다시 시작하거나 다시 연결하는 중이에요. 돌아오면 저절로 바뀌어요.",
         "installing": "{{computer}}에 {{program}}을(를) 설치하는 중이에요. 끝나면 저절로 바뀌어요.",
-        "updating": "{{computer}}의 {{program}}을(를) 업데이트하는 중이에요. 끝나면 저절로 바뀌어요.",
         "runnerOld": "{{computer}}의 DougBot 프로그램이 오래되어 업데이트가 오고 있어요. 끝나면 저절로 바뀌어요.",
         "execOff": "{{computer}}이(가) 아직 {{program}}을(를) 실행할 수 없어요. 해결 중이고, 저절로 바뀌어요.",
         "toolOff": "{{computer}}에서 {{program}}이(가) 아직 허용되지 않았어요. 저희 쪽 문제예요. 나중에 다시 시도하세요.",
@@ -11055,6 +11058,22 @@
     "note": "편집은 {{name}}의 지침, 역할, 스킬, 루틴을 바꾸는 거예요. 앱, 예산, 소유자는 계속 에이전트를 편집하는 사람이 맡아요.",
     "summary": {
       "owner": "담당자만"
+    },
+    "change": "변경",
+    "saved": "{{name}}을(를) 편집할 수 있는 사람을 저장했어요",
+    "access": {
+      "text": "{{name}}의 작동 방식을 바꿀 수 있는 사람을 더 고르세요: 일하는 방식, 역할, 스킬, 반복 작업.",
+      "base": "{{name}} 담당",
+      "baseDetail": "담당자, 관리자, 그리고 에이전트를 편집하고 대화할 수 있는 사람",
+      "level": "편집 가능",
+      "out": "편집 불가",
+      "roleDetail": "이 역할이 있는 모두, 지금과 나중에도",
+      "roles": "역할",
+      "people": "사람",
+      "add": "역할 또는 사람 추가",
+      "addSearch": "역할과 사람 검색",
+      "noMatch": "찾은 사람이 없어요",
+      "levelOf": "{{name}}이(가) 할 수 있는 일"
     }
   },
   "composer": {
@@ -14652,6 +14671,16 @@
       "read_artifact": "Drive 파일 읽기",
       "list_artifacts": "Drive 파일 목록 조회",
       "share_artifact": "파일 공유",
+      "read_spreadsheet": "스프레드시트 읽기",
+      "edit_spreadsheet": "스프레드시트 편집",
+      "create_presentation": "프레젠테이션 생성",
+      "read_presentation": "프레젠테이션 읽기",
+      "edit_presentation": "프레젠테이션 편집",
+      "create_canvas": "캔버스 생성",
+      "read_canvas": "캔버스 읽기",
+      "edit_canvas": "캔버스 편집",
+      "read_document": "문서 읽기",
+      "edit_document": "문서 편집",
       "upload_file": "파일 업로드",
       "import_file": "파일 가져오기",
       "export_file": "파일 내보내기",
@@ -14665,6 +14694,8 @@
       "commit_co_author": "커밋의 에이전트 표기 켜기/끄기",
       "web_search": "웹 검색",
       "web_fetch": "웹 페이지 읽기",
+      "image_search": "이미지 검색",
+      "place_search": "장소 검색",
       "create_routine": "루틴 생성",
       "update_routine": "루틴 업데이트",
       "delete_routine": "루틴 삭제",
@@ -14714,19 +14745,7 @@
       "ignore_usage_limit": "사용 한도 무시",
       "send_feedback": "피드백 보내기",
       "offer_feedback": "문제 신고 제안",
-      "contact_support": "지원팀에 도움 요청하기",
-      "read_spreadsheet": "스프레드시트 읽기",
-      "edit_spreadsheet": "스프레드시트 편집",
-      "create_presentation": "프레젠테이션 생성",
-      "read_presentation": "프레젠테이션 읽기",
-      "edit_presentation": "프레젠테이션 편집",
-      "create_canvas": "캔버스 생성",
-      "read_canvas": "캔버스 읽기",
-      "edit_canvas": "캔버스 편집",
-      "read_document": "문서 읽기",
-      "edit_document": "문서 편집",
-      "image_search": "이미지 검색",
-      "place_search": "장소 검색"
+      "contact_support": "지원팀에 도움 요청하기"
     }
   },
   "toolReview": {
@@ -15600,7 +15619,17 @@
       "off": "이 워크스페이스에서는 GIF와 스티커가 꺼져 있어요.",
       "notFound": "그 GIF는 더 이상 사용할 수 없어요. 다른 걸 고르세요.",
       "gifsOff": "이 워크스페이스에서는 GIF가 꺼져 있어요.",
-      "gifsUnavailable": "지금 GIF 검색이 응답하지 않았어요. 잠시 후 다시 시도하세요."
+      "gifsUnavailable": "지금 GIF 검색이 응답하지 않았어요. 잠시 후 다시 시도하세요.",
+      "refTooLarge": "이 파일은 참고 자료로 쓰기에 너무 커요.",
+      "refType": "참고 자료로는 이미지, 동영상 또는 오디오 파일을 사용하세요."
+    },
+    "phone": {
+      "tokenInvalid": "통화 서비스가 이 토큰을 거부했어요.",
+      "unreachable": "그 주소의 통화 서비스에 연결하지 못했어요.",
+      "noCredits": "하우스 보이스는 크레딧으로 결제하는데, 여기서는 크레딧을 쓸 수 없어요."
+    },
+    "review": {
+      "noConversation": "이 작업이 시작된 대화가 보관되었어요."
     },
     "role": {
       "nameRequired": "역할에는 이름이 필요해요.",
@@ -15791,6 +15820,29 @@
       "foldersFull": "이 워크스페이스에는 이미 폴더가 {{max}}개 있어요.",
       "folderName": "폴더 이름을 입력하세요."
     },
+    "live": {
+      "readOnly": "이 파일은 지금 읽기 전용이라 바꿀 수 없어요.",
+      "tooLarge": "이 파일이 크기 한도에 도달했어요. 먼저 내용을 조금 지우세요.",
+      "assetTooLarge": "이미지가 {{max}} MB를 넘어요. 이미지 하나당 한도예요.",
+      "assetType": "이 파일에는 PNG, JPEG, WebP, GIF 이미지만 넣을 수 있어요.",
+      "liveOnly": "이 파일은 그 자리에서 바로 수정되기 때문에 통째로 바꿀 수 없어요."
+    },
+    "office": {
+      "unreadable": "이 파일을 여기서 열 수 없었어요. 손상되었을 수 있어요. 다운로드해서 해당 앱으로 여세요.",
+      "tooLarge": "이 파일은 너무 커서 여기서 열 수 없어요. 다운로드해서 해당 앱으로 보세요.",
+      "unsupported": "이런 파일은 다운로드만 할 수 있어요.",
+      "encrypted": "이 파일은 비밀번호로 보호되어 있어서 해당 앱에서만 열 수 있어요.",
+      "tooLargeToEdit": "이 파일은 너무 커서 여기서 편집할 수 없어요. 보기와 다운로드는 할 수 있어요."
+    },
+    "images": {
+      "noModel": "이미지를 만들려면 워크스페이스 설정에서 OpenAI, Gemini 또는 OpenRouter 키를 추가하세요.",
+      "modelUnavailable": "이 이미지 AI는 더 이상 워크스페이스에서 쓸 수 없어요. 다른 것을 고르세요.",
+      "reference": "이 캔버스에서 시작할 이미지를 최대 4개까지 고르세요.",
+      "notCanvas": "이미지는 캔버스에서만 만들 수 있어요.",
+      "rate": "지난 한 시간 동안 이미지를 너무 많이 요청했어요. 잠시 후 다시 시도하세요.",
+      "personLimit": "이번 달 AI 사용 한도에 도달했어요.",
+      "provider": "AI가 지금은 처리하지 못했어요. 잠시 후 다시 시도하세요."
+    },
     "device": {
       "notLinkMaker": "링크를 만든 사람만 이 컴퓨터를 참여시킬 수 있어요.",
       "widenForbidden": "관리자는 다른 사람의 개인 기기를 쓸 수 있는 사람을 줄이는 것만 할 수 있어요.",
@@ -15840,7 +15892,9 @@
       "linkHoldsSeveral": "링크에 이제 스킬이 여러 개 있어요. 이 스킬의 폴더에서 다시 설치하세요.",
       "linkRenamed": "링크에 이제 {{name}} 스킬이 있어요.",
       "noLink": "링크에서 설치한 스킬만 그 링크에서 업데이트돼요.",
-      "noPendingUpdate": "이 스킬의 대기 중인 업데이트가 없어요."
+      "noPendingUpdate": "이 스킬의 대기 중인 업데이트가 없어요.",
+      "fileTooLarge": "{{name}}은(는) 스킬 .zip에 넣기에 너무 커요.",
+      "notASkillFile": "{{name}}은(는) 스킬이 아니에요. 스킬 폴더를 .zip으로 보내거나 SKILL.md를 보내 주세요."
     },
     "agentGroup": {
       "notFound": "이 부서는 더 이상 없어요.",
@@ -15918,29 +15972,6 @@
     "feedback": {
       "filesGone": "추가한 파일이 사라졌어요. 다시 추가해 주세요.",
       "filesPending": "보내기를 기다리는 파일이 너무 많아요. 일부를 보내거나 빼고 다시 시도해 주세요."
-    },
-    "live": {
-      "readOnly": "이 파일은 지금 읽기 전용이라 바꿀 수 없어요.",
-      "tooLarge": "이 파일이 크기 한도에 도달했어요. 먼저 내용을 조금 지우세요.",
-      "assetTooLarge": "이미지가 {{max}} MB를 넘어요. 이미지 하나당 한도예요.",
-      "assetType": "이 파일에는 PNG, JPEG, WebP, GIF 이미지만 넣을 수 있어요.",
-      "liveOnly": "이 파일은 그 자리에서 바로 수정되기 때문에 통째로 바꿀 수 없어요."
-    },
-    "office": {
-      "unreadable": "이 파일을 여기서 열 수 없었어요. 손상되었을 수 있어요. 다운로드해서 해당 앱으로 여세요.",
-      "tooLarge": "이 파일은 너무 커서 여기서 열 수 없어요. 다운로드해서 해당 앱으로 보세요.",
-      "unsupported": "이런 파일은 다운로드만 할 수 있어요.",
-      "encrypted": "이 파일은 비밀번호로 보호되어 있어서 해당 앱에서만 열 수 있어요.",
-      "tooLargeToEdit": "이 파일은 너무 커서 여기서 편집할 수 없어요. 보기와 다운로드는 할 수 있어요."
-    },
-    "images": {
-      "noModel": "이미지를 만들려면 워크스페이스 설정에서 OpenAI, Gemini 또는 OpenRouter 키를 추가하세요.",
-      "modelUnavailable": "이 이미지 AI는 더 이상 워크스페이스에서 쓸 수 없어요. 다른 것을 고르세요.",
-      "reference": "이 캔버스에서 시작할 이미지를 최대 4개까지 고르세요.",
-      "notCanvas": "이미지는 캔버스에서만 만들 수 있어요.",
-      "rate": "지난 한 시간 동안 이미지를 너무 많이 요청했어요. 잠시 후 다시 시도하세요.",
-      "personLimit": "이번 달 AI 사용 한도에 도달했어요.",
-      "provider": "AI가 지금은 처리하지 못했어요. 잠시 후 다시 시도하세요."
     }
   },
   "machines": {
@@ -18335,6 +18366,11 @@
         "testingOnPhone": "휴대폰에서 테스트했어요",
         "waitingForDevice": "기기를 기다렸어요",
         "readingDashboards": "대시보드를 살펴봤어요",
+        "creatingVideo": "동영상을 만들었어요",
+        "readingWhatsApp": "WhatsApp을 확인했어요",
+        "sendingWhatsApp": "WhatsApp 메시지를 보냈어요",
+        "readingBoards": "보드를 확인했어요",
+        "updatingBoard": "보드를 수정했어요",
         "pushingBranch": "코드를 보내도 되는지 요청했어요",
         "deletingBranches": "브랜치를 삭제했어요",
         "postingMessage": "메시지를 올렸어요",
@@ -18459,6 +18495,11 @@
       "testingOnPhone": "휴대폰에서 테스트하는 중",
       "waitingForDevice": "기기를 기다리는 중",
       "readingDashboards": "대시보드를 살펴보는 중",
+      "creatingVideo": "동영상을 만드는 중",
+      "readingWhatsApp": "WhatsApp을 확인하는 중",
+      "sendingWhatsApp": "WhatsApp 메시지를 보내는 중",
+      "readingBoards": "보드를 확인하는 중",
+      "updatingBoard": "보드를 수정하는 중",
       "pushingBranch": "코드를 보내도 되는지 요청하는 중",
       "deletingBranches": "브랜치를 삭제하는 중",
       "postingMessage": "메시지를 올리는 중",
@@ -18748,6 +18789,54 @@
       "label": "자기 파일 정리",
       "description": "자기가 만들었고 아무도 쓰지 않는 파일을 휴지통으로 보내요(30일 동안 복원할 수 있어요)."
     },
+    "read_spreadsheet": {
+      "label": "스프레드시트 읽기",
+      "description": "스프레드시트의 셀과 수식을 읽어요."
+    },
+    "read_presentation": {
+      "label": "프레젠테이션 읽기",
+      "description": "프레젠테이션의 슬라이드와 노트를 읽어요."
+    },
+    "read_canvas": {
+      "label": "캔버스 읽기",
+      "description": "캔버스에 있는 이미지, 메모, 텍스트를 읽어요."
+    },
+    "create_spreadsheet": {
+      "label": "스프레드시트 만들기",
+      "description": "첫 행들을 채워 스프레드시트를 만들어요."
+    },
+    "edit_spreadsheet": {
+      "label": "스프레드시트 편집",
+      "description": "사람들이 보는 앞에서 셀, 수식, 서식, 행, 시트를 바꿔요."
+    },
+    "create_presentation": {
+      "label": "프레젠테이션 만들기",
+      "description": "슬라이드를 넣어 프레젠테이션을 만들어요."
+    },
+    "edit_presentation": {
+      "label": "프레젠테이션 편집",
+      "description": "사람들이 보는 앞에서 슬라이드와 그 텍스트, 이미지, 차트, 노트를 바꿔요."
+    },
+    "create_canvas": {
+      "label": "캔버스 만들기",
+      "description": "이미지, 메모, 아이디어를 위한 캔버스를 만들어요."
+    },
+    "edit_canvas": {
+      "label": "캔버스 편집",
+      "description": "메모, 텍스트, 이미지, 화살표를 추가하고 옮겨요."
+    },
+    "read_document": {
+      "label": "문서 읽기",
+      "description": "문서의 텍스트를 블록 단위로 읽어요."
+    },
+    "edit_document": {
+      "label": "문서 편집",
+      "description": "사람들이 보는 앞에서 문서의 텍스트를 쓰고, 다시 쓰고, 서식을 정해요."
+    },
+    "generate_image": {
+      "label": "이미지 생성",
+      "description": "워크스페이스의 미디어 크레딧으로 이미지를 만들어요. 이미지는 Drive에 들어가고, 요청하면 라이브 파일에도 들어가요."
+    },
     "list_issues": {
       "label": "작업 보기",
       "description": "작업을 나열하고 열어요."
@@ -19031,54 +19120,6 @@
     "desktop_screenshot": {
       "label": "데스크톱 스크린샷 찍기",
       "description": "에이전트 데스크톱 이미지를 에이전트 폴더에 저장해요."
-    },
-    "read_spreadsheet": {
-      "label": "스프레드시트 읽기",
-      "description": "스프레드시트의 셀과 수식을 읽어요."
-    },
-    "read_presentation": {
-      "label": "프레젠테이션 읽기",
-      "description": "프레젠테이션의 슬라이드와 노트를 읽어요."
-    },
-    "read_canvas": {
-      "label": "캔버스 읽기",
-      "description": "캔버스에 있는 이미지, 메모, 텍스트를 읽어요."
-    },
-    "create_spreadsheet": {
-      "label": "스프레드시트 만들기",
-      "description": "첫 행들을 채워 스프레드시트를 만들어요."
-    },
-    "edit_spreadsheet": {
-      "label": "스프레드시트 편집",
-      "description": "사람들이 보는 앞에서 셀, 수식, 서식, 행, 시트를 바꿔요."
-    },
-    "create_presentation": {
-      "label": "프레젠테이션 만들기",
-      "description": "슬라이드를 넣어 프레젠테이션을 만들어요."
-    },
-    "edit_presentation": {
-      "label": "프레젠테이션 편집",
-      "description": "사람들이 보는 앞에서 슬라이드와 그 텍스트, 이미지, 차트, 노트를 바꿔요."
-    },
-    "create_canvas": {
-      "label": "캔버스 만들기",
-      "description": "이미지, 메모, 아이디어를 위한 캔버스를 만들어요."
-    },
-    "edit_canvas": {
-      "label": "캔버스 편집",
-      "description": "메모, 텍스트, 이미지, 화살표를 추가하고 옮겨요."
-    },
-    "read_document": {
-      "label": "문서 읽기",
-      "description": "문서의 텍스트를 블록 단위로 읽어요."
-    },
-    "edit_document": {
-      "label": "문서 편집",
-      "description": "사람들이 보는 앞에서 문서의 텍스트를 쓰고, 다시 쓰고, 서식을 정해요."
-    },
-    "generate_image": {
-      "label": "이미지 생성",
-      "description": "워크스페이스의 이미지 AI로 대화나 캔버스에 이미지를 만들어요. 비용은 그 예산에서 나가요."
     }
   },
   "browser": {
@@ -20768,18 +20809,18 @@
     "savedEveryonePersonal": "이제 여기 있는 모든 사람이 파일을 볼 수 있어요.",
     "savedPeople": "이제 선택한 사람들이 파일을 볼 수 있어요.",
     "savedConversation": "이제 대화에 있는 사람만 파일을 볼 수 있어요.",
-    "undo": "실행 취소",
-    "fileRef": "파일 {{title}}",
-    "fileRefNone": "접근할 수 없는 파일",
-    "also": "{{text}}. {{who}}와(과)도 공유했어요.",
-    "someOnlyHere": "이 링크 중 일부는 이미 파일을 볼 수 있는 사람만 열 수 있어요.",
     "onlyYou": "나만",
     "onlyMaker": "{{name}}만",
     "onlyYouLink": "이 링크는 나만 열 수 있어요.",
     "onlyMakerLink": "이 링크는 {{name}}만 열 수 있어요.",
     "readOnlyDrive": "볼 수 있는 사람은 파일을 만든 사람과 관리자만 바꿀 수 있어요.",
     "savedOnlyYou": "이제 나만 파일을 볼 수 있어요.",
-    "savedOnlyMaker": "이제 {{name}}만 파일을 볼 수 있어요."
+    "savedOnlyMaker": "이제 {{name}}만 파일을 볼 수 있어요.",
+    "undo": "실행 취소",
+    "fileRef": "파일 {{title}}",
+    "fileRefNone": "접근할 수 없는 파일",
+    "also": "{{text}}. {{who}}와(과)도 공유했어요.",
+    "someOnlyHere": "이 링크 중 일부는 이미 파일을 볼 수 있는 사람만 열 수 있어요."
   },
   "linkErrors": {
     "signIn": {
@@ -21123,6 +21164,8 @@
     "photosHint": "사진은 {{imageMb}} MB까지 {{images}}장.",
     "photoType": "사진만 첨부할 수 있어요.",
     "photosTooMany": "피드백 하나에는 사진 {{images}}장까지 넣을 수 있어요.",
+    "device": "기기 정보 포함",
+    "deviceHint": "브라우저, 창 크기, 테마, 시간대, 최근 오류. 문제를 찾는 데 도움이 돼요.",
     "send": "보내기",
     "thanks": "전달됐어요. 감사합니다.",
     "reply": "모두 읽어요. 답변이 필요하면 {{email}}로 보내 드려요.",
@@ -21320,6 +21363,12 @@
     "revoke": "링크 해지"
   },
   "portal": {
+    "teamReview": {
+      "approved": "팀이 승인함",
+      "in_review": "팀 검토 중",
+      "changes": "팀이 요청한 수정",
+      "open": "검토에서 열기"
+    },
     "title": "포털",
     "subtitle": "클라이언트가 승인하는 것을 클라이언트별로",
     "overview": "개요",
@@ -21631,6 +21680,7 @@
       "clients": "클라이언트",
       "status": {
         "late_other": "{{count}}개 지연",
+        "send_other": "올릴 항목 {{count}}개",
         "schedule_other": "{{count}}개 예약 대기",
         "client_other": "{{count}}개 클라이언트 확인 중",
         "clear": "모두 순조로워요",

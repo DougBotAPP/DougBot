@@ -123,14 +123,17 @@ describe("a company's request", () => {
   });
 
   test("confirming the address makes it confirmed and keeps the consent it was given under", async () => {
-    const { id } = await joinCompanyRequests(db, ANA, null, new Date("2026-11-18T10:00:00Z"));
+    const sent = new Date("2026-11-18T10:00:00Z");
+    const { id } = await joinCompanyRequests(db, ANA, null, sent);
     const token = await lastToken(db, "company_request_confirm");
     expect(COMPANY_TOKEN.test(token)).toBe(true);
-    expect(await confirmCompanyRequest(db, token, null)).toMatchObject({ confirmed: true, resend: false });
+    // Opened within the link's 48 hours of when it was sent (a fixed day: the test reads no clock).
+    const opened = new Date(sent.getTime() + 3600_000);
+    expect(await confirmCompanyRequest(db, token, null, opened)).toMatchObject({ confirmed: true, resend: false });
     const view = await companyRequestById(db, id);
     expect(view.confirmedAt).toBeInstanceOf(Date);
     // Opening the same link again answers true.
-    expect(await confirmCompanyRequest(db, token, null)).toMatchObject({ confirmed: true });
+    expect(await confirmCompanyRequest(db, token, null, opened)).toMatchObject({ confirmed: true });
     // It is in the list now, and its consent is the one the first form gave.
     expect((await listCompanyRequests(db, { limit: 10 })).counts.all).toBe(1);
     const [row] = await db.select().from(schema.companyRequests).where(eq(schema.companyRequests.id, id));
@@ -169,7 +172,9 @@ describe("a company's request", () => {
         null,
         new Date(Date.UTC(2026, 10, 18, 10, i)),
       );
-      await confirmCompanyRequest(db, (await lastToken(db, "company_request_confirm")) ?? "", null);
+      // Within the link's 48 hours of that fixed day.
+      const opened = new Date(Date.UTC(2026, 10, 18, 11, i));
+      await confirmCompanyRequest(db, (await lastToken(db, "company_request_confirm")) ?? "", null, opened);
       expect(id).toBeTruthy();
     }
     const all = await listCompanyRequests(db, { limit: 10 });

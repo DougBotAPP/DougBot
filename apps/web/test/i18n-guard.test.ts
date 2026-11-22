@@ -12,8 +12,13 @@ const ROOTS = [join(import.meta.dir, "..", "src"), join(REPO, "packages", "ui", 
 const SKIP_FILES = ["GalleryPage.tsx"];
 /** Brand names, keys, symbols and code that stay as they are. */
 const ALLOWED = [
-  /^(agentes|chat|agentes\.chat|GitHub|MCP|Drive|Sentry|Linear|Slack|Claude Code|Codex|US\$|UTC)$/,
+  /^(agentes|chat|agentes\.chat|GitHub|MCP|Drive|Sentry|Linear|Slack|Claude Code|Codex|US\$|UTC|WhatsApp)$/,
+  // This instance's name, and the signature's two weights of it (`<b>Doug</b>Bot`, Logo.tsx).
+  /^(DougBot|Doug|Bot)$/,
   /^[A-Z]$/,
+  // Symbols the letter range below takes for letters (× is U+00D7), "vs" between two columns, a version mark ("V2")
+  // and a video editor's frame steps ("−1s", "+1f"), the same in every language.
+  /^(×|vs|V\d+|[−+]\d+[sf])$/,
   /^@\w+$/,
   /^https?:/,
   /^[a-z]+[-_]…$/,
@@ -36,6 +41,8 @@ describe("no hardcoded UI text", () => {
           if (prev === "=" || prev === "-" || /^[,;]/.test(text) || /^[&|] *[\w.]+$/.test(text)) continue;
           // Code between generics/operators, not JSX text.
           if (!text || /=>|;|\(|\)|&&|\|\||=|\bconst\b|\breturn\b|\bnew\b|\*/.test(text) || allowed(text)) continue;
+          // A ternary between two elements (`<A /> : said ? <B />`), not text.
+          if (/^: [\w.]+ \?$/.test(text)) continue;
           offenders.push(`${where(m.index ?? 0)} text "${text}"`);
         }
         for (const m of source.matchAll(/\b(aria-label|title|placeholder|alt)="([^"]*[A-Za-zÀ-ÿ][^"]*)"/g)) {

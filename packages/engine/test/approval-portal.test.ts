@@ -438,7 +438,7 @@ describe("a member's work and a plan written by an agent", () => {
     const portal = createFakeApprovalPortal();
     const label = await portal.createLabel("Em edição", "olive");
     expect(await labelIdsByName(portal, ["em edição"])).toEqual([label.id]);
-    await expect(labelIdsByName(portal, ["urgente"])).rejects.toThrow('no label "urgente"; the labels are: Em edição');
+    await expect(labelIdsByName(portal, ["urgente"])).rejects.toThrow('no label "urgente". The labels are: Em edição');
   });
 
   test("members are people or agents, by name or handle; an unknown or shared name stops with who there is", async () => {

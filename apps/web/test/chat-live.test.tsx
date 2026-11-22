@@ -18,6 +18,15 @@ const open = async (state = seedState(), path = `c/${ENG_ID}`) => {
   await settle(2);
   return { ...r, socket, state };
 };
+/**
+ * DougBot opens an agent's DM with its side panel beside it on a wide screen, and the header then leaves the owner and
+ * how it thinks to the panel: closed, the header says them.
+ */
+const closeSide = async () => {
+  const toggle = document.querySelector(".dm-side-toggle");
+  if (toggle?.getAttribute("aria-pressed") === "true") await act(async () => fireEvent.click(toggle));
+  await settle(3);
+};
 const composer = () => screen().getByRole("combobox", { name: /Mensagem para/ });
 const sendText = async (text: string) => {
   await act(async () => fireEvent.change(composer(), { target: { value: text } }));
@@ -1113,9 +1122,11 @@ describe("direct messages with an agent", () => {
     if (ada) ada.brain = { kind: "claude_code", model: "Sonnet", computer: "MacBook" };
     await open(state, `dm/agent/${ADA_ID}`);
     await settle(4);
-    // Its role and owner under the name; what it thinks with on the header's model button.
+    await closeSide();
+    // Its role and owner under the name; what it thinks with on the header's model button, whose plan in its tip.
     expect(document.body.textContent).toContain("Dev · de João");
-    expect(document.querySelector(".channel__brain")?.textContent).toBe("Sonnet pelo plano do Claude");
+    expect(document.querySelector(".channel__brain")?.textContent).toBe("Claude · Sonnet");
+    expect(document.querySelector(".channel__brain")?.getAttribute("title")).toBe("Sonnet pelo plano do Claude");
     expect(document.body.textContent).not.toContain("Claude Sonnet 5.5");
     const brain = document.querySelector(".channel__brain") as HTMLElement;
     expect(brain.querySelector(".ac-brand[data-mark='claude']")).not.toBeNull();
@@ -1126,7 +1137,10 @@ describe("direct messages with an agent", () => {
     if (codex) codex.brain = { kind: "codex", model: "GPT-6 Sol" };
     await open(member, `dm/agent/${ADA_ID}`);
     await settle(4);
-    expect(document.querySelector(".channel__brain")?.textContent).toBe("GPT-6 Sol pelo plano do ChatGPT de João");
+    await closeSide();
+    expect(document.querySelector(".channel__brain")?.getAttribute("title")).toBe(
+      "GPT-6 Sol pelo plano do ChatGPT de João",
+    );
   });
 
   test("sidebar agent → DM via POST /dms: header with role, owner and model; empty state; the agent answers without a mention", async () => {
@@ -1135,6 +1149,7 @@ describe("direct messages with an agent", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "dms.open")?.args).toEqual([ORG_ID, { agentId: ADA_ID }]);
     expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
+    await closeSide();
     expect(document.body.textContent).toContain("Dev · de João");
     expect(document.querySelector(".channel__header .channel__brain")?.textContent).toBe("Claude Sonnet 5.5");
     // The header's face and name: the agent's page in the panel beside the conversation (like a thread's), closed by its ×.

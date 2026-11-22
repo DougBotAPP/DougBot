@@ -89,10 +89,16 @@ describe("finding the settings", () => {
     ]);
   });
 
-  test("the account card is one button, no gear beside it (settings open from its menu and the workspace's)", async () => {
+  test("the account card is one button, no gear beside it; Configurações is one of the tools' rows", async () => {
     await go("issues");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    expect(within(nav).queryByRole("link", { name: "Configurações" })).toBeNull();
+    // DougBot puts me on top: my card holds no settings link of its own.
+    const head = nav.querySelector(".sidebar__head-row") as HTMLElement;
+    expect(within(head).getAllByRole("button")).toHaveLength(1);
+    expect(within(head).queryByRole("link", { name: "Configurações" })).toBeNull();
+    // The team's sidebar lists Configurações last among its tools (the owner's choice for DougBot).
+    const settings = within(nav).getByRole("link", { name: "Configurações" });
+    expect(settings.closest(".sidebar__tools")).toBeTruthy();
   });
 
   test("every section has its own URL, with the sub-nav marking it", async () => {

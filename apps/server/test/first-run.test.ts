@@ -101,7 +101,7 @@ test("the Doug team over HTTP (docs/adr/doug-0030-time-doug.md): the chosen agen
   const withDoug = (await (await api("/team-templates?with=doug&locale=pt-BR")).json()) as typeof gallery;
   const doug = withDoug.doug;
   expect(doug?.id).toBe("doug");
-  expect(doug?.members.length).toBe(17);
+  expect(doug?.members.length).toBe(19);
   expect(doug?.members.find((m) => m.handle === "doug")?.rightHand).toBe(true);
   expect(doug?.members.find((m) => m.handle === "rosa")?.qg).toBe("design");
   // The business types still come with it.

@@ -749,6 +749,27 @@ beforeAll(async () => {
     createdByType: "person",
     createdById: ownerId,
   });
+  // The approval portal's files (docs/adr/doug-0031-embedded-approval-portal.md): the storage meter reads their sizes,
+  // never their names.
+  const [portalPost] = await db
+    .insert(schema.portalPosts)
+    .values({ orgId, client: "canary-portal-client", title: "canary portal post", caption: "canary caption" })
+    .returning();
+  await db.insert(schema.portalPostFiles).values({
+    orgId,
+    postId: portalPost?.id ?? "",
+    name: "canary-portal-file.png",
+    contentType: "image/png",
+    size: 9,
+    blobKey: "canary-portal-blob",
+  });
+  await db.insert(schema.portalUploads).values({
+    orgId,
+    name: "canary-portal-upload.mp4",
+    contentType: "video/mp4",
+    size: 11,
+    blobKey: "canary-portal-upload-blob",
+  });
   await db.insert(schema.skillFiles).values({
     orgId,
     skillId: skill?.id ?? "",
