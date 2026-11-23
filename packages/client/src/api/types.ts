@@ -387,7 +387,7 @@ export interface SignInOptions {
 
 /** `GET /api/instance`: what the phone and desktop apps check before using a server. Public, nothing secret. */
 export interface Instance {
-  /** Always "DougBot". */
+  /** "dougbot" (a server from before the rename answers "agentes.chat"). */
   name: string;
   version: string;
   /** The app API contract the server speaks, and the oldest one it still serves. */

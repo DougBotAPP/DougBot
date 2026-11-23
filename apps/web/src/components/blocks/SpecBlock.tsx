@@ -17,6 +17,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   type CSSProperties,
   createContext,
+  type ReactNode,
   useContext,
   useEffect,
   useId,
@@ -456,6 +457,9 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
             // A row of buttons that speak for the person: the last one is the main answer ("Aprovar"), unless the
             // row names its own (`primary`).
             const lead = p.chosen ? b.lead : b.lead || (b.say !== null && i === p.buttons.length - 1);
+            let label: ReactNode = b.label;
+            if (b.done) label = <DoneLabel />;
+            else if (said) label = <SaidLabel />;
             return (
               <Button
                 key={b.key}
@@ -470,7 +474,7 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
                   if (b.open) acts.open(b.open);
                 }}
               >
-                {b.done ? <DoneLabel /> : said ? <SaidLabel /> : b.label}
+                {label}
               </Button>
             );
           })}

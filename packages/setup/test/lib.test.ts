@@ -1137,7 +1137,7 @@ describe("usage statistics", () => {
 describe("the end", () => {
   test("the link the phone app opens, and its QR code", () => {
     const link = appLink("https://agentes.tail1234.ts.net");
-    expect(link).toBe("agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net");
+    expect(link).toBe("dougbot://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net");
     const rows = qrCode(link).split("\n");
     // Two modules per text row, square, with a quiet border.
     expect(rows.length).toBeGreaterThan(10);
@@ -1157,7 +1157,7 @@ describe("the end", () => {
       failed: null,
       ssh: SSH,
     });
-    expect(tailnet.link).toBe("agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net");
+    expect(tailnet.link).toBe("dougbot://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net");
     expect(tailnet.result).toEqual({
       ok: true,
       network: "tailscale",

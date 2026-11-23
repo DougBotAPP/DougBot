@@ -975,7 +975,7 @@ export function artifactRoutes(deps: AppDeps) {
       security,
       summary: "Press a live block's button away from the block (a notification's button)",
       description:
-        "Runs the button as it shows now, as the person, through the same calls a tap in the block makes: its values, its draw, its message to the agent (docs/adr/doug-0021-lock-screen.md). `clientId` keeps a press that arrives twice from sending twice.",
+        "Runs the button as it shows now, as the person, through the same calls a tap in the block makes: its values, its draw, its message to the agent (docs/adr/doug-0021-lock-screen.md). `clientId` keeps a press that arrives twice from sending twice. A button with a server action (`act`) is refused here: it runs at `…/blocks/{artifactId}/acts/{act}`.",
       request: {
         params: ArtifactParams,
         body: body(

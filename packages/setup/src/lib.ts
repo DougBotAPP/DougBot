@@ -1470,8 +1470,9 @@ export function privateStart(p: { domain: string; port: string; ssh: SshTarget }
 /**
  * The link the DougBot phone and desktop apps open on this server (the phone from the QR code). The web
  * app's "Abrir no celular" adds `&token=` for a one-time sign-in. SELF_HOSTING.md, "Your phone".
+ * `dougbot://` is the scheme both apps register first; an app that predates it still takes the old one.
  */
-export const appLink = (origin: string) => `agenteschat://connect?${new URLSearchParams({ server: origin })}`;
+export const appLink = (origin: string) => `dougbot://connect?${new URLSearchParams({ server: origin })}`;
 
 /** The phone app opens https servers only (a phone also reaches only its own localhost). */
 export const hasAppLink = (url: string) => url.startsWith("https://");

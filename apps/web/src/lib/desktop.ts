@@ -7,7 +7,7 @@ import { openTarget, targetPath } from "@dougbot/client/lib/notifications";
 import { clipWhole } from "@dougbot/ui/clip";
 import type { i18n as I18n, TFunction } from "i18next";
 import { useEffect } from "react";
-import { STORAGE_KEYS } from "./storage";
+import { STORAGE_KEYS, storage } from "./storage";
 import type { DesktopServerWorkspaces } from "./workspaces";
 
 /**
@@ -219,12 +219,7 @@ export function pageReady() {
  * app keeps it, so its window and its cover open in it next time, not only in the system's (apps/desktop cover.rs).
  */
 function themeChoice(): "light" | "dark" | "system" {
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem(STORAGE_KEYS.theme);
-  } catch {
-    // No storage (a private window): the default.
-  }
+  const saved = storage.get(STORAGE_KEYS.theme);
   return saved === "light" || saved === "system" ? saved : "dark";
 }
 
