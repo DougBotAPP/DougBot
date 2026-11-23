@@ -14,7 +14,18 @@ const DOUG = { bot: "doug" } as const;
 export const DOUG_LOGO_URL = `data:image/svg+xml;utf8,${encodeURIComponent(DOUG_LOGO_SVG)}`;
 
 /** The logo as a picture: the Doug's avatar everywhere and the product's mark. Decoration unless `label` says it. */
-export function DougLogoImage({ size, className, label }: { size?: number; className?: string; label?: string }) {
+export function DougLogoImage({
+  size,
+  className,
+  label,
+  fill = false,
+}: {
+  size?: number;
+  className?: string;
+  label?: string;
+  /** Fills its box (the mark's own size), so the picture never grows past it where no style sizes it. */
+  fill?: boolean;
+}) {
   return (
     <img
       src={DOUG_LOGO_URL}
@@ -23,6 +34,7 @@ export function DougLogoImage({ size, className, label }: { size?: number; class
       height={size}
       alt={label ?? ""}
       aria-hidden={label ? undefined : true}
+      style={fill ? { width: "100%", height: "100%", display: "block" } : undefined}
       draggable={false}
       decoding="async"
     />
@@ -53,7 +65,7 @@ export function DougMark({
     style: size ? { width: size, height: size, ...style } : style,
   };
   // At rest the mark is the official logo; a state (the boot's Doug at work) keeps the drawn, living head.
-  const face = estado ? <BotFace bot={DOUG} estado={estado} guess={size ?? 32} semBrilho /> : <DougLogoImage />;
+  const face = estado ? <BotFace bot={DOUG} estado={estado} guess={size ?? 32} semBrilho /> : <DougLogoImage fill />;
   return label ? (
     <span {...shared} role="img" aria-label={label}>
       {face}
