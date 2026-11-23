@@ -52923,6 +52923,42 @@
   "bugReport.emptyText": {
     "value": "Tell the bug, paste screenshots or record your screen. {{name}} opens a branch on the repository, fixes it and hands you the pull request."
   },
+  "bugReport.groupWorking": {
+    "value": "Working"
+  },
+  "bugReport.groupSettled": {
+    "value": "Settled"
+  },
+  "bugReport.panel": {
+    "value": "Session details"
+  },
+  "bugReport.repository": {
+    "value": "View the repository"
+  },
+  "bugReport.reportedBy": {
+    "value": "Reported by"
+  },
+  "bugReport.myPulls": {
+    "value": "Your pull requests"
+  },
+  "bugReport.noPulls": {
+    "value": "No pull request yet. When the agent opens one for you, it shows here."
+  },
+  "bugReport.pullStage.open": {
+    "value": "Open, in review"
+  },
+  "bugReport.pullStage.merged": {
+    "value": "Merged, waiting for the deploy"
+  },
+  "bugReport.pullStage.deployed": {
+    "value": "In production"
+  },
+  "bugReport.pullStage.closed": {
+    "value": "Closed without merging"
+  },
+  "bugReport.pullStage.unknown": {
+    "value": "See it on GitHub"
+  },
   "feedback.mark": {
     "value": "Beta"
   },

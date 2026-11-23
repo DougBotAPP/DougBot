@@ -22603,6 +22603,20 @@ export const en = {
     output: "Output",
     emptyTitle: "What broke?",
     emptyText: "Tell the bug, paste screenshots or record your screen. {{name}} opens a branch on the repository, fixes it and hands you the pull request.",
+    groupWorking: "Working",
+    groupSettled: "Settled",
+    panel: "Session details",
+    repository: "View the repository",
+    reportedBy: "Reported by",
+    myPulls: "Your pull requests",
+    noPulls: "No pull request yet. When the agent opens one for you, it shows here.",
+    pullStage: {
+      open: "Open, in review",
+      merged: "Merged, waiting for the deploy",
+      deployed: "In production",
+      closed: "Closed without merging",
+      unknown: "See it on GitHub",
+    },
   },
   feedback: {
     /** The small label at the end of the Send feedback row. */

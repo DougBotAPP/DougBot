@@ -23196,7 +23196,21 @@
     "plan": "Plan",
     "output": "Wynik",
     "emptyTitle": "Co się zepsuło?",
-    "emptyText": "Opisz błąd, wklej zrzuty ekranu lub nagraj ekran. {{name}} otwiera gałąź w repozytorium, naprawia błąd i przekazuje ci pull request."
+    "emptyText": "Opisz błąd, wklej zrzuty ekranu lub nagraj ekran. {{name}} otwiera gałąź w repozytorium, naprawia błąd i przekazuje ci pull request.",
+    "groupWorking": "W toku",
+    "groupSettled": "Zakończone",
+    "panel": "Szczegóły sesji",
+    "repository": "Zobacz repozytorium",
+    "reportedBy": "Zgłoszone przez",
+    "myPulls": "Twoje pull requesty",
+    "noPulls": "Nie ma jeszcze pull requestów. Gdy agent otworzy go dla Ciebie, pojawi się tutaj.",
+    "pullStage": {
+      "open": "Otwarty, w przeglądzie",
+      "merged": "Scalony, czeka na wdrożenie",
+      "deployed": "Na produkcji",
+      "closed": "Zamknięty bez scalenia",
+      "unknown": "Zobacz na GitHubie"
+    }
   },
   "feedback": {
     "mark": "Beta",

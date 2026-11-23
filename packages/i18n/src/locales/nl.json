@@ -22062,7 +22062,21 @@
     "plan": "Plan",
     "output": "Uitvoer",
     "emptyTitle": "Wat is er kapot?",
-    "emptyText": "Beschrijf de bug, plak screenshots of neem je scherm op. {{name}} opent een branch in de repository, lost het op en levert je de pull request."
+    "emptyText": "Beschrijf de bug, plak screenshots of neem je scherm op. {{name}} opent een branch in de repository, lost het op en levert je de pull request.",
+    "groupWorking": "Bezig",
+    "groupSettled": "Afgerond",
+    "panel": "Sessiedetails",
+    "repository": "Repository bekijken",
+    "reportedBy": "Gemeld door",
+    "myPulls": "Jouw pull requests",
+    "noPulls": "Nog geen pull request. Zodra de agent er een voor je opent, staat die hier.",
+    "pullStage": {
+      "open": "Open, wordt beoordeeld",
+      "merged": "Gemerged, wacht op de deploy",
+      "deployed": "In productie",
+      "closed": "Gesloten zonder merge",
+      "unknown": "Bekijk op GitHub"
+    }
   },
   "feedback": {
     "mark": "Beta",

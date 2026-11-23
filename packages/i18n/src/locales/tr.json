@@ -21807,7 +21807,21 @@
     "plan": "Plan",
     "output": "Çıktı",
     "emptyTitle": "Ne bozuldu?",
-    "emptyText": "Hatayı anlatın, ekran görüntüsü yapıştırın veya ekranınızı kaydedin. {{name}} depoda bir dal açar, düzeltir ve size pull request'i teslim eder."
+    "emptyText": "Hatayı anlatın, ekran görüntüsü yapıştırın veya ekranınızı kaydedin. {{name}} depoda bir dal açar, düzeltir ve size pull request'i teslim eder.",
+    "groupWorking": "Çalışıyor",
+    "groupSettled": "Tamamlananlar",
+    "panel": "Oturum ayrıntıları",
+    "repository": "Depoyu görüntüle",
+    "reportedBy": "Bildiren",
+    "myPulls": "Pull request'lerin",
+    "noPulls": "Henüz pull request yok. Ajan senin için açtığında burada görünür.",
+    "pullStage": {
+      "open": "Açık, incelemede",
+      "merged": "Birleştirildi, dağıtım bekleniyor",
+      "deployed": "Canlıda",
+      "closed": "Birleştirilmeden kapatıldı",
+      "unknown": "GitHub'da gör"
+    }
   },
   "feedback": {
     "mark": "Beta",

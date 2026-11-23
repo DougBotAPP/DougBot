@@ -7,6 +7,7 @@ import type { ApiClient, ConversationSession, Message } from "@dougbot/client";
 import { fakeMicrophone } from "@dougbot/ui/testing";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle } from "./render";
 
 let restore = () => {};
@@ -204,9 +205,11 @@ describe("/reportabug's sessions, as a coding session's (docs/adr/doug-0056-conv
     await click(screen().getByRole("button", { name: /O login cai/ }));
     await settle(6);
     expect(conversation().textContent).toContain("Corrigido em");
-    expect(screen().getByRole("link", { name: "PR #7" }).getAttribute("href")).toBe(
-      "https://github.com/DougBotAPP/dougbot/pull/7",
-    );
+    expect(
+      screen()
+        .getByRole("link", { name: /^PR #7/ })
+        .getAttribute("href"),
+    ).toBe("https://github.com/DougBotAPP/dougbot/pull/7");
     expect(screen().queryByRole("textbox", { name: "Reportar um bug" })).toBeNull();
     await click(screen().getByRole("button", { name: "Continuar esta sessão" }));
     await settle(4);
@@ -246,7 +249,13 @@ describe("/reportabug's work log, live as a harness shows it", () => {
       toolUseId: "t1",
       command: "cd /home/agentes/agentes/dougbot-bugs/dev-1/dougbot && git checkout -B fix/login origin/main",
     });
-    await ev({ type: "agent.tool.output", ...ids, toolUseId: "t1", stream: "stdout", text: "Switched to a new branch" });
+    await ev({
+      type: "agent.tool.output",
+      ...ids,
+      toolUseId: "t1",
+      stream: "stdout",
+      text: "Switched to a new branch",
+    });
     await ev({ type: "agent.draft", ...ids, key: "k1", at: 0, text: "Achei a causa: o botão some." });
     await settle(4);
     const log = screen().getByRole("region", { name: `${agent.name} está trabalhando nisso…` });
@@ -257,5 +266,51 @@ describe("/reportabug's work log, live as a harness shows it", () => {
     expect(log.textContent).toContain("cd ~/dougbot && git checkout -B fix/login origin/main");
     expect(log.textContent).not.toContain("/home/agentes");
     expect(log.textContent).toContain("Achei a causa: o botão some.");
+  });
+});
+
+describe("/reportabug's pull requests and the way out", () => {
+  test("every pull request the agent opened for me, and which one is in production", async () => {
+    const { state } = withDesk();
+    const channelId = state.channels[0]?.id;
+    if (!channelId || !state.bugReportDesk) throw new Error("the seed has a channel");
+    state.bugReportDesk.channelId = channelId;
+    state.bugReportDesk.member = true;
+    const pull = (number: number, stage: "open" | "merged" | "deployed", title: string) => ({
+      number,
+      url: `https://github.com/DougBotAPP/dougbot/pull/${number}`,
+      title,
+      state: stage === "open" ? ("open" as const) : ("merged" as const),
+      mergedAt: stage === "open" ? null : "2026-11-22T10:00:00.000Z",
+      deployed: stage === "deployed" ? true : stage === "merged" ? false : null,
+      linkedAt: `2026-11-2${number % 10}T10:00:00.000Z`,
+    });
+    state.bugReportPulls = {
+      commit: "abc",
+      pulls: [
+        pull(12, "open", "Upload de vídeo"),
+        pull(9, "merged", "Menu no celular"),
+        pull(7, "deployed", "Login no Safari"),
+      ],
+    };
+    await renderApp("/reportabug", { api: createFakeApi(state) });
+    await settle(8);
+    const panel = screen().getByRole("complementary", { name: "Detalhes da sessão" });
+    const rows = [...panel.querySelectorAll(".t3-pull")].map((a) => a.textContent);
+    expect(rows).toEqual([
+      "PR #12Upload de vídeoAberta, em revisão",
+      "PR #9Menu no celularMesclada, esperando o deploy",
+      "PR #7Login no SafariEm produção",
+    ]);
+  });
+
+  test("Sair signs the person out and the page asks for a sign-in again", async () => {
+    const { state } = withDesk();
+    const { auth, calls } = createFakeAuth();
+    await renderApp("/reportabug", { api: createFakeApi(state), auth });
+    await settle(6);
+    await click(screen().getByRole("button", { name: "Sair" }));
+    await settle(6);
+    expect(calls.map((c) => c.method)).toContain("signOut");
   });
 });

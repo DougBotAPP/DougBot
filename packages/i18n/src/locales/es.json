@@ -22465,7 +22465,21 @@
     "plan": "Plan",
     "output": "Salida",
     "emptyTitle": "¿Qué se rompió?",
-    "emptyText": "Cuenta el bug, pega capturas o graba tu pantalla. {{name}} abre una rama en el repositorio, lo corrige y te entrega el pull request."
+    "emptyText": "Cuenta el bug, pega capturas o graba tu pantalla. {{name}} abre una rama en el repositorio, lo corrige y te entrega el pull request.",
+    "groupWorking": "Trabajando",
+    "groupSettled": "Terminadas",
+    "panel": "Detalles de la sesión",
+    "repository": "Ver el repositorio",
+    "reportedBy": "Reportado por",
+    "myPulls": "Tus pull requests",
+    "noPulls": "Aún no hay pull requests. Cuando el agente abra una para ti, aparecerá aquí.",
+    "pullStage": {
+      "open": "Abierta, en revisión",
+      "merged": "Fusionada, esperando el despliegue",
+      "deployed": "En producción",
+      "closed": "Cerrada sin fusionar",
+      "unknown": "Ver en GitHub"
+    }
   },
   "feedback": {
     "mark": "Beta",

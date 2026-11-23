@@ -121,3 +121,58 @@ the account), and a DM's topic now reaches the agent with the conversation ("A d
 `context.ts`). The agent's instructions make that person the author of its commits (`git commit --author`) and name
 them at the top of the pull request; the committer stays the account that pushes. The address goes into the
 repository's history, so the person's own GitHub profile shows the commit when that address is one of theirs.
+
+## Addendum 2026-11-23: the harness's look
+
+The page now looks like T3 Code's harness (github.com/pingdotgg/t3code), not like the app's own screens: the reporter
+should feel they are in a coding session. Threads down the side grouped Working (with the agent's time) and Settled
+(with how long ago), a breadcrumb `DougBotAPP/dougbot / <session>` on top, the timeline in a 46rem column (the
+person's turns in a bubble, the agent's answer plain, its work log in muted rows), a floating composer with the text
+on top and its controls under it (attach, record the screen, the agent, voice, a round send), and the source-control
+card on the right (repository, the agent, the session's pull requests, who reported). Narrower than 1100px the card
+opens over the timeline from the header; on a phone the threads slide in from the side.
+
+Only the look is taken: T3 Code's components run on Tailwind, Base UI and its own stores, so the page keeps the app's
+composer (voice, files, paste) and draws the rest in `report-bug.css`, with the harness's colors (true black and
+zinc, its blue) scoped to the page under `.t3`. This is an exception to the rule of the app's design system, for this
+one page, because the person asked for that harness's look.
+
+T3 Code is under the MIT license, whose notice goes with what is taken from it:
+
+```
+MIT License
+
+Copyright (c) 2026 T3 Tools Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Addendum 2026-11-23: my pull requests, and which reached production
+
+The card on the right lists every pull request the agent linked in the person's conversation, every session of it,
+newest first: `GET /api/app/bug-reports/pulls` (`bugReportPulls` in `packages/engine/src/bug-reports.ts`) reads the
+agent's messages in the DM for links to `DougBotAPP/dougbot`, asks GitHub's public API for each (the repository is
+public; two minutes of cache, since GitHub takes 60 calls an hour from one address) and says where it is: open, merged
+and waiting for the deploy, in production, or closed. In production means the commit this server runs
+(`DOUG_COMMIT`) holds the pull request's merge commit (GitHub's compare says it is ahead of it or the same); a server
+that doesn't know its commit doesn't say. A link a person pasted is not the agent's work and isn't listed.
+
+The page also lets the person sign out (Sair, beside their name: the session ends and the page asks for a sign-in
+again, coming back here), and wears the Doug where the harness wore its own: the Doug's mark in the thread rows and
+the breadcrumb, and the send button in the Doug's green (`--db-verde-botao`).

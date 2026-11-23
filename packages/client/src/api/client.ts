@@ -361,6 +361,7 @@ import type {
   Reminder,
   ReminderInput,
   RemovalPreview,
+  ReportPulls,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -502,6 +503,8 @@ export interface ApiClient {
     bugReportDesk(): Promise<BugReportDesk | null>;
     /** Makes me a member of the bug reports' workspace and opens my DM with its agent. */
     openBugReport(): Promise<OpenedBugReport>;
+    /** The pull requests the bug reports' agent opened for me, and which of them run on this server. */
+    bugReportPulls(): Promise<ReportPulls>;
     /**
      * A report an agent offered under its reply (`meta.feedbackOffer`): I send it or put it away, once. Answers with
      * the offer as it stands.

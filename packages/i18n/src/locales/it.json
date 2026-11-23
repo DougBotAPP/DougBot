@@ -22622,7 +22622,21 @@
     "plan": "Piano",
     "output": "Output",
     "emptyTitle": "Cosa si è rotto?",
-    "emptyText": "Racconta il bug, incolla screenshot o registra lo schermo. {{name}} apre un branch nel repository, lo corregge e ti consegna la pull request."
+    "emptyText": "Racconta il bug, incolla screenshot o registra lo schermo. {{name}} apre un branch nel repository, lo corregge e ti consegna la pull request.",
+    "groupWorking": "In corso",
+    "groupSettled": "Concluse",
+    "panel": "Dettagli della sessione",
+    "repository": "Vedi il repository",
+    "reportedBy": "Segnalato da",
+    "myPulls": "Le tue pull request",
+    "noPulls": "Ancora nessuna pull request. Quando l’agente ne apre una per te, compare qui.",
+    "pullStage": {
+      "open": "Aperta, in revisione",
+      "merged": "Unita, in attesa del deploy",
+      "deployed": "In produzione",
+      "closed": "Chiusa senza merge",
+      "unknown": "Vedi su GitHub"
+    }
   },
   "feedback": {
     "mark": "Beta",

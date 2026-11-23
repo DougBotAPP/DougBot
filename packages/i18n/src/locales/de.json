@@ -21878,7 +21878,21 @@
     "plan": "Plan",
     "output": "Ausgabe",
     "emptyTitle": "Was ist kaputt?",
-    "emptyText": "Beschreiben Sie den Fehler, fügen Sie Screenshots ein oder nehmen Sie Ihren Bildschirm auf. {{name}} öffnet einen Branch im Repository, behebt ihn und liefert Ihnen den Pull Request."
+    "emptyText": "Beschreiben Sie den Fehler, fügen Sie Screenshots ein oder nehmen Sie Ihren Bildschirm auf. {{name}} öffnet einen Branch im Repository, behebt ihn und liefert Ihnen den Pull Request.",
+    "groupWorking": "In Arbeit",
+    "groupSettled": "Erledigt",
+    "panel": "Sitzungsdetails",
+    "repository": "Repository ansehen",
+    "reportedBy": "Gemeldet von",
+    "myPulls": "Deine Pull Requests",
+    "noPulls": "Noch kein Pull Request. Sobald der Agent einen für dich öffnet, erscheint er hier.",
+    "pullStage": {
+      "open": "Offen, in Prüfung",
+      "merged": "Gemergt, wartet auf das Deployment",
+      "deployed": "In Produktion",
+      "closed": "Ohne Merge geschlossen",
+      "unknown": "Auf GitHub ansehen"
+    }
   },
   "feedback": {
     "mark": "Beta",

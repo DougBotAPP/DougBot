@@ -86,6 +86,7 @@ import type {
   PlanAccountUsage,
   Proposal,
   ReactionCount,
+  ReportPulls,
   RightHandApprovals,
   Role,
   RoleMailLoss,
@@ -472,6 +473,8 @@ export interface FakeState {
   serverUpdate?: ServerUpdate;
   /** `system.bugReportDesk`: who takes bug reports (`/reportabug`); unset = this server takes none (null). */
   bugReportDesk?: BugReportDesk;
+  /** `system.bugReportPulls`: the pull requests the desk's agent opened for me. */
+  bugReportPulls?: ReportPulls;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
   /**
@@ -1633,6 +1636,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         // The DM is the workspace's first channel here: what the page does with it is upload and post.
         return { orgId: desk.workspace.id, agentId: desk.agent.id, channelId: state.channels[0]?.id ?? "" };
       },
+      bugReportPulls: async () => state.bugReportPulls ?? { pulls: [], commit: null },
       decideFeedbackOffer: async (orgId, messageId, decision) => {
         log("system.decideFeedbackOffer", orgId, messageId, decision);
         const offer = state.messages.find((m) => m.id === messageId)?.meta?.feedbackOffer as FeedbackOffer;

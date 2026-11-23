@@ -21328,7 +21328,21 @@
     "plan": "Rencana",
     "output": "Keluaran",
     "emptyTitle": "Apa yang rusak?",
-    "emptyText": "Ceritakan bug-nya, tempel tangkapan layar atau rekam layar. {{name}} membuka branch di repositori, memperbaikinya, dan memberimu pull request."
+    "emptyText": "Ceritakan bug-nya, tempel tangkapan layar atau rekam layar. {{name}} membuka branch di repositori, memperbaikinya, dan memberimu pull request.",
+    "groupWorking": "Sedang dikerjakan",
+    "groupSettled": "Selesai",
+    "panel": "Detail sesi",
+    "repository": "Lihat repositori",
+    "reportedBy": "Dilaporkan oleh",
+    "myPulls": "Pull request Anda",
+    "noPulls": "Belum ada pull request. Saat agen membukanya untuk Anda, akan muncul di sini.",
+    "pullStage": {
+      "open": "Terbuka, sedang ditinjau",
+      "merged": "Digabung, menunggu deploy",
+      "deployed": "Di produksi",
+      "closed": "Ditutup tanpa digabung",
+      "unknown": "Lihat di GitHub"
+    }
   },
   "feedback": {
     "mark": "Beta",
