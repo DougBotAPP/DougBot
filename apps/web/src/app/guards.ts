@@ -39,7 +39,7 @@ export async function showsCompanyRequests(context: RouterContext): Promise<bool
     context.queryClient.ensureQueryData(instanceQuery(context.api)),
     context.queryClient.ensureQueryData(authConfigQuery(context.api)),
   ]);
-  return !instance.cloud && !config.cloud;
+  return !instance.cloud && !config.cloud && config.landingPage === true;
 }
 
 export async function legalPage(context: RouterContext, kind: LegalKind): Promise<"cloud" | "own" | "none"> {

@@ -68,7 +68,7 @@ describe("the landing and its waiting list", () => {
     try {
       window.history.replaceState(null, "", "/empresas");
       // A self-hosted server: on the Cloud neither the route nor the page exists (ADR doug-0033).
-      await renderApp("/empresas", { api: createFakeApi(seedState({ me: null, instance: { cloud: false } })) });
+      await renderApp("/empresas", { api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })) });
       // No other field, no box to tick.
       expect(screen().queryByLabelText("WhatsApp")).toBeNull();
       expect(screen().queryByRole("checkbox")).toBeNull();
@@ -91,7 +91,7 @@ describe("the landing and its waiting list", () => {
     stubFetch();
     try {
       window.history.replaceState(null, "", "/empresas");
-      await renderApp("/empresas", { api: createFakeApi(seedState({ me: null, instance: { cloud: false } })) });
+      await renderApp("/empresas", { api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })) });
       expect(screen().getByRole("heading", { level: 1, name: /Seu braço direito/ })).toBeDefined();
       // The comparison names the other service as its own column, and every row says both sides.
       expect(screen().getAllByText("Grok Bot").length).toBeGreaterThan(0);
@@ -120,7 +120,7 @@ describe("the landing and its waiting list", () => {
       const token = "Kp3vTz8bRnW2sQyL6mXj0AdCg4HeFuN1";
       window.history.replaceState(null, "", `/empresas?lista=${token}`);
       await renderApp(`/empresas?lista=${token}`, {
-        api: createFakeApi(seedState({ me: null, instance: { cloud: false } })),
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
       });
       await settle(4);
       expect(posted.map((p) => p.body)).toEqual([{ token }]);
@@ -136,7 +136,7 @@ describe("the landing and its waiting list", () => {
       const token = "Kp3vTz8bRnW2sQyL6mXj0AdCg4HeFuN1";
       window.history.replaceState(null, "", `/empresas?delete=${token}`);
       await renderApp(`/empresas?delete=${token}`, {
-        api: createFakeApi(seedState({ me: null, instance: { cloud: false } })),
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
       });
       // Opening the page posts nothing: a scanner that only fetches the link deletes nothing.
       expect(posted).toHaveLength(0);

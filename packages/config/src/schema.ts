@@ -1332,6 +1332,12 @@ export const envVars = {
     description: "Where `FEEDBACK_RELAY` sends a feedback (as JSON in a POST).",
     section: "Operator",
   },
+  LANDING_PAGE: {
+    schema: z.stringbool().default(false),
+    description:
+      "Whether `/` shows DougBot's own landing page (the waiting list and the company request) to whoever isn't signed in. Default `false`: `/` opens sign-in, as a company's own server should. Only the server that is DougBot's public site turns it on.",
+    section: "Operator",
+  },
   COMPANY_REQUESTS_NOTIFY_EMAIL: {
     schema: z.email().optional(),
     description:
