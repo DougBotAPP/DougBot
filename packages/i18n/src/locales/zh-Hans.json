@@ -5872,6 +5872,7 @@
     "ownKey": "自己的密钥",
     "noInstructions": "{{name}} 还没有指令。说说他应该怎么工作。",
     "noInstructions_female": "{{name}} 还没有指令。说说她应该怎么工作。",
+    "houseInstructions": "使用 Doug 团队的指令运行，这些指令受到保护。你在这里写的内容会添加到其中。",
     "savedToast": "已保存 {{name}} 的更改。",
     "savedToast_female": "已保存 {{name}} 的更改。",
     "builtinName": "DougBot",
@@ -10696,6 +10697,7 @@
     "descriptionHelp": "一句话：智能体会根据它决定是否打开这个技能。",
     "body": "指令（Markdown）",
     "bodyHelp": "SKILL.md 的正文。",
+    "house": "Doug 团队的技能：正文受到保护，只有智能体使用。你在这里写的内容会添加进去。",
     "writeMissing": "请填写名称、何时使用和指令。",
     "files": "文件",
     "needsSandbox": "未保存",
@@ -15762,6 +15764,7 @@
       "made": "这个工作区已经有 Doug 团队了。",
       "none": "至少勾选一个 智能体 加入团队。",
       "unknown": "Doug 团队没有 {{handles}}。",
+      "unavailable": "此处无法使用 Doug 团队。",
       "ownPath": "Doug 团队在引导流程中通过它自己的卡片创建，而不是这张卡片。"
     },
     "brand": {

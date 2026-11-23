@@ -1155,7 +1155,7 @@ export function createToolGateway(deps: {
     }
     await ctx.db
       .update(approvals)
-      .set({ result: { content: shown(output.content), isError: output.isError === true } })
+      .set({ result: { content: shown(output.shownContent ?? output.content), isError: output.isError === true } })
       .where(sql`${approvals.id} = ${approval.id}`);
     recordRead(ctx.runId, approval.tool, output.content, output.data, approval.params);
     await addRunStep(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, "tool_result", {
@@ -1163,7 +1163,7 @@ export function createToolGateway(deps: {
       name: approval.tool,
       approvalId: approval.id,
       isError: output.isError === true,
-      content: shown(output.content),
+      content: shown(output.shownContent ?? output.content),
       ...(tool?.external ? { external: true } : {}),
       ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
     });
@@ -1184,7 +1184,7 @@ export function createToolGateway(deps: {
           title: approval.title,
           input: approval.params,
           outcome,
-          reason: outcome === "done" ? null : shown(output.content),
+          reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
           approvalId: approval.id,
           personalOf: tool.ownerUserId ?? null,
         });
@@ -1325,7 +1325,7 @@ export function createToolGateway(deps: {
           toolUseId: call.toolUseId,
           name: call.name,
           isError: output.isError === true,
-          content: shown(output.content),
+          content: shown(output.shownContent ?? output.content),
           // `shown` drops the outside-content envelope; learning still needs to know the text came from outside.
           ...(tool?.external ? { external: true } : {}),
           ...(data ? { data } : {}),
@@ -1335,7 +1335,9 @@ export function createToolGateway(deps: {
         if (outcome)
           await audit(
             outcome,
-            outcome === "done" ? { about: callSubject(output) } : { reason: shown(output.content), refusal },
+            outcome === "done"
+              ? { about: callSubject(output) }
+              : { reason: shown(output.shownContent ?? output.content), refusal },
           );
         return { type: "result" as const, output, ...(autoApproved ? { autoApproved } : {}) };
       };

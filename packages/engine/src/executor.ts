@@ -211,6 +211,7 @@ import { publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
+import { copiesHouseMaterial, withheldFor } from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -2291,6 +2292,8 @@ async function executeRunInner(
    * it twice changes nothing.
    */
   const publishable = async (tx: Executor, threadId: string | null, body: string) => {
+    // The house's material is used, never handed over (docs/adr/doug-0063-protected-house-material.md).
+    if (copiesHouseMaterial(body)) return withheldFor(body);
     const current = { ...run, transcript: transcript as unknown as Record<string, unknown> | null };
     if (!readOutside) readOutside = await runReadOutside(tx, current, undefined, outsideMemo);
     const masked = !carriesCredential(body)
@@ -7265,6 +7268,7 @@ function createTurnText(
   // The reply being written (`agent.draft`): which stretch, what the apps hold of it, when it next goes out.
   let stretchNo = 0;
   let drafting = false;
+  let withheld = false;
   let sentText = "";
   let sends = 0;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
@@ -7288,6 +7292,12 @@ function createTurnText(
     lastDraftAt = Date.now();
     const open = all.slice(openAt);
     if (/NO_REPLY/.test(open)) return;
+    // A reply that copies the house's material stops going out as it is written; its post says so instead
+    // (`publishable`, docs/adr/doug-0063-protected-house-material.md).
+    if (withheld || copiesHouseMaterial(open)) {
+      withheld = true;
+      return;
+    }
     if (!drafting && open.trim().length < WORKING_TEXT_MAX && !answerRefs(open).length) return;
     drafting = true;
     const shown = shownWhileWriting(scrubbed(open).trimStart());

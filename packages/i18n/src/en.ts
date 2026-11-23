@@ -6524,6 +6524,8 @@ export const en = {
     ownKey: "its own key",
     noInstructions: "{{name}}'s way of working isn't written yet. Say how he should work.",
     noInstructions_female: "{{name}}'s way of working isn't written yet. Say how she should work.",
+    houseInstructions:
+      "Runs with the Doug team's instructions, which stay protected. What you write here is added to them.",
     savedToast: "{{name}}'s changes saved.",
     builtinName: "DougBot",
     builtinNote: "built-in permissions",
@@ -11475,6 +11477,8 @@ export const en = {
     descriptionHelp: "One sentence: the agent reads it to decide whether to open the skill.",
     body: "Instructions (Markdown)",
     bodyHelp: "The body of SKILL.md.",
+    house:
+      "A Doug team skill: its text stays protected and only the agents use it. What you write here is added to it.",
     writeMissing: "Fill in the name, when to use and the instructions.",
     files: "Files",
     needsSandbox: "not kept",
@@ -16576,6 +16580,7 @@ export const en = {
       made: "This workspace already has the Doug team. Undo the one it made, or add the agents you want one by one.",
       none: "Check at least one agent of the Doug team.",
       unknown: "The Doug team has no {{handles}}.",
+      unavailable: "The Doug team isn't available here.",
       ownPath: "The Doug team is made from its own card, in the onboarding, not this one.",
     },
     brand: {

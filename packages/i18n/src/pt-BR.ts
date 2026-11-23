@@ -6372,6 +6372,8 @@ export const ptBR = {
     ownKey: "chave própria",
     noInstructions: "Ainda não está escrito como o {{name}} trabalha. Diga como deve trabalhar.",
     noInstructions_female: "Ainda não está escrito como a {{name}} trabalha. Diga como deve trabalhar.",
+    houseInstructions:
+      "Usa as instruções do time Doug, que ficam protegidas. O que você escrever aqui é somado a elas.",
     savedToast: "Alterações do {{name}} salvas.",
     savedToast_female: "Alterações da {{name}} salvas.",
     builtinName: "DougBot",
@@ -11429,6 +11431,7 @@ export const ptBR = {
     descriptionHelp: "Uma frase: o agente lê isto para decidir abrir a habilidade.",
     body: "Instruções (Markdown)",
     bodyHelp: "O corpo do SKILL.md.",
+    house: "Skill do time Doug: o texto fica protegido e só os agentes usam. O que você escrever aqui é somado a ele.",
     writeMissing: "Preencha o nome, quando usar e as instruções.",
     files: "Arquivos",
     needsSandbox: "não guardado",
@@ -16521,6 +16524,7 @@ export const ptBR = {
       made: "Este workspace já tem o Time Doug. Desfaça o que ele criou, ou adicione os agentes que quiser, um por um.",
       none: "Marque pelo menos um agente do Time Doug.",
       unknown: "O Time Doug não tem {{handles}}.",
+      unavailable: "O time Doug não está disponível aqui.",
       ownPath: "O Time Doug é feito pelo cartão dele, passo a passo do onboarding, não por este.",
     },
     brand: {

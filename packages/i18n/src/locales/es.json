@@ -6249,6 +6249,7 @@
     "ownKey": "su propia clave",
     "noInstructions": "{{name}} todavía no tiene instrucciones. Dile cómo debe trabajar.",
     "noInstructions_female": "{{name}} todavía no tiene instrucciones. Dile cómo debe trabajar.",
+    "houseInstructions": "Usa las instrucciones del equipo Doug, que se mantienen protegidas. Lo que escribas aquí se suma a ellas.",
     "savedToast": "Cambios de {{name}} guardados.",
     "builtinName": "DougBot",
     "builtinNote": "permisos integrados",
@@ -11426,6 +11427,7 @@
     "descriptionHelp": "Una frase: el agente la lee para decidir si abre la habilidad.",
     "body": "Instrucciones (Markdown)",
     "bodyHelp": "El cuerpo de SKILL.md.",
+    "house": "Skill del equipo Doug: su texto se mantiene protegido y solo lo usan los agentes. Lo que escribas aquí se suma.",
     "writeMissing": "Completa el nombre, cuándo usarla y las instrucciones.",
     "files": "Archivos",
     "needsSandbox": "no guardado",
@@ -16726,6 +16728,7 @@
       "made": "Este espacio de trabajo ya tiene el Equipo Doug.",
       "none": "Marca al menos un agente para que entre en el equipo.",
       "unknown": "El Equipo Doug no tiene {{handles}}.",
+      "unavailable": "El equipo Doug no está disponible aquí.",
       "ownPath": "El Equipo Doug se crea desde su propia tarjeta, en el onboarding, no desde esta."
     },
     "brand": {

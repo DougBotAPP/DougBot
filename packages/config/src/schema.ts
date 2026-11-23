@@ -707,6 +707,20 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  DOUG_TEAM_TEXTS: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Where this server gets the Doug team's texts at boot, optional (docs/adr/doug-0063-protected-house-material.md): each template's instructions and each house skill's body, which are not in the repository. An `https://` address answering the bundle as JSON (`{\"agents\": {handle: text}, \"skills\": {slug: text}}`, such as a private repository's raw file, read with `DOUG_TEAM_TEXTS_TOKEN`), a `.json` file of it, or a folder laid out as the material (`agents/<handle>.md`, `skills/<slug>/SKILL.md`). The texts stay in this server's memory and reach only the models' prompts. Unset (default): the Doug team is not offered.",
+    section: "Connectors",
+    example: "https://raw.githubusercontent.com/acme/doug-texts/main/texts.json",
+  },
+  DOUG_TEAM_TEXTS_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Bearer token for an `https://` `DOUG_TEAM_TEXTS` (a read-only token of the private repository that holds them). It never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
   EMPIRIO_API_KEY: {
     schema: z.string().optional(),
     description:

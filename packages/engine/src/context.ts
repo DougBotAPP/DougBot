@@ -34,6 +34,8 @@ import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
 import { isAgentOnlyDm } from "./dms";
+import { DOUG_RIGHT_HAND } from "./doug-team";
+import { agentInstructions, HOUSE_SECRECY, houseInstructions } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
@@ -659,7 +661,7 @@ export async function buildRunContext(
      */
     capabilities?: string | Promise<string>;
     /** Skills enabled for the agent (name and description; the body loads on demand). */
-    skills?: { name: string; description: string }[];
+    skills?: { name: string; description: string; houseSkill?: string | null }[];
     /** `find_agent` is available: name the other agents in "# Your team". */
     team?: boolean;
     /** `expand` is available: long old messages come cut short, reopened with it (token-trim B9). */
@@ -1133,6 +1135,13 @@ export async function buildRunContext(
           },
         )
       : null;
+  // The house's material is in this prompt (docs/adr/doug-0063-protected-house-material.md): a template's instructions,
+  // the DOUG's role on the right hand, or a house skill it may load. The agent is told to use it, never to hand it over.
+  const dougRole = houseInstructions(DOUG_RIGHT_HAND);
+  const houseMaterialHere =
+    Boolean(agent.houseTemplate) ||
+    (rightHand !== null && dougRole !== "" && rightHand.includes(dougRole.slice(0, 200))) ||
+    (options.skills ?? []).some((s) => Boolean(s.houseSkill));
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
@@ -1210,12 +1219,18 @@ export async function buildRunContext(
       text: rightHand
         ? // A right hand that was an agent of the team before (ADR 0137 addendum, DougBot: the team's own agent made the
           // right hand keeps what it was told): its own instructions follow the product's block, never replace it.
-          [rightHand, agent.instructions.trim() ? `# Your own instructions\n${agent.instructions.trim()}` : ""]
+          [
+            rightHand,
+            agent.instructions.trim() ? `# Your own instructions\n${agent.instructions.trim()}` : "",
+            houseMaterialHere ? HOUSE_SECRECY : "",
+          ]
             .filter(Boolean)
             .join("\n\n")
         : [
             `You are ${agent.name} (@${agent.handle})${agent.role ? `, ${agent.role}` : ""}, ${personal ? "one of this person's AI agents" : "an AI agent of this organization"}.`,
-            agent.instructions.trim() ? `# Your instructions\n${agent.instructions.trim()}` : "",
+            // A Doug template's text is read here, never stored on the agent (docs/adr/doug-0063-protected-house-material.md).
+            agentInstructions(agent).trim() ? `# Your instructions\n${agentInstructions(agent).trim()}` : "",
+            houseMaterialHere ? HOUSE_SECRECY : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             isRightHand(agent) ? rightHandTools(await seatState(db, run)) : "",

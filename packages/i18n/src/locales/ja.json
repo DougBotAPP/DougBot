@@ -5865,6 +5865,7 @@
     "ownKey": "専用のキー",
     "noInstructions": "{{name}}にはまだ指示がありません。どのように働くか伝えましょう。",
     "noInstructions_female": "{{name}}にはまだ指示がありません。どのように働くか伝えましょう。",
+    "houseInstructions": "Doug チームの指示で動きます。指示は保護されています。ここに書いた内容はそれに追加されます。",
     "savedToast": "{{name}}の変更を保存しました。",
     "builtinName": "DougBot",
     "builtinNote": "組み込みの権限",
@@ -10652,6 +10653,7 @@
     "descriptionHelp": "1文で書いてください。エージェントはこれを読んでスキルを開くかどうかを判断します。",
     "body": "指示（Markdown）",
     "bodyHelp": "SKILL.mdの本文。",
+    "house": "Doug チームのスキルです。本文は保護され、エージェントだけが使います。ここに書いた内容は追加されます。",
     "writeMissing": "名前、使うタイミング、指示を入力してください。",
     "files": "ファイル",
     "needsSandbox": "保存されていません",
@@ -15692,6 +15694,7 @@
       "made": "このワークスペースにはもう Dougチームがあります。",
       "none": "チームに入るエージェントを少なくとも1つ選んでください。",
       "unknown": "Doug チームに {{handles}} はありません。",
+      "unavailable": "ここでは Doug チームを利用できません。",
       "ownPath": "Doug チームはオンボーディングで専用のカードから作成します。このカードからは作成しません。"
     },
     "brand": {
