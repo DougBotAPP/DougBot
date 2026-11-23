@@ -1462,6 +1462,17 @@ export const envVars = {
     section: "Operator",
     example: "https://billing.example.com",
   },
+  ADMIN_COMMAND_KEY: {
+    schema: z
+      .string()
+      .min(32, "must be at least 32 characters; generate one with `openssl rand -base64 48`")
+      .optional(),
+    description:
+      "Lets agents run a script as a computer's administrator (root) after a person who controls computers approves it on its card (`run_as_admin`, docs/adr/doug-0064-admin-commands.md). The server signs each approved script for one computer, once; the computer runs it only through its administrator door, set up with the key `admin-key <workspace or computer id>` prints. Unset (default): no `run_as_admin`.",
+    section: "Operator",
+    example: "<output of openssl rand -base64 48>",
+    secret: true,
+  },
   BILLING_LINK_SECRET: {
     schema: z
       .string()

@@ -96,6 +96,7 @@ describe("a new workspace's right hand", () => {
     expect(RIGHT_HAND_RESOLVE).toContain("at least two different ways");
     expect(RIGHT_HAND_RESOLVE).toContain("Deliver with proof");
     expect(RIGHT_HAND_RESOLVE).toContain("follow_up");
+    expect(RIGHT_HAND_RESOLVE).toContain("never hand it to the person to run");
     for (const opening of [true, false])
       expect(rightHandRondaBrief({ who: "Ana", opening })).toContain("2. Your own work.");
   });
