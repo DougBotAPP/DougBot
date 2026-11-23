@@ -14,6 +14,7 @@ import { PollCard } from "@/components/blocks/PollCard";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { LiveCover } from "@/components/live/LiveCover";
 import { openLivePage } from "@/components/live/open";
+import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
@@ -321,7 +322,10 @@ function Tile({ artifact: a, icon, meta, cover, media, ratio, actions, onOpen, o
   );
 }
 
-/** Download, then More (the right click's other actions), as small ghost buttons. */
+/**
+ * Download, then More (the right click's other actions), as small ghost buttons. On a phone, More alone with Download
+ * in it: a cover there is about 110 px wide, room for one 44 px press beside its pick check, not two.
+ */
 function TileActions({
   title,
   actions,
@@ -333,17 +337,20 @@ function TileActions({
 }) {
   const { t } = useTranslation();
   const label = t("artifacts.more", { title });
+  const phone = useMediaQuery(COMPACT_QUERY);
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        iconOnly
-        icon="download"
-        aria-label={t("artifacts.download")}
-        title={t("artifacts.download")}
-        onClick={onDownload}
-      />
+      {!phone && (
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon="download"
+          aria-label={t("artifacts.download")}
+          title={t("artifacts.download")}
+          onClick={onDownload}
+        />
+      )}
       <Menu
         align="end"
         label={label}
@@ -351,7 +358,9 @@ function TileActions({
           <Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
         }
       >
-        <MenuEntries entries={actions().filter((e) => !(e.kind === "item" && e.id === "download"))} />
+        <MenuEntries
+          entries={phone ? actions() : actions().filter((e) => !(e.kind === "item" && e.id === "download"))}
+        />
       </Menu>
     </>
   );

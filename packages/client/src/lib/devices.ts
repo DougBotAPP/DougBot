@@ -611,9 +611,9 @@ export function xcodeBlockedOf(host: ComputerDevice | undefined): XcodeBlocked |
 }
 
 /** What updates a runner installed from the Terminal (the app updates its own). */
-export const RUNNER_UPDATE_COMMAND = "agentes-runner update";
+export const RUNNER_UPDATE_COMMAND = "dougbot-runner update";
 /** What tells why a runner installed from the Terminal is down. */
-export const RUNNER_DOCTOR_COMMAND = "agentes-runner doctor";
+export const RUNNER_DOCTOR_COMMAND = "dougbot-runner doctor";
 
 const CAUSE_KEY = { unresponsive: "Unresponsive", stopped: "Stopped", dropped: "Dropped" } as const;
 

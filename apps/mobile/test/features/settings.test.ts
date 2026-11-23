@@ -533,10 +533,10 @@ describe("Computadores", () => {
 
   test("allowing more happens on the computer, as its administrator in system mode", () => {
     expect(grantCommand({ mode: "single" }, "<pasta>", "<agente>")).toBe(
-      "agentes-runner folders allow <pasta> --agent <agente>",
+      "dougbot-runner folders allow <pasta> --agent <agente>",
     );
     expect(grantCommand({ mode: "system" }, "<pasta>", "<agente>")).toBe(
-      "sudo agentes-runner folders allow <pasta> --agent <agente>",
+      "sudo dougbot-runner folders allow <pasta> --agent <agente>",
     );
   });
 });

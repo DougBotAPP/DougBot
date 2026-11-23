@@ -1566,10 +1566,28 @@
     "value": "Great, {{name}}. Now a password."
   },
   "auth.flow.closed": {
-    "value": "This email has no account yet."
+    "value": "I couldn't find this email here."
   },
   "auth.flow.closedLead": {
-    "value": "Sign-up is closed. Ask whoever manages your workspace for an invitation."
+    "value": "Ask someone who already uses DougBot with you for an invitation."
+  },
+  "auth.flow.closedOn": {
+    "value": "I couldn't find this email on {{server}}."
+  },
+  "auth.flow.closedOnDevice": {
+    "value": "I couldn't find this email on the DougBot on this {{device}}."
+  },
+  "auth.flow.closedOnLead": {
+    "value": "If your DougBot lives at another address, sign in there. If not, ask someone who already uses it with you for an invitation."
+  },
+  "auth.flow.otherServer": {
+    "value": "My DougBot is at another address"
+  },
+  "auth.flow.fixEmail": {
+    "value": "Fix the email"
+  },
+  "auth.flow.closedRefused": {
+    "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
   },
   "auth.flow.expired": {
     "value": "This invitation expired."
@@ -9991,6 +10009,9 @@
   "actionCard.connected": {
     "value": "Connected"
   },
+  "actionCard.connectAnother": {
+    "value": "Connect another"
+  },
   "actionCard.connect_app.title": {
     "value": "Connect {{name}}"
   },
@@ -14745,6 +14766,9 @@
   "agent.noInstructions": {
     "value": "{{name}} has no instructions yet. Say how he should work.",
     "female": "{{name}} has no instructions yet. Say how she should work."
+  },
+  "agent.houseInstructions": {
+    "value": "Runs with the Doug team's instructions, which stay protected. What you write here is added to them."
   },
   "agent.savedToast": {
     "value": "{{name}}'s changes saved."
@@ -26696,6 +26720,9 @@
   },
   "skills.bodyHelp": {
     "value": "The body of SKILL.md."
+  },
+  "skills.house": {
+    "value": "A Doug team skill: its text stays protected and only the agents use it. What you write here is added to it."
   },
   "skills.writeMissing": {
     "value": "Fill in the name, when to use and the instructions."
@@ -39636,6 +39663,9 @@
   "errors.dougTeam.unknown": {
     "value": "The Doug team has no {{handles}}."
   },
+  "errors.dougTeam.unavailable": {
+    "value": "The Doug team isn't available here."
+  },
   "errors.brand.pending": {
     "value": "Save the brand before finishing. It's the step right after the team."
   },
@@ -40007,6 +40037,9 @@
   },
   "errors.artifact.notInDrive": {
     "value": "This lives only in its conversation, so it can't be shared."
+  },
+  "errors.artifact.timeZone": {
+    "value": "Choose a time zone from the list (the region's name, never an offset)."
   },
   "errors.kanban.name": {
     "value": "Give it a name."
@@ -52922,6 +52955,189 @@
   },
   "bugReport.emptyText": {
     "value": "Tell the bug, paste screenshots or record your screen. {{name}} opens a branch on the repository, fixes it and hands you the pull request."
+  },
+  "bugReport.groupWorking": {
+    "value": "Working"
+  },
+  "bugReport.groupSettled": {
+    "value": "Settled"
+  },
+  "bugReport.teamNow": {
+    "value": "On the team now"
+  },
+  "bugReport.teamNowAlone": {
+    "value": "Only you here right now."
+  },
+  "bugReport.teamNowStarting": {
+    "value": "Starting a report"
+  },
+  "bugReport.teamNowWorking": {
+    "value": "{{name}} fixing"
+  },
+  "bugReport.panel": {
+    "value": "Session details"
+  },
+  "bugReport.repository": {
+    "value": "View the repository"
+  },
+  "bugReport.reportedBy": {
+    "value": "Reported by"
+  },
+  "bugReport.myPulls": {
+    "value": "Your pull requests"
+  },
+  "bugReport.noPulls": {
+    "value": "No pull request yet. When the agent opens one for you, it shows here."
+  },
+  "bugReport.pullStage.open": {
+    "value": "Open, in review"
+  },
+  "bugReport.pullStage.merged": {
+    "value": "Merged, waiting for the deploy"
+  },
+  "bugReport.pullStage.deployed": {
+    "value": "In production"
+  },
+  "bugReport.pullStage.closed": {
+    "value": "Closed without merging"
+  },
+  "bugReport.pullStage.unknown": {
+    "value": "See it on GitHub"
+  },
+  "bugReport.inviteChecking": {
+    "value": "Checking your invitation\u2026"
+  },
+  "bugReport.inviteOnlyTitle": {
+    "value": "By invitation only"
+  },
+  "bugReport.inviteOnlyText": {
+    "value": "This page is for invited partner developers. Ask whoever runs DougBot for an invitation link."
+  },
+  "bugReport.inviteUsed": {
+    "value": "This invitation was already used"
+  },
+  "bugReport.inviteInvalid": {
+    "value": "This invitation is no longer valid"
+  },
+  "bugReport.signedInAs": {
+    "value": "You signed in as {{email}}."
+  },
+  "bugReport.versions": {
+    "value": "What's live"
+  },
+  "bugReport.versionSite": {
+    "value": "Website"
+  },
+  "bugReport.versionMac": {
+    "value": "Mac app"
+  },
+  "bugReport.versionWindows": {
+    "value": "Windows app"
+  },
+  "bugReport.versionAndroid": {
+    "value": "Android app"
+  },
+  "bugReport.androidUpdated": {
+    "value": "updated {{date}}"
+  },
+  "bugReport.versionUnknown": {
+    "value": "\u2014"
+  },
+  "bugReport.pictureAlt": {
+    "value": "Picture: {{name}}"
+  },
+  "bugReport.tour.open": {
+    "value": "How it works"
+  },
+  "bugReport.tour.skip": {
+    "value": "Skip the tour"
+  },
+  "bugReport.tour.back": {
+    "value": "Back"
+  },
+  "bugReport.tour.next": {
+    "value": "Next"
+  },
+  "bugReport.tour.done": {
+    "value": "Get started"
+  },
+  "bugReport.tour.step": {
+    "value": "Step {{n}} of {{total}}"
+  },
+  "bugReport.tour.welcome.title": {
+    "value": "Welcome to the team, partner developer"
+  },
+  "bugReport.tour.welcome.text": {
+    "value": "Here you tell a DougBot problem and {{name}}, a coding agent, fixes it in the official repository while you watch."
+  },
+  "bugReport.tour.welcome.p1": {
+    "value": "It makes a branch, fixes it, runs the tests and opens the pull request in your name."
+  },
+  "bugReport.tour.welcome.p2": {
+    "value": "You don't need to clone anything or have access to the code."
+  },
+  "bugReport.tour.welcome.p3": {
+    "value": "Merging stays with DougBot's owner, after a review."
+  },
+  "bugReport.tour.tell.title": {
+    "value": "Tell it the fastest way"
+  },
+  "bugReport.tour.tell.text": {
+    "value": "Show what happened. The more visual, the faster the fix."
+  },
+  "bugReport.tour.tell.p1": {
+    "value": "Write, or record a voice message with the microphone."
+  },
+  "bugReport.tour.tell.p2": {
+    "value": "Paste a screenshot with Ctrl+V or drop pictures and videos anywhere on the page."
+  },
+  "bugReport.tour.tell.p3": {
+    "value": "Use Record the screen to show the bug happening."
+  },
+  "bugReport.tour.proof.title": {
+    "value": "It shows you the proof"
+  },
+  "bugReport.tour.proof.text": {
+    "value": "You see each of {{name}}'s steps live, and it sends you screenshots and videos of the result."
+  },
+  "bugReport.tour.proof.p1": {
+    "value": "For a visual bug, it sends the before and after."
+  },
+  "bugReport.tour.proof.p2": {
+    "value": "If something isn't right, answer in the conversation and it adjusts."
+  },
+  "bugReport.tour.proof.p3": {
+    "value": "It may also ask you for a screenshot or a test when it needs one."
+  },
+  "bugReport.tour.pulls.title": {
+    "value": "Your pull requests, from start to live"
+  },
+  "bugReport.tour.pulls.text": {
+    "value": "The panel on the right lists every pull request it opened for you."
+  },
+  "bugReport.tour.pulls.p1": {
+    "value": "Open: in review. Merged: waiting for the deploy."
+  },
+  "bugReport.tour.pulls.p2": {
+    "value": "In production: the fix is live on the website."
+  },
+  "bugReport.tour.pulls.p3": {
+    "value": "At the bottom: what is live, the website and each app (Mac, Windows, Android)."
+  },
+  "bugReport.tour.sessions.title": {
+    "value": "One problem per session"
+  },
+  "bugReport.tour.sessions.text": {
+    "value": "Each new problem starts in a new session, as in a coding tool."
+  },
+  "bugReport.tour.sessions.p1": {
+    "value": "Use New session for another bug: {{name}} starts fresh."
+  },
+  "bugReport.tour.sessions.p2": {
+    "value": "Earlier sessions stay on the side to reopen."
+  },
+  "bugReport.tour.sessions.p3": {
+    "value": "This tour comes back with the ? button at the top."
   },
   "feedback.mark": {
     "value": "Beta"

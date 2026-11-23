@@ -31,6 +31,7 @@ import { type HandlerContext, handleRequest } from "./handlers";
 import { currentProcess, isCompiled, selfCommand } from "./launch";
 import { readLines } from "./lines";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
+import { RUNNER_COMMAND } from "./names";
 import { agentWorkspace } from "./paths";
 import type { FetchLike } from "./push";
 import { ENTER_MS, type ScopeKind, type Spawn, spawnGated } from "./scope-gate";
@@ -851,7 +852,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     if (browserOff) void browser.closeAll();
   };
   link.onEnd = () => connection.stop();
-  log(`agentes-runner ${RUNNER_VERSION}: worker of agent ${o.agentId} (folder ${workspaceReal})`);
+  log(`${RUNNER_COMMAND} ${RUNNER_VERSION}: worker of agent ${o.agentId} (folder ${workspaceReal})`);
   await connection.run();
   clearInterval(leases);
   clearInterval(counted);

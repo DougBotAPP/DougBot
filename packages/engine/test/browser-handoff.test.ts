@@ -635,6 +635,10 @@ describe("browser_ask_person", () => {
   test("what names our own app: its domains and this server's address, never a mailbox there", () => {
     expect(namesOwnApp("Entre no agentes.chat com a conta administradora")).toBe(true);
     expect(namesOwnApp("https://app.agentes.chat/org/1/settings")).toBe(true);
+    // DougBot's own Cloud, the apps' `CLOUD_SERVER`, is ours too.
+    expect(namesOwnApp("Entre no dougbot.app com a conta administradora")).toBe(true);
+    expect(namesOwnApp("https://app.dougbot.app/org/1/settings")).toBe(true);
+    expect(namesOwnApp("Type the code sent to theo@acme.dougbot.app")).toBe(false);
     expect(namesOwnApp("Abra https://admin@app.agentes.chat/login")).toBe(true);
     expect(namesOwnApp("Abra app.agentes。chat e entre")).toBe(true);
     expect(namesOwnApp("Abra APP.AGENTES.CHAT. e entre")).toBe(true);

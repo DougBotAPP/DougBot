@@ -637,8 +637,14 @@
       "nameLooksLikePassword": "Itu terlihat seperti kata sandi. Di sini tulis namamu.",
       "newPassword": "Sekarang kata sandi.",
       "newPasswordNamed": "Bagus, {{name}}. Sekarang kata sandi.",
-      "closed": "Email ini belum punya akun.",
-      "closedLead": "Pendaftaran ditutup. Minta undangan ke pengelola ruang kerjamu.",
+      "closed": "Saya tidak menemukan email ini di sini.",
+      "closedLead": "Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
+      "closedOn": "Saya tidak menemukan email ini di {{server}}.",
+      "closedOnDevice": "Saya tidak menemukan email ini di DougBot pada {{device}} ini.",
+      "closedOnLead": "Jika DougBot-mu ada di alamat lain, masuk dari sana. Jika tidak, minta undangan dari orang yang sudah memakainya bersamamu.",
+      "otherServer": "DougBot saya ada di alamat lain",
+      "fixEmail": "Perbaiki email",
+      "closedRefused": "Email ini belum punya akun di sini. Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
       "expired": "Undangan ini sudah kedaluwarsa.",
       "expiredLead": "Minta yang baru ke {{email}}.",
       "expiredLeadAsk": "Minta yang baru ke orang yang mengundangmu.",
@@ -4002,6 +4008,7 @@
     },
     "connect": "Hubungkan",
     "connected": "Terhubung",
+    "connectAnother": "Hubungkan yang lain",
     "connect_app": {
       "title": "Hubungkan {{name}}",
       "mcp": "Tambah server MCP",
@@ -5880,6 +5887,7 @@
     "ownKey": "kuncinya sendiri",
     "noInstructions": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
     "noInstructions_female": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
+    "houseInstructions": "Memakai instruksi tim Doug, yang tetap terlindungi. Yang kamu tulis di sini ditambahkan ke sana.",
     "savedToast": "Perubahan {{name}} tersimpan.",
     "builtinName": "DougBot",
     "builtinNote": "izin bawaan",
@@ -10701,6 +10709,7 @@
     "descriptionHelp": "Satu kalimat: agen membacanya untuk memutuskan apakah perlu membuka skill ini.",
     "body": "Instruksi (Markdown)",
     "bodyHelp": "Isi SKILL.md.",
+    "house": "Skill tim Doug: teksnya tetap terlindungi dan hanya dipakai agen. Yang kamu tulis di sini ditambahkan.",
     "writeMissing": "Isi nama, kapan dipakai, dan instruksinya.",
     "files": "File",
     "needsSandbox": "tidak disimpan",
@@ -15746,6 +15755,7 @@
       "made": "Ruang kerja ini sudah punya Tim Doug.",
       "none": "Centang setidaknya satu agen untuk masuk ke tim.",
       "unknown": "Tim Doug tidak punya {{handles}}.",
+      "unavailable": "Tim Doug tidak tersedia di sini.",
       "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini."
     },
     "brand": {
@@ -15900,6 +15910,7 @@
       "sharingForbidden": "Hanya yang ada di percakapan file ini yang bisa mengubah siapa yang melihatnya.",
       "sharingEmpty": "Pilih siapa yang melihat.",
       "sharingTooMany": "Pilih paling banyak {{max}} orang dan {{max}} peran.",
+      "timeZone": "Pilih zona waktu dari daftar (nama wilayah, bukan selisih waktu).",
       "notInDrive": "Ini hanya ada di percakapannya, jadi tidak bisa dibagikan."
     },
     "kanban": {
@@ -21328,7 +21339,82 @@
     "plan": "Rencana",
     "output": "Keluaran",
     "emptyTitle": "Apa yang rusak?",
-    "emptyText": "Ceritakan bug-nya, tempel tangkapan layar atau rekam layar. {{name}} membuka branch di repositori, memperbaikinya, dan memberimu pull request."
+    "emptyText": "Ceritakan bug-nya, tempel tangkapan layar atau rekam layar. {{name}} membuka branch di repositori, memperbaikinya, dan memberimu pull request.",
+    "groupWorking": "Sedang dikerjakan",
+    "groupSettled": "Selesai",
+    "teamNow": "Di tim sekarang",
+    "teamNowAlone": "Saat ini hanya kamu di sini.",
+    "teamNowStarting": "Memulai laporan",
+    "teamNowWorking": "{{name}} sedang memperbaiki",
+    "panel": "Detail sesi",
+    "repository": "Lihat repositori",
+    "reportedBy": "Dilaporkan oleh",
+    "myPulls": "Pull request Anda",
+    "noPulls": "Belum ada pull request. Saat agen membukanya untuk Anda, akan muncul di sini.",
+    "pullStage": {
+      "open": "Terbuka, sedang ditinjau",
+      "merged": "Digabung, menunggu deploy",
+      "deployed": "Di produksi",
+      "closed": "Ditutup tanpa digabung",
+      "unknown": "Lihat di GitHub"
+    },
+    "inviteChecking": "Memeriksa undangan Anda…",
+    "inviteOnlyTitle": "Hanya dengan undangan",
+    "inviteOnlyText": "Halaman ini untuk developer mitra yang diundang. Minta tautan undangan kepada pengelola DougBot.",
+    "inviteUsed": "Undangan ini sudah dipakai",
+    "inviteInvalid": "Undangan ini sudah tidak berlaku",
+    "signedInAs": "Anda masuk sebagai {{email}}.",
+    "versions": "Yang sedang aktif",
+    "versionSite": "Situs",
+    "versionMac": "Aplikasi Mac",
+    "versionWindows": "Aplikasi Windows",
+    "versionAndroid": "Aplikasi Android",
+    "androidUpdated": "diperbarui {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Gambar: {{name}}",
+    "tour": {
+      "open": "Cara kerjanya",
+      "skip": "Lewati tutorial",
+      "back": "Kembali",
+      "next": "Berikutnya",
+      "done": "Mulai",
+      "step": "Langkah {{n}} dari {{total}}",
+      "welcome": {
+        "title": "Selamat datang di tim, developer mitra",
+        "text": "Di sini Anda menceritakan masalah DougBot dan {{name}}, agen pemrograman, memperbaikinya di repositori resmi sementara Anda mengikuti.",
+        "p1": "Ia membuat branch, memperbaiki, menjalankan tes, dan membuka pull request atas nama Anda.",
+        "p2": "Anda tidak perlu meng-clone apa pun atau punya akses ke kode.",
+        "p3": "Merge tetap di tangan pemilik DougBot, setelah ditinjau."
+      },
+      "tell": {
+        "title": "Ceritakan dengan cara tercepat",
+        "text": "Tunjukkan apa yang terjadi. Makin visual, makin cepat diperbaiki.",
+        "p1": "Tulis, atau rekam pesan suara dengan mikrofon.",
+        "p2": "Tempel tangkapan layar dengan Ctrl+V atau seret gambar dan video ke mana saja di halaman.",
+        "p3": "Gunakan Rekam layar untuk menunjukkan bug saat terjadi."
+      },
+      "proof": {
+        "title": "Ia menunjukkan buktinya",
+        "text": "Anda melihat setiap langkah {{name}} secara langsung, dan ia mengirim tangkapan layar serta video hasilnya.",
+        "p1": "Untuk bug tampilan, ia mengirim sebelum dan sesudah.",
+        "p2": "Jika ada yang kurang pas, balas di percakapan dan ia menyesuaikan.",
+        "p3": "Ia juga bisa meminta tangkapan layar atau tes bila perlu."
+      },
+      "pulls": {
+        "title": "Pull request Anda, dari awal sampai tayang",
+        "text": "Panel kanan berisi semua pull request yang ia buka untuk Anda.",
+        "p1": "Terbuka: sedang ditinjau. Digabung: menunggu deploy.",
+        "p2": "Di produksi: perbaikan sudah ada di situs.",
+        "p3": "Di bawah: versi situs dan aplikasi Mac, Windows, dan Android."
+      },
+      "sessions": {
+        "title": "Satu masalah per sesi",
+        "text": "Setiap masalah baru dimulai di sesi baru, seperti di alat pemrograman.",
+        "p1": "Gunakan Sesi baru untuk bug lain: {{name}} mulai dari awal.",
+        "p2": "Sesi sebelumnya tetap di samping untuk dibuka lagi.",
+        "p3": "Tutorial ini bisa dibuka lagi lewat tombol ? di atas."
+      }
+    }
   },
   "feedback": {
     "mark": "Beta",

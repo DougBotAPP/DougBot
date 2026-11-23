@@ -2,6 +2,7 @@ import type { AgentGroup, Team, TeamAgent } from "@dougbot/client";
 import { useApprovals, useRoles } from "@dougbot/client";
 import { agentSections } from "@dougbot/client/lib/agent-groups";
 import { managesAgent } from "@dougbot/client/lib/audience";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { filterTeam, sortTeam, type TeamFilter, type TeamSort } from "@dougbot/client/lib/team-views";
 import {
   Button,
@@ -127,7 +128,7 @@ function AgentsTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
           <Link to="/org/$orgId/agents/$agentId" params={{ orgId: org.id, agentId: a.id }} className="team-who">
             <AgentAvatar agentId={a.id} name={a.name} size="sm" />
             <span className="team-who__text">
-              <b>{a.name}</b>
+              <b>{shownName(a.name)}</b>
               <span className="muted">@{a.handle}</span>
             </span>
           </Link>

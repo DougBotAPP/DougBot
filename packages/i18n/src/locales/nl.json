@@ -651,8 +651,14 @@
       "nameLooksLikePassword": "Dat lijkt op een wachtwoord. Hier komt je naam.",
       "newPassword": "Nu een wachtwoord.",
       "newPasswordNamed": "Mooi, {{name}}. Nu een wachtwoord.",
-      "closed": "Dit e-mailadres heeft nog geen account.",
-      "closedLead": "Aanmelden is gesloten. Vraag wie je werkruimte beheert om een uitnodiging.",
+      "closed": "Ik heb dit e-mailadres hier niet gevonden.",
+      "closedLead": "Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
+      "closedOn": "Ik heb dit e-mailadres niet gevonden op {{server}}.",
+      "closedOnDevice": "Ik heb dit e-mailadres niet gevonden in de DougBot op deze {{device}}.",
+      "closedOnLead": "Staat je DougBot op een ander adres, log daar dan in. Zo niet, vraag dan een uitnodiging aan iemand die hem al met je gebruikt.",
+      "otherServer": "Mijn DougBot staat op een ander adres",
+      "fixEmail": "E-mailadres verbeteren",
+      "closedRefused": "Dit e-mailadres heeft hier nog geen account. Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
       "expired": "Deze uitnodiging is verlopen.",
       "expiredLead": "Vraag een nieuwe aan via {{email}}.",
       "expiredLeadAsk": "Vraag wie je uitnodigde om een nieuwe.",
@@ -4134,6 +4140,7 @@
     },
     "connect": "Koppelen",
     "connected": "Gekoppeld",
+    "connectAnother": "Een andere koppelen",
     "connect_app": {
       "title": "{{name}} koppelen",
       "mcp": "Een MCP-server toevoegen",
@@ -6081,6 +6088,7 @@
     "ownKey": "eigen sleutel",
     "noInstructions": "{{name}} heeft nog geen instructies. Vertel hoe hij moet werken.",
     "noInstructions_female": "{{name}} heeft nog geen instructies. Vertel hoe zij moet werken.",
+    "houseInstructions": "Werkt met de instructies van het Doug-team, die beschermd blijven. Wat je hier schrijft, komt erbij.",
     "savedToast": "Wijzigingen van {{name}} opgeslagen.",
     "savedToast_female": "Wijzigingen van {{name}} opgeslagen.",
     "builtinName": "DougBot",
@@ -11123,6 +11131,7 @@
     "descriptionHelp": "Eén zin: de agent leest hem om te beslissen of hij de skill opent.",
     "body": "Instructies (Markdown)",
     "bodyHelp": "De body van SKILL.md.",
+    "house": "Een skill van het Doug-team: de tekst blijft beschermd en alleen de agents gebruiken hem. Wat je hier schrijft, komt erbij.",
     "writeMissing": "Vul de naam, wanneer te gebruiken en de instructies in.",
     "files": "Bestanden",
     "needsSandbox": "niet bewaard",
@@ -16333,6 +16342,7 @@
       "made": "Deze werkruimte heeft het Doug-team al.",
       "none": "Vink minstens één agent aan om in het team te komen.",
       "unknown": "Het Doug-team heeft geen {{handles}}.",
+      "unavailable": "Het Doug-team is hier niet beschikbaar.",
       "ownPath": "Het Doug-team wordt gemaakt via zijn eigen kaart, in de onboarding, niet via deze."
     },
     "brand": {
@@ -16487,6 +16497,7 @@
       "sharingForbidden": "Alleen wie in het gesprek van het bestand zit, verandert wie het ziet.",
       "sharingEmpty": "Kies wie het ziet.",
       "sharingTooMany": "Kies hoogstens {{max}} mensen en {{max}} rollen.",
+      "timeZone": "Kies een tijdzone uit de lijst (de naam van de regio, nooit de afwijking).",
       "notInDrive": "Dit bestaat alleen in zijn gesprek, dus het kan niet worden gedeeld."
     },
     "kanban": {
@@ -22062,7 +22073,82 @@
     "plan": "Plan",
     "output": "Uitvoer",
     "emptyTitle": "Wat is er kapot?",
-    "emptyText": "Beschrijf de bug, plak screenshots of neem je scherm op. {{name}} opent een branch in de repository, lost het op en levert je de pull request."
+    "emptyText": "Beschrijf de bug, plak screenshots of neem je scherm op. {{name}} opent een branch in de repository, lost het op en levert je de pull request.",
+    "groupWorking": "Bezig",
+    "groupSettled": "Afgerond",
+    "teamNow": "Nu in het team",
+    "teamNowAlone": "Alleen jij bent hier nu.",
+    "teamNowStarting": "Begint een melding",
+    "teamNowWorking": "{{name}} lost op",
+    "panel": "Sessiedetails",
+    "repository": "Repository bekijken",
+    "reportedBy": "Gemeld door",
+    "myPulls": "Jouw pull requests",
+    "noPulls": "Nog geen pull request. Zodra de agent er een voor je opent, staat die hier.",
+    "pullStage": {
+      "open": "Open, wordt beoordeeld",
+      "merged": "Gemerged, wacht op de deploy",
+      "deployed": "In productie",
+      "closed": "Gesloten zonder merge",
+      "unknown": "Bekijk op GitHub"
+    },
+    "inviteChecking": "Je uitnodiging wordt gecontroleerd…",
+    "inviteOnlyTitle": "Alleen op uitnodiging",
+    "inviteOnlyText": "Deze pagina is voor uitgenodigde partnerontwikkelaars. Vraag degene die DougBot beheert om een uitnodigingslink.",
+    "inviteUsed": "Deze uitnodiging is al gebruikt",
+    "inviteInvalid": "Deze uitnodiging is niet meer geldig",
+    "signedInAs": "Je bent ingelogd als {{email}}.",
+    "versions": "Wat er live staat",
+    "versionSite": "Webpagina",
+    "versionMac": "Mac-app",
+    "versionWindows": "Windows-app",
+    "versionAndroid": "Android-app",
+    "androidUpdated": "bijgewerkt op {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Afbeelding: {{name}}",
+    "tour": {
+      "open": "Hoe het werkt",
+      "skip": "Rondleiding overslaan",
+      "back": "Terug",
+      "next": "Volgende",
+      "done": "Aan de slag",
+      "step": "Stap {{n}} van {{total}}",
+      "welcome": {
+        "title": "Welkom in het team, partnerontwikkelaar",
+        "text": "Hier vertel je een probleem in DougBot en {{name}}, een programmeeragent, lost het op in de officiële repository terwijl je meekijkt.",
+        "p1": "Hij maakt een branch, lost het op, draait de tests en opent de pull request op jouw naam.",
+        "p2": "Je hoeft niets te clonen en hebt geen toegang tot de code nodig.",
+        "p3": "Mergen doet de eigenaar van DougBot, na een review."
+      },
+      "tell": {
+        "title": "Vertel het zo snel mogelijk",
+        "text": "Laat zien wat er gebeurde. Hoe visueler, hoe sneller de oplossing.",
+        "p1": "Schrijf, of neem een spraakbericht op met de microfoon.",
+        "p2": "Plak een screenshot met Ctrl+V of sleep afbeeldingen en video's ergens op de pagina.",
+        "p3": "Gebruik Scherm opnemen om de bug te laten zien terwijl hij gebeurt."
+      },
+      "proof": {
+        "title": "Hij laat je het bewijs zien",
+        "text": "Je ziet elke stap van {{name}} live, en hij stuurt je screenshots en video's van het resultaat.",
+        "p1": "Bij een visuele bug stuurt hij voor en na.",
+        "p2": "Klopt er iets niet, antwoord dan in het gesprek en hij past het aan.",
+        "p3": "Hij kan je ook om een screenshot of een test vragen als dat nodig is."
+      },
+      "pulls": {
+        "title": "Je pull requests, van begin tot live",
+        "text": "Het paneel rechts toont alle pull requests die hij voor je opende.",
+        "p1": "Open: wordt beoordeeld. Gemerged: wacht op de deploy.",
+        "p2": "In productie: de oplossing staat op de website.",
+        "p3": "Onderaan: de versie van de website en van de Mac-, Windows- en Android-apps."
+      },
+      "sessions": {
+        "title": "Eén probleem per sessie",
+        "text": "Elk nieuw probleem begint in een nieuwe sessie, zoals in een programmeertool.",
+        "p1": "Gebruik Nieuwe sessie voor een andere bug: {{name}} begint opnieuw.",
+        "p2": "Eerdere sessies blijven aan de zijkant om te heropenen.",
+        "p3": "Deze rondleiding komt terug via de ?-knop bovenaan."
+      }
+    }
   },
   "feedback": {
     "mark": "Beta",

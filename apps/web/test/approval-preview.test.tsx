@@ -5,6 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { EmailLetter } from "@/components/EmailLetter";
+import { compactRequest, fullRequest } from "./approval-open";
 import { createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
 
@@ -18,7 +19,10 @@ async function openCard(change: (a: FakeState["approvals"][number]) => void) {
   change(first);
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(4);
-  return screen().getByRole("group", { name: "Pedido de autorização" });
+  // The conversation's card (the mock's) is a group named for a screen reader; the preview is on the full card behind
+  // its "Ver antes" (docs/adr/doug-0055-redesign-vidro.md).
+  expect(compactRequest()).toBeTruthy();
+  return fullRequest();
 }
 
 const click = async (el: Element) => {

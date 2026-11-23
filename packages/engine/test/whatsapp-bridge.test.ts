@@ -63,7 +63,7 @@ async function number() {
   const post = (payload: unknown) => handleWhatsAppEvent(deps, secret, payload);
   await post({
     event: "Connected",
-    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" },
+    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" },
     instanceId: "instance-1",
   });
   await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentId: f.agent.id, agentOn: true });
@@ -300,7 +300,7 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
 
 describe("a prompt within a plan's route", () => {
   const base = {
-    workspace: "Zim",
+    workspace: "Café Aurora",
     agent: { name: "Doug", role: "Atendente", instructions: "Seja breve." },
     account: { label: "DOUG", instructions: "Nunca prometa prazo." },
     chat: { name: "Ana" },
@@ -387,8 +387,8 @@ describe("who the contact is", () => {
       if (!m) throw new Error("no message");
       return mirrorAgentReply(deps, m);
     };
-    expect(await agentSays("Deixa eu ver com a Rosa. **Ela está no reel da Lexeer.**")).toBe(1);
-    expect(gateway.last("send")?.text).toBe("Deixa eu ver com a Rosa. *Ela está no reel da Lexeer.*");
+    expect(await agentSays("Deixa eu ver com a Rosa. **Ela está no reel do Café Aurora.**")).toBe(1);
+    expect(gateway.last("send")?.text).toBe("Deixa eu ver com a Rosa. *Ela está no reel do Café Aurora.*");
     // Written in the app afterwards: the answers stay in the app.
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body: "valeu" });
     await new Promise((r) => setTimeout(r, 5));

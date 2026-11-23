@@ -65,7 +65,6 @@ import { CostlyProposalCardView } from "@/components/CostlyProposalCard";
 import { CalendarProposalCardView } from "@/components/calendar/ProposalCard";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { MailIcon } from "@/components/MailConnect";
-import { PhoneCallCardView } from "./PhoneCallCard";
 import { useOrg } from "@/components/org-context";
 import { PersonLimitCardView } from "@/components/PeopleUsage";
 import {
@@ -97,6 +96,7 @@ import { proposedRoutineWhen } from "@/lib/recurrence";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { expiryText } from "@/pages/ApprovalsPage";
+import { PhoneCallCardView } from "./PhoneCallCard";
 
 /** The whole time a proposal has (a day when its message doesn't say): the fuse burns down over it. */
 const DAY_MS = 24 * 3_600_000;
@@ -164,9 +164,19 @@ export function ActionCard({ message }: { message: Message }) {
   const title = agents
     ? t("actionCard.connect_ai.title", { context: card.what, agents })
     : t(`connectAi.title.${card.what ?? "any"}`);
+  const open = () =>
+    connect?.open({ intent: card.what, provider: card.provider, agentIds: card.agentIds, agentId: card.agentIds[0] });
+  // "Connected" reads what the server knows: a key can still fail in a way it hasn't seen, so the dialog stays one tap
+  // away and the card is never a dead end.
   if (done) {
     return (
-      <RequestDone done label={title}>
+      <RequestDone
+        done
+        label={title}
+        action={
+          connect ? <EventPillAction onClick={open}>{t("actionCard.connectAnother")}</EventPillAction> : undefined
+        }
+      >
         {t("actionCard.connected")}: <b>{title}</b>
       </RequestDone>
     );
@@ -179,17 +189,7 @@ export function ActionCard({ message }: { message: Message }) {
       label={title}
       action={
         connect ? (
-          <EventPillAction
-            primary
-            onClick={() =>
-              connect.open({
-                intent: card.what,
-                provider: card.provider,
-                agentIds: card.agentIds,
-                agentId: card.agentIds[0],
-              })
-            }
-          >
+          <EventPillAction primary onClick={open}>
             {t("actionCard.connect")}
           </EventPillAction>
         ) : undefined

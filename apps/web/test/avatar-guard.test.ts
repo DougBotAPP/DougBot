@@ -3,6 +3,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const SRC = join(import.meta.dir, "..", "src");
+/** The dev-only component gallery shows avatars at every size and state on purpose. */
+const GALLERY = join("pages", "GalleryPage.tsx");
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -12,7 +14,7 @@ const files = (dir: string): string[] =>
 describe("every agent avatar goes through AgentAvatar", () => {
   test('no <Avatar kind="agent"> (or a dynamic kind) outside components/AgentAvatar.tsx', () => {
     const offenders = files(SRC)
-      .filter((f) => !f.endsWith(join("components", "AgentAvatar.tsx")))
+      .filter((f) => !f.endsWith(join("components", "AgentAvatar.tsx")) && !f.endsWith(GALLERY))
       .flatMap((f) => {
         const text = readFileSync(f, "utf8");
         const hits = [...text.matchAll(/<Avatar\b[^>]*?\bkind=(?:"agent"|\{)/gs)];

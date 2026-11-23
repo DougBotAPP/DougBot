@@ -237,6 +237,40 @@ export interface OpenedBugReport {
   channelId: string;
 }
 
+/** A pull request the bug reports' agent opened for me (docs/adr/doug-0064-report-a-bug.md, "my pull requests"). */
+export interface ReportPull {
+  number: number;
+  url: string;
+  title: string | null;
+  state: "open" | "closed" | "merged" | "unknown";
+  mergedAt: string | null;
+  /** Whether the server runs a commit that holds its merge; null when it can't say. */
+  deployed: boolean | null;
+  linkedAt: string;
+}
+
+/** Another partner developer on `/reportabug` now (docs/adr/doug-0064-report-a-bug.md, "who else is on"). */
+export interface BugDeskPeer {
+  id: string;
+  /** Their first name. */
+  name: string;
+  /** Their current session's title; null while they haven't written in it. */
+  title: string | null;
+  /** The agent is at work on their report. */
+  working: boolean;
+  seenAt: string;
+}
+
+export interface ReportPulls {
+  pulls: ReportPull[];
+  /** The commit the server runs, when it knows. */
+  commit: string | null;
+  /** The server's version. Optional for older servers. */
+  version?: string | null;
+  /** When the Android APK was last published. Optional for older servers. */
+  androidUpdatedAt?: string | null;
+}
+
 export interface AuthConfig {
   socialProviders: { google: boolean; github: boolean; apple?: boolean };
   /**
@@ -353,7 +387,7 @@ export interface SignInOptions {
 
 /** `GET /api/instance`: what the phone and desktop apps check before using a server. Public, nothing secret. */
 export interface Instance {
-  /** Always "DougBot". */
+  /** "dougbot" (a server from before the rename answers "agentes.chat"). */
   name: string;
   version: string;
   /** The app API contract the server speaks, and the oldest one it still serves. */
@@ -1030,6 +1064,8 @@ export interface Agent {
   instructions: string;
   model: string;
   ownerUserId: string | null;
+  /** It runs with a Doug team template, whose text stays on the server: `instructions` are only this workspace's additions. */
+  houseInstructions?: boolean;
   hasCredential: boolean;
   /** Admins only: its own monthly budget; null = the workspace default. Absent for members. */
   monthlyBudgetUsd?: number | null;
@@ -5256,6 +5292,8 @@ export interface Skill {
   /** How many active agents have it on (the library's list). */
   agentsCount?: number;
   /** Agents can't change it; never archived for disuse. */
+  /** A Doug team house skill: its text stays on the server, `body` is only this workspace's additions. */
+  house?: boolean;
   locked?: boolean;
   useCount?: number;
   lastUsedAt?: string | null;
@@ -6980,7 +7018,15 @@ export interface NewAgentSetup {
   /** A computer brain: where it thinks. */
   computer?: { machineId: string; name: string };
   /** Its account there; null = that computer's own sign-in. */
-  account?: { id: string; label: string; provider: string | null; mine: boolean; free: boolean } | null;
+  account?: {
+    id: string;
+    label: string;
+    provider: string | null;
+    mine: boolean;
+    /** It serves the whole workspace ("Todos usam"); absent from older servers. */
+    servesEveryone?: boolean;
+    free: boolean;
+  } | null;
   /** The computer's own sign-in thinks for the caller's agents there (they connected it). */
   ownSignIn?: boolean;
   effort?: BrainEffortSetting | null;
@@ -9567,8 +9613,10 @@ export interface LiveVoice {
   engine?: LiveVoiceEngine;
   /** What the workspace picked; null: the default (the house voice where the server has it). */
   chosenEngine?: LiveVoiceEngine | null;
-  /** The workspace has its own GPT-Live key. */
+  /** GPT-Live has a key: the workspace's own or the voice messages' OpenAI key (`sharedKey`). */
   gptLiveKey?: boolean;
+  /** GPT-Live calls on the OpenAI key saved for voice messages (Settings › Voice messages), not one of its own. */
+  sharedKey?: boolean;
   /** The house voice where the server has it: credits a minute, the wallet, and the month against its limit. */
   house?: {
     perMinute: number;

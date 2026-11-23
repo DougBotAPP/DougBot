@@ -39,6 +39,11 @@ export interface SpeechSettings {
   view(): Promise<SpeechKeyView>;
   save(input: { provider: SpeechProviderId } & SpeechCredentials, userId: string): Promise<SpeechKeyView>;
   remove(): Promise<SpeechKeyView>;
+  /**
+   * The OpenAI key the owner saved here for voice messages, also good for GPT-Live calls (ADR doug-0006): one key
+   * for both. Null with another provider, no saved key, or on DougBot's servers (the environment's key is ours).
+   */
+  openaiKey(): Promise<{ key: string; hint: string } | null>;
 }
 
 const NAME = "speech";
@@ -73,7 +78,13 @@ export function createSpeechSettings(deps: {
   now?: () => number;
 }): SpeechSettings {
   const now = deps.now ?? Date.now;
-  type Saved = { provider: SpeechProviderId; engine: SpeechEngine | null; hint: string; at: number };
+  type Saved = {
+    provider: SpeechProviderId;
+    engine: SpeechEngine | null;
+    hint: string;
+    at: number;
+    apiKey?: string;
+  };
   let saved: Saved | null = null;
   let readAt = Number.NEGATIVE_INFINITY;
   let reading: Promise<void> | null = null;
@@ -95,6 +106,7 @@ export function createSpeechSettings(deps: {
       engine: stored ? createSpeechEngine(stored.provider, stored, { fetch: deps.fetch }) : null,
       hint: row.keyHint,
       at,
+      apiKey: stored?.apiKey,
     };
   }
   const refresh = () => {
@@ -151,7 +163,7 @@ export function createSpeechSettings(deps: {
         .insert(instanceSecrets)
         .values({ name: NAME, ...values })
         .onConflictDoUpdate({ target: instanceSecrets.name, set: values });
-      saved = { provider, engine, hint, at: values.updatedAt.getTime() };
+      saved = { provider, engine, hint, at: values.updatedAt.getTime(), apiKey: credentials.apiKey };
       readAt = now();
       return snapshot();
     },
@@ -160,6 +172,12 @@ export function createSpeechSettings(deps: {
       saved = null;
       readAt = now();
       return snapshot();
+    },
+    async openaiKey() {
+      await refresh();
+      return saved?.provider === "openai" && saved.engine && saved.apiKey
+        ? { key: saved.apiKey, hint: saved.hint }
+        : null;
     },
   };
 }

@@ -665,8 +665,14 @@
       "nameLooksLikePassword": "Ça ressemble à un mot de passe. Ici, c’est votre nom.",
       "newPassword": "Maintenant, un mot de passe.",
       "newPasswordNamed": "Parfait, {{name}}. Maintenant, un mot de passe.",
-      "closed": "Cet e-mail n'a pas encore de compte.",
-      "closedLead": "Les inscriptions sont fermées. Demandez une invitation à la personne qui gère votre espace de travail.",
+      "closed": "Je n’ai pas trouvé cet e-mail ici.",
+      "closedLead": "Demandez une invitation à quelqu’un qui utilise déjà DougBot avec vous.",
+      "closedOn": "Je n’ai pas trouvé cet e-mail sur {{server}}.",
+      "closedOnDevice": "Je n’ai pas trouvé cet e-mail sur le DougBot de ce {{device}}.",
+      "closedOnLead": "Si votre DougBot est à une autre adresse, connectez-vous là-bas. Sinon, demandez une invitation à quelqu’un qui l’utilise déjà avec vous.",
+      "otherServer": "Mon DougBot est à une autre adresse",
+      "fixEmail": "Corriger l’e-mail",
+      "closedRefused": "Cet e-mail n’a pas encore de compte ici. Demandez une invitation à quelqu’un qui utilise déjà DougBot avec vous.",
       "expired": "Cette invitation a expiré.",
       "expiredLead": "Demandez-en une nouvelle à {{email}}.",
       "expiredLeadAsk": "Demandez-en une nouvelle à la personne qui vous a invité.",
@@ -4264,6 +4270,7 @@
     },
     "connect": "Connecter",
     "connected": "Connecté",
+    "connectAnother": "En connecter une autre",
     "connect_app": {
       "title": "Connecter {{name}}",
       "mcp": "Ajouter un serveur MCP",
@@ -6259,6 +6266,7 @@
     "ownKey": "sa propre clé",
     "noInstructions": "{{name}} n'a pas encore d'instructions. Dites-lui comment travailler.",
     "noInstructions_female": "{{name}} n'a pas encore d'instructions. Dites-lui comment travailler.",
+    "houseInstructions": "Utilise les instructions de l'équipe Doug, qui restent protégées. Ce que vous écrivez ici s'y ajoute.",
     "savedToast": "Modifications de {{name}} enregistrées.",
     "savedToast_female": "Modifications de {{name}} enregistrées.",
     "builtinName": "DougBot",
@@ -11477,6 +11485,7 @@
     "descriptionHelp": "Une phrase : l'agent la lit pour décider d'ouvrir la compétence ou non.",
     "body": "Instructions (Markdown)",
     "bodyHelp": "Le corps de SKILL.md.",
+    "house": "Skill de l'équipe Doug : son texte reste protégé et seuls les agents l'utilisent. Ce que vous écrivez ici s'y ajoute.",
     "writeMissing": "Remplissez le nom, quand l'utiliser et les instructions.",
     "files": "Fichiers",
     "needsSandbox": "non conservé",
@@ -16802,6 +16811,7 @@
       "made": "Cet espace de travail a déjà l'équipe Doug.",
       "none": "Cochez au moins un agent pour rejoindre l'équipe.",
       "unknown": "L'Équipe Doug n'a pas {{handles}}.",
+      "unavailable": "L'équipe Doug n'est pas disponible ici.",
       "ownPath": "L'Équipe Doug se crée depuis sa propre carte, dans l'intégration, pas depuis celle-ci."
     },
     "brand": {
@@ -16956,6 +16966,7 @@
       "sharingForbidden": "Seules les personnes de la conversation du fichier changent qui le voit.",
       "sharingEmpty": "Choisissez qui le voit.",
       "sharingTooMany": "Choisissez au plus {{max}} personnes et {{max}} rôles.",
+      "timeZone": "Choisissez un fuseau horaire dans la liste (le nom de la région, jamais le décalage).",
       "notInDrive": "Ceci ne vit que dans sa conversation, il ne peut donc pas être partagé."
     },
     "kanban": {
@@ -22614,7 +22625,82 @@
     "plan": "Plan",
     "output": "Sortie",
     "emptyTitle": "Qu’est-ce qui ne marche pas ?",
-    "emptyText": "Décrivez le bug, collez des captures ou enregistrez votre écran. {{name}} ouvre une branche dans le dépôt, corrige et vous livre la pull request."
+    "emptyText": "Décrivez le bug, collez des captures ou enregistrez votre écran. {{name}} ouvre une branche dans le dépôt, corrige et vous livre la pull request.",
+    "groupWorking": "En cours",
+    "groupSettled": "Terminées",
+    "teamNow": "Dans l'équipe maintenant",
+    "teamNowAlone": "Vous êtes seul ici pour l'instant.",
+    "teamNowStarting": "Commence un signalement",
+    "teamNowWorking": "{{name}} corrige",
+    "panel": "Détails de la session",
+    "repository": "Voir le dépôt",
+    "reportedBy": "Signalé par",
+    "myPulls": "Vos pull requests",
+    "noPulls": "Aucune pull request pour l’instant. Quand l’agent en ouvre une pour vous, elle apparaît ici.",
+    "pullStage": {
+      "open": "Ouverte, en revue",
+      "merged": "Fusionnée, en attente du déploiement",
+      "deployed": "En production",
+      "closed": "Fermée sans fusion",
+      "unknown": "Voir sur GitHub"
+    },
+    "inviteChecking": "Vérification de votre invitation…",
+    "inviteOnlyTitle": "Accès sur invitation uniquement",
+    "inviteOnlyText": "Cette page est réservée aux développeurs partenaires invités. Demandez un lien d’invitation à la personne qui gère DougBot.",
+    "inviteUsed": "Cette invitation a déjà été utilisée",
+    "inviteInvalid": "Cette invitation n’est plus valable",
+    "signedInAs": "Vous êtes connecté en tant que {{email}}.",
+    "versions": "Ce qui est en ligne",
+    "versionSite": "Site",
+    "versionMac": "App Mac",
+    "versionWindows": "App Windows",
+    "versionAndroid": "App Android",
+    "androidUpdated": "mis à jour le {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Image : {{name}}",
+    "tour": {
+      "open": "Comment ça marche",
+      "skip": "Passer le tutoriel",
+      "back": "Retour",
+      "next": "Suivant",
+      "done": "Commencer",
+      "step": "Étape {{n}} sur {{total}}",
+      "welcome": {
+        "title": "Bienvenue dans l’équipe, développeur partenaire",
+        "text": "Ici, vous décrivez un problème de DougBot et {{name}}, un agent de programmation, le corrige dans le dépôt officiel pendant que vous suivez.",
+        "p1": "Il crée une branche, corrige, lance les tests et ouvre la pull request à votre nom.",
+        "p2": "Vous n’avez rien à cloner ni besoin d’accès au code.",
+        "p3": "La fusion revient au propriétaire de DougBot, après relecture."
+      },
+      "tell": {
+        "title": "Racontez-le au plus vite",
+        "text": "Montrez ce qui s’est passé. Plus c’est visuel, plus la correction est rapide.",
+        "p1": "Écrivez, ou enregistrez un message vocal avec le micro.",
+        "p2": "Collez une capture avec Ctrl+V ou déposez images et vidéos n’importe où sur la page.",
+        "p3": "Utilisez Enregistrer l’écran pour montrer le bug en train de se produire."
+      },
+      "proof": {
+        "title": "Il vous montre la preuve",
+        "text": "Vous voyez en direct chaque étape de {{name}}, et il vous envoie des captures et des vidéos du résultat.",
+        "p1": "Pour un bug visuel, il envoie l’avant et l’après.",
+        "p2": "Si quelque chose ne va pas, répondez dans la conversation et il ajuste.",
+        "p3": "Il peut aussi vous demander une capture ou un test au besoin."
+      },
+      "pulls": {
+        "title": "Vos pull requests, du début à la mise en ligne",
+        "text": "Le panneau de droite liste toutes les pull requests qu’il a ouvertes pour vous.",
+        "p1": "Ouverte : en relecture. Fusionnée : en attente du déploiement.",
+        "p2": "En production : la correction est sur le site.",
+        "p3": "En bas : la version du site et des apps Mac, Windows et Android."
+      },
+      "sessions": {
+        "title": "Un problème par session",
+        "text": "Chaque nouveau problème commence dans une nouvelle session, comme dans un outil de programmation.",
+        "p1": "Utilisez Nouvelle session pour un autre bug : {{name}} repart de zéro.",
+        "p2": "Les sessions précédentes restent sur le côté pour les rouvrir.",
+        "p3": "Ce tutoriel revient avec le bouton ? en haut."
+      }
+    }
   },
   "feedback": {
     "mark": "Beta",

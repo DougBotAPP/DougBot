@@ -119,6 +119,8 @@ const KEPT: Record<string, string[]> = {
   operator_events: ["type", "user_id", "data"],
   waitlist_entries: ["email"],
   early_access_invitations: ["email"],
+  // `/reportabug`'s invitations: the operator's own words for whom each was made, shown back in their panel.
+  bug_report_invites: ["label"],
   signup_settings: ["mode"],
   claude_auth_settings: ["method", "rollout"],
   connector_usage_days: ["connector", "via", "tool"],
@@ -284,7 +286,7 @@ beforeAll(async () => {
     },
   });
   // A server that provisions computers lists the workspaces waiting for one: the only read its setting changes.
-  const config = { ...t.config, MACHINE_PROVISIONING: "external" as const };
+  const config: typeof t.config = { ...t.config, MACHINE_PROVISIONING: "external" as const };
   const app = createOperatorApp({ db: t.db, config, version: "test", log: createLogger("error") }, TOKEN, READ);
   const as = (token: string) => async (path: string) =>
     app.request(`/api/operator/v1${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -298,6 +300,22 @@ beforeAll(async () => {
   await signUp(owner, "owner@acme.test");
   org = await seedOrg(owner);
   const { orgId, agentId, channelId } = org;
+  // The workspace takes bug reports, by invitation: one link used, one waiting (docs/adr/doug-0064-report-a-bug.md).
+  config.BUG_REPORTS_ORG_ID = orgId;
+  config.BUG_REPORTS_AGENT_ID = agentId;
+  const [someone] = await db.select({ id: schema.users.id }).from(schema.users).limit(1);
+  await db.insert(schema.bugReportInvites).values([
+    {
+      id: Bun.randomUUIDv7(),
+      orgId,
+      tokenHash: "canary-token-hash-used",
+      label: "Zeca, dev parceiro",
+      usedAt: new Date(),
+      usedByUserId: someone?.id ?? null,
+      lastSeenAt: new Date(),
+    },
+    { id: Bun.randomUUIDv7(), orgId, tokenHash: "canary-token-hash-waiting", label: null },
+  ]);
   await grantScopes(db, orgId, agentId, [
     { connectionId: null, scope: "test:read" },
     { connectionId: null, scope: "test:write" },
@@ -889,6 +907,8 @@ beforeAll(async () => {
     "/waitlist",
     "/waitlist/next?limit=200",
     "/early-access/invitations?limit=200",
+    "/bug-invites",
+    "/bug-pulls",
     `/analytics?${days}`,
     `/analytics/connectors/github?${days}`,
     `/analytics/connectors/gmail?${days}`,

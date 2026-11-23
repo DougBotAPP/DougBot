@@ -219,6 +219,8 @@ export async function setup(
     calendarTools?: boolean;
     /** Add the skill tools (load_skill, read_skill_file). */
     skillTools?: boolean;
+    /** `ADMIN_COMMAND_KEY`: the sandbox offers `run_as_admin` (docs/adr/doug-0064-admin-commands.md). */
+    adminCommandKey?: string;
     /**
      * Embeddings (hybrid search): `true`, the fake for every kind; an object sets the provider (the fake when left
      * out), the kinds that get vectors and the query's timeout. Off: full-text only, no embedding usage rows.
@@ -414,6 +416,7 @@ export async function setup(
             artifacts: artifactDeps,
             skills: { blobs: artifactDeps.blobs },
             pubsub,
+            ...(options.adminCommandKey ? { adminCommandKey: options.adminCommandKey } : {}),
           }),
         ]
       : []),

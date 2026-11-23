@@ -34,6 +34,8 @@ import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
 import { isAgentOnlyDm } from "./dms";
+import { DOUG_RIGHT_HAND } from "./doug-team";
+import { agentInstructions, HOUSE_SECRECY, houseInstructions } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
@@ -70,6 +72,7 @@ import { seatState } from "./right-hand-seats";
 import { RONDA_EVENT, rondaEventText } from "./ronda-changes";
 import { isRoutineRoomKey, type RoutineBrief, routineAccessOf, routineBriefOf, routineReportOf } from "./routine-brief";
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
+import { SET_GOAL_LINE } from "./run-goal";
 import { othersHere } from "./run-inbox";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
@@ -642,6 +645,8 @@ export async function buildRunContext(
     work?: boolean;
     /** `say_now` is available and people read this conversation as it goes (ADR 0207): one line before slow work. */
     sayNow?: boolean;
+    /** `set_goal` is listed (docs/adr/doug-0042-goal-of-the-work.md): the goal before work of more than two steps. */
+    goal?: boolean;
     /** `show_block` and `start_poll` are available: when to use them (a routine's run is refused them). */
     blocks?: boolean;
     /**
@@ -659,7 +664,7 @@ export async function buildRunContext(
      */
     capabilities?: string | Promise<string>;
     /** Skills enabled for the agent (name and description; the body loads on demand). */
-    skills?: { name: string; description: string }[];
+    skills?: { name: string; description: string; houseSkill?: string | null }[];
     /** `find_agent` is available: name the other agents in "# Your team". */
     team?: boolean;
     /** `expand` is available: long old messages come cut short, reopened with it (token-trim B9). */
@@ -1133,6 +1138,13 @@ export async function buildRunContext(
           },
         )
       : null;
+  // The house's material is in this prompt (docs/adr/doug-0063-protected-house-material.md): a template's instructions,
+  // the DOUG's role on the right hand, or a house skill it may load. The agent is told to use it, never to hand it over.
+  const dougRole = houseInstructions(DOUG_RIGHT_HAND);
+  const houseMaterialHere =
+    Boolean(agent.houseTemplate) ||
+    (rightHand !== null && dougRole !== "" && rightHand.includes(dougRole.slice(0, 200))) ||
+    (options.skills ?? []).some((s) => Boolean(s.houseSkill));
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
@@ -1140,7 +1152,7 @@ export async function buildRunContext(
     {
       text: [
         options.toolsAvailable
-          ? `${howYouWork(agent.approvalsLevel, personal)}\n${finishWhatYouStart(Boolean(options.followUp))}${options.sayNow ? `\n${SAY_NOW_LINE}` : ""}${options.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
+          ? `${howYouWork(agent.approvalsLevel, personal)}\n${finishWhatYouStart(Boolean(options.followUp))}${options.sayNow ? `\n${SAY_NOW_LINE}` : ""}${options.goal ? `\n${SET_GOAL_LINE}` : ""}${options.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
           : "",
         [
           "# How to reply",
@@ -1210,12 +1222,18 @@ export async function buildRunContext(
       text: rightHand
         ? // A right hand that was an agent of the team before (ADR 0137 addendum, DougBot: the team's own agent made the
           // right hand keeps what it was told): its own instructions follow the product's block, never replace it.
-          [rightHand, agent.instructions.trim() ? `# Your own instructions\n${agent.instructions.trim()}` : ""]
+          [
+            rightHand,
+            agent.instructions.trim() ? `# Your own instructions\n${agent.instructions.trim()}` : "",
+            houseMaterialHere ? HOUSE_SECRECY : "",
+          ]
             .filter(Boolean)
             .join("\n\n")
         : [
             `You are ${agent.name} (@${agent.handle})${agent.role ? `, ${agent.role}` : ""}, ${personal ? "one of this person's AI agents" : "an AI agent of this organization"}.`,
-            agent.instructions.trim() ? `# Your instructions\n${agent.instructions.trim()}` : "",
+            // A Doug template's text is read here, never stored on the agent (docs/adr/doug-0063-protected-house-material.md).
+            agentInstructions(agent).trim() ? `# Your instructions\n${agentInstructions(agent).trim()}` : "",
+            houseMaterialHere ? HOUSE_SECRECY : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             isRightHand(agent) ? rightHandTools(await seatState(db, run)) : "",
@@ -1364,7 +1382,7 @@ export async function buildRunContext(
                 : "Nobody is behind it: do it as yourself, within your own permissions; what needs a person's request (routines, reminders) is refused, and what asks a person's approval still does, unless a rule under # Rules people gave you allows it.",
             ].join("\n")
           : channel.kind === "dm"
-            ? `# Where you are\nA direct conversation. Participants: ${memberList}. Answer every message here; you don't need to be mentioned.`
+            ? `# Where you are\nA direct conversation${channel.topic ? ` (topic: ${channel.topic})` : ""}. Participants: ${memberList}. Answer every message here; you don't need to be mentioned.`
             : `# Where you are\n${channel.kind === "file" ? "A live file's own conversation (# This conversation says which)" : `Channel #${channel.name}${channel.topic ? ` (topic: ${channel.topic})` : ""}`}, replying ${flat ? "in the channel" : "in a thread"}. Members: ${memberList}.${
                 otherAgents
                   ? `\nOther agents here and what they can do: ${otherAgents}. Never answer for another agent or guess its permissions: say what this list shows, or ask it yourself (ask_agent) when you need its answer, or hand it work or news (tell_agent): what comes of either reaches you here by itself. Never relay to another agent what the person asked that agent directly: it got the message and answers it itself. Ask another agent with ask_agent and hand it work with tell_agent, not with an @mention here: a mention is credit or a reference, and wakes it only when it plainly asks it to act${options.followUp ? " (to wait for something use follow_up, not a mention)" : ""}. Never restate or confirm another agent's answer to the person: add only what is new, linking its message, and tell an agent whose answer is wrong privately (tell_agent), not here. Never name your tools to people.`

@@ -64,13 +64,14 @@ describe("the sidebar's toggle stays in one place at every width", () => {
       const expanded = place();
       const button = toggle();
       expect(button.getAttribute("aria-expanded")).toBe("true");
+      button.focus();
       await click(button);
       expect(nav().dataset.rail).toBe("true");
       const railed = place();
-      // The same button where it was: focus stays on it for the next press.
-      expect(toggle()).toBe(button);
-      expect(button.getAttribute("aria-label")).toBe("Expandir barra lateral");
-      await click(button);
+      // The full sidebar has it on top and the rail at its foot: focus follows it for the next press.
+      expect(document.activeElement === toggle()).toBe(true);
+      expect(toggle().getAttribute("aria-label")).toBe("Expandir barra lateral");
+      await click(toggle());
       cleanup();
       media?.mockRestore();
 
@@ -113,21 +114,23 @@ describe("the sidebar's toggle stays in one place at every width", () => {
     row.focus();
     await act(async () => fireEvent.keyDown(row, { key: "Escape" }));
     expect(nav().dataset.rail).toBe("true");
-    expect(document.activeElement).toBe(toggle());
+    expect(document.activeElement === toggle()).toBe(true);
     await click(toggle());
     expect(nav().dataset.float).toBe("true");
     await act(async () => (within(screen().getByRole("main")).getAllByRole("button")[0] as HTMLElement).focus());
     expect(nav().dataset.rail).toBe("true");
   });
 
+  // The drawer is a personal workspace's at a phone's width: a team's has the tab bar, the back arrow in a
+  // conversation and the face's account sheet instead (docs/adr/doug-0055-redesign-vidro.md).
   test("a phone-width window's drawer has the toggle in the same place, and it closes the drawer", async () => {
     widthIs(DESKTOP_QUERY);
-    await open();
+    await open(personal());
     const expanded = place();
     cleanup();
     media?.mockRestore();
     widthIs(COMPACT_QUERY);
-    await open();
+    await open(personal());
     await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
     expect(nav().dataset.open).toBe("true");
     expect(place()).toEqual(expanded);

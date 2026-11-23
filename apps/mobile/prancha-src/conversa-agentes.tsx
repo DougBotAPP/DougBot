@@ -29,8 +29,8 @@ const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
 const SUMMARY = {
   id: ORG,
-  name: "Time Zim",
-  slug: "zim",
+  name: "Estúdio Farol",
+  slug: "farol",
   role: "owner",
   mode: "team",
   permissions: ["assign_work", "post", "manage_agents", "manage_settings", "manage_channels"],
@@ -54,7 +54,7 @@ const agent = (id: string, name: string, handle: string, role: string, color: st
   photo: null,
 });
 const AGENTS = [
-  agent(SOCIAL, "SOCIAL MEDIA ( LEXEER )", "social", "Social media da LEXEER", "violet"),
+  agent(SOCIAL, "SOCIAL MEDIA ( CAFÉ AURORA )", "social", "Social media do Café Aurora", "violet"),
   agent(SONY, "SONY", "sony", "Vídeo", "sky"),
   agent(DOUG, "Doug", "doug", "Chefe do time", "green"),
   agent(ROSA, "ROSA", "rosa", "Design", "rose"),
@@ -69,7 +69,7 @@ const member = (userId: string, name: string, handle: string) => ({
   handle,
   timezone: "America/Sao_Paulo",
 });
-const MEMBERS = [member(ME, "Gabriel Zim", "gabriel"), member(LETICIA, "Leticia Zim", "leticia")];
+const MEMBERS = [member(ME, "Ana Ribeiro", "ana"), member(LETICIA, "Mariana Alves", "leticia")];
 
 const msg = (id: string, author: Message["author"], body: string, min: number, over: Partial<Message> = {}) =>
   ({
@@ -109,7 +109,7 @@ const WORST: Message[] = [
   msg(
     "w1",
     bot(SOCIAL),
-    "Abrir no portal: https://mydoug.io/portal/i/lexeer/up-08fdd3d7-abcdef0123456789-very-long-path",
+    "Abrir no portal: https://dougbot.app/portal/i/cafe-aurora/up-08fdd3d7-abcdef0123456789-very-long-path",
     60,
   ),
   msg("w2", person(ME), "Antidisestablishmentarianismoextraordinariamentecomprido123456", 58),
@@ -117,26 +117,26 @@ const WORST: Message[] = [
   msg(
     "w4",
     bot(SOCIAL),
-    "@doug @rosa @sony vejam a capa nova do reel da LEXEER antes de publicar amanhã cedo, por favor, e me digam se o lettering cobre a boca.",
+    "@doug @rosa @sony vejam a capa nova do reel do Café Aurora antes de publicar amanhã cedo, por favor, e me digam se o lettering cobre a boca.",
     56,
   ),
   msg("w5", person(ME), "@doug @rosa @sony", 55),
   msg(
     "w6",
     bot(SOCIAL),
-    `Rode \`bun run --cwd apps/mobile typecheck --pretty false\` e depois:\n\n${FENCE}sh\ncurl -sS https://mydoug.io/api/app/orgs/0198a4b2-0000-7000-8000-000000000001/channels/0198a4b2-0000-7000-8000-000000000a01/messages?limit=200\n${FENCE}`,
+    `Rode \`bun run --cwd apps/mobile typecheck --pretty false\` e depois:\n\n${FENCE}sh\ncurl -sS https://dougbot.app/api/app/orgs/0198a4b2-0000-7000-8000-000000000001/channels/0198a4b2-0000-7000-8000-000000000a01/messages?limit=200\n${FENCE}`,
     54,
   ),
   msg(
     "w7",
     bot(SOCIAL),
-    "Para hoje:\n\n- Subir a capa nova do reel da LEXEER no portal com o lettering ajustado para não cobrir a boca\n- Avisar a ROSA para usar a mesma capa no carrossel da coleção de verão\n\n1. Exportar em 1080x1920 com a trilha nova e o corte aprovado ontem\n2. Agendar para amanhã às 9h no Instagram e no TikTok da LEXEER",
+    "Para hoje:\n\n- Subir a capa nova do reel do Café Aurora no portal com o lettering ajustado para não cobrir a boca\n- Avisar a ROSA para usar a mesma capa no carrossel da coleção de verão\n\n1. Exportar em 1080x1920 com a trilha nova e o corte aprovado ontem\n2. Agendar para amanhã às 9h no Instagram e no TikTok do Café Aurora",
     53,
   ),
   msg(
     "w8",
     bot(SOCIAL),
-    "⚠ Model produced invalid output. Não consigo subir só a capa no item up-08fdd3d7 (https://mydoug.io/portal/i/lexeer/up-08fdd3d7): a ferramenta de nova versão do portal exige enviar o vídeo do reel inteiro novamente.",
+    "⚠ Model produced invalid output. Não consigo subir só a capa no item up-08fdd3d7 (https://dougbot.app/portal/i/cafe-aurora/up-08fdd3d7): a ferramenta de nova versão do portal exige enviar o vídeo do reel inteiro novamente.",
     52,
   ),
   msg("w9", person(LETICIA), "🎉🎉🎉", 51),
@@ -144,13 +144,13 @@ const WORST: Message[] = [
   msg(
     "w11",
     bot(SOCIAL),
-    "Veja [o item no portal da LEXEER com o nome bem comprido](https://mydoug.io/portal/i/lexeer/up-08fdd3d7) e me diga.",
+    "Veja [o item no portal do Café Aurora com o nome bem comprido](https://dougbot.app/portal/i/cafe-aurora/up-08fdd3d7) e me diga.",
     49,
   ),
   msg(
     "w12",
     person(ME),
-    "Abrir no portal: https://mydoug.io/portal/i/lexeer/up-08fdd3d7-abcdef0123456789-very-long-path e `bun run --cwd apps/mobile typecheck`",
+    "Abrir no portal: https://dougbot.app/portal/i/cafe-aurora/up-08fdd3d7-abcdef0123456789-very-long-path e `bun run --cwd apps/mobile typecheck`",
     48,
   ),
 ];
@@ -165,8 +165,8 @@ const CONSULTATIONS = [
     consultedRunId: "r1s",
     status: "answered",
     waiting: null,
-    question: "Exporta a capa do reel da LEXEER em 1080x1920?",
-    answer: "Feito, está na pasta da LEXEER.",
+    question: "Exporta a capa do reel do Café Aurora em 1080x1920?",
+    answer: "Feito, está na pasta do Café Aurora.",
     createdAt: ago(29),
     answeredAt: ago(28.3),
     expiresAt: ago(-60),
@@ -191,8 +191,8 @@ const CONSULTATIONS = [
 const CHANNELS = [
   {
     id: CHANNEL,
-    name: "lexeer",
-    displayName: "LEXEER",
+    name: "cafe-aurora",
+    displayName: "Café Aurora",
     topic: "",
     visibility: "public",
     isMember: true,
@@ -203,7 +203,7 @@ const CHANNELS = [
 type Answers = Record<string, (...args: unknown[]) => unknown>;
 const ANSWERS: Answers = {
   "account.me": () => ({
-    user: { id: ME, name: "Gabriel Zim", email: "gabriel@zim.com", image: null },
+    user: { id: ME, name: "Ana Ribeiro", email: "ana@farol.example", image: null },
     organizations: [SUMMARY],
   }),
   "agents.list": () => AGENTS,

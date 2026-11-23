@@ -292,7 +292,7 @@ describe("computer on someone else's device", () => {
     );
     await f.db.update(schema.machines).set({ os: "linux" }).where(machine);
     expect((await call(ctx, "computer_status", {})).content).toContain(
-      "  Off there: shell commands, Claude Code. Only the person at it can turn them on, with `agentes-runner tools enable commands` and `agentes-runner tools enable claude` there.",
+      "  Off there: shell commands, Claude Code. Only the person at it can turn them on, with `dougbot-runner tools enable commands` and `dougbot-runner tools enable claude` there.",
     );
     await f.db
       .update(schema.machines)

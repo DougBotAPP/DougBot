@@ -153,6 +153,7 @@ export function BoardColumn({
   count,
   countKey,
   title,
+  sub,
   headEnd,
   headProps,
   over = false,
@@ -168,6 +169,8 @@ export function BoardColumn({
   countKey?: string;
   /** In place of the plain name (a name pressed to rename it, the field while it is renamed). */
   title?: ReactNode;
+  /** A quiet word after the name (a week's days, "1–7 dez"). */
+  sub?: ReactNode;
   headEnd?: ReactNode;
   headProps?: HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string | undefined>;
   over?: boolean;
@@ -184,6 +187,7 @@ export function BoardColumn({
       <div className="issues-col__head" {...headProps}>
         {icon && <Icon name={icon} size={16} />}
         {title ?? <h2>{name}</h2>}
+        {sub && <small className="portal-col__sub">{sub}</small>}
         <span className="tabular" data-count={countKey}>
           {count}
         </span>
@@ -334,6 +338,13 @@ export function orderAfterDrop(ids: readonly string[], id: string, index: number
 const MOUSE_SLOP = 5;
 const TOUCH_SLOP = 8;
 const HOLD_MS = 260;
+/**
+ * The page while a list moves: a class on <body> with only a few rules of its own (portal.css), and a see-through
+ * veil over everything with the grabbing hand. Not the boards' `issues-dragging`, whose `body.issues-dragging *`
+ * restyles every element of the page as the list is lifted (a whole recalculation, over 80 ms on a slow computer).
+ */
+const MOVING = "portal-list-moving";
+const VEIL = "portal-list-moving__veil";
 const EDGE = 60;
 const SCROLL_STEP = 12;
 
@@ -382,27 +393,61 @@ export function useListDrag({
     let started = false;
     let index = latest.current.ids.indexOf(id);
     let frame = 0;
+    let pending = 0;
     const hold = touch ? window.setTimeout(() => start(), HOLD_MS) : 0;
+    // Read once when the list is lifted (the other lists don't move while it travels): each one's middle in the
+    // board's own coordinates, and where the board sits, so a move reads no layout but the board's scroll.
+    let mids: { id: string; mid: number }[] = [];
+    let wrapLeft = 0;
+    let lit: HTMLElement | null = null;
+    let shown = "";
+    let veil: HTMLElement | null = null;
+    const measure = () => {
+      const w = wrap.getBoundingClientRect();
+      wrapLeft = w.left;
+      mids = [...wrap.querySelectorAll<HTMLElement>("[data-list]")]
+        .filter((c) => c !== column)
+        .map((c) => {
+          const r = c.getBoundingClientRect();
+          return { id: c.dataset.list ?? "", mid: r.left - w.left + wrap.scrollLeft + r.width / 2 };
+        });
+    };
 
     const place = () => {
-      column.style.transform = `translateX(${x - x0 + (wrap.scrollLeft - scroll0)}px)`;
+      pending = 0;
+      const scroll = wrap.scrollLeft;
+      column.style.transform = `translateX(${x - x0 + (scroll - scroll0)}px)`;
       const over = latest.current.onAway ? awayAt(x, y) : null;
       away = over?.where ?? null;
-      lightAway(over?.box ?? null);
-      if (over) return setDrop(null);
-      const others = [...wrap.querySelectorAll<HTMLElement>("[data-list]")].filter((c) => c !== column);
-      let at = others.length;
-      for (let i = 0; i < others.length; i++) {
-        const r = (others[i] as HTMLElement).getBoundingClientRect();
-        if (x < r.left + r.width / 2) {
-          at = i;
-          break;
-        }
+      const box = over?.box ?? null;
+      if (box !== lit) {
+        lit = box;
+        lightAway(box);
       }
-      index = at;
-      const target = others[at] ?? others[at - 1];
-      const targetId = target?.dataset.list;
-      setDrop(targetId ? { id: targetId, where: at < others.length ? "before" : "after" } : null);
+      let next: { id: string; where: "before" | "after" } | null = null;
+      if (!over) {
+        const at0 = x - wrapLeft + scroll;
+        let at = mids.length;
+        for (let i = 0; i < mids.length; i++) {
+          if (at0 < (mids[i] as { mid: number }).mid) {
+            at = i;
+            break;
+          }
+        }
+        index = at;
+        const target = mids[at] ?? mids[at - 1];
+        if (target) next = { id: target.id, where: at < mids.length ? "before" : "after" };
+      }
+      // The board draws again only when the bar between lists moves, not on every pointer move.
+      const key = next ? `${next.id} ${next.where}` : "";
+      if (key !== shown) {
+        shown = key;
+        setDrop(next);
+      }
+    };
+    /** At most one placement per frame, however fast the pointer reports. */
+    const schedule = () => {
+      if (!pending) pending = requestAnimationFrame(place);
     };
     const tick = () => {
       if (away) {
@@ -418,20 +463,35 @@ export function useListDrag({
     };
     function start() {
       started = true;
+      measure();
       setLifted(id);
-      document.body.classList.add("issues-dragging");
-      place();
+      document.body.classList.add(MOVING);
+      veil = document.createElement("div");
+      veil.className = VEIL;
+      veil.setAttribute("aria-hidden", "true");
+      document.body.append(veil);
+      // The first placement waits for the next frame, as every later one does: read in this handler, the lists' boxes
+      // would make the browser restyle the page here, on top of the frame's own work.
+      schedule();
       frame = requestAnimationFrame(tick);
     }
     const end = (commit: boolean) => {
+      // The last move not yet placed decides where it lands.
+      if (commit && started && pending) {
+        cancelAnimationFrame(pending);
+        place();
+      }
       window.clearTimeout(hold);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(pending);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("pointercancel", onCancel);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("touchmove", onTouch);
-      document.body.classList.remove("issues-dragging");
+      document.body.classList.remove(MOVING);
+      veil?.remove();
+      veil = null;
       lightAway(null);
       column.style.transform = "";
       stop.current = null;
@@ -460,8 +520,9 @@ export function useListDrag({
         if (touch) return far > TOUCH_SLOP ? end(false) : undefined;
         if (far < MOUSE_SLOP) return;
         start();
+        return;
       }
-      place();
+      schedule();
     };
     const onUp = (u: PointerEvent) => u.pointerId === pointerId && end(true);
     const onCancel = (u: PointerEvent) => u.pointerId === pointerId && end(false);

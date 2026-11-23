@@ -49,6 +49,7 @@ import {
   dougSkills,
 } from "./index";
 import { type Business, dougPicks } from "./picks";
+import { dougTeamTextsLoaded } from "./texts";
 
 const { agents, agentSkills, messages, organizationSettings, organizations, routines: routineRows, skills } = schema;
 
@@ -352,8 +353,8 @@ async function liveDougTeam(db: Database, orgId: string) {
 }
 
 /**
- * A house skill as the workspace's own: one already there by that name is used as it is; one deleted comes back with
- * the material's text. `made`: Desfazer takes it back.
+ * A house skill as the workspace's own: one already there by that name is used as it is; one deleted comes back as
+ * the material's. `made`: Desfazer takes it back.
  */
 async function houseSkill(db: Database, userId: string, orgId: string, slug: string, via: string) {
   const s = dougSkills().get(slug);
@@ -363,9 +364,12 @@ async function houseSkill(db: Database, userId: string, orgId: string, slug: str
     .from(skills)
     .where(and(eq(skills.orgId, orgId), eq(skills.slug, slug), isNull(skills.ownerUserId)));
   if (had && !had.deletedAt) return { id: had.id, made: false };
+  // Its text stays the house's (docs/adr/doug-0063-protected-house-material.md): the row keeps the slug, and the
+  // server reads the text only when an agent loads it.
   const values = {
     description: s.description,
-    body: s.body,
+    body: "",
+    houseSkill: slug,
     metadata: s.metadata,
     source: "manual" as const,
   };
@@ -449,6 +453,9 @@ export async function useDougTeam(
   input: { handles?: readonly string[] | null; locale?: string | null } = {},
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "create_agents");
+  // Its texts are the house's, given to the server at boot (docs/adr/doug-0063-protected-house-material.md §5).
+  if (!dougTeamTextsLoaded())
+    throw new ConflictError("The Doug team isn't available on this server", "doug_team.unavailable");
   const admin = can(membership, "manage_agents");
   const chosen = chosenTemplates(input.handles);
   // Made once, while its agents are still here; after Desfazer (or with every one archived) it may be made again.
@@ -529,10 +536,13 @@ export async function useDougTeam(
             tx,
             userId,
             orgId,
-            { name: a.name, handle: draft.handle, role: draft.role, instructions: a.instructions },
+            // The template's text stays the house's (docs/adr/doug-0063-protected-house-material.md): the agent keeps
+            // its reference, and the server reads the text only when it builds a prompt.
+            { name: a.name, handle: draft.handle, role: draft.role, instructions: "" },
             NEW_AGENT_DEFAULTS,
             { via: lodi.id, pubsub: events.pubsub },
           );
+          await tx.update(agents).set({ houseTemplate: a.handle }).where(eq(agents.id, row.id));
           if (admin) await giveApps(tx, userId, orgId, row.id, []);
           const where = draft.channel ? (channelId.get(draft.channel) as string) : null;
           if (where) await addChannelMember(tx, userId, orgId, where, { agentId: row.id }, events);
