@@ -6512,6 +6512,18 @@
   "appsDownload.openInvite": {
     "value": "Open the invitation"
   },
+  "appsDownload.android": {
+    "value": "Android"
+  },
+  "appsDownload.androidText": {
+    "value": "Installed straight from the APK file."
+  },
+  "appsDownload.downloadApk": {
+    "value": "Download the APK"
+  },
+  "appsDownload.apkLink": {
+    "value": "Download for Android (APK)"
+  },
   "openOnPhone.qr": {
     "value": "QR code to sign in to the agentes app"
   },

@@ -2613,7 +2613,11 @@
     "stepTestflight": "App Store에서 <0>TestFlight</0>를 설치하세요.",
     "stepInvite": "iPhone에서 초대를 열거나 TestFlight에 코드 <0>{{code}}</0>를 입력한 뒤 DougBot을 설치하세요.",
     "stepServer": "DougBot에서 변경을 누르고 내 서버에서를 고른 뒤 <0>{{host}}</0>를 입력하세요.",
-    "openInvite": "초대 열기"
+    "openInvite": "초대 열기",
+    "android": "Android",
+    "androidText": "APK 파일로 바로 설치합니다.",
+    "downloadApk": "APK 다운로드",
+    "apkLink": "Android용 다운로드 (APK)"
   },
   "openOnPhone": {
     "qr": "DougBot 앱에 로그인하는 QR 코드",

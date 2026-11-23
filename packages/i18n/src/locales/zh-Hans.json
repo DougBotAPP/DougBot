@@ -2613,7 +2613,11 @@
     "stepTestflight": "从 App Store 安装 <0>TestFlight</0>。",
     "stepInvite": "在 iPhone 上打开邀请，或在 TestFlight 中输入代码 <0>{{code}}</0>，然后安装 DougBot。",
     "stepServer": "在 DougBot 中点按“更改”，选择“在你自己的服务器上”，然后输入 <0>{{host}}</0>。",
-    "openInvite": "打开邀请"
+    "openInvite": "打开邀请",
+    "android": "Android",
+    "androidText": "直接通过 APK 文件安装。",
+    "downloadApk": "下载 APK",
+    "apkLink": "下载 Android 版 (APK)"
   },
   "openOnPhone": {
     "qr": "用于登录 DougBot 应用的二维码",

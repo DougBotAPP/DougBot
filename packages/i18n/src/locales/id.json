@@ -2613,7 +2613,11 @@
     "stepTestflight": "Pasang <0>TestFlight</0> dari App Store.",
     "stepInvite": "Buka undangan di iPhone, atau ketik kode <0>{{code}}</0> di TestFlight, lalu pasang DougBot.",
     "stepServer": "Di DougBot, ketuk Ganti, pilih Di server sendiri, lalu ketik <0>{{host}}</0>.",
-    "openInvite": "Buka undangan"
+    "openInvite": "Buka undangan",
+    "android": "Android",
+    "androidText": "Dipasang langsung dari file APK.",
+    "downloadApk": "Unduh APK",
+    "apkLink": "Unduh untuk Android (APK)"
   },
   "openOnPhone": {
     "qr": "Kode QR untuk masuk ke aplikasi DougBot",

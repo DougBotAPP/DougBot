@@ -2681,7 +2681,11 @@
     "stepTestflight": "Installiere <0>TestFlight</0> aus dem App Store.",
     "stepInvite": "Öffne die Einladung auf dem iPhone oder gib den Code <0>{{code}}</0> in TestFlight ein und installiere DougBot.",
     "stepServer": "Tippe in DougBot auf Wechseln, wähle Auf deinem eigenen Server und gib <0>{{host}}</0> ein.",
-    "openInvite": "Einladung öffnen"
+    "openInvite": "Einladung öffnen",
+    "android": "Android",
+    "androidText": "Direkt aus der APK-Datei installiert.",
+    "downloadApk": "APK herunterladen",
+    "apkLink": "Für Android herunterladen (APK)"
   },
   "openOnPhone": {
     "qr": "QR-Code zum Anmelden in der agentes-App",

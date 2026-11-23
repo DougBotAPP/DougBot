@@ -2613,7 +2613,11 @@
     "stepTestflight": "App Store から <0>TestFlight</0> をインストールします。",
     "stepInvite": "iPhone で招待を開くか、TestFlight でコード <0>{{code}}</0> を入力して、DougBot をインストールします。",
     "stepServer": "DougBot で「変更」をタップし、「自分のサーバーで」を選んで <0>{{host}}</0> と入力します。",
-    "openInvite": "招待を開く"
+    "openInvite": "招待を開く",
+    "android": "Android",
+    "androidText": "APK ファイルから直接インストールします。",
+    "downloadApk": "APK をダウンロード",
+    "apkLink": "Android 版をダウンロード (APK)"
   },
   "openOnPhone": {
     "qr": "agentesアプリにログインするためのQRコード",

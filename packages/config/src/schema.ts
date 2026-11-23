@@ -142,6 +142,14 @@ export const envVars = {
       "The public TestFlight link of DougBot's iPhone app (docs/adr/doug-0055-plug-and-play-install.md): Settings › DougBot apps shows it with its code (the link's last part) and the steps to link the phone to this server, and the setup's last screen names it. Default: DougBot's own beta. `off` hides it, for a build of your own or once the App Store lists the app.",
     section: "Server",
   },
+  ANDROID_APK_URL: {
+    schema: z
+      .union([z.literal("off"), z.url()])
+      .default("https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk"),
+    description:
+      "Where to download DougBot's Android app as an APK before Google Play lists it: Settings › DougBot apps and the public `/download` page offer it. Default: DougBot's own build. `off` hides it, for a build of your own or once Google Play lists the app.",
+    section: "Server",
+  },
   WEB_DIR: {
     schema: z.string().default("./public"),
     description:

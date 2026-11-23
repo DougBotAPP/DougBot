@@ -2840,6 +2840,10 @@ export const en = {
       "Open the invitation on the iPhone, or type the code <0>{{code}}</0> in TestFlight, and install DougBot.",
     stepServer: "In DougBot, tap Change, choose On your own server and type <0>{{host}}</0>.",
     openInvite: "Open the invitation",
+    android: "Android",
+    androidText: "Installed straight from the APK file.",
+    downloadApk: "Download the APK",
+    apkLink: "Download for Android (APK)",
   },
   openOnPhone: {
     qr: "QR code to sign in to the DougBot app",

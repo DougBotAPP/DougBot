@@ -1,10 +1,12 @@
-import { useDesktopLatest } from "@dougbot/client";
+import { instanceQuery, useDesktopLatest } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { downloadHref } from "@dougbot/client/lib/machines";
 import { Button, DougMark, Icon, Logo, Segmented } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { useBuildName } from "@/components/devices/parts";
 import { buildTarget, INSTALL_SYSTEMS, InstallSteps, type InstallSystem } from "@/components/install/guide";
 import { LanguageSelect } from "@/components/LanguageSelect";
@@ -15,7 +17,8 @@ import { useDocumentTitle } from "@/lib/desktop";
 /**
  * `/download`, public on every server (ADR 0036 §10): the app's newest build for this computer's system, why the
  * system asks the first time while the app is in beta, and each step with its drawing. The system switch shows the
- * other systems' steps and download; Windows and Linux also come for ARM64 (a link switches). `initial` and
+ * other systems' steps and download; Windows and Linux also come for ARM64 (a link switches), and a link under the
+ * download gets the Android APK while the server offers one (`ANDROID_APK_URL`). `initial` and
  * `initialArm` come from `?system=` and `?arch=arm64`; otherwise the computer's own.
  */
 export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem; initialArm?: boolean }) {
@@ -31,6 +34,7 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
   const build = useDesktopLatest(target.target, target.arch);
   const release = build.data ?? null;
   const name = buildName({ target: target.target, arm });
+  const androidApk = useQuery(instanceQuery(useApi())).data?.androidApk ?? null;
   const hero = useRef<HTMLElement>(null);
   useDocumentTitle(t("install.page.docTitle"));
   const origin = typeof window === "undefined" ? "" : window.location.origin;
@@ -93,6 +97,11 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
               <button type="button" className="ac-link dlp__arch" onClick={() => setArmPicked(!arm)}>
                 {arm ? t("install.page.useX64") : t("install.page.useArm")}
               </button>
+            )}
+            {androidApk && (
+              <a className="ac-link dlp__arch" href={androidApk} download>
+                {t("appsDownload.apkLink")}
+              </a>
             )}
           </div>
         </section>

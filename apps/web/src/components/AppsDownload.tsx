@@ -27,6 +27,7 @@ export function useIphoneBeta() {
   const instance = useQuery(instanceQuery(useApi())).data;
   return {
     testflight: instance?.testflight ?? null,
+    androidApk: instance?.androidApk ?? null,
     host: serverHost(instance?.url ?? window.location.origin),
     cloud: instance?.cloud === true,
   };
@@ -35,8 +36,8 @@ export function useIphoneBeta() {
 /**
  * Configurações › Apps do DougBot: the desktop app for the computer this page is open on (its build, version and
  * size, the other systems in a menu, the public `/download` page for the install steps), the iPhone app through
- * TestFlight while the server offers it (doug-0055), and the phone apps once the stores list them. Inside the desktop
- * app, the computer part says so instead of offering it again.
+ * TestFlight while the server offers it (doug-0055), the Android APK while the server offers one, and the phone apps
+ * once the stores list them. Inside the desktop app, the computer part says so instead of offering it again.
  */
 export function AppsDownloadSection() {
   const { t, i18n } = useTranslation();
@@ -84,6 +85,7 @@ export function AppsDownloadSection() {
       {beta.testflight && !PHONE_STORES.appStore && (
         <IphoneBetaCard testflight={beta.testflight} host={beta.cloud ? null : beta.host} />
       )}
+      {beta.androidApk && !PHONE_STORES.googlePlay && <AndroidApkCard href={beta.androidApk} />}
       {stores.length > 0 && (
         <Card padded aria-labelledby="gapps-phone">
           <div className="ac-faceline">
@@ -174,6 +176,32 @@ function IphoneBetaCard({ testflight, host }: { testflight: { url: string; code:
         </div>
       </div>
       <OpenOnPhoneDialog open={pairing} onClose={() => setPairing(false)} />
+    </Card>
+  );
+}
+
+/** The Android app before Google Play lists it: the APK this server offers (`ANDROID_APK_URL`). */
+function AndroidApkCard({ href }: { href: string }) {
+  const { t } = useTranslation();
+  return (
+    <Card padded aria-labelledby="gapps-android">
+      <div className="ac-faceline">
+        <ComputerPortrait kind="android" state="online" />
+        <div className="gapps__main">
+          <h2 id="gapps-android" className="gapps__title ac-captop">
+            {t("appsDownload.android")}
+          </h2>
+          <p className="gapps__text">{t("appsDownload.androidText")}</p>
+          <div className="gapps__acts">
+            <Button asChild size="sm" variant="primary">
+              <a href={href} download>
+                <ProviderLogo id="android" size="xs" />
+                {t("appsDownload.downloadApk")}
+              </a>
+            </Button>
+          </div>
+        </div>
+      </div>
     </Card>
   );
 }

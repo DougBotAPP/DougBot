@@ -2735,6 +2735,10 @@ export const ptBR = {
     stepInvite: "Abra o convite no iPhone, ou digite o código <0>{{code}}</0> no TestFlight, e instale o DougBot.",
     stepServer: "No DougBot, toque em Trocar, escolha No seu servidor e digite <0>{{host}}</0>.",
     openInvite: "Abrir o convite",
+    android: "Android",
+    androidText: "Instalado direto pelo arquivo APK.",
+    downloadApk: "Baixar o APK",
+    apkLink: "Baixar para Android (APK)",
   },
   openOnPhone: {
     qr: "QR code para entrar no app DougBot",

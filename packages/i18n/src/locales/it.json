@@ -2751,7 +2751,11 @@
     "stepTestflight": "Installa <0>TestFlight</0> dall'App Store.",
     "stepInvite": "Apri l'invito sull'iPhone, o scrivi il codice <0>{{code}}</0> in TestFlight, e installa DougBot.",
     "stepServer": "In DougBot, tocca Cambia, scegli Sul tuo server e scrivi <0>{{host}}</0>.",
-    "openInvite": "Apri l'invito"
+    "openInvite": "Apri l'invito",
+    "android": "Android",
+    "androidText": "Si installa direttamente dal file APK.",
+    "downloadApk": "Scarica l'APK",
+    "apkLink": "Scarica per Android (APK)"
   },
   "openOnPhone": {
     "qr": "Codice QR per accedere all'app DougBot",

@@ -2820,7 +2820,11 @@
     "stepTestflight": "Zainstaluj <0>TestFlight</0> z App Store.",
     "stepInvite": "Otwórz zaproszenie na iPhonie albo wpisz kod <0>{{code}}</0> w TestFlight i zainstaluj DougBota.",
     "stepServer": "W DougBocie stuknij Zmień, wybierz Na własnym serwerze i wpisz <0>{{host}}</0>.",
-    "openInvite": "Otwórz zaproszenie"
+    "openInvite": "Otwórz zaproszenie",
+    "android": "Android",
+    "androidText": "Instalowana bezpośrednio z pliku APK.",
+    "downloadApk": "Pobierz APK",
+    "apkLink": "Pobierz na Androida (APK)"
   },
   "openOnPhone": {
     "qr": "Kod QR do logowania w aplikacji DougBot",

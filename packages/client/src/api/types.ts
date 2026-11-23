@@ -339,6 +339,8 @@ export interface Instance {
    * TestFlight link and the code typed in TestFlight instead. Null or absent (an older server): none to offer.
    */
   testflight?: { url: string; code: string } | null;
+  /** Where to download the Android app as an APK before Google Play lists it. Null or absent (an older server): none. */
+  androidApk?: string | null;
   /**
    * This server's client customizations (ADR doug-0032), from `clients/<DOUG_CLIENT_CODE>/config.json`: the name and
    * color to show. Absent: a server with no client (and so is it on an older one), which answers exactly as the build

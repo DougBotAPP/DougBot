@@ -2681,7 +2681,11 @@
     "stepTestflight": "App Store'dan <0>TestFlight</0>'ı yükleyin.",
     "stepInvite": "Daveti iPhone'da açın veya TestFlight'a <0>{{code}}</0> kodunu yazın ve DougBot'u yükleyin.",
     "stepServer": "DougBot'ta Değiştir'e dokunun, Kendi sunucunuzda'yı seçin ve <0>{{host}}</0> yazın.",
-    "openInvite": "Daveti aç"
+    "openInvite": "Daveti aç",
+    "android": "Android",
+    "androidText": "Doğrudan APK dosyasından kurulur.",
+    "downloadApk": "APK'yı indir",
+    "apkLink": "Android için indir (APK)"
   },
   "openOnPhone": {
     "qr": "DougBot uygulamasına giriş yapmak için QR kodu",
