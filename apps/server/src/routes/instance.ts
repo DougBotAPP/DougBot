@@ -11,9 +11,16 @@ import type { AppDeps } from "./app/context";
 const API = 1;
 const MIN_API = 1;
 
+/**
+ * The product name the app API answers with. `agentes.chat` is what every app build before this one checks
+ * (`readInstance` in `packages/client`), so a server keeps answering it: changing it here alone would make every
+ * installed app refuse this server as "not a DougBot server".
+ */
+const INSTANCE_NAME = "agentes.chat" as const;
+
 const InstanceResponse = z
   .object({
-    name: z.literal("agentes.chat"),
+    name: z.literal(INSTANCE_NAME),
     version: z.string(),
     api: z.number().int().openapi({ description: "The app API contract this server speaks." }),
     minApi: z.number().int().openapi({ description: "The oldest app API contract it still serves." }),
@@ -85,7 +92,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
     const open = await signupOpen(deps.db, config, users);
     return c.json(
       {
-        name: "agentes.chat" as const,
+        name: INSTANCE_NAME,
         version,
         api: API,
         minApi: MIN_API,
