@@ -392,7 +392,6 @@ const PLAIN_LINE = new Set([
   // "Entregas da semana" takes the time zone the device reads (`Intl.DateTimeFormat().resolvedOptions().timeZone`,
   // "UTC" when it says nothing), which Postgres always knows; the phone's widget shows no error line for it and
   // falls back to empty bars, so only an API client that sends a made-up name meets this.
-  "artifact.time_zone",
   // The apps ask a light copy only of an uploaded picture (its tile and viewer): only an API client meets this.
   "artifact.not_picture",
   // Only an agent marks a file a draft, and only its own (docs/adr/doug-0036-drive-folders.md): its tool call reads it.

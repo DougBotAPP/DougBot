@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { PIXEL_ART } from "@dougbot/ui";
 import { canvasPage, setupDom } from "@dougbot/ui/testing";
 
 setupDom();
@@ -55,7 +56,15 @@ async function progressBar(progress: number, reduced: boolean) {
   };
 }
 
-describe("the setup's progress bar", () => {
+test("DougBot (no pixel art, IDENTIDADE.md §7): the setup's progress bar draws no pixel sky", () => {
+  if (PIXEL_ART) return;
+  const view = render(<OnboardingProgress progress={0.5} />);
+  expect(view.container.querySelector(".onb__progress-sky")?.childElementCount).toBe(0);
+  view.unmount();
+});
+
+/** The pixel sky's fill, for a build that draws pixel art (`PIXEL_ART`); this one doesn't, so they don't run here. */
+describe.skipIf(!PIXEL_ART)("the setup's progress bar", () => {
   test("reduced motion turned off with the page open (a browser's emulated media switched): the next steps still fill it", async () => {
     const bar = await progressBar(4 / 6, true);
     try {

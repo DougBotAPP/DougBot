@@ -136,6 +136,8 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugDeskPeer,
+  BugReportDesk,
   CalendarEvent,
   CalendarEventInput,
   CalendarEventPatch,
@@ -309,6 +311,7 @@ import type {
   NotificationCount,
   NotificationFilter,
   NotificationPage,
+  OpenedBugReport,
   Organization,
   OrgOverview,
   OrgPlanUsage,
@@ -359,6 +362,7 @@ import type {
   Reminder,
   ReminderInput,
   RemovalPreview,
+  ReportPulls,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -394,6 +398,7 @@ import type {
   SeparateOperation,
   SeriesScope,
   ServerTelemetry,
+  ServerUpdate,
   SetupStep,
   SidebarItem,
   SidebarItems,
@@ -486,11 +491,27 @@ export interface ApiClient {
     /** `null` unless I am the installation's owner (and not on DougBot itself). */
     telemetry(): Promise<ServerTelemetry | null>;
     setTelemetry(enabled: boolean): Promise<ServerTelemetry>;
+    /** `null` unless I am the installation's owner on a server the app can update (ADR doug-0063). */
+    serverUpdate(): Promise<ServerUpdate | null>;
+    /** Asks the machine's updater to install the newest image. */
+    requestServerUpdate(): Promise<ServerUpdate>;
     /** By email to whoever runs the server; only where it takes feedback (`AuthConfig.feedback`). */
     sendFeedback(input: FeedbackInput): Promise<void>;
     /** A picture or a video for the feedback being written: kept an hour unless it is sent. */
     uploadFeedbackFile(file: File): Promise<FeedbackFile>;
     dropFeedbackFile(id: string): Promise<void>;
+    /** Who takes bug reports here (`/reportabug`); `null` where this server takes none. */
+    bugReportDesk(): Promise<BugReportDesk | null>;
+    /** Makes me a member of the bug reports' workspace and opens my DM with its agent. */
+    openBugReport(): Promise<OpenedBugReport>;
+    /** The pull requests the bug reports' agent opened for me, and which of them run on this server. */
+    bugReportPulls(): Promise<ReportPulls>;
+    /** Spends a `/reportabug` invitation on me: I join the bug reports' workspace, for good. */
+    claimBugInvite(token: string): Promise<{ outcome: "joined" | "member" }>;
+    /** Come into the bug reports' workspace, no invitation needed (403 `bug_report.invite_only` once revoked). */
+    enterBugDesk(): Promise<{ outcome: "joined" | "member" }>;
+    /** The other partner developers on the page now; asking keeps me on the list (members only). */
+    bugDeskNow(): Promise<BugDeskPeer[]>;
     /**
      * A report an agent offered under its reply (`meta.feedbackOffer`): I send it or put it away, once. Answers with
      * the offer as it stands.

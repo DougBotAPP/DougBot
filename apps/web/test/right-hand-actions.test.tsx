@@ -421,7 +421,7 @@ describe("a change in the workspace that names all it does", () => {
     const state = withLodiCard(seedState(), holders);
     await goWith(state, holders);
     const c = cardGroup();
-    expect(c.querySelector(".rq__wt b")?.textContent).toBe("Mudar quem pode criar canais");
+    expect(c.querySelector(".rq__wt b")?.textContent).toBe("Mudar quem pode criar grupos");
     expect(c.querySelector(".rq__wt small")?.textContent).toBe("Financeiro e Suporte");
     await click(within(c).getByRole("button", { name: "Aplicar" }));
     expect(state.calls.find((x) => x.method === "actionCards.decide")?.args.slice(2)).toEqual([

@@ -8,6 +8,7 @@ import {
   announceProfile,
   avatarFile,
   brandPendingIn,
+  bugReportDesk,
   CODE_LENGTH,
   can,
   canCreateWorkspace,
@@ -22,6 +23,7 @@ import {
   deriveSecret,
   getOrganization,
   hasPassword,
+  hidesBugDesk,
   INVITE_CHOICES_MAX,
   invitationLogoFile,
   invitationState,
@@ -303,48 +305,51 @@ export function accountRoutes(deps: AppDeps) {
       },
       // The installation's code, shown in Support: only a signed-in person reads it, never the sign-in screen.
       clientCode: config.DOUG_CLIENT_CODE ?? null,
-      organizations: memberships.map((m) => {
-        const setup = onboardingOf(m.orgId);
-        const deleting = deletions.get(m.orgId);
-        return {
-          id: m.orgId,
-          name: m.orgName,
-          role: m.role,
-          permissions: [...m.permissions],
-          rank: m.rank,
-          logo: m.orgLogo ?? null,
-          ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
-          ...(m.start ? { start: m.start } : {}),
-          showActivity: m.showActivity ?? false,
-          agentStyle: m.agentStyle ?? null,
-          chatPrefs: m.chatPrefs ?? {},
-          mode: m.mode ?? "team",
-          hiddenTools: m.hiddenTools ?? [],
-          portal: m.orgId === portalOrg,
-          ...(m.standing
-            ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
-            : {}),
-          ...(setup
-            ? {
-                onboarding: {
-                  // A row an older server left on a step that is gone reads as the one that took its place.
-                  step: onboardingStepOf(setup.organization.onboardingStep),
-                  generalChannelId: setup.general.id,
-                  ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
-                },
-              }
-            : {}),
-          ...(deleting
-            ? {
-                deletion: {
-                  dueAt: deleting.dueAt.getTime() > now ? deleting.dueAt.toISOString() : null,
-                  requestedAt: iso(deleting.requestedAt),
-                  requestedBy: deleting.requestedBy,
-                },
-              }
-            : {}),
-        };
-      }),
+      // The bug reports' workspace is only `/reportabug` for whoever just reports there (docs/adr/doug-0064-report-a-bug.md).
+      organizations: memberships
+        .filter((m) => !hidesBugDesk(bugReportDesk(config), m))
+        .map((m) => {
+          const setup = onboardingOf(m.orgId);
+          const deleting = deletions.get(m.orgId);
+          return {
+            id: m.orgId,
+            name: m.orgName,
+            role: m.role,
+            permissions: [...m.permissions],
+            rank: m.rank,
+            logo: m.orgLogo ?? null,
+            ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
+            ...(m.start ? { start: m.start } : {}),
+            showActivity: m.showActivity ?? false,
+            agentStyle: m.agentStyle ?? null,
+            chatPrefs: m.chatPrefs ?? {},
+            mode: m.mode ?? "team",
+            hiddenTools: m.hiddenTools ?? [],
+            portal: m.orgId === portalOrg,
+            ...(m.standing
+              ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
+              : {}),
+            ...(setup
+              ? {
+                  onboarding: {
+                    // A row an older server left on a step that is gone reads as the one that took its place.
+                    step: onboardingStepOf(setup.organization.onboardingStep),
+                    generalChannelId: setup.general.id,
+                    ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
+                  },
+                }
+              : {}),
+            ...(deleting
+              ? {
+                  deletion: {
+                    dueAt: deleting.dueAt.getTime() > now ? deleting.dueAt.toISOString() : null,
+                    requestedAt: iso(deleting.requestedAt),
+                    requestedBy: deleting.requestedBy,
+                  },
+                }
+              : {}),
+          };
+        }),
       // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
       ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
     };

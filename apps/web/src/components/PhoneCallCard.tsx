@@ -4,7 +4,6 @@ import { Icon } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "./org-context";
-import "./phone-call-card.css";
 
 /**
  * A call a person asked the Doug for, in the conversation (docs/adr/doug-0055-redesign-vidro.md): whom, "Ligando…"

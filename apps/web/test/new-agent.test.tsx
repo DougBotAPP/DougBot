@@ -212,12 +212,13 @@ describe("Criar agente: steps", () => {
     expect(title()).toBe("Quem é");
     expect((screen().getByLabelText("Nome") as HTMLInputElement).value).toBe("Iris");
     expect((screen().getByLabelText("No chat") as HTMLInputElement).value).toBe("iris");
-    expect(screen().getByRole("button", { name: "Violeta" }).getAttribute("aria-pressed")).toBe("true");
-    expect(
-      screen()
-        .getByRole("button", { name: /^Headset/ })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    // The look starts from the bot the role draws (no shape picked: it comes from the name and the role), one choice
+    // marked in each of the picker's groups.
+    for (const group of ["Formato", "Cor", "Olhos", "Acessório"])
+      expect([
+        group,
+        within(screen().getByRole("group", { name: group })).getAllByRole("button", { pressed: true }).length,
+      ]).toEqual([group, 1]);
     const preview = screen().getByRole("complementary", { name: "Prévia do agente" });
     expect(preview.textContent).toContain("Iris");
     expect(preview.textContent).toContain("@iris");
@@ -1667,12 +1668,12 @@ describe("Criar agente: nothing leaves the steps", () => {
     expect(pill.getAttribute("aria-checked") ?? String((pill as HTMLInputElement).checked)).toBe("true");
   });
 
-  test("Entra nos canais and Responsável: each help behind its ⓘ, the owner a plain select with no card around it", async () => {
+  test("Entra nos grupos and Responsável: each help behind its ⓘ, the owner a plain select with no card around it", async () => {
     await open();
     await startAs("QA");
     await proceed(3);
     expect(title()).toBe("Onde trabalha e com quem");
-    expect(hintOf("Entra nos canais").text).toBe("Entra agora. Dá para chamar em outros canais depois.");
+    expect(hintOf("Entra nos grupos").text).toBe("Entra agora. Dá para chamar em outros grupos depois.");
     expect(hintOf("Responsável").text).toBe("Recebe os avisos de orçamento e aprova as ações sensíveis.");
     const owner = screen().getByRole("combobox", { name: "Responsável" });
     expect(owner.closest(".ac-card")).toBeNull();

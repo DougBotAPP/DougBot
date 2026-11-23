@@ -2,6 +2,7 @@ export * from "./agents";
 export * from "./apps";
 export * from "./auth";
 export * from "./browser";
+export * from "./bug-report-invites";
 export * from "./chat";
 export * from "./company-requests";
 export * from "./connection-requests";
