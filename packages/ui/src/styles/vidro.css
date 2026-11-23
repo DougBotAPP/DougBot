@@ -1454,20 +1454,6 @@ button.vd-fold {
   }
 }
 
-/* The official logo as an image fills the box it is drawn in (a mark, an avatar), never its own 1024. */
-.db-logo {
-  max-width: 100%;
-  max-height: 100%;
-}
-:is(.ac-logo__mark, .ac-avatar) > .db-logo {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.ac-avatar > .ac-bot--logo {
-  border-radius: 28%;
-}
 
 /* ════ The conversation's right pane: Agora / Tela / Arquivos ════ */
 .vd-runpane {
@@ -3315,10 +3301,6 @@ html[data-theme] .ac-composer .ac-btn {
 [data-theme] .cal-week__now,
 [data-theme] .cal-week__now::before {
   background: var(--vd-accent);
-}
-/* The official logo's tile is rounded wherever it stands as a mark (sign-in, the desktop's pages). */
-.ac-logo__mark > .db-logo {
-  border-radius: 24%;
 }
 /* A button with no variant is clear glass in both themes, as the pills: never the opaque gray of the old raised
    surface ("Ver antes", "Comentar no vídeo"). Low weight, so a component's own look still wins. */
