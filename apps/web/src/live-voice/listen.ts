@@ -1,5 +1,6 @@
 import type { ApiClient } from "@dougbot/client";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
+import { foldBands } from "./voice-wave";
 
 /**
  * "Ouvir" (ADR doug-0006): a message told by voice, as a colleague would tell it, or a voice saying hello (`sample`). One
@@ -57,6 +58,15 @@ export class ListenCall {
     for (const fn of this.listeners) fn();
   }
   loudness = () => this.level;
+  private bins: Uint8Array<ArrayBuffer> | null = null;
+  /** The voice telling, for the bar's wave (`VoiceWave`): always someone else's, so only `them`. */
+  spectrum = (_me: Float32Array, them: Float32Array) => {
+    if (!this.ctx || this.done || !this.analyser) return;
+    if (this.bins?.length !== this.analyser.frequencyBinCount)
+      this.bins = new Uint8Array(this.analyser.frequencyBinCount);
+    this.analyser.getByteFrequencyData(this.bins);
+    foldBands(this.bins, this.ctx.sampleRate, them);
+  };
 
   async start() {
     try {
@@ -100,7 +110,7 @@ export class ListenCall {
             void this.audio.play().catch(() => {});
             if (!this.ctx) return;
             this.analyser = this.ctx.createAnalyser();
-            this.analyser.fftSize = 512;
+            this.analyser.fftSize = 1024;
             this.ctx.createMediaStreamSource(stream).connect(this.analyser);
             this.loop();
           },

@@ -18,6 +18,15 @@ const open = async (state = seedState(), path = `c/${ENG_ID}`) => {
   await settle(2);
   return { ...r, socket, state };
 };
+/**
+ * DougBot opens an agent's DM with its side panel beside it on a wide screen, and the header then leaves the owner and
+ * how it thinks to the panel: closed, the header says them.
+ */
+const closeSide = async () => {
+  const toggle = document.querySelector(".dm-side-toggle");
+  if (toggle?.getAttribute("aria-pressed") === "true") await act(async () => fireEvent.click(toggle));
+  await settle(3);
+};
 const composer = () => screen().getByRole("combobox", { name: /Mensagem para/ });
 const sendText = async (text: string) => {
   await act(async () => fireEvent.change(composer(), { target: { value: text } }));
@@ -149,51 +158,56 @@ describe("optimistic send", () => {
 const typingBar = () => document.querySelector(".ac-typing") as HTMLElement;
 /** The bar's words (without avatar initials); "" when nobody is typing. */
 const bar = () => ({ textContent: typingBar().querySelector(".ac-typing__text")?.textContent ?? "" });
+/**
+ * What the agents at work are doing: the quiet lines under the last message (docs/adr/doug-0055-redesign-vidro.md),
+ * "Atlas · Pensando", one per run, no clock and no stop.
+ */
+const lines = () => [...document.querySelectorAll(".vd-inl__text")].map((l) => l.textContent ?? "");
 const lastPerson = (state: ReturnType<typeof seedState>) => state.messages[state.messages.length - 1];
 
 describe("typing bar above the composer", () => {
-  test("mention → the bar says 'Atlas pensando…', then 'escrevendo…'; none of its words in the conversation until its reply", async () => {
+  test("mention → 'Atlas · Pensando' under the last message, then 'Escrevendo'; none of its words until its reply", async () => {
     const { socket } = await open();
     await sendText("@atlas olha o deploy");
-    expect(bar().textContent).toBe("Atlas pensando…");
-    // Agents at work: their faces open the pill, no pixel orbit beside them (the dots are for people typing).
-    expect(typingBar().querySelector(".ac-pixspin")).toBeNull();
-    expect(typingBar().querySelector(".ac-typing__dots")).toBeNull();
-    // Its row isn't in the conversation yet: the bar has its face.
-    expect(typingBar().querySelector(".ac-avatar--agent")).not.toBeNull();
-    // The words are the bar's.
+    // The quiet line under the last message says it (docs/adr/doug-0055-redesign-vidro.md); the bar stays empty.
+    expect(lines()).toEqual(["Atlas · Pensando"]);
+    expect(typingBar().dataset.active).toBe("false");
+    // The words are the line's.
     expect(rowsWith("Atlas está")).toHaveLength(0);
     await settle(4);
     const run = { threadId: null, runId: "r-live", agentId: ATLAS_ID };
     await push(socket, { type: "agent.thinking", ...run });
-    expect(bar().textContent).toBe("Atlas pensando…");
+    expect(lines()).toEqual(["Atlas · Pensando"]);
     await push(socket, { type: "agent.typing", ...run });
     await push(socket, { type: "agent.delta", ...run, seq: 1, text: "Deploy ok" });
     await settle();
-    // Nothing of it in the conversation: the card above the box speaks for it (its face and what it does now).
+    // Nothing of it in the conversation but the line: what it does now, no clock, no stop.
     expect(document.querySelector(".ac-msg--streaming")).toBeNull();
     expect(rowsWith("Deploy ok")).toHaveLength(0);
-    expect(bar().textContent).toBe("Atlas escrevendo…");
-    expect(typingBar().querySelector(".ac-avatar--agent")).not.toBeNull();
+    expect(lines()).toEqual(["Atlas · Escrevendo"]);
+    expect(document.querySelector(".vd-inl-list")?.textContent).not.toMatch(/\d+ s/);
+    expect(
+      within(document.querySelector(".vd-inl-list") as HTMLElement).queryByRole("button", { name: "Parar" }),
+    ).toBeNull();
     await push(socket, { type: "agent.idle", ...run });
     await settle();
-    expect(bar().textContent).toBe("");
+    expect(lines()).toEqual([]);
   });
 
-  test("an agent out of view and people: 'Atlas pensando… · João digitando…'; our typing frames are throttled", async () => {
+  test("an agent at work and people: its line under the messages, 'João está digitando…' in the bar; typing frames are throttled", async () => {
     const { socket } = await open();
     await sendText("@atlas tudo certo?");
     await settle(2);
     await push(socket, { type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 6000 });
     await settle();
-    expect(bar().textContent).toBe("Atlas pensando…");
-    // Who is typing comes after the agent's own words and time, on the pill as wide as the composer.
-    expect(typingBar().querySelector(".ac-typing__also")?.textContent).toBe("João digitando…");
+    // The agent under the last message, who types in the bar above the composer.
+    expect(lines()).toEqual(["Atlas · Pensando"]);
+    expect(bar().textContent).toBe("João está digitando…");
     await push(socket, { type: "agent.typing", threadId: null, runId: "r-g", agentId: ATLAS_ID });
     await settle();
-    // Atlas writes now; it stays on the card while it works.
-    expect(bar().textContent).toBe("Atlas escrevendo…");
-    expect(typingBar().querySelector(".ac-typing__also")?.textContent).toBe("João digitando…");
+    // Atlas writes now; its line says so while it works.
+    expect(lines()).toEqual(["Atlas · Escrevendo"]);
+    expect(bar().textContent).toBe("João está digitando…");
     for (const v of ["o", "oi", "oi ", "oi j"])
       await act(async () => fireEvent.change(composer(), { target: { value: v } }));
     // One frame per new message (the first one's, then this one's first keystroke), its next keystrokes throttled.
@@ -269,7 +283,7 @@ describe("typing bar above the composer", () => {
     ]);
   });
 
-  test("several agents and people: one short line, three small faces at most, no clock or stop", async () => {
+  test("several agents and people: a line per agent under the messages, people in the bar, no clock or stop", async () => {
     const { socket } = await open();
     const a = { threadId: null, runId: "r-a", agentId: ADA_ID };
     await push(socket, {
@@ -282,30 +296,20 @@ describe("typing bar above the composer", () => {
     await push(socket, { type: "agent.run", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "running" });
     await push(socket, { type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 6000 });
     await settle();
-    expect(bar().textContent).toBe("Ada e Atlas estão trabalhando · João está digitando…");
-    // Who is typing is a piece of its own, after the agents' words and their " · " (which give way first on a short
-    // bar), then the names, never what they do.
-    expect(typingBar().querySelector(".ac-typing__agents")?.textContent).toBe("Ada e Atlas estão trabalhando · ");
-    const people = typingBar().querySelector(".ac-typing__people");
-    expect(people?.textContent).toBe("João está digitando…");
-    expect(people?.querySelector(".ac-typing__typers")?.textContent).toBe("João");
-    expect(typingBar().querySelectorAll(".ac-typing__tok")).toHaveLength(3);
-    expect(typingBar().querySelector(".ac-pixspin")).toBeNull();
-    // The time, "Ver" and the stop are one agent's: with two at work the line shows none (the composer still stops).
+    expect(lines()).toHaveLength(2);
+    expect(lines().find((l) => l.startsWith("Ada · "))).toStartWith("Ada · Consultando o GitHub");
+    expect(lines().find((l) => l.startsWith("Atlas · "))).toBeDefined();
+    // The bar keeps who types, alone: no agent, no clock, no stop.
+    expect(bar().textContent).toBe("João está digitando…");
     expect(typingBar().querySelector(".ac-typing__elapsed")).toBeNull();
-    expect(within(typingBar()).queryByRole("button", { name: "Ver" })).toBeNull();
     expect(within(typingBar()).queryByRole("button", { name: "Parar" })).toBeNull();
-    // One leaves: the other gets its own line back, with its time.
+    // One leaves: the other's line stays, never with a clock.
     await push(socket, { type: "agent.idle", threadId: null, runId: "r-b", agentId: ATLAS_ID });
     await push(socket, { type: "run.finished", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "done" });
     await settle();
-    expect(bar().textContent).toStartWith("Ada consultando o GitHub");
-    const took = typingBar().querySelector(".ac-typing__elapsed") as HTMLElement;
-    expect(took.textContent).toMatch(/^1\d s$/);
-    // Who is typing after its time; the time and the stop stay the agent's.
-    expect(took.nextElementSibling?.textContent).toBe("João digitando…");
-    // Tabular figures: the seconds tick without nudging what is beside them.
-    expect(took.classList.contains("ac-num")).toBe(true);
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toStartWith("Ada · Consultando o GitHub");
+    expect(document.querySelector(".vd-inl-list")?.textContent).not.toMatch(/\d+ s/);
   });
 });
 
@@ -980,7 +984,7 @@ describe("regression: the router picks nobody (production #general, 'oi' after '
     await act(async () => fireEvent.keyDown(composer(), { key: "Enter" }));
     await settle(4);
     const first = lastPerson(state);
-    expect(bar().textContent).toBe("Ada pensando…");
+    expect(lines()).toEqual(["Ada · Pensando"]);
     const run = { threadId: first?.id, runId: "r-1st", agentId: ADA_ID };
     await pushG({ type: "agent.typing", ...run });
     await pushG({
@@ -1000,10 +1004,12 @@ describe("regression: the router picks nobody (production #general, 'oi' after '
     await pushG({ type: "message.handled", messageId: first?.id, agentId: ADA_ID, runId: "r-1st", status: "done" });
     await settle();
     expect(bar().textContent).toBe("");
+    expect(lines()).toEqual([]);
 
     await sendText("oi");
     // No mention: nothing is assumed before the router decides.
     expect(bar().textContent).toBe("");
+    expect(lines()).toEqual([]);
     await settle(4);
     const second = lastPerson(state);
     expect(second?.body).toBe("oi");
@@ -1041,42 +1047,11 @@ describe("empty conversations", () => {
     expect(dm.querySelector(".ac-empty__text")).toBeNull();
   });
 
-  test("a channel's suggestions go to the first agent with a handle someone chose, by name; with none, to the first agent", async () => {
-    const state = seedState();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (!ada) throw new Error("no Ada");
-    const imported = "00000000-0000-4000-8000-0000000000a9";
-    const alsoImported = "00000000-0000-4000-8000-0000000000aa";
-    state.agents.push(
-      { ...ada, id: imported, name: "New agent", handle: "agent-e9665a97-c8d5-423f-ae59-25", role: "" },
-      { ...ada, id: alsoImported, name: "Rita Revisão", handle: "agent-925ca021-21e4-4053-9e0a-23", role: "" },
-    );
-    state.channelMembers[GENERAL_ID] = [
-      { type: "person", id: "u-walter" },
-      { type: "agent", id: imported },
-      { type: "agent", id: ADA_ID },
-    ];
-    await open(state, `c/${GENERAL_ID}`);
+  test("an empty channel offers no ready-made prompts (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+    await open(seedState(), `c/${GENERAL_ID}`);
     await settle(4);
-    const suggestion = screen().getByRole("button", { name: "@Ada O que quebrou desde o último deploy?" });
-    expect(document.querySelector(".channel__suggestions")?.textContent).not.toContain("agent-");
-    await act(async () => fireEvent.click(suggestion));
-    expect((composer() as HTMLTextAreaElement).value).toBe("@ada O que quebrou desde o último deploy?");
-    cleanup();
-
-    state.channelMembers[GENERAL_ID] = [
-      { type: "person", id: "u-walter" },
-      { type: "agent", id: imported },
-      { type: "agent", id: alsoImported },
-    ];
-    await open(state, `c/${GENERAL_ID}`);
-    await settle(4);
-    await act(async () =>
-      fireEvent.click(screen().getByRole("button", { name: "@New agent Oi, o que você sabe fazer?" })),
-    );
-    expect((composer() as HTMLTextAreaElement).value).toBe(
-      "@agent-e9665a97-c8d5-423f-ae59-25 Oi, o que você sabe fazer?",
-    );
+    expect(document.querySelector(".channel__suggestions")).toBeNull();
+    expect(screen().queryByRole("button", { name: /O que quebrou desde o último deploy\?/ })).toBeNull();
   });
 });
 
@@ -1097,14 +1072,13 @@ test("a DM's head: the name with a line under it rises to the face's top, a pers
 });
 
 describe("direct messages with an agent", () => {
-  test("empty DM: 'Diga oi para a Ada' with first messages from her role; one goes to the composer", async () => {
+  test("empty DM: 'Diga oi para a Ada', and no ready-made first messages", async () => {
     await open(seedState(), `dm/agent/${ADA_ID}`);
     await settle(4);
     expect(document.body.textContent).toContain("Diga oi para a Ada");
-    const suggestion = screen().getByRole("button", { name: "O que quebrou desde o último deploy?" });
-    await act(async () => fireEvent.click(suggestion));
-    expect((composer() as HTMLTextAreaElement).value).toBe("O que quebrou desde o último deploy?");
-    expect(document.activeElement === composer()).toBe(true);
+    // No ready-made prompts under it (docs/adr/doug-0055-redesign-vidro.md): the composer is where to start.
+    expect(screen().queryByRole("button", { name: "O que quebrou desde o último deploy?" })).toBeNull();
+    expect(composer()).toBeTruthy();
   });
 
   test("a plan thinks for the agent: the DM header says its model by that plan, with its mark", async () => {
@@ -1113,9 +1087,11 @@ describe("direct messages with an agent", () => {
     if (ada) ada.brain = { kind: "claude_code", model: "Sonnet", computer: "MacBook" };
     await open(state, `dm/agent/${ADA_ID}`);
     await settle(4);
-    // Its role and owner under the name; what it thinks with on the header's model button.
+    await closeSide();
+    // Its role and owner under the name; what it thinks with on the header's model button, whose plan in its tip.
     expect(document.body.textContent).toContain("Dev · de João");
-    expect(document.querySelector(".channel__brain")?.textContent).toBe("Sonnet pelo plano do Claude");
+    expect(document.querySelector(".channel__brain")?.textContent).toBe("Claude · Sonnet");
+    expect(document.querySelector(".channel__brain")?.getAttribute("title")).toBe("Sonnet pelo plano do Claude");
     expect(document.body.textContent).not.toContain("Claude Sonnet 5.5");
     const brain = document.querySelector(".channel__brain") as HTMLElement;
     expect(brain.querySelector(".ac-brand[data-mark='claude']")).not.toBeNull();
@@ -1126,7 +1102,10 @@ describe("direct messages with an agent", () => {
     if (codex) codex.brain = { kind: "codex", model: "GPT-6 Sol" };
     await open(member, `dm/agent/${ADA_ID}`);
     await settle(4);
-    expect(document.querySelector(".channel__brain")?.textContent).toBe("GPT-6 Sol pelo plano do ChatGPT de João");
+    await closeSide();
+    expect(document.querySelector(".channel__brain")?.getAttribute("title")).toBe(
+      "GPT-6 Sol pelo plano do ChatGPT de João",
+    );
   });
 
   test("sidebar agent → DM via POST /dms: header with role, owner and model; empty state; the agent answers without a mention", async () => {
@@ -1135,6 +1114,7 @@ describe("direct messages with an agent", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "dms.open")?.args).toEqual([ORG_ID, { agentId: ADA_ID }]);
     expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
+    await closeSide();
     expect(document.body.textContent).toContain("Dev · de João");
     expect(document.querySelector(".channel__header .channel__brain")?.textContent).toBe("Claude Sonnet 5.5");
     // The header's face and name: the agent's page in the panel beside the conversation (like a thread's), closed by its ×.
@@ -1156,7 +1136,8 @@ describe("direct messages with an agent", () => {
         .map((l) => l.getAttribute("href"));
     expect(dmLinks()).toContain(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
     await sendText("lembra que deploy é só de segunda a quinta");
-    expect(bar().textContent).toBe("Ada pensando…");
+    // Her DM: the line under the messages, without her name (the face and the header say who).
+    expect(lines()).toEqual(["Pensando"]);
   });
 });
 

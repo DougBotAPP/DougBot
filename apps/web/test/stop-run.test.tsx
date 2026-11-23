@@ -33,31 +33,23 @@ const cancels = (state: ReturnType<typeof seedState>) => state.calls.filter((c) 
 const esc = () => act(async () => fireEvent.keyDown(window, { key: "Escape" }));
 
 describe("Parar is immediate", () => {
-  test("the card above the box, no row yet or its row out of view: its face, name, step and stop, 'Ver' once the row shows", async () => {
+  test("at work with no row: its quiet line under the messages, no stop on it; the composer's stop is one click", async () => {
     const { state, ev } = await open((s) => {
       const ada = s.agents.find((a) => a.id === ADA_ID);
       if (ada) (ada as { appearance?: unknown }).appearance = { color: "amber", accessory: "hat" };
     });
     await ev({ type: "agent.run", ...ids, status: "running" });
     await settle(3);
-    // At work it has no row: the line above the composer speaks for it.
-    const bar = document.querySelector('.ac-typing[data-active="true"]') as HTMLElement;
-    // Its row isn't in the conversation yet: its face, its step and its stop, no "Ver" (nothing to go back to).
-    expect(bar.querySelector(".ac-avatar--agent")).not.toBeNull();
-    expect(bar.querySelector(".ac-typing__text")?.textContent).toBe("Ada pensando…");
-    expect(within(bar).queryByRole("button", { name: "Ver" })).toBeNull();
-    // No thinking row comes later either: still no "Ver" while it has no words.
+    // At work it has no row: its line under the last message speaks for it (docs/adr/doug-0055-redesign-vidro.md).
+    const line = () => document.querySelector(".vd-inl") as HTMLElement;
+    expect(line().querySelector(".vd-inl__text")?.textContent).toBe("Ada · Pensando");
+    expect(within(line()).queryByRole("button", { name: "Parar" })).toBeNull();
     await act(() => new Promise((r) => setTimeout(r, 2100)));
-    expect(within(bar).queryByRole("button", { name: "Ver" })).toBeNull();
-    expect(within(bar).getByRole("button", { name: "Parar" })).toBeTruthy();
-    // Writing brings no row either: the bar still speaks for it, still with no "Ver".
     await ev({ type: "agent.typing", ...ids });
     await settle(3);
-    expect(bar.querySelector(".ac-avatar--agent")).not.toBeNull();
-    expect(bar.querySelector(".ac-typing__text")?.textContent).toBe("Ada escrevendo…");
-    expect(within(bar).queryByRole("button", { name: "Ver" })).toBeNull();
-    // Its stop, one click, nothing asked.
-    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Parar" })));
+    expect(line().querySelector(".vd-inl__text")?.textContent).toBe("Ada · Escrevendo");
+    // Its stop is the composer's (and the pane's), one click, nothing asked.
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Parar a Ada" })));
     await settle(2);
     expect(screen().queryByRole("dialog")).toBeNull();
     expect(cancels(state)).toHaveLength(1);

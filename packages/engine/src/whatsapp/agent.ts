@@ -17,6 +17,7 @@ import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
 import { recordPlanUsage, toolOff } from "../brains/claude-code";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
+import { agentInstructions, HOUSE_SECRECY, skillBodyOf } from "../doug-team/protected";
 import { NotFoundError } from "../errors";
 import type { ModelGateway } from "../gateway";
 import { houseThinker } from "../house-ai";
@@ -222,7 +223,7 @@ export function latestWithin(lines: string[], max: number): string[] {
 /** The prompt: who the agent is, the number's own instructions, then the conversation as outside text. */
 export function whatsappAgentPrompt(input: {
   workspace: string;
-  agent: Pick<Agent, "name" | "role" | "instructions">;
+  agent: Pick<Agent, "name" | "role" | "instructions"> & { houseTemplate?: string | null };
   account: Pick<WhatsAppAccountRow, "label" | "instructions">;
   chat: Pick<ChatRow, "name"> & Partial<Pick<ChatRow, "group">>;
   lines: string[];
@@ -234,7 +235,7 @@ export function whatsappAgentPrompt(input: {
   /** What the agent's memory holds for this conversation (`retrieveForRun`). */
   memory?: string;
   /** The agent's skills: every name, and the text of those that fit (`skillsForChat`). */
-  skills?: { name: string; description: string; body: string | null }[];
+  skills?: { name: string; description: string; body: string | null; house?: boolean }[];
   /** The contact is a client of the approval portal: who, and their own work as the board has it (`clientWorkFor`). */
   client?: { name: string; work: string } | null;
 }) {
@@ -247,9 +248,10 @@ export function whatsappAgentPrompt(input: {
     input.orgContext?.trim() ? `# About the business\n${clip(input.orgContext.trim(), 6000)}` : "",
     input.teamMemory?.trim() ? clip(input.teamMemory.trim(), 6000) : "",
     `# You\nName: ${input.agent.name}${input.agent.role ? `\nRole: ${input.agent.role}` : ""}`,
-    input.agent.instructions.trim()
-      ? `# Your standing instructions\n${clip(input.agent.instructions.trim(), 4000)}`
+    agentInstructions(input.agent).trim()
+      ? `# Your standing instructions\n${clip(agentInstructions(input.agent).trim(), 4000)}`
       : "",
+    input.agent.houseTemplate || skills.some((s) => s.house) ? HOUSE_SECRECY : "",
     skills.length
       ? [
           "# Your skills\nHow you do things in the business. You have no tools here: follow what fits this conversation, and hand over what needs a tool.",
@@ -340,7 +342,7 @@ const wordsOf = (text: string) =>
  * name and description share the most words with the conversation, and none that shares none.
  */
 export function skillsForChat(
-  list: { name: string; description: string; body: string }[],
+  list: { name: string; description: string; body: string; house?: boolean }[],
   conversation: string,
   budget = WHATSAPP_SKILLS_CHARS,
 ) {
@@ -359,7 +361,12 @@ export function skillsForChat(
     whole.add(i);
     used += size;
   }
-  return sized.map((s, i) => ({ name: s.name, description: s.description, body: whole.has(i) ? s.text : null }));
+  return sized.map((s, i) => ({
+    name: s.name,
+    description: s.description,
+    body: whole.has(i) ? s.text : null,
+    ...(s.house ? { house: true } : {}),
+  }));
 }
 
 /** No conversation of the workspace: memory read for WhatsApp comes only from where everyone may see it. */
@@ -396,7 +403,7 @@ async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation:
       .then(async (list) => {
         if (list.length === 0) return [];
         const bodies = await db
-          .select({ id: schema.skills.id, body: schema.skills.body })
+          .select({ id: schema.skills.id, body: schema.skills.body, houseSkill: schema.skills.houseSkill })
           .from(schema.skills)
           .where(
             and(
@@ -407,9 +414,14 @@ async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation:
               ),
             ),
           );
-        const byId = new Map(bodies.map((b) => [b.id, b.body]));
+        const byId = new Map(bodies.map((b) => [b.id, skillBodyOf(b)]));
         return skillsForChat(
-          list.map((s) => ({ name: s.name, description: s.description, body: byId.get(s.id) ?? "" })),
+          list.map((s) => ({
+            name: s.name,
+            description: s.description,
+            body: byId.get(s.id) ?? "",
+            ...(s.houseSkill ? { house: true } : {}),
+          })),
           conversation,
         );
       })

@@ -63,6 +63,7 @@ import {
   createFollowUpToolSource,
   createGitHubAppSettings,
   createGitToolSource,
+  createGoalToolSource,
   createHandOffToolSource,
   createIssueToolSource,
   createJevJudge,
@@ -565,6 +566,8 @@ export function buildEngine(o: EngineOptions) {
       }),
       createReactToolSource({ pubsub: adapters.pubsub }),
       createSayNowToolSource({ pubsub: adapters.pubsub }),
+      // The goal of the work and how to know it's done, read by the turn-end judge (docs/adr/doug-0042).
+      createGoalToolSource(),
       // The option it would use among the files its reply offers (`meta.pick`): checked in the apps, with "Usar".
       createFilePickToolSource(),
       // A GIF or the agent's sticker when asked (ADR 0091): listed by the workspace's switches and the agent's.
@@ -691,6 +694,8 @@ export function buildEngine(o: EngineOptions) {
         pubsub: adapters.pubsub,
         // Saved keys for one command (`run_code` with `keys`, ADR 0144).
         vault,
+        // Approved commands as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
+        ...(config.ADMIN_COMMAND_KEY ? { adminCommandKey: config.ADMIN_COMMAND_KEY } : {}),
       }),
       // Phones through connected computers and waiting for a device (bring your own devices).
       createDeviceToolSource({
@@ -965,6 +970,8 @@ export function buildEngine(o: EngineOptions) {
       config.EMPIRIO_API_KEY && adapters.zimMedia
         ? { apiKey: config.EMPIRIO_API_KEY, media: adapters.zimMedia, open: bunHouseSocket }
         : null,
+    // One OpenAI key for voice messages and GPT-Live calls: the one saved in Settings › Voice messages.
+    sharedOpenAiKey: speech.openaiKey,
     pickWithSmallModel: async (orgId, system, prompt) => {
       const model = await smallModelFor({ db, gateway }, orgId, smallModels);
       if (!model) return null;

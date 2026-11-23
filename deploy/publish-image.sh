@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Publishes DougBot's image, ghcr.io/dougbotapp/dougbot, for amd64 and arm64 at once, from the checkout this script is
+# in, tagged doug-<commit> and latest (docs/adr/doug-0063-update-from-the-app.md). dougbot.app's update runs it after
+# the new build runs healthy there, in place of pushing the one-platform image it built for itself
+# (docs/adr/doug-0044-dougbot-official-repo.md, addendum 2026-11-23).
+#   deploy/publish-image.sh [--dry-run]    --dry-run builds every platform and pushes nothing
+#
+# One machine builds both platforms: the Dockerfile runs Bun only on this machine's platform and installs each
+# platform's prebuilt packages, so the other platform's stage runs only apt under emulation. That emulation is the
+# kernel's: on Ubuntu or Debian `apt-get install -y qemu-user-static binfmt-support` once. The build runs in a buildx
+# builder of its own (docker-container driver, which publishes several platforms under one tag), made on the first
+# run. Docker must already be signed in to ghcr.io with a token that writes the package.
+#
+# IMAGE (ghcr.io/dougbotapp/dougbot) and PLATFORMS (linux/amd64,linux/arm64) change where and what.
+set -euo pipefail
+
+IMAGE=${IMAGE:-ghcr.io/dougbotapp/dougbot}
+PLATFORMS=${PLATFORMS:-linux/amd64,linux/arm64}
+BUILDER=${BUILDER:-dougbot-multiarch}
+push=true
+case "${1:-}" in
+"") ;;
+--dry-run) push=false ;;
+*) echo "usage: deploy/publish-image.sh [--dry-run]" >&2 && exit 2 ;;
+esac
+
+cd "$(dirname "$0")/.."
+commit=$(git rev-parse HEAD)
+
+if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
+  docker buildx create --name "$BUILDER" --driver docker-container >/dev/null
+fi
+# The builder lists the platforms this machine can build; one missing means the emulation above isn't installed.
+supported=$(docker buildx inspect --bootstrap "$BUILDER" | awk -F': *' '$1 ~ /^ *Platforms$/ { print $2 }')
+IFS=, read -ra wanted <<<"$PLATFORMS"
+for platform in "${wanted[@]}"; do
+  if ! grep -qE "(^|, *)$platform(\*)?(,|$)" <<<"$supported"; then
+    echo "This machine can't build $platform (it builds: ${supported:-nothing})." >&2
+    echo "Install the emulation once: apt-get install -y qemu-user-static binfmt-support; then run this again." >&2
+    exit 1
+  fi
+done
+
+docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
+  --build-arg "DOUG_COMMIT=$commit" \
+  --tag "$IMAGE:doug-$commit" --tag "$IMAGE:latest" \
+  --output "type=image,push=$push" .
+
+if [[ $push == true ]]; then
+  # What was published: every platform asked for, under latest.
+  published=$(docker buildx imagetools inspect "$IMAGE:latest")
+  for platform in "${wanted[@]}"; do
+    if ! grep -qE "Platform: +$platform(/v[0-9]+)?$" <<<"$published"; then
+      echo "$IMAGE:latest was published without $platform." >&2
+      exit 1
+    fi
+  done
+  echo "Published $IMAGE:doug-$commit and :latest for $PLATFORMS."
+else
+  echo "Built $IMAGE:doug-$commit for $PLATFORMS (dry run: nothing pushed)."
+fi

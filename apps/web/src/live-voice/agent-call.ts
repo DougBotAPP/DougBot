@@ -1,5 +1,6 @@
 import type { ApiClient } from "@dougbot/client";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
+import { foldBands } from "./voice-wave";
 
 /**
  * A call with one agent (ADR doug-0006, as the Nordus Live call): the microphone and the agent's voice go between this
@@ -49,6 +50,21 @@ export class AgentCall {
   };
   getState = () => this.state;
   loudness = () => this.level;
+  private micAnalyser: AnalyserNode | null = null;
+  private bins: Uint8Array<ArrayBuffer> | null = null;
+  /** The call's two voices now, for the bar's wave (`VoiceWave`): the person's microphone in `me`, the agent in `them`. */
+  spectrum = (me: Float32Array, them: Float32Array) => {
+    if (!this.ctx || this.done) return;
+    for (const [analyser, out] of [
+      [this.state.micOn ? this.micAnalyser : null, me],
+      [this.analyser, them],
+    ] as const) {
+      if (!analyser) continue;
+      if (this.bins?.length !== analyser.frequencyBinCount) this.bins = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(this.bins);
+      foldBands(this.bins, this.ctx.sampleRate, out);
+    }
+  };
   private set(patch: Partial<AgentCallState>) {
     this.state = { ...this.state, ...patch };
     for (const fn of this.listeners) fn();
@@ -62,6 +78,9 @@ export class AgentCall {
       const track = this.mic.getAudioTracks()[0];
       if (!track) throw new Error("no microphone");
       this.ctx = new AudioContext();
+      this.micAnalyser = this.ctx.createAnalyser();
+      this.micAnalyser.fftSize = 1024;
+      this.ctx.createMediaStreamSource(this.mic).connect(this.micAnalyser);
       this.leg = await openVoiceLeg(
         track,
         (extra) =>
@@ -85,7 +104,7 @@ export class AgentCall {
             void this.audio.play().catch(() => {});
             if (!this.ctx) return;
             this.analyser = this.ctx.createAnalyser();
-            this.analyser.fftSize = 512;
+            this.analyser.fftSize = 1024;
             this.ctx.createMediaStreamSource(stream).connect(this.analyser);
             this.loop();
           },

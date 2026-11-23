@@ -30,6 +30,7 @@ import { summarizeGrants } from "./capabilities";
 import { quotedLine } from "./context";
 import { addAgentReaction, isValidReaction, normalizeReaction } from "./context/feedback";
 import { createAgentRuns, requesterOf } from "./dispatch";
+import { agentInstructions } from "./doug-team/protected";
 import { type DecidedBy, MENTION_NEEDED } from "./events";
 import { cutText, hasQuestionMark, wordCount } from "./format";
 import type { ModelGateway } from "./gateway";
@@ -838,6 +839,7 @@ export async function routeMessage(
       name: agents.name,
       role: agents.role,
       instructions: agents.instructions,
+      houseTemplate: agents.houseTemplate,
     })
     .from(agents)
     .innerJoin(
@@ -866,7 +868,7 @@ export async function routeMessage(
       handle: r.handle,
       name: r.name,
       role: r.role,
-      about: cutText(r.instructions, 300),
+      about: cutText(agentInstructions(r), 300),
     }));
   // Out of office (ADR 0084 §12): with nothing to think with until a reset, an agent doesn't answer a message nobody
   // mentioned it in (the others do); a mention still reaches it.

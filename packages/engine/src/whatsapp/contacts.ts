@@ -34,7 +34,7 @@ import { sendVoiceNote, speaksNow } from "./voice-notes";
 
 type ChatRow = typeof schema.whatsappChats.$inferSelect;
 
-/** A portal client's name as the board keys it (`lexeer`, `fontes`). */
+/** A portal client's name as the board keys it (`acme`, `globex`). */
 const CLIENT = /^[a-z0-9][a-z0-9_-]{0,59}$/;
 
 /** How long after a member wrote from WhatsApp their agent's answers in that conversation go back there. */

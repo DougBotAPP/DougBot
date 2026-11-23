@@ -3,6 +3,7 @@ import { useApi, useChannelLiveRoom, useLiveVoice } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { can } from "@dougbot/client/lib/permissions";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { Avatar, Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -29,6 +30,7 @@ import { CaptionsIcon, HandsetIcon, MicOffIcon } from "./icons";
 import { ListenCall } from "./listen";
 import { VoicePreview } from "./preview";
 import { type Caption, RoomCall, type Who } from "./room";
+import { VoiceWave } from "./VoiceWave";
 import "./live-voice.css";
 
 /*
@@ -431,6 +433,7 @@ function RoomStage({
           />
         ))}
       </div>
+      <VoiceWave read={call.spectrum} className="lv-wave--stage" />
       <div className="lv-captions" aria-live="polite">
         {recent.map((c: Caption) => (
           <p
@@ -615,6 +618,7 @@ function ListenBar({ session, onClose }: { session: ListenSession; onClose: () =
         )}
       </div>
       <span className="lv-listen__text">{line}</span>
+      <VoiceWave read={session.call.spectrum} pitch={5} className="lv-wave--bar" />
       {state.phase !== "failed" && state.phase !== "ended" && !state.asking && (
         <Button size="sm" variant="ghost" icon="mic" onClick={() => void session.call.ask()}>
           {t("liveVoice.listen.ask")}
@@ -647,12 +651,18 @@ export function CallButton({
   title,
   agents,
   dmAgent,
+  variant = "header",
 }: {
   channelId: string;
   /** The conversation's name as its header shows it ("#geral", or the person or agent of a DM). */
   title: string;
   agents: Agent[];
   dmAgent?: Agent;
+  /**
+   * `composer`: the green waveform at the composer's end (docs/adr/doug-0055-redesign-vidro.md); with no voice engine
+   * it still shows, and says why and how to turn it on.
+   */
+  variant?: "header" | "composer";
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -682,13 +692,13 @@ export function CallButton({
     <>
       <button
         type="button"
-        className="ac-btn ac-btn--ghost ac-btn--icon channel__icon"
+        className={variant === "composer" ? "vd-voice" : "ac-btn ac-btn--ghost ac-btn--icon channel__icon"}
         aria-label={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         title={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         disabled={inThisCall || Boolean(dmAgent && live.agentCall && live.agentCall.getState().phase !== "ended")}
         onClick={start}
       >
-        <HandsetIcon />
+        {variant === "composer" ? <Icon name="waveform" size={20} /> : <HandsetIcon />}
       </button>
       {needsKey && <NeedsKeyDialog name={dmAgent?.name ?? ""} onClose={() => setNeedsKey(false)} />}
       {picking && (
@@ -887,7 +897,16 @@ function StartCallDialog({
   const [people, setPeople] = useState<string[]>([]);
   const [topic, setTopic] = useState("");
   const canPick = available;
-  const [picked, setPicked] = useState<string[]>(() => (available ? agents.slice(0, 3).map((a) => a.id) : []));
+  // The Doug first when it is here (docs/adr/doug-0055-redesign-vidro.md: live voice talks with the Doug by default),
+  // then the room's first agents.
+  const [picked, setPicked] = useState<string[]>(() =>
+    available
+      ? [...agents]
+          .sort((a, b) => Number(isRightHand(b)) - Number(isRightHand(a)))
+          .slice(0, 3)
+          .map((a) => a.id)
+      : [],
+  );
   const max = 5;
   return (
     <Dialog
@@ -999,6 +1018,7 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
       {...float.handlers}
       aria-label={t("liveVoice.agentCall.title", { name })}
     >
+      {!done && <VoiceWave read={call.spectrum} pitch={5} className="lv-wave--bar" />}
       <div ref={ref} className="lv-callbar__face">
         <AgentAvatar agentId={agentId} name={name} size="sm" />
       </div>

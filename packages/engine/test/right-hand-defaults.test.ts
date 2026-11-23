@@ -42,7 +42,7 @@ const lodiOf = async (fx: Fixture) => {
 const skillsOf = async (fx: Fixture, agentId: string) =>
   (
     await fx.db
-      .select({ slug: schema.skills.slug, body: schema.skills.body })
+      .select({ slug: schema.skills.slug, body: schema.skills.body, houseSkill: schema.skills.houseSkill })
       .from(schema.agentSkills)
       .innerJoin(schema.skills, eq(schema.skills.id, schema.agentSkills.skillId))
       .where(and(eq(schema.agentSkills.agentId, agentId), eq(schema.agentSkills.enabled, true)))
@@ -63,7 +63,9 @@ describe("a new workspace's right hand", () => {
 
     await saveOnboarding(f.db, f.owner.id, f.org.id, { finished: true });
     const house = dougSkills().get("resolver");
-    expect(await skillsOf(f, lodi.id)).toEqual([{ slug: "resolver", body: house?.body ?? "" }]);
+    // The text stays the house's (docs/adr/doug-0063-protected-house-material.md): the row keeps only the slug.
+    expect(await skillsOf(f, lodi.id)).toEqual([{ slug: "resolver", body: "", houseSkill: "resolver" }]);
+    expect(house?.body).toBeTruthy();
     expect(RIGHT_HAND_HOUSE_SKILLS.every((s) => dougSkills().has(s))).toBe(true);
     // Every lane of its own is on in a workspace that never saved a setting.
     expect(await lodiSwitches(f.db, f.org.id)).toEqual({ teamWatch: true, welcomePeople: true });
@@ -94,6 +96,7 @@ describe("a new workspace's right hand", () => {
     expect(RIGHT_HAND_RESOLVE).toContain("at least two different ways");
     expect(RIGHT_HAND_RESOLVE).toContain("Deliver with proof");
     expect(RIGHT_HAND_RESOLVE).toContain("follow_up");
+    expect(RIGHT_HAND_RESOLVE).toContain("never hand it to the person to run");
     for (const opening of [true, false])
       expect(rightHandRondaBrief({ who: "Ana", opening })).toContain("2. Your own work.");
   });

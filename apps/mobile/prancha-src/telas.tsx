@@ -370,7 +370,7 @@ function GroupRow({
 // The app's glance (`HomeGlance`): the editor and the clients' changes. Threads have no card there (ADR doug-0018).
 const WIDGETS = [
   { key: "e", icon: "play", title: "Ronny", big: "Ajustando", line: "Built_to_Endure_Ep12_Corte1", hot: false },
-  { key: "c", icon: "flag", title: "Alterações", big: "4", line: "ELMX Capital, LEXEER", hot: true },
+  { key: "c", icon: "flag", title: "Alterações", big: "4", line: "Vento Sul Imóveis, Café Aurora", hot: true },
 ] as const;
 
 export function Inicio({
@@ -445,10 +445,16 @@ export function Inicio({
         <AgentRow a={KIARA} sub="Fechei o orçamento de novembro." time="Ontem" divider compact />
       </CollapsibleSection>
       <CollapsibleSection title="Grupos" count={3} collapsed={false} onToggle={noop} panel>
-        <GroupRow name="LEXEER" icon={foto("lexeer")} sub="Doug BOSS: aprovado, pode subir." time="09:30" compact />
         <GroupRow
-          name="ELMX Capital"
-          icon={foto("elmx")}
+          name="Café Aurora"
+          icon={foto("aurora")}
+          sub="Doug BOSS: aprovado, pode subir."
+          time="09:30"
+          compact
+        />
+        <GroupRow
+          name="Vento Sul Imóveis"
+          icon={foto("vento")}
           sub="KIARA: fechei o orçamento de novembro."
           time="08:02"
           divider
@@ -533,7 +539,7 @@ function DougFixado() {
   );
   return (
     <Frame title="Doug fixado">
-      {card("calmo", { left: [], right: [], more: 0, waiting: 0, greeting: "Boa noite, Gabriel." })}
+      {card("calmo", { left: [], right: [], more: 0, waiting: 0, greeting: "Boa noite, Ana." })}
       {card("um", { left: [], right: [SONY], more: 0, waiting: 1, greeting: "" })}
       {card("muitos", { left: [ROSA, MARK], right: [SONY, JUNIN], more: 7, waiting: 12, greeting: "" })}
     </Frame>
@@ -872,12 +878,12 @@ function Dm({ tone, over }: { tone?: "light" | "strong"; over?: ReactNode } = {}
         { who: "eu", text: "Doug, como estão os grupos hoje?", time: "14:30" },
         {
           who: DOUG,
-          text: "Tudo andando. A LEXEER aprovou o corte e a SONY já está exportando o 1080p.",
+          text: "Tudo andando. A Café Aurora aprovou o corte e a SONY já está exportando o 1080p.",
           time: "14:31",
         },
         {
           who: DOUG,
-          text: "A ROSA tem uma dúvida sobre a capa da ELMX: te mando as duas opções aqui.",
+          text: "A ROSA tem uma dúvida sobre a capa do Vento Sul: te mando as duas opções aqui.",
           time: "14:31",
         },
         { who: "eu", text: "Manda!", time: "14:32" },
@@ -893,10 +899,10 @@ function Grupo() {
         <HeaderPill
           extraActions={2}
           color={botColor(SONY) as HexColor}
-          lead={<GroupPhoto icon={foto("lexeer")} size={32} />}
-          title="LEXEER"
+          lead={<GroupPhoto icon={foto("aurora")} size={32} />}
+          title="Café Aurora"
           subtitle="6 aqui"
-          label="LEXEER"
+          label="Café Aurora"
         />
       }
       msgs={[
@@ -962,7 +968,7 @@ function Execucao() {
               <View style={styles.fill}>
                 <BotName a={SONY} />
                 <Text variant="subhead" tone="muted">
-                  Reels LEXEER · 3 de 4
+                  Reels Café Aurora · 3 de 4
                 </Text>
               </View>
               <Button variant="secondary" size="sm" label="Parar" onPress={() => {}} />
@@ -993,7 +999,7 @@ function Execucao() {
             <AgentAvatar agent={ROSA} size={44} mode="think" />
             <View style={styles.fill}>
               <BotName a={ROSA} />
-              <Text variant="subhead">Qual capa vai para a ELMX: a clara ou a escura?</Text>
+              <Text variant="subhead">Qual capa vai para a Vento Sul: a clara ou a escura?</Text>
             </View>
           </View>
           <Text variant="footnote" tone="muted" style={{ marginTop: 12 }}>
@@ -1047,11 +1053,11 @@ function Busca() {
         trailing={<Chip icon="eyeoff" label="Oculto" />}
       />
       <SECTION>Grupos</SECTION>
-      <GroupRow name="LEXEER" icon={foto("lexeer")} sub="#lexeer · 6 membros" time="" />
+      <GroupRow name="Café Aurora" icon={foto("aurora")} sub="#cafe-aurora · 6 membros" time="" />
       <SECTION>Mensagens</SECTION>
       <ListRow
         leading={<AgentAvatar agent={DOUG} size={50} />}
-        title="Doug BOSS em LEXEER"
+        title="Doug BOSS em Café Aurora"
         time="09:30"
         sub="…aprovado, pode subir. O Doug avisa quando sair."
         subLines={2}
@@ -1064,15 +1070,11 @@ function Configuracoes() {
   return (
     <Frame title="Você">
       <View style={[styles.pad, styles.rowGap12, { paddingBottom: 8 }]}>
-        <PersonAvatar
-          name="Gabriel Zim"
-          size={64}
-          photo={foto("gabriel") ? { uri: foto("gabriel") as string } : null}
-        />
+        <PersonAvatar name="Ana Ribeiro" size={64} photo={foto("ana") ? { uri: foto("ana") as string } : null} />
         <View style={styles.fill}>
-          <Text variant="title2">Gabriel Zim</Text>
+          <Text variant="title2">Ana Ribeiro</Text>
           <Text variant="subhead" tone="muted">
-            @gabriel · Time Zim
+            @ana · Estúdio Farol
           </Text>
         </View>
       </View>
@@ -1146,7 +1148,7 @@ function Sobre() {
           <GroupedRow label="Versão" value="0.1.0 (1)" />
           <GroupedRow
             label="Código-fonte do DougBot"
-            value="github.com/zimcontent/dougbot"
+            value="github.com/DougBotAPP/dougbot"
             chevron
             onPress={() => {}}
           />

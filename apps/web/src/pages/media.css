@@ -157,7 +157,7 @@
 .media-slot__pick:disabled {
   cursor: progress;
 }
-.media-slot__pick:focus-visible {
+html:not([data-pointer]) .media-slot__pick:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -199,7 +199,7 @@
   background: var(--plate-soft);
   color: var(--ink);
 }
-.media-slot__library:focus-visible {
+html:not([data-pointer]) .media-slot__library:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -273,7 +273,7 @@
   background: var(--danger);
   color: var(--on-action, #fff);
 }
-.media-x:focus-visible {
+html:not([data-pointer]) .media-x:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -331,7 +331,7 @@
   color: var(--faint);
   cursor: default;
 }
-.media-frames__swap:focus-visible {
+html:not([data-pointer]) .media-frames__swap:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -387,7 +387,7 @@
   background: transparent;
   cursor: pointer;
 }
-.media-clip__play:focus-visible {
+html:not([data-pointer]) .media-clip__play:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -517,7 +517,7 @@
   background: var(--raised);
   color: var(--ink);
 }
-.media-add:focus-visible {
+html:not([data-pointer]) .media-add:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -538,7 +538,7 @@
   color: var(--ink);
   cursor: pointer;
 }
-.media-thumb__play:focus-visible {
+html:not([data-pointer]) .media-thumb__play:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -592,7 +592,7 @@
 .media-library__item:hover {
   border-color: var(--line-strong);
 }
-.media-library__item:focus-visible {
+html:not([data-pointer]) .media-library__item:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -246,12 +246,14 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
     expect(HOST_LAUNCHD_LABEL).toBe(LAUNCHD_LABEL);
     expect(SYSTEM_RUNNER_HOME).toBe(RUNNER_SYSTEM_HOME);
     expect(computerFiles(true, "/Users/ana", "/Users/ana/.agentes-runner")).toEqual({
+      unit: SERVICE_NAME,
       service: launchdPlistPath("/Users/ana"),
       bundle: "/Users/ana/.agentes-runner/agentes-runner.mjs",
       command: "/Users/ana/.agentes-runner/bin/agentes-runner",
       log: hostLogFile("/Users/ana/.agentes-runner"),
     });
     expect(computerFiles(false, "/root", "/root/.agentes-runner")).toEqual({
+      unit: SERVICE_NAME,
       service: SYSTEM_UNIT_PATH,
       bundle: `${SYSTEM_RUNNER_DIR}/agentes-runner.mjs`,
       command: SYSTEM_LAUNCHER,
@@ -260,8 +262,8 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
     // The installer's own runner paths, and its check for a connected computer.
     const script = installScript("https://agentes.test");
     expect(script).toContain('BUNDLE="$SYSTEM_DIR/agentes-runner.mjs"');
-    expect(script).toContain('BUNDLE="$RUNNER_HOME/agentes-runner.mjs"');
-    expect(script).toContain('LAUNCHER="$RUNNER_HOME/bin/agentes-runner"');
+    expect(script).toContain('BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"');
+    expect(script).toContain('LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"');
     expect(script).toContain(`grep -q '"token"' "$RUNNER_HOME/config.json"`);
   });
 
@@ -720,7 +722,7 @@ describe("install.sh", () => {
     const build = join(tempDir("setup"), "index.js");
     writeFileSync(build, "");
     const run = await plan({ ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" }, ["--json"], {
-      env: { AGENTES_INSTALL_SETUP: build },
+      env: { DOUGBOT_INSTALL_SETUP: build },
     });
     expect(run.code).toBe(0);
     expect(run.out).toBe("");

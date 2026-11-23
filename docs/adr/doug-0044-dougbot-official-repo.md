@@ -67,7 +67,7 @@ under other terms, a commercial license included, would take a contributor agree
 - Invited is not secret: whoever receives the code receives it under the AGPL and may pass it on. And dougbot.app,
   being open to people who were not invited, owes its users the source (section 13): the repository stays private only
   while every person on dougbot.app can get access to it on request, and opens when that stops being true.
-- The image is built for amd64 only (dougbot.app's machine). An arm64 server can't run it until a build for it exists.
+- The image is built for amd64 and arm64 from dougbot.app's machine (addendum 2026-11-23 below).
 - Pull requests from forks run the CI only after a maintainer approves them, and never on the machine that runs
   production.
 - A company fork changes what it wants, but each change it keeps that the official one doesn't have is a conflict the
@@ -109,3 +109,23 @@ pages' "based on" link (`DOCS_SITE` in `packages/i18n/src/docs.ts`, used for not
   installed again. Not renamed: the runner's home (`~/.agentes-runner`, `/var/lib/agentes-runner`), its services
   (`agentes-runner.service`, `chat.agentes.runner`), the compose service `agentes` and the Tailscale name `agentes`
   (the compose file's default; changing it would move every existing server to a new address).
+
+## Addendum 2026-11-23: one image for amd64 and arm64
+
+The image was published for amd64 only, the platform of dougbot.app's machine, so `curl -fsSL https://dougbot.app/install
+| sh` failed on arm64 servers (Oracle Cloud's Ampere A1, among others) with `no matching manifest for linux/arm64/v8`, and
+the amd64 image under QEMU crashed at boot (`Bun … Linux x64 … panic(main thread): abort() called`). The CI's
+multi-platform build doesn't help here: it publishes upstream's names and, in this private repository, only on version
+tags and only when Actions run at all.
+
+- **The Dockerfile builds any platform from any machine.** Its `build` stage runs on the building machine's platform
+  (`--platform=$BUILDPLATFORM`): it installs, builds the web app, the runner and the setup there, then installs the
+  packages again for the image's platform (`bun install --cpu=x64|arm64 --os=linux --ignore-scripts`; every native
+  part in the lockfile is a prebuilt per-platform package). The image's stage only runs apt and copies the build, so
+  Bun never runs under emulation; apt does, through the kernel's QEMU (`qemu-user-static`).
+- **`deploy/publish-image.sh` publishes.** dougbot.app's update runs it once the new build runs healthy there, instead
+  of pushing its own one-platform image: one `docker buildx build --platform linux/amd64,linux/arm64 --push` in a
+  builder of its own, tagged `doug-<commit>` and `latest`, then a check that `latest` lists both platforms. A machine
+  without the emulation for arm64 gets the command that installs it, and nothing is pushed.
+- Until dougbot.app's update calls it, `latest` stays amd64 only: wiring it is a change on that machine, made by its
+  maintainers.

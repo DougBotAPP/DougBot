@@ -68,7 +68,7 @@ async function connected() {
   const { gateway, deps } = whatsapp();
   const account = await createWhatsAppAccount(deps, f.owner.id, f.org.id, { label: "Comercial" });
   const post = (payload: unknown) => handleWhatsAppEvent(deps, secretOf(gateway), payload);
-  await post(event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" }));
+  await post(event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" }));
   return { gateway, deps, account, post };
 }
 
@@ -102,10 +102,10 @@ describe("connecting a number", () => {
     await handleWhatsAppEvent(
       deps,
       secretOf(gateway),
-      event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" }),
+      event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" }),
     );
     ({ accounts } = await listWhatsAppAccounts(deps, f.owner.id, f.org.id));
-    expect(accounts[0]).toMatchObject({ status: "connected", phone: "5511911112222", pushName: "Zim", qr: null });
+    expect(accounts[0]).toMatchObject({ status: "connected", phone: "5511911112222", pushName: "Ana", qr: null });
   });
 
   test("only someone who manages connectors connects one, and nothing is kept of one the gateway refused", async () => {

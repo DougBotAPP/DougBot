@@ -1,5 +1,6 @@
 import type { User } from "@dougbot/client";
 import { channelsQuery } from "@dougbot/client";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { type AgentAppearance, Avatar, Icon } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -107,7 +108,7 @@ export function OnboardingPreview({
                       state={a.asleep ? "sleeping" : undefined}
                     />
                     <span className="sidebar__item-text">
-                      <span className="sidebar__item-label ac-captop">{a.name}</span>
+                      <span className="sidebar__item-label ac-captop">{shownName(a.name)}</span>
                       <span className="sidebar__item-role">{a.role}</span>
                     </span>
                   </span>

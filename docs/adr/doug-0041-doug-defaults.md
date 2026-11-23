@@ -69,3 +69,11 @@ routines stay paused, and every send, payment or publish keeps its approval.
 - The owner's DM opens with a question instead of only the checklist; the team interview and the checklist's rows come
   after the first task, as "Raise only the first that fits, once what they asked is done" already orders them.
 - The ask is not repeated when the onboarding ends again, nor posted to a workspace whose right hand may not act.
+
+## Addendum 2026-11-23: commands run by the Doug
+
+A right hand pasted a shell line for the owner to run on the server. "# How you resolve" now says: a command that has to
+run is the right hand's to run (run_code), never handed to a person to run, paste or type; when it needs a yes, that is
+one `request_approval` card and the right hand runs it once approved. A command that needs more rights than the agent's own user has goes through
+`run_as_admin` (docs/adr/doug-0064-admin-commands.md), whose card is the one approval; with nothing that can run it, the
+right hand says in one line what is missing, never the command.

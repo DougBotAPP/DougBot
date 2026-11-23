@@ -111,9 +111,10 @@ export function OverviewTab() {
               </Button>
             }
           />
+          {agent.houseInstructions && <p className="muted">{t("agent.houseInstructions")}</p>}
           {agent.instructions.trim() ? (
             <p className="agp-prose">{excerpt(agent.instructions, DOES_PREVIEW)}</p>
-          ) : (
+          ) : agent.houseInstructions ? null : (
             <p className="muted">{t("agent.noInstructions", g)}</p>
           )}
         </Card>

@@ -12,6 +12,7 @@ import { shortTime } from "./daemon";
 import { errnoCode } from "./errors";
 import { detectExecutors } from "./executors";
 import { pidAlive, readLock } from "./lock";
+import { RUNNER_COMMAND } from "./names";
 import { labelOf, PhoneManager, POLL_MS, phoneNotReady } from "./phones";
 import { userUnitLinger } from "./service";
 import { probeToolchains } from "./toolchains";
@@ -83,7 +84,7 @@ function connectionChecks(s: DoctorSources): Check[] {
         title: `Only root can see this ${word}'s connection`,
         detail: [s.system],
         fix: "Run it as root:",
-        command: "sudo agentes-runner doctor",
+        command: `sudo ${RUNNER_COMMAND} doctor`,
       },
     ];
   }
@@ -118,7 +119,7 @@ function connectionChecks(s: DoctorSources): Check[] {
         ? { fix: "Open the DougBot app." }
         : c.managedBy === "host"
           ? { fix: "This server's own computer keeps it: check that its service runs." }
-          : { fix: "Run it in the background:", command: "agentes-runner service install" }),
+          : { fix: "Run it in the background:", command: `${RUNNER_COMMAND} service install` }),
     };
   });
   if (s.linger?.() === false)

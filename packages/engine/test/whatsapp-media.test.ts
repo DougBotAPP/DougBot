@@ -76,7 +76,7 @@ async function connected(media: WhatsAppDeps["media"] = ffmpeg ? createFfmpegWha
   const account = await createWhatsAppAccount(deps, f.owner.id, f.org.id, { label: "Comercial" });
   const secret = gateway.last("connect")?.webhookUrl.split("/").at(-1) as string;
   const post = (payload: unknown) => handleWhatsAppEvent(deps, secret, payload);
-  await post(event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" }));
+  await post(event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" }));
   await post(incoming("A1", { conversation: "bom dia" }));
   const chatId = (await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id)).chats[0]?.id as string;
   const send = (input: SendInput) =>
