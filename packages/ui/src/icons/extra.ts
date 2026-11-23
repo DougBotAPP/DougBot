@@ -777,4 +777,23 @@ export const extraIcons = {
   corners: [["path", { d: "M4 16V9a5 5 0 0 1 5-5h7" }]],
   /** A comment pinned to a spot: a speech bubble with its tail at the spot. */
   comment: [["path", { d: "M10 3.5a6 6 0 0 1 0 12H4.5V10a6.5 6.5 0 0 1 5.5-6.5z" }]],
+  /** Live voice (docs/adr/doug-0055-redesign-vidro.md): five bars of a sound's wave, the middle one tallest. */
+  waveform: [["path", { d: "M4 8.5v3M7 6v8M10 3.5v13M13 6.5v7M16 9v2" }]],
+  /** Ferramentas: four rounded squares. */
+  tiles: [
+    ["rect", { x: "3.5", y: "3.5", width: "5.5", height: "5.5", rx: "1.6" }],
+    ["rect", { x: "11", y: "3.5", width: "5.5", height: "5.5", rx: "1.6" }],
+    ["rect", { x: "3.5", y: "11", width: "5.5", height: "5.5", rx: "1.6" }],
+    ["rect", { x: "11", y: "11", width: "5.5", height: "5.5", rx: "1.6" }],
+  ],
+  /** Decisões: a check in a circle. */
+  decide: [
+    ["circle", { cx: "10", cy: "10", r: "6.75" }],
+    ["path", { d: "m7.2 10.1 2 2 3.8-4.4" }],
+  ],
+  /** Portal: a house with its door. */
+  portalHouse: [
+    ["path", { d: "M3.5 16.5V8l6.5-4 6.5 4v8.5" }],
+    ["path", { d: "M8 16.5V12h4v4.5" }],
+  ],
 } satisfies Record<string, IconShape[]>;

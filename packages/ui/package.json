@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles/index.css",
     "./doug.css": "./src/styles/doug.css",
+    "./vidro.css": "./src/styles/vidro.css",
     "./testing": "./testing/index.ts",
     "./testing/dom": "./testing/dom.ts",
     "./agent/engine": {
@@ -33,6 +34,10 @@
       "types": "./src/brand/dougbot-avatar.d.ts",
       "default": "./src/brand/dougbot-avatar.js"
     },
+    "./motion/doug-face": "./src/motion/doug-face.ts",
+    "./motion/pull": "./src/motion/pull.ts",
+    "./motion/launch": "./src/motion/launch.ts",
+    "./motion/micro": "./src/motion/micro.ts",
     "./presence/badge": "./src/presence/badge.ts",
     "./sfx": "./src/sfx/synth.ts",
     "./sky/engine": "./src/sky/engine.ts",

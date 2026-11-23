@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon, type IconName } from "../icons/Icon";
@@ -289,8 +289,10 @@ function keepSelection(ranges: Range[]) {
  * A menu at a point: the right click of the desktop app. The same items as `Menu`, open at once under the
  * pointer (no grow-in), flipped at the window's edges, closed by Esc, a click outside, scrolling the page or
  * leaving the window. Give it a new `key` for each opening so it is placed again. Given a box (`width`, `height`),
- * it opens beside the box instead, under it or over it, never on it. `follows`: the owner keeps `at` on what the menu
- * belongs to as it moves, so scrolling or resizing doesn't close it.
+ * it opens under the box, never on it; where the room under it is too short, it opens at the pointer's right instead,
+ * moved up only as far as it must (as the system's menus do), never turned over the box onto what is above it (a
+ * conversation's pictures, a line low in the window). `follows`: the owner keeps `at` on what the menu belongs to as
+ * it moves, so scrolling or resizing doesn't close it.
  */
 export function MenuAt({
   at,
@@ -309,6 +311,16 @@ export function MenuAt({
 }) {
   // Read before the menu takes focus (the first render), put back when it goes.
   const [kept] = useState(selectedRanges);
+  // Under the box when it fits there; else beside the pointer (`beside`), decided from the menu's own height as its
+  // content mounts (Radix mounts it a render after the trigger and keeps it out of sight until it is placed).
+  const [beside, setBeside] = useState(false);
+  const content = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || at.height === undefined || at.width) return;
+      if (node.offsetHeight > window.innerHeight - (at.y + at.height) - EDGE_ROOM - 2) setBeside(true);
+    },
+    [at.y, at.height, at.width],
+  );
   useEffect(() => (kept ? keepSelection(kept) : undefined), [kept]);
   useEffect(() => {
     const close = () => onClose();
@@ -338,17 +350,18 @@ export function MenuAt({
             left: at.x,
             top: at.y,
             width: at.width ?? 0,
-            height: at.height ?? 0,
+            height: beside ? 0 : (at.height ?? 0),
             pointerEvents: "none",
           }}
         />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
+          ref={content}
           className="ac-menu ac-menu--dropdown ac-menu--at"
-          align={align}
-          side="bottom"
-          sideOffset={2}
+          align={beside ? "start" : align}
+          side={beside ? "right" : "bottom"}
+          sideOffset={beside ? 4 : 2}
           collisionPadding={EDGE_ROOM}
           // Following, placed again each frame: Radix can't see a point (0 by 0) move.
           updatePositionStrategy={follows ? "always" : "optimized"}

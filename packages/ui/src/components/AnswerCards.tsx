@@ -2,7 +2,7 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, use
 import { type AnswerCard, type AnswerDirective, type AnswerSource, ratingText, reviewsText } from "../answer/cards";
 import { type Box, fitView, MAX_ZOOM, placedPins, TILE } from "../answer/map";
 import { Icon } from "../icons/Icon";
-import { Dialog } from "./Dialog";
+import { Dialog, DialogBody } from "./Dialog";
 
 /**
  * Rich answers (docs/adr/doug-0054-rich-answers.md): what an agent found, drawn where its reply's line names it. A
@@ -242,9 +242,11 @@ function AnswerMap({ places, views }: { places: AnswerCard[]; views: AnswerViews
         closeLabel={views.words.close}
         width={960}
       >
-        <div className="ac-answer-map ac-answer-map--big">
-          <MapView places={places} views={views} interactive />
-        </div>
+        <DialogBody>
+          <div className="ac-answer-map ac-answer-map--big">
+            <MapView places={places} views={views} interactive />
+          </div>
+        </DialogBody>
       </Dialog>
     </>
   );

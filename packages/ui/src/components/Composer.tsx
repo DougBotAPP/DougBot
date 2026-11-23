@@ -32,6 +32,7 @@ import { Button } from "./Button";
 import { type EmojiPickerLabels, EmojiPickerPopover, type PickerTab } from "./EmojiPicker";
 import { useAutoGrow, useLocked } from "./Field";
 import { modKey } from "./Kbd";
+import { Menu, MenuItem } from "./Menu";
 import { PixelStop } from "./PixelMarks";
 import { Spinner } from "./Skeleton";
 import { useVoiceRecorder, type VoiceNotice, type VoiceTake, voiceRecordingSupported } from "./voice-recorder";
@@ -110,6 +111,11 @@ export interface ComposerWorking {
   /** The stop button's tooltip ("Parar o Theo · Esc"). */
   stopText?: ReactNode;
   onStop: () => void;
+  /**
+   * The conversation's pane has the stop (the redesign's "Parar", docs/adr/doug-0055-redesign-vidro.md): the send
+   * button never turns into stop, so the box keeps its voice button while the agent works; Esc still stops.
+   */
+  stopInPane?: boolean;
 }
 
 /**
@@ -161,6 +167,17 @@ const OTHER_KEYS = "input, textarea, select, [contenteditable], [role='dialog'],
 /** What takes its own click in the card; a click anywhere else in it belongs to the text box. */
 const COMPOSER_CONTROLS = "button, a, input, select, textarea, label, canvas, [role='button'], [role='menuitem']";
 
+/**
+ * Dictation (docs/adr/doug-0055-redesign-vidro.md): the microphone puts what is said in the box, to read and send as
+ * text. The app does the listening (its speech engine or the browser's); the box draws the button and its state.
+ */
+export interface ComposerDictation {
+  /** Listening, or turning what was said into words. */
+  state: "idle" | "listening" | "working";
+  onToggle: () => void;
+  labels: { start: string; stop: string; working: string };
+}
+
 export interface ComposerProps {
   value: string;
   onChange: (value: string) => void;
@@ -174,6 +191,8 @@ export interface ComposerProps {
   placeholder?: string;
   sendLabel: string;
   attachLabel?: string;
+  /** The "+" button's name when it opens a menu (attach, emoji, a voice message); `attachLabel` otherwise. */
+  plusLabel?: string;
   onAttach?: () => void;
   disabled?: boolean;
   id?: string;
@@ -226,8 +245,18 @@ export interface ComposerProps {
    * Given on its own (without `working`) to whoever may write but not stop it: there is just no stop button.
    */
   agentBusy?: boolean;
-  /** The microphone: absent, there is none. */
+  /**
+   * Voice messages (ADR 0100). Without `dictation` the microphone records them; with it, "Gravar áudio" in the "+" menu
+   * does, and the microphone dictates.
+   */
   voice?: ComposerVoice;
+  /** The microphone dictates (absent where neither the server nor the browser can listen: no microphone for it). */
+  dictation?: ComposerDictation;
+  /**
+   * At the bar's right end, in the send button's place while there is nothing to send (live voice's waveform,
+   * docs/adr/doug-0055-redesign-vidro.md): once there is text, Send takes its place, as in a chat app.
+   */
+  trailing?: ReactNode;
 }
 
 /**
@@ -498,6 +527,7 @@ export function Composer({
   placeholder,
   sendLabel,
   attachLabel,
+  plusLabel,
   onAttach,
   disabled: off,
   id,
@@ -523,6 +553,8 @@ export function Composer({
   working,
   agentBusy,
   voice,
+  dictation,
+  trailing,
 }: ComposerProps) {
   const locked = useLocked();
   const disabled = off || locked;
@@ -535,6 +567,7 @@ export function Composer({
   const [asking, setAsking] = useState(false);
   const keyOwner = useRef<(e: globalThis.KeyboardEvent) => boolean>(() => false);
   const rec = useVoiceRecorder(voice && { ...voice, onKey: (e) => keyOwner.current(e) }, wave);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const recording = rec.active;
   if (asking && !recording) setAsking(false);
   const { discard } = rec;
@@ -712,7 +745,10 @@ export function Composer({
   const ready = Boolean(value.trim() || canSendEmpty) && !disabled && !sendBlocked;
   const takeReady = recording && !sendBlocked;
   // An agent at work and nothing to send: the send button is the stop button.
-  const stopMode = Boolean(working) && !disabled && !value.trim() && !canSendEmpty && !recording;
+  const stopMode =
+    Boolean(working) && !working?.stopInPane && !disabled && !value.trim() && !canSendEmpty && !recording;
+  // Esc in an empty box stops it whichever button the box shows.
+  const escStops = Boolean(working) && !disabled && !value.trim() && !canSendEmpty && !recording;
   const [pressed, setPressed] = useState(false);
   // The press flash; cleared if the composer goes away first (a stop that ends the run unmounts it).
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -797,7 +833,7 @@ export function Composer({
       return;
     }
     // Esc in an empty box while an agent works: stop it right away.
-    if (e.key === "Escape" && stopMode) {
+    if (e.key === "Escape" && escStops) {
       e.preventDefault();
       e.stopPropagation();
       stop();
@@ -850,6 +886,18 @@ export function Composer({
     return false;
   };
   const hasMic = Boolean(voice) && !disabled && voiceRecordingSupported();
+  // With dictation on the microphone, a voice message starts from the "+" menu.
+  const recordInMenu = hasMic && Boolean(dictation);
+  const emojiOn = Boolean(emoji) && !disabled;
+  const plusMenu = Boolean(attachLabel) && (emojiOn || recordInMenu);
+  const attachClick = onAttach ?? (onFiles ? () => fileInput.current?.click() : undefined);
+  const dictationLabel = dictation
+    ? dictation.state === "listening"
+      ? dictation.labels.stop
+      : dictation.state === "working"
+        ? dictation.labels.working
+        : dictation.labels.start
+    : "";
   const countdown = VOICE_LIMIT_S - rec.seconds;
   const counting = recording && countdown <= VOICE_COUNTDOWN_S;
   const voiceHint = !voice
@@ -1005,6 +1053,7 @@ export function Composer({
           <div
             ref={box}
             className={cx("ac-composer", className)}
+            data-trailing={trailing ? "" : undefined}
             data-disabled={disabled || undefined}
             data-dragging={dragging || undefined}
             data-voice={recording ? rec.phase : undefined}
@@ -1059,7 +1108,7 @@ export function Composer({
             )}
             <div className="ac-composer__row">
               <div className="ac-composer__tools">
-                {attachLabel && (
+                {attachLabel && !plusMenu && (
                   <Button
                     variant="ghost"
                     iconOnly
@@ -1068,9 +1117,46 @@ export function Composer({
                     icon="plus"
                     className="ac-composer__plus"
                     aria-label={attachLabel}
-                    onClick={onAttach ?? (onFiles ? () => fileInput.current?.click() : undefined)}
-                    disabled={(!onAttach && !onFiles) || disabled}
+                    onClick={attachClick}
+                    disabled={!attachClick || disabled}
                   />
+                )}
+                {plusMenu && (
+                  // The mock's "+" (docs/adr/doug-0055-redesign-vidro.md): attach, emoji (and GIFs and stickers), a
+                  // voice message where the microphone dictates; the bar keeps only "+", the text and the microphone.
+                  <Menu
+                    side="top"
+                    align="start"
+                    label={plusLabel ?? attachLabel}
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        iconOnly
+                        size="sm"
+                        icon="plus"
+                        className="ac-composer__plus"
+                        aria-label={plusLabel ?? attachLabel ?? ""}
+                        disabled={disabled}
+                      />
+                    }
+                  >
+                    {attachLabel && attachClick && (
+                      <MenuItem icon="attach" onSelect={attachClick}>
+                        {attachLabel}
+                      </MenuItem>
+                    )}
+                    {emoji && emojiOn && (
+                      // After the menu has closed: the picker opens over the box, not under the closing menu.
+                      <MenuItem icon="smile" onSelect={() => setTimeout(() => setEmojiOpen(true), 0)}>
+                        {emoji.button}
+                      </MenuItem>
+                    )}
+                    {recordInMenu && voice && (
+                      <MenuItem icon="mic" onSelect={() => rec.begin()}>
+                        {voice.labels.record}
+                      </MenuItem>
+                    )}
+                  </Menu>
                 )}
                 {onFiles && !onAttach && (
                   <input
@@ -1087,19 +1173,28 @@ export function Composer({
                     }}
                   />
                 )}
-                {emoji && !disabled && (
+                {emoji && emojiOn && (
                   <EmojiPickerPopover
                     labels={emoji}
                     onPick={insertEmoji}
                     tabs={pickerTabs}
                     tabLabels={pickerLabels}
                     align="start"
+                    open={emojiOpen}
+                    onOpenChange={setEmojiOpen}
                     // Back to the text box (the caret after the emoji), not to the button.
                     onCloseAutoFocus={(e) => {
                       e.preventDefault();
                       ref.current?.focus();
                     }}
-                    trigger={<Button variant="ghost" iconOnly size="sm" icon="smile" aria-label={emoji.button} />}
+                    trigger={
+                      plusMenu ? (
+                        <span className="ac-composer__emoji-anchor" aria-hidden="true" />
+                      ) : (
+                        // No "+" to hold it (a box that attaches nothing): its own button, as before.
+                        <Button variant="ghost" iconOnly size="sm" icon="smile" aria-label={emoji.button} />
+                      )
+                    }
                   />
                 )}
               </div>
@@ -1123,7 +1218,22 @@ export function Composer({
                 )}
               </div>
               <div className="ac-composer__tools">
-                {hasMic && (
+                {dictation && !disabled && !recording && (
+                  <Button
+                    variant="ghost"
+                    iconOnly
+                    size="sm"
+                    icon="mic"
+                    className="ac-composer__mic ac-composer__dictate"
+                    data-state={dictation.state}
+                    aria-pressed={dictation.state !== "idle"}
+                    aria-label={dictationLabel}
+                    title={dictationLabel}
+                    disabled={dictation.state === "working"}
+                    onClick={dictation.onToggle}
+                  />
+                )}
+                {hasMic && (!dictation || recording) && (
                   <Button
                     variant="ghost"
                     iconOnly
@@ -1178,6 +1288,7 @@ export function Composer({
                     disabled={!ready && !takeReady}
                   />
                 )}
+                {trailing && <span className="ac-composer__trailing">{trailing}</span>}
               </div>
             </div>
           </div>
