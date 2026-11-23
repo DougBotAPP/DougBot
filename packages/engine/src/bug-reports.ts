@@ -587,3 +587,33 @@ export async function bugDeskNow(
     }),
   );
 }
+
+/** A pull request the desk's agent opened, with whom it was for, as the operator's panel lists them. */
+export interface DeskPull extends Omit<ReportPull, "title"> {
+  person: { id: string; name: string; email: string };
+}
+
+/**
+ * Every pull request the desk's agent linked in anyone's conversation (docs/adr/doug-0064-report-a-bug.md, addendum
+ * "the owner's pull requests"), newest first, each with its reporter, its state on GitHub and whether it runs here.
+ * No title: the operator's panel reads GitHub itself.
+ */
+export async function listDeskPulls(
+  deps: { db: Database; fetch?: typeof fetch },
+  desk: BugReportDesk,
+  runningCommit: string | null | undefined,
+): Promise<DeskPull[]> {
+  const people = await deps.db
+    .select({ id: users.id, name: users.name, email: users.email })
+    .from(organizationMembers)
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(eq(organizationMembers.orgId, desk.orgId));
+  const all = await Promise.all(
+    people.map(async (person) =>
+      (await bugReportPulls(deps, desk, person.id, runningCommit)).map(
+        ({ title: _title, ...pull }): DeskPull => ({ ...pull, person }),
+      ),
+    ),
+  );
+  return all.flat().sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
+}
