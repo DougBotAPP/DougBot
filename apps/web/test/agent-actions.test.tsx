@@ -540,7 +540,7 @@ describe("receipts this build doesn't expect", () => {
       );
       expect(screen().getAllByText("Esta mensagem não pôde ser exibida")).toHaveLength(1);
       expect(article().className).not.toContain("ac-msg--grouped");
-      expect(article().querySelector(".ac-msg__head")?.textContent).toContain("Ada");
+      expect(article().querySelector(".ac-msg__author")?.textContent).toContain("Ada");
     } finally {
       logged.mockRestore();
     }
