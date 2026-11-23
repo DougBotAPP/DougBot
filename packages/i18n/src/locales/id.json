@@ -21342,6 +21342,63 @@
       "deployed": "Di produksi",
       "closed": "Ditutup tanpa digabung",
       "unknown": "Lihat di GitHub"
+    },
+    "inviteChecking": "Memeriksa undangan Anda…",
+    "inviteOnlyTitle": "Hanya dengan undangan",
+    "inviteOnlyText": "Halaman ini untuk developer mitra yang diundang. Minta tautan undangan kepada pengelola DougBot.",
+    "inviteUsed": "Undangan ini sudah dipakai",
+    "inviteInvalid": "Undangan ini sudah tidak berlaku",
+    "signedInAs": "Anda masuk sebagai {{email}}.",
+    "versions": "Yang sedang aktif",
+    "versionSite": "Situs",
+    "versionMac": "Aplikasi Mac",
+    "versionWindows": "Aplikasi Windows",
+    "versionAndroid": "Aplikasi Android",
+    "androidUpdated": "diperbarui {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Gambar: {{name}}",
+    "tour": {
+      "open": "Cara kerjanya",
+      "skip": "Lewati tutorial",
+      "back": "Kembali",
+      "next": "Berikutnya",
+      "done": "Mulai",
+      "step": "Langkah {{n}} dari {{total}}",
+      "welcome": {
+        "title": "Selamat datang di tim, developer mitra",
+        "text": "Di sini Anda menceritakan masalah DougBot dan {{name}}, agen pemrograman, memperbaikinya di repositori resmi sementara Anda mengikuti.",
+        "p1": "Ia membuat branch, memperbaiki, menjalankan tes, dan membuka pull request atas nama Anda.",
+        "p2": "Anda tidak perlu meng-clone apa pun atau punya akses ke kode.",
+        "p3": "Merge tetap di tangan pemilik DougBot, setelah ditinjau."
+      },
+      "tell": {
+        "title": "Ceritakan dengan cara tercepat",
+        "text": "Tunjukkan apa yang terjadi. Makin visual, makin cepat diperbaiki.",
+        "p1": "Tulis, atau rekam pesan suara dengan mikrofon.",
+        "p2": "Tempel tangkapan layar dengan Ctrl+V atau seret gambar dan video ke mana saja di halaman.",
+        "p3": "Gunakan Rekam layar untuk menunjukkan bug saat terjadi."
+      },
+      "proof": {
+        "title": "Ia menunjukkan buktinya",
+        "text": "Anda melihat setiap langkah {{name}} secara langsung, dan ia mengirim tangkapan layar serta video hasilnya.",
+        "p1": "Untuk bug tampilan, ia mengirim sebelum dan sesudah.",
+        "p2": "Jika ada yang kurang pas, balas di percakapan dan ia menyesuaikan.",
+        "p3": "Ia juga bisa meminta tangkapan layar atau tes bila perlu."
+      },
+      "pulls": {
+        "title": "Pull request Anda, dari awal sampai tayang",
+        "text": "Panel kanan berisi semua pull request yang ia buka untuk Anda.",
+        "p1": "Terbuka: sedang ditinjau. Digabung: menunggu deploy.",
+        "p2": "Di produksi: perbaikan sudah ada di situs.",
+        "p3": "Di bawah: versi situs dan aplikasi Mac, Windows, dan Android."
+      },
+      "sessions": {
+        "title": "Satu masalah per sesi",
+        "text": "Setiap masalah baru dimulai di sesi baru, seperti di alat pemrograman.",
+        "p1": "Gunakan Sesi baru untuk bug lain: {{name}} mulai dari awal.",
+        "p2": "Sesi sebelumnya tetap di samping untuk dibuka lagi.",
+        "p3": "Tutorial ini bisa dibuka lagi lewat tombol ? di atas."
+      }
     }
   },
   "feedback": {

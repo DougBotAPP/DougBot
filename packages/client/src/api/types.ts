@@ -253,6 +253,10 @@ export interface ReportPulls {
   pulls: ReportPull[];
   /** The commit the server runs, when it knows. */
   commit: string | null;
+  /** The server's version. Optional for older servers. */
+  version?: string | null;
+  /** When the Android APK was last published. Optional for older servers. */
+  androidUpdatedAt?: string | null;
 }
 
 export interface AuthConfig {

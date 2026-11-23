@@ -801,3 +801,147 @@ a.t3-row:hover {
     padding-inline: 0.75rem;
   }
 }
+
+/* The invitation's gate (addendum "by invitation"): checking it, or why the page doesn't open. */
+.t3-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+.t3-gate__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--muted);
+}
+
+/* What runs where, at the card's foot. */
+.t3-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0.625rem 0.375rem;
+}
+.t3-versions__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 13px;
+}
+.t3-versions dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--t3-muted);
+}
+.t3-versions dt svg {
+  align-self: center;
+}
+.t3-versions dt {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.t3-versions dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.t3-versions dd a {
+  color: inherit;
+}
+
+/* Files on a message: screenshots whole and clickable, a recording with its player, the rest as a link. */
+.harness__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.harness__file {
+  border: 1px solid var(--t3-border);
+  border-radius: 0.75rem;
+  background: var(--t3-card);
+  overflow: hidden;
+}
+.harness__file--image {
+  display: block;
+  max-width: min(100%, 32rem);
+  cursor: zoom-in;
+}
+.harness__file--image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 28rem;
+  object-fit: contain;
+}
+.harness__file--video {
+  display: block;
+  width: min(100%, 32rem);
+  max-height: 28rem;
+  background: #000;
+}
+.harness__file--other {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--t3-fg);
+  font-size: 13px;
+  text-decoration: none;
+}
+.harness__file--other:hover {
+  background: var(--t3-accent);
+}
+.harness__file--loading {
+  width: 12rem;
+  height: 8rem;
+  background: var(--t3-accent);
+}
+.harness__message[data-mine] .harness__files {
+  justify-content: flex-end;
+}
+
+/* The first-visit tour (ReportTour): a step's icon in the Doug's green, its points, the dots of where it is. */
+.t3-tour__icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.75rem;
+  background: var(--db-verde-botao);
+  color: var(--db-verde-tinta);
+}
+.t3-tour__lead {
+  margin: 0 0 0.75rem;
+}
+.t3-tour__points {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.t3-tour__dots {
+  display: inline-flex;
+  gap: 0.375rem;
+}
+.t3-tour__dots > span {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 999px;
+  background: var(--line-strong);
+  opacity: 0.5;
+}
+.t3-tour__dots > span[data-on] {
+  background: var(--db-verde-acento);
+  opacity: 1;
+}

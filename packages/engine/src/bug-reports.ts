@@ -1,10 +1,12 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, isNull, like, schema } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, isNull, like, lt, or, schema } from "@dougbot/db";
 import { caches } from "./cache";
 import { openDm, personAgentDmKey } from "./dms";
-import { can, getMembership, joinOrganization, type Membership } from "./organizations";
+import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
+import { can, getMembership, joinOrganization, type Membership, removeMember } from "./organizations";
 
-const { agents, channels, messages, organizations, users } = schema;
+const { agents, bugReportInvites, channels, messages, organizationMembers, organizations, users } = schema;
 
 /**
  * Report a bug (docs/adr/doug-0064-report-a-bug.md): `/reportabug` is a door into one workspace the operator set aside
@@ -93,8 +95,8 @@ export function reporterTopic(person: { name: string; email: string }): string {
 }
 
 /**
- * Opens a report: the person joins the desk's workspace as a member (kept as they are when already in; a full or
- * closed workspace refuses, as any join does) and gets their DM with the agent, opened as they would open it, so the
+ * Opens a report for someone already in the desk's workspace (they came in through an invitation, `claimBugInvite`;
+ * anyone else is refused with `bug_report.invite_only`) and gets their DM with the agent, opened as they would open it, so the
  * agent's audience still decides. Its topic says who reported (`reporterTopic`). The page then uploads the files to that
  * DM and posts the report there.
  */
@@ -104,8 +106,9 @@ export async function openBugReport(
   userId: string,
 ): Promise<{ orgId: string; agentId: string; channelId: string }> {
   const { db } = deps;
+  // By invitation only (addendum "by invitation"): whoever isn't in the workspace came without one, or before it.
   if (!(await getMembership(db, userId, desk.orgId))) {
-    await db.transaction((tx) => joinOrganization(tx, desk.orgId, userId, "member"));
+    throw new ForbiddenError("Bug reports here are by invitation", "bug_report.invite_only");
   }
   const channel = await openDm(db, userId, desk.orgId, { agentId: desk.agentId }, { pubsub: deps.pubsub });
   const [person] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
@@ -233,4 +236,225 @@ export async function bugReportPulls(
     }),
   );
   return pulls.sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
+}
+
+/**
+ * `/reportabug` by invitation (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"): the operator makes
+ * links, one per person, and the first signed-in person to open one becomes a member of the desk's workspace for good;
+ * the link is spent. Only the token's hash is kept, so a link is shown once, when made.
+ */
+const inviteHash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** The address of an invitation, on this server. */
+export const bugInviteUrl = (publicUrl: string, token: string) =>
+  `${publicUrl.replace(/\/$/, "")}/reportabug?convite=${encodeURIComponent(token)}`;
+
+/** Makes one invitation per label (whom it is for, or null), each a fresh token; answers the tokens, never kept. */
+export async function createBugInvites(
+  db: Database,
+  desk: BugReportDesk,
+  labels: (string | null)[],
+): Promise<{ id: string; token: string; label: string | null }[]> {
+  const made = labels.map((label) => ({ id: Bun.randomUUIDv7(), token: randomBytes(24).toString("base64url"), label }));
+  if (made.length === 0) return [];
+  await db.insert(bugReportInvites).values(
+    made.map((m) => ({
+      id: m.id,
+      orgId: desk.orgId,
+      tokenHash: inviteHash(m.token),
+      label: m.label?.slice(0, 120) ?? null,
+    })),
+  );
+  return made;
+}
+
+/** Ends every invitation not spent yet: their links stop working. Answers how many. */
+export async function revokeBugInvites(db: Database, desk: BugReportDesk, now = new Date()): Promise<number> {
+  const ended = await db
+    .update(bugReportInvites)
+    .set({ revokedAt: now })
+    .where(
+      and(eq(bugReportInvites.orgId, desk.orgId), isNull(bugReportInvites.usedAt), isNull(bugReportInvites.revokedAt)),
+    )
+    .returning({ id: bugReportInvites.id });
+  return ended.length;
+}
+
+/**
+ * Opens an invitation: a signed-in person not yet in the workspace joins it as a member and the link is spent, in one
+ * transaction (two people at once: one gets in, the other reads `bug_report.invite_used`). Someone already in keeps
+ * the link unspent (`member`). An unknown or revoked link is `bug_report.invite_invalid`.
+ */
+export async function claimBugInvite(
+  db: Database,
+  desk: BugReportDesk,
+  userId: string,
+  token: string,
+  now = new Date(),
+): Promise<"joined" | "member"> {
+  if (await getMembership(db, userId, desk.orgId)) return "member";
+  return db.transaction(async (tx) => {
+    const [invite] = await tx
+      .select({ id: bugReportInvites.id, usedAt: bugReportInvites.usedAt, revokedAt: bugReportInvites.revokedAt })
+      .from(bugReportInvites)
+      .where(and(eq(bugReportInvites.orgId, desk.orgId), eq(bugReportInvites.tokenHash, inviteHash(token))))
+      .for("update");
+    if (!invite || invite.revokedAt)
+      throw new NotFoundError("This invitation doesn't exist", "bug_report.invite_invalid");
+    if (invite.usedAt) throw new ConflictError("This invitation was already used", "bug_report.invite_used");
+    await joinOrganization(tx, desk.orgId, userId, "member");
+    await tx
+      .update(bugReportInvites)
+      .set({ usedAt: now, usedByUserId: userId })
+      .where(eq(bugReportInvites.id, invite.id));
+    return "joined" as const;
+  });
+}
+
+/** DougBot's Android build while Google Play doesn't list it (the APK the apps' download pages offer). */
+export const ANDROID_APK_URL = "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk";
+
+let apkSeen: { at: number; value: string | null } | null = null;
+
+/**
+ * When the Android APK was last published (its `Last-Modified`), for the page's versions: the APK carries no version
+ * the server can read without downloading it. Kept ten minutes; null when it can't be read.
+ */
+export async function androidApkUpdatedAt(
+  fetcher: typeof fetch = fetch,
+  url = ANDROID_APK_URL,
+): Promise<string | null> {
+  if (apkSeen && Date.now() - apkSeen.at < 10 * 60_000) return apkSeen.value;
+  let value: string | null = null;
+  try {
+    const res = await fetcher(url, { method: "HEAD", signal: AbortSignal.timeout(5000) });
+    const modified = res.ok ? res.headers.get("last-modified") : null;
+    value = modified && !Number.isNaN(Date.parse(modified)) ? new Date(modified).toISOString() : null;
+  } catch {
+    value = apkSeen?.value ?? null;
+  }
+  apkSeen = { at: Date.now(), value };
+  return value;
+}
+
+/** Forgets the APK's date, for tests. */
+export function clearAndroidApkSeen() {
+  apkSeen = null;
+}
+
+/** The person who came in through an invitation opened the page: their "last seen", written at most every 5 minutes. */
+export async function touchBugReporter(db: Database, desk: BugReportDesk, userId: string, now = new Date()) {
+  await db
+    .update(bugReportInvites)
+    .set({ lastSeenAt: now })
+    .where(
+      and(
+        eq(bugReportInvites.orgId, desk.orgId),
+        eq(bugReportInvites.usedByUserId, userId),
+        isNull(bugReportInvites.revokedAt),
+        or(isNull(bugReportInvites.lastSeenAt), lt(bugReportInvites.lastSeenAt, new Date(now.getTime() - 5 * 60_000))),
+      ),
+    );
+}
+
+/**
+ * An invitation as the operator's panel lists it (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"):
+ * `pending` (made, not opened), `accepted` (a person came in, no pull request yet), `producing` (the agent opened at
+ * least one for them), `revoked`. The person's pull requests counted from their conversation (`bugReportPulls`).
+ */
+export interface BugInviteView {
+  id: string;
+  label: string | null;
+  state: "pending" | "accepted" | "producing" | "revoked";
+  createdAt: string;
+  usedAt: string | null;
+  revokedAt: string | null;
+  lastSeenAt: string | null;
+  person: { id: string; name: string; email: string } | null;
+  pulls: { opened: number; merged: number; deployed: number; lastAt: string | null };
+}
+
+/** Every invitation, newest first, with who used it and their pull requests. */
+export async function listBugInvites(
+  deps: { db: Database; fetch?: typeof fetch },
+  desk: BugReportDesk,
+  runningCommit: string | null | undefined,
+): Promise<BugInviteView[]> {
+  const rows = await deps.db
+    .select({
+      id: bugReportInvites.id,
+      label: bugReportInvites.label,
+      createdAt: bugReportInvites.createdAt,
+      usedAt: bugReportInvites.usedAt,
+      revokedAt: bugReportInvites.revokedAt,
+      lastSeenAt: bugReportInvites.lastSeenAt,
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+    })
+    .from(bugReportInvites)
+    .leftJoin(users, eq(users.id, bugReportInvites.usedByUserId))
+    .where(eq(bugReportInvites.orgId, desk.orgId))
+    .orderBy(desc(bugReportInvites.createdAt));
+  return Promise.all(
+    rows.map(async (r): Promise<BugInviteView> => {
+      const pulls = r.userId ? await bugReportPulls(deps, desk, r.userId, runningCommit) : [];
+      const counts = {
+        opened: pulls.length,
+        merged: pulls.filter((p) => p.state === "merged").length,
+        deployed: pulls.filter((p) => p.deployed === true).length,
+        lastAt: pulls[0]?.linkedAt ?? null,
+      };
+      const state = r.revokedAt ? "revoked" : !r.usedAt ? "pending" : counts.opened > 0 ? "producing" : "accepted";
+      return {
+        id: r.id,
+        label: r.label,
+        state,
+        createdAt: r.createdAt.toISOString(),
+        usedAt: r.usedAt?.toISOString() ?? null,
+        revokedAt: r.revokedAt?.toISOString() ?? null,
+        lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
+        person: r.userId && r.name !== null && r.email !== null ? { id: r.userId, name: r.name, email: r.email } : null,
+        pulls: counts,
+      };
+    }),
+  );
+}
+
+/**
+ * Revokes one invitation: its link stops working, and whoever came in through it leaves the workspace (their
+ * conversation stays, for the record; the workspace's owner removes them, as a member's removal goes). Revoking again
+ * answers the same. Null when there's no such invitation.
+ */
+export async function revokeBugInvite(
+  deps: { db: Database; pubsub?: PubSub },
+  desk: BugReportDesk,
+  inviteId: string,
+  now = new Date(),
+): Promise<{ revoked: boolean; removed: boolean } | null> {
+  const { db } = deps;
+  const [invite] = await db
+    .select({ usedBy: bugReportInvites.usedByUserId, revokedAt: bugReportInvites.revokedAt })
+    .from(bugReportInvites)
+    .where(and(eq(bugReportInvites.orgId, desk.orgId), eq(bugReportInvites.id, inviteId)));
+  if (!invite) return null;
+  if (!invite.revokedAt) {
+    await db.update(bugReportInvites).set({ revokedAt: now }).where(eq(bugReportInvites.id, inviteId));
+  }
+  let removed = false;
+  if (invite.usedBy) {
+    const member = await getMembership(db, invite.usedBy, desk.orgId);
+    const [owner] = await db
+      .select({ id: organizationMembers.userId })
+      .from(organizationMembers)
+      .where(and(eq(organizationMembers.orgId, desk.orgId), eq(organizationMembers.role, "owner")))
+      .limit(1);
+    // Only a plain member who came in this way: never the owner, never someone who manages the desk.
+    if (member && owner && member.role === "member" && !can(member, "manage_agents")) {
+      await removeMember(db, owner.id, desk.orgId, invite.usedBy, { pubsub: deps.pubsub });
+      caches.membership.delete(`${desk.orgId}:${invite.usedBy}`);
+      removed = true;
+    }
+  }
+  return { revoked: true, removed };
 }

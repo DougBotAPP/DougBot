@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -11,6 +11,8 @@ import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle } from "./render";
 
 let restore = () => {};
+// The first-visit tour is its own test: everywhere else the person has seen it.
+beforeEach(() => localStorage.setItem("dougbot.reportabug.tour", "1"));
 afterEach(() => {
   cleanup();
   restore();
@@ -21,15 +23,15 @@ type VoiceInput = Parameters<ApiClient["voice"]["send"]>[2];
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 
-/** A server with a desk: the seeded workspace and its first agent take the reports. */
-const withDesk = (voice = true) => {
+/** A server with a desk: the seeded workspace and its first agent take the reports; the person came in by invitation. */
+const withDesk = (voice = true, member = true) => {
   const state = seedState();
   const agent = state.agents[0];
   if (!agent) throw new Error("the seed has an agent");
   state.bugReportDesk = {
     agent: { id: agent.id, name: agent.name, handle: agent.handle },
     workspace: { id: ORG_ID, name: "Acme" },
-    member: false,
+    member,
     channelId: null,
     voice,
   };
@@ -312,5 +314,103 @@ describe("/reportabug's pull requests and the way out", () => {
     await click(screen().getByRole("button", { name: "Sair" }));
     await settle(6);
     expect(calls.map((c) => c.method)).toContain("signOut");
+  });
+});
+
+describe("/reportabug by invitation, and the first visit", () => {
+  test("without an invitation the page says it is by invitation only, and offers to sign out", async () => {
+    const { state } = withDesk(true, false);
+    await renderApp("/reportabug", { api: createFakeApi(state) });
+    await settle(6);
+    expect(screen().getByText("Acesso só por convite")).toBeTruthy();
+    expect(screen().queryByRole("textbox", { name: "Reportar um bug" })).toBeNull();
+    expect(screen().getByRole("button", { name: "Sair" })).toBeTruthy();
+  });
+
+  test("an invitation's link lets the person in once, and a spent one says so", async () => {
+    const { state } = withDesk(true, false);
+    state.bugInviteToken = "convite-do-zeca";
+    window.history.replaceState(null, "", "/reportabug?convite=convite-do-zeca");
+    const api = createFakeApi(state);
+    await renderApp("/reportabug?convite=convite-do-zeca", { api });
+    await settle(10);
+    expect(state.calls.filter((c) => c.method === "system.claimBugInvite").map((c) => c.args)).toEqual([
+      ["convite-do-zeca"],
+    ]);
+    expect(screen().getByRole("textbox", { name: "Reportar um bug" })).toBeTruthy();
+    expect(window.location.search).toBe("");
+    cleanup();
+
+    const other = withDesk(true, false);
+    window.history.replaceState(null, "", "/reportabug?convite=convite-do-zeca");
+    await renderApp("/reportabug?convite=convite-do-zeca", { api: createFakeApi(other.state) });
+    await settle(10);
+    expect(screen().getByText("Este convite não vale mais")).toBeTruthy();
+  });
+
+  test("the first visit opens a five-step tour, which doesn't come back on its own once seen", async () => {
+    localStorage.removeItem("dougbot.reportabug.tour");
+    const { state } = withDesk();
+    await renderApp("/reportabug", { api: createFakeApi(state) });
+    await settle(6);
+    const tour = () => screen().queryByRole("dialog");
+    expect(tour()?.textContent).toContain("Bem-vindo ao time, dev parceiro");
+    for (const title of ["Conte do jeito mais rápido", "Ele te mostra a prova", "Suas PRs, do começo ao ar"]) {
+      await click(screen().getByRole("button", { name: "Próximo" }));
+      expect(tour()?.textContent).toContain(title);
+    }
+    await click(screen().getByRole("button", { name: "Próximo" }));
+    await click(screen().getByRole("button", { name: "Começar" }));
+    await settle(2);
+    expect(tour()).toBeNull();
+    expect(localStorage.getItem("dougbot.reportabug.tour")).toBe("1");
+    // The header's "?" opens it again.
+    await click(screen().getByRole("button", { name: "Como funciona" }));
+    expect(tour()?.textContent).toContain("Bem-vindo ao time");
+  });
+});
+
+describe("/reportabug's proof: what the agent sends shows in the conversation", () => {
+  test("a screenshot shows whole and opens the full picture; a recording plays; any other file is a link", async () => {
+    const { state, agent } = withDesk();
+    const channelId = state.channels[0]?.id;
+    if (!channelId || !state.bugReportDesk) throw new Error("the seed has a channel");
+    state.bugReportDesk.channelId = channelId;
+    const api = createFakeApi(state);
+    const files: Record<string, { name: string; contentType: string }> = {
+      shot: { name: "depois.png", contentType: "image/png" },
+      rec: { name: "tela.webm", contentType: "video/webm" },
+      log: { name: "testes.txt", contentType: "text/plain" },
+    };
+    api.artifacts.get = (async (_orgId: string, id: string) => ({
+      id,
+      title: files[id]?.name ?? id,
+      shownVersion: 1,
+      content: { kind: "file", size: 10, sha256: "x", width: 800, height: 500, ...files[id] },
+    })) as unknown as typeof api.artifacts.get;
+    const reply = {
+      id: "m1",
+      channelId,
+      body: "Corrigido: o menu fica aberto. Antes e depois abaixo.",
+      author: { type: "agent", id: agent.id, name: agent.name },
+      threadId: null,
+      createdAt: "2026-11-23T10:00:00.000Z",
+      meta: { artifacts: ["shot", "rec", "log"].map((id) => ({ id, version: 1 })) },
+    } as unknown as Message;
+    api.sessions = {
+      list: async () => ({ sessions: [] }),
+      messages: async () => ({ messages: [reply] }),
+      start: async () => ({ session: null }),
+      reopen: async () => ({ session: null }),
+    };
+    api.chat.messages = (async () => [reply]) as unknown as typeof api.chat.messages;
+    await renderApp("/reportabug", { api });
+    await settle(10);
+    const conversation = screen().getByRole("region", { name: `Sua conversa com ${agent.name}` });
+    const picture = conversation.querySelector("img") as HTMLImageElement;
+    expect(picture.alt).toBe("Imagem: depois.png");
+    expect(picture.closest("a")?.getAttribute("href")).toBe(picture.getAttribute("src"));
+    expect(conversation.querySelector("video")).toBeTruthy();
+    expect(conversation.textContent).toContain("testes.txt");
   });
 });

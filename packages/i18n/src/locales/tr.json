@@ -21821,6 +21821,63 @@
       "deployed": "Canlıda",
       "closed": "Birleştirilmeden kapatıldı",
       "unknown": "GitHub'da gör"
+    },
+    "inviteChecking": "Davetiniz doğrulanıyor…",
+    "inviteOnlyTitle": "Yalnızca davetle erişim",
+    "inviteOnlyText": "Bu sayfa davet edilen iş ortağı geliştiriciler içindir. DougBot'u yöneten kişiden bir davet bağlantısı isteyin.",
+    "inviteUsed": "Bu davet zaten kullanıldı",
+    "inviteInvalid": "Bu davet artık geçerli değil",
+    "signedInAs": "{{email}} olarak giriş yaptınız.",
+    "versions": "Yayında olanlar",
+    "versionSite": "Site",
+    "versionMac": "Mac uygulaması",
+    "versionWindows": "Windows uygulaması",
+    "versionAndroid": "Android uygulaması",
+    "androidUpdated": "{{date}} tarihinde güncellendi",
+    "versionUnknown": "?",
+    "pictureAlt": "Görsel: {{name}}",
+    "tour": {
+      "open": "Nasıl çalışır",
+      "skip": "Turu atla",
+      "back": "Geri",
+      "next": "İleri",
+      "done": "Başla",
+      "step": "Adım {{n}} / {{total}}",
+      "welcome": {
+        "title": "Ekibe hoş geldin, iş ortağı geliştirici",
+        "text": "Burada DougBot'taki bir sorunu anlatıyorsun. Programlama ajanı {{name}} sen izlerken resmi depoda düzeltiyor.",
+        "p1": "Bir dal açar, düzeltir, testleri çalıştırır ve pull request'i senin adınla açar.",
+        "p2": "Hiçbir şeyi klonlaman veya koda erişimin olması gerekmez.",
+        "p3": "Birleştirme, incelemeden sonra DougBot'un sahibinde kalır."
+      },
+      "tell": {
+        "title": "En hızlı yoldan anlat",
+        "text": "Ne olduğunu göster. Ne kadar görsel olursa düzeltme o kadar hızlı olur.",
+        "p1": "Yaz ya da mikrofonla sesli mesaj kaydet.",
+        "p2": "Ctrl+V ile ekran görüntüsü yapıştır veya görsel ve videoları sayfanın herhangi bir yerine bırak.",
+        "p3": "Hatayı olurken göstermek için Ekranı kaydet'i kullan."
+      },
+      "proof": {
+        "title": "Sana kanıtı gösterir",
+        "text": "{{name}}'in her adımını canlı görürsün. Sonucun ekran görüntülerini ve videolarını gönderir.",
+        "p1": "Görsel bir hatada öncesini ve sonrasını gönderir.",
+        "p2": "Bir şey doğru değilse konuşmada yanıtla, o da düzeltir.",
+        "p3": "Gerektiğinde senden ekran görüntüsü veya test isteyebilir."
+      },
+      "pulls": {
+        "title": "Pull request'lerin, başlangıçtan canlıya",
+        "text": "Sağdaki panelde senin için açtığı tüm pull request'ler var.",
+        "p1": "Açık: incelemede. Birleştirildi: dağıtım bekleniyor.",
+        "p2": "Canlıda: düzeltme sitede.",
+        "p3": "Altta: sitenin ve Mac, Windows, Android uygulamalarının sürümü."
+      },
+      "sessions": {
+        "title": "Her soruna bir oturum",
+        "text": "Her yeni sorun, bir programlama aracındaki gibi yeni bir oturumda başlar.",
+        "p1": "Başka bir hata için Yeni oturum'u kullan: {{name}} sıfırdan başlar.",
+        "p2": "Önceki oturumlar yeniden açmak için yanda kalır.",
+        "p3": "Bu tur üstteki ? düğmesiyle geri gelir."
+      }
     }
   },
   "feedback": {
