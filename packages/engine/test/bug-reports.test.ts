@@ -3,6 +3,8 @@ import { eq, schema } from "@dougbot/db";
 import {
   bugReportDesk,
   bugReportDeskView,
+  bugReportPulls,
+  clearReportPullCache,
   drainOutbox,
   getMembership,
   hidesBugDesk,
@@ -107,5 +109,91 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
     expect(hidesBugDesk(desk, { ...member, role: "owner" })).toBe(false);
     expect(hidesBugDesk(desk, { ...member, orgId: "other" })).toBe(false);
     expect(hidesBugDesk(null, member)).toBe(false);
+  });
+});
+
+describe('the reporter\'s pull requests, and which reached production (addendum "my pull requests")', () => {
+  test("every one the agent linked, newest first, with GitHub's state and whether the running commit holds its merge", async () => {
+    f = await setup();
+    clearReportPullCache();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const zeca = await addUser(f.db, "zeca");
+    expect(
+      await bugReportPulls(
+        { db: f.db, fetch: (async () => new Response("{}")) as unknown as typeof fetch },
+        desk,
+        zeca.id,
+        "run1",
+      ),
+    ).toEqual([]);
+    const { channelId } = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id);
+    const say = (body: string, at: string, authorType: "agent" | "person" = "agent") =>
+      f.db.insert(schema.messages).values({
+        orgId: f.org.id,
+        channelId,
+        authorType,
+        authorAgentId: authorType === "agent" ? f.agent.id : null,
+        authorUserId: authorType === "person" ? zeca.id : null,
+        body,
+        createdAt: new Date(at),
+      });
+    await say("Abri a PR #7: https://github.com/DougBotAPP/dougbot/pull/7", "2026-11-20T10:00:00Z");
+    await say(
+      "Atualizei a https://github.com/DougBotAPP/dougbot/pull/7 e abri https://github.com/DougBotAPP/dougbot/pull/9",
+      "2026-11-21T10:00:00Z",
+    );
+    await say("E a https://github.com/DougBotAPP/dougbot/pull/12", "2026-11-22T10:00:00Z");
+    await say("Outro repositório: https://github.com/someone/else/pull/3", "2026-11-22T11:00:00Z");
+    // A link the person pasted is not the agent's work.
+    await say("Vi a https://github.com/DougBotAPP/dougbot/pull/40", "2026-11-22T12:00:00Z", "person");
+
+    const asked: string[] = [];
+    const github = async (input: string | URL | Request) => {
+      const path = String(input).replace("https://api.github.com/repos/DougBotAPP/dougbot", "");
+      asked.push(path);
+      const body: Record<string, unknown> = {
+        "/pulls/7": {
+          title: "Login no Safari",
+          state: "closed",
+          merged_at: "2026-11-20T12:00:00Z",
+          merge_commit_sha: "m7",
+        },
+        "/pulls/9": {
+          title: "Menu no celular",
+          state: "closed",
+          merged_at: "2026-11-21T12:00:00Z",
+          merge_commit_sha: "m9",
+        },
+        "/pulls/12": { title: "Upload de vídeo", state: "open", merged_at: null, merge_commit_sha: null },
+        "/compare/m7...run1": { status: "ahead" },
+        "/compare/m9...run1": { status: "diverged" },
+      };
+      return path in body ? Response.json(body[path]) : new Response("not found", { status: 404 });
+    };
+    const pulls = await bugReportPulls({ db: f.db, fetch: github as typeof fetch }, desk, zeca.id, "run1");
+    expect(pulls.map((p) => [p.number, p.state, p.deployed, p.title])).toEqual([
+      [12, "open", null, "Upload de vídeo"],
+      [9, "merged", false, "Menu no celular"],
+      [7, "merged", true, "Login no Safari"],
+    ]);
+    expect(pulls[0]?.url).toBe("https://github.com/DougBotAPP/dougbot/pull/12");
+
+    // Asked again within the cache's time: GitHub isn't.
+    const before = asked.length;
+    await bugReportPulls({ db: f.db, fetch: github as typeof fetch }, desk, zeca.id, "run1");
+    expect(asked.length).toBe(before);
+
+    // A server that doesn't know its commit can't say what is in production; GitHub down reads as unknown.
+    clearReportPullCache();
+    const unknown = await bugReportPulls({ db: f.db, fetch: github as typeof fetch }, desk, zeca.id, null);
+    expect(unknown.find((p) => p.number === 7)?.deployed).toBeNull();
+    clearReportPullCache();
+    const down = await bugReportPulls(
+      { db: f.db, fetch: (async () => new Response("", { status: 503 })) as unknown as typeof fetch },
+      desk,
+      zeca.id,
+      "run1",
+    );
+    expect(down.map((p) => p.state)).toEqual(["unknown", "unknown", "unknown"]);
   });
 });

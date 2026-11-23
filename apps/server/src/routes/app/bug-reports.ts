@@ -1,4 +1,12 @@
-import { bugReportDesk, bugReportDeskView, NotFoundError, openBugReport, TooManyError, voiceOn } from "@dougbot/engine";
+import {
+  bugReportDesk,
+  bugReportDeskView,
+  bugReportPulls,
+  NotFoundError,
+  openBugReport,
+  TooManyError,
+  voiceOn,
+} from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
 import { type AppDeps, createAppRouter, errors, json, requireSession, security } from "./context";
@@ -13,12 +21,9 @@ const BugReportDesk = z
     agent: z.object({ id: z.uuid(), name: z.string(), handle: z.string() }),
     workspace: z.object({ id: z.uuid(), name: z.string() }),
     member: z.boolean().openapi({ description: "Whether the person is already in the workspace." }),
-    channelId: z
-      .uuid()
-      .nullable()
-      .openapi({
-        description: "My DM with the agent, where my reports went: the page shows it. Null before the first.",
-      }),
+    channelId: z.uuid().nullable().openapi({
+      description: "My DM with the agent, where my reports went: the page shows it. Null before the first.",
+    }),
     voice: z.boolean().openapi({
       description:
         "Whether a recording of the person's voice can go with the report: this server makes out speech and the workspace takes voice messages (ADR 0100).",
@@ -33,6 +38,30 @@ const OpenedBugReport = z
     channelId: z.uuid().openapi({ description: "The person's DM with the agent: the files and the report go there." }),
   })
   .openapi("OpenedBugReport");
+
+const ReportPull = z
+  .object({
+    number: z.number().int(),
+    url: z.string(),
+    title: z.string().nullable(),
+    state: z.enum(["open", "closed", "merged", "unknown"]).openapi({
+      description: "From GitHub; `unknown` when GitHub didn't answer.",
+    }),
+    mergedAt: z.string().nullable(),
+    deployed: z.boolean().nullable().openapi({
+      description:
+        "Whether the commit this server runs holds the pull request's merge. Null when it can't say: not merged, or the server doesn't know its commit.",
+    }),
+    linkedAt: z.string().openapi({ description: "When the agent first linked it in my conversation." }),
+  })
+  .openapi("ReportPull");
+
+const ReportPulls = z
+  .object({
+    pulls: z.array(ReportPull),
+    commit: z.string().nullable().openapi({ description: "The commit this server runs (`DOUG_COMMIT`), if known." }),
+  })
+  .openapi("ReportPulls");
 
 /**
  * `/reportabug` (docs/adr/doug-0064-report-a-bug.md): the workspace and the agent this server set aside for bug
@@ -94,6 +123,24 @@ export function bugReportRoutes(deps: AppDeps) {
       if (!(await adapters.rateLimiter.consume(`bug-report:${userId}`, OPENS_PER_HOUR)).allowed)
         throw new TooManyError("Too many reports for now");
       return c.json(await openBugReport({ db, pubsub: adapters.pubsub }, found, userId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/bug-reports/pulls",
+      tags,
+      summary: "My bug reports' pull requests",
+      description:
+        'Every pull request the agent linked in my conversation, newest first, with its state on GitHub and whether it already runs on this server (docs/adr/doug-0064-report-a-bug.md, addendum "my pull requests").',
+      security,
+      responses: { 200: json(ReportPulls), 401: errors[401], 404: errors[404] },
+    }),
+    async (c) => {
+      const commit = config.DOUG_COMMIT || null;
+      const pulls = await bugReportPulls({ db }, desk(), c.get("user").id, commit);
+      return c.json({ pulls, commit }, 200);
     },
   );
 

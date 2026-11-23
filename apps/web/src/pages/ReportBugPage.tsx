@@ -1,4 +1,13 @@
-import { type ConversationSession, newClientId, sessionTitle, useApi, useMe } from "@dougbot/client";
+import {
+  type ConversationSession,
+  newClientId,
+  type ReportPull,
+  runsInChannel,
+  sessionTitle,
+  useApi,
+  useMe,
+  workingSinceOf,
+} from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes } from "@dougbot/client/lib/files";
 import {
@@ -7,6 +16,7 @@ import {
   Composer,
   ComposerFile,
   type ComposerVoice,
+  DougMark,
   EmptyState,
   Icon,
   Logo,
@@ -14,11 +24,14 @@ import {
   type VoiceTake,
 } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/auth/context";
 import { CenteredLayout } from "@/components/AuthLayout";
 import { LoadingLine } from "@/components/Loading";
-import { RealtimeProvider } from "@/realtime/context";
+import { signOutByHand } from "@/hooks/useSignOut";
+import { RealtimeProvider, useStreams } from "@/realtime/context";
 import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
 import "./report-bug.css";
 
@@ -167,49 +180,179 @@ function useReportSessions(conversation: Conversation | null) {
   });
 }
 
-/** The sessions down the side: the current one first, then the earlier ones, each opened with a click. */
+/** "now", "7 min", "3 h": how long ago, as a harness's thread list says it. */
+function useAgo() {
+  const { i18n } = useTranslation();
+  const rel = new Intl.RelativeTimeFormat(i18n.language, { numeric: "auto", style: "narrow" });
+  return (iso: string) => {
+    const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000);
+    const abs = Math.abs(seconds);
+    if (abs < 60) return rel.format(0, "second");
+    if (abs < 3600) return rel.format(Math.round(seconds / 60), "minute");
+    if (abs < 86_400) return rel.format(Math.round(seconds / 3600), "hour");
+    return rel.format(Math.round(seconds / 86_400), "day");
+  };
+}
+
+/** The project's mark in a harness's thread row: the Doug. */
+const Monogram = () => <DougMark size={18} className="t3-mono" />;
+
+/**
+ * The sessions down the side as a coding harness lists its threads (docs/adr/doug-0064-report-a-bug.md, addendum
+ * "the harness's look"): the one the agent is at work in under Working, with its time, the rest under Settled, the
+ * newest first. A click opens one.
+ */
 function ReportSessionList({
   sessions,
   viewing,
   onView,
+  working,
+  pulls,
 }: {
   sessions: ConversationSession[];
   viewing: string | null;
   onView: (session: ConversationSession) => void;
+  /** When the agent started on the current session's work; null while it rests. */
+  working: number | null;
+  pulls: { n: number; url: string }[];
 }) {
-  const { t, i18n } = useTranslation();
-  const day = new Intl.DateTimeFormat(i18n.language, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return (
-    <nav className="harness__sessions" aria-label={t("bugReport.sessions")}>
-      <h2 className="harness__label">{t("bugReport.sessions")}</h2>
-      <ul>
-        {sessions.map((s) => {
-          const key = s.id ?? "first";
-          const open = viewing === null ? s.current : viewing === key;
-          return (
-            <li key={key}>
-              <button
-                type="button"
-                className="harness__session"
-                aria-current={open || undefined}
-                onClick={() => onView(s)}
-              >
-                <span className="harness__session-name">{sessionTitle(s) ?? t("bugReport.untitled")}</span>
-                <span className="harness__session-when">
-                  {s.current ? t("bugReport.current") : day.format(new Date(s.startedAt))}
+  const { t } = useTranslation();
+  const ago = useAgo();
+  const elapsed = useElapsedSince(working);
+  const busy = working === null ? [] : sessions.filter((s) => s.current);
+  const settled = sessions
+    .filter((s) => !busy.includes(s))
+    .sort((a, b) => (b.endedAt ?? b.startedAt).localeCompare(a.endedAt ?? a.startedAt));
+  const row = (s: ConversationSession, live: boolean) => {
+    const key = s.id ?? "first";
+    const open = viewing === null ? s.current : viewing === key;
+    return (
+      <li key={key}>
+        <button
+          type="button"
+          className="t3-thread"
+          data-live={live || undefined}
+          aria-current={open || undefined}
+          onClick={() => onView(s)}
+        >
+          {live ? (
+            <>
+              <span className="t3-thread__meta">
+                <Monogram />
+                <span className="t3-thread__project">DougBotAPP/dougbot</span>
+                <span className="t3-thread__working">
+                  <Icon name="spinner" size={14} />
+                  {t("bugReport.groupWorking")} {clock(Math.floor(elapsed / 1000))}
                 </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+              </span>
+              <span className="t3-thread__name">{sessionTitle(s) ?? t("bugReport.untitled")}</span>
+              {pulls.length > 0 && (
+                <span className="t3-thread__branch">
+                  <Icon name="pullRequest" size={14} />#{pulls.at(-1)?.n}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="t3-thread__line">
+              <Monogram />
+              <span className="t3-thread__name">{sessionTitle(s) ?? t("bugReport.untitled")}</span>
+              <span className="t3-thread__when">
+                {s.current ? t("bugReport.current") : ago(s.endedAt ?? s.startedAt)}
+              </span>
+            </span>
+          )}
+        </button>
+      </li>
+    );
+  };
+  return (
+    <nav className="t3-groups" aria-label={t("bugReport.sessions")}>
+      {busy.length > 0 && (
+        <section className="t3-group">
+          <h2 className="t3-group__head">
+            <span>{t("bugReport.groupWorking")}</span>
+            <span className="t3-group__count">{busy.length}</span>
+          </h2>
+          <ul>{busy.map((s) => row(s, true))}</ul>
+        </section>
+      )}
+      {settled.length > 0 && (
+        <section className="t3-group">
+          <h2 className="t3-group__head">
+            <span>{t("bugReport.groupSettled")}</span>
+            <span className="t3-group__count">{settled.length}</span>
+          </h2>
+          <ul>{settled.map((s) => row(s, false))}</ul>
+        </section>
+      )}
     </nav>
   );
+}
+
+/** Milliseconds since `from`, ticking each second; 0 without one. */
+function useElapsedSince(from: number | null): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (from === null) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [from]);
+  return from === null ? 0 : Math.max(0, now - from);
+}
+
+/** When the agent started on what it does now in this conversation, from its live runs; null while it rests. */
+function useWorkingSince(channelId: string): number | null {
+  // A number, not the runs: the list redraws only when the start moves.
+  const since = useStreams((s) => {
+    const starts = runsInChannel(s, channelId)
+      .filter((r) => ACTIVE_RUN.has(r.status))
+      .map((r) => workingSinceOf(r) ?? 0);
+    return starts.length > 0 ? Math.min(...starts) : -1;
+  });
+  // A run that doesn't say when it started counts from when this page first saw it.
+  const seen = useRef<number | null>(null);
+  if (since < 0) {
+    seen.current = null;
+    return null;
+  }
+  if (since > 0) return since;
+  seen.current ??= Date.now();
+  return seen.current;
+}
+const ACTIVE_RUN = new Set(["queued", "running", "waiting_approval", "thinking"]);
+
+/** The list, fed by the conversation's socket for who is at work; outside one (no conversation yet), at rest. */
+function LiveSessionList(props: Omit<Parameters<typeof ReportSessionList>[0], "working"> & { channelId: string }) {
+  const { channelId, ...rest } = props;
+  return <ReportSessionList {...rest} working={useWorkingSince(channelId)} />;
+}
+
+/** Where a pull request is, as the reporter reads it: open, merged and waiting for the deploy, in production, closed. */
+export function pullStage(pr: ReportPull): "open" | "merged" | "deployed" | "closed" | "unknown" {
+  if (pr.state === "merged") return pr.deployed ? "deployed" : "merged";
+  return pr.state;
+}
+
+/**
+ * The server's list (every session, with GitHub's state) and what the shown session linked that it doesn't know yet
+ * (just posted, or GitHub not asked again), newest first.
+ */
+export function mergePulls(known: ReportPull[], linked: { n: number; url: string }[]): ReportPull[] {
+  const have = new Set(known.map((p) => p.number));
+  const fresh = linked
+    .filter((p) => !have.has(p.n))
+    .map(
+      (p): ReportPull => ({
+        number: p.n,
+        url: p.url,
+        title: null,
+        state: "unknown",
+        mergedAt: null,
+        deployed: null,
+        linkedAt: new Date().toISOString(),
+      }),
+    );
+  return [...fresh, ...known];
 }
 
 /**
@@ -235,7 +378,24 @@ export function ReportBugPage() {
   const [pulls, setPulls] = useState<{ n: number; url: string }[]>([]);
   /** On a phone, the sessions open over the page. */
   const [side, setSide] = useState(false);
+  /** The panel on the right (repository, pull requests, who reported), as a harness's; open on a wide screen. */
+  const [panel, setPanel] = useState(
+    () => typeof window === "undefined" || !window.matchMedia || window.matchMedia("(min-width: 1101px)").matches,
+  );
   const me = useMe().data?.user;
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const [leaving, setLeaving] = useState(false);
+  /** Sair: out of the account, then back to this page, which asks for a sign-in and returns here after it. */
+  const leave = async () => {
+    setLeaving(true);
+    try {
+      await signOutByHand(auth, queryClient);
+      await navigate({ to: "/reportabug" });
+    } finally {
+      setLeaving(false);
+    }
+  };
 
   const add = (more: File[]) => {
     setFiles((now) => [
@@ -294,6 +454,19 @@ export function ReportBugPage() {
   const conversation: Conversation | null =
     opened ?? (desk.data?.channelId ? { orgId: desk.data.workspace.id, channelId: desk.data.channelId } : null);
   const sessions = useReportSessions(conversation);
+  const pullsQuery = useQuery({
+    queryKey: ["bug-report-pulls"],
+    queryFn: () => api.system.bugReportPulls(),
+    enabled: Boolean(conversation),
+    refetchInterval: 60_000,
+  });
+  const pullsKey = pulls.map((p) => p.n).join(",");
+  // A pull request newly linked in the conversation: ask the server again, for its state on GitHub.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the numbers are what changes
+  useEffect(() => {
+    if (pullsKey) void queryClient.invalidateQueries({ queryKey: ["bug-report-pulls"] });
+  }, [pullsKey]);
+  const allPulls = mergePulls(pullsQuery.data?.pulls ?? [], pulls);
   const list = sessions.data ?? [];
   const current = list.find((s) => s.current) ?? null;
   const shownSession = viewing === null ? current : (list.find((s) => (s.id ?? "first") === viewing) ?? current);
@@ -397,92 +570,109 @@ export function ReportBugPage() {
     (fresh0 || !conversation ? t("bugReport.newSession") : t("bugReport.title"));
   const showTimeline = conversation !== null && !fresh0;
 
-  return (
-    <div className="harness" data-side={side || undefined}>
-      <aside className="harness__side">
-        <div className="harness__brand">
+  const sessionList = list.length > 0 && conversation && (
+    <LiveSessionList
+      channelId={conversation.channelId}
+      sessions={list}
+      viewing={viewing}
+      pulls={pulls}
+      onView={(picked) => {
+        setViewing(picked.current ? null : (picked.id ?? "first"));
+        setSide(false);
+      }}
+    />
+  );
+
+  const layout = (
+    <div className="t3" data-side={side || undefined} data-panel={panel || undefined}>
+      <aside className="t3-side">
+        <div className="t3-side__top">
           <Logo size={20} />
-          <span>{t("bugReport.title")}</span>
+          <span className="t3-side__brand">{t("bugReport.title")}</span>
         </div>
-        <Button
+        <button
           type="button"
-          variant="primary"
-          icon="pen"
+          className="t3-side__new"
           disabled={!canStartFresh || busy || fresh.isPending}
           onClick={() => (earlier ? setViewing(null) : fresh.mutate())}
         >
-          {t("bugReport.newSession")}
-        </Button>
-        {list.length > 0 && (
-          <ReportSessionList
-            sessions={list}
-            viewing={viewing}
-            onView={(picked) => {
-              setViewing(picked.current ? null : (picked.id ?? "first"));
-              setSide(false);
-            }}
-          />
-        )}
+          <Icon name="pen" size={16} />
+          <span>{t("bugReport.newSession")}</span>
+        </button>
+        <div className="t3-side__list">{sessionList}</div>
         {me && (
-          <div className="harness__me">
-            <span className="harness__me-name">{me.name}</span>
-            <span className="harness__muted">{me.email}</span>
+          <div className="t3-side__me">
+            <span className="t3-side__avatar" aria-hidden="true">
+              {(me.name || me.email).slice(0, 1).toUpperCase()}
+            </span>
+            <span className="t3-side__who">
+              <span className="t3-side__name">{me.name}</span>
+              <span className="t3-side__email">{me.email}</span>
+            </span>
+            <button
+              type="button"
+              className="t3-icon"
+              aria-label={t("auth.signOut")}
+              title={t("auth.signOut")}
+              disabled={leaving}
+              onClick={() => void leave()}
+            >
+              <Icon name="power" size={16} />
+            </button>
           </div>
         )}
       </aside>
       {side && (
-        <button
-          type="button"
-          className="harness__scrim"
-          aria-label={t("common.close")}
-          onClick={() => setSide(false)}
-        />
+        <button type="button" className="t3-scrim" aria-label={t("common.close")} onClick={() => setSide(false)} />
       )}
-      <main className="harness__main" data-dragging={dropping || undefined}>
-        <header className="harness__head">
-          <Button
+      <main className="t3-main" data-dragging={dropping || undefined}>
+        <header className="t3-head">
+          <button
             type="button"
-            size="sm"
-            variant="ghost"
-            icon="sidebar"
-            className="harness__menu"
+            className="t3-icon t3-head__menu"
             aria-label={t("bugReport.sessions")}
             onClick={() => setSide(true)}
-          />
-          <h1 className="harness__title">{title}</h1>
-          <span className="harness__repo">
-            <Icon name="repo" size={14} />
-            DougBotAPP/dougbot
+          >
+            <Icon name="sidebar" size={16} />
+          </button>
+          <span className="t3-crumb">
+            <Monogram />
+            <span className="t3-crumb__project">DougBotAPP/dougbot</span>
           </span>
-          {pulls.map((pr) => (
-            <a key={pr.n} className="harness__pull" href={pr.url} target="_blank" rel="noreferrer">
-              <Icon name="pullRequest" size={14} />
-              {t("bugReport.pullRequest", { n: pr.n })}
-            </a>
-          ))}
+          <span className="t3-crumb__sep" aria-hidden="true">
+            /
+          </span>
+          <h1 className="t3-head__title">{title}</h1>
+          <button
+            type="button"
+            className="t3-icon t3-head__panel"
+            aria-label={t("bugReport.panel")}
+            aria-pressed={panel}
+            onClick={() => setPanel((on) => !on)}
+          >
+            <Icon name="sidebar" size={16} />
+          </button>
         </header>
-        <div className="harness__scroll">
+        <div className="t3-scroll">
           {showTimeline && conversation ? (
-            <RealtimeProvider orgId={conversation.orgId}>
-              <ReportTimeline
-                key={shownSession ? (shownSession.id ?? "first") : "all"}
-                conversation={conversation}
-                session={shownSession}
-                agentName={agent.name}
-                onPulls={setPulls}
-              />
-            </RealtimeProvider>
+            <ReportTimeline
+              key={shownSession ? (shownSession.id ?? "first") : "all"}
+              conversation={conversation}
+              session={shownSession}
+              agentName={agent.name}
+              onPulls={setPulls}
+            />
           ) : (
-            <div className="harness__hero">
+            <div className="t3-hero">
               <h2>{t("bugReport.emptyTitle")}</h2>
-              <p className="harness__muted">{t("bugReport.emptyText", { name: agent.name })}</p>
+              <p>{t("bugReport.emptyText", { name: agent.name })}</p>
             </div>
           )}
         </div>
-        <footer className="harness__foot">
+        <footer className="t3-dock">
           {earlier && shownSession ? (
-            <div className="harness__earlier">
-              <p className="harness__muted">{t("bugReport.earlier")}</p>
+            <div className="t3-earlier">
+              <p>{t("bugReport.earlier")}</p>
               <div className="ac-acts">
                 <Button
                   type="button"
@@ -500,39 +690,47 @@ export function ReportBugPage() {
             </div>
           ) : (
             <>
-              <Composer
-                value={text}
-                onChange={setText}
-                onSend={submit}
-                label={t("bugReport.title")}
-                placeholder={t(showTimeline ? "bugReport.askMore" : "bugReport.ask")}
-                sendLabel={t("bugReport.send")}
-                attachLabel={t("bugReport.attach")}
-                plusLabel={t("bugReport.attach")}
-                onFiles={add}
-                attachments={chips}
-                canSendEmpty={files.length > 0}
-                sendBlocked={busy || screen.recording}
-                disabled={busy}
-                voice={voice}
-              />
-              <div className="ac-acts harness__tools">
-                {canRecord() &&
-                  (screen.recording ? (
-                    <Button type="button" size="sm" variant="danger" icon="stop" onClick={screen.stop}>
-                      {t("bugReport.stop", { time: clock(screen.seconds) })}
-                    </Button>
-                  ) : (
-                    <Button type="button" size="sm" icon="video" disabled={busy} onClick={() => void screen.start()}>
-                      {t("bugReport.record")}
-                    </Button>
-                  ))}
-                <span className="harness__muted" aria-live="polite">
-                  {busy && files.length > 0 && sent < files.length
-                    ? t("bugReport.sending", { done: sent, total: files.length })
-                    : t("bugReport.dropAnywhere")}
-                </span>
+              <div className="t3-composer">
+                <Composer
+                  value={text}
+                  onChange={setText}
+                  onSend={submit}
+                  label={t("bugReport.title")}
+                  placeholder={t(showTimeline ? "bugReport.askMore" : "bugReport.ask")}
+                  sendLabel={t("bugReport.send")}
+                  attachLabel={t("bugReport.attach")}
+                  plusLabel={t("bugReport.attach")}
+                  onFiles={add}
+                  attachments={chips}
+                  canSendEmpty={files.length > 0}
+                  sendBlocked={busy || screen.recording}
+                  disabled={busy}
+                  voice={voice}
+                />
+                <div className="t3-composer__extras">
+                  {canRecord() &&
+                    (screen.recording ? (
+                      <button type="button" className="t3-chip" data-tone="danger" onClick={screen.stop}>
+                        <Icon name="stop" size={14} />
+                        {t("bugReport.stop", { time: clock(screen.seconds) })}
+                      </button>
+                    ) : (
+                      <button type="button" className="t3-chip" disabled={busy} onClick={() => void screen.start()}>
+                        <Icon name="video" size={14} />
+                        {t("bugReport.record")}
+                      </button>
+                    ))}
+                  <span className="t3-chip t3-chip--still">
+                    <Icon name="brainClaudeCode" size={14} />
+                    {agent.name}
+                  </span>
+                </div>
               </div>
+              <p className="t3-dock__hint" aria-live="polite">
+                {busy && files.length > 0 && sent < files.length
+                  ? t("bugReport.sending", { done: sent, total: files.length })
+                  : t("bugReport.dropAnywhere")}
+              </p>
               {screen.failed && <Alert>{t("bugReport.recordFailed")}</Alert>}
               {notice && <Alert>{t(notice === "blocked" ? "voice.blockedWeb" : `voice.${notice}`)}</Alert>}
               {send.isError && <Alert>{errorText(t, send.error, i18n.language)}</Alert>}
@@ -543,11 +741,63 @@ export function ReportBugPage() {
           )}
         </footer>
         {dropping && (
-          <div className="harness__drop" aria-hidden="true">
+          <div className="t3-drop" aria-hidden="true">
             <span>{t("bugReport.dropHere")}</span>
           </div>
         )}
       </main>
+      <aside className="t3-panel" aria-label={t("bugReport.panel")}>
+        <div className="t3-card">
+          <div className="t3-card__group">
+            <a className="t3-row" href="https://github.com/DougBotAPP/dougbot" target="_blank" rel="noreferrer">
+              <Icon name="repo" size={16} />
+              <span className="t3-row__text">{t("bugReport.repository")}</span>
+              <Icon name="external" size={14} />
+            </a>
+            <span className="t3-row">
+              <Icon name="brainClaudeCode" size={16} />
+              <span className="t3-row__text">{agent.name} · Claude Code</span>
+            </span>
+          </div>
+          <div className="t3-card__group">
+            <h2 className="t3-card__label">{t("bugReport.myPulls")}</h2>
+            {allPulls.length === 0 ? (
+              <p className="t3-card__empty">{t("bugReport.noPulls")}</p>
+            ) : (
+              <ul className="t3-pulls">
+                {allPulls.map((pr) => {
+                  const stage = pullStage(pr);
+                  return (
+                    <li key={pr.number}>
+                      <a className="t3-row t3-pull" href={pr.url} target="_blank" rel="noreferrer">
+                        <Icon name={stage === "open" ? "pullRequest" : "merge"} size={16} />
+                        <span className="t3-row__text">
+                          <span className="t3-pull__num">{t("bugReport.pullRequest", { n: pr.number })}</span>
+                          {pr.title && <span className="t3-pull__title">{pr.title}</span>}
+                          <span className="t3-pull__stage" data-stage={stage}>
+                            {t(`bugReport.pullStage.${stage}`)}
+                          </span>
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {me && (
+            <div className="t3-card__group">
+              <span className="t3-row">
+                <Icon name="person" size={16} />
+                <span className="t3-row__text">
+                  {t("bugReport.reportedBy")} <strong>{me.name}</strong>
+                </span>
+              </span>
+            </div>
+          )}
+        </div>
+      </aside>
     </div>
   );
+  return conversation ? <RealtimeProvider orgId={conversation.orgId}>{layout}</RealtimeProvider> : layout;
 }

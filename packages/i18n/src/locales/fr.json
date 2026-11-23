@@ -22614,7 +22614,21 @@
     "plan": "Plan",
     "output": "Sortie",
     "emptyTitle": "Qu’est-ce qui ne marche pas ?",
-    "emptyText": "Décrivez le bug, collez des captures ou enregistrez votre écran. {{name}} ouvre une branche dans le dépôt, corrige et vous livre la pull request."
+    "emptyText": "Décrivez le bug, collez des captures ou enregistrez votre écran. {{name}} ouvre une branche dans le dépôt, corrige et vous livre la pull request.",
+    "groupWorking": "En cours",
+    "groupSettled": "Terminées",
+    "panel": "Détails de la session",
+    "repository": "Voir le dépôt",
+    "reportedBy": "Signalé par",
+    "myPulls": "Vos pull requests",
+    "noPulls": "Aucune pull request pour l’instant. Quand l’agent en ouvre une pour vous, elle apparaît ici.",
+    "pullStage": {
+      "open": "Ouverte, en revue",
+      "merged": "Fusionnée, en attente du déploiement",
+      "deployed": "En production",
+      "closed": "Fermée sans fusion",
+      "unknown": "Voir sur GitHub"
+    }
   },
   "feedback": {
     "mark": "Beta",

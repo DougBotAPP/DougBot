@@ -21218,7 +21218,21 @@
     "plan": "계획",
     "output": "출력",
     "emptyTitle": "무엇이 고장 났나요?",
-    "emptyText": "버그를 설명하고, 스크린샷을 붙이거나 화면을 녹화하세요. {{name}}이(가) 저장소에 브랜치를 만들어 고치고 풀 리퀘스트를 전달합니다."
+    "emptyText": "버그를 설명하고, 스크린샷을 붙이거나 화면을 녹화하세요. {{name}}이(가) 저장소에 브랜치를 만들어 고치고 풀 리퀘스트를 전달합니다.",
+    "groupWorking": "작업 중",
+    "groupSettled": "완료",
+    "panel": "세션 세부 정보",
+    "repository": "저장소 보기",
+    "reportedBy": "보고자",
+    "myPulls": "내 풀 리퀘스트",
+    "noPulls": "아직 풀 리퀘스트가 없습니다. 에이전트가 열면 여기에 표시됩니다.",
+    "pullStage": {
+      "open": "열림, 검토 중",
+      "merged": "병합됨, 배포 대기 중",
+      "deployed": "프로덕션 반영",
+      "closed": "병합 없이 닫힘",
+      "unknown": "GitHub에서 보기"
+    }
   },
   "feedback": {
     "mark": "Beta",
