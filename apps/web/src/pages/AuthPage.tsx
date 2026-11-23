@@ -520,10 +520,10 @@ export function AuthPage({
   // Which server this signs in to, on every step, with Change: the desktop app's window of servers (it keeps several,
   // and the same screen on another one looks the same, ADR 0158), or on the web "Onde fica o seu workspace?". Said
   // once the server said whether it is the Cloud (and, in the app, whether it is the app's own).
-  // DougBot: on the web, a server of one's own names itself and offers no Change. "Onde fica o seu workspace?"
-  // recommends agentes.chat Cloud, another product for the people this server is for; it stays where the page is the
-  // Cloud's own. The desktop app keeps its window of servers.
-  const changes = desktop ? desktopPicksServer() : cloudHere === true;
+  // Change is on every server's sign-in, on the web too: whoever runs a server of one's own must be able to point
+  // this page at it from wherever they land, not only from the Cloud's page. On a server of one's own the sheet opens
+  // on "No seu servidor", with this address filled in; the desktop app keeps its window of servers.
+  const changes = desktop ? desktopPicksServer() : true;
   const serverLine = cloudHere !== undefined && placeKnown && (
     <p className="auth__place">
       <Icon name={local ? "computer" : cloudHere ? "cloud" : "globe"} size={14} />
