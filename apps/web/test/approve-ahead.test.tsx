@@ -6,6 +6,7 @@ setupDom();
 import type { ApiClient, Routine } from "@dougbot/client";
 import { nextLabel } from "@dougbot/client/lib/format";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { fullRequest } from "./approval-open";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -56,7 +57,7 @@ describe("an action approved ahead, in the conversation", () => {
   test("its request says it approves a future action, and when it runs by itself", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(withAhead("pending")) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    const card = await fullRequest("Pedido de autorização");
     expect(card.querySelector(".ap-ask__ahead")?.textContent).toBe(
       `Aprova uma ação futura: roda sozinha ${WHEN}, sem pedir de novo`,
     );
@@ -67,7 +68,7 @@ describe("an action approved ahead, in the conversation", () => {
     const state = withAhead("approved");
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = screen().getByRole("group", { name: "Pedido aprovado" });
+    const card = await fullRequest("Pedido aprovado");
     expect(card.textContent).toContain(`Agendado para ${WHEN}`);
     await click(within(card).getByRole("button", { name: "Cancelar" }));
     expect(state.calls.filter((c) => c.method === "approvals.cancel").map((c) => c.args)).toEqual([
@@ -103,7 +104,7 @@ describe("actions approved ahead, on one shared card", () => {
     await settle(4);
     // Two waiting requests of one kind fold into one run; unfolded, each still says it for itself.
     await click(
-      within(screen().getByRole("group", { name: "Pedido de autorização" })).getByRole("button", {
+      within(await fullRequest("Pedido de autorização")).getByRole("button", {
         name: "Ver cada um",
       }),
     );

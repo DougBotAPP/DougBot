@@ -13,15 +13,22 @@ RUN install -d -o bun -g bun /data/files
 COPY . .
 RUN bun install --frozen-lockfile \
  && bun run --filter '@dougbot/web' build \
- && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
+ && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
+ && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
+# The runner under both its names (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md).
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
+# The commit this image was built from (`--build-arg DOUG_COMMIT=$(git rev-parse HEAD)`): the owner's update button
+# compares it with the newest published image (docs/adr/doug-0063-update-from-the-app.md). Last, so it never costs the
+# layers above their cache.
+ARG DOUG_COMMIT=""
 ENV NODE_ENV=production \
     WEB_DIR=/app/apps/web/dist \
-    PORT=3000
+    PORT=3000 \
+    DOUG_COMMIT=$DOUG_COMMIT
 USER bun
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=120s \

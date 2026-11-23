@@ -79,7 +79,7 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
   for (const end of [...ends, all.length]) {
     await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
   }
-  // This instance's own columns and tables (Zim), outside Drizzle's journal so the project's migrations keep their numbers.
+  // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
   if (upTo === undefined) for (const statement of EXTRA_COLUMNS) await session.execute(sql.raw(statement));
 }
 
@@ -1065,6 +1065,24 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // The Doug team's material kept by reference (docs/adr/doug-0063-protected-house-material.md): the template an agent
+  // runs with and the house skill a row is, whose text only the server reads when it builds a prompt.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "house_template" text`,
+  `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "house_skill" text`,
+  // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"): one link, one person,
+  // only the token's hash kept.
+  `CREATE TABLE IF NOT EXISTS "bug_report_invites" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "token_hash" text NOT NULL UNIQUE,
+    "label" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "used_at" timestamp with time zone,
+    "used_by_user_id" text REFERENCES "users"("id") ON DELETE set null,
+    "revoked_at" timestamp with time zone,
+    "last_seen_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

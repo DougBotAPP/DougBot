@@ -2,7 +2,7 @@
 
 The self-host setup for [DougBot](https://github.com/DougBotAPP/dougbot), the open-source
 workspace for people and AI agents. One command in an empty directory takes you to a running
-instance: by default on your Tailscale network, at `https://agentes.<your-tailnet>.ts.net` with a
+instance: by default on your Tailscale network, at `https://dougbot.<your-tailnet>.ts.net` with a
 real certificate, no domain and no open port.
 
 ```sh
@@ -57,17 +57,17 @@ removes the old one's container.
 
 ## For scripts and AI agents
 
-Every answer is a flag or an `AGENTES_SETUP_<OPTION>` variable (`--tailscale-key` is
-`AGENTES_SETUP_TAILSCALE_KEY`). With `--json` nothing is asked, stdout gets one JSON object (the
+Every answer is a flag or an `DOUGBOT_SETUP_<OPTION>` variable (`--tailscale-key` is
+`DOUGBOT_SETUP_TAILSCALE_KEY`). With `--json` nothing is asked, stdout gets one JSON object (the
 address, the app link, health and next steps, or the failed check and its fix), and progress goes to
 stderr.
 Without a terminal, answers are read from stdin one per line, and an empty line or the end of the
 input takes the default.
-`--typesafe-key` (or `AGENTES_SETUP_TYPESAFE_KEY`) adds your TypeSafe key for Jev after checking
+`--typesafe-key` (or `DOUGBOT_SETUP_TYPESAFE_KEY`) adds your TypeSafe key for Jev after checking
 it. Without it, the app asks the owner after setup.
 
 ```sh
-AGENTES_SETUP_TAILSCALE_KEY='tskey-client-…' npx -y @dougbot/setup --network tailscale --email skip --json
+DOUGBOT_SETUP_TAILSCALE_KEY='tskey-client-…' npx -y @dougbot/setup --network tailscale --email skip --json
 ```
 
 Exit code 0: done; 1: a check failed; 2: a wrong option.

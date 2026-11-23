@@ -29,8 +29,8 @@ const day = (n: number) => plusDays(TODAY, n);
 const summary = (admin: boolean) =>
   ({
     id: ORG,
-    name: "Time Zim",
-    slug: "zim",
+    name: "Estúdio Farol",
+    slug: "farol",
     role: admin ? "owner" : "member",
     mode: "team",
     permissions: admin ? ["administrator", "assign_work", "post"] : ["assign_work", "post"],
@@ -70,13 +70,13 @@ const member = (userId: string, name: string, role: string) => ({
   timezone: "America/Sao_Paulo",
 });
 const MEMBERS = [
-  member(ME, "Gabriel Zim", "owner"),
+  member(ME, "Ana Ribeiro", "owner"),
   member(ANA, "Ana Souza", "member"),
   member(LEO, "Leonardo Albuquerque Figueiredo", "member"),
 ];
 
-const FONTES = { name: "Fontes", color: "rose" };
-const LEXEER = { name: "LEXEER", color: "sky" };
+const FONTES = { name: "Ipê", color: "rose" };
+const CAFE_AURORA = { name: "Café Aurora", color: "sky" };
 const FIVE = { name: "Five Rings", color: "amber" };
 let n = 100;
 const t = (
@@ -104,13 +104,13 @@ const AGENDA_TASKS = [
     due: null,
   }),
   t(["agent", "a-rosa"], "Lâmina 21 do Investor Pool", { project: FIVE, due: day(1) }),
-  t(["agent", "a-rosa"], "Ajustar paleta do guia de marca", { project: LEXEER, due: day(2) }),
+  t(["agent", "a-rosa"], "Ajustar paleta do guia de marca", { project: CAFE_AURORA, due: day(2) }),
   t(["agent", "a-rosa"], "Thumbnails dos 3 cortes da live", { project: FONTES, due: day(3) }),
-  t(["agent", "a-rosa"], "Mockups do site novo", { project: LEXEER, due: day(4) }),
+  t(["agent", "a-rosa"], "Mockups do site novo", { project: CAFE_AURORA, due: day(4) }),
   t(["agent", "a-rosa"], "Banner do evento de dezembro", { due: day(5) }),
   t(["person", ANA], "Aprovar roteiro do reel de bastidores", { project: FIVE, due: day(-2) }),
   t(["person", ANA], "Revisar proposta da Connor & Michelle", { status: "in_review", project: FIVE, due: TODAY }),
-  t(["person", ANA], "Mandar briefing para o fotógrafo", { project: LEXEER, due: day(2) }),
+  t(["person", ANA], "Mandar briefing para o fotógrafo", { project: CAFE_AURORA, due: day(2) }),
   t(["agent", "a-sony"], "Exportar o 1080p dos cortes de terça", {
     status: "in_progress",
     project: FONTES,
@@ -119,7 +119,7 @@ const AGENDA_TASKS = [
   }),
   t(["agent", "a-sony"], "Legendas em inglês", { project: FONTES, due: day(1) }),
   t(["person", ME], "Fechar orçamento de dezembro", { status: "in_progress", due: day(1) }),
-  t(["person", ME], "Ligar para o cliente da LEXEER", { project: LEXEER, due: day(3) }),
+  t(["person", ME], "Ligar para o cliente do Café Aurora", { project: CAFE_AURORA, due: day(3) }),
   t(["person", LEO], "Conferir contratos do trimestre com o jurídico antes da assinatura", { due: day(6) }),
   t(["agent", "a-mark"], "Relatório semanal de anúncios", { status: "in_progress", project: FIVE, due: null }),
 ];
@@ -150,7 +150,7 @@ type Answers = Record<string, (...args: unknown[]) => unknown>;
 function answers(admin: boolean, empty: boolean): Answers {
   return {
     "account.me": () => ({
-      user: { id: ME, name: "Gabriel Zim", email: "gabriel@zim.com", image: null },
+      user: { id: ME, name: "Ana Ribeiro", email: "ana@farol.example", image: null },
       organizations: [summary(admin)],
     }),
     "agents.list": () => AGENTS,

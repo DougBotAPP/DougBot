@@ -47,7 +47,7 @@ export function AgentePerfil() {
       face={{ look: ROSA, mode: "run" }}
       name="ROSA"
       what="Designer de apresentações"
-      state={{ text: "Trabalhando · Capa da Fontes", tone: "working" }}
+      state={{ text: "Trabalhando · Capa do Ipê", tone: "working" }}
       actions={[
         { key: "call", icon: "handset", label: t("mobile.agentLite.call"), onPress: noop },
         { key: "tasks", icon: "checkc", label: t("mobile.agentLite.tasks"), onPress: noop },
@@ -64,7 +64,7 @@ export function AgentePerfil() {
           sub: t("mobile.agentLite.doneAt", { time: "15:10" }),
           onPress: noop,
         },
-        { key: "b", icon: "clock", title: "Capa da Fontes", sub: t("mobile.agentLite.inProgress"), onPress: noop },
+        { key: "b", icon: "clock", title: "Capa do Ipê", sub: t("mobile.agentLite.inProgress"), onPress: noop },
       ]}
       todayEmpty=""
       talk={{ label: t("mobile.agentLite.talk"), onPress: noop }}

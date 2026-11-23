@@ -436,12 +436,16 @@
   flex: none;
 }
 
-/* The call bar of a call with one agent: at the top, the conversation in sight under it. */
+/* The call bar of a call with one agent: at the top, the conversation in sight under it; dragged anywhere by the
+   person (--float-x/--float-y from useFloatDrag). */
 .lv-callbar {
   position: fixed;
   top: 104px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(calc(-50% + var(--float-x, 0px)), var(--float-y, 0px));
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   z-index: var(--z-floating);
   display: flex;
   align-items: center;
@@ -454,6 +458,12 @@
   border: 1px solid var(--line-strong);
   color: var(--ink);
   box-shadow: var(--raised-2);
+}
+.lv-callbar[data-dragging] {
+  cursor: grabbing;
+}
+.lv-callbar button {
+  cursor: pointer;
 }
 .lv-callbar__face {
   --lv-level: 0;

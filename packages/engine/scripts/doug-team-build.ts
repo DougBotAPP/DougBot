@@ -1,6 +1,7 @@
 /**
- * `bun run doug-team:build` (docs/adr/doug-0030-time-doug.md): the Doug team's material, `src/doug-team/agents/*.md` and
- * `src/doug-team/skills/<slug>/SKILL.md`, written into `src/doug-team/files.gen.ts` as text, so the server reads it
+ * `bun run doug-team:build` (docs/adr/doug-0030-time-doug.md): the Doug team's roster, `src/doug-team/agents/*.md` and
+ * `src/doug-team/skills/<slug>/SKILL.md` (frontmatter only: the texts are kept out of this repository and given to the
+ * server at boot, docs/adr/doug-0063-protected-house-material.md §5), written into `src/doug-team/files.gen.ts` as text, so the server reads it
  * from its own bundle and never from a folder beside it. `test/doug-team.test.ts` fails while the generated file
  * differs from what this writes.
  */

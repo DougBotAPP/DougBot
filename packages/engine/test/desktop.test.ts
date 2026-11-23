@@ -661,7 +661,7 @@ describe("folders and tools on the machine (protocol 10)", () => {
         bodyParams: {
           path: "/Users/ana/Documents",
           computer: "MacBook",
-          command: "agentes-runner folders allow /Users/ana/Documents --agent dev",
+          command: "dougbot-runner folders allow /Users/ana/Documents --agent dev",
         },
         machineAccess: { requestId: asked?.id, decision: "pending" },
       },
@@ -850,7 +850,7 @@ describe("folders and tools on the machine (protocol 10)", () => {
       "/Users/sam/Projects is outside your folder. Only the person at Sam's Mac can allow /Users/sam/Projects, in the DougBot app there (Preferences › Folders): tell them, or work inside your own folder.",
     );
     expect(notAllowedMessage("Box", detail, "/srv", false, { os: "linux", executors: {} })).toContain(
-      "with `agentes-runner folders allow /srv` there",
+      "with `dougbot-runner folders allow /srv` there",
     );
     expect(notAllowedMessage("Sam's Mac", "Cursor is turned off on this computer", undefined, false, mac)).toBe(
       "Cursor is turned off on this computer. On Sam's Mac, only the person at it can allow folders or turn tools on: tell them.",

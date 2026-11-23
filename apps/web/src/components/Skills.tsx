@@ -1572,6 +1572,7 @@ export function SkillSheet({
             {via && <ViaLine>{via}</ViaLine>}
             {manages && <SourceUpdate skill={s} />}
             {manages && <AgentImprove skill={s} />}
+            {s.house && <p className="muted">{t("skills.house")}</p>}
             {editing ? <EditSkill skill={s} onDone={() => setEditing(false)} /> : <Markdown source={s.body} />}
           </div>
           <nav className="skill-sheet__files" aria-label={t("skills.files")}>

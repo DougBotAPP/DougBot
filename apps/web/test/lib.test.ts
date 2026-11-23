@@ -168,7 +168,7 @@ describe("format (pt-BR, machine numbers precise)", () => {
       ...Array.from({ length: 12 }, (_, i) => `App ${i}`),
     ];
     const facts = {
-      org: "Zim",
+      org: "Café Aurora",
       role: null,
       granted: namesText(t, apps, NAMES_SHOWN),
       suggested: null,

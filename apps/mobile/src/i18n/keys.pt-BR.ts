@@ -102,6 +102,14 @@ export const mobilePtBR = {
       allow: "Permitir câmera",
       settings: "Abrir Ajustes",
     },
+    /** A primeira tela de Entrar: o QR code do computador traz o servidor certo e a conta. */
+    qr: {
+      title: "Já usa o DougBot no computador?",
+      scan: "Escanear QR code",
+      /** `settings` e `pair`: os nomes que o site mostra (Configurações, Parear celular). */
+      where: "No computador: sua foto › {{settings}} › {{pair}}",
+      email: "Entrar com e-mail",
+    },
   },
   org: {
     noneTitle: "Você ainda não está em um workspace",

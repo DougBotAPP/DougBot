@@ -438,7 +438,7 @@ describe("Configurações → Computadores: the workspace's own computer", () =>
     expect(screen().queryByRole("combobox", { name: "Computador de Ada" })).toBeNull();
     cleanup();
 
-    await readyWorkspace(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    await readyWorkspace(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`);
     const work = document.querySelector(".agp-workcard") as HTMLElement;
     // Nothing to pick, so no cell for it: the page's computer entry says how the computer is.
     expect(work.textContent).not.toContain("Trabalha no");
@@ -539,7 +539,7 @@ describe("Configurações → Computadores: the workspace's own computer", () =>
 
 describe("an agent's computer while the workspace's is on its way", () => {
   test("the page's computer entry says why it waits: Como trabalha has no cell for it", async () => {
-    await open(`/org/${ORG_ID}/agents/${ADA_ID}`, { state: "waiting", reason: "capacity" });
+    await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { state: "waiting", reason: "capacity" });
     const work = document.querySelector(".agp-workcard") as HTMLElement;
     expect(work.textContent).not.toContain("Trabalha no");
     const entry = screen().getByRole("region", { name: "Computador da Ada" });
@@ -549,7 +549,7 @@ describe("an agent's computer while the workspace's is on its way", () => {
   });
 
   test("once ready, the page's computer entry is the agent's: no cell to change, no line saying it waits", async () => {
-    await readyWorkspace(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    await readyWorkspace(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`);
     const work = document.querySelector(".agp-workcard") as HTMLElement;
     expect(work.textContent).not.toContain("Trabalha no");
     expect(screen().getByRole("region", { name: "Computador da Ada" })).toBeTruthy();
@@ -596,19 +596,19 @@ describe("a computer connected in system mode (each agent its own user)", () => 
     expect(system).toContain("Cada agente trabalha com o próprio usuário, na própria pasta.");
     expect(system).not.toContain("/root/agentes");
     expect(system).toContain("Liberar é no próprio computador, no Terminal dele, como administrador:");
-    expect(system).toContain("sudo agentes-runner folders allow <pasta> --agent <agente>");
-    expect(system).not.toContain("app do agentes.chat");
+    expect(system).toContain("sudo dougbot-runner folders allow <pasta> --agent <agente>");
+    expect(system).not.toContain("app do DougBot");
 
     // One user for every agent: the folder it was connected from is theirs, and the Terminal needs no sudo.
     const single = await page(laptop.id);
     expect(single).toContain("Pasta: /home/ana/agentes");
     expect(single).toContain("Liberar é no próprio computador, no Terminal dele:");
     expect(single).not.toContain("sudo");
-    expect(single).not.toContain("app do agentes.chat");
+    expect(single).not.toContain("app do DougBot");
 
     // A Mac keeps the app first, the terminal as the way without it.
     const onMac = await page(mac.id);
-    expect(onMac).toContain("abra o app do agentes.chat nele (Preferências → Pastas).");
+    expect(onMac).toContain("abra o app do DougBot nele (Preferências → Pastas).");
     expect(onMac).toContain("Sem o app? No terminal do computador:");
   });
 });

@@ -102,7 +102,7 @@
   background: var(--side-hover);
 }
 
-.tvd-drop:focus-visible {
+html:not([data-pointer]) .tvd-drop:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -184,7 +184,7 @@
   background: var(--side-hover);
 }
 
-.tvd-video__head:focus-visible {
+html:not([data-pointer]) .tvd-video__head:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

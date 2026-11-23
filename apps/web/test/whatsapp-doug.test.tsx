@@ -26,7 +26,7 @@ const numberOf = (over: Partial<WhatsAppAccount> = {}): WhatsAppAccount => ({
   label: "Comercial",
   status: "connected",
   phone: "5511911112222",
-  pushName: "Zim",
+  pushName: "Ana",
   qr: null,
   people: [],
   agentId: null,

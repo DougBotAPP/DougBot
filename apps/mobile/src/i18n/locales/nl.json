@@ -81,6 +81,12 @@
       "cameraText": "Hij wordt alleen gebruikt om de QR-code te lezen.",
       "allow": "Camera toestaan",
       "settings": "Instellingen openen"
+    },
+    "qr": {
+      "title": "Gebruik je DougBot al op een computer?",
+      "scan": "QR-code scannen",
+      "where": "Op de computer: je foto › {{settings}} › {{pair}}",
+      "email": "Inloggen met e-mail"
     }
   },
   "org": {

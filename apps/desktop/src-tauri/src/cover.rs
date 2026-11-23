@@ -76,6 +76,8 @@ pub fn attach(app: &AppHandle, window: &tauri::Window) -> tauri::Result<()> {
             // the web view under it, and drops the color.
             .transparent(!cfg!(target_os = "windows"))
             .background_color(ground)
+            // A drop belongs to the site under it, never to the cover (main_window.rs disables the site's own).
+            .disable_drag_drop_handler()
             .auto_resize();
         // An init script can run before `<html>` exists (WebView2 does): set it now when it does, else as soon as the
         // document is parsed.

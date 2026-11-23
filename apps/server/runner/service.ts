@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { DEFAULT_AGENT_UID_RANGE, pairedConfig, runnerHome, updateConfig } from "./config";
 import { thisRunner } from "./launch";
+import { RUNNER_COMMAND } from "./names";
 import type { ScopeKind } from "./scope-gate";
 import { xmlEscape } from "./xml";
 
-export const SERVICE_NAME = "agentes-runner";
+export const SERVICE_NAME = RUNNER_COMMAND;
 export const LAUNCHD_LABEL = "chat.agentes.runner";
 export const WINDOWS_TASK = "agentes-runner";
 export const SYSTEM_UNIT_PATH = `/etc/systemd/system/${SERVICE_NAME}.service`;
@@ -370,10 +371,10 @@ export function startUserUnit(
 }
 
 /** What an install says once its service started, or was asked to restart when idle. */
-const startedLine = (file: string, how: "started" | "asked") =>
+const startedLine = (_file: string, how: "started" | "asked") =>
   how === "asked"
-    ? `Installed ${file}. The runner restarts into it once nothing runs there.`
-    : `Installed ${file} and started it.`;
+    ? "The runner's service is installed. The runner restarts into it once nothing runs there."
+    : "The runner's service is installed and running.";
 
 /** Writes the launchd agent (`launchdPlistPath`) and loads it again. Says what failed and returns false. */
 export function startLaunchAgent(
@@ -630,7 +631,7 @@ export function installSystemService(io: SystemServiceIo): number {
   }
   if (!start) print(`Installed ${file} (not started).`);
   else if (!paired) {
-    print(`Installed ${file}. Connect this computer first (agentes-runner pair --server <url>), then start it:`);
+    print(`Installed ${file}. Connect this computer first (${RUNNER_COMMAND} pair --server <url>), then start it:`);
     print(`  systemctl enable --now ${SERVICE_NAME}`);
   } else {
     print(startedLine(file, asks ? "asked" : "started"));

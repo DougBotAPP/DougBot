@@ -603,7 +603,7 @@ export async function invokeWithChip(
                   name: use.name,
                   isError: outcome.output.isError === true,
                   external: def?.external === true,
-                  content: outcome.output.content,
+                  content: outcome.output.shownContent ?? outcome.output.content,
                   data: outcome.output.data ?? null,
                 }),
                 outcome: stepOutcome({ isError: outcome.output.isError === true, data: outcome.output.data ?? null }),

@@ -82,7 +82,7 @@ async function number(extra: Partial<WhatsAppAgentDeps> = {}) {
   const post = (payload: unknown) => handleWhatsAppEvent(deps, secret, payload);
   await post({
     event: "Connected",
-    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" },
+    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" },
     instanceId: "instance-1",
   });
   await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentId: f.agent.id, agentOn: true });
