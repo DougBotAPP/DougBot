@@ -202,7 +202,7 @@ describe("in the channel", () => {
     state.messages.push(
       // The right hand stopped it at my word: its name, never "Você parou", and Continuar still mine (the latest, so
       // the agent has not gone on after it).
-      fromAda("m-lodi", "Comecei o relatório.\n\n_Stopped by Lodi for Walter._", "r-lodi", 1, {
+      fromAda("m-lodi", "Comecei o relatório.\n\n_Stopped by Doug for Walter._", "r-lodi", 1, {
         canceled: {
           byUserId: "u-walter",
           byAgentId: "00000000-0000-4000-8000-0000000000a9",

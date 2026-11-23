@@ -40032,6 +40032,9 @@
   "errors.artifact.notInDrive": {
     "value": "This lives only in its conversation, so it can't be shared."
   },
+  "errors.artifact.timeZone": {
+    "value": "Choose a time zone from the list (the region's name, never an offset)."
+  },
   "errors.kanban.name": {
     "value": "Give it a name."
   },

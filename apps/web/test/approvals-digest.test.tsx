@@ -36,7 +36,7 @@ const ask = (state: FakeState, id: string, detail: string, routine: boolean): Ap
   return a;
 };
 
-/** Lodi's digest card in its DM listing `ids`. */
+/** Doug's digest card in its DM listing `ids`. */
 const withDigest = (state: FakeState, ids: string[]) => {
   withRightHand(state);
   seedDm(state, { type: "agent", id: LODI_ID });

@@ -195,6 +195,10 @@ describe("the tools on top", () => {
     await choose(dialog, "Propostas de melhoria", "Em Mais");
     expect(sent(state).at(-1)).toEqual(["proposals", null]);
     expect(state.sidebarItems).toEqual({ wiki: "always", drive: "always", waiting: "always" });
+    // Back on its default: the tool leaves the saved choices.
+    await choose(dialog, "Wiki", "Em Mais");
+    expect(sent(state).at(-1)).toEqual(["wiki", null]);
+    expect(state.sidebarItems).toEqual({ drive: "always", waiting: "always" });
 
     expect(reset.disabled).toBe(false);
     await click(reset);
@@ -358,7 +362,6 @@ describe("the tools on top", () => {
           "approvals",
           "proposals",
           "threads",
-          "drive",
           "issues",
           "kanban",
           "wiki",
@@ -408,6 +411,7 @@ describe("the tools on top", () => {
         "proposals",
         "threads",
         "issues",
+        "kanban",
         "drive",
         "kanban",
         "wiki",

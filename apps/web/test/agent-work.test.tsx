@@ -270,7 +270,7 @@ describe("a thread's chip", () => {
     // Work lives in Tarefas (ADR doug-0018): the Threads page is a channel's, from its header's "Threads (N)".
     await renderApp(`/org/${ORG_ID}/threads?channel=${ENG_ID}`, { api });
     await settle(8);
-    const tags = [...screen().getByRole("main").querySelectorAll(".ac-chip")].map((c) => c.textContent);
+    const tags = [...screen().getByRole("main").querySelectorAll(".thread-row__state")].map((c) => c.textContent);
     expect(tags).toContain("Na fila");
     expect(tags).toContain("Esperando o computador");
     expect(tags).not.toContain("Trabalhando");

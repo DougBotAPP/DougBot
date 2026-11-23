@@ -840,6 +840,8 @@ describe("Configurações → Importar e exportar", () => {
   });
 
   test("Grok Bot and ChatGPT dots: the same request in each app's own words, and a reply lands on its own card", async () => {
+    // Doug opens dark; the maker's light file is what a light theme draws.
+    localStorage.setItem("agentes.theme", "light");
     await go();
     await click(button("Grok Bot"), 2);
     await click(radio("Só o pedido"), 2);

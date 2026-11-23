@@ -14098,6 +14098,7 @@ html:not([data-pointer]) button.ac-typing__step:focus-visible {
    leaves it on its side (the kit's popover cap: a fixed one could cut it under that room, layer-room-css.test.ts). */
 .ac-typing__steps.ac-popover {
   width: min(420px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
   padding: var(--space-1);
   overflow-y: auto;
 }

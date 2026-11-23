@@ -53,7 +53,8 @@ describe("the agent's look", () => {
       return;
     }
     expect(a.getAttribute("data-eyes")).toBe("happy");
-    expect(a.style.getPropertyValue("--av-top")).toBeTruthy();
+    // Each agent now draws as its own bot face, in its color (`--bot-cor`), not on the old canvas.
+    expect(a.style.getPropertyValue("--bot-cor")).toBeTruthy();
     expect(a.getAttribute("data-accessory")).toBe("crown");
     // The engine draws the agent on its canvas.
     expect(a.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
@@ -95,10 +96,12 @@ describe("the agent's name and role", () => {
     const trigger = screen().getAllByRole("button", { name: "Mais ações" })[0] as HTMLElement;
     trigger.focus();
     await key(trigger, "Enter");
-    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar nome e função" }));
-    await settle(4);
+    // The lean front's menu opens Ajustes; the name and role edit in Configurações, saved together.
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Ajustes" }));
+    await settle(6);
     expect(document.body.textContent).toContain("É como todo mundo vê o agente. O @ acompanha o nome.");
-    // The name edits in place: the menu opens its field.
+    // The name edits in place: the value is a button that opens its field.
+    await click(screen().getByRole("button", { name: /^Editar nome/ }));
     const name = screen().getByLabelText("Nome") as HTMLInputElement;
     await act(async () => fireEvent.change(name, { target: { value: "Ada Lovelace" } }));
     await act(async () => fireEvent.keyDown(name, { key: "Enter" }));
