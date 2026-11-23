@@ -508,6 +508,8 @@ export interface ApiClient {
     bugReportPulls(): Promise<ReportPulls>;
     /** Spends a `/reportabug` invitation on me: I join the bug reports' workspace, for good. */
     claimBugInvite(token: string): Promise<{ outcome: "joined" | "member" }>;
+    /** Come into the bug reports' workspace, no invitation needed (403 `bug_report.invite_only` once revoked). */
+    enterBugDesk(): Promise<{ outcome: "joined" | "member" }>;
     /** The other partner developers on the page now; asking keeps me on the list (members only). */
     bugDeskNow(): Promise<BugDeskPeer[]>;
     /**

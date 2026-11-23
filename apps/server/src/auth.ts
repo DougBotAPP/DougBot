@@ -109,10 +109,11 @@ export function createAuth(deps: {
   const emailAllowed = async (kind: "reset-email" | "verify-email", email: string) =>
     (await rateLimiter.consume(`${kind}:${sha256(email.toLowerCase())}`, EMAILS_PER_ADDRESS)).allowed;
 
-  const policy = signupPolicy(config);
   // An invitation link never opens sign-up (ADR 0068): only an email invitation to that address, or an early-access
   // link sent to it (ADR 0078), does.
   const assertSignupAllowed = async (email: string, access: string | null) => {
+    // Read on each sign-up: the desk's settings decide one of its ways in.
+    const policy = signupPolicy(config);
     const admission = await signupAdmission(db, email, policy, { access });
     if (admission) {
       // An address an account just left stays held for it, so "This wasn't me" can put it back (`email-change.ts`).
@@ -1091,6 +1092,7 @@ export function signupPolicy(config: Config): SignupPolicy {
     allowSignup: config.ALLOW_SIGNUP,
     ownerByLink: Boolean(config.OWNER_CLAIM_SHA256 || config.OWNER_KEY_SHA256),
     hostComputer: Boolean(config.HOST_COMPUTER_TOKEN),
+    bugDesk: Boolean(config.BUG_REPORTS_ORG_ID && config.BUG_REPORTS_AGENT_ID),
   };
 }
 

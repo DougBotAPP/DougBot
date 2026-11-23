@@ -96,8 +96,8 @@ export function reporterTopic(person: { name: string; email: string }): string {
 }
 
 /**
- * Opens a report for someone already in the desk's workspace (they came in through an invitation, `claimBugInvite`;
- * anyone else is refused with `bug_report.invite_only`) and gets their DM with the agent, opened as they would open it, so the
+ * Opens a report for someone in the desk's workspace (through an invitation, `claimBugInvite`, or coming in now,
+ * `enterBugDesk`; someone revoked is refused with `bug_report.invite_only`) and gets their DM with the agent, opened as they would open it, so the
  * agent's audience still decides. Its topic says who reported (`reporterTopic`). The page then uploads the files to that
  * DM and posts the report there.
  */
@@ -107,10 +107,8 @@ export async function openBugReport(
   userId: string,
 ): Promise<{ orgId: string; agentId: string; channelId: string }> {
   const { db } = deps;
-  // By invitation only (addendum "by invitation"): whoever isn't in the workspace came without one, or before it.
-  if (!(await getMembership(db, userId, desk.orgId))) {
-    throw new ForbiddenError("Bug reports here are by invitation", "bug_report.invite_only");
-  }
+  // Open to anyone signed in (addendum "open to anyone"): whoever isn't in yet comes in now, unless revoked.
+  await enterBugDesk(db, desk, userId);
   const channel = await openDm(db, userId, desk.orgId, { agentId: desk.agentId }, { pubsub: deps.pubsub });
   const [person] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
   const topic = person ? reporterTopic(person) : null;
@@ -310,6 +308,42 @@ export async function claimBugInvite(
       .where(eq(bugReportInvites.id, invite.id));
     return "joined" as const;
   });
+}
+
+/**
+ * `/reportabug` open to anyone signed in (docs/adr/doug-0064-report-a-bug.md, addendum "open to anyone"): whoever
+ * comes in becomes a member of the desk's workspace, with a row of their own among the invitations (no label, already
+ * used), so the operator's panel lists them, follows them and can revoke them as any partner. Someone revoked stays
+ * out (`bug_report.invite_only`). `member` when they were in already.
+ */
+export async function enterBugDesk(
+  db: Database,
+  desk: BugReportDesk,
+  userId: string,
+  now = new Date(),
+): Promise<"joined" | "member"> {
+  if (await getMembership(db, userId, desk.orgId)) return "member";
+  const rows = await db
+    .select({ revokedAt: bugReportInvites.revokedAt })
+    .from(bugReportInvites)
+    .where(and(eq(bugReportInvites.orgId, desk.orgId), eq(bugReportInvites.usedByUserId, userId)));
+  if (rows.length > 0 && rows.every((r) => r.revokedAt !== null)) {
+    throw new ForbiddenError("Your access to bug reports was removed", "bug_report.invite_only");
+  }
+  await db.transaction(async (tx) => {
+    await joinOrganization(tx, desk.orgId, userId, "member");
+    if (rows.length === 0)
+      await tx.insert(bugReportInvites).values({
+        id: Bun.randomUUIDv7(),
+        orgId: desk.orgId,
+        tokenHash: inviteHash(randomBytes(24).toString("base64url")),
+        label: null,
+        usedAt: now,
+        usedByUserId: userId,
+        lastSeenAt: now,
+      });
+  });
+  return "joined";
 }
 
 /** DougBot's Android build while Google Play doesn't list it (the APK the apps' download pages offer). */

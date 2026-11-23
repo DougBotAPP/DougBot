@@ -452,7 +452,19 @@ export function ReportBugPage() {
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("convite"),
   );
   const claim = useMutation({
-    mutationFn: (token: string) => api.system.claimBugInvite(token),
+    // An invitation first, when the address has one; else, or when it is spent or unknown, the open door
+    // (addendum "open to anyone"): only someone revoked stays out.
+    mutationFn: async (token: string | null) => {
+      if (token) {
+        try {
+          return await api.system.claimBugInvite(token);
+        } catch (error) {
+          const code = error instanceof ApiError ? error.code : null;
+          if (code !== "bug_report.invite_used" && code !== "bug_report.invite_invalid") throw error;
+        }
+      }
+      return api.system.enterBugDesk();
+    },
     onSuccess: async () => {
       dropInviteFromAddress();
       await queryClient.invalidateQueries({ queryKey: ["bug-report-desk"] });
@@ -461,7 +473,7 @@ export function ReportBugPage() {
   const outside = desk.data ? !desk.data.member : false;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page knows the person is outside
   useEffect(() => {
-    if (invite && outside && claim.isIdle) claim.mutate(invite);
+    if (outside && claim.isIdle) claim.mutate(invite);
   }, [invite, outside]);
   const tour = useTour(Boolean(desk.data?.member));
   const [text, setText] = useState("");
@@ -613,7 +625,7 @@ export function ReportBugPage() {
 
   if (outside) {
     const code = claim.error instanceof ApiError ? claim.error.code : null;
-    const checking = Boolean(invite) && (claim.isIdle || claim.isPending);
+    const checking = claim.isIdle || claim.isPending;
     return (
       <CenteredLayout narrow>
         {checking ? (

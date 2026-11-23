@@ -36,10 +36,6 @@ test("bug reports: someone from outside comes in through an invitation, then ope
     voice: false,
   });
 
-  // By invitation only (addendum "by invitation"): without one the door is shut.
-  const shut = await zeca("/api/app/bug-reports", { json: {} });
-  expect(shut.status).toBe(403);
-  expect(((await shut.json()) as { error: { code: string } }).error.code).toBe("bug_report.invite_only");
   const [invite] = await createBugInvites(t.db, { orgId, agentId }, ["Zeca"]);
   const bad = await zeca("/api/app/bug-reports/invites/claim", { json: { token: "not-the-invitation" } });
   expect(bad.status).toBe(404);
@@ -111,4 +107,21 @@ test("bug reports: on a closed server, the invitation itself opens sign-up for w
     headers: { "x-early-access": token },
   });
   expect(again.status).toBe(403);
+});
+
+test("bug reports: open to anyone, a new Google or password account on a closed server comes in without an invitation", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, agentId } = await seedOrg(owner);
+  Object.assign(t.config, { BUG_REPORTS_ORG_ID: orgId, BUG_REPORTS_AGENT_ID: agentId });
+  const bia = browser(t);
+  const body = { json: { email: "bia@example.com", password: "correct horse battery", name: "Bia" } };
+  expect((await bia("/api/auth/sign-up/email", body)).status).toBe(403);
+  expect((await bia("/api/auth/sign-up/email", { ...body, headers: { "x-early-access": "reportabug" } })).status).toBe(
+    200,
+  );
+  expect(await (await bia("/api/app/bug-reports/enter", { json: {} })).json()).toEqual({ outcome: "joined" });
+  expect(await (await bia("/api/app/bug-reports")).json()).toMatchObject({ member: true });
+  expect((await bia("/api/app/bug-reports", { json: {} })).status).toBe(200);
 });

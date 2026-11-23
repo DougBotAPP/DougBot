@@ -9,6 +9,7 @@ import {
   clearReportPullCache,
   createBugInvites,
   drainOutbox,
+  enterBugDesk,
   getMembership,
   hidesBugDesk,
   listBugInvites,
@@ -59,10 +60,6 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
       workspace: { id: f.org.id, name: f.org.name },
       member: false,
       channelId: null,
-    });
-    // Without an invitation the door is shut (addendum "by invitation").
-    await expect(openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id)).rejects.toMatchObject({
-      code: "bug_report.invite_only",
     });
     const [invite] = await createBugInvites(f.db, desk, ["Zeca"]);
     expect(await claimBugInvite(f.db, desk, zeca.id, invite?.token ?? "")).toBe("joined");
@@ -356,5 +353,33 @@ describe('an invitation opens sign-up where it is closed (addendum "by invitatio
     expect(await signupAdmission(f.db, "outro@example.com", closed, { access: one?.token })).toBeNull();
     await revokeBugInvites(f.db, desk);
     expect(await signupAdmission(f.db, "rita@example.com", closed, { access: two?.token })).toBeNull();
+  });
+});
+
+describe('open to anyone (addendum "open to anyone")', () => {
+  test("whoever signs in comes in, listed for the operator; revoked, they stay out; the desk's word opens sign-up", async () => {
+    f = await setup();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const rita = await addUser(f.db, "rita");
+    expect(await enterBugDesk(f.db, desk, rita.id)).toBe("joined");
+    expect(await enterBugDesk(f.db, desk, rita.id)).toBe("member");
+    const noGitHub = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+    const [row] = await listBugInvites({ db: f.db, fetch: noGitHub }, desk, null);
+    expect(row).toMatchObject({ label: null, state: "accepted", person: { id: rita.id } });
+    // A report opens straight away for someone new.
+    const bia = await addUser(f.db, "bia");
+    expect((await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, bia.id)).orgId).toBe(f.org.id);
+
+    await revokeBugInvite({ db: f.db }, desk, row?.id ?? "");
+    await expect(enterBugDesk(f.db, desk, rita.id)).rejects.toMatchObject({ code: "bug_report.invite_only" });
+    await expect(openBugReport({ db: f.db, pubsub: f.pubsub }, desk, rita.id)).rejects.toMatchObject({
+      code: "bug_report.invite_only",
+    });
+
+    const closed = { allowSignup: false, ownerByLink: false };
+    expect(await signupAdmission(f.db, "novo@example.com", closed, { access: "reportabug" })).toBeNull();
+    expect(
+      await signupAdmission(f.db, "novo@example.com", { ...closed, bugDesk: true }, { access: "reportabug" }),
+    ).toBe("bug_desk");
   });
 });

@@ -62,14 +62,18 @@ export const invitationMailProof = (value: unknown): string | undefined =>
  * bug reports' invitation's (`/reportabug?convite=`, 32), which opens sign-up the same way (mirrors `early-access.ts`).
  */
 export const earlyAccessToken = (value: unknown): string | undefined =>
-  typeof value === "string" && /^(?:[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/.test(value) ? value : undefined;
+  typeof value === "string" && /^(?:reportabug|[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/.test(value) ? value : undefined;
 
-/** The invitation a sign-in on its way to `/reportabug?convite=` carries, as the token that opens sign-up for it. */
+/**
+ * What a sign-in on its way to `/reportabug` carries to open sign-up: its invitation (`?convite=`), else the desk's
+ * own word, `reportabug`, open to anyone (mirrors `BUG_DESK_ACCESS`, docs/adr/doug-0064-report-a-bug.md).
+ */
 export function bugInviteAccess(redirect: string | undefined): string | undefined {
   if (!redirect) return undefined;
   try {
     const url = new URL(redirect, "http://x");
-    return url.pathname === "/reportabug" ? earlyAccessToken(url.searchParams.get("convite")) : undefined;
+    if (url.pathname !== "/reportabug") return undefined;
+    return earlyAccessToken(url.searchParams.get("convite")) ?? "reportabug";
   } catch {
     return undefined;
   }
