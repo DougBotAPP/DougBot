@@ -22,6 +22,7 @@ import {
   workspacePath,
 } from "@dougbot/adapters";
 import { and, eq, isNull, schema } from "@dougbot/db";
+import { ADMIN_DOOR, ADMIN_DOOR_MISSING, ADMIN_TOOL, adminDoorMissing, adminTicket } from "./admin-commands";
 import { getAgentCached } from "./agents";
 import { DRAFT_INPUT, FOLDER_INPUT, fileLanded, SHARED_DRIVE_INPUT } from "./artifact-tools";
 import {
@@ -91,6 +92,7 @@ import {
 } from "./machines";
 import { missionOfRun, type RunMission, runActsForMission } from "./mission-context";
 import { recordTaskFinished } from "./operator-events";
+import { can, getMembership } from "./organizations";
 import { isRightHandId } from "./right-hand";
 import { machineScope, runSeatId, seatIdOf } from "./right-hand-seats";
 import { routineKeysAllowed, routineKeysLent } from "./routine-keys";
@@ -611,6 +613,8 @@ export function createSandboxToolSource(
     pubsub?: PubSub;
     /** The Vault (ADR 0144): `run_code` takes saved keys (`keys`) for one command. Without it, no `keys`. */
     vault?: VaultDeps;
+    /** `ADMIN_COMMAND_KEY` (docs/adr/doug-0064-admin-commands.md): `run_as_admin` is offered only with it. */
+    adminCommandKey?: string;
   },
 ): ToolSource {
   /**
@@ -681,6 +685,68 @@ export function createSandboxToolSource(
     const hit = held.find((f) => f === inFolder || inFolder === "" || f.startsWith(`${inFolder}/`));
     if (hit) throw new Error(`${path || "The workspace"} holds a secret (${hit}); it stays on the computer.`);
   };
+
+  /**
+   * `run_as_admin` (docs/adr/doug-0064-admin-commands.md): one bash script as the computer's administrator, always on
+   * one card (`asksByChoice`, never "Aprovar sempre", whatever the agent's approvals), run only after a person who
+   * controls computers approved it: the server signs that exact script for that computer, once, and the computer's
+   * administrator door checks it before running it as root.
+   */
+  const adminTool = (master: string, maxTimeout: number): ToolDefinition => ({
+    name: ADMIN_TOOL,
+    description: `Run a bash script as this computer's administrator (root): for what your own user can't do, such as a command another system user runs (\`sudo -u <user> …\` inside the script), a system service or a file under /etc or /srv. Every call shows one approval card with the script and your \`why\`; it runs once, the moment someone who controls computers approves, and you get its output. Never ask the person to run a command themselves: this is the way. Write the whole step in one script; it has no terminal, so answer a prompt in the script itself (\`printf 'confirmo\\n' | …\`). At most ${maxTimeout} s.`,
+    scope: SANDBOX_SCOPE,
+    sensitive: true,
+    readsOutside: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        script: { type: "string", minLength: 1, maxLength: SANDBOX_LIMITS.codeChars },
+        timeout_seconds: { type: "integer", minimum: 1, maximum: maxTimeout },
+      },
+      required: ["script"],
+      additionalProperties: false,
+    },
+    describe: (input) => ({ title: "Run as administrator", detail: str(input.script).slice(0, 2000) }),
+    async execute(input, ctx) {
+      if (!ctx.approved || !ctx.approvedBy)
+        return { content: "Not run: a person approves every administrator command on its card.", isError: true };
+      try {
+        const membership = await getMembership(ctx.db, ctx.approvedBy, ctx.orgId);
+        if (!membership || !can(membership, "control_computers"))
+          return {
+            content:
+              "Not run: whoever approved it doesn't control this workspace's computers. Ask again: an owner or an admin who controls computers approves it.",
+            isError: true,
+            data: { code: "admin.approver" },
+          };
+        const script = str(input.script);
+        const timeout = timeoutOf(input, Math.min(300, maxTimeout), maxTimeout);
+        const started = Date.now();
+        const result = await run(
+          ctx,
+          async (computer) => {
+            const ticket = adminTicket({ master, machineId: computer.machineId, script, timeoutSeconds: timeout });
+            const file = `.agentes/admin-${ticket.nonce}.json`;
+            await computer.provider.writeFile(computer.id, file, new TextEncoder().encode(JSON.stringify(ticket)));
+            const r = await execLive(ctx, computer, {
+              command: `sudo -n ${ADMIN_DOOR} ${file}; s=$?; rm -f ${file}; exit $s`,
+              timeoutSeconds: timeout + 15,
+              approved: true,
+            });
+            await auditMachineExec(ctx, computer, `admin: ${script}`, r, []);
+            return r;
+          },
+          { label: "Running as administrator" },
+        );
+        if (result.exitCode !== 0 && adminDoorMissing(result.stderr))
+          return { content: ADMIN_DOOR_MISSING, isError: true, data: { code: "admin.no_door" } };
+        return execOutput("run_as_admin", result, Math.round((Date.now() - started) / 1000), timeout);
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  });
 
   const pathProp = { type: "string", minLength: 1, maxLength: 300, description: "Path inside the workspace" };
   /** `computer` where the workspace has devices besides the agent's own (bring your own devices). */
@@ -956,6 +1022,9 @@ export function createSandboxToolSource(
         }
       },
     },
+    ...(deps.adminCommandKey && computerInfo.kind === "machine" && computerInfo.execAllowed
+      ? [adminTool(deps.adminCommandKey, maxTimeout)]
+      : []),
     ...(deps.vault ? [makeKeyTool(deps.vault)] : []),
     requestSecretTool({
       scope: SANDBOX_SCOPE,

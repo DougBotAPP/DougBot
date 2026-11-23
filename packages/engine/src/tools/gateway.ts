@@ -9,6 +9,7 @@ import {
 } from "@dougbot/adapters";
 import { startInFlight } from "@dougbot/adapters/in-flight";
 import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
 import { getAgentCached } from "../agents";
 import {
@@ -198,7 +199,14 @@ export async function rememberKinds(
 }
 
 /** Our own tools whose job is asking a person: the agent chose to ask, so one that never asks still does. */
-const ASKING_TOOLS = new Set(["request_approval", REQUEST_PERMISSION_TOOL, "send_feedback", "contact_support"]);
+// `run_as_admin` too (docs/adr/doug-0064-admin-commands.md): root on a computer is always one person's yes.
+const ASKING_TOOLS = new Set([
+  "request_approval",
+  REQUEST_PERMISSION_TOOL,
+  "send_feedback",
+  "contact_support",
+  ADMIN_TOOL,
+]);
 export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   tool.connectionId ? tool.name === "request_branch_push" && serverGitTool(tool) : ASKING_TOOLS.has(tool.name);
 
@@ -1136,7 +1144,14 @@ export function createToolGateway(deps: {
         }
         return ranBefore(row ?? approval);
       }
-      output = await run(tool, approval.params, { ...ctx, toolUseId, approved: true }, 1);
+      // Who approved it, for a tool that checks the decider may (`run_as_admin`); never from a call's input.
+      const approvedBy = approval.decidedByUserId ?? undefined;
+      output = await run(
+        tool,
+        approval.params,
+        { ...ctx, toolUseId, approved: true, ...(approvedBy ? { approvedBy } : {}) },
+        1,
+      );
       outside = readsOutsideText(tool, output);
       // Team actions (ADR 0064): what a person approved and went out is the team's too. Not of a person's own
       // connection: the record is told to anyone's run on the agent.

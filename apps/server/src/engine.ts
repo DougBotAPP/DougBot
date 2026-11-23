@@ -678,6 +678,8 @@ export function buildEngine(o: EngineOptions) {
         pubsub: adapters.pubsub,
         // Saved keys for one command (`run_code` with `keys`, ADR 0144).
         vault,
+        // Approved commands as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
+        ...(config.ADMIN_COMMAND_KEY ? { adminCommandKey: config.ADMIN_COMMAND_KEY } : {}),
       }),
       // Phones through connected computers and waiting for a device (bring your own devices).
       createDeviceToolSource({
