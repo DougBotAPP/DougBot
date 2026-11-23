@@ -602,7 +602,7 @@ export function mediaPollHandler(deps: MediaDeps): JobHandler {
     const id = String(job.payload.generationId ?? "");
     const orgId = job.orgId ?? "";
     const row = await rowOf(deps.db, orgId, id);
-    if (!row || row.status !== "running" || !deps.zimMedia) return;
+    if (row?.status !== "running" || !deps.zimMedia) return;
     let generation: MediaGeneration;
     try {
       generation = await deps.zimMedia.generation(orgId, id);

@@ -770,7 +770,10 @@ export const portProblem = (value: string): string | null =>
  * What the managed flags write into .env: OWNER_CLAIM_SHA256 when it differs, and an operator token only when .env has
  * none, so a run again changes nothing and the panel's token stays the one it read.
  */
-export function managedEntries(content: string | null, p: { ownerClaim?: string; operatorPort?: string; invite?: string }) {
+export function managedEntries(
+  content: string | null,
+  p: { ownerClaim?: string; operatorPort?: string; invite?: string },
+) {
   return {
     ...(p.invite && envValue(content, "TELEMETRY_INVITE") !== p.invite ? { TELEMETRY_INVITE: p.invite } : {}),
     ...(p.ownerClaim && envValue(content, "OWNER_CLAIM_SHA256") !== p.ownerClaim
