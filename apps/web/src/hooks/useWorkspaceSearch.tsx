@@ -73,9 +73,7 @@ export function useWorkspaceSearch(lazy = false) {
   const words = useMemo(() => searchWords(t), [t]);
   const places = useMemo<SearchPlace[]>(
     () => [
-      ...(channels.data ?? [])
-        .filter((c) => c.isMember)
-        .map((c) => ({ id: c.id, name: c.name, ...(c.displayName?.trim() ? { label: c.displayName.trim() } : {}) })),
+      ...(channels.data ?? []).filter((c) => c.isMember).map((c) => ({ id: c.id, name: c.name })),
       ...(dms.data ?? []).map((d) => ({ id: d.channelId, name: d.with.name, dm: true })),
     ],
     [channels.data, dms.data],

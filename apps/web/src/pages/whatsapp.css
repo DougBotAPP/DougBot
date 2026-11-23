@@ -80,8 +80,12 @@
   min-height: 0;
   gap: 2px;
   padding: 0 var(--space-2) var(--space-2);
-  /* The kit's scrollbar (components.css): no browser's of its own. */
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.wa-side__list:hover {
+  scrollbar-color: var(--line2) transparent;
 }
 .wa-side__wait,
 .wa-conv__wait {
@@ -134,7 +138,7 @@
 .wa-chat[data-active="true"] {
   background: var(--chosen-bg);
 }
-html:not([data-pointer]) .wa-chat:focus-visible {
+.wa-chat:focus-visible {
   outline: 2px solid var(--agent);
   outline-offset: -2px;
 }
@@ -241,13 +245,9 @@ html:not([data-pointer]) .wa-chat:focus-visible {
   overflow-wrap: anywhere;
   font-size: var(--text-lg);
 }
-/* The number (or who answers) on one line, cut at its end when the header is narrow (a phone). */
 .wa-conv__phone {
-  overflow: hidden;
   color: var(--muted);
   font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .wa-conv__phone[data-agent="on"] {
   color: var(--agent);
@@ -287,6 +287,11 @@ html:not([data-pointer]) .wa-chat:focus-visible {
   min-height: 0;
   overflow-y: auto;
   background: var(--sunken);
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.wa-conv__scroll:hover {
+  scrollbar-color: var(--line2) transparent;
 }
 .wa-conv__list {
   display: flex;
@@ -440,58 +445,42 @@ a.wa-bubble__file {
   color: inherit;
   text-decoration: none;
 }
-/*
- * A photo or a video as WhatsApp Web draws them: whole, in its own shape (a phone's 9:16 stands tall, a landscape lies
- * wide), within a box of at most 330 by 420 px. The sizes are lengths, never percentages, so the bubble (which shrinks
- * to fit what it holds) takes the picture's width instead of squeezing it to nothing.
- */
+/* A picture keeps one box whatever its size, so the list doesn't move as pictures load. */
 .wa-bubble__pic {
   display: block;
   padding: 0;
   border: 0;
   cursor: zoom-in;
-  min-width: 96px;
-  min-height: 96px;
+  width: min(280px, 100%);
+  aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--plate);
 }
 .wa-bubble__pic[data-kind="sticker"] {
   width: 128px;
-  min-height: 0;
   background: none;
 }
-.wa-bubble__pic > img,
-.wa-bubble__video {
+.wa-bubble__pic > img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: min(330px, 66vw);
-  max-height: 420px;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .wa-bubble__pic[data-kind="sticker"] > img {
-  width: 100%;
-  height: auto;
+  object-fit: contain;
+}
+.wa-bubble__audio {
+  display: block;
+  width: min(280px, 100%);
+  height: var(--control-h-md);
 }
 .wa-bubble__video {
+  display: block;
+  width: min(320px, 100%);
+  aspect-ratio: 16 / 9;
   border-radius: var(--radius-md);
   background: var(--plate);
-}
-/*
- * A voice message: the kit's player at one comfortable width, which the shrinking bubble keeps (WhatsApp Web's), with
- * no card of its own inside the bubble: the bubble is its card.
- */
-.wa-bubble__voice.ac-voice {
-  flex: none;
-  width: 296px;
-  max-width: 70vw;
-  margin-top: 0;
-}
-.wa-bubble__voice .ac-voice__card {
-  padding: 2px 0;
-  background: none;
-  box-shadow: none;
 }
 /* A message taken back: said, in a quieter voice. */
 .wa-bubble__gone {
@@ -657,48 +646,9 @@ a.wa-bubble__file {
   .wa-conv__back {
     display: inline-flex;
   }
-  /* The contact's name and number keep one line each and give way to the buttons beside them. */
-  .wa-conv__who {
-    flex: 1 1 0;
-  }
-  .wa-conv__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* Who the contact is: the person's mark alone in a 44 px box (its words are the list's and the label's), so the
-     name and the number keep the row. */
-  .wa-conv__who-is {
-    flex: none;
-    width: auto;
-  }
-  .wa-conv__who-is .ac-select__trigger {
-    min-width: 44px;
-    min-height: 44px;
-    padding-inline: 10px 6px;
-  }
-  .wa-who-is__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .wa-bubble {
     max-width: 86%;
   }
-}
-.wa-who-is__value {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.wa-who-is__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* The agent's voice: its list and the sample beside it, the list giving way first. */
 .wa-voice {

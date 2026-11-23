@@ -4,7 +4,6 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { fullRequest } from "./approval-open";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
@@ -25,7 +24,7 @@ const following = (state = seedState()) => {
   if (atlas) Object.assign(atlas, { approvalsLevel: "always", approvalsLevelOwn: true });
   return state;
 };
-const card = () => fullRequest();
+const card = () => screen().getByRole("group", { name: "Pedido de autorização" });
 const openChoices = async (where: HTMLElement) => {
   await click(within(where).getByRole("button", { name: "Mudar quando perguntar" }));
   return screen().getByRole("dialog", { name: "Pedidos de autorização" });
@@ -37,9 +36,9 @@ describe("Mudar quando perguntar", () => {
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
     // A quiet link on its own line under the decision.
-    const link = within(await card()).getByRole("button", { name: "Mudar quando perguntar" });
+    const link = within(card()).getByRole("button", { name: "Mudar quando perguntar" });
     expect(link.closest(".rq__under")).toBeTruthy();
-    const dialog = await openChoices(await card());
+    const dialog = await openChoices(card());
     expect(dialog.textContent).toContain("Quando Ada pergunta a uma pessoa antes de agir.");
     expect(
       within(dialog)
@@ -67,7 +66,7 @@ describe("Mudar quando perguntar", () => {
     const state = following();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const dialog = await openChoices(await card());
+    const dialog = await openChoices(card());
     await click(within(dialog).getByRole("checkbox", { name: "Para todos os agentes do workspace" }));
     await click(within(dialog).getByRole("radio", { name: /Nunca perguntar/ }));
     expect(calls(state, "orgs.setApprovalsLevel")).toEqual([[ORG_ID, { level: "never", everyAgent: true }]]);
@@ -88,7 +87,7 @@ describe("Mudar quando perguntar", () => {
     const state = following();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    let dialog = await openChoices(await card());
+    let dialog = await openChoices(card());
     const box = () => within(dialog).getByRole("checkbox", { name: "Para todos os agentes do workspace" });
     await click(box());
     // Ticked, no level is chosen: Ada's own "Só o arriscado" is a choice like the others.
@@ -103,7 +102,7 @@ describe("Mudar quando perguntar", () => {
       approvalsLevel: "risky",
       approvalsLevelOwn: false,
     });
-    dialog = await openChoices(await card());
+    dialog = await openChoices(card());
     expect(box().getAttribute("aria-checked")).toBe("false");
   });
 
@@ -113,8 +112,8 @@ describe("Mudar quando perguntar", () => {
     for (const a of state.approvals) a.canDecide = true;
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    expect(within(await card()).queryByRole("button", { name: "Mudar quando perguntar" })).toBeNull();
-    expect((await card()).querySelector(".rq__under")).toBeNull();
+    expect(within(card()).queryByRole("button", { name: "Mudar quando perguntar" })).toBeNull();
+    expect(card().querySelector(".rq__under")).toBeNull();
   });
 
   test("on the approvals page: in the open request's decision bar", async () => {
@@ -136,7 +135,7 @@ describe("Mudar quando perguntar", () => {
     if (ada) ada.name = name;
     const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const ask = await card();
+    const ask = card();
     document.documentElement.style.fontSize = "24px";
     await showIn(services, "de");
     await click(ask.querySelector(".rq__under button") as HTMLElement);

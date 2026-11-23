@@ -28,7 +28,7 @@ async function keyMenu(label: string) {
   return screen().getByRole("menu");
 }
 
-const go = async (state = seedState(), path = "settings/general") => {
+const go = async (state = seedState(), path = "settings") => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(5);
   return { ...r, state };
@@ -73,8 +73,8 @@ describe("Configurações do workspace", () => {
       hidden: true,
     });
     // The context card: what it is and how to write it, in the title's ⓘ; no line under the title or the field.
-    const context = screen().getByRole("region", { name: "O que os agentes sabem sobre Acme" });
-    expect(hintOf("O que os agentes sabem sobre Acme", context).text).toBe(
+    const context = screen().getByRole("region", { name: "O que os agentes sabem da Acme" });
+    expect(hintOf("O que os agentes sabem da Acme", context).text).toBe(
       "Todo agente lê isto antes de cada conversa. Escreva como se explicasse a Acme para alguém que começou hoje.",
     );
     expect(context.querySelector(".ac-card__sub, .ac-card__foot")).toBeNull();
@@ -99,7 +99,7 @@ describe("Configurações do workspace", () => {
       seedState({ telemetry: { enabled: true, envOff: false, report: { report: 1, people: { total: 3 } } } }),
     );
     const card = screen().getByRole("region", { name: "Estatísticas de uso" });
-    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao DougBot" });
+    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao agentes.chat" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     // What is counted is the ⓘ's; no line under the switch while it can be changed.
     expect(describedBy(toggle)).toEqual([
@@ -118,7 +118,7 @@ describe("Configurações do workspace", () => {
   test("usage statistics: with TELEMETRY=off the switch is off and the card says why; others never see it", async () => {
     await go(seedState({ telemetry: { enabled: true, envOff: true, report: { report: 1 } } }));
     const card = screen().getByRole("region", { name: "Estatísticas de uso" });
-    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao DougBot" });
+    const toggle = within(card).getByRole("switch", { name: "Enviar estatísticas de uso anônimas ao agentes.chat" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(toggle.hasAttribute("disabled")).toBe(true);
     // Locked: one line says where it was turned off.
@@ -153,7 +153,7 @@ describe("Configurações do workspace", () => {
       await go(seedState({ telemetry: { enabled: true, envOff: true, report: { report: 1, install: "desktop" } } }));
       const here = screen().getByRole("region", { name: "Estatísticas de uso" });
       expect(here.querySelector(".settings-row__status")?.textContent).toBe(
-        "Desligado no app do DougBot deste computador.Abrir Servidores",
+        "Desligado no app do agentes.chat deste computador.Abrir Servidores",
       );
       await click(within(here).getByRole("button", { name: "Abrir Servidores" }));
       expect(asked).toContainEqual({ kind: "prefs", tab: "servers" });
@@ -654,19 +654,34 @@ describe("Configurações do workspace", () => {
   test("members see only their own settings: no Geral, roles, GIFs or voice, never the workspace's keys or money", async () => {
     const state = seedState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
-    await go(state, "settings");
-    // The five sections and Desenvolvedor (docs/adr/doug-0055-redesign-vidro.md; the seed's server sends no choice, so
-    // Modo Dev shows): each entry a member opens, with only what they may open in it.
+    await go(state);
+    // The sub-nav only lists what a member can open (each link's words, after its icon or my face).
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
     expect(
       within(nav)
         .getAllByRole("link")
         .map((l) => l.lastChild?.textContent),
-    ).toEqual(["Geral", "Pessoas e agentes", "Apps conectados", "IA e plano", "Sua conta", "Desenvolvedor"]);
-    // Geral for a member: their own rows, never the company's.
-    expect(screen().queryByRole("link", { name: /^Empresa/ })).toBeNull();
+    ).toEqual([
+      // With their notifications, who approves for them and their AI apps (ADR 0119) as its tabs.
+      "Sua conta",
+      // The people, where a member who may not invite suggests someone (ADR 0090).
+      "Pessoas",
+      // The AI accounts and their meters, in percentages (ADR 0063).
+      "IA e uso",
+      // With the Vault as a tab: their own logins, keys and contacts (ADR 0144).
+      "Apps conectados",
+    ]);
+    // What no entry holds is under Advanced: the devices on a self-hosted server, and AGPL's legal notices and the
+    // attribution, for everyone (the section 7(b) term in NOTICE).
+    await click(within(nav).getByRole("button", { name: "Avançado" }));
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .slice(4)
+        .map((l) => l.lastChild?.textContent),
+    ).toEqual(["Dispositivos", "Sobre o DougBot"]);
     // Settings opens on their account: what the agents know of the workspace is not theirs to read.
-    expect(screen().queryByLabelText("O que os agentes sabem sobre Acme")).toBeNull();
+    expect(screen().queryByLabelText("O que os agentes sabem da Acme")).toBeNull();
     expect(document.body.textContent).not.toContain("Acme builds rockets");
     cleanup();
     await go(state, "settings/connectors");
@@ -683,12 +698,11 @@ describe("Configurações do workspace", () => {
     expect(screen().queryByRole("region", { name: "Orçamento padrão dos agentes" })).toBeNull();
     expect(document.body.textContent).not.toContain("US$");
     cleanup();
-    // A section they can't open (its storage, the workspace's page, roles) falls back to Geral's own list.
+    // A section they can't open (its storage, Geral, roles) falls back to their account.
     for (const gone of ["settings/storage", "settings/general", "settings/roles"]) {
       await go(state, gone);
       expect(screen().queryByRole("region", { name: "Armazenamento" })).toBeNull();
-      expect(screen().queryByLabelText("O que os agentes sabem da Acme")).toBeNull();
-      expect(screen().getByRole("heading", { level: 2, name: "Geral" })).toBeTruthy();
+      expect(screen().queryByRole("heading", { level: 2, name: "Geral" })).toBeNull();
       cleanup();
     }
   });
@@ -706,7 +720,7 @@ describe("Configurações do workspace", () => {
     await go(state, "settings/billing");
     // Its own address opens it alone, on the entry that holds it.
     expect(nav().queryByRole("link", { name: "Plano e cobrança" })).toBeNull();
-    expect(nav().getByRole("link", { name: "IA e plano" }).getAttribute("aria-current")).toBe("page");
+    expect(nav().getByRole("link", { name: "IA e uso" }).getAttribute("aria-current")).toBe("page");
     expect(screen().getByRole("heading", { level: 2, name: "Plano e cobrança" })).toBeTruthy();
     expect(document.body.textContent).toContain("O plano, o cartão e as faturas, numa página nossa fora do app.");
     await click(screen().getByRole("button", { name: "Abrir plano e cobrança" }));
@@ -718,7 +732,7 @@ describe("Configurações do workspace", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go(state, "settings/billing");
     expect(nav().queryByRole("link", { name: "Plano e cobrança" })).toBeNull();
-    expect(screen().getByRole("heading", { level: 2, name: "Geral" })).toBeTruthy();
+    expect(screen().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
   });
 
   test("AI and usage: the plans' estimate is their title's ⓘ, no card has a subtitle or footer; no plans, one line", async () => {

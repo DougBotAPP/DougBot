@@ -13,8 +13,10 @@
   padding: var(--space-6) var(--space-4) var(--space-8);
   background: var(--bg);
   color: var(--ink);
-  /* The app's own face (Inter, loaded with the app): never a font the page doesn't load. */
-  font: 15px / 1.5 var(--db-f-texto, system-ui, sans-serif);
+  font:
+    15px / 1.5 "Source Sans 3",
+    system-ui,
+    sans-serif;
 }
 
 /* A first screen: the mark, a title, one line and, when it is worth it, a way to try again. */
@@ -26,7 +28,6 @@
 }
 .cportal__title {
   margin: 0;
-  font-family: var(--db-f-titulo, inherit);
   font-size: 22px;
   line-height: 1.25;
   font-weight: 700;
@@ -129,21 +130,19 @@
 .cportal__video-wrap {
   position: relative;
 }
-/* Under the video, never on it: the player's own bar (play, the scrub, the sound) sits at the video's foot. */
 .cportal__mark-btn {
-  display: block;
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
   height: 32px;
-  margin: var(--space-2) var(--space-2) 0;
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-btn);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink);
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  line-height: 32px;
   cursor: pointer;
 }
 .cportal__pic {

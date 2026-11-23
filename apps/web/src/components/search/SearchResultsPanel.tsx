@@ -1,7 +1,7 @@
 import type { SearchHit } from "@dougbot/client";
 import { useChannelCategories, useChannels } from "@dougbot/client";
 import { clockAt } from "@dougbot/client/lib/format";
-import { searchHitText } from "@dougbot/client/lib/message-body";
+import { hitText } from "@dougbot/client/lib/media";
 import {
   groupHitsByPlace,
   markTerms,
@@ -75,7 +75,7 @@ export function SearchResultsPanel({
   };
   const placeName = (id: string) => {
     const place = ws.placeOf(id);
-    return place ? (place.dm ? t("searchPage.dm", { name: place.name }) : (place.label ?? place.name)) : "";
+    return place ? (place.dm ? t("searchPage.dm", { name: place.name }) : place.name) : "";
   };
   const jump = (hit: SearchHit) => {
     const place = hit.channelIds[0];
@@ -113,7 +113,7 @@ export function SearchResultsPanel({
           time={<time dateTime={hit.createdAt}>{clockAt(i18n.language, hit.createdAt)}</time>}
         >
           <MessageText>
-            {markTerms(searchHitText(t, hit), terms).map((s, i) =>
+            {markTerms(hitText(t, hit), terms).map((s, i) =>
               s.mark ? (
                 // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
                 <mark key={i} className="search-hit__mark">

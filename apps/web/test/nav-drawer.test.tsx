@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, GENERAL_ID, ORG_ID } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /** A phone: only the compact query matches (the rest goes to the real `matchMedia`). */
@@ -38,15 +38,8 @@ afterEach(() => {
 });
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
-/**
- * A personal workspace: on a phone its sidebar is the drawer behind the menu button. A team's narrow screens have the
- * five places in the tab bar and the face opens the account sheet instead (docs/adr/doug-0055-redesign-vidro.md).
- */
-const go = async (path: string, personal = true) => {
-  const state = seedState();
-  const org = state.me?.organizations[0];
-  if (org && personal) org.mode = "personal";
-  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
+const go = async (path: string) => {
+  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi() });
   await settle(6);
   return r;
 };
@@ -60,10 +53,11 @@ describe("the sidebar on a phone (drawer)", () => {
     expect(nav().getAttribute("data-open")).toBe("false");
   });
 
-  test("the menu button opens it; Esc closes it and focus goes back", async () => {
+  test("the menu button in the channel header opens it; Esc closes it and focus goes back", async () => {
     onPhone();
     await go(`c/${GENERAL_ID}`);
-    const button = menuButton();
+    const header = document.querySelector(".channel__header") as HTMLElement;
+    const button = within(header).getByRole("button", { name: "Abrir menu" });
     expect(button.getAttribute("aria-controls")).toBe(nav().id);
     expect(button.getAttribute("aria-expanded")).toBe("false");
 
@@ -85,16 +79,6 @@ describe("the sidebar on a phone (drawer)", () => {
     expect(document.activeElement === button).toBe(true);
   });
 
-  test("a conversation's header has the back arrow to Conversas, not the menu (the phone mock's chat)", async () => {
-    onPhone();
-    const { router } = await go(`c/${GENERAL_ID}`, false);
-    const header = document.querySelector(".channel__header") as HTMLElement;
-    expect(within(header).queryByRole("button", { name: "Abrir menu" })).toBeNull();
-    await click(within(header).getByRole("button", { name: "Voltar" }));
-    await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
-  });
-
   test("a tap on the dimmed page closes it", async () => {
     onPhone();
     await go(`c/${GENERAL_ID}`);
@@ -109,14 +93,15 @@ describe("the sidebar on a phone (drawer)", () => {
     onPhone();
     const { router } = await go(`c/${GENERAL_ID}`);
     await click(menuButton());
-    // Drive, one of a personal workspace's tool rows.
-    await click(within(nav()).getByRole("link", { name: "Drive" }));
+    // Docs starts closed: Drive is the icon on its header.
+    await click(within(nav()).getAllByRole("link", { name: "Drive" })[0] as HTMLElement);
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/drive`);
     expect(nav().getAttribute("data-open")).toBe("false");
-    // Not a chat page: the shell's bar has the menu.
+    // Not a chat page: the shell's bar carries the menu, the workspace and search.
     const bar = document.querySelector(".shell__bar") as HTMLElement;
     expect(within(bar).getByRole("button", { name: "Abrir menu" })).toBeTruthy();
+    expect(bar.textContent).toContain("Acme");
   });
 
   test("a link to the page already open closes it too", async () => {
@@ -124,7 +109,8 @@ describe("the sidebar on a phone (drawer)", () => {
     await go("drive");
     await click(menuButton());
     expect(nav().getAttribute("data-open")).toBe("true");
-    await click(within(nav()).getByRole("link", { name: "Drive" }));
+    // Docs starts closed: Drive is the icon on its header.
+    await click(within(nav()).getAllByRole("link", { name: "Drive" })[0] as HTMLElement);
     await settle();
     expect(nav().getAttribute("data-open")).toBe("false");
   });

@@ -732,16 +732,11 @@ export interface PlanPanelProps {
   /** "Usar uma chave de API agora": the API key row. */
   onKey: () => void;
   /**
-   * Self-host with no computer for the agent: where one is connected. None for whoever may not pair one on the
-   * onboarding, whose workspace pages don't open until it ends (the org route sends them back to it): the panel says a
-   * computer comes after, and offers the key.
+   * Self-host with no computer for the agent: where one is connected. None on the onboarding, whose workspace pages
+   * don't open until it ends (the org route sends them back to it): the panel says a computer comes after, and offers
+   * the key.
    */
   onComputer?: () => void;
-  /**
-   * On the onboarding: `onComputer` opens the pairing over it, which leaves for no page, and the step goes on by itself
-   * once the computer is in, so the words say that.
-   */
-  pairsHere?: boolean;
   /**
    * These agents think with the plan now: the account they signed in (null: the computer's own sign-in). With
    * `onSkip`, none when every agent was passed over.
@@ -797,7 +792,6 @@ export function PlanWithoutAgent({
   mayAddKey,
   onKey,
   onComputer,
-  pairsHere = false,
   onDone,
 }: {
   choice: PlanChoice;
@@ -805,10 +799,8 @@ export function PlanWithoutAgent({
   /** Only an admin adds an API key: the way on from someone else's computer for them. */
   mayAddKey: boolean;
   onKey: () => void;
-  /** `PlanPanelProps.onComputer`. */
+  /** None on the onboarding (`PlanPanelProps.onComputer`). */
   onComputer?: () => void;
-  /** `PlanPanelProps.pairsHere`. */
-  pairsHere?: boolean;
   onDone: (account: MachineAccount) => void;
 }) {
   const { t } = useTranslation();
@@ -855,7 +847,6 @@ export function PlanWithoutAgent({
             signingIn={signingIn}
             onKey={onKey}
             onComputer={onComputer}
-            pairsHere={pairsHere}
           />
           {pairsOwn && onComputer && (
             <span>
@@ -1090,7 +1081,6 @@ function PlanSteps({
   actionsAt,
   onKey,
   onComputer,
-  pairsHere = false,
   onDone,
   onSkip,
   onAssigned,
@@ -1363,7 +1353,6 @@ function PlanSteps({
       signingIn={signingIn}
       onKey={onKey}
       onComputer={onComputer}
-      pairsHere={pairsHere}
     />
   );
 
@@ -1650,7 +1639,6 @@ function GateWait({
   signingIn,
   onKey,
   onComputer,
-  pairsHere = false,
 }: {
   gate: PlanGate;
   kind: MachineAccountKind;
@@ -1664,10 +1652,8 @@ function GateWait({
   hostConnecting?: boolean;
   signingIn: boolean;
   onKey: () => void;
-  /** `PlanPanelProps.onComputer`. */
+  /** None on the onboarding (`PlanPanelProps.onComputer`). */
   onComputer?: () => void;
-  /** `PlanPanelProps.pairsHere`. */
-  pairsHere?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -1776,23 +1762,17 @@ function GateWait({
       </>
     );
   } else if (gate.state === "missing") {
-    // On the onboarding the pairing opens over the step, which goes on by itself once the computer is in: said so,
-    // with the key beside it as before.
     wait = onComputer ? (
       <>
-        <SettingNote icon="computer">
-          {t(pairsHere ? "connectAi.wait.computerNow" : "aiAccounts.connect.noComputer")}
-        </SettingNote>
+        <SettingNote icon="computer">{t("aiAccounts.connect.noComputer")}</SettingNote>
         <span>
           <Button size="sm" variant="primary" onClick={onComputer}>
             {t("aiAccounts.connect.addComputer")}
           </Button>
         </span>
-        {pairsHere && useKey}
       </>
     ) : (
-      // On the onboarding, for whoever may not pair one, and no page to connect one is open yet: it comes once the
-      // workspace opens, the key meanwhile.
+      // On the onboarding no page to connect one is open yet: it comes once the workspace opens, the key meanwhile.
       <>
         <SettingNote icon="computer">{t("connectAi.wait.computerLater")}</SettingNote>
         {useKey}

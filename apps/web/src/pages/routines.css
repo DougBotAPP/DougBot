@@ -212,16 +212,6 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   background: var(--ink);
   white-space: nowrap;
 }
-/* The light theme has no black blocks (docs/adr/doug-0055-redesign-vidro.md): "agora" is green glass there, its line
-   the lime's ink. */
-[data-theme="light"] .routines-horizon__now {
-  background: color-mix(in srgb, #5f9b00 70%, transparent);
-}
-[data-theme="light"] .routines-horizon__now span {
-  background: var(--vd-green);
-  box-shadow: var(--vd-green-shadow);
-  color: var(--vd-on-green);
-}
 .routines-horizon__past {
   position: absolute;
   top: 18px;

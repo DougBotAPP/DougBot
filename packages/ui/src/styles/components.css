@@ -12268,14 +12268,6 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 .ac-factline__fact[data-tone="ok"] > svg {
   color: var(--ok);
 }
-/* Something to look at (a card's date outside its list's week): the theme's attention colour, words and icon. */
-.ac-factline__fact[data-tone="attention"] {
-  color: var(--attention);
-  font-weight: 600;
-}
-.ac-factline__fact[data-tone="attention"] > svg {
-  color: var(--attention);
-}
 .ac-factline__fact[data-tone="bold"] {
   color: var(--ink);
   font-weight: 700;
@@ -13026,9 +13018,6 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.ac-answer-images::-webkit-scrollbar {
-  display: none;
-}
 /* Every picture gone: no empty room where the row was. */
 .ac-answer-images:empty {
   display: none;
@@ -13052,12 +13041,7 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   display: block;
   background: var(--sunken);
   border-radius: var(--radius-sm);
-}
-/* Its pulse only where motion is welcome (this block's rule: no animation outside it). */
-@media (prefers-reduced-motion: no-preference) {
-  .ac-answer-ghost {
-    animation: ac-answer-ghost 1.4s ease-in-out infinite;
-  }
+  animation: ac-answer-ghost 1.4s ease-in-out infinite;
 }
 .ac-answer-ghost--line {
   height: 14px;
@@ -13072,6 +13056,11 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
 @keyframes ac-answer-ghost {
   50% {
     opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-answer-ghost {
+    animation: none;
   }
 }
 

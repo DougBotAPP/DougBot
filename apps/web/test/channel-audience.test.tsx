@@ -6,7 +6,6 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { NewChannelDialog } from "@/components/NewChannelDialog";
 import { ADMIN_ROLE_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
-import { fromHeader } from "./header-menu";
 import { renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -74,7 +73,7 @@ describe("a channel for departments or roles (ADR 0125)", () => {
 
   test("Detalhes do grupo: changed later, saved once a role is ticked; back to Público drops the roles", async () => {
     const state = await go(ENG_ID);
-    await fromHeader("Configurações do grupo");
+    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });
     // "Quem pode entrar" lives under Permissões (ADR 0134).

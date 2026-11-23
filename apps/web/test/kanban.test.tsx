@@ -17,6 +17,7 @@ const click = async (el: Element) => {
 const type = async (el: Element, value: string) => {
   await act(async () => fireEvent.change(el, { target: { value } }));
 };
+const nav = () => document.getElementById("app-nav") as HTMLElement;
 
 /** The app at `path` (or where `prepare` says), over the fake boards a test fills first. */
 async function open(path: string, prepare?: (fake: FakeKanban) => unknown) {
@@ -31,9 +32,9 @@ async function open(path: string, prepare?: (fake: FakeKanban) => unknown) {
 }
 
 describe("Quadros (docs/adr/doug-0050-boards.md)", () => {
-  test("a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md), opening the list of boards", async () => {
-    const { router } = await open(`/org/${ORG_ID}/tools`);
-    const row = screen().getByRole("link", { name: /Quadros/ });
+  test("in the sidebar from the start, opening the list of boards", async () => {
+    const { router } = await open(`/org/${ORG_ID}/home`);
+    const row = within(nav()).getByRole("link", { name: /Quadros/ });
     expect(row.getAttribute("href")).toBe(`/org/${ORG_ID}/kanban`);
     await click(row);
     await settle(6);

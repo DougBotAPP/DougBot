@@ -18,12 +18,9 @@ export function useConversationLook(dm: boolean, agentColor?: AgentColor) {
   const inDm = dm || (around !== null && !around.names);
   const { style, tone } = chatLookOf(org.chatPrefs, inDm, isPersonal(org));
   const mine = agentColor ? deepOf(agentColor) : inDm && around ? around.mine : deepOf("sky");
-  // A DM with an agent shows its small face beside its first message, and no name over it (the redesign's mock,
-  // docs/adr/doug-0055-redesign-vidro.md): the face says who, the header names it.
-  const agentDm = dm && Boolean(agentColor);
   return useMemo(
-    () => ({ style, tone, mine, names: !inDm, faces: agentDm || facesShown(style, inDm) }),
-    [style, tone, mine, inDm, agentDm],
+    () => ({ style, tone, mine, names: !inDm, faces: facesShown(style, inDm) }),
+    [style, tone, mine, inDm],
   );
 }
 

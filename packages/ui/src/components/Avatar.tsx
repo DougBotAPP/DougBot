@@ -19,7 +19,6 @@ import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
 import { BotFace } from "./BotFace";
-import { DougLogoImage } from "./Logo";
 import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
 
 export type AvatarKind = "person" | "agent";
@@ -269,10 +268,7 @@ export function Avatar({
       {...rest}
     >
       {bot ? (
-        spec.bot === "doug" && !imageUrl ? (
-          // The Doug's own avatar is the official logo, everywhere (docs/adr/doug-0055-redesign-vidro.md).
-          <DougLogoImage className="ac-bot ac-bot--logo" />
-        ) : imageUrl && !photoFailed ? (
+        imageUrl && !photoFailed ? (
           <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
         ) : (
           <BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />

@@ -42,7 +42,7 @@ import {
 } from "@dougbot/client/lib/providers";
 import type { RoleTab } from "@dougbot/client/lib/roles";
 import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
-import { DEV_SETTINGS, LIST_ENTRIES, SIMPLE_SETTINGS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { SIMPLE_SETTINGS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { setSupportCameFrom } from "@dougbot/client/lib/support";
 import { parseAmount } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -106,7 +106,7 @@ import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
 import { ApiCard, PlanUsageCards } from "@/components/PlanUsage";
-import { OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
+import { MyFace, OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
 import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/components/ProviderKey";
 import { PortalClientsSection } from "@/components/portal/PortalClientsSection";
 import { RolesSection } from "@/components/roles/RolesSection";
@@ -114,7 +114,6 @@ import { SeparateOperationCard } from "@/components/SeparateOperationCard";
 import { SkillsSection } from "@/components/Skills";
 import { StorageSection } from "@/components/StorageSettings";
 import { SupportSection } from "@/components/SupportSettings";
-import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
 import { VoiceSettingsSection } from "@/components/VoiceSettings";
@@ -212,33 +211,18 @@ function Settings({
   // settings with no section named has nothing to explain. Billing where no billing service runs, or Sobre and Voz on
   // agentes.chat Cloud, isn't about their role. With no section named: Geral for who opens it, in simple mode the first
   // entry, so the settings don't open inside Advanced.
-  const wanted = section ?? (personal ? "general" : "start");
-  // Desenvolvedor with Modo Dev off isn't about the role either: it opens Geral, where the switch is.
-  const serverLacks =
-    (section === "billing" && !server?.billingUrl) ||
-    (section === "about" && !showsAbout(server)) ||
-    (section === "developer" && !advancedOn);
-  // What this server lacks (Sobre on the Cloud, a part of Sua conta in docs/adr/doug-0055-redesign-vidro.md) lands on
-  // their account; what their role doesn't open, on their first section, which says why.
-  const lacksHere = (section === "billing" || section === "about") && serverLacks;
-  const current = visible.some((s) => s.id === wanted)
-    ? wanted
-    : lacksHere && visible.some((s) => s.id === "account")
-      ? "account"
-      : (visible[0]?.id ?? "account");
+  const wanted = section ?? (personal || advancedOn ? "general" : (nav.main[0]?.id ?? "general"));
+  const current = visible.some((s) => s.id === wanted) ? wanted : (visible[0]?.id ?? "account");
+  const serverLacks = (section === "billing" && !server?.billingUrl) || (section === "about" && !showsAbout(server));
   const refused = section && current !== section && !serverLacks ? section : null;
   const setup = useComputerSetup(org.id);
   const edition = computerEdition(setup.data);
   const opens = (id: SettingsSection) => visible.some((s) => s.id === id);
   const open = visible.map((s) => s.id);
-  // A team's list is the five sections and Desenvolvedor (docs/adr/doug-0055-redesign-vidro.md): a section none of them
-  // lists (a technical one without Modo Dev) still opens by its address, under Geral.
-  const entry = settingsNavEntry(current, open, short, parts);
-  const marked = personal || nav.main.some((s) => s.id === entry) ? entry : "start";
-  const listEntry = !personal && LIST_ENTRIES.includes(marked);
-  const tabs = listEntry ? [] : settingsTabs(marked, open, short, parts).filter(isSettingsSection);
+  const marked = settingsNavEntry(current, open, short, parts);
+  const tabs = settingsTabs(marked, open, short, parts).filter(isSettingsSection);
   const waiting = useJoinRequests(org.id, tabs.includes("invites")).data?.length ?? 0;
-  const inAdvanced = personal && nav.advanced.some((s) => s.id === marked);
+  const inAdvanced = nav.advanced.some((s) => s.id === marked);
   const [opened, setOpened] = useState(inAdvanced);
   // A section of Advanced opened by its address (⌘K, a card, a notice) shows in the list in that same render (the
   // strip centres its key then), and the list stays open after leaving it.
@@ -252,8 +236,8 @@ function Settings({
   // An entry's name in the list: a team's Workspace, People and Connectors hold more than the section they open on.
   // In simple mode a team's four entries go by their own names (Account, Team, Connected apps, Usage and plan).
   const entryName = (id: SettingsSection) =>
-    !personal && isPlaceEntry(id)
-      ? t(`places.settings.entry.${id}`)
+    !personal && !advancedOn && isSimpleEntry(id)
+      ? t(`simpleMode.settings.${id}`)
       : !personal && id === "general"
         ? t("settings.group.org")
         : !personal && id === "members"
@@ -272,14 +256,7 @@ function Settings({
         // Support's draft names the page the person came from: the one they left for it, its own excluded.
         onClick={s.id === "support" && current !== "support" ? () => setSupportCameFrom(pathname) : undefined}
       >
-        {/* Every entry draws its own icon, Sua conta too (no face beside the others' icons). */}
-        <Icon name={s.icon} size={18} />
-        {/* Before the name in the DOM (the name stays the link's last words), drawn at the row's end. */}
-        {s.id === "developer" && (
-          <span className="vd-devtag" aria-hidden="true">
-            {t("places.settings.devTag")}
-          </span>
-        )}
+        {s.id === "account" ? <MyFace size="xs" /> : <Icon name={s.icon} size={18} />}
         {entryName(s.id)}
       </Link>
     </li>
@@ -288,8 +265,6 @@ function Settings({
   const sections = (
     <>
       {current !== "members" &&
-        current !== "start" &&
-        current !== "developer" &&
         current !== "invites" &&
         current !== "general" &&
         current !== "roles" &&
@@ -309,14 +284,6 @@ function Settings({
             }
           />
         )}
-      {listEntry && current !== marked && (
-        <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: marked }} className="vd-back">
-          <Icon name="chevronLeft" size={16} />
-          {entryName(marked)}
-        </Link>
-      )}
-      {current === "start" && <StartSection />}
-      {current === "developer" && <DeveloperSection />}
       {current === "account" && <AccountSection />}
       {current === "notifications" && <NoticePrefsSection />}
       {current === "download" && <AppsDownloadSection />}
@@ -373,7 +340,7 @@ function Settings({
     <div className="settings page-split">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         <div className="settings__head">
-          <h1 className="settings__title">{t(personal ? "settings.title" : "places.settingsTitle")}</h1>
+          <h1 className="settings__title">{t("settings.title")}</h1>
           {/* Whose settings: the workspace's, by its mark and name; a personal workspace's are the person's own and
               name no workspace (ADR 0159). */}
           {!personal && (
@@ -387,7 +354,7 @@ function Settings({
           <div className="settings__group">
             <ul>{nav.main.map(link)}</ul>
           </div>
-          {personal && nav.advanced.length > 0 && (
+          {nav.advanced.length > 0 && (
             <div className="settings__group">
               <ul>
                 <li>
@@ -433,8 +400,8 @@ function Settings({
   );
 }
 
-const isPlaceEntry = (id: string): id is (typeof SIMPLE_SETTINGS)[number] | typeof DEV_SETTINGS =>
-  (SIMPLE_SETTINGS as readonly string[]).includes(id) || id === DEV_SETTINGS;
+const isSimpleEntry = (id: string): id is (typeof SIMPLE_SETTINGS)[number] =>
+  (SIMPLE_SETTINGS as readonly string[]).includes(id);
 
 /** A section that stands on another one's page under its own heading: Plan and billing on AI and usage. */
 function SettingsPart({ id, children }: { id: "billing"; children: ReactNode }) {

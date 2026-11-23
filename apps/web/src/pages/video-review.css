@@ -107,7 +107,7 @@
 .vr-parts__one:hover {
   background: var(--side-hover);
 }
-html:not([data-pointer]) .vr-parts__one:focus-visible {
+.vr-parts__one:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

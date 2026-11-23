@@ -19,7 +19,6 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { fromHeader } from "./header-menu";
 import { hintOf } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -53,7 +52,7 @@ const SUPORTE = "role-suporte";
 const SUPORTE_CH = "00000000-0000-4000-8000-0000000000c3";
 const MAX_ID = "00000000-0000-4000-8000-0000000000a3";
 
-/** Acme with a "Suporte" cargo: a private #suporte limited to it, and Max, who answers only Suporte; and Doug. */
+/** Acme with a "Suporte" cargo: a private #suporte limited to it, and Max, who answers only Suporte; and Lodi. */
 function withSupport(state = seedState()) {
   const [admin, everyone] = seedRoles() as [OrgRole, OrgRole];
   state.roles = [
@@ -222,14 +221,14 @@ describe("the invite dialog, one screen", () => {
     expect(hintOf("Agentes", invite).text).toBe(
       "Com quem a pessoa trabalha. Ficam no topo da lista dela. Um agente restrito passa a responder a ela.",
     );
-    // Todos' "Membro" with no cargo; #general and Doug stay, each saying why.
+    // Todos' "Membro" with no cargo; #general and Lodi stay, each saying why.
     expect(within(invite).getByRole("button", { name: /^Cargo/ }).textContent).toBe("Membro");
     expect(tokensOf("invite-channels")).toEqual(["general"]);
-    expect(tokensOf("invite-agents")).toEqual(["Doug"]);
+    expect(tokensOf("invite-agents")).toEqual(["Lodi"]);
     expect(within(invite).queryByRole("button", { name: "Remover #general" })).toBeNull();
-    expect(within(invite).queryByRole("button", { name: "Remover Doug" })).toBeNull();
+    expect(within(invite).queryByRole("button", { name: "Remover Lodi" })).toBeNull();
     expect(invite.textContent).toContain("Todo mundo entra no #general.");
-    expect(invite.textContent).toContain("Todo mundo tem o Doug.");
+    expect(invite.textContent).toContain("Todo mundo tem o Lodi.");
     // Nothing to send yet; Para has the focus.
     expect(within(invite).getByRole("button", { name: "Convidar" }).hasAttribute("disabled")).toBe(true);
     expect(document.activeElement === within(invite).getByLabelText("Para")).toBe(true);
@@ -244,12 +243,12 @@ describe("the invite dialog, one screen", () => {
     expect(within(dialog()).getByRole("button", { name: /^Cargo/ }).textContent).toBe("Suporte");
     // Its channel and its agent come in, fading in, each saying where it came from.
     expect(tokensOf("invite-channels")).toEqual(["general", "suporte"]);
-    expect(tokensOf("invite-agents")).toEqual(["Doug", "Max"]);
+    expect(tokensOf("invite-agents")).toEqual(["Lodi", "Max"]);
     const suporte = within(dialog()).getByText("suporte").closest(".ac-token") as HTMLElement;
     expect(suporte.hasAttribute("data-fresh")).toBe(true);
     expect(suporte.textContent).toContain("Vem com o cargo Suporte.");
     await click(within(dialog()).getByRole("button", { name: "Remover Max" }));
-    expect(tokensOf("invite-agents")).toEqual(["Doug"]);
+    expect(tokensOf("invite-agents")).toEqual(["Lodi"]);
     // ⌘↵ sends.
     await key(within(dialog()).getByLabelText("Para"), "Enter", { metaKey: true });
     await settle(6);
@@ -264,7 +263,7 @@ describe("the invite dialog, one screen", () => {
     await settle(4);
     expect(within(dialog()).getByRole("button", { name: /^Cargo/ }).textContent).toBe("Suporte");
     expect(tokensOf("invite-channels")).toEqual(["general", "suporte"]);
-    expect(tokensOf("invite-agents")).toEqual(["Doug"]);
+    expect(tokensOf("invite-agents")).toEqual(["Lodi"]);
   });
 
   test("Para: a pasted address book, who is in, invited or no address said on their tokens; only good ones count", async () => {
@@ -311,13 +310,13 @@ describe("the invite dialog, one screen", () => {
     await settle(4);
     const list = screen().getByRole("listbox", { name: "Agentes" });
     const row = (name: string) => within(list).getByRole("option", { name: new RegExp(`^${name}`) });
-    expect(row("Doug").getAttribute("aria-disabled")).toBe("true");
-    expect(row("Doug").textContent).toContain("Todo mundo tem o Doug");
+    expect(row("Lodi").getAttribute("aria-disabled")).toBe("true");
+    expect(row("Lodi").textContent).toContain("Todo mundo tem o Lodi");
     expect(row("Atlas").textContent).toContain("Restrito · você libera");
     expect(row("Max").textContent).toContain("Restrito · você libera");
     expect(row("Ada").textContent).toContain("Lê o e-mail de João");
     await click(row("Atlas"));
-    expect(tokensOf("invite-agents")).toEqual(["Doug", "Atlas"]);
+    expect(tokensOf("invite-agents")).toEqual(["Lodi", "Atlas"]);
     expect(dialog().textContent).toContain("Atlas passa a responder a quem entrar por este convite.");
     // A mailbox is never taken unasked: Ada's row opens her page, where that is decided.
     await click(row("Ada"));
@@ -518,7 +517,7 @@ describe("the invite dialog, one screen", () => {
     const state = seedState();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);
-    await fromHeader("Configurações do grupo");
+    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
     await settle(3);
     const details = screen().getByRole("dialog", { name: "#eng" });
     await click(within(details).getByRole("button", { name: "Membros" }));
@@ -570,8 +569,7 @@ describe("People › Convites", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-      // GIFs e figurinhas is a part of Pessoas e agentes (docs/adr/doug-0055-redesign-vidro.md: Geral is six rows).
-    ).toEqual(["Membros", "GIFs e figurinhas", "Convites 1", "Cargos", "Importar e exportar"]);
+    ).toEqual(["Membros", "Convites 1"]);
     expect(screen().queryByRole("region", { name: "Esperando você" })).toBeNull();
     expect(text()).toContain("Walter");
     cleanup();
@@ -710,7 +708,7 @@ describe("People › Convites", () => {
           ?.closest(".ac-chipfield")
           ?.querySelectorAll(".ac-token__label") ?? []),
       ].map((l) => l.textContent),
-    ).toEqual(["Doug"]);
+    ).toEqual(["Lodi"]);
     await click(within(edit).getByRole("button", { name: "Remover #suporte" }));
     await click(within(edit).getByRole("button", { name: "Salvar" }));
     await settle(4);

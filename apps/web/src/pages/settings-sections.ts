@@ -2,8 +2,8 @@ import type { AuthConfig, OrgSummary } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
 import { can } from "@dougbot/client/lib/permissions";
 import { personalSettingsShort } from "@dougbot/client/lib/personal-view";
-import { SETTINGS_PARTS, type SettingsParts, settingsEntry } from "@dougbot/client/lib/settings-nav";
-import { DEV_SETTINGS, SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { SETTINGS_PARTS, type SettingsParts, settingsEntry, teamSettings } from "@dougbot/client/lib/settings-nav";
+import { SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS } from "@dougbot/client/lib/simple-mode";
 import { supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import type { IconName } from "@dougbot/ui";
@@ -12,8 +12,6 @@ import type { IconName } from "@dougbot/ui";
 // the sections without loading the page itself.
 
 export type SettingsSection =
-  | "start"
-  | "developer"
   | "account"
   | "notifications"
   | "download"
@@ -49,11 +47,6 @@ export const SETTINGS_SECTIONS: {
   icon: IconName;
   allowed: (org: OrgSummary, server: AuthConfig | undefined) => boolean;
 }[] = [
-  // Geral (docs/adr/doug-0055-redesign-vidro.md): a list of the workspace's own pages, Modo Dev at its end. A personal
-  // workspace keeps its own list (ADR 0159).
-  { id: "start", icon: "settings", allowed: (o) => !isPersonal(o) },
-  // Desenvolvedor: the technical settings, with Modo Dev on (doug-0045's choice, renamed).
-  { id: "developer", icon: "code", allowed: (o) => !isPersonal(o) && showsAdvanced(o) },
   // Mine, not the workspace's: my profile here and what this device keeps (the nav shows my face for it).
   { id: "account", icon: "person", allowed: () => true },
   // What reaches my devices as a notification here (ADR 0071 §8).
@@ -141,15 +134,15 @@ export const RIGHT_HAND_SECTION = "right_hand";
  */
 export const settingsShort = (
   org: Pick<OrgSummary, "mode">,
-  _server: AuthConfig | undefined,
+  server: AuthConfig | undefined,
   others?: number,
   advanced = true,
 ): readonly string[] =>
-  isPersonal(org) ? personalSettingsShort(others) : advanced ? [...SIMPLE_SETTINGS, DEV_SETTINGS] : SIMPLE_SETTINGS;
+  isPersonal(org) ? personalSettingsShort(others) : advanced ? teamSettings(server?.cloud === true) : SIMPLE_SETTINGS;
 
 /** Which sections each entry holds as tabs: simple mode's in a team's workspace with `advanced` off. */
-export const settingsParts = (org: Pick<OrgSummary, "mode">, _advanced = true): SettingsParts =>
-  isPersonal(org) ? SETTINGS_PARTS : SIMPLE_SETTINGS_PARTS;
+export const settingsParts = (org: Pick<OrgSummary, "mode">, advanced = true): SettingsParts =>
+  isPersonal(org) || advanced ? SETTINGS_PARTS : SIMPLE_SETTINGS_PARTS;
 
 /** The nav entry that stands for the open section: the one whose page holds it, else the section itself. */
 export function settingsNavEntry(

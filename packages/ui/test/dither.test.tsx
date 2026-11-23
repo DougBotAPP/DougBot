@@ -4,7 +4,7 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { render } from "@testing-library/react";
-import { Avatar, ditherCells, ditherSvg, ditherTones, ditherUrl, Logo, PIXEL_ART } from "../src";
+import { Avatar, ditherCells, ditherSvg, ditherTones, ditherUrl, Logo } from "../src";
 import { liveAgentCount } from "../src/agent/live";
 import { avatarSky, avatarSkyCell, avatarSkyCells, avatarSkyTones } from "../src/sky/avatar";
 
@@ -32,23 +32,7 @@ describe("agent dither", () => {
     expect(ditherUrl("sky", 10).startsWith("data:image/svg+xml,")).toBe(true);
   });
 
-  test("DougBot (no pixel art): an agent is its bot drawn by code, off the live loop; people keep their letters", () => {
-    if (PIXEL_ART) return;
-    const before = liveAgentCount();
-    const { container } = render(
-      <>
-        <Avatar kind="agent" name="Bia" appearance={{ color: "rose" }} />
-        <Avatar name="Ana Lima" />
-      </>,
-    );
-    const [agent, person] = [...container.querySelectorAll<HTMLElement>(".ac-avatar")];
-    expect(liveAgentCount()).toBe(before);
-    expect(agent?.querySelector(".ac-bot")).not.toBeNull();
-    expect(person?.querySelector("canvas, .ac-bot")).toBeNull();
-  });
-
-  /** The pixel engine's agents and the dithered logo, for a build that draws pixel art (`PIXEL_ART`). */
-  test.skipIf(!PIXEL_ART)("agents are drawn by the engine; people are not; the logo carries the dither", () => {
+  test("agents are drawn by the engine; people are not; the logo carries the dither", () => {
     const before = liveAgentCount();
     const { container } = render(
       <>

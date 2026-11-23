@@ -22,15 +22,7 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const row = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
 const turns = () => [...document.querySelectorAll<HTMLElement>(".cq-turn")];
 /** A run with no words yet shows here, not as a block of its own. */
-/**
- * What says an agent thinks: the bar above the composer, or its quiet line under the last message
- * (docs/adr/doug-0055-redesign-vidro.md), in lower case.
- */
-const thinking = () =>
-  [".ac-typing", ".vd-inl-list"]
-    .map((q) => document.querySelector(q)?.textContent ?? "")
-    .join(" ")
-    .toLowerCase();
+const thinking = () => document.querySelector(".ac-typing")?.textContent ?? "";
 const orgEvent = (event: Record<string, unknown>) => ({ type: "event", scope: "org", event });
 const atlasWaits = () => ({
   type: "agent.run",

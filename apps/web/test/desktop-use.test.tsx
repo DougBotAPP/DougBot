@@ -161,7 +161,7 @@ describe("whether agents can use apps on their desktops", () => {
       const api = createFakeApi(state);
       const paired = computer(api, m);
       await api.sandbox.setTarget(ORG_ID, ADA_ID, paired.id);
-      await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api });
+      await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api });
       await settle(8);
       return document.body.textContent ?? "";
     };

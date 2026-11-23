@@ -10,11 +10,7 @@ import { renderApp, screen, settle } from "./render";
 
 /* Presence and written status (ADR 0084): the "Definir status" dialog, and where a status shows. */
 
-afterEach(() => {
-  cleanup();
-  // The rail (`inRail`) is remembered in this browser: the next test starts with the full sidebar.
-  localStorage.clear();
-});
+afterEach(() => cleanup());
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
@@ -25,17 +21,6 @@ const go = async (path: string, state = seedState()) => {
 };
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
 const account = () => screen().getByRole("button", { name: /^Conta: / });
-/**
- * The account's card with its menu: DougBot's full sidebar has the person on top, whose button opens the workspace's
- * full-screen menu; the rail keeps the card at its foot, my status line under my name and the menu beside it.
- */
-const inRail = async <T,>(opened: Promise<T>) => {
-  const r = await opened;
-  const collapse = within(nav()).queryByRole("button", { name: "Minimizar barra lateral" });
-  if (collapse) await click(collapse);
-  await settle(3);
-  return r;
-};
 const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-presence")?.getAttribute("data-presence");
 const press = async (el: Element, key: string) => {
   await act(async () => {
@@ -66,7 +51,7 @@ const setStatusCalls = (state: ReturnType<typeof seedState>) =>
 
 describe("Definir status", () => {
   test("a suggestion fills the line, its end and how you appear; Salvar sends them to the account row", async () => {
-    const { state } = await inRail(go(`c/${ENG_ID}`));
+    const { state } = await go(`c/${ENG_ID}`);
     // Nothing written: the row says how I appear.
     expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Online");
     expect(badgeOf(account())).toBe("online");
@@ -115,7 +100,7 @@ describe("Definir status", () => {
   });
 
   test("my words with an emoji from the picker, kept until I change them; reopened, Limpar status clears", async () => {
-    const { state } = await inRail(go(`c/${ENG_ID}`));
+    const { state } = await go(`c/${ENG_ID}`);
     let dialog = await openDialog();
     await type(field(dialog), "Revisando o PR #12");
     expect(within(dialog).getByRole("combobox", { name: "Limpar depois de" }).textContent).toContain("Não limpar");
@@ -147,7 +132,7 @@ describe("Definir status", () => {
   });
 
   test("Aparecer como alone: hidden, the preview says others see you offline; the toast, how you appear", async () => {
-    const { state } = await inRail(go(`c/${ENG_ID}`));
+    const { state } = await go(`c/${ENG_ID}`);
     const dialog = await openDialog();
     await click(within(dialog).getByRole("radio", { name: /^Oculto/ }));
     expect(dialog.querySelector(".status-preview")?.textContent).toContain("Para os outros você está offline");
@@ -166,7 +151,7 @@ describe("Definir status", () => {
     state.statuses = new Map([
       ["u-walter", { availability: "auto", status: { text: "Almoçando", emoji: "🍽️", until: past } }],
     ]);
-    await inRail(go(`c/${ENG_ID}`, state));
+    await go(`c/${ENG_ID}`, state);
     // Its time is up: how I appear instead.
     expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Online");
   });

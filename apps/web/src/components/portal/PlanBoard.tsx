@@ -1,9 +1,8 @@
-import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan, PortalWeek } from "@dougbot/client";
+import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan } from "@dougbot/client";
 import { useMovePortalCard, useMovePortalCardAcross, usePortalLists, useSavePortalCard } from "@dougbot/client";
 import {
   PORTAL_NO_LIST,
   portalChecks,
-  portalDayOf,
   portalErrorText,
   portalLink,
   portalMovedAcross,
@@ -12,14 +11,12 @@ import {
   portalReadyToSend,
   portalWhen,
 } from "@dougbot/client/lib/portal";
-import { outsideWeek, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import {
   Button,
   Chip,
   Dialog,
-  DialogBody,
   DialogFooter,
-  Field,
+  Icon,
   Input,
   type LineFact,
   Menu,
@@ -46,57 +43,9 @@ import {
 import { useCopyCardLink } from "./card-link";
 import { MemberFaces } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
-import { LabelChip, stageWords } from "./stage";
+import { LabelChip, StageChip, stageWords } from "./stage";
 
-type Column = { id: string; name: string; cards: PlanCard[]; list: boolean; week?: PortalWeek | null };
-
-const dayParts = (day: string) => {
-  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
-  return { y, m, d, date: new Date(y, m - 1, d) };
-};
-
-/** A day as the redesign's badge says it, short and without dots ("3 dez", "Dec 3"); another year's keeps its year. */
-export function shortDay(locale: string, date: string | null | undefined, now = new Date()): string | null {
-  const day = portalDayOf(date);
-  if (!day) return portalWhen(locale, date, now);
-  const { y, date: at } = dayParts(day);
-  if (y !== now.getFullYear()) return portalWhen(locale, date, now);
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" })
-    .formatToParts(at)
-    .filter((p) => p.type === "day" || p.type === "month")
-    .map((p) => p.value.replace(/\.$/, ""))
-    .join(" ");
-}
-
-const monthShort = (locale: string, at: Date) =>
-  new Intl.DateTimeFormat(locale, { month: "short" }).format(at).replace(/\.$/, "");
-
-/**
- * The days a schedule list covers, beside its name (the mock's "Semana 1 · 1–7 dez"): its own week
- * (`PortalList.week`, docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22), never its cards' dates.
- * Nothing for a list with no week set.
- */
-export function listDays(locale: string, week: PortalWeek | null | undefined): string | null {
-  if (!week) return null;
-  const a = dayParts(week.from);
-  const b = dayParts(week.to);
-  if (week.from === week.to) return shortDay(locale, week.from);
-  return a.y === b.y && a.m === b.m
-    ? `${a.d}–${b.d} ${monthShort(locale, a.date)}`
-    : `${shortDay(locale, week.from)} – ${shortDay(locale, week.to)}`;
-}
-
-/** The card whose post goes out first from today on (not yet posted): the schedule marks its day in lime. */
-function soonestOf(cards: readonly PlanCard[], now = new Date()): string | null {
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  let best: { id: string; day: string } | null = null;
-  for (const c of cards) {
-    const day = portalDayOf(c.postOn);
-    if (!day || day < today || c.stage === "posted" || c.material) continue;
-    if (!best || day < best.day) best = { id: c.id, day };
-  }
-  return best?.id ?? null;
-}
+type Column = { id: string; name: string; cards: PlanCard[]; list: boolean };
 
 /** Where a card can go from its menus: a list, and the part of the page it is in (the schedule or the materials). */
 export type CardMoveTo = { id: string; name: string; group: string; away: boolean; go: () => void };
@@ -140,7 +89,6 @@ export function PlanBoard({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Column | null>(null);
   const [deletingCard, setDeletingCard] = useState<PlanCard | null>(null);
-  const [weekOf, setWeekOf] = useState<Column | null>(null);
   const failed = (error: unknown) => toast.show(portalErrorText(t, error, i18n.language), "error");
 
   const columns: Column[] = [
@@ -150,51 +98,15 @@ export function PlanBoard({
       : []),
   ];
   const nameOf = (id: string) => columns.find((c) => c.id === id)?.name ?? "";
-  const soonest = section === "plan" ? soonestOf(columns.flatMap((c) => c.cards)) : null;
   const here = t(section === "materials" ? "portal.materials.tab" : "portal.plan.tab");
   const there = t(section === "materials" ? "portal.plan.tab" : "portal.materials.tab");
   const otherKind: PortalListKind = section === "materials" ? "plan" : "materials";
-  /** A day as the toasts say it: "24/11" (the person's order of day and month). */
-  const dayMonth = (date: string) => {
-    const [, m = "1", d = "1"] = date.slice(0, 10).split("-");
-    return new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
-      new Date(2000, Number(m) - 1, Number(d)),
-    );
-  };
   const moveTo = (card: PlanCard, to: string, index: number) => {
-    const target = [...columns, ...elsewhere].find((c) => c.id === to);
-    const others = (target?.cards ?? []).filter((c) => c.id !== card.id);
-    const list = to === PORTAL_NO_LIST ? null : to;
-    // Carried to another week's list: the same weekday and time in that list's own week, the phone's one rule
-    // (`weekMoveFor`, docs/adr/doug-0057-redesign-vidro-celular.md item 9); inside its own list the date stays. A card
-    // already with the client keeps its date, and the toast says so.
-    const outcome = list !== null && list !== card.list ? weekMoveFor(card, target?.week) : null;
-    const date = outcome?.kind === "moved" ? outcome.date : null;
-    // Back where it was, with the date it had (none, for a card that had none).
-    const undo = {
-      label: t("portal.plan.drag.undo"),
-      run: () =>
-        move.mutate(
-          {
-            cardId: card.id,
-            list: card.list ?? null,
-            order: card.order,
-            ...(date ? { date: card.date ?? null } : {}),
-          },
-          { onError: failed },
-        ),
-    };
+    const cardsOf = [...columns, ...elsewhere].find((c) => c.id === to)?.cards ?? [];
+    const others = cardsOf.filter((c) => c.id !== card.id);
     move.mutate(
-      { cardId: card.id, list, ...portalPlaceAt(others, index), ...(date ? { date } : {}) },
-      {
-        onError: failed,
-        onSuccess: () => {
-          if (outcome?.kind === "moved")
-            toast.show(t("portal.plan.drag.dateMoved", { day: dayMonth(outcome.date) }), "success", undo);
-          else if (outcome?.kind === "kept")
-            toast.show(t("portal.plan.drag.kept", { day: dayMonth(outcome.day) }), "info", undo);
-        },
-      },
+      { cardId: card.id, list: to === PORTAL_NO_LIST ? null : to, ...portalPlaceAt(others, index) },
+      { onError: failed },
     );
   };
   /** A list, with its cards, to the other part of the page. */
@@ -277,7 +189,6 @@ export function PlanBoard({
               key={col.id}
               className="plan-col"
               name={col.name}
-              sub={section === "plan" && col.list ? listDays(i18n.language, col.week) : null}
               count={dnd.count(col.id)}
               countKey={col.id}
               over={dnd.over === col.id}
@@ -325,11 +236,6 @@ export function PlanBoard({
                     <MenuItem icon="edit" onSelect={() => setRenaming(col.id)}>
                       {t("portal.plan.rename")}
                     </MenuItem>
-                    {section === "plan" && (
-                      <MenuItem icon="calendar" onSelect={() => setWeekOf(col)}>
-                        {t("portal.plan.week")}
-                      </MenuItem>
-                    )}
                     <MenuItem icon="chevronLeft" disabled={i === 0} onSelect={() => shift(col.id, -1)}>
                       {t("portal.plan.moveLeft")}
                     </MenuItem>
@@ -360,8 +266,6 @@ export function PlanBoard({
                   <PlanCardFace
                     card={card}
                     labels={plan.labels}
-                    soon={card.id === soonest}
-                    outside={section === "plan" && outsideWeek(card, col.week)}
                     picked={picked}
                     drag={changes ? { ...dnd.card(card, col.id), help: helpId } : undefined}
                     onOpen={() => onOpen(card.id)}
@@ -418,16 +322,6 @@ export function PlanBoard({
         </DialogFooter>
       </Dialog>
       <DeleteCardDialog card={deletingCard} onClose={() => setDeletingCard(null)} />
-      {weekOf && (
-        <ListWeekDialog
-          list={weekOf}
-          onClose={() => setWeekOf(null)}
-          onSave={(week) =>
-            lists.week.mutate({ listId: weekOf.id, week }, { onError: failed, onSuccess: () => setWeekOf(null) })
-          }
-          saving={lists.week.isPending}
-        />
-      )}
     </div>
   );
 }
@@ -575,8 +469,6 @@ function AddCard({ client, list, cards }: { client: string; list: string; cards:
 export function PlanCardFace({
   card,
   labels,
-  soon = false,
-  outside = false,
   picked = false,
   drag,
   moves = [],
@@ -586,10 +478,6 @@ export function PlanCardFace({
 }: {
   card: PlanCard;
   labels: PortalLabel[];
-  /** The card whose post goes out first: its day in lime. */
-  soon?: boolean;
-  /** Already with the client, its date outside its list's week (`outsideWeek`): "fora da semana". */
-  outside?: boolean;
   picked?: boolean;
   drag?: CardDrag;
   moves?: CardMoveTo[];
@@ -603,8 +491,8 @@ export function PlanCardFace({
   const copyLink = useCopyCardLink();
   const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
   const checks = portalChecks(card);
-  const post = shortDay(i18n.language, card.postOn);
-  const produce = shortDay(i18n.language, card.produceOn);
+  const post = portalWhen(i18n.language, card.postOn);
+  const produce = portalWhen(i18n.language, card.produceOn);
   const link = portalLink(card.link);
   const rightClick = contextMenuHandler(() => {
     const entries: MenuEntry[] = [
@@ -628,25 +516,15 @@ export function PlanCardFace({
   });
   const facts: LineFact[] = [
     ...(post
-      ? [
-          {
-            key: "post",
-            icon: "clock" as const,
-            text: post,
-            title: t("portal.plan.postOn", { when: portalWhen(i18n.language, card.postOn) }),
-          },
-        ]
-      : []),
-    ...(outside
-      ? [{ key: "outside", icon: "calendar" as const, text: t("portal.plan.outsideWeek"), tone: "attention" as const }]
+      ? [{ key: "post", icon: "calendar" as const, text: post, title: t("portal.plan.postOn", { when: post }) }]
       : []),
     ...(produce
       ? [
           {
             key: "produce",
-            icon: "calendar" as const,
+            icon: "clock" as const,
             text: produce,
-            title: t("portal.plan.produceOn", { when: portalWhen(i18n.language, card.produceOn) }),
+            title: t("portal.plan.produceOn", { when: produce }),
           },
         ]
       : []),
@@ -692,7 +570,6 @@ export function PlanCardFace({
       label={`${card.title}, ${stageWords(t, card.stage, card.review)}`}
       className="plan-card"
       data-stage={card.stage}
-      data-soon={soon ? "" : undefined}
       picked={picked}
       drag={drag}
       onOpen={onOpen}
@@ -726,11 +603,6 @@ export function PlanCardFace({
             <MenuItem icon="link" onSelect={() => copyLink(card)}>
               {t("portal.card.copyLink")}
             </MenuItem>
-            {link && (
-              <MenuItem icon="external" onSelect={() => window.open(link, "_blank", "noopener,noreferrer")}>
-                {t("portal.openAtPortal")}
-              </MenuItem>
-            )}
             {moves.length > 0 && <MenuSeparator />}
             {moves.map((m) => (
               <MenuItem key={m.id} icon={m.away ? (card.material ? "calendar" : "archive") : "move"} onSelect={m.go}>
@@ -748,14 +620,10 @@ export function PlanCardFace({
           </Menu>
         </>
       }
-      // The redesign's Trello card (docs/adr/doug-0055-redesign-vidro.md): its labels on top (the kind first), the
-      // title, the stage as a dot and its word, then the badges with its people at the end; "Abrir no portal" is in
-      // its menu.
       chips={
         <>
-          <Chip className="plan-card__kind" data-type={card.type}>
-            {t(`portal.types.${card.type}`)}
-          </Chip>
+          <Chip>{t(`portal.types.${card.type}`)}</Chip>
+          {!card.material && <StageChip stage={card.stage} review={card.review} />}
           {mine.map((label) => (
             <LabelChip key={label.id} label={label} />
           ))}
@@ -764,10 +632,11 @@ export function PlanCardFace({
       facts={facts}
       people={<MemberFaces ids={card.members} className="portal-card__who" />}
     >
-      {!card.material && (
-        <span className="plan-card__stage" data-stage={card.stage}>
-          {stageWords(t, card.stage, card.review)}
-        </span>
+      {link && (
+        <a className="ac-link small portal-card__link" href={link} target="_blank" rel="noopener noreferrer">
+          {t("portal.openAtPortal")}
+          <Icon name="external" size={14} />
+        </a>
       )}
       {onSend && portalReadyToSend(card) && !card.item && (
         <Button size="sm" icon="send" block onClick={onSend}>
@@ -775,60 +644,5 @@ export function PlanCardFace({
         </Button>
       )}
     </CardFace>
-  );
-}
-
-/**
- * A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22): its first and last
- * day, seven days at most. Its head says it, and a card carried into it goes out on the same weekday within it.
- */
-function ListWeekDialog({
-  list,
-  onClose,
-  onSave,
-  saving,
-}: {
-  list: { name: string; week?: PortalWeek | null };
-  onClose: () => void;
-  onSave: (week: PortalWeek | null) => void;
-  saving: boolean;
-}) {
-  const { t } = useTranslation();
-  const [from, setFrom] = useState(list.week?.from ?? "");
-  const [to, setTo] = useState(list.week?.to ?? "");
-  const span = from && to ? (Date.parse(to) - Date.parse(from)) / 86_400_000 : 0;
-  const invalid = Boolean(from && to && (span < 0 || span > 6));
-  const ready = Boolean(from && to && !invalid);
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={t("portal.plan.week")}
-      closeLabel={t("common.close")}
-      width={420}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ready) onSave({ from, to });
-        }}
-      >
-        <DialogBody>
-          <p className="vd-muted">{t("portal.plan.weekHint")}</p>
-          <Field label={t("portal.plan.weekFrom")}>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </Field>
-          <Field label={t("portal.plan.weekTo")} error={invalid ? t("portal.plan.weekInvalid") : undefined}>
-            <Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-          </Field>
-        </DialogBody>
-        <DialogFooter>
-          <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!ready}>
-            {t("common.save")}
-          </Button>
-        </DialogFooter>
-      </form>
-    </Dialog>
   );
 }

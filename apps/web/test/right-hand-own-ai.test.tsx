@@ -63,7 +63,7 @@ test("Doug's old settings address opens Doug's page: three groups, the face open
   const { router } = await renderApp(`/org/${ORG_ID}/settings/right_hand`, { api });
   await settle(8);
   expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${LODI_ID}`);
-  expect(groups()).toEqual(["Só para você", "O que o Doug faz por conta própria", "Para todo o workspace· só admins"]);
+  expect(groups()).toEqual(["Só para você", "O que o Lodi faz por conta própria", "Para todo o workspace· só admins"]);
   expect(screen().queryByRole("button", { name: "Mudar visual" })).toBeNull();
   // Each card stops and starts with the switch at its row's end, its selects in a group named after it: no button
   // of words beside them.
@@ -91,12 +91,12 @@ test("Doug's old settings address opens Doug's page: three groups, the face open
   await act(async () => fireEvent.click(ai));
   await settle(4);
   // Drawn as any agent's "Who thinks": the account in use first, the others behind "Switch account".
-  const dialog = screen().getByRole("dialog", { name: "Quem pensa pelo Doug no workspace" });
+  const dialog = screen().getByRole("dialog", { name: "Quem pensa pelo Lodi no workspace" });
   expect(dialog.querySelector(".bd-use .arrival-have__row")?.textContent).toContain("Trabalho");
   expect(dialog.textContent).toContain("Vale para quem não tem plano próprio.");
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Trocar de conta" })));
   await settle(4);
-  const switching = screen().getByRole("dialog", { name: "Trocar a conta do Doug" });
+  const switching = screen().getByRole("dialog", { name: "Trocar a conta do Lodi" });
   // The plan in use under "In use", the key in its own group: each once.
   expect(within(switching).getAllByRole("radio")).toHaveLength(2);
   await act(async () => fireEvent.click(within(switching).getByRole("radio", { name: /Chave de API|OpenAI da Acme/ })));
@@ -127,7 +127,7 @@ test("a member's Doug page has nothing of the workspace's: Sua IA is one row tha
     });
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api });
   await settle(8);
-  expect(groups()).toEqual(["Só para você", "O que o Doug faz por conta própria"]);
+  expect(groups()).toEqual(["Só para você", "O que o Lodi faz por conta própria"]);
   expect(screen().queryByText("Nome e visual")).toBeNull();
   expect(screen().queryByText("Quem pode usar")).toBeNull();
   const mine = row(/^Sua IA/);
@@ -169,7 +169,7 @@ test("Sua IA on a plan of mine: the dialog goes back to the workspace's AI, and 
   expect(row(/^Sua IA/).querySelector(".settings-row__status")?.textContent).toBe("Trabalho · seu plano · Sonnet 5.5");
   await act(async () => fireEvent.click(row(/^Sua IA/)));
   await settle(4);
-  const dialog = screen().getByRole("dialog", { name: "Quem pensa pelo Doug para você" });
+  const dialog = screen().getByRole("dialog", { name: "Quem pensa pelo Lodi para você" });
   // The plan in use as the account, then each way out as a line that leads somewhere: nothing to pick among them.
   const inUse = dialog.querySelector(".bd-use .arrival-have__row");
   expect(inUse?.textContent).toContain("Trabalho");
@@ -179,7 +179,7 @@ test("Sua IA on a plan of mine: the dialog goes back to the workspace's AI, and 
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Usar a do workspace" })));
   await settle(8);
   expect(sent).toEqual([{ scope: "mine", brain: "model" }]);
-  expect(screen().queryByRole("dialog", { name: "Quem pensa pelo Doug para você" })).toBeNull();
+  expect(screen().queryByRole("dialog", { name: "Quem pensa pelo Lodi para você" })).toBeNull();
   expect(row(/^Sua IA/).querySelector(".settings-row__status")?.textContent).toBe(
     "OpenAI da Acme · chave do workspace",
   );
@@ -253,7 +253,7 @@ test("Poderes do workspace is one row for everyone that opens what only Doug doe
     "Monta e muda o time inteiro por cards que uma pessoa aplica: agentes, pessoas e ajustes do workspace",
     "Roda e apaga tarefas que se repetem de qualquer agente que você pode gerenciar",
     "Na sua conversa, lê o Drive, a wiki e as tarefas que você pode ver",
-    "Responde a um @ em qualquer grupo sem ser membro",
+    "Responde a um @ em qualquer canal sem ser membro",
   ]);
 });
 

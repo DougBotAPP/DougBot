@@ -7,7 +7,6 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
-import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -106,11 +105,10 @@ describe("the picture on an agent's card", () => {
     expect(screen().queryByRole("alertdialog")).toBeNull();
   });
 
-  test("its bot carries its state, and its status dot on the corner as people's", async () => {
+  test("its bot carries its state, no status dot beside it (IDENTIDADE.md §7)", async () => {
     await go(seedState());
     const c = await openCard();
-    // DougBot's bots wear the status dot too (online, busy, away, offline at a glance), on the face's corner.
-    expect(c.querySelector(".ac-avatar--bot > .ac-avatar__badge .ac-presence")).toBeTruthy();
+    expect(c.querySelector(".ac-avatar__badge")).toBeNull();
     expect(c.querySelector(".ac-avatar--bot[data-estado]")).toBeTruthy();
   });
 
@@ -138,7 +136,7 @@ describe("the picture on an agent's card", () => {
 describe("the picture in a channel's details", () => {
   test("opens the panel, and the dialog closes with what it was saving", async () => {
     await go(seedState());
-    await fromHeader("Configurações do grupo");
+    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
     const dialog = () => screen().queryByRole("dialog", { name: "#eng" });
     await click(within(dialog() as HTMLElement).getByRole("button", { name: "Membros" }));
     await click(within(dialog() as HTMLElement).getByRole("button", PICTURE));
@@ -153,8 +151,7 @@ describe("the picture on the card from the phone's members sheet", () => {
     widthIs(COMPACT_QUERY);
     await go(seedState());
     const sheet = () => screen().queryByRole("dialog", { name: "Membros de #eng" });
-    // The members are an item of the header's "···" (docs/adr/doug-0055-redesign-vidro.md).
-    await fromHeader(/^Membros do grupo/);
+    await click(screen().getByRole("button", { name: /^Membros do grupo/ }));
     await click(within(sheet() as HTMLElement).getByRole("button", PICTURE));
     await click(picture(card() as HTMLElement) as HTMLElement);
     expect(panel()).toBeTruthy();

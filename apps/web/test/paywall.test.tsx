@@ -388,7 +388,7 @@ describe("Doug's DM on a hold", () => {
   });
 });
 
-describe("the team receipt's invite on a hold", () => {
+describe("Primeira tarefa on a hold", () => {
   const params: TeamProposalCard["params"] = {
     lead: "A team",
     agents: [
@@ -433,20 +433,21 @@ describe("the team receipt's invite on a hold", () => {
     createdAt: NOW.toISOString(),
   });
 
-  test("it waits for the plan: no invite, no example and no plans button on a hold", async () => {
+  test("it waits for the plan: no task, no example and no plans button on a hold", async () => {
     const state = withRightHand(held(seedState()));
     state.messages.push(made());
     await open(state);
-    expect(screen().queryByRole("group", { name: "Convites" })).toBeNull();
+    expect(screen().queryByRole("group", { name: "Primeira tarefa" })).toBeNull();
     expect(document.body.textContent).not.toContain("Exemplo do que");
   });
 
-  test("with a plan in force and an AI: the invite, no ready-made first task, no plans button", async () => {
+  test("with a plan in force and an AI: the tasks and the invite, no plans button", async () => {
     const state = withRightHand(seedState());
     state.messages.push(made());
     await open(state);
-    expect(screen().getByRole("group", { name: "Convites" })).toBeTruthy();
-    expect(document.body.textContent).not.toContain("Escreva uma resposta para esta mensagem de cliente:");
+    expect(screen().getByRole("group", { name: "Primeira tarefa" }).textContent).toContain(
+      "Escreva uma resposta para esta mensagem de cliente:",
+    );
     expect(screen().queryByRole("button", { name: PLANS })).toBeNull();
   });
 
@@ -454,7 +455,7 @@ describe("the team receipt's invite on a hold", () => {
     const state = withRightHand(seedState({ aiStatus: { any: false, agents: [] } }));
     state.messages.push(made());
     await open(state);
-    expect(screen().queryByRole("group", { name: "Convites" })).toBeNull();
+    expect(screen().queryByRole("group", { name: "Primeira tarefa" })).toBeNull();
   });
 });
 

@@ -247,9 +247,8 @@ describe("the block's logos are the services' own", () => {
     const rows = [...block.querySelectorAll(".ac-tools__row")];
     expect(rows.map((r) => [r.querySelector("b")?.textContent, r.querySelector("small")?.textContent ?? null])).toEqual(
       [
-        // Every screen says the call in words, with no tool name beside it (doug-0046).
-        ["Consultou o Gmail", null],
-        ["Consultou o GitHub", null],
+        ["Consultou o Gmail", "wnogueira search"],
+        ["Consultou o GitHub", "Buscar issues"],
         ["Criou uma tarefa", null],
       ],
     );

@@ -32,7 +32,7 @@ import {
   editsAgent,
   managesAgent,
 } from "@dougbot/client/lib/audience";
-import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, NAMES_SHOWN, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -52,6 +52,7 @@ import {
   setupRole,
   setupRow,
   setupSteps,
+  setupTaskKeys,
   suggestedChannels,
 } from "@dougbot/client/lib/setup-checklist";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -94,6 +95,7 @@ import { PlanReplies } from "@/components/ai/PlanReplies";
 import { useConnectAi } from "@/components/ConnectAi";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { useChannelActions } from "@/components/channel-actions";
 import { SetupBand } from "@/components/new-agent/SetupBand";
 import { PersonalChip } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
@@ -236,8 +238,10 @@ const roleWord = (name: string, locale: string) =>
  * ("Para o Leo começar"), gone once everything is done.
  */
 export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "profile" }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
+  const navigate = useNavigate();
+  const actions = useChannelActions();
   const connect = useConnectAi();
   const dir = useDirectory(org.id);
   const { steps, done, doneHere, all, ready, held, connectors, granted, inChannels, visible } = useSetupProgress(agent);
@@ -288,12 +292,11 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
       channels: inChannels.length
         ? namesText(
             t,
-            // The names people see ("Café Aurora"), never the slugs (docs/adr/doug-0055-redesign-vidro.md).
-            inChannels.map((c) => channelTitle(c)),
+            inChannels.map((c) => `#${c.name}`),
             NAMES_SHOWN,
           )
         : null,
-      firstChannel: firstChannel ? channelTitle(firstChannel) : null,
+      firstChannel: firstChannel ? `#${firstChannel.name}` : null,
       audience: audience.mode,
       otherOwner: !ownerIsMe && owner ? (owner.name.split(" ")[0] ?? owner.name) : null,
       onPlan,
@@ -305,6 +308,20 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
     else setOpen(step);
   };
   const confirmed = () => setOpen(null);
+
+  // Its role's first tasks (a blank agent's own two); a key a language lacks is left out.
+  const anyKey = t as unknown as (key: string) => string;
+  const tasks = setupTaskKeys(role, agent.setup?.starter)
+    .filter((key) => i18n.exists(key))
+    .map((key) => anyKey(key));
+  const ask = (text: string) => {
+    if (place === "dm" && actions?.fillComposer) {
+      actions.fillComposer(text);
+      return;
+    }
+    setDraftFor(`agent:${agent.id}`, text);
+    void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
+  };
 
   // In its chat (ADR 0164) "how it works" starts done and stays on its page; who it talks to only informs there, not
   // counted: a plan that makes it answer only its owner says so.
@@ -379,7 +396,15 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
             : {}),
         };
       })}
-      // No ready-made first tasks under it (docs/adr/doug-0055-redesign-vidro.md): the composer is where to start.
+      foot={
+        done.has("ai") &&
+        tasks.length > 0 && (
+          <SetupAsks
+            lead={(inChat ? allHere : all) ? t("agentSetup.tasksAllDone") : t("agentSetup.tasksLead")}
+            asks={tasks.map((task) => ({ label: task, onClick: () => ask(task) }))}
+          />
+        )
+      }
     >
       {open === "apps" && (
         <AppsDialog agent={agent} connectors={connectors} onClose={() => setOpen(null)} onSaved={confirmed} />
@@ -513,6 +538,24 @@ export function SetupCardView({
       {foot}
       {children}
     </section>
+  );
+}
+
+/** The card's foot: a lead, then asks to press (each fills the composer, or sends). */
+export function SetupAsks({ lead, asks }: { lead: string; asks: { label: string; onClick: () => void }[] }) {
+  return (
+    <div className="setup-cl__foot">
+      <b>{lead}</b>
+      <div className="setup-cl__tasks">
+        {asks.map((a) => (
+          <button key={a.label} type="button" className="setup-task ac-iconline" onClick={a.onClick}>
+            <Icon name="message" size={16} />
+            <span>{a.label}</span>
+            <Icon name="arrowRight" size={16} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -826,7 +869,7 @@ function WhereDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () =>
     picked.size === 0
       ? t("agentSetup.where.okNone")
       : picked.size === 1 && only
-        ? t("agentSetup.where.okOne", { channel: channelTitle(only) })
+        ? t("agentSetup.where.okOne", { channel: `#${only.name}` })
         : t("agentSetup.where.ok", { count: picked.size });
   const order = [...placeable.filter((c) => suggested.has(c.id)), ...placeable.filter((c) => !suggested.has(c.id))];
   return (

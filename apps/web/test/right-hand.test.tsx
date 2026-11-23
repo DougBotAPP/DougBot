@@ -44,7 +44,7 @@ const click = async (el: Element, rounds = 6) => {
 };
 
 describe("the right hand's row in the sidebar", () => {
-  test("the first row of Fixado, above the pinned agents, with its label as a tag; never under the people", async () => {
+  test("the first row of Agentes, above the pinned agents, with its label as a tag; never under Mensagens diretas", async () => {
     const state = withRightHand(seedState());
     seedDm(state, { type: "agent", id: LODI_ID }, { ago: 2 });
     seedDm(state, { type: "agent", id: ADA_ID }, { ago: 5 });
@@ -56,10 +56,10 @@ describe("the right hand's row in the sidebar", () => {
     await go(state);
     const row = pinRow();
     expect(row).toBeTruthy();
-    // Fixado's first row (docs/adr/doug-0055-redesign-vidro.md), above the pinned agents; never under Time's people.
-    const fixed = nav().querySelector<HTMLElement>(".sidebar__fixed");
-    expect(fixed?.querySelector("a.sidebar__item") === row).toBe(true);
-    expect(nav().querySelector('[data-section="people"]')?.contains(row) ?? false).toBe(false);
+    const agents = nav().querySelector<HTMLElement>('[data-section="agents"]');
+    const body = agents?.querySelector(".sidebar__section-body");
+    expect(body?.firstElementChild).toBe(row);
+    expect(nav().querySelector('[data-section="people"]')?.contains(row)).toBe(false);
     expect(row?.getAttribute("href")).toBe(`/org/${ORG_ID}/dm/agent/${LODI_ID}`);
     expect(row?.querySelector(".sidebar__item-label")?.textContent).toBe("Doug");
     expect(row?.querySelector(".sidebar__item-role")?.textContent).toBe("CEO · braço direito");
@@ -67,22 +67,20 @@ describe("the right hand's row in the sidebar", () => {
     const dms = [...nav().querySelectorAll<HTMLElement>("[data-agent-row]")].map((r) => r.dataset.agentRow);
     expect(dms[0]).toBe(ADA_ID);
     expect(dms).not.toContain(LODI_ID);
-    // Time closed, the Doug stays in sight: Fixado isn't a part that closes.
-    const team = nav().querySelector<HTMLElement>('[data-section="agents"]');
-    await click(team?.querySelector(".sidebar__section-toggle") as HTMLElement);
-    expect(team?.querySelector(".sidebar__section")?.getAttribute("data-open")).toBe("false");
-    expect(fixed?.querySelector("a.sidebar__item") === pinRow()).toBe(true);
+    // Closed, Agentes still shows it (the stylesheet keeps `[data-right-hand]` in sight).
+    await click(agents?.querySelector(".sidebar__section-toggle") as HTMLElement);
+    expect(agents?.querySelector(".sidebar__section")?.getAttribute("data-open")).toBe("false");
+    expect(body?.firstElementChild).toBe(pinRow());
   });
 
-  test("alone in Fixado, it offers no first agent to a member who can't create one", async () => {
+  test("alone in AGENTES, it offers no first agent to a member who can't create one", async () => {
     const state = withRightHand(seedState({ agents: [] }));
     const org = state.me?.organizations[0];
     if (org) org.role = "member";
     await go(state);
-    // The Doug alone, in Fixado (docs/adr/doug-0055-redesign-vidro.md); nothing offers a first agent.
-    const fixed = nav().querySelector<HTMLElement>(".sidebar__fixed");
-    expect(fixed?.querySelector("a.sidebar__item") === pinRow()).toBe(true);
-    expect(nav().textContent).not.toContain("Criar o primeiro agente");
+    const agents = nav().querySelector<HTMLElement>('[data-section="agents"]');
+    expect(agents?.querySelector(".sidebar__section-body")?.firstElementChild).toBe(pinRow());
+    expect(agents?.textContent).not.toContain("Criar o primeiro agente");
   });
 
   test("Novo until it is first opened, then its label; its DM's unread count when it answered", async () => {
@@ -163,14 +161,14 @@ describe("the right hand elsewhere", () => {
     expect(wrapper?.parentElement?.classList.contains("ac-msg__text")).toBe(true);
   });
 
-  test("its greeting's name opens the profile card, as any message's; in its DM its small face, no name over its words", async () => {
+  test("its greeting's name opens the profile card, as any message's; in its DM no face, the sides say who spoke", async () => {
     await go(withRightHand(seedState()), `dm/agent/${LODI_ID}`);
     const greeting = [...document.querySelectorAll(".ac-msg")].find((m) =>
       m.textContent?.includes("Oi, eu sou o Doug"),
     );
-    // The redesign's mock (docs/adr/doug-0055-redesign-vidro.md): the face says who, the header names it.
-    expect(greeting?.querySelector(".ac-msg__avatar")).not.toBeNull();
-    expect(document.querySelector(".channel__messages")?.hasAttribute("data-dm-agent")).toBe(true);
+    expect(greeting?.querySelector(".ac-msg__avatar")).toBeNull();
+    expect(greeting?.getAttribute("data-faces")).toBe("false");
+    expect(document.querySelector(".channel__messages")?.getAttribute("data-faces")).toBe("false");
     const name = greeting?.querySelector(".profile-trigger--name") as HTMLElement;
     expect(name.getAttribute("aria-label")).toBe("Perfil de Doug");
     await click(name);
@@ -232,7 +230,7 @@ describe("the right hand elsewhere", () => {
     await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api });
     await settle(8);
     const text = () => document.querySelector(".channel__messages")?.textContent;
-    expect(text()).toContain("Oi, eu sou o Doug");
+    expect(text()).toContain("Oi, eu sou o Lodi");
     expect(text()).not.toContain("Como prefere que eu fale com você?");
     expect(screen().queryByRole("button", { name: "Montar o time" })).toBeNull();
     await act(async () => arrive());

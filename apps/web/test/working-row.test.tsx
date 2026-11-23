@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -43,52 +43,62 @@ const typing = (ev: (event: Record<string, unknown>) => Promise<void>) =>
   ev({ type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 6000 });
 const cancels = (state: ReturnType<typeof seedState>) => state.calls.filter((c) => c.method === "agents.cancelRun");
 
-/** Its quiet line under the last message (docs/adr/doug-0055-redesign-vidro.md): "Ada · …", no clock, no stop. */
-const line = () => document.querySelector(".vd-inl") as HTMLElement | null;
-const said = () => line()?.querySelector(".vd-inl__text")?.textContent ?? null;
-
-describe("while it works its quiet line alone says it: no row in the conversation, writing or not", () => {
-  test("on a step: its line says what it does, no clock and no stop there; nothing else in the conversation", async () => {
+describe("while it works the bar alone says it: no row in the conversation, writing or not", () => {
+  test("on a step: the bar says what it does, its time and its stop; nothing in the conversation", async () => {
     const { state, ev } = await open();
     await thinking(ev);
     await act(() => new Promise((r) => setTimeout(r, 2100)));
     await settle(2);
     expect(row()).toBeNull();
     expect(document.querySelector(".ac-msg--waiting")).toBeNull();
-    expect(bar().dataset.active).toBe("false");
-    expect(said()).toStartWith("Ada · Mexendo nos arquivos do PC");
-    expect(line()?.textContent).not.toMatch(/\d+ s/);
-    expect(line()?.querySelector(".stop-run")).toBeNull();
-    // "ver" opens her pane, where her steps and her stop are.
-    expect(within(line() as HTMLElement).getByRole("button", { name: "Ver" })).toBeTruthy();
-    expect(cancels(state)).toHaveLength(0);
+    expect(bar().dataset.active).toBe("true");
+    expect(bar().querySelector(".ac-typing__avatars .ac-avatar--agent")).not.toBeNull();
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("Ada mexendo nos arquivos do PC · refresh.ts…");
+    expect(bar().querySelector(".ac-typing__step")?.getAttribute("title")).toBe(
+      "mexendo nos arquivos do PC · refresh.ts…",
+    );
+    expect(bar().querySelector(".ac-typing__elapsed")?.textContent).toMatch(/^1\d s$/);
+    // Nothing to go back to.
+    expect(within(bar()).queryByRole("button", { name: "Ver" })).toBeNull();
+    await act(async () => fireEvent.click(within(bar()).getByRole("button", { name: "Parar" })));
+    await settle(2);
+    expect(cancels(state)).toHaveLength(1);
   });
 
-  test("writing: still no row and none of its words; its line says it writes", async () => {
-    const { ev } = await open();
+  test("writing: still no row and none of its words; the bar says it writes, its time and its stop", async () => {
+    const { state, ev } = await open();
     await writing(ev);
     expect(row()).toBeNull();
     expect(document.body.textContent).not.toContain("O refresh expira cedo.");
-    expect(said()).toBe("Ada · Escrevendo");
-    expect(line()?.textContent).not.toMatch(/\d+ s/);
+    expect(bar().dataset.active).toBe("true");
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("Ada escrevendo…");
+    expect(bar().querySelector(".ac-typing__elapsed")?.textContent).toMatch(/^1\d s$/);
+    await act(async () => fireEvent.click(within(bar()).getByRole("button", { name: "Parar" })));
+    await settle(2);
+    expect(cancels(state)).toHaveLength(1);
   });
 
-  test("someone typing beside it: her line under the messages, 'João está digitando…' in the bar", async () => {
+  test("someone typing beside it: 'Ada mexendo… · 13 s · João digitando…', the time and the stop hers", async () => {
     const { ev } = await open();
     await thinking(ev);
     await typing(ev);
     await settle(2);
-    expect(said()).toStartWith("Ada · Mexendo nos arquivos do PC");
-    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("João está digitando…");
-    // His face alone in the bar, no clock and no stop there.
-    expect(bar().querySelectorAll(".ac-typing__tok")).toHaveLength(1);
-    expect(bar().querySelector(".ac-typing__elapsed, .stop-run")).toBeNull();
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("Ada mexendo nos arquivos do PC · refresh.ts…");
+    const took = bar().querySelector(".ac-typing__elapsed") as HTMLElement;
+    expect(took.textContent).toMatch(/^1\d s$/);
+    const also = took.nextElementSibling as HTMLElement;
+    expect(also.classList.contains("ac-typing__also")).toBe(true);
+    expect(also.textContent).toBe("João digitando…");
+    expect(also.querySelector(".ac-typing__typers")?.textContent).toBe("João");
+    // Both faces, and the stop at its end.
+    expect(bar().querySelectorAll(".ac-typing__tok")).toHaveLength(2);
+    expect(bar().lastElementChild?.querySelector(".stop-run")).not.toBeNull();
   });
 });
 
-test("the composer's own stop is there while she works", async () => {
+test("the composer's own stop is there too while the bar speaks", async () => {
   const { ev } = await open();
   await writing(ev);
-  expect(said()).toBe("Ada · Escrevendo");
+  expect(bar().dataset.active).toBe("true");
   expect(screen().getByRole("button", { name: "Parar a Ada" })).toBeTruthy();
 });

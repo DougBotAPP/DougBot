@@ -15,17 +15,6 @@
   padding: 0 16px;
   pointer-events: none;
 }
-/* On Decisões (NoticeIsland's `low`): at the bottom, so it never covers the chips on top. */
-.ni-wrap--low {
-  top: auto;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-}
-@media (max-width: 760px) {
-  /* Over the phone's floating tab bar. */
-  .ni-wrap--low {
-    bottom: calc(100px + env(safe-area-inset-bottom, 0px));
-  }
-}
 .ni {
   /* Its own ground, also the ring that cuts the small faces out of each other. */
   --ni-bg: #141413;

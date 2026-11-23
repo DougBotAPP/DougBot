@@ -57,7 +57,7 @@
   text-decoration: underline;
 }
 
-html:not([data-pointer]) .team-now__row:focus-visible {
+.team-now__row:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -99,7 +99,7 @@ describe("Configurações → Computadores on the Cloud: one computer, nothing t
   });
 
   test("an agent on it: no Trabalha no to change, and no picker in its settings", async () => {
-    await computers(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { setup: { state: "preparing" } });
+    await computers(`/org/${ORG_ID}/agents/${ADA_ID}`, { setup: { state: "preparing" } });
     expect(document.querySelector(".agp-workcard")?.textContent).not.toContain("Trabalha no");
     expect(screen().queryByRole("button", { name: "Mudar onde trabalha" })).toBeNull();
     cleanup();
@@ -150,7 +150,7 @@ describe("Configurações → Computadores on self-host", () => {
     expect(rows).not.toMatch(/Nuvem/);
     cleanup();
 
-    await computers(`/org/${ORG_ID}/agents/${ATLAS_ID}?tab=overview`);
+    await computers(`/org/${ORG_ID}/agents/${ATLAS_ID}`);
     const work = document.querySelector(".agp-workcard") as HTMLElement;
     expect(work.textContent).toContain("Nenhum computador");
     expect(work.textContent).not.toMatch(/nuvem/i);

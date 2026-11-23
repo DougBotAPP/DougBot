@@ -45,7 +45,6 @@ import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMediaRouteImport } from './routes/org.$orgId.media'
 import { Route as OrgOrgIdMembersRouteImport } from './routes/org.$orgId.members'
-import { Route as OrgOrgIdMemoryRouteImport } from './routes/org.$orgId.memory'
 import { Route as OrgOrgIdNotificationsRouteImport } from './routes/org.$orgId.notifications'
 import { Route as OrgOrgIdOnboardingRouteImport } from './routes/org.$orgId.onboarding'
 import { Route as OrgOrgIdPortalRouteImport } from './routes/org.$orgId.portal'
@@ -55,7 +54,6 @@ import { Route as OrgOrgIdSearchRouteImport } from './routes/org.$orgId.search'
 import { Route as OrgOrgIdSettingsRouteImport } from './routes/org.$orgId.settings'
 import { Route as OrgOrgIdTaskManagerRouteImport } from './routes/org.$orgId.task-manager'
 import { Route as OrgOrgIdTeamRouteImport } from './routes/org.$orgId.team'
-import { Route as OrgOrgIdToolsRouteImport } from './routes/org.$orgId.tools'
 import { Route as OrgOrgIdWaitingRouteImport } from './routes/org.$orgId.waiting'
 import { Route as OrgOrgIdWhatsappRouteImport } from './routes/org.$orgId.whatsapp'
 import { Route as OrgOrgIdWikiRouteImport } from './routes/org.$orgId.wiki'
@@ -265,11 +263,6 @@ const OrgOrgIdMembersRoute = OrgOrgIdMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
-const OrgOrgIdMemoryRoute = OrgOrgIdMemoryRouteImport.update({
-  id: '/memory',
-  path: '/memory',
-  getParentRoute: () => OrgOrgIdRoute,
-} as any)
 const OrgOrgIdNotificationsRoute = OrgOrgIdNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
@@ -313,11 +306,6 @@ const OrgOrgIdTaskManagerRoute = OrgOrgIdTaskManagerRouteImport.update({
 const OrgOrgIdTeamRoute = OrgOrgIdTeamRouteImport.update({
   id: '/team',
   path: '/team',
-  getParentRoute: () => OrgOrgIdRoute,
-} as any)
-const OrgOrgIdToolsRoute = OrgOrgIdToolsRouteImport.update({
-  id: '/tools',
-  path: '/tools',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdWaitingRoute = OrgOrgIdWaitingRouteImport.update({
@@ -506,7 +494,6 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
-  '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/portal': typeof OrgOrgIdPortalRoute
@@ -516,7 +503,6 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
-  '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
@@ -582,7 +568,6 @@ export interface FileRoutesByTo {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
-  '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/portal': typeof OrgOrgIdPortalRoute
@@ -592,7 +577,6 @@ export interface FileRoutesByTo {
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
-  '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
@@ -660,7 +644,6 @@ export interface FileRoutesById {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
-  '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/portal': typeof OrgOrgIdPortalRoute
@@ -670,7 +653,6 @@ export interface FileRoutesById {
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
-  '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
@@ -739,7 +721,6 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
-    | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/portal'
@@ -749,7 +730,6 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
-    | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
@@ -815,7 +795,6 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
-    | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/portal'
@@ -825,7 +804,6 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
-    | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
@@ -892,7 +870,6 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
-    | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/portal'
@@ -902,7 +879,6 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
-    | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
@@ -1219,13 +1195,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdMembersRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
-    '/org/$orgId/memory': {
-      id: '/org/$orgId/memory'
-      path: '/memory'
-      fullPath: '/org/$orgId/memory'
-      preLoaderRoute: typeof OrgOrgIdMemoryRouteImport
-      parentRoute: typeof OrgOrgIdRoute
-    }
     '/org/$orgId/notifications': {
       id: '/org/$orgId/notifications'
       path: '/notifications'
@@ -1287,13 +1256,6 @@ declare module '@tanstack/react-router' {
       path: '/team'
       fullPath: '/org/$orgId/team'
       preLoaderRoute: typeof OrgOrgIdTeamRouteImport
-      parentRoute: typeof OrgOrgIdRoute
-    }
-    '/org/$orgId/tools': {
-      id: '/org/$orgId/tools'
-      path: '/tools'
-      fullPath: '/org/$orgId/tools'
-      preLoaderRoute: typeof OrgOrgIdToolsRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
     '/org/$orgId/waiting': {
@@ -1503,7 +1465,6 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMediaRoute: typeof OrgOrgIdMediaRoute
   OrgOrgIdMembersRoute: typeof OrgOrgIdMembersRoute
-  OrgOrgIdMemoryRoute: typeof OrgOrgIdMemoryRoute
   OrgOrgIdNotificationsRoute: typeof OrgOrgIdNotificationsRoute
   OrgOrgIdOnboardingRoute: typeof OrgOrgIdOnboardingRoute
   OrgOrgIdPortalRoute: typeof OrgOrgIdPortalRoute
@@ -1513,7 +1474,6 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdSettingsRoute: typeof OrgOrgIdSettingsRoute
   OrgOrgIdTaskManagerRoute: typeof OrgOrgIdTaskManagerRoute
   OrgOrgIdTeamRoute: typeof OrgOrgIdTeamRoute
-  OrgOrgIdToolsRoute: typeof OrgOrgIdToolsRoute
   OrgOrgIdWaitingRoute: typeof OrgOrgIdWaitingRoute
   OrgOrgIdWhatsappRoute: typeof OrgOrgIdWhatsappRoute
   OrgOrgIdWikiRoute: typeof OrgOrgIdWikiRoute
@@ -1553,7 +1513,6 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMediaRoute: OrgOrgIdMediaRoute,
   OrgOrgIdMembersRoute: OrgOrgIdMembersRoute,
-  OrgOrgIdMemoryRoute: OrgOrgIdMemoryRoute,
   OrgOrgIdNotificationsRoute: OrgOrgIdNotificationsRoute,
   OrgOrgIdOnboardingRoute: OrgOrgIdOnboardingRoute,
   OrgOrgIdPortalRoute: OrgOrgIdPortalRoute,
@@ -1563,7 +1522,6 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdSettingsRoute: OrgOrgIdSettingsRoute,
   OrgOrgIdTaskManagerRoute: OrgOrgIdTaskManagerRoute,
   OrgOrgIdTeamRoute: OrgOrgIdTeamRoute,
-  OrgOrgIdToolsRoute: OrgOrgIdToolsRoute,
   OrgOrgIdWaitingRoute: OrgOrgIdWaitingRoute,
   OrgOrgIdWhatsappRoute: OrgOrgIdWhatsappRoute,
   OrgOrgIdWikiRoute: OrgOrgIdWikiRoute,

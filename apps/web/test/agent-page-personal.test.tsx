@@ -51,28 +51,20 @@ describe("a personal workspace's agent page", () => {
     expect(within(bar()).getByRole("tab", { name: "Avançado" }).getAttribute("aria-selected")).toBe("true");
     expect(heading("Responsável")).not.toBeNull();
     expect(heading("Arquivar ou apagar")).not.toBeNull();
-    expect(heading("Nativos do DougBot")).not.toBeNull();
+    expect(heading("Nativos do agentes")).not.toBeNull();
     expect(heading("Identidade e jeito")).toBeNull();
     const links = screen().getByRole("navigation", { name: "Atividade, arquivos e uso" });
     await act(async () => fireEvent.click(within(links).getByRole("button", { name: "Uso" })));
     await settle(4);
     expect(router.state.location.search).toMatchObject({ tab: "usage" });
     // The tab opened from there joins the bar while open.
-    expect(tabNames()).toEqual([
-      "Visão geral",
-      "Como ele trabalha",
-      "Memória",
-      "Pode usar",
-      "Ajustes",
-      "Avançado",
-      "Uso",
-    ]);
+    expect(tabNames()).toEqual(["Visão geral", "Como ele trabalha", "Memória", "Pode usar", "Ajustes", "Avançado", "Uso"]);
   });
 
   test("Can use shows its apps; the built-in areas and skills are in Advanced", async () => {
     await go("?tab=access");
     expect(heading("Os seus apps conectados")).not.toBeNull();
-    expect(heading("Nativos do DougBot")).toBeNull();
+    expect(heading("Nativos do agentes")).toBeNull();
     expect(heading("Skills")).toBeNull();
   });
 

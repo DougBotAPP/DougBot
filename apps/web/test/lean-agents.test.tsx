@@ -74,22 +74,6 @@ describe("Equipe opens on Seu time agora", () => {
     expect(router.state.location.search).toMatchObject({ view: "sectors" });
   });
 
-  test("what waits on me says Decisões' count, and the agents' count says it counts agents", async () => {
-    await go("team");
-    const decisions = screen()
-      .getAllByRole("link")
-      .find((a) => /^Decisões/.test(a.textContent ?? ""));
-    const count = (decisions?.textContent ?? "").replace(/\D/g, "");
-    expect(count).not.toBe("");
-    const button = screen()
-      .getAllByRole("link")
-      .find((a) => /esperando você/.test(a.textContent ?? ""));
-    expect(button?.textContent).toBe(`${count} esperando você`);
-    // A count of agents never reads as the count of things waiting.
-    const lead = document.querySelector(".team-now__lead")?.textContent ?? "";
-    expect(lead).not.toMatch(/\d+ esperam você/);
-  });
-
   test("?view= opens another view", async () => {
     await go("team?view=sectors");
     expect(screen().getByRole("radio", { name: "Setores" }).getAttribute("aria-checked")).toBe("true");

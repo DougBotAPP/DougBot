@@ -23,7 +23,7 @@ import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
 import { RealtimeProvider } from "@/realtime/context";
 import { routeTree } from "@/routeTree.gen";
-import { fakeLiveOf, ORG_ID } from "./fake-api";
+import { fakeLiveOf } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { fakeSockets } from "./fake-socket";
 
@@ -185,15 +185,8 @@ export async function renderApp(
     strict?: boolean;
     /** A reload of the same browser: keep what this browser wrote down (unsent composer text). */
     reload?: boolean;
-    /**
-     * A channel's members column starts closed since the redesign (docs/adr/doug-0055-redesign-vidro.md). The tests
-     * written for the column open it as its person once had; `freshColumns` starts as one who never chose.
-     */
-    freshColumns?: boolean;
   },
 ) {
-  const columnKey = `${STORAGE_KEYS.membersColumn}.u-walter.${ORG_ID}`;
-  if (!options.freshColumns && localStorage.getItem(columnKey) === null) localStorage.setItem(columnKey, "1");
   // Unsent composer text lives in localStorage, a flow's way back in sessionStorage: an app starts like a fresh
   // browser unless the test reloads one.
   if (!options.reload) {

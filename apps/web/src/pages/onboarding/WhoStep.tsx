@@ -1,6 +1,5 @@
 import type { DougTemplateMember } from "@dougbot/client";
 import { dougCounts, dougHandles, dougOrder, isRightHandMember, qgOf } from "@dougbot/client/lib/doug-team";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Checkbox, Chip, Icon, Locked } from "@dougbot/ui";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
@@ -225,7 +224,7 @@ function WhoRow({
           labelled
         />
         <span className="onb-who__name">
-          <b id={nameId}>{shownName(member.name)}</b>
+          <b id={nameId}>{member.name}</b>
           {qg && !small && (
             <span className="onb-who__qg">{t("onboarding.flow.who.qg", { channel: `#${member.channel}` })}</span>
           )}

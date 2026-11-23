@@ -31,25 +31,3 @@ export function readingLanding(g: ReadingGeometry, pad = READING_TOP_PAD): { top
   const start = Math.max(0, Math.min(bottom, g.rowTop - pad));
   return start < bottom ? { top: start, held: true } : { top: bottom, held: false };
 }
-
-/**
- * How far past one screen a conversation may run after the person's own last message and still open with that message
- * in view: a third of a screen, so the newest rows stay mostly on it too. Further than that, what came after it is the
- * news, and the list opens at its end.
- */
-export const OWN_REACH = 1 / 3;
-
-/**
- * Opening a conversation at its end: where to land so the person's own last message (its "Você" line) is not cut at
- * the top when what others said after it runs a little past one screen (a group's answers, their covers, a card).
- * `ownTop` is that message's top in content coordinates. Null when the end already shows it, or when it is too far up.
- */
-export function ownLanding(
-  g: { clientHeight: number; scrollHeight: number; ownTop: number },
-  pad = READING_TOP_PAD,
-): number | null {
-  const bottom = Math.max(0, g.scrollHeight - g.clientHeight);
-  const start = Math.max(0, g.ownTop - pad);
-  if (start >= bottom) return null;
-  return bottom - start <= g.clientHeight * OWN_REACH ? start : null;
-}

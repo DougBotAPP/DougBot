@@ -163,8 +163,6 @@ const __alvo = {};
     }
     // Rindo: os olhos apertados em setas, apontando um para o outro.
     function aperta(x, lado) { return traco('M' + n(x - 4.6 * lado) + ' ' + n(y - 7) + 'L' + n(x + 4.6 * lado) + ' ' + n(y) + 'L' + n(x - 4.6 * lado) + ' ' + n(y + 7), cor, 5.2); }
-    // Sem olhos: a cabeça sozinha, para quem desenha os olhos por cima e os anima (o DougFace dos apps).
-    if (rosto === 'sem-olhos') return '';
     return [46.6, 73.2].map(function (x, i) {
       var lado = i ? -1 : 1; // para onde fica o nariz: à direita do olho esquerdo, à esquerda do direito
       // Terminou (feliz): os olhos sorriem. Dormindo: fechados. Pedindo (pra cima): para cima, para quem ele chama.

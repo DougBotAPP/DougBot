@@ -221,7 +221,7 @@ describe("profile card", () => {
     expect(screen().getByRole("complementary", { name: "Perfil da Ada" })).toBeTruthy();
   });
 
-  test("agent thinking with Claude Code: the card says its maker and the model it picked, never the API model", async () => {
+  test("agent thinking with Claude Code: the card says the model by its plan instead of the API model, its computer only beside another", async () => {
     type Brain = NonNullable<ReturnType<typeof seedState>["agents"][number]["brain"]>;
     const model = async (brains: Record<string, Brain>) => {
       const state = seedState();
@@ -235,17 +235,16 @@ describe("profile card", () => {
       return line;
     };
     // The workspace's one computer tells nothing apart.
-    // The maker, then the model (the model picker's words).
     expect(await model({ [ADA_ID]: { kind: "claude_code", model: "Opus", computer: "MacBook" } })).toBe(
-      "Claude · Opus",
+      "Opus pelo plano do Claude",
     );
-    // Nobody chose Ada's model: the maker alone. DougBot's line names no computer, even beside an agent on another.
+    // Beside an agent on another computer it does; nobody chose Ada's model, so the plan alone.
     expect(
       await model({
         [ADA_ID]: { kind: "claude_code", model: "auto", computer: "MacBook" },
         [ATLAS_ID]: { kind: "codex", model: "GPT-6 Sol", computer: "Servidor" },
       }),
-    ).toBe("Claude");
+    ).toBe("Plano do Claude no MacBook");
   });
 
   test("agent on a plan: its plan's limits and no budget until it spends through the API, then the budget after them", async () => {

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { modelChoices } from "@dougbot/client/lib/providers";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { channelNameError, toChannelName } from "@/components/NewChannelDialog";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState, withChatPrefs } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { proceed, startAs } from "./new-agent-flow";
 import { endExit, exitsLast, renderApp, screen, settle } from "./render";
 
@@ -33,8 +33,7 @@ const nav = () => screen().getByRole("navigation", { name: "Navegação do works
 
 describe("receipt on the right of the header line", () => {
   test("a person's message carries the check in the header aside", async () => {
-    // Rows with a header line (DougBot draws bubbles unless the person picks another look; a bubble ends in its check).
-    await go(`c/${ENG_ID}`, withChatPrefs(seedState(), { channelStyle: "comfortable" }));
+    await go(`c/${ENG_ID}`);
     const ask = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("o login está devolvendo 401")) as HTMLElement;
@@ -55,11 +54,8 @@ describe("sidebar: no agent twice", () => {
     expect(adaLinks).toHaveLength(1);
     expect(adaLinks[0]?.getAttribute("href")).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
     expect(within(adaLinks[0] as HTMLElement).getByLabelText("3 mensagens não lidas").textContent).toBe("3");
-    // People are under Time with the agents (docs/adr/doug-0055-redesign-vidro.md).
-    const team = within(nav()).getByRole("button", { name: "Time" }).closest(".sidebar__group") as HTMLElement;
-    expect([...team.querySelectorAll('a[href*="/dm/person/"] .sidebar__item-label')].map((l) => l.textContent)).toEqual(
-      ["João"],
-    );
+    const dmsGroup = within(nav()).getByText("Mensagens diretas").closest(".sidebar__group") as HTMLElement;
+    expect([...dmsGroup.querySelectorAll("a .sidebar__item-label")].map((l) => l.textContent)).toEqual(["João"]);
   });
 });
 
@@ -182,19 +178,7 @@ describe("Criar grupo", () => {
 
 describe("Detalhes do grupo: membros", () => {
   const openDetails = async () => {
-    // From the header's "···" (docs/adr/doug-0055-redesign-vidro.md: the cog moved there).
-    const more = within(screen().getByRole("main").querySelector(".channel__header") as HTMLElement).getByRole(
-      "button",
-      { name: "Mais" },
-    );
-    await act(async () => {
-      fireEvent.keyDown(more, { key: "Enter" });
-      fireEvent.keyUp(more, { key: "Enter" });
-    });
-    await settle(2);
-    await click(
-      within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitem", { name: "Configurações do grupo" }),
-    );
+    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });
     // Who manages it lands on Visão geral (ADR 0134); a member sees the members alone.
@@ -803,14 +787,13 @@ describe("agent questions (ask_user)", () => {
 });
 
 describe("flat DM replies", () => {
-  test("an agent reply without a thread lands in the timeline and clears its working line", async () => {
+  test("an agent reply without a thread lands in the timeline and clears the typing bar", async () => {
     const { socket, state } = await go(`dm/agent/${ADA_ID}`);
     await settle(4);
     const composer = screen().getByRole("combobox", { name: /Mensagem para/ });
     await act(async () => fireEvent.change(composer, { target: { value: "oi" } }));
     await act(async () => fireEvent.keyDown(composer, { key: "Enter" }));
-    // Her DM: the line under the messages, no name (docs/adr/doug-0055-redesign-vidro.md).
-    expect(document.querySelector(".vd-inl__text")?.textContent).toBe("Pensando");
+    expect(document.querySelector(".ac-typing__text")?.textContent).toBe("Ada pensando…");
     await settle(4);
     const dm = state.dms[0];
     await act(async () =>
@@ -836,21 +819,20 @@ describe("flat DM replies", () => {
     );
     await settle();
     expect(document.querySelector(".ac-typing__text")).toBeNull();
-    expect(document.querySelector(".vd-inl")).toBeNull();
     const rows = screen().getAllByRole("article");
     expect(rows[rows.length - 1]?.textContent).toContain("Oi! Em que posso ajudar?");
   });
 });
 
 describe("DM composer", () => {
-  test("says who it goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md): the agent with its article, the group by name", async () => {
+  test("names the person or agent without '#'; channels keep '#nome'", async () => {
     await go(`dm/agent/${ADA_ID}`);
     await settle(4);
     const box = screen().getByRole("combobox", { name: "Mensagem para Ada" });
-    expect(box.getAttribute("placeholder")).toBe("Fale com a Ada");
+    expect(box.getAttribute("placeholder")).toBe("Mensagem");
     cleanup();
     await go(`c/${ENG_ID}`);
     const channel = screen().getByRole("combobox", { name: "Mensagem para #eng" });
-    expect(channel.getAttribute("placeholder")).toBe("Fale com eng");
+    expect(channel.getAttribute("placeholder")).toBe("Mensagem · @ chama um agente");
   });
 });

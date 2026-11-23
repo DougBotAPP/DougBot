@@ -310,26 +310,12 @@ export function ArchivedThreadsNote({ channelId, count }: { channelId: string; c
 }
 
 /** The channel header's "Threads (N)": a popover with this channel's threads and their state. */
-export function ChannelThreadsButton({
-  channelId,
-  channelName,
-  control,
-}: {
-  channelId: string;
-  channelName: string;
-  /**
-   * Opened from the conversation's "···" (docs/adr/doug-0055-redesign-vidro.md): no icon of its own, the list opens
-   * under an invisible anchor at the header's end.
-   */
-  control?: { open: boolean; onOpenChange: (open: boolean) => void };
-}) {
+export function ChannelThreadsButton({ channelId, channelName }: { channelId: string; channelName: string }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
   const actions = useChannelActions();
-  const [own, setOwn] = useState(false);
-  const open = control?.open ?? own;
-  const setOpen = control?.onOpenChange ?? setOwn;
+  const [open, setOpen] = useState(false);
   const list = useChannelThreads(org.id, channelId, "all");
   const archived = useChannelThreads(org.id, channelId, "archived");
   const threads = list.data?.threads ?? [];
@@ -350,19 +336,15 @@ export function ChannelThreadsButton({
       className="thread-pop"
       label={t("threads.popover.label", { channel: channelName })}
       trigger={
-        control ? (
-          <span className="vd-pop-anchor" aria-hidden="true" />
-        ) : (
-          <button
-            type="button"
-            className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__threads"
-            aria-label={t("threads.popover.button", { count: threads.length })}
-            title={t("threads.popover.title")}
-          >
-            <Icon name="thread" />
-            {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
-          </button>
-        )
+        <button
+          type="button"
+          className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__threads"
+          aria-label={t("threads.popover.button", { count: threads.length })}
+          title={t("threads.popover.title")}
+        >
+          <Icon name="thread" />
+          {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
+        </button>
       }
     >
       <div className="thread-pop__head">

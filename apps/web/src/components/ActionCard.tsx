@@ -65,6 +65,7 @@ import { CostlyProposalCardView } from "@/components/CostlyProposalCard";
 import { CalendarProposalCardView } from "@/components/calendar/ProposalCard";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { MailIcon } from "@/components/MailConnect";
+import { PhoneCallCardView } from "./PhoneCallCard";
 import { useOrg } from "@/components/org-context";
 import { PersonLimitCardView } from "@/components/PeopleUsage";
 import {
@@ -96,7 +97,6 @@ import { proposedRoutineWhen } from "@/lib/recurrence";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { expiryText } from "@/pages/ApprovalsPage";
-import { PhoneCallCardView } from "./PhoneCallCard";
 
 /** The whole time a proposal has (a day when its message doesn't say): the fuse burns down over it. */
 const DAY_MS = 24 * 3_600_000;

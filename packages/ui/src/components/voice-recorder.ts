@@ -498,8 +498,6 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     active,
     timer,
     micProps,
-    /** Starts a recording from elsewhere than the microphone (the composer's "+" menu). */
-    begin: () => void start(false),
     send,
     discard,
     togglePause,

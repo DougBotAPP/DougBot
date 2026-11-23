@@ -5,7 +5,6 @@ setupDom();
 
 import type { ManagedTask } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { fullRequest } from "./approval-open";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
@@ -43,7 +42,7 @@ describe("a request card at its worst", () => {
   test("its why draws code as code, Ver detalhes under its words, a long value on a row of its own", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("pending")) });
     await settle(4);
-    const card = await fullRequest("Pedido de autorização");
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.querySelector(".rq__lead code.ac-inlinecode")?.textContent).toBe(
       "bun test apps/web/test/request-card.test.tsx",
     );
@@ -59,7 +58,7 @@ describe("a request card at its worst", () => {
   test("approved ahead: when it runs is a quiet line under who approved, never the card's time", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("approved")) });
     await settle(4);
-    const pill = await fullRequest("Pedido aprovado");
+    const pill = screen().getByRole("group", { name: "Pedido aprovado" });
     expect(pill.querySelector(".rq__answer-note")?.textContent).toMatch(/^Agendado para /);
     expect(pill.querySelector(".rq__answer-time")?.textContent).not.toMatch(/Agendado/);
     expect(within(pill).getByRole("button", { name: "Cancelar" })).toBeTruthy();
@@ -138,7 +137,7 @@ describe("an email to an address that never breaks on its own", () => {
     };
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
-    const card = await fullRequest("Pedido de autorização");
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     expect(card.querySelector(".rq__wt b")?.textContent).toContain(LONG_ADDRESS);
   });
 });
@@ -147,8 +146,6 @@ describe("a request card's footer in long languages", () => {
   test("three buttons and the time left, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
     const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(always()) });
     await settle(4);
-    // The full request is behind the conversation card's "Ver antes" (docs/adr/doug-0055-redesign-vidro.md).
-    await fullRequest();
     const foot = () => document.querySelector('.rq[data-ask-kind="approval"] .rq__foot');
     expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
     await showIn(services, "de");
@@ -229,7 +226,7 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
   });
 
-  test("a DM with an agent: the side panel's toggle and the glass pill (its tasks in the docked pane)", async () => {
+  test("a DM with an agent: its tasks, the search and the side panel's toggle in one group", async () => {
     const state = seedState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (!ada) throw new Error("no Ada");
@@ -263,14 +260,12 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     const { header, line, acts } = lineOf();
     expect(line.firstElementChild?.matches(".dm-who")).toBe(true);
     expect(within(header).getByRole("heading", { level: 1, name: LONG_AGENT })).toBeTruthy();
-    // As the mock (docs/adr/doug-0055-redesign-vidro.md): the docked pane shows its tasks, so no tasks pill here.
-    expect(acts.querySelector(".tm-pill")).toBeNull();
-    // Then the conversation's glass pill: the pencil and "···" (docs/adr/doug-0055-redesign-vidro.md).
-    expect(acts.lastElementChild?.matches(".vd-convpill")).toBe(true);
-    expect(acts.lastElementChild?.previousElementSibling?.matches(".dm-side-toggle")).toBe(true);
+    expect(acts.querySelector(".tm-pill")).not.toBeNull();
+    expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
+    expect(acts.lastElementChild?.matches(".dm-side-toggle")).toBe(true);
   });
 
-  test("a channel: its name, then the glass pill (docs/adr/doug-0055-redesign-vidro.md: the rest is in its ···)", async () => {
+  test("a channel: the # and its name, then threads, pins, settings, members and the search", async () => {
     const state = seedState();
     const eng = state.channels.find((c) => c.id === ENG_ID);
     if (!eng) throw new Error("no #eng");
@@ -280,7 +275,6 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     const { header, line, acts } = lineOf();
     expect(line.firstElementChild?.matches(".channel__head-text")).toBe(true);
     expect(within(header).getByRole("heading", { level: 1, name: LONG_CHANNEL })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Mais" })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
+    expect(within(acts).getByRole("button", { name: "Configurações do grupo" })).toBeTruthy();
   });
 });

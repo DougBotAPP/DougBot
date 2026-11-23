@@ -37,7 +37,7 @@ const buttons = () => within(empty()).queryAllByRole("button");
 describe("first use: what the place gives, and the one next step", () => {
   test("Tarefas: the agent, one Nova tarefa, and Doug with the ask already written", async () => {
     const { router } = await go(fresh(), "issues");
-    expect(empty().querySelector(".ac-empty__agent .ac-sticker")).not.toBeNull();
+    expect(empty().querySelector(".ac-empty__agent canvas")).not.toBeNull();
     expect(title()).toBe("Dê dono e prazo ao trabalho");
     expect(screen().getAllByRole("button", { name: "Nova tarefa" })).toHaveLength(1);
     await click(within(empty()).getByRole("button", { name: "Peça ao Doug" }));
@@ -121,7 +121,7 @@ describe("all clear: a calm win, nothing to do", () => {
     state.approvals = [];
     await go(state, "approvals");
     expect(title()).toBe("Tudo decidido");
-    expect(empty().querySelector(".ac-empty__agent .ac-sticker")).not.toBeNull();
+    expect(empty().querySelector(".ac-empty__agent canvas")).not.toBeNull();
     expect(buttons()).toEqual([]);
   });
 });

@@ -229,22 +229,20 @@ describe("live row in the timeline", () => {
     });
 
   const bar = () => document.querySelector(".ac-typing") as HTMLElement;
-  /** The quiet lines under the last message while agents work (docs/adr/doug-0055-redesign-vidro.md). */
-  const lines = () => [...document.querySelectorAll(".vd-inl__text")].map((l) => l.textContent ?? "");
+  const shownText = (el: Element) => [...el.querySelectorAll(".ac-turn__in")].map((e) => e.textContent).join("|");
 
-  test("while it works only its quiet line speaks, writing too: no row, no words; its reply shows whole once, after what came meanwhile", async () => {
+  test("while it works only the bar speaks, writing too: no row, no words; its reply shows whole once, after what came meanwhile", async () => {
     const { ev } = await open();
     await ev({ type: "agent.run", ...ids, status: "running" });
     await settle(2);
     expect(row()).toBeNull();
-    expect(lines()).toHaveLength(1);
+    expect(bar().querySelector(".ac-typing__avatars")).not.toBeNull();
     await act(() => new Promise((r) => setTimeout(r, 2100)));
-    // Still no row, no pixels: the line under the last message, no clock and no stop (the pane stops it).
+    // Still no row, no pixels, no step line in the conversation: only the bar.
     expect(row()).toBeNull();
     expect(document.querySelector(".ac-msg--waiting, .ac-wait")).toBeNull();
-    expect(lines()).toEqual(["Ada · Pensando"]);
-    expect(bar().dataset.active).toBe("false");
-    expect(document.querySelector(".stop-run")).toBeNull();
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("Ada pensando…");
+    expect(within(bar()).getByRole("button", { name: "Parar" })).toBeTruthy();
     // The step follows the run there.
     await ev({
       type: "agent.tool",
@@ -255,18 +253,17 @@ describe("live row in the timeline", () => {
     });
     await settle(2);
     expect(row()).toBeNull();
-    // Its step in words (the technical screens add what it touches).
-    expect(lines()).toHaveLength(1);
-    expect(lines()[0]).toStartWith("Ada · Mexendo nos arquivos do PC");
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("Ada mexendo nos arquivos do PC · refresh.ts…");
     await ev({ type: "agent.tool", ...ids, tool: null, toolUseId: "t1" });
     await settle(2);
-    expect(lines()).toEqual(["Ada · Pensando"]);
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("Ada pensando…");
     // It writes: the bar says so, and nothing of its words shows yet (an older server's delta carries some: never shown).
     await ev({ type: "agent.typing", ...ids });
     await ev({ type: "agent.delta", ...ids, seq: 0, text: "O login devolve 401 depois do refresh." });
     await settle(3);
     expect(row()).toBeNull();
-    expect(lines()).toEqual(["Ada · Escrevendo"]);
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("Ada escrevendo…");
+    expect(within(bar()).getByRole("button", { name: "Parar" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("O login devolve 401");
     await post(ev, "m-later", "Também confere o refresh");
     await settle(3);
@@ -293,7 +290,6 @@ describe("live row in the timeline", () => {
     expect(later.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(reply.classList.contains("ac-msg--enter")).toBe(true);
     expect(bar().dataset.active).toBe("false");
-    expect(lines()).toEqual([]);
   });
 
   test("a message placed above the last one (as replies once were) marks the conversation read, as one at the end does", async () => {
@@ -345,7 +341,7 @@ describe("live row in the timeline", () => {
     expect(row()).toBeNull();
   });
 
-  test("two agents: no rows while they think or write, a line for each under the messages", async () => {
+  test("two agents: no rows while they think or write, the bar says both", async () => {
     const { ev } = await open();
     const atlas = { threadId: null, runId: "r-atlas", agentId: ATLAS_ID };
     await ev({ type: "agent.run", ...ids, status: "running" });
@@ -354,12 +350,12 @@ describe("live row in the timeline", () => {
     const atlasRow = () => document.querySelector('[data-run-id="r-atlas"]') as HTMLElement;
     expect(row()).toBeNull();
     expect(atlasRow()).toBeNull();
-    expect(lines().sort()).toEqual(["Ada · Pensando", "Atlas · Pensando"]);
+    expect(shownText(bar())).toBe("Ada e Atlas estão trabalhando…");
     await ev({ type: "agent.typing", ...atlas });
     await settle(3);
     expect(atlasRow()).toBeNull();
     expect(row()).toBeNull();
-    expect(lines().sort()).toEqual(["Ada · Pensando", "Atlas · Escrevendo"]);
+    expect(shownText(bar())).toBe("Ada e Atlas estão trabalhando…");
   });
 
   test("steering: no mark while it waits for the pause, 'leu' under the message once read; 'Leu seu recado' in the reply's steps once it lands", async () => {
@@ -444,19 +440,19 @@ describe("live row in the timeline", () => {
     expect(text.split(said).length - 1).toBe(1);
   });
 
-  test("after a reconnect, once the server confirms the channel again, runs it no longer has leave their line", async () => {
+  test("after a reconnect, once the server confirms the channel again, runs it no longer has leave the bar", async () => {
     const { ev, sockets } = await open((s) => {
       s.activeRuns = { [ENG_ID]: [] };
     });
     await ev({ type: "agent.run", ...ids, status: "running" });
     await ev({ type: "agent.typing", ...ids });
     await settle(2);
-    expect(lines()).toHaveLength(1);
+    expect(bar().dataset.active).toBe("true");
     await act(async () => sockets.last().drop());
     await act(() => new Promise((r) => setTimeout(r, 650)));
     await act(async () => sockets.last().open());
     await act(async () => sockets.last().push({ type: "subscribed", channelId: ENG_ID }));
     await settle(4);
-    expect(lines()).toEqual([]);
+    expect(bar().dataset.active).toBe("false");
   });
 });

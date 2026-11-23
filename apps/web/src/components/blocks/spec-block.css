@@ -439,6 +439,7 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scroll-padding: 0 16px;
+  scrollbar-width: thin;
 }
 .spec-block__slides li {
   display: flex;

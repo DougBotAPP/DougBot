@@ -103,8 +103,7 @@ describe("profile photo", () => {
 describe("workspace logo", () => {
   test("Configurações → Geral → Enviar logo: crop, save (the person's menu lists it)", async () => {
     const state = seedState();
-    // Geral › Empresa (docs/adr/doug-0055-redesign-vidro.md): the workspace's own page.
-    await renderApp(`/org/${ORG_ID}/settings/general`, { api: createFakeApi(state) });
+    await renderApp(`/org/${ORG_ID}/settings`, { api: createFakeApi(state) });
     await settle(8);
     // No logo yet: the agent mark in the sidebar.
     expect(document.querySelector(".sidebar__org-mark.org-mark")).toBeNull();

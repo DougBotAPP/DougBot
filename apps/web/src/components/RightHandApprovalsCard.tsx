@@ -6,7 +6,7 @@ import { approvalDetail, approvalTitle, digestLine } from "@dougbot/client/lib/a
 import { Button, HintLine } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApprovalAsk, ApprovalCompact } from "@/components/ApprovalAsk";
+import { ApprovalAsk } from "@/components/ApprovalAsk";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -173,10 +173,5 @@ export function CardApproval({ id, summary = false }: { id: string; summary?: bo
   const approval = listed ?? one.data;
   if (!approval) return null;
   const agent = dir.anyAgent(approval.agentId);
-  // A digest's card stays whole under its line; one by itself in the conversation is the mock's card.
-  return summary ? (
-    <ApprovalAsk approval={approval} agent={agent} members={members} summary />
-  ) : (
-    <ApprovalCompact approval={approval} agent={agent} members={members} />
-  );
+  return <ApprovalAsk approval={approval} agent={agent} members={members} summary={summary} />;
 }

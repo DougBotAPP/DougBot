@@ -17,9 +17,7 @@ export type DougBotOlhar =
   | "de-lado"
   | "pra-cima"
   | "rindo"
-  | "dormindo"
-  /** No eyes: the head alone, for the apps' animated faces that draw the eyes over it. */
-  | "sem-olhos";
+  | "dormindo";
 
 export interface DougBotOpcoes {
   bot?: DougBotNome;

@@ -16,9 +16,7 @@ test("a button centres its icon and words; only the rows dressed as buttons star
         if (rule.declarations.some(([p, v]) => p === "justify-content" && v !== "center"))
           left.push(...rule.selectors.filter((s) => BUTTON.test(s)));
   // The sidebar's "Criar agente" lines up with the rows around it. A board column adds a task from its head's "+".
-  // The Cronograma's "+ Adicionar lista" is a list's place dressed as a button, its words at the left as the mock's
-  // (docs/adr/doug-0055-redesign-vidro.md).
-  expect(left.sort()).toEqual([".sidebar__create.ac-btn", "[data-theme] .portal-plan .plan-add>.ac-btn"].sort());
+  expect(left.sort()).toEqual([".sidebar__create.ac-btn"]);
 });
 
 test("the sign-in's 'Último usado' ships on its button's corner, out of the flow, so the words stay centred", async () => {

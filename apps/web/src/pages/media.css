@@ -157,7 +157,7 @@
 .media-slot__pick:disabled {
   cursor: progress;
 }
-html:not([data-pointer]) .media-slot__pick:focus-visible {
+.media-slot__pick:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -199,7 +199,7 @@ html:not([data-pointer]) .media-slot__pick:focus-visible {
   background: var(--plate-soft);
   color: var(--ink);
 }
-html:not([data-pointer]) .media-slot__library:focus-visible {
+.media-slot__library:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -273,7 +273,7 @@ html:not([data-pointer]) .media-slot__library:focus-visible {
   background: var(--danger);
   color: var(--on-action, #fff);
 }
-html:not([data-pointer]) .media-x:focus-visible {
+.media-x:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -331,7 +331,7 @@ html:not([data-pointer]) .media-x:focus-visible {
   color: var(--faint);
   cursor: default;
 }
-html:not([data-pointer]) .media-frames__swap:focus-visible {
+.media-frames__swap:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -387,7 +387,7 @@ html:not([data-pointer]) .media-frames__swap:focus-visible {
   background: transparent;
   cursor: pointer;
 }
-html:not([data-pointer]) .media-clip__play:focus-visible {
+.media-clip__play:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -517,7 +517,7 @@ html:not([data-pointer]) .media-clip__play:focus-visible {
   background: var(--raised);
   color: var(--ink);
 }
-html:not([data-pointer]) .media-add:focus-visible {
+.media-add:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -538,7 +538,7 @@ html:not([data-pointer]) .media-add:focus-visible {
   color: var(--ink);
   cursor: pointer;
 }
-html:not([data-pointer]) .media-thumb__play:focus-visible {
+.media-thumb__play:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -592,7 +592,7 @@ html:not([data-pointer]) .media-thumb__play:focus-visible {
 .media-library__item:hover {
   border-color: var(--line-strong);
 }
-html:not([data-pointer]) .media-library__item:focus-visible {
+.media-library__item:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
