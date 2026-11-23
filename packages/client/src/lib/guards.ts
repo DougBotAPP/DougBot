@@ -57,9 +57,27 @@ export const INVITATION_MAIL_PARAM = "mail";
 export const invitationMailProof = (value: unknown): string | undefined =>
   typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : undefined;
 
-/** An early-access link's token (`/signup?access=`), only in the shape the server makes: 43 base64url characters. */
+/**
+ * An early-access link's token (`/signup?access=`), only in the shape the server makes: 43 base64url characters; or a
+ * bug reports' invitation's (`/reportabug?convite=`, 32), which opens sign-up the same way (mirrors `early-access.ts`).
+ */
 export const earlyAccessToken = (value: unknown): string | undefined =>
-  typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : undefined;
+  typeof value === "string" && /^(?:reportabug|[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/.test(value) ? value : undefined;
+
+/**
+ * What a sign-in on its way to `/reportabug` carries to open sign-up: its invitation (`?convite=`), else the desk's
+ * own word, `reportabug`, open to anyone (mirrors `BUG_DESK_ACCESS`, docs/adr/doug-0064-report-a-bug.md).
+ */
+export function bugInviteAccess(redirect: string | undefined): string | undefined {
+  if (!redirect) return undefined;
+  try {
+    const url = new URL(redirect, "http://x");
+    if (url.pathname !== "/reportabug") return undefined;
+    return earlyAccessToken(url.searchParams.get("convite")) ?? "reportabug";
+  } catch {
+    return undefined;
+  }
+}
 
 /** The token on a request that signs up in place: the password form's, the phone's native Apple sign-in. */
 export const earlyAccessHeaders = (token?: string): Record<string, string> =>

@@ -197,6 +197,18 @@
   "auth.scan.settings": {
     "value": "Open Settings"
   },
+  "auth.qr.title": {
+    "value": "Using DougBot on a computer?"
+  },
+  "auth.qr.scan": {
+    "value": "Scan QR code"
+  },
+  "auth.qr.where": {
+    "value": "On the computer: your photo › {{settings}} › {{pair}}"
+  },
+  "auth.qr.email": {
+    "value": "Sign in with email"
+  },
   "org.noneTitle": {
     "value": "You're not in a workspace yet"
   },

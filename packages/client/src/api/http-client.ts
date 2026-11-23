@@ -92,6 +92,8 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugDeskPeer,
+  BugReportDesk,
   CalendarEvent,
   CalendarRange,
   CarryResult,
@@ -225,6 +227,7 @@ import type {
   NotificationCount,
   NotificationPage,
   OpenConsult,
+  OpenedBugReport,
   Organization,
   OrgOverview,
   OrgPlanUsage,
@@ -259,6 +262,7 @@ import type {
   ReactionCount,
   Reminder,
   RemovalPreview,
+  ReportPulls,
   RightHandApprovals,
   RoleMailLoss,
   Ronda,
@@ -279,6 +283,7 @@ import type {
   SectorPill,
   SeparateOperation,
   ServerTelemetry,
+  ServerUpdate,
   SidebarItem,
   SidebarItems,
   SidebarSection,
@@ -837,7 +842,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       legal: () => request<LegalFacts>("/api/app/legal"),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       setTelemetry: (enabled) => request<ServerTelemetry>("/api/app/telemetry", { method: "PUT", json: { enabled } }),
+      serverUpdate: () => nullOn(404, () => request<ServerUpdate>("/api/app/server-update")),
+      requestServerUpdate: () => request<ServerUpdate>("/api/app/server-update", { method: "POST", json: {} }),
       sendFeedback: (input) => request<void>("/api/app/feedback", { json: input }),
+      bugReportDesk: () => nullOn(404, () => request<BugReportDesk>("/api/app/bug-reports")),
+      openBugReport: () => request<OpenedBugReport>("/api/app/bug-reports", { json: {} }),
+      bugReportPulls: () => request<ReportPulls>("/api/app/bug-reports/pulls"),
+      enterBugDesk: () =>
+        request<{ outcome: "joined" | "member" }>("/api/app/bug-reports/enter", { method: "POST", json: {} }),
+      bugDeskNow: async () => (await request<{ peers: BugDeskPeer[] }>("/api/app/bug-reports/now")).peers,
+      claimBugInvite: (token) =>
+        request<{ outcome: "joined" | "member" }>("/api/app/bug-reports/invites/claim", { json: { token } }),
       uploadFeedbackFile: (file) => {
         const form = new FormData();
         form.append("file", file, file.name);

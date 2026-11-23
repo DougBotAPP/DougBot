@@ -80,6 +80,12 @@
       "cameraText": "Kamera hanya dipakai untuk membaca kode QR.",
       "allow": "Izinkan kamera",
       "settings": "Buka Pengaturan"
+    },
+    "qr": {
+      "title": "Sudah memakai DougBot di komputer?",
+      "scan": "Pindai kode QR",
+      "where": "Di komputer: fotomu › {{settings}} › {{pair}}",
+      "email": "Masuk dengan email"
     }
   },
   "org": {

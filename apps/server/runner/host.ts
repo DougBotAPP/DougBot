@@ -7,7 +7,6 @@ import { type AgentUser, readAgentUsers } from "./agent-users";
 import {
   DEFAULT_AGENT_UID_RANGE,
   defaultWorkBase,
-  expandHome,
   readStoredConfig,
   runnerHome,
   type StoredConfig,

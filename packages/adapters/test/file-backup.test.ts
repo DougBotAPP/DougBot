@@ -79,7 +79,7 @@ describe("Google Drive backup", () => {
       },
     });
     const saved = await backup.save({
-      folders: ["Zim", "lexeer"],
+      folders: ["Farol", "cafe-aurora"],
       name: "2026-11-15 - Reel.mp4",
       size,
       contentType: "video/mp4",
@@ -88,14 +88,14 @@ describe("Google Drive backup", () => {
     expect(saved).toEqual({ id: "file-1", link: "https://d/file-1" });
     expect(calls).toEqual([
       "token",
-      "folder Zim",
-      "folder lexeer",
+      "folder Farol",
+      "folder cafe-aurora",
       `start 2026-11-15 - Reel.mp4 ${size}`,
       `put bytes 0-${BACKUP_CHUNK_BYTES - 1}/${size}`,
       `put bytes ${BACKUP_CHUNK_BYTES}-${size - 1}/${size}`,
     ]);
     const again = await backup.save({
-      folders: ["Zim", "lexeer"],
+      folders: ["Farol", "cafe-aurora"],
       name: "2026-11-15 - Reel.mp4",
       size,
       contentType: "video/mp4",

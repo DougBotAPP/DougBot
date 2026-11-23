@@ -57,12 +57,12 @@ const AGENTS = [
 const MEMBERS: Member[] = [
   {
     userId: ME,
-    name: "Gabriel",
+    name: "Ana",
     email: "",
     image: null,
     role: "owner",
     joinedAt: at(99_999),
-    handle: "gabriel",
+    handle: "ana",
     timezone: "America/Sao_Paulo",
   },
 ];
@@ -90,15 +90,15 @@ const file = (
   untrusted: false,
   audience: channel ? { kind: "channel", name: channel.name, private: false } : { kind: "workspace" },
 });
-const LEXEER = { id: "c-lexeer", name: "Lexeer" };
+const CAFE_AURORA = { id: "c-cafeaurora", name: "Café Aurora" };
 const BRUTOS = { id: "c-brutos", name: "Five Rings · Brutos" };
 const FILES: Artifact[] = [
-  file("f-capa", "file", "Capa da Fontes.pptx", 8, agent(ROSA), 2),
+  file("f-capa", "file", "Capa do Ipê.pptx", 8, agent(ROSA), 2),
   file("f-orc", "table", "Orçamento obra 3720", 20, person(ME), 3),
   file("f-rot", "document", "Roteiro Five Rings v2", 60, agent(ROSA), 2),
   file("f-inv", "html", "Investor Pool · novembro", 180, agent(ROSA), 4),
   file("f-pro", "file", "Proposta v3 Five Rings.pdf", 220, agent(SONY), 1),
-  file("f-tab", "file", "Tabela de preços.pdf", 7_400, person(ME), 1, LEXEER),
+  file("f-tab", "file", "Tabela de preços.pdf", 7_400, person(ME), 1, CAFE_AURORA),
   file("f-vid", "file", "Vídeo bruto 01.mp4", 90, agent(EDITOR), 1, BRUTOS),
 ];
 const ROWS = [
@@ -153,9 +153,9 @@ const login = (n: number, title: string, website: string, username: string): Vau
 });
 const SITES = ["github.com", "notion.so", "figma.com", "canva.com", "meta.com", "google.com", "frame.io", "vimeo.com"];
 const ITEMS: VaultItem[] = [
-  login(0, "Instagram da Lexeer", "https://instagram.com", "@lexeer.reformas"),
+  login(0, "Instagram do Café Aurora", "https://instagram.com", "@cafeaurora"),
   ...Array.from({ length: 29 }, (_, i) =>
-    login(i + 1, `Conta ${i + 1}`, `https://${SITES[i % SITES.length]}`, "time@lexeer.com"),
+    login(i + 1, `Conta ${i + 1}`, `https://${SITES[i % SITES.length]}`, "time@estudiofarol.example"),
   ),
   ...Array.from({ length: 8 }, (_, i) => ({
     ...login(100 + i, `Chave ${i + 1}`, "", ""),
@@ -200,7 +200,7 @@ function fakeApi(): ApiClient {
   const part = (o: Record<string, unknown>) =>
     new Proxy(o, { get: (t, k) => (typeof k === "string" && k in t ? t[k] : empty()) });
   const own: Record<string, unknown> = {
-    account: part({ me: async () => ({ user: { id: ME, name: "Gabriel", email: "" }, organizations: [] }) }),
+    account: part({ me: async () => ({ user: { id: ME, name: "Ana", email: "" }, organizations: [] }) }),
     orgs: part({ members: async () => MEMBERS }),
     agents: part({ list: async () => AGENTS }),
     roles: part({ list: async () => ({ roles: [] }) }),
@@ -222,7 +222,7 @@ function Server({ children }: { children: ReactNode }) {
       <ApiProvider client={api}>
         <FixedOrg
           orgId={ORG}
-          org={{ id: ORG, name: "Lexeer", role: "owner", permissions: ["upload_files", "read"] } as never}
+          org={{ id: ORG, name: "Café Aurora", role: "owner", permissions: ["upload_files", "read"] } as never}
         >
           <ToastHost>
             {/* The phone's status bar and home bar, as the prototypes draw them. */}

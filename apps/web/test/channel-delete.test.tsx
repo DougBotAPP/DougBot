@@ -5,6 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, GENERAL_ID, meWithRole, ORG_ID, seedState } from "./fake-api";
+import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 /** Apagar canal in the channel's settings: owners and admins, never #general, its name typed to confirm. */
@@ -15,8 +16,7 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const go = async (channel: string, state = seedState()) => {
   const r = await renderApp(`/org/${ORG_ID}/c/${channel}`, { api: createFakeApi(state) });
   await settle(8);
-  const header = document.querySelector(".channel__header") as HTMLElement;
-  await click(within(header).getByRole("button", { name: "Configurações do grupo" }));
+  await fromHeader("Configurações do grupo");
   await settle(4);
   return { ...r, state };
 };

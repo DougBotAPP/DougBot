@@ -1,7 +1,8 @@
 /**
  * The workspace's own sky: behind its header in the sidebar (and the Mac app's title bar above it) and behind
- * Conversas' title on the phone. The Cloud's (agentes.chat) is the day sky, with pixel clouds drifting by; a server
- * of one's own is the same sky at dusk, lilac with a few slow stars. Light tones: it is always on screen.
+ * Conversas' title on the phone. The Cloud's (dougbot.app, and the older agentes.chat hosts) is the day sky, with pixel
+ * clouds drifting by; a server of one's own is the same sky at dusk, lilac with a few slow stars. Light tones: it is
+ * always on screen.
  *
  * DOM-free: the web draws it on its canvas sky (apps/web Sky.tsx `WorkspaceSky`), the phone app mirrors these
  * functions in a shader (apps/mobile src/sky/shaders.ts `workspace`). Clouds and stars come from the time alone,
@@ -11,10 +12,13 @@ import { bayerAt, mix, parseColor } from "./math";
 
 export type SkyHour = "day" | "dusk";
 
-/** agentes.chat and its subdomains are the Cloud (as the server's `isAgentesCloud`); any other host is one's own. */
+/** The Cloud's domains: `dougbot.app` (the apps' `CLOUD_SERVER`) and the older `agentes.chat` hosts. */
+const CLOUD_DOMAINS = ["dougbot.app", "agentes.chat"] as const;
+
+/** A Cloud host and its subdomains (as the server's `isAgentesCloud`); any other host is one's own. */
 export function skyHourOf(host: string): SkyHour {
   const name = host.toLowerCase().replace(/:\d+$/, "");
-  return name === "agentes.chat" || name.endsWith(".agentes.chat") ? "day" : "dusk";
+  return CLOUD_DOMAINS.some((domain) => name === domain || name.endsWith(`.${domain}`)) ? "day" : "dusk";
 }
 
 /** The hour's light end, three steps each: pale on a light surface, deeper on a dark one. */

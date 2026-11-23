@@ -77,6 +77,7 @@ const KNOWN = {
   "doug_team.made": "errors.dougTeam.made",
   "doug_team.none": "errors.dougTeam.none",
   "doug_team.unknown": "errors.dougTeam.unknown",
+  "doug_team.unavailable": "errors.dougTeam.unavailable",
   "doug_team.own_path": "errors.dougTeam.ownPath",
   "onboarding.brand_pending": "errors.brand.pending",
   "brand.company_required": "errors.brand.companyRequired",
@@ -103,6 +104,7 @@ const KNOWN = {
   "artifact.sharing_open": "errors.artifact.sharingOpen",
   "artifact.sharing_forbidden": "errors.artifact.sharingForbidden",
   "artifact.sharing_empty": "errors.artifact.sharingEmpty",
+  "artifact.time_zone": "errors.artifact.timeZone",
   "artifact.sharing_too_many": "errors.artifact.sharingTooMany",
   "artifact.not_in_drive": "errors.artifact.notInDrive",
   "drive.folder_exists": "errors.drive.folderExists",
@@ -318,6 +320,9 @@ const KNOWN = {
   EARLY_ACCESS_EMAIL_UNVERIFIED: "auth.earlyAccess.unverified",
   // A provider's sign-up on a closed server comes back to /login with this code.
   SIGNUP_CLOSED: "auth.flow.closedLead",
+  // The first account of a server that waits for its owner's link: no sign-up makes it, Google's included (apps/server
+  // auth.ts `OWNER_CLAIM_REQUIRED`, docs/adr/doug-0061-google-relay.md).
+  OWNER_CLAIM_REQUIRED: "auth.flow.ownerWaitsLead",
   // A sign-up whose name is its password (apps/server auth.ts `NAME_IS_PASSWORD`).
   NAME_IS_PASSWORD: "auth.flow.nameIsPassword",
   // A sign-up with an address an account just left, held for its "This wasn't me" (apps/server auth.ts `EMAIL_HELD`).
@@ -684,8 +689,8 @@ export const EARLY_ACCESS_OTHER_EMAIL = "EARLY_ACCESS_OTHER_EMAIL";
  */
 export const ACCOUNT_NOT_LINKED = "account_not_linked";
 
-/** Where a restriction on agentes.chat Cloud is contested. */
-export const LEGAL_EMAIL = "legal@agentes.chat";
+/** Where a restriction on DougBot Cloud is contested. */
+export const LEGAL_EMAIL = "legal@dougbot.app";
 
 /** The reason agentes.chat Cloud's automatic hold is set with: it reads as the review line, never "on hold: review". */
 const REVIEW_REASON = "review";

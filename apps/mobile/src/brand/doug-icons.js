@@ -60,8 +60,8 @@ export const ICON_LOOKS = {
   asleep: "dormindo",
 };
 
-/** The shipped icon. */
-export const SHIPPED_ICON = { ground: "day", color: "green", face: "normal", pose: "front" };
+/** The shipped icon: the official logo, his head peeking in from the tile's bottom right corner (never the front head). */
+export const SHIPPED_ICON = { ground: "day", color: "green", face: "normal", pose: "peek" };
 
 /** His head's share of the side, and how far above the middle it sits (its shadow takes the room under it). */
 const HEAD = 0.824;
@@ -259,16 +259,23 @@ export const madeIcons = () =>
 
 /**
  * The ready icons (the ids every app lists, ADR 0179), each in iOS's light and dark looks: the first is the shipped
- * icon, his black head on the green glass, and by night his head in green glass on the stage.
+ * icon, his black head peeking in on the green glass, and by night his head in green glass on the stage.
  */
 export const READY_ICONS = {
   night: { light: SHIPPED_ICON, dark: { ...SHIPPED_ICON, ground: "night" } },
   moon: {
-    light: { ...SHIPPED_ICON, ground: "night", face: "asleep" },
-    dark: { ...SHIPPED_ICON, ground: "night", face: "asleep" },
+    light: { ...SHIPPED_ICON, ground: "night", face: "asleep", pose: "front" },
+    dark: { ...SHIPPED_ICON, ground: "night", face: "asleep", pose: "front" },
   },
-  sky: { light: { ...SHIPPED_ICON, color: "white" }, dark: { ...SHIPPED_ICON, ground: "night", color: "white" } },
-  peekNight: { light: { ...SHIPPED_ICON, pose: "peek" }, dark: { ...SHIPPED_ICON, ground: "night", pose: "peek" } },
+  sky: {
+    light: { ...SHIPPED_ICON, color: "white", pose: "front" },
+    dark: { ...SHIPPED_ICON, ground: "night", color: "white", pose: "front" },
+  },
+  // The id is upstream's (ADR 0179); since the shipped icon peeks, this one is his head from the front.
+  peekNight: {
+    light: { ...SHIPPED_ICON, pose: "front" },
+    dark: { ...SHIPPED_ICON, ground: "night", pose: "front" },
+  },
   peekSky: {
     light: { ...SHIPPED_ICON, ground: "night", face: "wink", pose: "peek" },
     dark: { ...SHIPPED_ICON, ground: "night", face: "wink", pose: "peek" },

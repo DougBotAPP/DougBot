@@ -78,7 +78,7 @@ describe("WhatsApp over HTTP", () => {
 
     await post(
       secret(),
-      event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" }),
+      event("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" }),
     );
     await post(secret(), hello);
     list = (await (await api("")).json()) as { accounts: Account[] };
@@ -113,7 +113,7 @@ describe("WhatsApp over HTTP", () => {
   test("a number starts at most 20 conversations by phone number a day, and goes on answering the ones it has", async () => {
     const { api, post, secret, gateway } = await start();
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     await post(secret(), hello);
     const { chats } = (await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] };
     const cold = (i: number) =>
@@ -134,7 +134,7 @@ describe("WhatsApp over HTTP", () => {
   test("a gateway that refuses is a 502 of ours, and a member who isn't listed finds no number", async () => {
     const { owner, orgId, api, post, secret, gateway } = await start();
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     if (gateway) gateway.failNext = "no active session found";
     const refused = await api(`/accounts/${account.id}/messages`, { json: { phone: "5511988887777", text: "olá" } });
     expect(refused.status).toBe(502);
@@ -152,7 +152,7 @@ describe("WhatsApp over HTTP", () => {
   test("a message's file loads for the number's people: a picture is drawn, anything else is only downloaded", async () => {
     const { owner, orgId, api, post, secret, gateway } = await start();
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     const file = (id: string, message: Record<string, unknown>) =>
       post(
         secret(),
@@ -203,7 +203,7 @@ describe("WhatsApp over HTTP", () => {
   test("a conversation without a photo answers 404 and is listed with its initials after", async () => {
     const { api, post, secret, gateway } = await start();
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     await post(secret(), hello);
     const list = async () =>
       ((await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: (Chat & { photo: boolean })[] }).chats;
@@ -218,7 +218,7 @@ describe("WhatsApp over HTTP", () => {
   test("a photo with the gateway down answers 502, and with a token this server can't open 404: never 500", async () => {
     const { api, post, secret, gateway } = await start();
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     await post(secret(), hello);
     const chat = ((await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] }).chats[0];
     const photo = () => api(`/accounts/${account.id}/chats/${chat?.id}/photo`);
@@ -240,7 +240,7 @@ describe("WhatsApp over HTTP", () => {
   test("a file dropped in the conversation is sent as a form and shows there as the person's", async () => {
     const { api, post, secret, gateway } = await start();
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     await post(secret(), hello);
     const { chats } = (await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] };
     const form = new FormData();
@@ -294,7 +294,7 @@ describe("WhatsApp over HTTP", () => {
   test("a sticker is picked from the number's own and the gateway fetches its picture from a signed address", async () => {
     const { api, post, secret, gateway } = await start();
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     await post(
       secret(),
       event("Message", {
@@ -341,7 +341,7 @@ describe("WhatsApp over HTTP", () => {
       chunks: [JSON.stringify({ action: "reply", messages: ["Bom dia! Como posso ajudar?"], note: "" })],
     }));
     const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
-    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
     // Nobody chosen: nothing to turn on.
     expect((await api(`/accounts/${account.id}`, { method: "PATCH", json: { agentOn: true } })).status).toBe(400);
     const on = await api(`/accounts/${account.id}`, { method: "PATCH", json: { agentId, agentOn: true } });

@@ -1,8 +1,7 @@
-import { Button } from "@dougbot/ui";
+import { Button, DougMark } from "@dougbot/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
-import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 import { takeFragmentParam } from "@/lib/fragment";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
@@ -43,7 +42,7 @@ export function DesktopHandoverPage({ to }: { to?: string }) {
     <AuthShell>
       <div className="auth__form">
         <header className="auth__ask">
-          <AgentAvatar name="DougBot" size="lg" state={failed ? undefined : "writing"} />
+          <DougMark size={44} className="auth__mark" data-busy={failed ? undefined : true} />
           <div className="auth__bubble" key={String(failed)} aria-live="polite">
             <h1 className="auth__title">{failed ? t("auth.desktop.handoverFailed") : t("auth.desktop.handover")}</h1>
             {failed && <p className="auth__lead">{t("auth.desktop.handoverFailedLead")}</p>}

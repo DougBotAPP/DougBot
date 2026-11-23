@@ -120,6 +120,7 @@ import { tailLines } from "./logfile";
 import { adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
+import { RUNNER_COMMAND } from "./names";
 import {
   AgentNetworks,
   desktopUsesHostNetwork,
@@ -1699,7 +1700,7 @@ export class RunnerDaemon implements RequestObserver {
     supervisor?.boot();
     this.observeNetwork();
     log(
-      `agentes-runner ${RUNNER_VERSION}: connecting to ${config.server} (workspace ${workspaceReal}${this.access().tools.commands ? "" : ", commands off"})`,
+      `${RUNNER_COMMAND} ${RUNNER_VERSION}: connecting to ${config.server} (workspace ${workspaceReal}${this.access().tools.commands ? "" : ", commands off"})`,
     );
     void connection.run().then((outcome) => this.sessionEnded(session, outcome));
   }
@@ -2700,7 +2701,7 @@ export class RunnerDaemon implements RequestObserver {
         result: "running",
       });
       this.opts.print?.(
-        `${name} asks for the folder ${abs}${stored.reason ? ` (${firstLine(stored.reason)})` : ""}. To allow it: agentes-runner folders allow ${shellWord(abs)} --agent ${handle}`,
+        `${name} asks for the folder ${abs}${stored.reason ? ` (${firstLine(stored.reason)})` : ""}. To allow it: ${RUNNER_COMMAND} folders allow ${shellWord(abs)} --agent ${handle}`,
       );
     }
     return { requestId: req.requestId, status: "pending" };
@@ -2727,7 +2728,7 @@ export class RunnerDaemon implements RequestObserver {
       const byName = (typeof req.byName === "string" ? req.byName : "").slice(0, 80);
       this.emit({ kind: "access.allowed", tool, byName });
       this.opts.print?.(
-        `${byName || "Its owner"} turned on ${tool} from DougBot. To turn it off: agentes-runner tools disable ${tool}`,
+        `${byName || "Its owner"} turned on ${tool} from DougBot. To turn it off: ${RUNNER_COMMAND} tools disable ${tool}`,
       );
     }
     return { access: this.access() };
@@ -3026,7 +3027,7 @@ export class RunnerDaemon implements RequestObserver {
     const ex = this.executors();
     const bun = (process.versions as { bun?: string }).bun;
     const lines = [
-      `agentes runner ${RUNNER_VERSION} (machine protocol ${MACHINE_PROTOCOL_VERSION}, control ${CONTROL_PROTOCOL_VERSION})`,
+      `${RUNNER_COMMAND} ${RUNNER_VERSION} (machine protocol ${MACHINE_PROTOCOL_VERSION}, control ${CONTROL_PROTOCOL_VERSION})`,
       `Runtime: ${bun ? `bun ${bun}` : `node ${process.version}`}${this.self.compiled ? " (compiled)" : ""}`,
       `OS: ${os.type()} ${os.release()} (${process.platform} ${os.arch()})`,
       `Home: ${this.opts.home}`,

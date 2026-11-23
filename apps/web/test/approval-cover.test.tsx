@@ -35,9 +35,8 @@ describe("Configurações › Você › Aprovações (ADR 0139)", () => {
   test("Quem aprova por mim: one person, then when, until and risky actions, each saved at once", async () => {
     const { state } = await go();
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    // A tab of Sua conta: the list marks the entry, the strip the section.
-    expect(within(nav).getByRole("link", { name: "Sua conta" }).getAttribute("aria-current")).toBe("page");
-    expect(screen().getByRole("tab", { name: "Pedidos de autorização" }).getAttribute("aria-selected")).toBe("true");
+    // "Pedir minha aprovação" is a row of Geral (docs/adr/doug-0055-redesign-vidro.md): the list marks Geral.
+    expect(within(nav).getByRole("link", { name: "Geral" }).getAttribute("aria-current")).toBe("page");
     expect(section().getByRole("region", { name: "Quem aprova por mim" })).toBeTruthy();
     // No one yet: only the person to pick, and what never leaves you.
     expect(section().queryByRole("switch", { name: "Merge, deploy e outras ações de risco" })).toBeNull();

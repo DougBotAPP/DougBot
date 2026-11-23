@@ -111,7 +111,7 @@ export function nativeFiles(dir: string) {
 const restoreFolders = (db: string) => ({ building: `${db}.new`, complete: `${db}.restored` });
 
 const ENV_HEADER = `# DougBot on this computer, with its database built in (agentes-server). The guide:
-# ${INSTALL_DOCS_URL}. AGENTES_SECRET encrypts the keys stored in the database: it
+# ${INSTALL_DOCS_URL}. DOUGBOT_SECRET encrypts the keys stored in the database: it
 # travels with the folder in a backup, and changing it makes them unreadable.
 `;
 
@@ -142,7 +142,7 @@ async function nativeEnv(dir: string, env: NodeJS.ProcessEnv = process.env) {
   chmodSync(dir, 0o700);
   if (!existsSync(files.env)) {
     const entries = {
-      AGENTES_SECRET: randomBytes(48).toString("base64"),
+      DOUGBOT_SECRET: randomBytes(48).toString("base64"),
       PORT: env.PORT ?? String(await firstFreePort()),
     };
     writeFileSync(files.env, upsertEnv(ENV_HEADER, entries), { mode: 0o600, flag: "wx" });

@@ -1,7 +1,7 @@
 // Sets portal clients' logos from files, by the client's name, through the same engine call as the app's "Trocar logo"
 // (`PUT …/portal/clients/{client}/logo`: cut to a square, stored, told to the portal). Reads the server's own env (the
 // database, the file storage, the approval portal: its bridge or the one kept here), so run it where the server runs:
-//   bun apps/server/scripts/portal-client-logo.ts [--org <orgId>] [--dry-run] "Elmx" elmx.png "Fontes" fontes.png
+//   bun apps/server/scripts/portal-client-logo.ts [--org <orgId>] [--dry-run] "Acme" acme.png "Globex" globex.png
 // A name matches a client's shown name or its id, ignoring case, accents and punctuation; failing that, the one client
 // whose name starts with it. Without --org, the workspace the portal belongs to. --dry-run only says what it would set.
 import { readFileSync } from "node:fs";

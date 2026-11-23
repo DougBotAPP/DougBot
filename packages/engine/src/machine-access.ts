@@ -460,7 +460,7 @@ async function notifyFolderRequest(
 /** The terminal command that allows the folder on a machine without the app (ADR 0036 §8). */
 export function allowFolderCommand(path: string, handle: string) {
   const quoted = /^[\w./~:-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`;
-  return `agentes-runner folders allow ${quoted} --agent ${handle}`;
+  return `dougbot-runner folders allow ${quoted} --agent ${handle}`;
 }
 
 /**

@@ -1,7 +1,7 @@
 # Doug: acompanha o nível de cima todo dia, sozinho (fluxo em SYNC-DOUG.md; os três níveis em
 # docs/adr/doug-0044-dougbot-official-repo.md):
 #   - no repositório oficial do DougBot (OFICIAL abaixo), o de cima é o agentes.chat;
-#   - num fork dele (o DougBot da Zim, ou o de qualquer um), o de cima é o DougBot oficial. Ele é privado: o fork
+#   - num fork dele (o DougBot de uma empresa, ou o de qualquer um), o de cima é o DougBot oficial. Ele é privado: o fork
 #     guarda um token que o lê no segredo DOUGBOT_OFICIAL_TOKEN (fine-grained, só Contents: read do oficial).
 #
 #   1. Se o upstream/main já está contido no main, termina.
@@ -73,7 +73,7 @@ jobs:
         timeout-minutes: 5
         run: |
           git config user.name "Doug (acompanhar oficial)"
-          git config user.email "info@zimcontent.com"
+          git config user.email "info@dougbot.app"
           git remote add upstream "$UPSTREAM_URL"
           if [ -n "$UPSTREAM_TOKEN" ]; then
             # O oficial privado, lido pelo fork com o token dele (só neste remoto, nunca impresso).

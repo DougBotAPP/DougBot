@@ -4,8 +4,25 @@ import { type Config, configSchema, envVars } from "./schema";
 export { composioAuthConfigs, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "./connectors";
 export { type Config, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
 
-/** DougBot's own servers: their legal pages are their own, and their mail goes out from DougBot. */
-const OFFICIAL_HOSTS = new Set(["app.agentes.chat", "agentes.chat", "www.agentes.chat"]);
+/**
+ * DougBot's own servers: their legal pages are their own, and their mail goes out from them. `dougbot.app` is this
+ * instance's; the `agentes.chat` hosts stay for a server still on the project this one comes from, whose mail keeps
+ * that domain.
+ */
+const OFFICIAL_HOSTS = new Set([
+  "dougbot.app",
+  "app.dougbot.app",
+  "www.dougbot.app",
+  "agentes.chat",
+  "app.agentes.chat",
+  "www.agentes.chat",
+]);
+
+/** The domain an official host's mail goes out from: its own, so dougbot.app sends as dougbot.app. */
+const mailDomainOf = (hostname: string) => {
+  const parts = hostname.split(".");
+  return parts.length > 2 && parts[0] === "www" ? parts.slice(1).join(".") : hostname.replace(/^app\./, "");
+};
 
 /**
  * DougBot: the name a person reads as the sender. This package imports no other of the workspace, so it holds the
@@ -40,6 +57,13 @@ export class ConfigError extends Error {
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
   const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, env[key] === "" ? undefined : env[key]]));
+  // The master secret's DougBot name, or the one an older install's .env has: one value, read as both.
+  if (raw.DOUGBOT_SECRET && raw.AGENTES_SECRET && raw.DOUGBOT_SECRET !== raw.AGENTES_SECRET) {
+    throw new ConfigError([
+      "DOUGBOT_SECRET and AGENTES_SECRET are both set, to different values: keep the one this server has always used and remove the other",
+    ]);
+  }
+  raw.DOUGBOT_SECRET ??= raw.AGENTES_SECRET;
   const result = configSchema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(
@@ -50,7 +74,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       }),
     );
   }
-  const config = result.data;
+  const config: Config = { ...result.data, AGENTES_SECRET: result.data.DOUGBOT_SECRET };
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with ALLOW_SIGNUP=true: this server's computer runs agents on the machine itself, so people join only by invitation",
@@ -143,7 +167,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (OFFICIAL_HOSTS.has(site.hostname)) {
     config.TERMS_URL ??= `${site.origin}/terms`;
     config.PRIVACY_URL ??= `${site.origin}/privacy`;
-    config.EMAIL_FROM ??= `${BRAND_NAME} <ping@agentes.chat>`;
+    config.EMAIL_FROM ??= `${BRAND_NAME} <ping@${mailDomainOf(site.hostname)}>`;
   }
   // DougBot ships its own Terms and Privacy Policy (`docs/legal/`, `/termos` and `/privacidade`). A server that names the
   // company running it (`LEGAL_COMPANY_NAME`) and sets no address of its own links them on the sign-in screen; one
@@ -173,7 +197,7 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
   return loadConfig({
     NODE_ENV: "test",
     DATABASE_URL: "postgres://unused/test",
-    AGENTES_SECRET: "test-secret-".padEnd(48, "x"),
+    DOUGBOT_SECRET: "test-secret-".padEnd(48, "x"),
     PUBLIC_URL: "http://localhost:3000",
     ...overrides,
   });

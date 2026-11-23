@@ -5,13 +5,13 @@ import { memo, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { botDoAgente, corDoBot, estadoDoModo, type IconColor, iconColorOf } from "@/brand/bots";
-import { iconSvg } from "@/brand/doug-icons.js";
+import { botDoAgente, estadoDoModo, svgDoBot } from "@/brand/bots";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
-import { DougLogo, scopeSvgIds } from "@/ui/DougLogo";
+import { DougLogo } from "@/ui/DougLogo";
 import { DougFace } from "@/ui/motion/DougFace";
+import { useTheme } from "@/ui/theme";
 import type { AgentLookInput } from "./looks";
 import { type AgentMode, agentLayout, framedLayout, poseFor, STILL_T } from "./poses";
 import { asCtx, compile, RecordingContext } from "./recorder";
@@ -105,18 +105,6 @@ export function agentFrame(
   return compile(rec.commands);
 }
 
-/** Each color's face drawn once (the icon family's code is long): by color and whether it sleeps. */
-const FACE_XML = new Map<string, string>();
-function faceIconXml(color: IconColor, asleep: boolean): string {
-  const key = `${color}:${asleep}`;
-  let xml = FACE_XML.get(key);
-  if (!xml) {
-    xml = iconSvg({ ground: "night", color, face: asleep ? "asleep" : "normal", pose: "front" }, "favicon");
-    FACE_XML.set(key, xml);
-  }
-  return xml;
-}
-
 /**
  * Whether this agent's face is the Doug's official logo (no photo of its own): its head peeks into the tile's bottom
  * right, so a corner mark (presence) goes to the corner above instead of onto its eyes.
@@ -143,6 +131,8 @@ export function wearsDougLogo(agent: AgentLookInput): boolean {
  */
 function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyless = false, radius }: AgentAvatarProps) {
   const { t: tr } = useTranslation();
+  const { scheme } = useTheme();
+  const dark = scheme === "dark";
   // Ids inside the SVG are per drawing: two bots on a web page never share a gradient (native scopes them anyway).
   const id = `b${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const bot = useMemo(
@@ -159,11 +149,11 @@ function AgentAvatarView({ agent, size, mode = "idle", name, expression, bodyles
     [agent.name, name, agent.handle, agent.role, agent.id, agent.color, agent.shape, agent.eyes, agent.accessory],
   );
   const estado = bodyless ? "dormindo" : estadoDoModo(mode, expression);
-  // The redesign's face (docs/adr/doug-0057-redesign-vidro-celular.md, rule 6): the brand's head in the agent's color on
-  // the night's glass, the mockups' own drawing (`iconSvg`, its favicon crop); asleep when the agent rests.
+  // Every agent but the Doug keeps its own drawing (its shape, eyes and accessory, `svgDoBot`): the owner asked for
+  // the bots back as they were, not all of them as the brand's head in their color (doug-0057 rule 6, reverted for them).
   const xml = useMemo(
-    () => scopeSvgIds(faceIconXml(iconColorOf(corDoBot(bot)), estado === "dormindo"), id),
-    [bot, estado, id],
+    () => svgDoBot({ ...bot, estado, tamanho: size, brilho: dark && size >= 44, id }),
+    [bot, estado, size, dark, id],
   );
   const photo = useMemo(() => photoSource(agent.photo ?? null, serverUrl(), appHeaders(lastCookie())), [agent.photo]);
   const [failed, setFailed] = useState(false);

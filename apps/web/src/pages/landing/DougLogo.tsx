@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } f
 import { prefersLessMotion } from "./motion";
 
 /*
- * The app icon that peeks (docs/adr/doug-0010-doug-app-icons.md, `peekNight`'s day look: his black head, big, leaning
+ * The app icon that peeks (docs/adr/doug-0010-doug-app-icons.md, the shipped icon: his black head, big, leaning
  * into the green glass from the bottom right corner), made to move like a tvOS icon: the glass with the head inside,
  * and a light on top that slides against the lean. The shapes and colors are the identity's drawer's own (`dougbot-avatar.js`: QUADRO, CABECA, the eyes
  * at 46.6 and 73.2), on its 120 grid.

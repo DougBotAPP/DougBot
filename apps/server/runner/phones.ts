@@ -58,6 +58,7 @@ import { parseIosFlow, runIosFlow } from "./ios-flow";
 import { readJson, writeJson } from "./json-file";
 import { acquireLock, pidAlive, readLock } from "./lock";
 import { usualDirs } from "./login-path";
+import { RUNNER_DIR } from "./names";
 import { isInside } from "./paths";
 import type { DataSocket } from "./streams";
 import { USBMUXD_SOCKET, udidKey, usbmuxPlugged } from "./usbmux";
@@ -618,7 +619,7 @@ export class PhoneManager {
   }
 
   private wifiFile() {
-    const lockDir = this.opts.lockDir ?? path.join(this.home, ".agentes-runner", "phone-locks");
+    const lockDir = this.opts.lockDir ?? path.join(this.home, RUNNER_DIR, "phone-locks");
     return path.join(path.dirname(lockDir), "wifi-phones.json");
   }
 
@@ -714,7 +715,7 @@ export class PhoneManager {
   }
 
   private get lockDir() {
-    return this.opts.lockDir ?? path.join(this.home, ".agentes-runner", "phone-locks");
+    return this.opts.lockDir ?? path.join(this.home, RUNNER_DIR, "phone-locks");
   }
 
   /** Since when another process of this OS user (a runner of another workspace, or `start`) holds it; null if none. */

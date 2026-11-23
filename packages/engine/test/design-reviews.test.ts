@@ -99,7 +99,7 @@ describe("design review", () => {
       pages: [s1.id, s2.id],
       sourceArtifactId: html.id,
       title: "Carrossel Glenwood",
-      client: "Lexeer",
+      client: "Café Aurora",
     });
     expect(sent.review).toMatchObject({ medium: "design", version: 1, cover: s1.id, status: "in_review" });
     expect(sent.link).toBe(`https://doug.example/org/${f.org.id}/review/${sent.review.id}`);

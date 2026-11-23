@@ -29,7 +29,13 @@ import { type ChatPrefs, chatPrefsOf, saveChatPrefs } from "./chat-prefs";
 import { deleteCompanyRequestsByEmail } from "./company-requests";
 import { invitationMailProof, invitationToken, inviteLinkToken, randomToken, safeEqual, sha256 } from "./crypto";
 import { restoreDms } from "./dms";
-import { earlyAccessLink, hasWorkspaceAllowance, recordFirstWorkspace, signupMode } from "./early-access";
+import {
+  BUG_DESK_ACCESS,
+  earlyAccessLink,
+  hasWorkspaceAllowance,
+  recordFirstWorkspace,
+  signupMode,
+} from "./early-access";
 import { ConflictError, ForbiddenError, UnauthorizedError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { deleteGifKey } from "./gif-key";
@@ -555,6 +561,8 @@ export interface SignupPolicy {
   ownerByLink: boolean;
   /** `HOST_COMPUTER_TOKEN`: agents run on this server's own machine, so the live mode never opens sign-up. */
   hostComputer?: boolean;
+  /** A bug reports' desk (`BUG_REPORTS_*`): a sign-up on its way to `/reportabug` is open (doug-0064, "open to anyone"). */
+  bugDesk?: boolean;
 }
 
 /** Anyone may sign up once the first account exists: `ALLOW_SIGNUP`, or the live mode `open` (ADR 0078). */
@@ -563,7 +571,7 @@ export async function signupOpenToAll(db: Database, policy: SignupPolicy) {
 }
 
 /** Why a sign-up may go ahead (`signupAdmission`). */
-export type SignupAdmission = "open" | "first" | "invitation" | "early_access";
+export type SignupAdmission = "open" | "first" | "invitation" | "early_access" | "bug_invite" | "bug_desk";
 
 /**
  * Who may create an account (ADR 0006, ADR 0078): the first account may always register (there is no other way
@@ -598,8 +606,28 @@ export async function signupAdmission(
     )
     .limit(1);
   if (invite) return "invitation";
+  // A partner developer's invitation to report bugs (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"):
+  // whoever holds an unspent one may make the account it is then spent on, whatever their address.
+  if (options.access && (await bugInviteOpen(db, options.access))) return "bug_invite";
+  if (policy.bugDesk && options.access === BUG_DESK_ACCESS) return "bug_desk";
   const link = await earlyAccessLink(db, options.access);
   return link && link.expiresAt > now && link.email === stored ? "early_access" : null;
+}
+
+/** Whether a bug reports' invitation with this token is made, unspent and not revoked. */
+async function bugInviteOpen(db: Database, token: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.bugReportInvites.id })
+    .from(schema.bugReportInvites)
+    .where(
+      and(
+        eq(schema.bugReportInvites.tokenHash, sha256(token)),
+        isNull(schema.bugReportInvites.usedAt),
+        isNull(schema.bugReportInvites.revokedAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 export async function isSignupAllowed(db: Database, email: string, policy: SignupPolicy, now = new Date()) {

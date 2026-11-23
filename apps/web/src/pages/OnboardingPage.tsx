@@ -31,13 +31,14 @@ import {
 } from "@dougbot/client/lib/onboarding";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
 import { browserTimezone, timezoneName } from "@dougbot/client/lib/routines";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { dougOffFor, teamFailureText } from "@dougbot/client/lib/team-plan";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
-  AgentSticker,
   Avatar,
   Button,
   Chip,
+  DougMark,
   Field,
   Icon,
   Input,
@@ -52,22 +53,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LanguageSelect } from "@/components/LanguageSelect";
-import { localePatch, rememberLocale } from "@/i18n";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
-import { AgentAvatar } from "@/components/AgentAvatar";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { DeleteAccountDialog } from "@/components/DeleteAccount";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { ErrorState } from "@/components/Loading";
 import { COMPACT_QUERY, DESKTOP_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { OrgProvider } from "@/components/org-context";
 import { ImageCropDialog, OrgMark } from "@/components/ProfilePhoto";
-import { BootSplash, OnboardingHorizon, OnboardingProgress } from "@/components/Sky";
+import { BootSplash } from "@/components/Sky";
 import { StepRail } from "@/components/StepRail";
 import { ZonePicker } from "@/components/ZoneSelect";
 import { useSignOut } from "@/hooks/useSignOut";
+import { localePatch, rememberLocale } from "@/i18n";
 import { ARRIVAL_BETA_ONLY, ARRIVAL_PARAM } from "@/lib/arrival";
 import { sendNewLink } from "@/lib/email-confirmation";
 import { lookOf } from "@/lib/look";
@@ -77,6 +77,7 @@ import { usePlanOffer } from "@/lib/plan-offer";
 import { returnPlace } from "@/lib/return-to";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+import { asksLanguage, LanguageQuestion } from "@/pages/onboarding/LanguageQuestion";
 import { AiHost, AiStage, AiStep } from "./onboarding/AiStep";
 import { OnboardingPreview, type PreviewAgent } from "./onboarding/OnboardingPreview";
 import { PeopleStep } from "./onboarding/PeopleStep";
@@ -288,6 +289,8 @@ export function OnboardingPage() {
   useEffect(() => setPolling(step === "ai"), [step]);
   // Before the workspace exists, what it is for comes first.
   const asking = orgId === null && !forTeam;
+  // The language comes first, asked once on this browser (`LanguageQuestion`), before anything about the workspace.
+  const [languageAsked, setLanguageAsked] = useState(() => !asksLanguage());
   // On that question the chosen answer's agents look at the pointer (`PurposeScene`, its `data-gaze`).
   useEffect(() => {
     if (!asking) return;
@@ -684,7 +687,7 @@ export function OnboardingPage() {
     // no agents, once it was answered that way, never to a team that is on its way.
     team: team.length
       ? joinNames(
-          team.map((a) => a.name),
+          team.map((a) => shownName(a.name)),
           t,
         )
       : step === "team"
@@ -724,6 +727,8 @@ export function OnboardingPage() {
   ];
   const crew = lodi ? [lodi, ...team] : team;
 
+  if (asking && !languageAsked) return <LanguageQuestion onDone={() => setLanguageAsked(true)} />;
+
   return (
     <div className="onb onb--rail">
       <aside className="onb__rail">
@@ -736,7 +741,9 @@ export function OnboardingPage() {
             <LanguageSelect
               signedIn
               align={phone ? "end" : "start"}
-              onPick={(choice) => void api.account.updateMe(localePatch(choice)).catch(() => rememberLocale(choice, true))}
+              onPick={(choice) =>
+                void api.account.updateMe(localePatch(choice)).catch(() => rememberLocale(choice, true))
+              }
             />
           </span>
           <Menu
@@ -776,7 +783,7 @@ export function OnboardingPage() {
               </span>
               <span>{t("agentSetup.count", { done: Math.min(index + 1, steps.length), total: steps.length })}</span>
             </span>
-            <OnboardingProgress progress={answered / steps.length} />
+            <OnboardingBar progress={answered / steps.length} />
           </div>
         )}
         <StepRail
@@ -813,17 +820,12 @@ export function OnboardingPage() {
               {say}
             </p>
             <span className="onb__lodi-who">
-              <AgentSticker
-                appearance={lookOf(lodi) ?? RIGHT_HAND_DEFAULT.appearance}
-                mood="wave"
-                size={64}
-                seed="lodi"
-              />
-              <Chip className="sky-chip">{lodiName}</Chip>
+              {/* The Doug is the official logo, the peek icon (docs/adr/doug-0055-redesign-vidro.md). */}
+              <DougMark size={64} className="onb__lodi-mark" />
+              <Chip className="sky-chip">{shownName(lodiName)}</Chip>
             </span>
           </div>
         )}
-        {!phone && <OnboardingHorizon progress={answered / steps.length} clear={() => [lodiRef.current]} />}
         {orgId && (
           <DeleteWorkspaceDialog
             org={{ id: orgId, name }}
@@ -862,9 +864,9 @@ export function OnboardingPage() {
           {/* Outside the step, as the rail is on wide screens: the pixel agent walks on as a step is done. */}
           {phone && (
             <div className="onb__phone-top">
-              <OnboardingProgress progress={answered / steps.length} />
+              <OnboardingBar progress={answered / steps.length} />
               <div className="onb__lodi-row">
-                <AgentAvatar name={lodiName} appearance={lookOf(lodi) ?? RIGHT_HAND_DEFAULT.appearance} size="sm" />
+                <DougMark size={28} className="onb__lodi-mark" />
                 <p className="onb__say" key={step}>
                   {say}
                 </p>
@@ -1256,5 +1258,18 @@ function UnpaidNote({ orgId, name, billing }: { orgId: string; name: string | un
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * How far the onboarding is, as the redesign draws progress (docs/adr/doug-0055-redesign-vidro.md): a thin glass track
+ * with the lime filling it, smooth; no pixel sky.
+ */
+function OnboardingBar({ progress }: { progress: number }) {
+  const shown = Math.round(Math.max(0, Math.min(1, progress)) * 100);
+  return (
+    <div className="onb__bar" aria-hidden="true">
+      <i style={{ width: `${shown}%` }} />
+    </div>
   );
 }

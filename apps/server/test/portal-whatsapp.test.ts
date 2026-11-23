@@ -76,18 +76,20 @@ async function start(
 describe("the approval portal's notices on WhatsApp", () => {
   test("sends the text from the connected number and keeps it in the conversation as the number's own", async () => {
     const { api, notice, sends, account } = await start();
-    const res = await notice({ to: LETICIA, text: "Nova versão do post Black Friday: https://mydoug.io/p/42" });
+    const res = await notice({ to: LETICIA, text: "Nova versão do post Black Friday: https://dougbot.app/p/42" });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; messageId: string };
     expect(body.ok).toBe(true);
     expect(body.messageId).toMatch(/^[0-9a-f-]{36}$/);
     expect(sends()).toMatchObject([
-      { to: `${LETICIA}@s.whatsapp.net`, text: "Nova versão do post Black Friday: https://mydoug.io/p/42" },
+      { to: `${LETICIA}@s.whatsapp.net`, text: "Nova versão do post Black Friday: https://dougbot.app/p/42" },
     ]);
 
     // The conversation was made, and the message is the number's: nobody of the workspace wrote it, and no agent.
     const { chats } = (await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] };
-    expect(chats).toMatchObject([{ unread: 0, lastText: "Nova versão do post Black Friday: https://mydoug.io/p/42" }]);
+    expect(chats).toMatchObject([
+      { unread: 0, lastText: "Nova versão do post Black Friday: https://dougbot.app/p/42" },
+    ]);
     const [row] = await t.db
       .select()
       .from(schema.whatsappMessages)

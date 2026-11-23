@@ -192,9 +192,14 @@ export async function registerLiveActivity(
     const [row] = await tx
       .insert(liveActivities)
       .values({ ...values, createdAt: now })
-      .onConflictDoUpdate({ target: liveActivities.token, set: { ...values, endedAt: null } })
+      // A token already someone else's is never taken over: only its own person moves it to another run.
+      .onConflictDoUpdate({
+        target: liveActivities.token,
+        set: { ...values, endedAt: null },
+        setWhere: eq(liveActivities.userId, userId),
+      })
       .returning({ id: liveActivities.id });
-    if (!row) throw new NotFoundError("Run not found");
+    if (!row) throw new ForbiddenError();
     return row.id;
   });
 }
