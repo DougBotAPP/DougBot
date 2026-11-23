@@ -10,7 +10,8 @@ Prefere não instalar nada? Crie a sua conta em https://dougbot.app: é o mesmo 
 
 O que você precisa:
 
-- Um servidor Linux de 64 bits (amd64; arm64 ainda não). Para começar: 2 vCPUs, 4 GB de RAM e 20 GB de disco.
+- Um servidor Linux de 64 bits: amd64, ou arm64 (como a Ampere A1 da Oracle) quando a imagem publicada já trouxer as duas
+  plataformas (`docker manifest inspect ghcr.io/dougbotapp/dougbot:latest` lista `arm64`). Para começar: 2 vCPUs, 4 GB de RAM e 20 GB de disco.
 - Uma conta grátis no [Tailscale](https://login.tailscale.com/start), para ter HTTPS privado sem domínio nem porta
   aberta. Ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.
 
