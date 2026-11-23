@@ -16956,6 +16956,7 @@
       "sharingForbidden": "Seules les personnes de la conversation du fichier changent qui le voit.",
       "sharingEmpty": "Choisissez qui le voit.",
       "sharingTooMany": "Choisissez au plus {{max}} personnes et {{max}} rôles.",
+      "timeZone": "Choisissez un fuseau horaire dans la liste (le nom de la région, jamais le décalage).",
       "notInDrive": "Ceci ne vit que dans sa conversation, il ne peut donc pas être partagé."
     },
     "kanban": {

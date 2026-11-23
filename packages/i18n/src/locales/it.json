@@ -16970,6 +16970,7 @@
       "sharingForbidden": "Solo chi è nella conversazione del file cambia chi lo vede.",
       "sharingEmpty": "Scegli chi lo vede.",
       "sharingTooMany": "Scegli al massimo {{max}} persone e {{max}} ruoli.",
+      "timeZone": "Scegli un fuso orario dall'elenco (il nome della regione, mai lo scostamento).",
       "notInDrive": "Questo vive solo nella sua conversazione, quindi non si può condividere."
     },
     "kanban": {

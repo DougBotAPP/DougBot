@@ -16880,6 +16880,7 @@
       "sharingForbidden": "Solo quien está en la conversación del archivo cambia quién lo ve.",
       "sharingEmpty": "Elige quién lo ve.",
       "sharingTooMany": "Elige como máximo {{max}} personas y {{max}} roles.",
+      "timeZone": "Elige una zona horaria de la lista (el nombre de la región, nunca el desfase).",
       "notInDrive": "Esto vive solo en su conversación, así que no se puede compartir."
     },
     "kanban": {

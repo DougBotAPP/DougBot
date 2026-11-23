@@ -105,6 +105,7 @@ const KNOWN = {
   "artifact.sharing_empty": "errors.artifact.sharingEmpty",
   "artifact.sharing_too_many": "errors.artifact.sharingTooMany",
   "artifact.not_in_drive": "errors.artifact.notInDrive",
+  "artifact.time_zone": "errors.artifact.timeZone",
   "drive.folder_exists": "errors.drive.folderExists",
   "drive.folder_not_found": "errors.drive.folderNotFound",
   "drive.folder_cycle": "errors.drive.folderCycle",
