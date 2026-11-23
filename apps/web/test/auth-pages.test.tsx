@@ -608,6 +608,25 @@ describe("Acesso antecipado (o link do convite)", () => {
     expect(calls.at(-1)).toEqual({ method: "signInSocial", args: ["github", "/", ACCESS] });
   });
 
+  test("Google through DougBot's site: the button goes to this server's relay start, with the link's token", async () => {
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    try {
+      const { api } = authApi(NEW);
+      const config = api.account.authConfig;
+      api.account.authConfig = async () => ({ ...(await config()), googleRelay: true });
+      const { auth, calls } = createFakeAuth();
+      await renderApp(`/signup?email=ana%40acme.com&access=${ACCESS}`, { api, auth });
+      await settle(6);
+      await press("Trocar", 2);
+      await press(/Continuar com Google/);
+      expect(left).toEqual([`/api/auth/google-relay/start?redirect=%2F&access=${ACCESS}`]);
+      expect(calls.filter((c) => c.method === "signInSocial")).toEqual([]);
+    } finally {
+      setNavigateAway((url) => window.location.assign(url));
+    }
+  });
+
   test("a token in any other shape is dropped", async () => {
     const { api, state } = authApi(NEW);
     const { auth, calls } = createFakeAuth();
