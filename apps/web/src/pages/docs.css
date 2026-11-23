@@ -24,8 +24,9 @@
   flex-direction: column;
   gap: var(--space-4);
 }
-.docs__menu:hover {
-  scrollbar-width: thin;
+/* A strip of links that scrolls by wheel or swipe: its bar hidden in every engine (scrollbars-css.test.ts). */
+.docs__menu::-webkit-scrollbar {
+  display: none;
 }
 .docs__menu-home,
 .docs__back {

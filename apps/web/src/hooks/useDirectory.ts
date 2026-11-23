@@ -2,6 +2,7 @@ import type { Actor, Agent, Member, Message } from "@dougbot/client";
 import { useAllAgents, useFormerAgents, useMembers, useRoles } from "@dougbot/client";
 import { agentsByAnyHandle, formerById } from "@dougbot/client/lib/directory";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { type AgentColor, agentGradient, botDoAgente, corDoBot, DougBot } from "@dougbot/ui";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,7 +35,7 @@ export function useDirectory(orgId: string) {
     );
     const authorName = (author: Message["author"]) =>
       author.type === "agent"
-        ? (anyAgent(author.id ?? "")?.name ?? t("channel.unknownAgent"))
+        ? shownName(anyAgent(author.id ?? "")?.name ?? t("channel.unknownAgent"))
         : (memberById.get(author.id ?? "")?.name ?? t("channel.unknownPerson"));
     // Agents sharing a first letter get two (Ada "A", Atlas "At").
     const initials = new Map<string, string>();
@@ -48,7 +49,10 @@ export function useDirectory(orgId: string) {
     const agentInitials = (agentId: string) => initials.get(agentId);
     /** `@ada` → "Ada", `@joao` → "João"; unknown handles stay as typed. */
     const mentionName = (handle: string) =>
-      agentByHandle.get(handle.toLowerCase())?.name ?? memberByHandle.get(handle.toLowerCase())?.name ?? null;
+      (agentByHandle.get(handle.toLowerCase())?.name &&
+        shownName(agentByHandle.get(handle.toLowerCase())?.name ?? "")) ??
+      memberByHandle.get(handle.toLowerCase())?.name ??
+      null;
     /** The workspace member a handle names (with their photo); undefined for an agent or an unknown handle. */
     const mentionPerson = (handle: string) => {
       const key = handle.toLowerCase();

@@ -19,10 +19,20 @@ const click = async (el: Element) => {
   await settle(6);
 };
 
+/**
+ * DougBot opens an agent's DM with its side panel beside it on a wide screen, whose Como pensa says the model: the
+ * header's button is there once the panel is closed.
+ */
+const closeSide = async () => {
+  const toggle = document.querySelector(".dm-side-toggle");
+  if (toggle?.getAttribute("aria-pressed") === "true") await click(toggle);
+};
+
 async function openPicker(state = seedState()) {
   const api = createFakeApi(state);
   await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
   await settle(8);
+  await closeSide();
   const header = document.querySelector(".channel__header") as HTMLElement;
   await click(within(header).getByRole("button", { name: "Mudar o modelo de Ada" }));
   const panel = document.querySelector(".mp") as HTMLElement;
@@ -60,6 +70,7 @@ test("who can't change it reads what it thinks with, with nothing to press", asy
   const api = createFakeApi(state);
   await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
   await settle(8);
+  await closeSide();
   const header = document.querySelector(".channel__header") as HTMLElement;
   expect(within(header).queryByRole("button", { name: "Mudar o modelo de Ada" })).toBeNull();
   expect(header.querySelector(".mp-label")?.textContent).toBeTruthy();

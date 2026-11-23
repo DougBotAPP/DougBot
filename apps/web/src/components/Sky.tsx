@@ -6,9 +6,11 @@ import {
   agentGradient,
   agentTones,
   botDoAgente,
+  brandName,
   cloudAt,
   corDoBot,
   cx,
+  DougLogoImage,
   drawSprite,
   EYE,
   formingField,
@@ -16,7 +18,6 @@ import {
   headerField,
   Icon,
   isDarkSurface,
-  Logo,
   mix,
   PIXEL_ART,
   PixelSky,
@@ -29,10 +30,11 @@ import {
   softTones,
   spriteTone,
   starAt,
+  subscribeBrand,
   workspaceInk,
   workspaceTones,
 } from "@dougbot/ui";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -509,30 +511,24 @@ export function ConnectorSky({ brand }: { brand: string | null }) {
   );
 }
 
-/** The whole app loading (the workspace's first load): the sky rises and agents pass through it. */
+/**
+ * The whole app loading (the workspace's first load), as the app's opening (docs/adr/doug-0055-redesign-vidro.md, the
+ * web's lighter take on the phone's): on the redesign's ground the green tile pops up from small with a soft lime glow,
+ * the official logo (the Doug peeking from its corner) in it, the product's name under it; then he breathes while it
+ * waits. The same as index.html's boot screen, so the hand-over from one to the other doesn't jump. No pixels.
+ */
 export function BootSplash() {
   const { t } = useTranslation();
-  const [start] = useState(() => (typeof performance === "undefined" ? 0 : performance.now()));
-  const mark = useRef<HTMLDivElement>(null);
+  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   return (
-    <div className="sky-boot" role="status" aria-live="polite">
-      <PixelSky
-        options={{
-          pixel: 4,
-          palette: SKY_TONES,
-          sprites: { area: 700, max: 40 },
-          rise: 2.2,
-          light: 0.12,
-          clear: () => [mark.current],
-          base: (u, v, tt) => {
-            const fill = Math.min(1, (performance.now() - start) / 1800);
-            return -0.3 + 1.15 * fill * (0.35 + 0.65 * v) + 0.05 * S(u * 6 + tt);
-          },
-        }}
-      />
-      <div className="sky-boot__in" ref={mark}>
-        <Logo size={40} />
-        <span>{t("sky.boot")}</span>
+    <div className="sky-boot vd-boot" role="status" aria-live="polite">
+      <div className="vd-boot__in">
+        <span className="vd-boot__glow" aria-hidden="true" />
+        <DougLogoImage size={72} className="vd-boot__logo" />
+        <b className="vd-boot__name" aria-hidden="true">
+          {brand}
+        </b>
+        <span className="vd-boot__said">{t("sky.boot")}</span>
       </div>
     </div>
   );
