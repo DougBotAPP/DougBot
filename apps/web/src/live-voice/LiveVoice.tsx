@@ -24,6 +24,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRealtimeConnection } from "@/realtime/context";
 import { AgentCall } from "./agent-call";
+import { useFloatDrag } from "./float-drag";
 import { CaptionsIcon, HandsetIcon, MicOffIcon } from "./icons";
 import { ListenCall } from "./listen";
 import { VoicePreview } from "./preview";
@@ -959,7 +960,7 @@ function StartCallDialog({
 /**
  * The call bar of a call with one agent (as the Nordus call bar): small, at the top, so the conversation stays in sight
  * and shows the agent's work while the person talks. The agent's face lights with its voice; the latest words show
- * under its name.
+ * under its name. The person drags it anywhere in the window by any part but its buttons; the place is remembered.
  */
 function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -968,6 +969,7 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
   const state = useSyncExternalStore(call.subscribe, call.getState);
   const ref = useGlow(call, "agent:call");
   const now = useNow();
+  const float = useFloatDrag<HTMLElement>("dougbot.callbar.offset");
   const agent = dir.agentById.get(agentId);
   const name = agent?.name ?? "";
   useEffect(() => {
@@ -989,7 +991,14 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
               : t("liveVoice.room.muted");
   const done = state.phase === "failed" || state.phase === "ended";
   return createPortal(
-    <section className="lv-callbar" aria-label={t("liveVoice.agentCall.title", { name })}>
+    <section
+      ref={float.ref}
+      className="lv-callbar"
+      data-dragging={float.dragging || undefined}
+      style={float.style}
+      {...float.handlers}
+      aria-label={t("liveVoice.agentCall.title", { name })}
+    >
       <div ref={ref} className="lv-callbar__face">
         <AgentAvatar agentId={agentId} name={name} size="sm" />
       </div>
