@@ -21,7 +21,7 @@ const open = async (state: FakeState) => {
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
   await settle(8);
   const heading = [...document.querySelectorAll(".rh-group .ac-grouphead__title")].find(
-    (h) => h.textContent === "O que o Lodi faz por conta própria",
+    (h) => h.textContent === "O que o Doug faz por conta própria",
   );
   return within(heading?.closest(".rh-group") as HTMLElement);
 };
