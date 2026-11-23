@@ -150,6 +150,9 @@ It asks only for what it needs and fills in only what's missing, so running it a
   --owner-claim <sha256>              For a server you set up for someone else: the SHA-256 (64 hex) of
                                       the owner link's token, as OWNER_CLAIM_SHA256. Only
                                       <address>/owner#claim=<token> creates the first account.
+  --invite <code>                     The code of the DougBot invitation this install came from, as
+                                      TELEMETRY_INVITE: the daily usage report carries it, so who
+                                      invited you sees this server's counts. Never names or content.
   --operator-port <port>              Turns on the operator API for your own automation: an
                                       OPERATOR_API_TOKEN in .env (made once, never printed) and
                                       docker-compose.override.yml publishing it on 127.0.0.1:<port>.

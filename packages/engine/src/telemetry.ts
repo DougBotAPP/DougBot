@@ -14,6 +14,8 @@ const { instanceTelemetry } = schema;
 export interface TelemetryReport {
   report: 1;
   instance: string;
+  /** The invitation's code (`TELEMETRY_INVITE`): only on a server installed from one. */
+  invite?: string;
   version: string;
   edition: "selfhost" | "cloud";
   install: "docker" | "native" | "desktop";
@@ -54,7 +56,7 @@ export interface TelemetryComputer {
 }
 
 /** What only the server process knows about itself. */
-export type TelemetryFacts = Pick<TelemetryReport, "version" | "edition" | "install" | "os" | "arch"> & {
+export type TelemetryFacts = Pick<TelemetryReport, "version" | "edition" | "install" | "os" | "arch" | "invite"> & {
   host: { size: MachineSize; container: boolean };
 };
 
@@ -277,6 +279,7 @@ export async function buildTelemetryReport(
   return {
     report: 1,
     instance: state.instanceId,
+    ...(facts.invite ? { invite: facts.invite } : {}),
     version: facts.version,
     edition: facts.edition,
     install: facts.install,

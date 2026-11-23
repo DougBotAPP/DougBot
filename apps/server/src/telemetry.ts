@@ -38,6 +38,7 @@ export function telemetryFacts(config: Config): TelemetryFacts {
   const container = inContainer();
   return {
     version,
+    ...(config.TELEMETRY_INVITE ? { invite: config.TELEMETRY_INVITE } : {}),
     edition: isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost",
     install: installMode(config, container),
     os: process.platform,

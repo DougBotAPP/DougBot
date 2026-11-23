@@ -1418,6 +1418,15 @@ export const envVars = {
       "Send anonymous usage statistics to DougBot once a day: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm agentes telemetry` prints exactly what would be sent (https://dougbot.app/docs/install-on-a-server#data).",
     section: "Usage report",
   },
+  TELEMETRY_INVITE: {
+    schema: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{8,64}$/)
+      .optional(),
+    description:
+      "The code of the DougBot invitation this server was installed from (the setup's `--invite`, from the install email). The usage report carries it, so the team that invited you sees this server's counts (workspaces, people, agents) beside your invitation: still never a name, message or file. Unset (default): the report is anonymous. Nothing is sent while `TELEMETRY` is `off`.",
+    section: "Usage report",
+  },
   TELEMETRY_URL: {
     schema: z.url().default("https://painel.dougbot.app/v1/report"),
     description:

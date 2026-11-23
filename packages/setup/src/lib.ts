@@ -91,6 +91,8 @@ export interface Options {
   typesafeKey?: string;
   /** `--owner-claim`: the SHA-256 of the owner link's token, as OWNER_CLAIM_SHA256 (doug-0055). */
   ownerClaim?: string;
+  /** `--invite`: the code of the DougBot invitation this install came from, as TELEMETRY_INVITE (the usage report). */
+  invite?: string;
   /** `--operator-port`: the host port the operator API is published on, 127.0.0.1 only (doug-0055). */
   operatorPort?: string;
   start: boolean;
@@ -118,6 +120,7 @@ const OPTIONS = {
   telemetry: { type: "string" },
   "typesafe-key": { type: "string" },
   "owner-claim": { type: "string" },
+  invite: { type: "string" },
   "operator-port": { type: "string" },
   "no-start": { type: "boolean" },
   "tailscale-status": { type: "string" },
@@ -179,6 +182,7 @@ export function parseOptions(
     ["email-from", text("email-from"), emailFromProblem],
     ["typesafe-key", text("typesafe-key"), jevKeyProblem],
     ["owner-claim", text("owner-claim"), ownerClaimProblem],
+    ["invite", text("invite"), inviteProblem],
     ["operator-port", text("operator-port"), portProblem],
   ];
   for (const [name, value, problem] of checks) {
@@ -204,6 +208,7 @@ export function parseOptions(
       ...(telemetry ? { telemetry } : {}),
       ...optional("typesafeKey", text("typesafe-key")),
       ...optional("ownerClaim", text("owner-claim")?.toLowerCase()),
+      ...optional("invite", text("invite")),
       ...optional("operatorPort", text("operator-port")),
       start: !flag("no-start"),
       ...optional("tailscaleStatus", text("tailscale-status")),
@@ -755,6 +760,9 @@ export function decideTelemetry(p: { flag?: OnOff; content: string | null; answe
 export const ownerClaimProblem = (value: string): string | null =>
   /^[0-9a-f]{64}$/i.test(value) ? null : "the SHA-256 of the owner link's token, 64 hex characters.";
 
+export const inviteProblem = (value: string): string | null =>
+  /^[A-Za-z0-9_-]{8,64}$/.test(value) ? null : "the invitation's code, 8 to 64 letters, digits, - or _.";
+
 export const portProblem = (value: string): string | null =>
   /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : "a port, from 1 to 65535.";
 
@@ -762,8 +770,9 @@ export const portProblem = (value: string): string | null =>
  * What the managed flags write into .env: OWNER_CLAIM_SHA256 when it differs, and an operator token only when .env has
  * none, so a run again changes nothing and the panel's token stays the one it read.
  */
-export function managedEntries(content: string | null, p: { ownerClaim?: string; operatorPort?: string }) {
+export function managedEntries(content: string | null, p: { ownerClaim?: string; operatorPort?: string; invite?: string }) {
   return {
+    ...(p.invite && envValue(content, "TELEMETRY_INVITE") !== p.invite ? { TELEMETRY_INVITE: p.invite } : {}),
     ...(p.ownerClaim && envValue(content, "OWNER_CLAIM_SHA256") !== p.ownerClaim
       ? { OWNER_CLAIM_SHA256: p.ownerClaim }
       : {}),
