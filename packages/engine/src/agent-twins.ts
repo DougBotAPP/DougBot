@@ -41,6 +41,8 @@ export const TWIN_PROFILE = [
   "voice",
   "liveCallNotes",
   "mediaReplies",
+  // The Doug template it runs with (docs/adr/doug-0065-protected-house-material.md): kept by every copy once one has it.
+  "houseTemplate",
 ] as const;
 type ProfileField = (typeof TWIN_PROFILE)[number];
 
@@ -558,6 +560,11 @@ function syncedProfile(base: TwinBase["profile"], members: Member[], fence: Fenc
   for (const field of TWIN_PROFILE) {
     if (field === "liveCallNotes" && fence.on) {
       out[field] = base?.[field];
+      continue;
+    }
+    if (field === "houseTemplate") {
+      // A copy made before the material was protected has none: the reference is never taken away by the sync.
+      out[field] = members.find((m) => m.agent.houseTemplate)?.agent.houseTemplate ?? base?.[field] ?? null;
       continue;
     }
     if (field === "instructions") {

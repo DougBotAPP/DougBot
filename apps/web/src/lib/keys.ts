@@ -40,6 +40,21 @@ export const keyInit = (e: KeyboardEvent): KeyboardEventInit => ({
   modifierAltGraph: e.getModifierState("AltGraph"),
 });
 
+/**
+ * The character a key types, for a key that types one (null for named keys, shortcuts and an emoji's two units). Sent
+ * to the computer as that character, never as its place on the keyboard: noVNC sends `code` as a scancode, which
+ * Xtigervnc reads in its own (US) layout, so on a Brazilian keyboard `'`, `ç`, `;`, `/` and the like arrived as other
+ * characters, and a password with one of them was refused as wrong. AltGr (Ctrl+Alt on Windows) and the Mac's Option
+ * type characters; Ctrl, ⌘ or another Alt make a shortcut, which keeps its place.
+ */
+export const typedChar = (e: KeyboardEvent, apple: boolean): string | null => {
+  if (e.key.length !== 1 || e.metaKey) return null;
+  const altGraph = e.getModifierState("AltGraph");
+  if (e.ctrlKey && !altGraph) return null;
+  if (e.altKey && !altGraph && !apple) return null;
+  return e.key;
+};
+
 /** Keys that stay the person's own on a screen they watch: moving the focus, Esc, lone modifiers and locks, F keys. */
 const NOT_AIMED = /^(Tab|Escape|Shift|Control|Alt|AltGraph|Meta|Fn|CapsLock|NumLock|ScrollLock|F\d{1,2})$/;
 

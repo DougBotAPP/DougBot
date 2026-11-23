@@ -2,7 +2,7 @@ import { isApple } from "@dougbot/ui";
 import type RFB from "@novnc/novnc";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { liveCanvas } from "@/lib/canvas";
-import { composes, copies, isModifier, keyInit, locksOf, macCopy, pastes } from "@/lib/keys";
+import { composes, copies, isModifier, keyInit, locksOf, macCopy, pastes, typedChar } from "@/lib/keys";
 import { CONTROL, INSERT, PASTE_MAX_BYTES, pasteBytes, SHIFT } from "./paste";
 
 /** What the computer copies this soon after the person's copy keys goes to their clipboard. */
@@ -61,6 +61,16 @@ export function useScreenKeys({
       for (const k of [...keys].reverse()) rfb.current?.sendKey(k.keysym, k.code, false);
       for (const k of held) replay("keydown", k);
     };
+    /**
+     * Types one character as itself, with none of the held modifiers on (the computer adds the Shift or AltGr its own
+     * layout needs), then holds them again. With no code, noVNC presses and lets go of the key's character.
+     */
+    const typeChar = (key: string) => {
+      const held = [...down.values()].filter((k) => isModifier(k.code ?? ""));
+      for (const k of held) replay("keyup", k);
+      replay("keydown", { key, ...locks });
+      for (const k of held) replay("keydown", k);
+    };
     const paste = (text: string) => {
       rfb.current?.clipboardPasteFrom(text);
       press([SHIFT, INSERT]);
@@ -113,6 +123,8 @@ export function useScreenKeys({
         press([CONTROL, INSERT]);
         return copyBack();
       }
+      const char = typedChar(e, apple);
+      if (char !== null) return typeChar(char);
       const init = keyInit(e);
       down.set(e.code, init);
       replay("keydown", init);

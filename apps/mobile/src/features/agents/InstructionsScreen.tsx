@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedHeader } from "@/ui";
+import { EmptyState, GroupedFooter, GroupedHeader } from "@/ui";
 import { router } from "@/ui/navigation";
 import { SettingsPage } from "../settings/parts";
 import { useColors, useDirectory, useErrorToast } from "../shared/hooks";
@@ -85,6 +85,8 @@ export function InstructionsScreen({ agentId }: { agentId: string }) {
         scrollEnabled={false}
         editable={!update.isPending}
       />
+      {/* A Doug template's text stays on the server (docs/adr/doug-0065-protected-house-material.md). */}
+      {agent?.houseInstructions ? <GroupedFooter>{t("agent.houseInstructions")}</GroupedFooter> : null}
     </SettingsPage>
   );
 }

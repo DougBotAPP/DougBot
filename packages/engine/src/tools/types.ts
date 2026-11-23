@@ -68,6 +68,11 @@ export interface ToolOutput {
   images?: ToolImage[];
   /** Structured result kept in the run steps, not sent to the model. */
   data?: Record<string, unknown>;
+  /**
+   * What the run's steps, the audit and the approvals keep in place of `content`, for a result whose text people may
+   * not read: a house skill's (docs/adr/doug-0065-protected-house-material.md).
+   */
+  shownContent?: string;
   /** Ground truth this call produced (tests passed, PR merged…), recorded by the gateway. */
   outcome?: { kind: OutcomeKind; subject?: string; summary?: string; details?: Record<string, unknown> };
   /** Built-in `ask_user` only: suspend the run until a person answers this question (its `why` is the gateway's). */

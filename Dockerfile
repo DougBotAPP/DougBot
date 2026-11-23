@@ -8,6 +8,22 @@ WORKDIR /app
 # ffmpeg makes the light copy of a video in review for phones (docs/adr/doug-0007-video-review.md); without it the
 # apps play the original.
 RUN apt-get update  && apt-get install -y --no-install-recommends ffmpeg  && rm -rf /var/lib/apt/lists/*
+# The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): Debian's Chromium and the pinned
+# agent-browser release, checked against its SHA-256 (AGENT_BROWSER_VERSION and AGENT_BROWSER_SHA256 in
+# packages/adapters/src/machine-protocol.ts; a test holds them equal). SERVER_BROWSER=off leaves them unused.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/* \
+ && case "$(dpkg --print-architecture)" in \
+      amd64) target=linux-x64; sha=b69e0f5ea76dcb51f8f75da6bcb87c7f4d81f79b5738f1f08bd121b51cb3dc57 ;; \
+      arm64) target=linux-arm64; sha=a219b10251ecd85e5787d1126dc969d926ac8d2dea325f9d94413907a8856f40 ;; \
+      *) echo "no agent-browser for this architecture" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /usr/local/bin/agent-browser \
+      "https://github.com/vercel-labs/agent-browser/releases/download/v0.42.0/agent-browser-${target}" \
+ && echo "${sha}  /usr/local/bin/agent-browser" | sha256sum -c - \
+ && chmod 755 /usr/local/bin/agent-browser
+ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
 RUN install -d -o bun -g bun /data/files
 COPY . .

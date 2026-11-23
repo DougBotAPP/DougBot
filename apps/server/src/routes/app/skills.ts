@@ -71,6 +71,10 @@ const Skill = z
         "A personal skill's person: only they read and change it, and agents use it only on runs that person is behind. Null: the team's.",
     }),
     locked: z.boolean().openapi({ description: "Agents can't change it; never archived for disuse." }),
+    house: z.boolean().openapi({
+      description:
+        "A Doug team house skill: its text stays on the server, and `body` holds only the workspace's own additions (docs/adr/doug-0065-protected-house-material.md).",
+    }),
     useCount: z.number(),
     lastUsedAt: z.string().nullable(),
     autoUpdate: z.boolean().openapi({ description: "Read from its link every day and updated from it." }),

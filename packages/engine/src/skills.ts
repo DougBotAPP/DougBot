@@ -268,6 +268,8 @@ export interface SkillView {
   /** A personal skill's person; null: the team's. */
   ownerUserId: string | null;
   locked: boolean;
+  /** A Doug house skill: `body` is only the workspace's own additions (docs/adr/doug-0065-protected-house-material.md). */
+  house: boolean;
   useCount: number;
   lastUsedAt: string | null;
   /** "Atualizar sozinha": read from its link every day. */
@@ -342,6 +344,7 @@ const view = (s: SkillRow): SkillView => ({
   ownerAgentId: s.ownerAgentId,
   ownerUserId: s.ownerUserId,
   locked: s.locked,
+  house: s.houseSkill !== null,
   useCount: s.useCount,
   lastUsedAt: s.lastUsedAt?.toISOString() ?? null,
   autoUpdate: s.autoUpdate,
@@ -2140,6 +2143,7 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
       description: skills.description,
       version: skills.version,
       ownerUserId: skills.ownerUserId,
+      houseSkill: skills.houseSkill,
     })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))

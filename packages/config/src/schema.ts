@@ -452,6 +452,52 @@ export const envVars = {
       "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
     section: "Agents",
   },
+  SERVER_BROWSER: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): a headless Chrome driven by `agent-browser` in this process, for the Doug's `web_task` when it has no place on the workspace's computer. Chrome reaches only public addresses, through a proxy in this process. On when `agent-browser` and a Chrome are found (the image ships both); `off` turns it off.",
+    section: "Agents",
+  },
+  SERVER_BROWSER_BIN: {
+    schema: z.string().regex(/^\//, "must be an absolute path").optional(),
+    description:
+      "Where `agent-browser` is on this server. Unset: `/usr/local/bin/agent-browser`, then `agent-browser` on the PATH.",
+    section: "Agents",
+  },
+  SERVER_BROWSER_DIR: {
+    schema: z.string().regex(/^\//, "must be an absolute path").default("/tmp/dougbot-browser"),
+    description:
+      "Where the server's browser keeps each Doug browser's profile (its cookies and sign-ins): one per person who asked it, one shared per workspace. Under `/tmp` they go with the container; a volume keeps them.",
+    section: "Agents",
+  },
+  SERVER_BROWSER_SESSIONS: {
+    schema: z.coerce.number().int().min(1).max(32).default(3),
+    description:
+      "Most Chromes the server's browser keeps open at once (about 300 MB each): past it, the one used longest ago closes. Each also closes after 10 idle minutes.",
+    section: "Agents",
+  },
+  NAVIGATOR_OPENROUTER_KEY: {
+    schema: z.string().optional(),
+    description:
+      "OpenRouter key (sk-or-…) for the Doug's navigator, optional (docs/adr/doug-0062-doug-server-browser.md): the fast model that plans `web_task`'s steps, while Jev finds each target and checks it. Its calls are billed to the Doug's budget like its own. Unset: a workspace's own OpenRouter key, else no `web_task`. Never sent to a browser.",
+    section: "Agents",
+    secret: true,
+  },
+  NAVIGATOR_MODELS: {
+    schema: z
+      .string()
+      .regex(
+        /^[a-z0-9~][\w.:~-]*\/[\w.:~-]+(,[a-z0-9~][\w.:~-]*\/[\w.:~-]+)*$/,
+        "must be OpenRouter model ids, comma separated",
+      )
+      .default("inception/mercury-2.5,openai/gpt-oss-120b"),
+    description:
+      "OpenRouter models for the Doug's navigator, fastest first: when one can't answer (no provider serves it now, an outage) the next one does.",
+    section: "Agents",
+  },
   OPENAI_CHEAP_MODEL: {
     schema: modelId.default("gpt-6-luna"),
     description:
@@ -694,6 +740,20 @@ export const envVars = {
     schema: z.string().min(32, "must be at least 32 characters").optional(),
     description:
       "The secret this server signs its Zim Mídia calls with (HMAC, client `dougbot`). Goes with `ZIM_MEDIA_URL`; it never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
+  DOUG_TEAM_TEXTS: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Where this server gets the Doug team's texts at boot, optional (docs/adr/doug-0065-protected-house-material.md): each template's instructions and each house skill's body, which are not in the repository. An `https://` address answering the bundle as JSON (`{\"agents\": {handle: text}, \"skills\": {slug: text}}`, such as a private repository's raw file, read with `DOUG_TEAM_TEXTS_TOKEN`), a `.json` file of it, or a folder laid out as the material (`agents/<handle>.md`, `skills/<slug>/SKILL.md`). The texts stay in this server's memory and reach only the models' prompts. Unset (default): the Doug team is not offered.",
+    section: "Connectors",
+    example: "https://raw.githubusercontent.com/acme/doug-texts/main/texts.json",
+  },
+  DOUG_TEAM_TEXTS_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Bearer token for an `https://` `DOUG_TEAM_TEXTS` (a read-only token of the private repository that holds them). It never leaves this server.",
     section: "Connectors",
     secret: true,
   },

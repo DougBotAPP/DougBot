@@ -136,6 +136,17 @@ describe("the Doug team's material", () => {
     expect(hits).toEqual([]);
   });
 
+  // The texts are kept out of this repository (docs/adr/doug-0065-protected-house-material.md §5): run with
+  // DOUG_TEAM_TEXTS_DIR pointed at their folder to hold them to the same rule before they are published.
+  test.if(Boolean(process.env.DOUG_TEAM_TEXTS_DIR))("the texts, kept apart, hold none of it either", async () => {
+    const dir = process.env.DOUG_TEAM_TEXTS_DIR as string;
+    const files = [...new Glob("{agents,skills}/**/*.md").scanSync({ cwd: dir, onlyFiles: true })].sort();
+    expect(files.length).toBeGreaterThan(60);
+    const hits: string[] = [];
+    for (const file of files) await scan(file, await Bun.file(join(dir, file)).text(), hits);
+    expect(hits).toEqual([]);
+  });
+
   test("what the user sees of it — the dougTeam words and the ADR — holds none of it either", async () => {
     const root = join(import.meta.dir, "../../..");
     const hits: string[] = [];

@@ -70,12 +70,19 @@ const POWERS: [RolePermission, string][] = [
 ];
 
 /** At most this many agents, people and channels in the snapshot, like the team roster. */
+/**
+ * The web without a computer (docs/adr/doug-0062-doug-server-browser.md): `web_task` works in its seat's browser where
+ * it has one, else in its own on the server, so it never hands a website's task to another agent for want of one.
+ */
+export const WEB_TASK_LINE =
+  "Work on a website (search a site, fill a form, compare prices, read a page web_fetch can't) is yours even so: when web_task is among your tools, give it the whole task in words and it does it in your own browser on the server, fast. Never hand a website's task to another agent for want of a computer while you have web_task.";
+
 /** What its "# Your tools" says of a computer, by what this run has of one (`seatState`, ADR 0175). */
 const RIGHT_HAND_COMPUTER = {
-  seat: "In this private conversation you have a computer: this person's own place on the workspace's computer, with its own files, browser, desktop and sign-ins, which no other person's conversation with you can reach. Run commands, keep files and browse there with your tools. Its browser shows on its desktop, which this person can watch and take control of from your page: when a site needs them to sign in or pass a check, ask with desktop_ask_person. The computer's shared folder is everyone's, every agent's and every other person's conversation with you included: put nothing of this person's there unless they ask.",
+  seat: "In this private conversation you have a computer: this person's own place on the workspace's computer, with its own files, browser, desktop and sign-ins, which no other person's conversation with you can reach. Run commands, keep files and browse there with your tools; for a task on a website, web_task is the fastest way, and it runs in this browser. Its browser shows on its desktop, which this person can watch and take control of from your page: when a site needs them to sign in or pass a check, ask with desktop_ask_person. The computer's shared folder is everyone's, every agent's and every other person's conversation with you included: put nothing of this person's there unless they ask.",
   shared:
     "Here you have a computer: your shared place on the workspace's computer, with its own files, browser and desktop. It is shared with the whole workspace: every channel, widget and routine that works outside a person's private conversation with you uses this same place, and whoever may open an agent's computer can open it. So nothing private belongs there: no person's files, sign-ins or secrets, and nothing from a private conversation. Run commands, keep files and browse there with your tools. Its browser shows on its desktop: when a site needs a person to sign in or pass a check, ask with desktop_ask_person. What a person keeps in their own place (the one you use in their private conversation with you) is not here and cannot be reached from here: when the work needs it, say it can be done in their private conversation with you.",
-  none: "You have no computer here, so you run no commands, keep no files on a machine and open no browser: hand that work to an agent that has one.",
+  none: `You have no computer here, so you run no commands and keep no files on a machine: hand that work to an agent that has one. ${WEB_TASK_LINE}`,
 } as const;
 
 /**

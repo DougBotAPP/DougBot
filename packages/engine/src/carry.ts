@@ -591,6 +591,8 @@ export async function carrySkill(
         }),
     files: files.map((f) => ({ path: f.path, data: f.data })),
   });
+  // A house skill stays one where it goes (docs/adr/doug-0065-protected-house-material.md): its text is never copied.
+  if (s.houseSkill) await deps.db.update(skills).set({ houseSkill: s.houseSkill }).where(eq(skills.id, saved.id));
   return { id: saved.id, copied: !existing };
 }
 
@@ -822,6 +824,7 @@ export async function carryOver(
       NEW_AGENT_DEFAULTS,
       { pubsub: deps.pubsub },
     );
+    if (a.houseTemplate) await db.update(agents).set({ houseTemplate: a.houseTemplate }).where(eq(agents.id, made.id));
     if (a.appearance) {
       await db.update(agents).set({ appearance: a.appearance }).where(eq(agents.id, made.id));
       caches.agents.delete(`${targetOrgId}:team`);

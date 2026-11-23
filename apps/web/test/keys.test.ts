@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { composes, copies, isModifier, keyInit, macCopy, pastes } from "@/lib/keys";
+import { composes, copies, isModifier, keyInit, macCopy, pastes, typedChar } from "@/lib/keys";
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
 
@@ -66,5 +66,30 @@ describe("the keys the computer dialog reads", () => {
       altKey: false,
       metaKey: false,
     });
+  });
+
+  test("typedChar: a character goes as itself, whatever the layout puts it on", () => {
+    // A Brazilian keyboard: these keys sit where a US one has other characters.
+    expect(typedChar(key({ key: "ç", code: "Semicolon" }), false)).toBe("ç");
+    expect(typedChar(key({ key: "'", code: "Backquote" }), false)).toBe("'");
+    expect(typedChar(key({ key: '"', code: "Backquote", shiftKey: true }), false)).toBe('"');
+    expect(typedChar(key({ key: "/", code: "IntlRo" }), false)).toBe("/");
+    expect(typedChar(key({ key: "a", code: "KeyA" }), false)).toBe("a");
+    expect(typedChar(key({ key: " ", code: "Space" }), false)).toBe(" ");
+    // AltGr on Windows is Ctrl+Alt; on a Mac, Option types.
+    expect(typedChar(key({ key: "?", code: "KeyW", ctrlKey: true, altKey: true, modifierAltGraph: true }), false)).toBe(
+      "?",
+    );
+    expect(typedChar(key({ key: "ª", code: "Digit9", altKey: true }), true)).toBe("ª");
+    // Shortcuts and named keys keep their place.
+    expect(typedChar(key({ key: "c", code: "KeyC", ctrlKey: true }), false)).toBe(null);
+    // happy-dom reads AltGraph as altKey; a browser keeps them apart, as this one does.
+    const altF = key({ key: "f", code: "KeyF", altKey: true });
+    Object.defineProperty(altF, "getModifierState", { value: (k: string) => k === "Alt" });
+    expect(typedChar(altF, false)).toBe(null);
+    expect(typedChar(key({ key: "a", code: "KeyA", metaKey: true }), true)).toBe(null);
+    expect(typedChar(key({ key: "Enter", code: "Enter" }), false)).toBe(null);
+    expect(typedChar(key({ key: "Backspace", code: "Backspace" }), false)).toBe(null);
+    expect(typedChar(key({ key: "😀" }), false)).toBe(null);
   });
 });

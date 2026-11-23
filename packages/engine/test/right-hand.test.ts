@@ -232,8 +232,10 @@ test("its prompt says what the person may do, and shows only the agents they may
   expect(member).toContain("Never ask for a key, password or token in the chat");
   // Only our tools, whichever CLI thinks for it (ADR 0137 §4), and no computer of its own.
   expect(member).toContain("Your tools are the agentes tools listed to you, the same an agent here can have");
+  expect(member).toContain("You have no computer here, so you run no commands and keep no files on a machine");
+  // A website's task stays its own: `web_task` (docs/adr/doug-0062-doug-server-browser.md).
   expect(member).toContain(
-    "You have no computer here, so you run no commands, keep no files on a machine and open no browser",
+    "Never hand a website's task to another agent for want of a computer while you have web_task.",
   );
   expect(member).toContain("Use nothing that isn't an agentes tool");
   expect(member).toContain("never write out tokens, keys, passwords or sign-in data");

@@ -39,6 +39,7 @@ import {
   deleteCredential,
   denyAgentProposal,
   denyTeam,
+  dougTeamTextsLoaded,
   dougTemplateView,
   type EndpointNet,
   editAgent,
@@ -1512,7 +1513,8 @@ export function agentRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const context = deps.extras?.context;
       const templates = await listTeamTemplates({ db, context }, userId, orgId, locale);
-      if (ask !== "doug") return c.json({ templates }, 200);
+      // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0065-protected-house-material.md) it is not offered.
+      if (ask !== "doug" || !dougTeamTextsLoaded()) return c.json({ templates }, 200);
       return c.json({ templates, doug: await dougTemplateView({ db, context }, userId, orgId, locale) }, 200);
     },
   );

@@ -1079,6 +1079,10 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The Doug team's material kept by reference (docs/adr/doug-0065-protected-house-material.md): the template an agent
+  // runs with and the house skill a row is, whose text only the server reads when it builds a prompt.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "house_template" text`,
+  `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "house_skill" text`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

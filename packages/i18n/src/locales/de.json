@@ -6074,6 +6074,7 @@
     "ownKey": "eigener Schlüssel",
     "noInstructions": "{{name}} hat noch keine Anweisungen. Sag, wie er arbeiten soll.",
     "noInstructions_female": "{{name}} hat noch keine Anweisungen. Sag, wie sie arbeiten soll.",
+    "houseInstructions": "Arbeitet mit den Anweisungen des Doug-Teams, die geschützt bleiben. Was du hier schreibst, kommt hinzu.",
     "savedToast": "Änderungen an {{name}} gespeichert.",
     "builtinName": "DougBot",
     "builtinNote": "integrierte Berechtigungen",
@@ -11078,6 +11079,7 @@
     "descriptionHelp": "Ein Satz: Der Agent liest ihn, um zu entscheiden, ob er den Skill öffnet.",
     "body": "Anweisungen (Markdown)",
     "bodyHelp": "Der Inhalt von SKILL.md.",
+    "house": "Ein Skill des Doug-Teams: Sein Text bleibt geschützt und nur die Agenten nutzen ihn. Was du hier schreibst, kommt hinzu.",
     "writeMissing": "Fülle Name, Wann verwenden und die Anweisungen aus.",
     "files": "Dateien",
     "needsSandbox": "nicht gespeichert",
@@ -16264,6 +16266,7 @@
       "made": "Dieser Workspace hat das Doug-Team schon.",
       "none": "Hake mindestens einen Agenten für das Team an.",
       "unknown": "Das Doug-Team hat {{handles}} nicht.",
+      "unavailable": "Das Doug-Team ist hier nicht verfügbar.",
       "ownPath": "Das Doug-Team entsteht über seine eigene Karte, im Onboarding, nicht über diese."
     },
     "brand": {

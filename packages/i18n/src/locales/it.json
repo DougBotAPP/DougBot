@@ -6261,6 +6261,7 @@
     "ownKey": "la sua chiave",
     "noInstructions": "{{name}} non ha ancora istruzioni. Spiega come deve lavorare.",
     "noInstructions_female": "{{name}} non ha ancora istruzioni. Spiega come deve lavorare.",
+    "houseInstructions": "Usa le istruzioni del team Doug, che restano protette. Quello che scrivi qui si aggiunge a esse.",
     "savedToast": "Modifiche a {{name}} salvate.",
     "savedToast_female": "Modifiche a {{name}} salvate.",
     "builtinName": "DougBot",
@@ -11495,6 +11496,7 @@
     "descriptionHelp": "Una frase: l'agente la legge per decidere se aprire la skill.",
     "body": "Istruzioni (Markdown)",
     "bodyHelp": "Il corpo di SKILL.md.",
+    "house": "Skill del team Doug: il testo resta protetto e lo usano solo gli agenti. Quello che scrivi qui si aggiunge.",
     "writeMissing": "Compila il nome, quando usarla e le istruzioni.",
     "files": "File",
     "needsSandbox": "non conservato",
@@ -16816,6 +16818,7 @@
       "made": "Questo spazio di lavoro ha già il Team Doug.",
       "none": "Seleziona almeno un agente per entrare nel team.",
       "unknown": "La Squadra Doug non ha {{handles}}.",
+      "unavailable": "Il team Doug non è disponibile qui.",
       "ownPath": "La Squadra Doug si crea dalla sua scheda, durante l’onboarding, non da questa."
     },
     "brand": {

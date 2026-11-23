@@ -54,7 +54,9 @@ export async function giveRightHandSkills(db: Executor, orgId: string, agentId: 
         slug,
         name: slug,
         description: house.description,
-        body: house.body,
+        // Its text stays the house's (docs/adr/doug-0065-protected-house-material.md): the row keeps the slug.
+        body: "",
+        houseSkill: slug,
         metadata: house.metadata,
         source: "manual",
       })

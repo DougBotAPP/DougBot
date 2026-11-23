@@ -240,3 +240,71 @@ test("without an OpenRouter key the call fails before OpenRouter's list is read"
   ).toBe(false);
   expect(reads).toBe(0);
 });
+
+/** A gateway like the fixture's, with the server's key for the Doug's navigator (docs/adr/doug-0062-doug-server-browser.md). */
+const withNavigator = (fx: Fixture, navigatorKey: string | null) =>
+  createModelGateway({
+    db: fx.db,
+    keyWrappers: [fx.keyWrapper],
+    platformCredentials: noPlatformCredentials,
+    providers: { openrouter: fx.provider, anthropic: fx.provider },
+    navigatorKey,
+  });
+
+test("the navigator's call runs on its own key at its model, on the agent's budget", async () => {
+  f = await setup({ reply: () => ({ chunks: ['{"done":"ok"}'], usage: { inputTokens: 40, outputTokens: 6 } }) });
+  setOpenRouterModels(parseOpenRouterModels(fixture));
+  const gateway = withNavigator(f, "sk-or-navigator");
+  expect(await gateway.navigatorReady(f.org.id)).toBe(true);
+  const result = await gateway.stream({
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    system: "nav",
+    messages: [{ role: "user", content: "page" }],
+    maxTokens: 200,
+    navigator: { model: "qwen/qwen3.7-flash" },
+    onDelta: () => {},
+  });
+  expect(result.text).toBe('{"done":"ok"}');
+  expect(f.provider.calls[0]?.apiKey).toBe("sk-or-navigator");
+  expect(f.provider.calls[0]?.request.model).toBe("qwen/qwen3.7-flash");
+  const [record] = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.agentId, f.agent.id));
+  expect(record).toMatchObject({ kind: "agent", provider: "openrouter", requestedModel: "qwen/qwen3.7-flash" });
+  expect(record?.credentialId).toBeNull();
+  expect((await agentBudgetState(f.db, f.org.id, f.agent.id)).spentNanoUsd).toBe(record?.costNanoUsd ?? -1);
+});
+
+test("without the server's key the navigator uses the workspace's OpenRouter key, else has none", async () => {
+  f = await setup({ reply: () => ({ chunks: ["{}"] }) });
+  setOpenRouterModels(parseOpenRouterModels(fixture));
+  const gateway = withNavigator(f, null);
+  expect(await gateway.navigatorReady(f.org.id)).toBe(false);
+  const call = () =>
+    gateway.stream({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      system: "nav",
+      messages: [{ role: "user", content: "page" }],
+      maxTokens: 100,
+      navigator: { model: "qwen/qwen3.7-flash" },
+      onDelta: () => {},
+    });
+  expect(await call().catch((e: unknown) => e)).toBeInstanceOf(MissingCredentialError);
+  await withOpenRouter(f, "~z-ai/glm-latest");
+  expect(await gateway.navigatorReady(f.org.id)).toBe(true);
+  await call();
+  expect(f.provider.calls[0]?.apiKey).toBe("or-test-key-5678");
+  // A model of another provider is never the navigator's.
+  const other = await gateway
+    .stream({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      system: "nav",
+      messages: [{ role: "user", content: "page" }],
+      maxTokens: 100,
+      navigator: { model: "claude-sonnet-5-5" },
+      onDelta: () => {},
+    })
+    .catch((e: unknown) => e);
+  expect(other).toBeInstanceOf(ValidationError);
+});

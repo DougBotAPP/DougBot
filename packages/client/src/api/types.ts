@@ -1064,6 +1064,8 @@ export interface Agent {
   instructions: string;
   model: string;
   ownerUserId: string | null;
+  /** It runs with a Doug team template, whose text stays on the server: `instructions` are only this workspace's additions. */
+  houseInstructions?: boolean;
   hasCredential: boolean;
   /** Admins only: its own monthly budget; null = the workspace default. Absent for members. */
   monthlyBudgetUsd?: number | null;
@@ -5290,6 +5292,8 @@ export interface Skill {
   /** How many active agents have it on (the library's list). */
   agentsCount?: number;
   /** Agents can't change it; never archived for disuse. */
+  /** A Doug team house skill: its text stays on the server, `body` is only this workspace's additions. */
+  house?: boolean;
   locked?: boolean;
   useCount?: number;
   lastUsedAt?: string | null;
