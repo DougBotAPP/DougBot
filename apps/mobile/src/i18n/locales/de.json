@@ -81,6 +81,12 @@
       "cameraText": "Sie wird nur zum Lesen des QR-Codes verwendet.",
       "allow": "Kamera erlauben",
       "settings": "Einstellungen öffnen"
+    },
+    "qr": {
+      "title": "Nutzt du DougBot schon am Computer?",
+      "scan": "QR-Code scannen",
+      "where": "Am Computer: dein Foto › {{settings}} › {{pair}}",
+      "email": "Mit E-Mail anmelden"
     }
   },
   "org": {

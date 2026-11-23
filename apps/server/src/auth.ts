@@ -67,6 +67,7 @@ import { multiSession } from "better-auth/plugins/multi-session";
 import { z } from "zod";
 import { listOf } from "./app-links";
 import { desktopSignIn, FRESH_SIGN_IN_MS } from "./desktop-sign-in";
+import { googleRelayOrigin, googleRelaySignIn } from "./google-relay-sign-in";
 import { humanCheckRefusal } from "./http/human-check";
 import { humanPassesFor } from "./http/human-pass";
 import type { Logger } from "./logger";
@@ -99,6 +100,8 @@ export function createAuth(deps: {
   humanCheck?: HumanCheck | null;
   /** Tells a person's workspaces their name changed. */
   pubsub?: PubSub;
+  /** Outbound HTTP to the Google relay (docs/adr/doug-0061-google-relay.md); tests pass a fake. */
+  http?: typeof fetch;
 }) {
   const { db, config, log, rateLimiter } = deps;
   const emailEnabled = deps.emailDelivers === true;
@@ -193,6 +196,13 @@ export function createAuth(deps: {
       phoneBrowserSignIn(),
       desktopSignIn(),
       ownerSignIn({ db, config, log, mint: (adapter, userId) => mintSignIn(adapter, `${FOR_USER}${userId}`) }),
+      // Google through DougBot's site when this server has no Google client (docs/adr/doug-0061-google-relay.md).
+      googleRelaySignIn({
+        config,
+        http: deps.http,
+        errorPage: (error) => signInPageUrl(config.PUBLIC_URL, { error }),
+        note: noteRelaySignIn,
+      }),
     ],
     database: drizzleAdapter(db, {
       provider: "pg",
@@ -351,6 +361,9 @@ export function createAuth(deps: {
         "/phone/redeem": { window: 60, max: 10 },
         "/owner-claim": { window: 60, max: 10 },
         "/owner-key": { window: 60, max: 10 },
+        // One per click on "Continue with Google", and its return (docs/adr/doug-0061-google-relay.md).
+        "/google-relay/start": { window: 60, max: 20 },
+        "/google-relay/callback": { window: 60, max: 20 },
       },
     },
     advanced: {
@@ -529,13 +542,24 @@ export type Auth = ReturnType<typeof createAuth>;
  * This request to Better Auth (`authHandler`): when it began, and the address a provider gave its sign-in
  * (`noteProviderEmail`).
  */
-const authRequest = new AsyncLocalStorage<{ startedAt: number; email?: string }>();
+const authRequest = new AsyncLocalStorage<{ startedAt: number; email?: string; access?: string }>();
 
 /** Every provider's `mapProfileToUser`: notes the address, changes nothing. */
 function noteProviderEmail(profile: { email?: unknown }) {
   const seen = authRequest.getStore();
   if (seen && typeof profile.email === "string") seen.email = profile.email;
   return {};
+}
+
+/**
+ * A Google sign-in through the relay (docs/adr/doug-0061-google-relay.md): its address, as `noteProviderEmail` notes a
+ * provider's, and the early-access token its start carried, which `accessOf` reads in place of a provider's state.
+ */
+function noteRelaySignIn(input: { email: string; access: string | null }) {
+  const seen = authRequest.getStore();
+  if (!seen) return;
+  seen.email = input.email;
+  if (input.access) seen.access = input.access;
 }
 
 /** How long Better Auth's state for a provider's sign-in lasts from its start (`generateState`). */
@@ -1040,6 +1064,8 @@ const isSocial = (context: { path?: string } | null | undefined) => context?.pat
 async function accessOf(context: { headers?: Headers | null } | null | undefined): Promise<string | null> {
   const value =
     context?.headers?.get(EARLY_ACCESS_HEADER) ??
+    // A Google sign-in through the relay carries it in its own sealed state (`noteRelaySignIn`).
+    authRequest.getStore()?.access ??
     // Outside a request (the adapter called directly) there is no state to read.
     (await getOAuthState().catch(() => null))?.earlyAccess;
   return typeof value === "string" && EARLY_ACCESS_TOKEN.test(value) ? value : null;
@@ -1091,6 +1117,9 @@ export function authUiConfig(config: Config) {
       github: Boolean(config.GITHUB_CLIENT_ID && config.GITHUB_CLIENT_SECRET),
       apple: appleConfigured(config),
     },
+    // "Continue with Google" through DougBot's site (docs/adr/doug-0061-google-relay.md): the web's button goes to
+    // `/api/auth/google-relay/start`. Apart from `google`, which the phone and the Mac app read as Google's own flow.
+    googleRelay: googleRelayOrigin(config) !== null,
     termsUrl: config.TERMS_URL ?? null,
     privacyUrl: config.PRIVACY_URL ?? null,
     supportEmail: config.SUPPORT_EMAIL ?? null,

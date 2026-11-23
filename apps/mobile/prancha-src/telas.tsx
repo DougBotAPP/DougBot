@@ -635,7 +635,7 @@ function Time() {
 
 function Login() {
   const { colors } = useTheme();
-  const [email, setEmail] = useState("gabriel@zimcontent.com");
+  const [email, setEmail] = useState("voce@exemplo.com");
   return (
     <Frame scroll={false}>
       <View style={styles.authHero}>

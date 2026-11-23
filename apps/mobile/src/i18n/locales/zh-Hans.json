@@ -80,6 +80,12 @@
       "cameraText": "仅用于读取二维码。",
       "allow": "允许使用相机",
       "settings": "打开设置"
+    },
+    "qr": {
+      "title": "已经在电脑上使用 DougBot？",
+      "scan": "扫描二维码",
+      "where": "在电脑上：你的头像 › {{settings}} › {{pair}}",
+      "email": "用邮箱登录"
     }
   },
   "org": {

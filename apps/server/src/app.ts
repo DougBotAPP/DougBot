@@ -91,6 +91,7 @@ import {
 import { deviceAppRoutes, registerConnectLinkInfo, registerConnectScripts } from "./routes/devices";
 import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
+import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
 import { registerInstance } from "./routes/instance";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
@@ -148,6 +149,7 @@ export interface AppOptions {
  * - `/api/partners/waitlist` public: join the partner program's waiting list (the landing page, only with LANDING_URL)
  * - `/api/oauth/*`        public: the OAuth 2.1 authorization server for AI apps (ADR 0119)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
+ * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
@@ -316,6 +318,22 @@ export function createApp(options: AppOptions) {
           }),
         );
       }
+    }
+    // The Google sign-in relay for other servers (docs/adr/doug-0061-google-relay.md): DougBot's own site, with its
+    // Google client.
+    const { GOOGLE_CLIENT_ID: googleId, GOOGLE_CLIENT_SECRET: googleSecret } = deps.config;
+    if (deps.config.GOOGLE_RELAY_SERVE === "on" && googleId && googleSecret) {
+      api.route(
+        "/google-relay",
+        googleRelayRoutes({
+          db: deps.db,
+          publicUrl: deps.config.PUBLIC_URL,
+          clientId: googleId,
+          google: deps.extras?.googleSignIn ?? betterAuthGoogle(googleId, googleSecret),
+          rateLimiter: deps.adapters.rateLimiter,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+        }),
+      );
     }
     if (deps.extras?.gitProxy) registerGitProxy(api, deps.extras.gitProxy);
   }
