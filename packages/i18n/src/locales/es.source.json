@@ -53421,6 +53421,15 @@
   "portal.teamReview.open": {
     "value": "Open in Review"
   },
+  "portal.teamReview.file.in_review": {
+    "value": "In approval"
+  },
+  "portal.teamReview.file.changes": {
+    "value": "Changes asked"
+  },
+  "portal.teamReview.file.approved": {
+    "value": "Approved"
+  },
   "portal.title": {
     "value": "Portal"
   },

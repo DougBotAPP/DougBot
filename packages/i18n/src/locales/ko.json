@@ -21419,7 +21419,12 @@
       "approved": "팀이 승인함",
       "in_review": "팀 검토 중",
       "changes": "팀이 요청한 수정",
-      "open": "검토에서 열기"
+      "open": "검토에서 열기",
+      "file": {
+        "in_review": "승인 대기 중",
+        "changes": "수정 요청됨",
+        "approved": "승인됨"
+      }
     },
     "title": "포털",
     "subtitle": "클라이언트가 승인하는 것을 클라이언트별로",

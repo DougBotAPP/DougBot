@@ -22087,7 +22087,12 @@
       "approved": "Vom Team freigegeben",
       "in_review": "In der Prüfung des Teams",
       "changes": "Vom Team gewünschte Änderungen",
-      "open": "In Korrektur öffnen"
+      "open": "In Korrektur öffnen",
+      "file": {
+        "in_review": "In Freigabe",
+        "changes": "Änderungen gewünscht",
+        "approved": "Freigegeben"
+      }
     },
     "title": "Portal",
     "subtitle": "Was deine Kunden freigeben, nach Kunde",

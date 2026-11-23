@@ -22839,7 +22839,12 @@
       "approved": "Approvato dal team",
       "in_review": "In revisione del team",
       "changes": "Modifiche richieste dal team",
-      "open": "Apri in Revisione"
+      "open": "Apri in Revisione",
+      "file": {
+        "in_review": "In approvazione",
+        "changes": "Modifiche richieste",
+        "approved": "Approvato"
+      }
     },
     "title": "Portale",
     "subtitle": "Ciò che i tuoi clienti approvano, per cliente",

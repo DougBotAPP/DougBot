@@ -193,6 +193,20 @@ const CardReview = z
       .openapi({ description: "The review to open: the one still waiting, else the newest approved." }),
     approved: z.number().int(),
     total: z.number().int(),
+    files: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          status: z.enum(["in_review", "changes", "approved"]),
+          reviewId: z.string(),
+        }),
+      )
+      .optional()
+      .openapi({
+        description:
+          "The current version's files of each of the card's pieces in Review, shown on the card while they are in approval.",
+      }),
   })
   .nullable()
   .openapi("PortalCardReview", {

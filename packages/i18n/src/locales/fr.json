@@ -22831,7 +22831,12 @@
       "approved": "Approuvé par l'équipe",
       "in_review": "En révision par l'équipe",
       "changes": "Modifications demandées par l'équipe",
-      "open": "Ouvrir dans Révision"
+      "open": "Ouvrir dans Révision",
+      "file": {
+        "in_review": "En validation",
+        "changes": "Modifications demandées",
+        "approved": "Approuvé"
+      }
     },
     "title": "Portail",
     "subtitle": "Ce que vos clients approuvent, par client",

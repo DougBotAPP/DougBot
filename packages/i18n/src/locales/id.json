@@ -21529,7 +21529,12 @@
       "approved": "Disetujui tim",
       "in_review": "Dalam tinjauan tim",
       "changes": "Perubahan diminta tim",
-      "open": "Buka di Tinjauan"
+      "open": "Buka di Tinjauan",
+      "file": {
+        "in_review": "Menunggu persetujuan",
+        "changes": "Perubahan diminta",
+        "approved": "Disetujui"
+      }
     },
     "title": "Portal",
     "subtitle": "Yang disetujui klienmu, per klien",

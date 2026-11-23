@@ -331,3 +331,16 @@ wrote for it has to be on it, and a model asked to copy a long text into a field
   under the agent's own `description`; the model picks which message, the code copies it. `none` says no message
   there is this card's work. An agent that writes the whole text itself passes.
 - Changing a card's stage, list or place asks nothing: only writing its description or making it does.
+
+## Addendum 2026-11-23: what is in Review shows on the card before it is approved
+
+A card's video or art reached its attachments only when the team approved it (`approvedOnCard`, doug-0019 §4): while
+it was in Review the card opened on the schedule showed nothing of it, so whoever looked at the card couldn't see the
+work waiting for approval.
+
+- **A card's review carries its files** (`CardReview.files`, `reviewFiles` in `approval-portal-reviews.ts`): the
+  current version of each of the card's pieces in Review (a design's slides in order, else the version's file), with
+  the piece's status and review. Only files still in the Drive are named.
+- **The apps show them first among the attachments, tagged** ("Em aprovação" while the team looks, "Ajustes pedidos"
+  when sent back), to look at and open only: they are not the card's files and are never sent from it. Once approved,
+  `approvedOnCard` adds the version to the card's files as before, and a file already among them is not repeated.

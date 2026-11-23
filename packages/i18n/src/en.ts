@@ -22797,6 +22797,8 @@ export const en = {
       in_review: "In the team's review",
       changes: "Changes asked by the team",
       open: "Open in Review",
+      /** A piece's file on its card while the team looks at it (ADR 9001, addendum 2026-11-23). */
+      file: { in_review: "In approval", changes: "Changes asked", approved: "Approved" },
     },
     title: "Portal",
     subtitle: "What your clients approve, by client",

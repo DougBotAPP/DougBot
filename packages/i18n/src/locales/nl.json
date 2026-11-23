@@ -22271,7 +22271,12 @@
       "approved": "Goedgekeurd door het team",
       "in_review": "In beoordeling bij het team",
       "changes": "Wijzigingen gevraagd door het team",
-      "open": "Openen in Beoordeling"
+      "open": "Openen in Beoordeling",
+      "file": {
+        "in_review": "Ter goedkeuring",
+        "changes": "Wijzigingen gevraagd",
+        "approved": "Goedgekeurd"
+      }
     },
     "title": "Portaal",
     "subtitle": "Wat je klanten goedkeuren, per klant",

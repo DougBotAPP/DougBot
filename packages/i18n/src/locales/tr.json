@@ -22016,7 +22016,12 @@
       "approved": "Ekip onayladı",
       "in_review": "Ekibin incelemesinde",
       "changes": "Ekibin istediği değişiklikler",
-      "open": "İnceleme'de aç"
+      "open": "İnceleme'de aç",
+      "file": {
+        "in_review": "Onay bekliyor",
+        "changes": "Değişiklik istendi",
+        "approved": "Onaylandı"
+      }
     },
     "title": "Portal",
     "subtitle": "Müşterilerinizin onayladıkları, müşteri bazında",

@@ -22701,6 +22701,8 @@ export const ptBR = {
       in_review: "Em revisão na equipe",
       changes: "Ajustes pedidos pela equipe",
       open: "Abrir na Revisão",
+      /** A piece's file on its card while the team looks at it (ADR 9001, addendum 2026-11-23). */
+      file: { in_review: "Em aprovação", changes: "Ajustes pedidos", approved: "Aprovado" },
     },
     title: "Portal",
     subtitle: "O que seus clientes aprovam, por cliente",

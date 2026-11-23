@@ -22682,7 +22682,12 @@
       "approved": "Aprobado por el equipo",
       "in_review": "En revisión del equipo",
       "changes": "Cambios pedidos por el equipo",
-      "open": "Abrir en Revisión"
+      "open": "Abrir en Revisión",
+      "file": {
+        "in_review": "En aprobación",
+        "changes": "Cambios pedidos",
+        "approved": "Aprobado"
+      }
     },
     "title": "Portal",
     "subtitle": "Lo que tus clientes aprueban, por cliente",

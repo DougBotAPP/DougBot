@@ -22,7 +22,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
  * the client; and the editor's tasks came in the order the cards were made, not the order the schedule has them.
  */
 
-const { issues, videoReviews } = schema;
+const { artifacts, issues, videoReviewVersions, videoReviews } = schema;
 let f: Fixture;
 afterEach(async () => {
   await f?.close();
@@ -122,7 +122,32 @@ describe("a card the team approved in Review", () => {
     const second = await review({ taskId: task50.id, portalCard: null, status: "in_review", taskPart: 2 });
     let found = await cardReviews(f.db, f.org.id, await portal.cards());
     expect(found.get(card50.id)).toMatchObject({ status: "in_review", reviewId: second.id, approved: 1, total: 2 });
+    expect(found.get(card50.id)?.files).toEqual([]);
     expect(found.get(pool.id)).toMatchObject({ status: "changes", approved: 0, total: 1 });
+
+    // The video in Review is on its card before anyone approves it (addendum 2026-11-23): its current version's file.
+    const [cut] = await f.db
+      .insert(artifacts)
+      .values({
+        orgId: f.org.id,
+        kind: "file",
+        title: "pool-v2.mp4",
+        createdByType: "user",
+        createdById: f.owner.id,
+        updatedByType: "user",
+        updatedById: f.owner.id,
+      })
+      .returning();
+    if (!cut) throw new Error("no file");
+    await f.db.update(videoReviews).set({ version: 2 }).where(eq(videoReviews.id, second.id));
+    await f.db.insert(videoReviewVersions).values([
+      { orgId: f.org.id, reviewId: second.id, version: 1, artifactId: crypto.randomUUID() },
+      { orgId: f.org.id, reviewId: second.id, version: 2, artifactId: cut.id },
+    ]);
+    found = await cardReviews(f.db, f.org.id, await portal.cards());
+    expect(found.get(card50.id)?.files).toEqual([
+      { id: cut.id, name: "pool-v2.mp4", status: "in_review", reviewId: second.id },
+    ]);
 
     // The second went to the client through Review (its own card): the first alone is left, approved.
     await f.db

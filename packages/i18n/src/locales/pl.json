@@ -23421,7 +23421,12 @@
       "approved": "Zatwierdzone przez zespół",
       "in_review": "W przeglądzie zespołu",
       "changes": "Zmiany, o które prosi zespół",
-      "open": "Otwórz w Przeglądzie"
+      "open": "Otwórz w Przeglądzie",
+      "file": {
+        "in_review": "Do akceptacji",
+        "changes": "Poproszono o zmiany",
+        "approved": "Zaakceptowano"
+      }
     },
     "title": "Portal",
     "subtitle": "Co zatwierdzają twoi klienci, według klienta",

@@ -21612,7 +21612,12 @@
       "approved": "团队已批准",
       "in_review": "团队审阅中",
       "changes": "团队要求修改",
-      "open": "在审阅中打开"
+      "open": "在审阅中打开",
+      "file": {
+        "in_review": "审批中",
+        "changes": "已要求修改",
+        "approved": "已通过"
+      }
     },
     "title": "门户",
     "subtitle": "按客户查看待审批的内容",

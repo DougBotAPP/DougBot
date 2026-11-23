@@ -9234,6 +9234,19 @@ export interface PortalCardReview {
   reviewId: string;
   approved: number;
   total: number;
+  /**
+   * The current version's files of each of the card's pieces in Review (the video, the art), so the card shows them
+   * while they are in approval; absent from a server from before.
+   */
+  files?: PortalCardReviewFile[];
+}
+
+/** A file of a piece in Review, with its piece's status. */
+export interface PortalCardReviewFile {
+  id: string;
+  name: string;
+  status: "in_review" | "changes" | "approved";
+  reviewId: string;
 }
 
 /** A card as the schedule shows it. */
