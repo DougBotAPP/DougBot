@@ -3,13 +3,21 @@ import { eq, schema } from "@dougbot/db";
 import {
   bugReportDesk,
   bugReportDeskView,
+  bugReportPulls,
+  claimBugInvite,
+  clearReportPullCache,
+  createBugInvites,
   drainOutbox,
   getMembership,
   hidesBugDesk,
+  listBugInvites,
   listDms,
   openBugReport,
   postPersonMessage,
   reporterTopic,
+  revokeBugInvite,
+  revokeBugInvites,
+  touchBugReporter,
 } from "../src";
 import { addUser, type Fixture, setup } from "./fixtures";
 
@@ -39,7 +47,7 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
     });
   });
 
-  test("someone from outside joins as a member and lands in their own DM with the agent, the same one each time", async () => {
+  test("someone from outside comes in through an invitation and lands in their own DM with the agent, the same one each time", async () => {
     f = await setup();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const zeca = await addUser(f.db, "zeca");
@@ -49,6 +57,12 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
       member: false,
       channelId: null,
     });
+    // Without an invitation the door is shut (addendum "by invitation").
+    await expect(openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id)).rejects.toMatchObject({
+      code: "bug_report.invite_only",
+    });
+    const [invite] = await createBugInvites(f.db, desk, ["Zeca"]);
+    expect(await claimBugInvite(f.db, desk, zeca.id, invite?.token ?? "")).toBe("joined");
 
     const opened = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id);
     expect(opened).toMatchObject({ orgId: f.org.id, agentId: f.agent.id });
@@ -73,6 +87,8 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
   test("the agent reads who reported with the conversation", async () => {
     f = await setup();
     const zeca = await addUser(f.db, "zeca");
+    const [invite] = await createBugInvites(f.db, { orgId: f.org.id, agentId: f.agent.id }, [null]);
+    await claimBugInvite(f.db, { orgId: f.org.id, agentId: f.agent.id }, zeca.id, invite?.token ?? "");
     const opened = await openBugReport(
       { db: f.db, pubsub: f.pubsub },
       { orgId: f.org.id, agentId: f.agent.id },
@@ -107,5 +123,161 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
     expect(hidesBugDesk(desk, { ...member, role: "owner" })).toBe(false);
     expect(hidesBugDesk(desk, { ...member, orgId: "other" })).toBe(false);
     expect(hidesBugDesk(null, member)).toBe(false);
+  });
+});
+
+describe('the reporter\'s pull requests, and which reached production (addendum "my pull requests")', () => {
+  test("every one the agent linked, newest first, with GitHub's state and whether the running commit holds its merge", async () => {
+    f = await setup();
+    clearReportPullCache();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const zeca = await addUser(f.db, "zeca");
+    expect(
+      await bugReportPulls(
+        { db: f.db, fetch: (async () => new Response("{}")) as unknown as typeof fetch },
+        desk,
+        zeca.id,
+        "run1",
+      ),
+    ).toEqual([]);
+    const [invite] = await createBugInvites(f.db, desk, [null]);
+    await claimBugInvite(f.db, desk, zeca.id, invite?.token ?? "");
+    const { channelId } = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id);
+    const say = (body: string, at: string, authorType: "agent" | "person" = "agent") =>
+      f.db.insert(schema.messages).values({
+        orgId: f.org.id,
+        channelId,
+        authorType,
+        authorAgentId: authorType === "agent" ? f.agent.id : null,
+        authorUserId: authorType === "person" ? zeca.id : null,
+        body,
+        createdAt: new Date(at),
+      });
+    await say("Abri a PR #7: https://github.com/DougBotAPP/dougbot/pull/7", "2026-11-20T10:00:00Z");
+    await say(
+      "Atualizei a https://github.com/DougBotAPP/dougbot/pull/7 e abri https://github.com/DougBotAPP/dougbot/pull/9",
+      "2026-11-21T10:00:00Z",
+    );
+    await say("E a https://github.com/DougBotAPP/dougbot/pull/12", "2026-11-22T10:00:00Z");
+    await say("Outro repositório: https://github.com/someone/else/pull/3", "2026-11-22T11:00:00Z");
+    // A link the person pasted is not the agent's work.
+    await say("Vi a https://github.com/DougBotAPP/dougbot/pull/40", "2026-11-22T12:00:00Z", "person");
+
+    const asked: string[] = [];
+    const github = async (input: string | URL | Request) => {
+      const path = String(input).replace("https://api.github.com/repos/DougBotAPP/dougbot", "");
+      asked.push(path);
+      const body: Record<string, unknown> = {
+        "/pulls/7": {
+          title: "Login no Safari",
+          state: "closed",
+          merged_at: "2026-11-20T12:00:00Z",
+          merge_commit_sha: "m7",
+        },
+        "/pulls/9": {
+          title: "Menu no celular",
+          state: "closed",
+          merged_at: "2026-11-21T12:00:00Z",
+          merge_commit_sha: "m9",
+        },
+        "/pulls/12": { title: "Upload de vídeo", state: "open", merged_at: null, merge_commit_sha: null },
+        "/compare/m7...run1": { status: "ahead" },
+        "/compare/m9...run1": { status: "diverged" },
+      };
+      return path in body ? Response.json(body[path]) : new Response("not found", { status: 404 });
+    };
+    const pulls = await bugReportPulls({ db: f.db, fetch: github as typeof fetch }, desk, zeca.id, "run1");
+    expect(pulls.map((p) => [p.number, p.state, p.deployed, p.title])).toEqual([
+      [12, "open", null, "Upload de vídeo"],
+      [9, "merged", false, "Menu no celular"],
+      [7, "merged", true, "Login no Safari"],
+    ]);
+    expect(pulls[0]?.url).toBe("https://github.com/DougBotAPP/dougbot/pull/12");
+
+    // Asked again within the cache's time: GitHub isn't.
+    const before = asked.length;
+    await bugReportPulls({ db: f.db, fetch: github as typeof fetch }, desk, zeca.id, "run1");
+    expect(asked.length).toBe(before);
+
+    // A server that doesn't know its commit can't say what is in production; GitHub down reads as unknown.
+    clearReportPullCache();
+    const unknown = await bugReportPulls({ db: f.db, fetch: github as typeof fetch }, desk, zeca.id, null);
+    expect(unknown.find((p) => p.number === 7)?.deployed).toBeNull();
+    clearReportPullCache();
+    const down = await bugReportPulls(
+      { db: f.db, fetch: (async () => new Response("", { status: 503 })) as unknown as typeof fetch },
+      desk,
+      zeca.id,
+      "run1",
+    );
+    expect(down.map((p) => p.state)).toEqual(["unknown", "unknown", "unknown"]);
+  });
+});
+
+describe('partner developers by invitation (addendum "by invitation")', () => {
+  test("a link works once, for one person; revoked, unknown or spent it lets nobody in", async () => {
+    f = await setup();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const [zeca, rita, ana] = [await addUser(f.db, "zeca"), await addUser(f.db, "rita"), await addUser(f.db, "ana")];
+    const made = await createBugInvites(f.db, desk, ["Zeca", null]);
+    expect(made.map((m) => m.label)).toEqual(["Zeca", null]);
+    // Only the hash is kept: the token is nowhere in the table.
+    const stored = await f.db.select().from(schema.bugReportInvites);
+    expect(JSON.stringify(stored)).not.toContain(made[0]?.token ?? "x");
+
+    expect(await claimBugInvite(f.db, desk, zeca.id, made[0]?.token ?? "")).toBe("joined");
+    expect((await getMembership(f.db, zeca.id, f.org.id))?.role).toBe("member");
+    // Opened again by the same person: they are in, nothing changes.
+    expect(await claimBugInvite(f.db, desk, zeca.id, made[0]?.token ?? "")).toBe("member");
+    await expect(claimBugInvite(f.db, desk, rita.id, made[0]?.token ?? "")).rejects.toMatchObject({
+      code: "bug_report.invite_used",
+    });
+    await expect(claimBugInvite(f.db, desk, rita.id, "not-a-token")).rejects.toMatchObject({
+      code: "bug_report.invite_invalid",
+    });
+    expect(await revokeBugInvites(f.db, desk)).toBe(1);
+    await expect(claimBugInvite(f.db, desk, ana.id, made[1]?.token ?? "")).rejects.toMatchObject({
+      code: "bug_report.invite_invalid",
+    });
+    expect(await getMembership(f.db, ana.id, f.org.id)).toBeNull();
+  });
+
+  test("the panel's list: states, the person, last seen, pull requests; revoking a used one takes the person out", async () => {
+    f = await setup();
+    clearReportPullCache();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const zeca = await addUser(f.db, "zeca");
+    const [used, waiting] = await createBugInvites(f.db, desk, ["Zeca", "Rita"]);
+    await claimBugInvite(f.db, desk, zeca.id, used?.token ?? "");
+    await touchBugReporter(f.db, desk, zeca.id, new Date("2026-11-23T12:00:00Z"));
+    const noGitHub = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+    let list = await listBugInvites({ db: f.db, fetch: noGitHub }, desk, null);
+    const byLabel = (label: string) => list.find((i) => i.label === label);
+    expect(byLabel("Zeca")).toMatchObject({
+      state: "accepted",
+      lastSeenAt: "2026-11-23T12:00:00.000Z",
+      person: { id: zeca.id, name: "zeca", email: zeca.email },
+      pulls: { opened: 0, merged: 0, deployed: 0 },
+    });
+    expect(byLabel("Rita")).toMatchObject({ state: "pending", person: null });
+
+    // The agent linked a pull request in Zeca's conversation: Zeca is producing.
+    const { channelId } = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id);
+    await f.db.insert(schema.messages).values({
+      orgId: f.org.id,
+      channelId,
+      authorType: "agent",
+      authorAgentId: f.agent.id,
+      body: "Abri a PR #5: https://github.com/DougBotAPP/dougbot/pull/5",
+    });
+    list = await listBugInvites({ db: f.db, fetch: noGitHub }, desk, null);
+    expect(byLabel("Zeca")).toMatchObject({ state: "producing", pulls: { opened: 1 } });
+
+    expect(await revokeBugInvite({ db: f.db }, desk, used?.id ?? "")).toEqual({ revoked: true, removed: true });
+    expect(await getMembership(f.db, zeca.id, f.org.id)).toBeNull();
+    expect(await revokeBugInvite({ db: f.db }, desk, waiting?.id ?? "")).toEqual({ revoked: true, removed: false });
+    list = await listBugInvites({ db: f.db, fetch: noGitHub }, desk, null);
+    expect(list.map((i) => i.state)).toEqual(["revoked", "revoked"]);
+    expect(await revokeBugInvite({ db: f.db }, desk, "00000000-0000-7000-8000-000000000000")).toBeNull();
   });
 });

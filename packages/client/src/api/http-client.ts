@@ -261,6 +261,7 @@ import type {
   ReactionCount,
   Reminder,
   RemovalPreview,
+  ReportPulls,
   RightHandApprovals,
   RoleMailLoss,
   Ronda,
@@ -845,6 +846,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       sendFeedback: (input) => request<void>("/api/app/feedback", { json: input }),
       bugReportDesk: () => nullOn(404, () => request<BugReportDesk>("/api/app/bug-reports")),
       openBugReport: () => request<OpenedBugReport>("/api/app/bug-reports", { json: {} }),
+      bugReportPulls: () => request<ReportPulls>("/api/app/bug-reports/pulls"),
+      claimBugInvite: (token) =>
+        request<{ outcome: "joined" | "member" }>("/api/app/bug-reports/invites/claim", { json: { token } }),
       uploadFeedbackFile: (file) => {
         const form = new FormData();
         form.append("file", file, file.name);

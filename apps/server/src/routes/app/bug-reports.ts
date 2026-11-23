@@ -1,4 +1,15 @@
-import { bugReportDesk, bugReportDeskView, NotFoundError, openBugReport, TooManyError, voiceOn } from "@dougbot/engine";
+import {
+  androidApkUpdatedAt,
+  bugReportDesk,
+  bugReportDeskView,
+  bugReportPulls,
+  claimBugInvite,
+  NotFoundError,
+  openBugReport,
+  TooManyError,
+  touchBugReporter,
+  voiceOn,
+} from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
 import { type AppDeps, createAppRouter, errors, json, requireSession, security } from "./context";
@@ -13,12 +24,9 @@ const BugReportDesk = z
     agent: z.object({ id: z.uuid(), name: z.string(), handle: z.string() }),
     workspace: z.object({ id: z.uuid(), name: z.string() }),
     member: z.boolean().openapi({ description: "Whether the person is already in the workspace." }),
-    channelId: z
-      .uuid()
-      .nullable()
-      .openapi({
-        description: "My DM with the agent, where my reports went: the page shows it. Null before the first.",
-      }),
+    channelId: z.uuid().nullable().openapi({
+      description: "My DM with the agent, where my reports went: the page shows it. Null before the first.",
+    }),
     voice: z.boolean().openapi({
       description:
         "Whether a recording of the person's voice can go with the report: this server makes out speech and the workspace takes voice messages (ADR 0100).",
@@ -33,6 +41,34 @@ const OpenedBugReport = z
     channelId: z.uuid().openapi({ description: "The person's DM with the agent: the files and the report go there." }),
   })
   .openapi("OpenedBugReport");
+
+const ReportPull = z
+  .object({
+    number: z.number().int(),
+    url: z.string(),
+    title: z.string().nullable(),
+    state: z.enum(["open", "closed", "merged", "unknown"]).openapi({
+      description: "From GitHub; `unknown` when GitHub didn't answer.",
+    }),
+    mergedAt: z.string().nullable(),
+    deployed: z.boolean().nullable().openapi({
+      description:
+        "Whether the commit this server runs holds the pull request's merge. Null when it can't say: not merged, or the server doesn't know its commit.",
+    }),
+    linkedAt: z.string().openapi({ description: "When the agent first linked it in my conversation." }),
+  })
+  .openapi("ReportPull");
+
+const ReportPulls = z
+  .object({
+    pulls: z.array(ReportPull),
+    commit: z.string().nullable().openapi({ description: "The commit this server runs (`DOUG_COMMIT`), if known." }),
+    version: z.string().nullable().openapi({ description: "This server's version (`APP_VERSION`)." }),
+    androidUpdatedAt: z.string().nullable().openapi({
+      description: "When the Android APK was last published; null when it can't be read.",
+    }),
+  })
+  .openapi("ReportPulls");
 
 /**
  * `/reportabug` (docs/adr/doug-0064-report-a-bug.md): the workspace and the agent this server set aside for bug
@@ -63,8 +99,10 @@ export function bugReportRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const found = desk();
-      const view = await bugReportDeskView(db, found, c.get("user").id);
+      const userId = c.get("user").id;
+      const view = await bugReportDeskView(db, found, userId);
       if (!view) throw new NotFoundError("This server takes no bug reports");
+      if (view.member) await touchBugReporter(db, found, userId);
       const speech = deps.extras?.voice;
       return c.json({ ...view, voice: speech ? await voiceOn(speech, found.orgId) : false }, 200);
     },
@@ -77,7 +115,7 @@ export function bugReportRoutes(deps: AppDeps) {
       tags,
       summary: "Open a bug report",
       description:
-        "Makes me a member of the bug reports' workspace (as I am when already in) and opens my DM with its agent. The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
+        "Opens my DM with the bug reports' agent; only for a member, who came in through an invitation (403 `bug_report.invite_only`). The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
       security,
       responses: {
         200: json(OpenedBugReport),
@@ -94,6 +132,57 @@ export function bugReportRoutes(deps: AppDeps) {
       if (!(await adapters.rateLimiter.consume(`bug-report:${userId}`, OPENS_PER_HOUR)).allowed)
         throw new TooManyError("Too many reports for now");
       return c.json(await openBugReport({ db, pubsub: adapters.pubsub }, found, userId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/bug-reports/invites/claim",
+      tags,
+      summary: "Come in through an invitation",
+      description:
+        'Spends a `/reportabug` invitation (`?convite=`) on me: I join the bug reports\' workspace as a member, for good (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"). Already in: `member`, and the link stays unspent. 404 `bug_report.invite_invalid` (unknown or revoked), 409 `bug_report.invite_used`, 429 past twenty tries an hour.',
+      security,
+      request: {
+        body: { content: { "application/json": { schema: z.object({ token: z.string().min(8).max(200) }) } } },
+      },
+      responses: {
+        200: json(z.object({ outcome: z.enum(["joined", "member"]) }).openapi("BugInviteClaim")),
+        401: errors[401],
+        404: errors[404],
+        409: errors[409],
+        429: errorResponse("Too many tries for now (`rate_limited`)"),
+      },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      const found = desk();
+      if (!(await adapters.rateLimiter.consume(`bug-invite:${userId}`, OPENS_PER_HOUR)).allowed)
+        throw new TooManyError("Too many tries for now");
+      const { token } = c.req.valid("json");
+      return c.json({ outcome: await claimBugInvite(db, found, userId, token) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/bug-reports/pulls",
+      tags,
+      summary: "My bug reports' pull requests",
+      description:
+        'Every pull request the agent linked in my conversation, newest first, with its state on GitHub and whether it already runs on this server (docs/adr/doug-0064-report-a-bug.md, addendum "my pull requests").',
+      security,
+      responses: { 200: json(ReportPulls), 401: errors[401], 404: errors[404] },
+    }),
+    async (c) => {
+      const commit = config.DOUG_COMMIT || null;
+      const [pulls, androidUpdatedAt] = await Promise.all([
+        bugReportPulls({ db }, desk(), c.get("user").id, commit),
+        androidApkUpdatedAt(),
+      ]);
+      return c.json({ pulls, commit, version: config.APP_VERSION || null, androidUpdatedAt }, 200);
     },
   );
 

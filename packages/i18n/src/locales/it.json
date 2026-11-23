@@ -22622,7 +22622,78 @@
     "plan": "Piano",
     "output": "Output",
     "emptyTitle": "Cosa si è rotto?",
-    "emptyText": "Racconta il bug, incolla screenshot o registra lo schermo. {{name}} apre un branch nel repository, lo corregge e ti consegna la pull request."
+    "emptyText": "Racconta il bug, incolla screenshot o registra lo schermo. {{name}} apre un branch nel repository, lo corregge e ti consegna la pull request.",
+    "groupWorking": "In corso",
+    "groupSettled": "Concluse",
+    "panel": "Dettagli della sessione",
+    "repository": "Vedi il repository",
+    "reportedBy": "Segnalato da",
+    "myPulls": "Le tue pull request",
+    "noPulls": "Ancora nessuna pull request. Quando l’agente ne apre una per te, compare qui.",
+    "pullStage": {
+      "open": "Aperta, in revisione",
+      "merged": "Unita, in attesa del deploy",
+      "deployed": "In produzione",
+      "closed": "Chiusa senza merge",
+      "unknown": "Vedi su GitHub"
+    },
+    "inviteChecking": "Verifica del tuo invito…",
+    "inviteOnlyTitle": "Accesso solo su invito",
+    "inviteOnlyText": "Questa pagina è per gli sviluppatori partner invitati. Chiedi un link di invito a chi gestisce DougBot.",
+    "inviteUsed": "Questo invito è già stato usato",
+    "inviteInvalid": "Questo invito non è più valido",
+    "signedInAs": "Hai effettuato l’accesso come {{email}}.",
+    "versions": "Cosa è online",
+    "versionSite": "Sito",
+    "versionMac": "App per Mac",
+    "versionWindows": "App per Windows",
+    "versionAndroid": "App per Android",
+    "androidUpdated": "aggiornata il {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Immagine: {{name}}",
+    "tour": {
+      "open": "Come funziona",
+      "skip": "Salta il tutorial",
+      "back": "Indietro",
+      "next": "Avanti",
+      "done": "Inizia",
+      "step": "Passo {{n}} di {{total}}",
+      "welcome": {
+        "title": "Benvenuto nel team, sviluppatore partner",
+        "text": "Qui racconti un problema di DougBot e {{name}}, un agente di programmazione, lo corregge nel repository ufficiale mentre tu segui.",
+        "p1": "Crea un branch, corregge, esegue i test e apre la pull request a tuo nome.",
+        "p2": "Non devi clonare nulla né avere accesso al codice.",
+        "p3": "Il merge spetta al proprietario di DougBot, dopo la revisione."
+      },
+      "tell": {
+        "title": "Raccontalo nel modo più rapido",
+        "text": "Mostra cosa è successo. Più è visivo, più veloce è la correzione.",
+        "p1": "Scrivi, o registra un messaggio vocale con il microfono.",
+        "p2": "Incolla uno screenshot con Ctrl+V o trascina immagini e video ovunque nella pagina.",
+        "p3": "Usa Registra lo schermo per mostrare il bug mentre accade."
+      },
+      "proof": {
+        "title": "Ti mostra la prova",
+        "text": "Vedi in diretta ogni passo di {{name}} e ti manda screenshot e video del risultato.",
+        "p1": "Per un bug visivo, manda il prima e il dopo.",
+        "p2": "Se qualcosa non va, rispondi nella conversazione e lui sistema.",
+        "p3": "Può anche chiederti uno screenshot o un test quando serve."
+      },
+      "pulls": {
+        "title": "Le tue pull request, dall’inizio alla messa online",
+        "text": "Il pannello a destra elenca tutte le pull request aperte per te.",
+        "p1": "Aperta: in revisione. Unita: in attesa del deploy.",
+        "p2": "In produzione: la correzione è già sul sito.",
+        "p3": "In basso: la versione del sito e delle app per Mac, Windows e Android."
+      },
+      "sessions": {
+        "title": "Un problema per sessione",
+        "text": "Ogni nuovo problema inizia in una nuova sessione, come in uno strumento di programmazione.",
+        "p1": "Usa Nuova sessione per un altro bug: {{name}} riparte da zero.",
+        "p2": "Le sessioni precedenti restano di lato per riaprirle.",
+        "p3": "Questo tutorial torna con il pulsante ? in alto."
+      }
+    }
   },
   "feedback": {
     "mark": "Beta",

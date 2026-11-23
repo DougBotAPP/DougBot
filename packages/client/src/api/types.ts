@@ -237,6 +237,28 @@ export interface OpenedBugReport {
   channelId: string;
 }
 
+/** A pull request the bug reports' agent opened for me (docs/adr/doug-0064-report-a-bug.md, "my pull requests"). */
+export interface ReportPull {
+  number: number;
+  url: string;
+  title: string | null;
+  state: "open" | "closed" | "merged" | "unknown";
+  mergedAt: string | null;
+  /** Whether the server runs a commit that holds its merge; null when it can't say. */
+  deployed: boolean | null;
+  linkedAt: string;
+}
+
+export interface ReportPulls {
+  pulls: ReportPull[];
+  /** The commit the server runs, when it knows. */
+  commit: string | null;
+  /** The server's version. Optional for older servers. */
+  version?: string | null;
+  /** When the Android APK was last published. Optional for older servers. */
+  androidUpdatedAt?: string | null;
+}
+
 export interface AuthConfig {
   socialProviders: { google: boolean; github: boolean; apple?: boolean };
   /**

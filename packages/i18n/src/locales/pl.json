@@ -23196,7 +23196,78 @@
     "plan": "Plan",
     "output": "Wynik",
     "emptyTitle": "Co się zepsuło?",
-    "emptyText": "Opisz błąd, wklej zrzuty ekranu lub nagraj ekran. {{name}} otwiera gałąź w repozytorium, naprawia błąd i przekazuje ci pull request."
+    "emptyText": "Opisz błąd, wklej zrzuty ekranu lub nagraj ekran. {{name}} otwiera gałąź w repozytorium, naprawia błąd i przekazuje ci pull request.",
+    "groupWorking": "W toku",
+    "groupSettled": "Zakończone",
+    "panel": "Szczegóły sesji",
+    "repository": "Zobacz repozytorium",
+    "reportedBy": "Zgłoszone przez",
+    "myPulls": "Twoje pull requesty",
+    "noPulls": "Nie ma jeszcze pull requestów. Gdy agent otworzy go dla Ciebie, pojawi się tutaj.",
+    "pullStage": {
+      "open": "Otwarty, w przeglądzie",
+      "merged": "Scalony, czeka na wdrożenie",
+      "deployed": "Na produkcji",
+      "closed": "Zamknięty bez scalenia",
+      "unknown": "Zobacz na GitHubie"
+    },
+    "inviteChecking": "Sprawdzanie zaproszenia…",
+    "inviteOnlyTitle": "Dostęp tylko na zaproszenie",
+    "inviteOnlyText": "Ta strona jest dla zaproszonych programistów partnerów. Poproś osobę zarządzającą DougBotem o link z zaproszeniem.",
+    "inviteUsed": "To zaproszenie zostało już użyte",
+    "inviteInvalid": "To zaproszenie jest już nieważne",
+    "signedInAs": "Zalogowano jako {{email}}.",
+    "versions": "Co jest teraz na produkcji",
+    "versionSite": "Strona",
+    "versionMac": "Aplikacja na Maca",
+    "versionWindows": "Aplikacja na Windows",
+    "versionAndroid": "Aplikacja na Androida",
+    "androidUpdated": "zaktualizowano {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Obraz: {{name}}",
+    "tour": {
+      "open": "Jak to działa",
+      "skip": "Pomiń samouczek",
+      "back": "Wstecz",
+      "next": "Dalej",
+      "done": "Zaczynamy",
+      "step": "Krok {{n}} z {{total}}",
+      "welcome": {
+        "title": "Witaj w zespole, programisto partnerze",
+        "text": "Tutaj opisujesz problem z DougBotem, a {{name}}, agent programistyczny, naprawia go w oficjalnym repozytorium, a ty to obserwujesz.",
+        "p1": "Tworzy gałąź, naprawia, uruchamia testy i otwiera pull request w twoim imieniu.",
+        "p2": "Nie musisz niczego klonować ani mieć dostępu do kodu.",
+        "p3": "Scalenie należy do właściciela DougBota, po przeglądzie."
+      },
+      "tell": {
+        "title": "Opowiedz najszybszym sposobem",
+        "text": "Pokaż, co się stało. Im bardziej wizualnie, tym szybsza poprawka.",
+        "p1": "Napisz albo nagraj wiadomość głosową mikrofonem.",
+        "p2": "Wklej zrzut ekranu przez Ctrl+V lub upuść obrazy i filmy w dowolnym miejscu strony.",
+        "p3": "Użyj Nagraj ekran, by pokazać błąd w trakcie."
+      },
+      "proof": {
+        "title": "Pokazuje ci dowód",
+        "text": "Widzisz na żywo każdy krok {{name}}, a on przysyła zrzuty ekranu i filmy z efektem.",
+        "p1": "Przy błędzie wizualnym wysyła stan przed i po.",
+        "p2": "Jeśli coś nie pasuje, odpowiedz w rozmowie, a on poprawi.",
+        "p3": "Może też poprosić cię o zrzut ekranu lub test, gdy będzie potrzebny."
+      },
+      "pulls": {
+        "title": "Twoje pull requesty, od początku do produkcji",
+        "text": "Panel po prawej pokazuje wszystkie pull requesty otwarte dla ciebie.",
+        "p1": "Otwarty: w przeglądzie. Scalony: czeka na wdrożenie.",
+        "p2": "Na produkcji: poprawka jest już na stronie.",
+        "p3": "Na dole: wersja strony i aplikacji na Maca, Windows i Androida."
+      },
+      "sessions": {
+        "title": "Jeden problem na sesję",
+        "text": "Każdy nowy problem zaczyna się w nowej sesji, jak w narzędziu programistycznym.",
+        "p1": "Użyj Nowa sesja dla innego błędu: {{name}} zaczyna od zera.",
+        "p2": "Wcześniejsze sesje zostają z boku, by je ponownie otworzyć.",
+        "p3": "Ten samouczek wraca po kliknięciu ? u góry."
+      }
+    }
   },
   "feedback": {
     "mark": "Beta",
