@@ -75,6 +75,12 @@ export const providerCredentials = pgTable(
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),
+    /**
+     * When the provider last said this key is not a key it knows (a 401: a wrong, expired or deleted key). Such a key
+     * fails every call until someone changes it, so the agents on it read as having no AI and the "Connect an AI" card
+     * keeps its button. Cleared by a new key, a passing test or a call that goes through.
+     */
+    refusedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -149,6 +155,12 @@ export const agents = pgTable(
     role: text().notNull().default(""),
     /** Standing instructions, part of the system prompt. */
     instructions: text().notNull().default(""),
+    /**
+     * The Doug team's template it runs with (`agents/<handle>.md`), or null. Its text is read by the server only when
+     * it builds a prompt and is never stored here: `instructions` holds only the workspace's own additions
+     * (docs/adr/doug-0063-protected-house-material.md).
+     */
+    houseTemplate: text(),
     /** Model id from the catalog in `@dougbot/providers`. */
     model: text().notNull(),
     /**

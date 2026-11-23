@@ -25,6 +25,8 @@ import type {
   Availability,
   BrainMachine,
   BrandView,
+  BugDeskPeer,
+  BugReportDesk,
   CarrySource,
   Channel,
   ChannelCategory,
@@ -85,6 +87,7 @@ import type {
   PlanAccountUsage,
   Proposal,
   ReactionCount,
+  ReportPulls,
   RightHandApprovals,
   Role,
   RoleMailLoss,
@@ -469,6 +472,16 @@ export interface FakeState {
   telemetry?: ServerTelemetry;
   /** `system.serverUpdate`: the installation's update (ADR doug-0063); unset = not the owner (null). */
   serverUpdate?: ServerUpdate;
+  /** `system.bugReportDesk`: who takes bug reports (`/reportabug`); unset = this server takes none (null). */
+  bugReportDesk?: BugReportDesk;
+  /** `system.bugReportPulls`: the pull requests the desk's agent opened for me. */
+  bugReportPulls?: ReportPulls;
+  /** `system.bugDeskNow`: the other partners on the page now. */
+  bugDeskNow?: BugDeskPeer[];
+  /** `system.enterBugDesk` refuses: the operator revoked this person. */
+  bugDeskRevoked?: boolean;
+  /** `system.claimBugInvite`: the one invitation that works here; spent by its first use. */
+  bugInviteToken?: string;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
   /**
@@ -1622,6 +1635,37 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       dropFeedbackFile: async (id) => {
         log("system.dropFeedbackFile", id);
       },
+      bugReportDesk: async () => state.bugReportDesk ?? null,
+      openBugReport: async () => {
+        log("system.openBugReport");
+        const desk = state.bugReportDesk;
+        if (!desk) throw new ApiError(404, "not_found", "Not found");
+        // The DM is the workspace's first channel here: what the page does with it is upload and post.
+        return { orgId: desk.workspace.id, agentId: desk.agent.id, channelId: state.channels[0]?.id ?? "" };
+      },
+      bugReportPulls: async () => state.bugReportPulls ?? { pulls: [], commit: null },
+      bugDeskNow: async () => state.bugDeskNow ?? [],
+      enterBugDesk: async () => {
+        log("system.enterBugDesk");
+        const desk = state.bugReportDesk;
+        if (!desk) throw new ApiError(404, "not_found", "No desk");
+        if (state.bugDeskRevoked) throw new ApiError(403, "bug_report.invite_only", "Removed");
+        if (desk.member) return { outcome: "member" as const };
+        state.bugReportDesk = { ...desk, member: true };
+        return { outcome: "joined" as const };
+      },
+      claimBugInvite: async (token) => {
+        log("system.claimBugInvite", token);
+        const desk = state.bugReportDesk;
+        if (!desk) throw new ApiError(404, "not_found", "Not found");
+        if (desk.member) return { outcome: "member" as const };
+        if (token !== state.bugInviteToken) {
+          throw new ApiError(404, "bug_report.invite_invalid", "This invitation doesn't exist");
+        }
+        desk.member = true;
+        state.bugInviteToken = undefined;
+        return { outcome: "joined" as const };
+      },
       decideFeedbackOffer: async (orgId, messageId, decision) => {
         log("system.decideFeedbackOffer", orgId, messageId, decision);
         const offer = state.messages.find((m) => m.id === messageId)?.meta?.feedbackOffer as FeedbackOffer;
@@ -2208,6 +2252,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       // As the server: an order never saved is the default of the workspace's mode (ADR 0159).
       sidebarOrder: async (orgId) => [...(state.sidebarOrder ?? sidebarSections(personalOrg(orgId)))],
+      sidebarOrderState: async (orgId) => ({
+        order: [...(state.sidebarOrder ?? sidebarSections(personalOrg(orgId)))],
+        saved: state.sidebarOrder !== undefined,
+      }),
       setSidebarOrder: async (orgId, order) => {
         log("orgs.setSidebarOrder", orgId, order);
         state.sidebarOrder = order ? [...order] : undefined;

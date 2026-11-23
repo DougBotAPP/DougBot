@@ -327,10 +327,13 @@ function Choose({
 }) {
   const { t } = useTranslation();
   const host = useHost();
-  const [pick, setPick] = useState<Place>("cloud");
+  const [pick, setPick] = useState<Choice>("cloud");
   const makeFirst = adding && cloudSignedIn;
-  const places: Place[] = canRunHere ? ["cloud", "here", "box"] : ["cloud", "box"];
+  // One's own server second, as a choice of its own: someone whose DougBot runs elsewhere picks it before typing an
+  // e-mail into the Cloud's sign-in, where it has no account.
+  const places: Choice[] = canRunHere ? ["cloud", "own", "here", "box"] : ["cloud", "own", "box"];
   const go = () => {
+    if (pick === "own") return onConnect();
     if (pick === "here") return onHere();
     if (pick === "box") return onBox();
     onCloud(makeFirst ? "/onboarding" : "/login");
@@ -350,7 +353,7 @@ function Choose({
             className="dk-choose__where"
             key={pick}
             data-place={pick}
-            data-kind={pick === "cloud" ? undefined : pick === "box" ? "linux" : host.platform}
+            data-kind={pick === "cloud" || pick === "own" ? undefined : pick === "box" ? "linux" : host.platform}
             aria-hidden="true"
           >
             <Icon name={placeIcon(pick, host.platform)} size={18} />
@@ -360,7 +363,7 @@ function Choose({
       <div className="dk-choose__main">
         <h1>{t(adding ? "desktop.first.addTitle" : "desktop.place.title")}</h1>
         <p className="dk-lead">{t(adding ? "desktop.first.addLead" : "desktop.place.lead")}</p>
-        <OptionList<Place>
+        <OptionList<Choice>
           className="dk-choose__list"
           aria-label={t("desktop.place.title")}
           value={pick}
@@ -385,11 +388,13 @@ function Choose({
           }))}
         />
         <Button variant="primary" className="dk-btn-lg dk-choose__go" autoFocus onClick={go}>
-          {pick === "here"
-            ? t("desktop.place.goHere")
-            : pick === "box"
-              ? t("desktop.place.goBox")
-              : t(makeFirst ? "desktop.first.addCloud" : "desktop.place.goCloud")}
+          {pick === "own"
+            ? t("desktop.place.haveOneLink")
+            : pick === "here"
+              ? t("desktop.place.goHere")
+              : pick === "box"
+                ? t("desktop.place.goBox")
+                : t(makeFirst ? "desktop.first.addCloud" : "desktop.place.goCloud")}
           <Icon name="arrowRight" size={16} />
         </Button>
         {/* Adding, not signed in to DougBot here: a new workspace there is the line under it. */}
@@ -401,20 +406,18 @@ function Choose({
             </button>
           </span>
         )}
-        <span className="dk-help dk-choose__more">
-          {t("desktop.place.haveOne")}{" "}
-          <button type="button" className="ac-link dk-link" onClick={onConnect}>
-            {t("desktop.place.haveOneLink")}
-          </button>
-        </span>
       </div>
     </div>
   );
 }
 
+/** Where the workspace is: a place to make it, or one's own server that has it already (`own`). */
+type Choice = Place | "own";
+
 /** A place's icon: the cloud, this computer by its system, or the always-on computer (a Linux box or a Mac mini). */
-function placeIcon(place: Place, computer: "mac" | "windows" | "linux") {
+function placeIcon(place: Choice, computer: "mac" | "windows" | "linux") {
   if (place === "cloud") return "cloud" as const;
+  if (place === "own") return "globe" as const;
   if (place === "box") return "computerLinux" as const;
   return computer === "mac"
     ? ("computerMac" as const)

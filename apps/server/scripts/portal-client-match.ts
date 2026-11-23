@@ -4,7 +4,7 @@ export interface NamedClient {
   name: string | null;
 }
 
-/** Lower case, no accents, letters and digits only: "Fontes Invest." and "fontes-invest" read the same. */
+/** Lower case, no accents, letters and digits only: "Globex Inc." and "globex-inc" read the same. */
 export const plainName = (s: string) =>
   s
     .normalize("NFD")

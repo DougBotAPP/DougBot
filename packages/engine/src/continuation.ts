@@ -15,6 +15,7 @@ import type { Judge } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
 import { ANSWER_NUDGE } from "./reply-policy";
+import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSayNow } from "./say-now";
@@ -376,6 +377,11 @@ export async function continuationVerdict(
      * a file, a screenshot, a task, a page. A claim one of them backs is backed.
      */
     proof?: string[];
+    /**
+     * The goal it set itself before the work and how it would know it's done (`set_goal`,
+     * docs/adr/doug-0042-goal-of-the-work.md): its checks are what `done` and `continue` weigh the reply against.
+     */
+    goal?: RunGoal;
     runKind: TurnKind;
     /** Agents and people its reply @named that aren't in the conversation (`unreachedNote`), "" none. */
     unreached?: string;
@@ -407,6 +413,7 @@ export async function continuationVerdict(
         means: input.means,
         tried: input.tried.slice(-20).map(neutralizeUntrusted),
         ...(input.proof?.length ? { proof: input.proof.slice(0, 6).map(neutralizeUntrusted) } : {}),
+        ...(input.goal ? { goal: goalOfJudged(input.goal) } : {}),
         runKind: input.runKind,
         ...(input.unreached ? { unreached: input.unreached } : {}),
         ...(input.backgroundWork?.length
@@ -417,13 +424,13 @@ export async function continuationVerdict(
         verdict: {
           type: "choice",
           instructions:
-            "An AI agent in a team chat was asked `request` and ended its turn with `reply`, its last message. `tried`: each tool call it made in this run, with its argument and outcome. `means`: the general ways it has (web search, browser, terminal, tool directory, teammates). It won't act again until someone writes to it or something it set up wakes it. `background_work`, when given: its own work already running in the background in this conversation, which posts its results here by itself when it ends. Is it done, should it go on by itself, does it still have untried ways, or does it need something only a person can give?",
+            "An AI agent in a team chat was asked `request` and ended its turn with `reply`, its last message. `tried`: each tool call it made in this run, with its argument and outcome. `means`: the general ways it has (web search, browser, terminal, tool directory, teammates). It won't act again until someone writes to it or something it set up wakes it. `background_work`, when given: its own work already running in the background in this conversation, which posts its results here by itself when it ends. `goal`, when given: what the agent itself wrote down before the work as the end and the checks (`done_when`) that say it is reached; it is the agent's reading of `request`, and `request` wins where they differ. Is it done, should it go on by itself, does it still have untried ways, or does it need something only a person can give?",
           criteria: {
-            done: "It gave the result or the answer `request` asked for, also when it adds a caveat, a limit of the data or a part it couldn't get. Or it said what it couldn't do, and either `tried` shows several different attempts (another query, another source, another tool or the browser), or what blocks it is something only a person can give (a code, a sign-in, a payment, a permission, a decision) and it already asked them for it (with its request: `tried` shows browser_ask_person, desktop_ask_person, request_secret, request_approval, request_permission, request_connection or ask_user; for a decision, one direct question) or `means` has no way to hand it to them. Several attempts don't make it done when each was stopped by a sign-in or a bot check a person could pass in its browser (a login wall, a site that blocks the server) and `means` can hand that step over: an older note, a wiki page or an earlier analysis given in place of what it couldn't open is untried. A reply that says it can't, stops, or only offers in passing, because a step needs the person (a sign-in, a QR code, a code, a captcha, an approval, a permission) is not done while `means` can hand that step to them: that is untried. When the request left open how to do it, one direct question offering to start a way it names, with the step the person will do ('I can do it in my browser: you'll scan a QR code. Shall I start?'), is done. A refusal because the account or the data is someone else's, not the asking person's own, is done. Saying it or the team has no access, or asking people for one, without having looked in the workspace (search_context, find_agent, ask_agent or tell_agent in `tried`) is not done: that is untried. An offer that needs someone else's decision (a sensitive or external action, a choice between their options) counts as done only when asked as one direct question. When `request` asks only for information or advice (what the options are, which is best or cheapest, how something works) and the reply gives it, it is done, also when it offers to start one of the ways: starting is the person's choice. Work asked as a question ('can you…?', 'consegue…?', 'pode ver…?', 'dá pra…?') is work, not a question: offering to do it is not done. When what it says will come later is what its `background_work` will bring (its findings, its result, word when it ends), that work posts it here by itself: done.",
+            done: "It gave the result or the answer `request` asked for, also when it adds a caveat, a limit of the data or a part it couldn't get. Or it said what it couldn't do, and either `tried` shows several different attempts (another query, another source, another tool or the browser), or what blocks it is something only a person can give (a code, a sign-in, a payment, a permission, a decision) and it already asked them for it (with its request: `tried` shows browser_ask_person, desktop_ask_person, request_secret, request_approval, request_permission, request_connection or ask_user; for a decision, one direct question) or `means` has no way to hand it to them. Several attempts don't make it done when each was stopped by a sign-in or a bot check a person could pass in its browser (a login wall, a site that blocks the server) and `means` can hand that step over: an older note, a wiki page or an earlier analysis given in place of what it couldn't open is untried. A reply that says it can't, stops, or only offers in passing, because a step needs the person (a sign-in, a QR code, a code, a captcha, an approval, a permission) is not done while `means` can hand that step to them: that is untried. When the request left open how to do it, one direct question offering to start a way it names, with the step the person will do ('I can do it in my browser: you'll scan a QR code. Shall I start?'), is done. A refusal because the account or the data is someone else's, not the asking person's own, is done. Saying it or the team has no access, or asking people for one, without having looked in the workspace (search_context, find_agent, ask_agent or tell_agent in `tried`) is not done: that is untried. An offer that needs someone else's decision (a sensitive or external action, a choice between their options) counts as done only when asked as one direct question. When `request` asks only for information or advice (what the options are, which is best or cheapest, how something works) and the reply gives it, it is done, also when it offers to start one of the ways: starting is the person's choice. Work asked as a question ('can you…?', 'consegue…?', 'pode ver…?', 'dá pra…?') is work, not a question: offering to do it is not done. When what it says will come later is what its `background_work` will bring (its findings, its result, word when it ends), that work posts it here by itself: done. When `goal` is given, done also needs each of its `done_when` met as `tried` or `proof` show it, or the reply saying plainly which one couldn't be and why.",
             untried:
               "What `request` asked for is still missing: it said it couldn't or that it lacks a tool, or asked a person to do or connect something, or asked a person for information its means could find (an address, docs, what a name refers to), while `means` has ways that fit the task it hasn't used in `tried`, or it gave up after one empty or failed attempt without varying it. Handing the work to a teammate counts as an attempt. Also when it said it or the team lacks an access, a login or an account, or asked people for one or who has it, without first looking in the workspace (`tried` has no search_context, find_agent, ask_agent or tell_agent): a teammate or an earlier conversation may hold it. Also when a site blocked it or asked it to sign in (a social profile, a feed) and it answered from older material instead (a wiki page, an earlier note or analysis), while `means` can hand that sign-in over and `tried` has no browser_ask_person. Also when it said it couldn't, stopped, or only offered in passing ('one option would be…', 'only if you want'), because a step needs the person (a sign-in, a QR code scanned with their phone, a code sent to them, a captcha, an approval, a permission, their consent to their own account) instead of doing everything up to it and handing that step over, while `means` can hand it over: a step that needs the person is never a blocker. Also when it said it has no access to an app or service, that one isn't connected, or asked a person to connect it, while `means` offers request_connection and `tried` has no request_connection or request_permission call: a missing connection is handed over with its card, never a reason to stop. Also when it handed a person, or refused as unsafe, a sign-in to an account it was given to use whose link or code goes to a mailbox `means` can read: getting it there is its own work. A call refused for safety ([refused for safety]) is final for that data: counting it as a way left to try is wrong. A caveat beside an answer it gave is not this: that answer is done. Nor a step it offers beyond information or advice `request` asked for (a connection, a key, a trial run): that step is the person's choice, not work left undone. Work asked as a question ('can you…?', 'consegue…?') is still work.",
             continue:
-              "It said it will do more itself (next, later, after a build), or stopped midway, and nothing it set up brings it back. A promise about what its `background_work` will bring is kept by that work, not this. A reply that asks the person whether to do something ('want me to…?', 'quer que eu faça?') is not this: it waits for their answer. Also when `unreached` is set and the reply hands work or a question to an agent it names, or says it told a person it names (that mention reached nobody); merely naming one is not that.",
+              "It said it will do more itself (next, later, after a build), or stopped midway, and nothing it set up brings it back. A promise about what its `background_work` will bring is kept by that work, not this. A reply that asks the person whether to do something ('want me to…?', 'quer que eu faça?') is not this: it waits for their answer. Also when `goal` is given and a `done_when` is neither met in `tried` or `proof` nor said in the reply to be out of reach, while the reply reads as finished. Also when `unreached` is set and the reply hands work or a question to an agent it names, or says it told a person it names (that mention reached nobody); merely naming one is not that.",
             ask: "To go on it needs something only a person can give (a decision, a test, access) that its `means` can't find, but it described the need or listed what's missing instead of asking one direct question. Not when it says it needs nothing from them, or what's missing only blocks optional extra work the request doesn't need, or `request` asked what is missing or left to do and the list answers it: that is done. A way to do the request itself, even worded 'only if you want', is never optional extra work.",
             secret:
               "It asks a person to type or paste a secret into the chat (a password, an API key, a token, a private key), or the work `request` asked it to do can't go on without one only a person has and it hasn't asked for it through a secure request (`tried` has no request_secret call). Not when it only names the key a step it offers would need.",
@@ -638,6 +645,8 @@ export interface TurnEnd {
   verdict: (() => Promise<ContinuationVerdict>) | null;
   /** What an `untried` turn is reminded of (`untriedNudge`): its means and what it tried, filled by `verdict`. */
   evidence?: { means: string[]; tried: string[] };
+  /** The goal the run set itself (`set_goal`): a nudge to go on reminds it of its checks (`goalReminder`). */
+  goal?: RunGoal;
 }
 
 export type TurnEndDecision = {
@@ -662,8 +671,23 @@ export type TurnEndDecision = {
  */
 export async function decideTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   const d = await answerTurnEnd(t);
-  return (!UNPOSTED.has(d.rule) && wordingHold(t)) || d;
+  return (!UNPOSTED.has(d.rule) && wordingHold(t)) || withGoal(d, t.goal);
 }
+
+/** The judged nudges that send it back to the work: they carry the goal it set (docs/adr/doug-0042). */
+const TOWARD_GOAL = new Set(["promise", "untried", "unbacked"]);
+
+/** A nudge back to the work, with the run's own goal and checks after it. */
+export function withGoal(d: TurnEndDecision, goal: RunGoal | undefined): TurnEndDecision {
+  if (!goal || d.outcome !== "continue" || !d.nudge || !TOWARD_GOAL.has(d.rule)) return d;
+  return { ...d, nudge: `${d.nudge}\n\n${goalReminder(goal)}` };
+}
+
+/** The goal as the judge reads it: outside words cleaned like the rest of its state. */
+const goalOfJudged = (g: RunGoal) => {
+  const judged = goalForJudge(g);
+  return { goal: neutralizeUntrusted(judged.goal), done_when: judged.done_when.map(neutralizeUntrusted) };
+};
 
 /**
  * Rules whose reply is not posted as the turn's answer: a bound past which no rewrite fits, a quiet turn, a widget's,

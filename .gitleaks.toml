@@ -28,6 +28,15 @@ regexes = ['''^(abc123def456ghi789|9f8e7d6c5b4a3210|sk-ant-api03-abcdefghijklmno
 description = "Himetrica site keys (public by design)"
 regexes = ['''^hm_[0-9a-f]{48}$''']
 
+# A made-up JWT in a test's list of ordinary curl commands: header and payload say "reply", the signature is the
+# word "signature-here". Only that exact token is allowed, by value, in tests.
+[[allowlists]]
+description = "Made-up reply token in the bad-actor test"
+targetRules = ["jwt"]
+condition = "AND"
+paths = ['''(^|/)test/''']
+regexes = ['''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJyZXBseSJ9\.c2lnbmF0dXJlLWhlcmU$''']
+
 # A test's made-up private keys (a run nobody is behind must never send a credential) once sat close enough
 # that the private-key rule read them as one key, in a commit already on main. History stays as it is, so
 # that commit is allowed for this rule only; a real key in any other commit still fails the scan.

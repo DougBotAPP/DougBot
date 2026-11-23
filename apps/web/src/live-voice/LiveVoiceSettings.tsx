@@ -180,9 +180,12 @@ export function LiveVoiceCard() {
                     <Button size="sm" variant="ghost" onClick={() => setSteps(true)}>
                       {t("settings.rotate")}
                     </Button>
-                    <Button size="sm" variant="ghost" className="ac-btn--danger" onClick={() => setRemoving(true)}>
-                      {t("settings.remove")}
-                    </Button>
+                    {/* The voice messages' key is removed where it was saved, not here. */}
+                    {!view.sharedKey && (
+                      <Button size="sm" variant="ghost" className="ac-btn--danger" onClick={() => setRemoving(true)}>
+                        {t("settings.remove")}
+                      </Button>
+                    )}
                   </span>
                 )}
               </div>

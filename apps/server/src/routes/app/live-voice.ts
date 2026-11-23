@@ -52,7 +52,12 @@ const View = z
     chosenEngine: z.enum(["house", "gpt-live"]).nullable().openapi({
       description: "What the workspace picked; null: the default (the house voice where the server has it).",
     }),
-    gptLiveKey: z.boolean().openapi({ description: "Whether the workspace has its own GPT-Live key." }),
+    gptLiveKey: z
+      .boolean()
+      .openapi({ description: "Whether GPT-Live has a key: the workspace's own or the voice messages' OpenAI key." }),
+    sharedKey: z.boolean().openapi({
+      description: "GPT-Live calls on the OpenAI key saved for voice messages, not one of the workspace's own.",
+    }),
     house: z
       .object({
         perMinute: z.number().int().openapi({ description: "Credits a minute." }),

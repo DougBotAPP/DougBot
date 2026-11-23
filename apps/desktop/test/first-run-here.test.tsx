@@ -363,20 +363,19 @@ describe("Run here, while Tailscale is read", () => {
   });
 });
 
-describe("Where will your workspace live?", () => {
-  test("the cloud chosen and recommended, this Mac and an always-on computer beside it; the drawing and the button follow the choice", () => {
+describe("Where is your DougBot?", () => {
+  test("the cloud chosen and recommended, one's own server, this Mac and an always-on computer beside it; the drawing and the button follow the choice", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
       "first",
       async ({ el, press, button }) => {
-        expect(el.querySelector("h1")?.textContent).toBe("Where will your workspace live?");
+        expect(el.querySelector("h1")?.textContent).toBe("Where is your DougBot?");
         const options = [...el.querySelectorAll<HTMLElement>('[role="radio"]')];
-        expect(options.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
-        // Recommended in words after the cloud's name, never a pill; nothing says "free" or "server".
+        expect(options.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
+        // Recommended in words after the cloud's name, never a pill; nothing says "free".
         expect(options[0]?.querySelector(".dk-choose__rec")?.textContent).toBe("Recommended");
         expect(el.querySelector(".ac-chip")).toBeNull();
         expect(el.textContent).not.toContain("Free");
-        expect(el.textContent).not.toContain("server");
         // The chosen place under the logo (docs/adr/doug-0055-redesign-vidro.md): its icon and name, its system.
         const chip = () => el.querySelector(".dk-choose__where");
         const place = () => chip()?.getAttribute("data-place");
@@ -389,8 +388,8 @@ describe("Where will your workspace live?", () => {
         expect(place()).toBe("box");
         expect(chip()?.getAttribute("data-kind")).toBe("linux");
         expect(button("See how to install")).toBeDefined();
-        await press("In the DougBot cloud");
-        await press("Continue in the cloud");
+        await press("On Doug's server");
+        await press("Continue");
         expect(chosen).toEqual(["/login"]);
       },
       {
@@ -411,12 +410,13 @@ describe("Where will your workspace live?", () => {
       expect(button("Get this PC ready")).toBeDefined();
     }));
 
-  test("Have one already? signs in by its address, and back comes to the choice", () =>
+  test("I have my own server signs in by its address, and back comes to the choice", () =>
     firstRun("first", async ({ el, press }) => {
+      await press("I have my own server");
       await press("Sign in by its address");
       expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
-      await press("Where will your workspace live?");
-      expect(el.querySelector("h1")?.textContent).toBe("Where will your workspace live?");
+      await press("Where is your DougBot?");
+      expect(el.querySelector("h1")?.textContent).toBe("Where is your DougBot?");
     }));
 });
 
@@ -458,6 +458,7 @@ describe("Install on a computer that's always on", () => {
 
   test("Connect sends one who has none yet to the install", () =>
     firstRun("first", async ({ el, press }) => {
+      await press("I have my own server");
       await press("Sign in by its address");
       await press("See how to install");
       expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
@@ -883,7 +884,7 @@ describe("Add a workspace", () => {
       "first",
       async ({ press, until, button }) => {
         await until(() => button("Want a new workspace?") || button("Create one"));
-        await press("Continue in the cloud");
+        await press("Continue");
         await press("Create one");
         expect(chosen).toEqual(["/login", "/onboarding"]);
         expect(button("Create an account")).toBeUndefined();

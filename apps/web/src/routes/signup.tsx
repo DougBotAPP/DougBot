@@ -1,5 +1,5 @@
 import { meQuery } from "@dougbot/client";
-import { earlyAccessToken, safeRedirect } from "@dougbot/client/lib/guards";
+import { bugInviteAccess, earlyAccessToken, safeRedirect } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { AuthPage } from "@/pages/AuthPage";
 
@@ -19,6 +19,13 @@ export const Route = createFileRoute("/signup")({
   },
   component: function Signup() {
     const search = Route.useSearch();
-    return <AuthPage start="up" redirect={search.redirect} email={search.email} access={search.access} />;
+    return (
+      <AuthPage
+        start="up"
+        redirect={search.redirect}
+        email={search.email}
+        access={search.access ?? bugInviteAccess(search.redirect)}
+      />
+    );
   },
 });

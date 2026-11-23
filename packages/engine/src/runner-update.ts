@@ -10,7 +10,7 @@ export const runnerUpdateWay = (
     ? "It updates by itself, so try again later."
     : computer?.kind === "host" || computer?.executors?.mode === "system"
       ? "Its owner updates it by running the install command again, as root."
-      : "Its owner updates the agentes app there, or runs `agentes-runner update`.";
+      : "Its owner updates the DougBot desktop app there, or runs `dougbot-runner update`.";
 
 /**
  * Where the person at a computer changes what agents may use there, said to the agent that tells them: the
@@ -23,4 +23,4 @@ export const personAtComputerWay = (
 ) =>
   computer.os === "darwin" || computer.os === "windows"
     ? `in the DougBot app there (Preferences › ${pane})`
-    : `with ${commands.map((c) => `\`${computer.executors?.mode === "system" ? "sudo " : ""}agentes-runner ${c}\``).join(" and ")} there`;
+    : `with ${commands.map((c) => `\`${computer.executors?.mode === "system" ? "sudo " : ""}dougbot-runner ${c}\``).join(" and ")} there`;

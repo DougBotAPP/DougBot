@@ -211,6 +211,7 @@ import { publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
+import { copiesHouseMaterial, withheldFor } from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -317,6 +318,7 @@ import { withRondaModel } from "./ronda";
 import { routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
+import { type RunGoal, SET_GOAL_TOOL } from "./run-goal";
 import {
   personAmong,
   type ReleaseReason,
@@ -501,7 +503,7 @@ const DECIDED_LINE_MAX = 2000;
 /** How many apps a reply's `meta.work.calls` names: its closed block stacks only a few logos. */
 const WORK_CALLS = 12;
 /** The calls a reply's `meta.work` never counts, by name: a reaction, and looking a tool up. */
-const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${ON_DEMAND_FIND}|${ON_DEMAND_USE})$|_${ON_DEMAND_FIND}$`;
+const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${SET_GOAL_TOOL}|${ON_DEMAND_FIND}|${ON_DEMAND_USE})$|_${ON_DEMAND_FIND}$`;
 
 /**
  * What the agent engine needs (ADR 0032). The engine is this file: it owns the
@@ -687,6 +689,8 @@ export interface Transcript {
   toolOff?: { machineId: string; tool: string };
   /** The line it told them on the way (`say_now`, ADR 0207), with where it called it: never its reply. */
   saidNow?: SaidNow[];
+  /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
+  goal?: RunGoal;
   /** The agent reacted (`react`) instead of replying: an empty final answer posts nothing. */
   reacted?: boolean;
   /** A file it opened was left out by a text-only connection, not yet on a posted message (`meta.filesTextOnly`). */
@@ -2291,6 +2295,8 @@ async function executeRunInner(
    * it twice changes nothing.
    */
   const publishable = async (tx: Executor, threadId: string | null, body: string) => {
+    // The house's material is used, never handed over (docs/adr/doug-0063-protected-house-material.md).
+    if (copiesHouseMaterial(body)) return withheldFor(body);
     const current = { ...run, transcript: transcript as unknown as Record<string, unknown> | null };
     if (!readOutside) readOutside = await runReadOutside(tx, current, undefined, outsideMemo);
     const masked = !carriesCredential(body)
@@ -2519,6 +2525,7 @@ async function executeRunInner(
         followUp: tools.some((t) => t.name === FOLLOW_UP_TOOL),
         work: workApplies && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL),
         sayNow: sayNowHere,
+        goal: tools.some((t) => t.name === SET_GOAL_TOOL),
         blocks: tools.some((t) => t.name === SHOW_BLOCK_TOOL),
         // Granted is enough: on demand their group is one `use_tool` away (ADR 0196 §6). `image_search` is every
         // agent's (no scope), so it says nothing about the Drive's.
@@ -6179,6 +6186,7 @@ async function executeRunInner(
                   request: transcript.request ?? triggerMessage?.body ?? triggerText,
                   reply: record,
                   ...(await judging.gather()),
+                  ...(transcript.goal ? { goal: transcript.goal } : {}),
                   runKind: "routine",
                   personal: await isPersonalWorkspace(db, run.orgId),
                   onLearn: (signal) => {
@@ -6188,6 +6196,7 @@ async function executeRunInner(
                 })
             : null,
           evidence: judging.evidence,
+          ...(transcript.goal ? { goal: transcript.goal } : {}),
         });
         prof.mark(`turn_end#${run.turns}`);
         transcript.continuation = advanceContinuation(state, decision, work);
@@ -6408,6 +6417,7 @@ async function executeRunInner(
                 request,
                 reply: judged,
                 ...(await judging.gather()),
+                ...(t.goal ? { goal: t.goal } : {}),
                 runKind: betweenAgents ? "agents_dm" : "conversation",
                 unreached,
                 personal: await isPersonalWorkspace(db, run.orgId),
@@ -6419,6 +6429,7 @@ async function executeRunInner(
               })
           : null,
         evidence: judging.evidence,
+        ...(t.goal ? { goal: t.goal } : {}),
       });
       // A card holds a question: a reply with no question mark asks nothing (the card has no choices), so it is its
       // answer and nobody waits on it. One that only repeats its last message word for word, with nothing else to
@@ -7265,6 +7276,7 @@ function createTurnText(
   // The reply being written (`agent.draft`): which stretch, what the apps hold of it, when it next goes out.
   let stretchNo = 0;
   let drafting = false;
+  let withheld = false;
   let sentText = "";
   let sends = 0;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
@@ -7288,6 +7300,12 @@ function createTurnText(
     lastDraftAt = Date.now();
     const open = all.slice(openAt);
     if (/NO_REPLY/.test(open)) return;
+    // A reply that copies the house's material stops going out as it is written; its post says so instead
+    // (`publishable`, docs/adr/doug-0063-protected-house-material.md).
+    if (withheld || copiesHouseMaterial(open)) {
+      withheld = true;
+      return;
+    }
     if (!drafting && open.trim().length < WORKING_TEXT_MAX && !answerRefs(open).length) return;
     drafting = true;
     const shown = shownWhileWriting(scrubbed(open).trimStart());

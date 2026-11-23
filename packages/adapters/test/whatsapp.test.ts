@@ -239,13 +239,13 @@ describe("events the gateway posts", () => {
     });
     expect(
       parseEvolutionEvent(
-        posted("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" }),
+        posted("Connected", { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" }),
       ),
     ).toEqual({
       kind: "connected",
       instanceId: "inst-1",
       jid: "5511911112222@s.whatsapp.net",
-      name: "Zim",
+      name: "Ana",
     });
     expect(parseEvolutionEvent(posted("LoggedOut", { reason: "Logged out" }))).toEqual({
       kind: "disconnected",

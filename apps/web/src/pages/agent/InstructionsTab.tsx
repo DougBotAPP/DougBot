@@ -47,6 +47,7 @@ export function InstructionsTab() {
               changeKeys={["instructions"]}
               lock="instructions"
             />
+            {agent.houseInstructions && <p className="muted">{t("agent.houseInstructions")}</p>}
             {editable ? (
               <>
                 <Textarea
@@ -88,7 +89,7 @@ export function InstructionsTab() {
               </>
             ) : agent.instructions.trim() ? (
               <Markdown source={agent.instructions} variant="message" className="agp-prose" />
-            ) : (
+            ) : agent.houseInstructions ? null : (
               <p className="muted">{t("agent.noInstructions", g)}</p>
             )}
           </Card>

@@ -9,23 +9,24 @@
 #   neither    http://localhost:3000 on this machine only
 #
 # Upgrade: download this file again (settings live in .env, never here), then docker compose pull
-# && docker compose up -d (migrations run on boot). To hold a version, set AGENTES_IMAGE in .env to
-# a version tag or an @sha256 digest.
+# && docker compose up -d --remove-orphans (migrations run on boot). To hold a version, set DOUGBOT_IMAGE in .env
+# to a version tag or an @sha256 digest. Running the installer again does all of this, and keeps the names an older
+# install chose (POSTGRES_USER, POSTGRES_DB and TS_HOSTNAME in .env).
 services:
   postgres:
     # pgvector: the first migration creates the vector extension.
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
     environment:
-      POSTGRES_USER: agentes
+      POSTGRES_USER: "${POSTGRES_USER:-dougbot}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
-      POSTGRES_DB: agentes
+      POSTGRES_DB: "${POSTGRES_DB:-dougbot}"
     volumes:
       # Postgres 18 images keep their data in /var/lib/postgresql/18/docker, under this mount.
       - pgdata:/var/lib/postgresql
     restart: unless-stopped
     healthcheck:
       # Over TCP: on first start the init server listens only on the Unix socket, then restarts.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U agentes -d agentes"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -34,11 +35,11 @@ services:
     # A pg_dump a day (or every BACKUP_INTERVAL_HOURS) to an S3-compatible bucket, and the restore:
     # SELF_HOSTING.md, Backups. On with backup in COMPOSE_PROFILES and S3_BACKUP_BUCKET with the S3_*
     # credentials in .env.
-    image: "${AGENTES_BACKUP_IMAGE:-ghcr.io/agentes-chat/backup:latest}"
+    image: "${DOUGBOT_BACKUP_IMAGE:-ghcr.io/agentes-chat/backup:latest}"
     profiles: ["backup"]
     # Its own variables only, not the whole .env: it has no use for the app's secrets.
     environment:
-      DATABASE_URL: "postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dougbot}"
       S3_ENDPOINT: "${S3_ENDPOINT:-}"
       S3_REGION: "${S3_REGION:-}"
       S3_PROVIDER: "${S3_PROVIDER:-}"
@@ -58,11 +59,11 @@ services:
     cap_drop:
       - ALL
 
-  agentes:
-    image: "${AGENTES_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}"
+  dougbot:
+    image: "${DOUGBOT_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}"
     env_file: .env
     environment:
-      DATABASE_URL: "postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dougbot}"
       FILES_DIR: /data/files
     volumes:
       - files:/data/files
@@ -76,8 +77,8 @@ services:
     restart: unless-stopped
     # What the app may take from the machine it shares with Postgres (and the speech server). Over it, the kernel
     # stops this container alone and it restarts, instead of the machine swapping until something else is killed.
-    mem_limit: "${AGENTES_MEMORY:-8g}"
-    memswap_limit: "${AGENTES_MEMORY:-8g}"
+    mem_limit: "${DOUGBOT_MEMORY:-8g}"
+    memswap_limit: "${DOUGBOT_MEMORY:-8g}"
     # Above the 20 s that runs in progress get to finish on SIGTERM (RUN_DRAIN_MS, apps/server/src/start.ts).
     stop_grace_period: 40s
     init: true
@@ -95,7 +96,7 @@ services:
     # SPEECH_ENGINES at once. On with speech in COMPOSE_PROFILES and LOCAL_SPEECH_URL=http://speech:8000/v1:
     # SELF_HOSTING.md, Voice messages. The models are in the image and its network reaches only the app, so the audio
     # never leaves this machine. Nothing waits for it: while it starts, or if it is down, the next engine answers.
-    image: "${AGENTES_SPEECH_IMAGE:-ghcr.io/agentes-chat/speech:latest}"
+    image: "${DOUGBOT_SPEECH_IMAGE:-ghcr.io/agentes-chat/speech:latest}"
     profiles: ["speech"]
     environment:
       SPEECH_API_KEY: "${LOCAL_SPEECH_API_KEY:-}"
@@ -129,7 +130,7 @@ services:
   embeddings:
     # Search's vectors on this machine (ADR 0167), so a request finds a memory written in another language or other
     # words: Hugging Face's text-embeddings-inference on the CPU, with EMBEDDING_MODEL (Qwen3-Embedding-0.6B, as on
-    # agentes.chat Cloud, by default). On with embeddings in COMPOSE_PROFILES, EMBEDDINGS_PROVIDER=openai and
+    # DougBot's own servers, by default). On with embeddings in COMPOSE_PROFILES, EMBEDDINGS_PROVIDER=openai and
     # EMBEDDINGS_URL=http://embeddings:8080/v1: SELF_HOSTING.md, Search across languages. Its first start downloads
     # the model from Hugging Face into its volume, so its network reaches the internet. Nothing waits for it: while it
     # starts, or if it is down, search goes on with words alone.
@@ -176,14 +177,15 @@ services:
     profiles: ["whatsapp"]
     environment:
       PGHOST: postgres
-      PGUSER: agentes
+      PGUSER: "${POSTGRES_USER:-dougbot}"
       PGPASSWORD: "${POSTGRES_PASSWORD:-}"
+      PGDATABASE: "${POSTGRES_DB:-dougbot}"
     entrypoint:
       - sh
       - -c
       - |
         for name in evogo_auth evogo_users; do
-          psql -d agentes -tAc "select 1 from pg_database where datname = '$$name'" | grep -q 1 || createdb "$$name"
+          psql -d "$${PGDATABASE}" -tAc "select 1 from pg_database where datname = '$$name'" | grep -q 1 || createdb "$$name"
         done
     depends_on:
       postgres:
@@ -197,7 +199,7 @@ services:
   whatsapp:
     # WhatsApp numbers in the app (SELF_HOSTING.md, WhatsApp): Evolution Go (Apache-2.0) keeps each number's
     # WhatsApp Web session and posts its events to the app, which stores the conversations. On with whatsapp in
-    # COMPOSE_PROFILES, WHATSAPP_GATEWAY_URL=http://whatsapp:8080, WHATSAPP_HOOK_URL=http://agentes:3000 and a
+    # COMPOSE_PROFILES, WHATSAPP_GATEWAY_URL=http://whatsapp:8080, WHATSAPP_HOOK_URL=http://dougbot:3000 and a
     # WHATSAPP_GATEWAY_KEY of your own. No port is published: only the app reaches it, its own admin page included.
     # There is no image to pull: build one from its source and name it in WHATSAPP_GATEWAY_IMAGE.
     image: "${WHATSAPP_GATEWAY_IMAGE:-evolution-go:local}"
@@ -205,8 +207,8 @@ services:
     environment:
       SERVER_PORT: "8080"
       GLOBAL_API_KEY: "${WHATSAPP_GATEWAY_KEY:-}"
-      POSTGRES_AUTH_DB: "postgresql://agentes:${POSTGRES_PASSWORD:-}@postgres:5432/evogo_auth?sslmode=disable"
-      POSTGRES_USERS_DB: "postgresql://agentes:${POSTGRES_PASSWORD:-}@postgres:5432/evogo_users?sslmode=disable"
+      POSTGRES_AUTH_DB: "postgresql://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD:-}@postgres:5432/evogo_auth?sslmode=disable"
+      POSTGRES_USERS_DB: "postgresql://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD:-}@postgres:5432/evogo_users?sslmode=disable"
       # The app keeps the conversations; the gateway keeps none.
       DATABASE_SAVE_MESSAGES: "false"
       # Files never ride on events: the app asks for one when it wants it.
@@ -242,7 +244,7 @@ services:
     # /dev/net/tun, no NET_ADMIN, nothing published on this machine.
     environment:
       TS_AUTHKEY: "${TS_AUTHKEY:-}"
-      TS_HOSTNAME: "${TS_HOSTNAME:-agentes}"
+      TS_HOSTNAME: "${TS_HOSTNAME:-dougbot}"
       TS_EXTRA_ARGS: "${TS_EXTRA_ARGS:-}"
       TS_STATE_DIR: /var/lib/tailscale
       # The key logs in once; after that the node logs in from its state in the volume.
@@ -303,13 +305,13 @@ configs:
     content: |
       {
         "TCP": { "443": { "HTTPS": true } },
-        "Web": { "$${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://agentes:3000" } } } }
+        "Web": { "$${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://dougbot:3000" } } } }
       }
   tailscale-serve-true:
     content: |
       {
         "TCP": { "443": { "HTTPS": true } },
-        "Web": { "$${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://agentes:3000" } } } },
+        "Web": { "$${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://dougbot:3000" } } } },
         "AllowFunnel": { "$${TS_CERT_DOMAIN}:443": true }
       }
   # Caddy's, for DOMAIN (the image runs /etc/caddy/Caddyfile). Compose fills in DOMAIN.
@@ -319,7 +321,7 @@ configs:
       	request_body /mcp* {
       		max_size 128KiB
       	}
-      	reverse_proxy agentes:3000
+      	reverse_proxy dougbot:3000
       	handle_errors 502 503 504 {
       		root * /etc/caddy/errors
       		rewrite * /unavailable.html

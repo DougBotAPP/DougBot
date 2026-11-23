@@ -209,12 +209,14 @@ main() {
   registry_login
 
   SETUP=''
-  if [ -n "${AGENTES_INSTALL_SETUP:-}" ]; then
-    case $AGENTES_INSTALL_SETUP in /*) ;; *) AGENTES_INSTALL_SETUP=$PWD/$AGENTES_INSTALL_SETUP ;; esac
-    [ -f "$AGENTES_INSTALL_SETUP" ] ||
-      die "AGENTES_INSTALL_SETUP is $AGENTES_INSTALL_SETUP, which isn't a file." \
+  # AGENTES_INSTALL_SETUP: its name before DougBot's, still read.
+  LOCAL_SETUP=${DOUGBOT_INSTALL_SETUP:-${AGENTES_INSTALL_SETUP:-}}
+  if [ -n "$LOCAL_SETUP" ]; then
+    case $LOCAL_SETUP in /*) ;; *) LOCAL_SETUP=$PWD/$LOCAL_SETUP ;; esac
+    [ -f "$LOCAL_SETUP" ] ||
+      die "DOUGBOT_INSTALL_SETUP is $LOCAL_SETUP, which isn't a file." \
         "Point it at a build of the setup (packages/setup/dist/index.js), or unset it."
-    SETUP=$AGENTES_INSTALL_SETUP
+    SETUP=$LOCAL_SETUP
   fi
 
   get_bun
@@ -318,7 +320,7 @@ Every other option goes to the setup, like --network local or --email skip (the 
 --help lists them). On Linux, --computer yes (this machine as your agents' computer) needs root:
 without it, this runs itself again with sudo. The guide: $GUIDE
 
-AGENTES_INSTALL_SETUP=<file> runs that build of the setup instead of the published one."
+DOUGBOT_INSTALL_SETUP=<file> runs that build of the setup instead of the published one."
 }
 
 die() {

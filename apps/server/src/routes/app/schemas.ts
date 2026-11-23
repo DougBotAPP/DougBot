@@ -554,7 +554,13 @@ export const Agent = z
         "Handles it had before a rename that still reach it (mentions, tools), so an old message's @ shows it (in the agent list and after an edit).",
     }),
     role: z.string(),
-    instructions: z.string(),
+    instructions: z.string().openapi({
+      description: "With `houseInstructions`, only the workspace's own additions to the Doug template's.",
+    }),
+    houseInstructions: z.boolean().openapi({
+      description:
+        "It runs with a Doug team template, whose text the server keeps to itself (docs/adr/doug-0063-protected-house-material.md).",
+    }),
     model: z.string(),
     ownerUserId: z.string().nullable(),
     hasCredential: z.boolean(),

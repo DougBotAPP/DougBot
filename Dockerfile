@@ -13,7 +13,9 @@ RUN install -d -o bun -g bun /data/files
 COPY . .
 RUN bun install --frozen-lockfile \
  && bun run --filter '@dougbot/web' build \
- && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
+ && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
+ && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
+# The runner under both its names (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md).
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js

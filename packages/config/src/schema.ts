@@ -232,12 +232,22 @@ export const envVars = {
       "Apply pending database migrations when the server starts. Disable only if you run migrations as a separate deployment step.",
     section: "Database",
   },
-  AGENTES_SECRET: {
+  DOUGBOT_SECRET: {
     schema: z.string().min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`"),
     description:
-      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up.",
+      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up. An older install's `AGENTES_SECRET` counts as this one.",
     section: "Security",
     example: "<output of openssl rand -base64 48>",
+    secret: true,
+  },
+  AGENTES_SECRET: {
+    schema: z
+      .string()
+      .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
+      .optional(),
+    description:
+      "The master secret under the original project's name, read when `DOUGBOT_SECRET` is unset, so an older install keeps its .env. The server reads both as one value: never set them to different ones.",
+    section: "Security",
     secret: true,
   },
   ALLOW_SIGNUP: {
@@ -688,12 +698,26 @@ export const envVars = {
     description:
       "Address of the Zim Mídia service, optional: image and video generation (Seedance, Kling, Veo, Nano Banana, GPT Image, Muse and others) paid from a credit wallet per workspace, topped up with Mercado Pago. With it and `ZIM_MEDIA_SECRET`, the workspace gets the Mídia page and agents get `generate_image` and `generate_video`. The provider keys and the wallet stay in that service; only this server calls it. Unset (default): no media generation anywhere.",
     section: "Connectors",
-    example: "https://mydoug.io/midia",
+    example: "https://media.example.com",
   },
   ZIM_MEDIA_SECRET: {
     schema: z.string().min(32, "must be at least 32 characters").optional(),
     description:
       "The secret this server signs its Zim Mídia calls with (HMAC, client `dougbot`). Goes with `ZIM_MEDIA_URL`; it never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
+  DOUG_TEAM_TEXTS: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Where this server gets the Doug team's texts at boot, optional (docs/adr/doug-0063-protected-house-material.md): each template's instructions and each house skill's body, which are not in the repository. An `https://` address answering the bundle as JSON (`{\"agents\": {handle: text}, \"skills\": {slug: text}}`, such as a private repository's raw file, read with `DOUG_TEAM_TEXTS_TOKEN`), a `.json` file of it, or a folder laid out as the material (`agents/<handle>.md`, `skills/<slug>/SKILL.md`). The texts stay in this server's memory and reach only the models' prompts. Unset (default): the Doug team is not offered.",
+    section: "Connectors",
+    example: "https://raw.githubusercontent.com/acme/doug-texts/main/texts.json",
+  },
+  DOUG_TEAM_TEXTS_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Bearer token for an `https://` `DOUG_TEAM_TEXTS` (a read-only token of the private repository that holds them). It never leaves this server.",
     section: "Connectors",
     secret: true,
   },
@@ -735,9 +759,9 @@ export const envVars = {
   WHATSAPP_HOOK_URL: {
     schema: z.url().optional(),
     description:
-      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://agentes:3000` with the compose file, so events never leave the machine. Empty: `PUBLIC_URL`.",
+      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://dougbot:3000` with the compose file, so events never leave the machine. Empty: `PUBLIC_URL`.",
     section: "Chat",
-    example: "http://agentes:3000",
+    example: "http://dougbot:3000",
   },
   PORTAL_WHATSAPP_TOKEN: {
     schema: z.string().min(24, "must be at least 24 characters").optional(),
@@ -1373,6 +1397,18 @@ export const envVars = {
       "Off by default: dougbot.app takes relayed feedback only once its `FEEDBACK_EMAIL` is set (docs/adr/doug-0044-dougbot-official-repo.md). On: what a person writes in the feedback form goes to the DougBot team, who make the app (`FEEDBACK_URL`), and the form says so. Only when someone presses Send, and only that message: their text, their name and address to answer them, the workspace's name, the app's version and the pictures they added, never a conversation (https://dougbot.app/docs/install-on-a-server#data). `false`: the apps show no form.",
     section: "Operator",
   },
+  BUG_REPORTS_ORG_ID: {
+    schema: z.uuid().optional(),
+    description:
+      "Unset by default. The workspace behind `/reportabug` (docs/adr/doug-0064-report-a-bug.md): whoever signs in there and sends a report joins it as a member and talks with `BUG_REPORTS_AGENT_ID` in their own DM. Make it a workspace only for this, whose members' base role reads nothing else. Needs `BUG_REPORTS_AGENT_ID`; with either unset the page says it isn't open here.",
+    section: "Operator",
+  },
+  BUG_REPORTS_AGENT_ID: {
+    schema: z.uuid().optional(),
+    description:
+      "Unset by default. The agent of `BUG_REPORTS_ORG_ID` that takes the reports from `/reportabug` (docs/adr/doug-0064-report-a-bug.md): its audience must take every member, and it fixes on its own computer and opens a pull request; merging stays an approval for a person.",
+    section: "Operator",
+  },
   FEEDBACK_INBOX: {
     schema: z.stringbool().default(true),
     description:
@@ -1600,4 +1636,8 @@ export const configSchema = z.object(
   },
 );
 
-export type Config = z.infer<typeof configSchema>;
+/**
+ * `AGENTES_SECRET` is always the master secret once loaded (`loadConfig` reads `DOUGBOT_SECRET` into it): the code keeps
+ * the original project's name, so merges from it stay clean.
+ */
+export type Config = Omit<z.infer<typeof configSchema>, "AGENTES_SECRET"> & { AGENTES_SECRET: string };

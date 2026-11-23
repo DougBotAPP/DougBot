@@ -110,9 +110,20 @@ describe("loadConfig", () => {
       expect(error).toBeInstanceOf(ConfigError);
       const issues = (error as ConfigError).issues.join("\n");
       expect(issues).toContain("DATABASE_URL is required");
-      expect(issues).toContain("AGENTES_SECRET is required");
+      expect(issues).toContain("DOUGBOT_SECRET is required");
       expect(issues).toContain("PORT:");
     }
+  });
+
+  test("the master secret under DougBot's name, or an older install's AGENTES_SECRET: one value", () => {
+    const secret = "d".repeat(48);
+    const { AGENTES_SECRET: _, ...bare } = valid;
+    expect(loadConfig({ ...bare, DOUGBOT_SECRET: secret }).AGENTES_SECRET).toBe(secret);
+    expect(loadConfig({ ...bare, AGENTES_SECRET: secret }).DOUGBOT_SECRET).toBe(secret);
+    expect(loadConfig({ ...bare, AGENTES_SECRET: secret, DOUGBOT_SECRET: secret }).AGENTES_SECRET).toBe(secret);
+    expect(() => loadConfig({ ...bare, AGENTES_SECRET: secret, DOUGBOT_SECRET: "e".repeat(48) })).toThrow(
+      /different values/,
+    );
   });
 
   test("rejects a short secret and a non-postgres URL", () => {

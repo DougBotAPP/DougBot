@@ -256,7 +256,7 @@ describe("refusals in the phone's words", () => {
     expect(socialRefusalText(pt, { code: "OAUTH_LINK_ERROR", message: "unable to link account" }, true)).toBe(
       pt("mobile.auth.social.failed"),
     );
-    expect(socialRefusalText(pt, { code: "SIGNUP_CLOSED" }, true)).toBe(pt("auth.flow.closedLead"));
+    expect(socialRefusalText(pt, { code: "SIGNUP_CLOSED" }, true)).toBe(pt("auth.flow.closedRefused"));
     expect(socialRefusalText(pt, { code: "EARLY_ACCESS_EMAIL_UNVERIFIED" }, true)).toBe(
       pt("auth.earlyAccess.unverified"),
     );

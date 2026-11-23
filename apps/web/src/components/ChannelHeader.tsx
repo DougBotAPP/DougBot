@@ -1,16 +1,25 @@
-import type { Agent, Channel, Member } from "@dougbot/client";
+import type { Agent, Channel, Member, PortalClientSummary } from "@dougbot/client";
+import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
-import { Icon } from "@dougbot/ui";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
+import { Icon, MenuCheckboxItem, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChannelPinsButton } from "@/components/ChannelPins";
 import { QueueButton } from "@/components/ComputerQueue";
+import { ConversationPill } from "@/components/ConversationPill";
 import { useChannelMenu } from "@/components/entity-menus";
-import { NavToggle } from "@/components/NavDrawer";
+import { NavBack } from "@/components/NavDrawer";
+import { useOrg } from "@/components/org-context";
 import { ChannelPhoto } from "@/components/ProfilePhoto";
-import { HeaderSearch } from "@/components/search/HeaderSearch";
+import { usePortalOn } from "@/components/SidebarSetup";
+import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
+import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
-import { CallButton } from "@/live-voice/LiveVoice";
 import "./channel-header.css";
 
 /**
@@ -45,59 +54,194 @@ export function ChannelHeader({
   membersOpen: boolean;
   onMembers: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { org, me } = useOrg();
+  const search = useHeaderSearch();
+  const [opened, setOpened] = useState<"threads" | "pins" | null>(null);
+  const client = usePortalClientOf(channel);
   const channelEntries = useChannelMenu();
+  // The mock's header (docs/adr/doug-0055-redesign-vidro.md): two of its agents' faces, and who is in it under the
+  // name ("Rosa, Sony, Doug, você e Bruno"), the agents first; the topic is the name's tooltip and the details'.
+  // The team's agents first, the Doug after them (the mock's "Rosa, Sony, Doug…" and its two faces, Rosa's and Sony's).
+  const team = [...agents.filter((a) => !isRightHand(a)), ...agents.filter((a) => isRightHand(a))];
+  const faces = channel.icon ? [] : team.slice(0, 2);
+  const names = [
+    ...team.map((a) => shownName(a.name)),
+    ...people.map((p) => (p.userId === me.user.id ? t("common.you") : p.name)),
+  ];
+  const shownNames = names.length > 5 ? [...names.slice(0, 4), `+${names.length - 4}`] : names;
+  const who = names.length
+    ? new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" }).format(shownNames)
+    : null;
   const settings = t("shell.sidebarMenu.channelSettings");
   const total = people.length + agents.length;
   return (
     <header className="channel__header">
-      <NavToggle />
+      <NavBack />
       <div className="ac-actline channel__line">
         <div className="channel__head-text" {...entityMenu(() => channelEntries(channel))}>
-          <h1 className="channel__title" title={channel.displayName ? `#${channel.name}` : undefined}>
+          {faces.length > 0 && (
+            <span className="channel__faces" aria-hidden="true">
+              {faces.map((a) => (
+                <AgentAvatar key={a.id} agentId={a.id} name={shownName(a.name)} size="sm" />
+              ))}
+            </span>
+          )}
+          <h1
+            className="channel__title"
+            title={
+              [channel.displayName ? `#${channel.name}` : null, channel.topic].filter(Boolean).join(" · ") || undefined
+            }
+          >
             {channel.icon ? (
               <ChannelPhoto icon={channel.icon} size={20} className="channel__title-photo" />
             ) : (
-              <Icon name="channel" className="channel__title-hash" />
+              faces.length === 0 && <Icon name="channel" className="channel__title-hash" />
             )}
             <span>{channelTitle(channel)}</span>
           </h1>
-          {channel.topic && (
-            <span className="channel__topic">
-              <span>{channel.topic}</span>
+          {who ? (
+            <span className="channel__topic channel__who">
+              <span>{who}</span>
             </span>
+          ) : (
+            channel.topic && (
+              <span className="channel__topic">
+                <span>{channel.topic}</span>
+              </span>
+            )
           )}
         </div>
         <div className="channel__acts">
           <QueueButton machineId={queueMachine} />
-          {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />}
-          {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
-          {/* A voice room with the people and agents here (ADR doug-0006). */}
-          {isMember && <CallButton channelId={channel.id} title={`#${channelTitle(channel)}`} agents={agents} />}
-          <button
-            type="button"
-            className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__cog"
-            aria-label={settings}
-            title={settings}
-            onClick={onDetails}
-          >
-            <Icon name="cog" />
-          </button>
-          {total > 0 && (
-            <button
-              type="button"
-              className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__members-toggle"
-              aria-label={t("channel.membersButton", { count: total })}
-              aria-pressed={membersOpen}
-              title={t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
-              onClick={onMembers}
-            >
-              <Icon name="members" />
-            </button>
+          {/* The mock's header (docs/adr/doug-0055-redesign-vidro.md): a client's group shows its portal and its
+              Cronograma, then the glass pill; threads, pins, the group's settings, members and the search are in its
+              "···" (nothing lost, moved), opening where their icons did. */}
+          {client && (
+            <>
+              <Link
+                to="/org/$orgId/portal"
+                params={{ orgId: org.id }}
+                search={{ client: client.client }}
+                className="vd-headpill"
+              >
+                <Icon name="portalHouse" size={16} />
+                {t("places.header.portal")}
+              </Link>
+              <Link
+                to="/org/$orgId/portal"
+                params={{ orgId: org.id }}
+                search={{ client: client.client, tab: "plan" }}
+                className="vd-headpill"
+              >
+                <Icon name="issues" size={16} />
+                {t("places.header.plan")}
+              </Link>
+            </>
+          )}
+          {isMember && (
+            <ChannelThreadsButton
+              channelId={channel.id}
+              channelName={channel.name}
+              control={{ open: opened === "threads", onOpenChange: (o) => setOpened(o ? "threads" : null) }}
+            />
+          )}
+          {isMember && (
+            <ChannelPinsButton
+              channelId={channel.id}
+              channelName={channel.name}
+              control={{ open: opened === "pins", onOpenChange: (o) => setOpened(o ? "pins" : null) }}
+            />
           )}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
+          {isMember ? (
+            <ConversationPill
+              channelId={channel.id}
+              more={
+                <>
+                  <MenuSeparator />
+                  {/* After the menu has closed and handed the focus back to "···": then the field takes it. */}
+                  <MenuItem icon="search" onSelect={() => focusSearchSoon(search?.field)}>
+                    {t("places.header.search")}
+                  </MenuItem>
+                  <MenuItem icon="thread" onSelect={() => setOpened("threads")}>
+                    {t("threads.popover.title")}
+                  </MenuItem>
+                  <MenuItem icon="pin" onSelect={() => setOpened("pins")}>
+                    {t("channel.header.pins")}
+                  </MenuItem>
+                  {total > 0 && (
+                    // Its count as the icon had it, checked while the column shows; after the menu closes and gives
+                    // the focus back to "···", so the phone's sheet returns it there.
+                    <MenuCheckboxItem
+                      icon="members"
+                      checked={membersOpen}
+                      closes
+                      onCheckedChange={() => setTimeout(onMembers, 0)}
+                    >
+                      {t("channel.membersButton", { count: total })}
+                    </MenuCheckboxItem>
+                  )}
+                  <MenuItem icon="cog" onSelect={() => setTimeout(onDetails, 0)}>
+                    {settings}
+                  </MenuItem>
+                </>
+              }
+            />
+          ) : (
+            <>
+              <button
+                type="button"
+                className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__cog"
+                aria-label={settings}
+                title={settings}
+                onClick={onDetails}
+              >
+                <Icon name="cog" />
+              </button>
+              {total > 0 && (
+                <button
+                  type="button"
+                  className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__members-toggle"
+                  aria-label={t("channel.membersButton", { count: total })}
+                  aria-pressed={membersOpen}
+                  title={t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
+                  onClick={onMembers}
+                >
+                  <Icon name="members" />
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
     </header>
+  );
+}
+
+/** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so a client
+ * whose name or key the group's name holds ("Café Aurora" in #cafe-aurora); none where the portal is off or nothing
+ * matches, and then the header shows no pills.
+ */
+function usePortalClientOf(channel: Channel): PortalClientSummary | null {
+  const { org } = useOrg();
+  const on = usePortalOn();
+  const overview = usePortalOverview(org.id, on);
+  if (!on) return null;
+  const here = [plain(channel.name), plain(channelTitle(channel))];
+  return (
+    (overview.data?.clients ?? []).find((c) => {
+      const keys = [plain(c.client), plain(c.name ?? "")].filter((k) => k.length >= 3);
+      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
+    }) ?? null
   );
 }

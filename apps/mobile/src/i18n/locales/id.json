@@ -86,6 +86,14 @@
       "scan": "Pindai kode QR",
       "where": "Di komputer: fotomu › {{settings}} › {{pair}}",
       "email": "Masuk dengan email"
+    },
+    "where": {
+      "title": "Hai. Di mana DougBot-mu?",
+      "lead": "Bisa diubah nanti.",
+      "cloud": "Di server Doug",
+      "cloudText": "Cara paling mudah. Kami urus semuanya.",
+      "own": "Saya punya server sendiri",
+      "ownText": "Server perusahaanmu, atau yang kamu pasang sendiri."
     }
   },
   "org": {

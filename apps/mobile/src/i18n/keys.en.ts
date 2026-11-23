@@ -105,6 +105,15 @@ export const mobileEn = {
       where: "On the computer: your photo › {{settings}} › {{pair}}",
       email: "Sign in with email",
     },
+    /** The first question on a new phone, before the QR code and the e-mail (asked once). */
+    where: {
+      title: "Hi. Where is your DougBot?",
+      lead: "You can change it later.",
+      cloud: "On Doug's server",
+      cloudText: "The easiest way. We take care of everything.",
+      own: "I have my own server",
+      ownText: "Your company's, or one you installed.",
+    },
   },
   org: {
     noneTitle: "You're not in a workspace yet",

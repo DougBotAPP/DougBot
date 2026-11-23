@@ -16,7 +16,7 @@ const UPSTREAM = "agentes.chat";
 
 const ours = (sample: EmailTemplate): EmailTemplate =>
   JSON.parse(
-    JSON.stringify(sample).replaceAll("https://agentes.chat", HOME).replaceAll("@agentes.chat", "@zimcontent.com"),
+    JSON.stringify(sample).replaceAll("https://agentes.chat", HOME).replaceAll("@agentes.chat", "@dougbot.app"),
   ) as EmailTemplate;
 
 /** What a person reads of an HTML email: its text and the words read aloud for a picture, never an address. */
