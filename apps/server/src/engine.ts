@@ -948,6 +948,8 @@ export function buildEngine(o: EngineOptions) {
       config.EMPIRIO_API_KEY && adapters.zimMedia
         ? { apiKey: config.EMPIRIO_API_KEY, media: adapters.zimMedia, open: bunHouseSocket }
         : null,
+    // One OpenAI key for voice messages and GPT-Live calls: the one saved in Settings › Voice messages.
+    sharedOpenAiKey: speech.openaiKey,
     pickWithSmallModel: async (orgId, system, prompt) => {
       const model = await smallModelFor({ db, gateway }, orgId, smallModels);
       if (!model) return null;
