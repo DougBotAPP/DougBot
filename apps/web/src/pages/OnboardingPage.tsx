@@ -52,6 +52,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LanguageSelect } from "@/components/LanguageSelect";
+import { localePatch, rememberLocale } from "@/i18n";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -728,6 +730,14 @@ export function OnboardingPage() {
         <div className="onb__top">
           <span className="onb__brand">
             <Logo size={22} />
+          </span>
+          {/* The language, from the first screen: the onboarding's words are the team's first impression. */}
+          <span className="onb__lang">
+            <LanguageSelect
+              signedIn
+              align={phone ? "end" : "start"}
+              onPick={(choice) => void api.account.updateMe(localePatch(choice)).catch(() => rememberLocale(choice, true))}
+            />
           </span>
           <Menu
             align={phone ? "end" : "start"}
