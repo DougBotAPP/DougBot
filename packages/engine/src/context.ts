@@ -72,6 +72,7 @@ import { seatState } from "./right-hand-seats";
 import { RONDA_EVENT, rondaEventText } from "./ronda-changes";
 import { isRoutineRoomKey, type RoutineBrief, routineAccessOf, routineBriefOf, routineReportOf } from "./routine-brief";
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
+import { SET_GOAL_LINE } from "./run-goal";
 import { othersHere } from "./run-inbox";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
@@ -644,6 +645,8 @@ export async function buildRunContext(
     work?: boolean;
     /** `say_now` is available and people read this conversation as it goes (ADR 0207): one line before slow work. */
     sayNow?: boolean;
+    /** `set_goal` is listed (docs/adr/doug-0042-goal-of-the-work.md): the goal before work of more than two steps. */
+    goal?: boolean;
     /** `show_block` and `start_poll` are available: when to use them (a routine's run is refused them). */
     blocks?: boolean;
     /**
@@ -1149,7 +1152,7 @@ export async function buildRunContext(
     {
       text: [
         options.toolsAvailable
-          ? `${howYouWork(agent.approvalsLevel, personal)}\n${finishWhatYouStart(Boolean(options.followUp))}${options.sayNow ? `\n${SAY_NOW_LINE}` : ""}${options.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
+          ? `${howYouWork(agent.approvalsLevel, personal)}\n${finishWhatYouStart(Boolean(options.followUp))}${options.sayNow ? `\n${SAY_NOW_LINE}` : ""}${options.goal ? `\n${SET_GOAL_LINE}` : ""}${options.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
           : "",
         [
           "# How to reply",
