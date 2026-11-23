@@ -2319,7 +2319,7 @@ export const ptBR = {
       night: "Doug",
       moon: "Boa noite",
       sky: "Branco",
-      peekNight: "Espiando",
+      peekNight: "De frente",
       peekSky: "Piscadinha",
     },
   },

@@ -222,8 +222,8 @@ function trayColorPng(): Uint8Array {
   return png(rounded(iconSvg({ ...SHIPPED_ICON, pose: "peek" })), 64);
 }
 
-/** The official logo: the shipped icon in the peek pose. */
-const OFFICIAL_ICON = { ...SHIPPED_ICON, pose: "peek" as const };
+/** The official logo: the shipped icon, which peeks. */
+const OFFICIAL_ICON = SHIPPED_ICON;
 
 /* ---------- App icon (ADR 0179): the Doug's app icons (apps/mobile/src/brand/doug-icons.js) ---------- */
 
