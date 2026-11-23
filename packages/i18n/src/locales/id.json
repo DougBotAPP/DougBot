@@ -21314,7 +21314,15 @@
     "you": "Anda",
     "working": "{{name}} sedang mengerjakannya…",
     "conversation": "Percakapan Anda dengan {{name}}",
-    "filesSent": "File terlampir: {{n}}"
+    "filesSent": "File terlampir: {{n}}",
+    "sessions": "Sesi",
+    "newSession": "Sesi baru",
+    "current": "Saat ini",
+    "untitled": "Sesi tanpa judul",
+    "earlier": "Sesi sebelumnya. Lanjutkan untuk menulis di sana lagi.",
+    "reopen": "Lanjutkan sesi ini",
+    "backToCurrent": "Kembali ke sesi saat ini",
+    "pullRequest": "PR #{{n}}"
   },
   "feedback": {
     "mark": "Beta",

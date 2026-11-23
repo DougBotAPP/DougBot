@@ -22451,7 +22451,15 @@
     "you": "Tú",
     "working": "{{name}} está trabajando en esto…",
     "conversation": "Tu conversación con {{name}}",
-    "filesSent": "Archivos adjuntos: {{n}}"
+    "filesSent": "Archivos adjuntos: {{n}}",
+    "sessions": "Sesiones",
+    "newSession": "Nueva sesión",
+    "current": "Actual",
+    "untitled": "Sesión sin título",
+    "earlier": "Una sesión anterior. Continúala para volver a hablar en ella.",
+    "reopen": "Continuar esta sesión",
+    "backToCurrent": "Volver a la actual",
+    "pullRequest": "PR #{{n}}"
   },
   "feedback": {
     "mark": "Beta",

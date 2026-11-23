@@ -21793,7 +21793,15 @@
     "you": "Sen",
     "working": "{{name}} üzerinde çalışıyor…",
     "conversation": "{{name}} ile konuşman",
-    "filesSent": "Ekli dosyalar: {{n}}"
+    "filesSent": "Ekli dosyalar: {{n}}",
+    "sessions": "Oturumlar",
+    "newSession": "Yeni oturum",
+    "current": "Geçerli",
+    "untitled": "Başlıksız oturum",
+    "earlier": "Önceki bir oturum. Orada yeniden yazmak için devam ettirin.",
+    "reopen": "Bu oturuma devam et",
+    "backToCurrent": "Geçerli oturuma dön",
+    "pullRequest": "PR #{{n}}"
   },
   "feedback": {
     "mark": "Beta",
