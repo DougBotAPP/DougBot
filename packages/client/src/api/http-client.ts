@@ -92,6 +92,7 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugDeskPeer,
   BugReportDesk,
   CalendarEvent,
   CalendarRange,
@@ -847,6 +848,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       bugReportDesk: () => nullOn(404, () => request<BugReportDesk>("/api/app/bug-reports")),
       openBugReport: () => request<OpenedBugReport>("/api/app/bug-reports", { json: {} }),
       bugReportPulls: () => request<ReportPulls>("/api/app/bug-reports/pulls"),
+      bugDeskNow: async () => (await request<{ peers: BugDeskPeer[] }>("/api/app/bug-reports/now")).peers,
       claimBugInvite: (token) =>
         request<{ outcome: "joined" | "member" }>("/api/app/bug-reports/invites/claim", { json: { token } }),
       uploadFeedbackFile: (file) => {

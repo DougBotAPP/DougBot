@@ -36,6 +36,7 @@ import { signOutByHand } from "@/hooks/useSignOut";
 import { RealtimeProvider, useStreams } from "@/realtime/context";
 import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
 import { ReportTour, useTour } from "./report-bug/ReportTour";
+import { TeamNow } from "./report-bug/TeamNow";
 import "./report-bug.css";
 
 interface Picked {
@@ -553,7 +554,8 @@ export function ReportBugPage() {
   const pullsQuery = useQuery({
     queryKey: ["bug-report-pulls"],
     queryFn: () => api.system.bugReportPulls(),
-    enabled: Boolean(conversation),
+    // A member reads it before the first report too: the panel's versions come with it.
+    enabled: Boolean(conversation || desk.data?.member),
     refetchInterval: 60_000,
   });
   const pullsKey = pulls.map((p) => p.n).join(",");
@@ -732,6 +734,7 @@ export function ReportBugPage() {
           <span>{t("bugReport.newSession")}</span>
         </button>
         <div className="t3-side__list">{sessionList}</div>
+        {desk.data?.member && <TeamNow agentName={desk.data.agent.name} />}
         {me && (
           <div className="t3-side__me">
             <span className="t3-side__avatar" aria-hidden="true">

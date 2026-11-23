@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, isNull, like, lt, or, schema } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, gt, inArray, isNotNull, isNull, like, lt, or, schema } from "@dougbot/db";
 import { caches } from "./cache";
+import { currentSessionTitle } from "./conversation-sessions";
 import { openDm, personAgentDmKey } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { can, getMembership, joinOrganization, type Membership, removeMember } from "./organizations";
 
-const { agents, bugReportInvites, channels, messages, organizationMembers, organizations, users } = schema;
+const { agentRuns, agents, bugReportInvites, channels, messages, organizationMembers, organizations, users } = schema;
 
 /**
  * Report a bug (docs/adr/doug-0064-report-a-bug.md): `/reportabug` is a door into one workspace the operator set aside
@@ -342,7 +343,10 @@ export function clearAndroidApkSeen() {
   apkSeen = null;
 }
 
-/** The person who came in through an invitation opened the page: their "last seen", written at most every 5 minutes. */
+/** How often a partner's "last seen" is written: the page asks who is on every 30 s, so a minute keeps it fresh. */
+const SEEN_EVERY_MS = 60_000;
+
+/** The person who came in through an invitation has the page open: their "last seen", written at most once a minute. */
 export async function touchBugReporter(db: Database, desk: BugReportDesk, userId: string, now = new Date()) {
   await db
     .update(bugReportInvites)
@@ -352,7 +356,10 @@ export async function touchBugReporter(db: Database, desk: BugReportDesk, userId
         eq(bugReportInvites.orgId, desk.orgId),
         eq(bugReportInvites.usedByUserId, userId),
         isNull(bugReportInvites.revokedAt),
-        or(isNull(bugReportInvites.lastSeenAt), lt(bugReportInvites.lastSeenAt, new Date(now.getTime() - 5 * 60_000))),
+        or(
+          isNull(bugReportInvites.lastSeenAt),
+          lt(bugReportInvites.lastSeenAt, new Date(now.getTime() - SEEN_EVERY_MS)),
+        ),
       ),
     );
 }
@@ -457,4 +464,92 @@ export async function revokeBugInvite(
     }
   }
   return { revoked: true, removed };
+}
+
+/** Seen this recently, a partner is on the page now (it asks every 30 s, and writes "last seen" once a minute). */
+export const ON_NOW_MS = 3 * 60_000;
+
+/**
+ * Another partner developer on the page now (docs/adr/doug-0064-report-a-bug.md, addendum "who else is on"): their name
+ * and what they work on, their current session's title (its first line, or its summary's once written), and whether
+ * the agent is at work on it. Never their conversation itself.
+ */
+export interface BugDeskPeer {
+  id: string;
+  name: string;
+  title: string | null;
+  working: boolean;
+  seenAt: string;
+}
+
+/** The other partners on the page now, the most recently seen first. */
+export async function bugDeskNow(
+  db: Database,
+  desk: BugReportDesk,
+  userId: string,
+  now = new Date(),
+): Promise<BugDeskPeer[]> {
+  const rows = await db
+    .select({ id: users.id, name: users.name, seenAt: bugReportInvites.lastSeenAt })
+    .from(bugReportInvites)
+    .innerJoin(users, eq(users.id, bugReportInvites.usedByUserId))
+    .innerJoin(
+      organizationMembers,
+      and(eq(organizationMembers.orgId, desk.orgId), eq(organizationMembers.userId, bugReportInvites.usedByUserId)),
+    )
+    .where(
+      and(
+        eq(bugReportInvites.orgId, desk.orgId),
+        isNull(bugReportInvites.revokedAt),
+        isNotNull(bugReportInvites.lastSeenAt),
+        gt(bugReportInvites.lastSeenAt, new Date(now.getTime() - ON_NOW_MS)),
+      ),
+    )
+    .orderBy(desc(bugReportInvites.lastSeenAt));
+  const peers = rows.filter((r) => r.id !== userId);
+  if (peers.length === 0) return [];
+  const dms = await db
+    .select({ id: channels.id, dmKey: channels.dmKey })
+    .from(channels)
+    .where(
+      and(
+        eq(channels.orgId, desk.orgId),
+        inArray(
+          channels.dmKey,
+          peers.map((p) => personAgentDmKey(p.id, desk.agentId)),
+        ),
+      ),
+    );
+  const dmOf = new Map(dms.map((d) => [d.dmKey, d.id]));
+  const dmIds = dms.map((d) => d.id);
+  const busy =
+    dmIds.length > 0
+      ? await db
+          .selectDistinct({ channelId: agentRuns.channelId })
+          .from(agentRuns)
+          .where(
+            and(
+              eq(agentRuns.orgId, desk.orgId),
+              eq(agentRuns.agentId, desk.agentId),
+              inArray(agentRuns.channelId, dmIds),
+              inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"]),
+            ),
+          )
+      : [];
+  const working = new Set(busy.map((b) => b.channelId));
+  // The first name alone: enough to know who is on, and less of the account shown to the others.
+  const shortName = (name: string) => name.trim().split(/\s+/)[0] || name;
+  return Promise.all(
+    peers.map(async (p): Promise<BugDeskPeer> => {
+      const channelId = dmOf.get(personAgentDmKey(p.id, desk.agentId)) ?? null;
+      const title = channelId ? await currentSessionTitle(db, desk.orgId, channelId) : null;
+      return {
+        id: p.id,
+        name: shortName(p.name),
+        title,
+        working: channelId !== null && working.has(channelId),
+        seenAt: (p.seenAt ?? now).toISOString(),
+      };
+    }),
+  );
 }
