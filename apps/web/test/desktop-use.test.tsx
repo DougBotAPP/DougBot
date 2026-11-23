@@ -120,7 +120,7 @@ describe("whether agents can use apps on their desktops", () => {
     await page(off);
     expect(card().textContent).toContain("Desligado");
     expect(card().querySelector(".machine-command code")?.textContent).toBe(
-      "agentes-runner tools enable desktop && agentes-runner tools enable commands",
+      "dougbot-runner tools enable desktop && dougbot-runner tools enable commands",
     );
 
     // Someone else's computer: one ask for both switches, never two buttons that say the same.

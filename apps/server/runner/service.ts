@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { DEFAULT_AGENT_UID_RANGE, pairedConfig, runnerHome, updateConfig } from "./config";
 import { thisRunner } from "./launch";
+import { RUNNER_COMMAND } from "./names";
 import type { ScopeKind } from "./scope-gate";
 import { xmlEscape } from "./xml";
 
-export const SERVICE_NAME = "agentes-runner";
+export const SERVICE_NAME = RUNNER_COMMAND;
 export const LAUNCHD_LABEL = "chat.agentes.runner";
 export const WINDOWS_TASK = "agentes-runner";
 export const SYSTEM_UNIT_PATH = `/etc/systemd/system/${SERVICE_NAME}.service`;
@@ -630,7 +631,7 @@ export function installSystemService(io: SystemServiceIo): number {
   }
   if (!start) print(`Installed ${file} (not started).`);
   else if (!paired) {
-    print(`Installed ${file}. Connect this computer first (agentes-runner pair --server <url>), then start it:`);
+    print(`Installed ${file}. Connect this computer first (${RUNNER_COMMAND} pair --server <url>), then start it:`);
     print(`  systemctl enable --now ${SERVICE_NAME}`);
   } else {
     print(startedLine(file, asks ? "asked" : "started"));

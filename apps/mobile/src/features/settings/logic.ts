@@ -456,10 +456,10 @@ export function reduceTexts(
 
 /** "Para liberar mais": the command that allows a folder, as the administrator in system mode (ADR 0057). */
 export const grantCommand = (m: Pick<Machine, "mode">, path: string, agent: string) =>
-  `${m.mode === "system" ? "sudo " : ""}agentes-runner folders allow ${path} --agent ${agent}`;
+  `${m.mode === "system" ? "sudo " : ""}dougbot-runner folders allow ${path} --agent ${agent}`;
 
 /** Both switches apps on the agents' screens need, turned on at the computer (ADR 0062). */
-export const DESKTOP_TURN_ON = "agentes-runner tools enable desktop && agentes-runner tools enable commands";
+export const DESKTOP_TURN_ON = "dougbot-runner tools enable desktop && dougbot-runner tools enable commands";
 
 // ── Armazenamento ───────────────────────────────────────────────────────────
 

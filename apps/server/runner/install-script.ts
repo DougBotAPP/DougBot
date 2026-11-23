@@ -117,7 +117,9 @@ export const GOOGLE_APT = {
    * A systemd timer (`.timer`, `.service`) upgrading Chrome alone every 6 hours, written only when the installer
    * installed Chrome: a Debian without unattended upgrades would otherwise never update it.
    */
-  updates: "/etc/systemd/system/agentes-chrome-update",
+  updates: "/etc/systemd/system/dougbot-chrome-update",
+  /** Its name before the DougBot name: a computer that has it keeps it, so it never gets two. */
+  updatesBefore: "/etc/systemd/system/agentes-chrome-update",
   /** `--desktop`: hides Chrome's own menu entry, so the agents' menus don't offer a second Chrome on the default profile. */
   desktopEntry: "/usr/local/share/applications/google-chrome.desktop",
 } as const;
@@ -258,6 +260,7 @@ CHROME_KEYRING=${shQuote(GOOGLE_APT.keyring)}
 CHROME_SOURCES=${shQuote(GOOGLE_APT.sources)}
 CHROME_URI=${shQuote(GOOGLE_APT.uri)}
 CHROME_UPDATES=${shQuote(GOOGLE_APT.updates)}
+if [ -f ${shQuote(`${GOOGLE_APT.updatesBefore}.timer`)} ]; then CHROME_UPDATES=${shQuote(GOOGLE_APT.updatesBefore)}; fi
 CHROME_DESKTOP=${shQuote(GOOGLE_APT.desktopEntry)}
 CHROME_NEEDED=${shQuote(CHROME_NEEDED)}
 
@@ -333,7 +336,7 @@ start_frame() {
 
 # Downloads the runner to $BUNDLE and writes $LAUNCHER (home $RUNNER_HOME, runtime $RUNTIME).
 get_runner() {
-  t_run "Downloading the runner from $SERVER" download "$SERVER/runner/agentes-runner.mjs" "$BUNDLE.download" || {
+  t_run "Downloading the runner from $SERVER" download "$SERVER/runner/\${BUNDLE##*/}" "$BUNDLE.download" || {
     t_tail "$T_LOG"
     die "download failed"
   }
@@ -351,8 +354,8 @@ get_runner() {
   } > "$LAUNCHER.new"
   chmod 755 "$LAUNCHER.new"
   mv -f "$LAUNCHER.new" "$LAUNCHER"
-  # The command under DougBot's name, beside the one every installed computer already has.
-  ln -sf "\${LAUNCHER##*/}" "\${LAUNCHER%/*}/dougbot-runner"
+  # The command under DougBot's name, beside the one a computer installed under the earlier names already has.
+  if [ "\${LAUNCHER##*/}" != dougbot-runner ]; then ln -sf "\${LAUNCHER##*/}" "\${LAUNCHER%/*}/dougbot-runner"; fi
   t_step "The runner, from $SERVER"
 }
 
@@ -922,9 +925,14 @@ install_system() {
 }
 
 install_user() {
-  RUNNER_HOME="\${AGENTES_RUNNER_HOME:-$HOME/.agentes-runner}"
-  BUNDLE="$RUNNER_HOME/agentes-runner.mjs"
-  LAUNCHER="$RUNNER_HOME/bin/agentes-runner"
+  # DougBot's names on Linux (runner/names.ts); the earlier ones where a runner already has them, and on a Mac, whose
+  # desktop app finds a runner there.
+  NAMES=dougbot
+  if [ "$(uname -s)" != Linux ] || [ -d "$HOME/.agentes-runner" ]; then NAMES=agentes; fi
+  if [ -n "\${AGENTES_RUNNER_HOME:-}" ] && [ -f "$AGENTES_RUNNER_HOME/agentes-runner.mjs" ]; then NAMES=agentes; fi
+  RUNNER_HOME="\${AGENTES_RUNNER_HOME:-$HOME/.$NAMES-runner}"
+  BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"
+  LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"
   if [ -f "$RUNNER_HOME/config.json" ] && grep -q '"managedBy": *"desktop"' "$RUNNER_HOME/config.json" 2>/dev/null; then
     die "this computer is connected by the DougBot desktop app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
   fi

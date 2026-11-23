@@ -29,7 +29,7 @@ describe("a computer too old for something says how it gets its update", () => {
       new RunnerOutdatedError("Workspace", true, managed).message,
     ]) {
       expect(line).toContain("It updates by itself, so try again later.");
-      expect(line).not.toContain("agentes-runner update");
+      expect(line).not.toContain("dougbot-runner update");
     }
   });
 
@@ -37,14 +37,14 @@ describe("a computer too old for something says how it gets its update", () => {
     for (const s of [status({ executors: { mode: "system" } }), status({ kind: "host" })]) {
       const line = said(claudeCodeAvailability(s));
       expect(line).toContain("running the install command again, as root");
-      expect(line).not.toContain("agentes-runner update");
+      expect(line).not.toContain("dougbot-runner update");
     }
   });
 
   test("a connected computer: its owner runs the update command", () => {
     expect(said(claudeCodeAvailability(status({ kind: "connected" })))).toContain(
-      "Its owner updates the agentes app there, or runs `agentes-runner update`.",
+      "Its owner updates the DougBot desktop app there, or runs `dougbot-runner update`.",
     );
-    expect(new RunnerOutdatedError("MacBook", false, null).message).toContain("`agentes-runner update`");
+    expect(new RunnerOutdatedError("MacBook", false, null).message).toContain("`dougbot-runner update`");
   });
 });

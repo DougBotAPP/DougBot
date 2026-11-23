@@ -438,7 +438,7 @@ describe("Quem pensa (its dialog)", () => {
     r = await reason({ name: "Servidor", os: "linux" });
     expect(r.text).toContain("Atualize o app do DougBot no Servidor para ligar daqui.");
     expect(r.text).toContain("Prefiro no Terminal");
-    expect(r.d.textContent).toContain("sudo agentes-runner tools enable claude");
+    expect(r.d.textContent).toContain("sudo dougbot-runner tools enable claude");
   });
 });
 

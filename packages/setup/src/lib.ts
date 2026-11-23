@@ -1154,7 +1154,21 @@ export const simpleUserOn = (exists: (path: string) => boolean) =>
   exists(`/home/${LEGACY_SIMPLE_USER}/.agentes-runner`) ? LEGACY_SIMPLE_USER : SIMPLE_USER_NAME;
 export const SIMPLE_USER = simpleUserOn(existsSync);
 export const SIMPLE_HOME = `/home/${SIMPLE_USER}`;
-export const SIMPLE_RUNNER_HOME = `${SIMPLE_HOME}/.agentes-runner`;
+/**
+ * The runner's names: DougBot's on a Linux computer the installer sets up now; the earlier ones where a runner already
+ * runs under them (its home, its service and every computer the desktop app finds keep them). The runner picks the
+ * same by the name of its own file (`apps/server/runner/names.ts`).
+ */
+export const RUNNER_NAMES = {
+  dougbot: { command: "dougbot-runner", dir: ".dougbot-runner", bundle: "dougbot-runner.mjs" },
+  legacy: { command: "agentes-runner", dir: ".agentes-runner", bundle: "agentes-runner.mjs" },
+} as const;
+export type RunnerNames = (typeof RUNNER_NAMES)[keyof typeof RUNNER_NAMES];
+/** In a Linux home, DougBot's unless the earlier runner's folder is there. */
+export const runnerNamesIn = (home: string, exists: (path: string) => boolean): RunnerNames =>
+  exists(join(home, RUNNER_NAMES.legacy.dir)) ? RUNNER_NAMES.legacy : RUNNER_NAMES.dougbot;
+export const SIMPLE_RUNNER_NAMES = runnerNamesIn(SIMPLE_HOME, existsSync);
+export const SIMPLE_RUNNER_HOME = `${SIMPLE_HOME}/${SIMPLE_RUNNER_NAMES.dir}`;
 export const SIMPLE_TOKEN_FILE = `${SIMPLE_HOME}/${HOST_TOKEN_FILE}`;
 
 /** What the question about simple mode says: why not each agent its own user, and what sharing one means. */
@@ -1380,29 +1394,42 @@ export function decideComputer(p: {
   };
 }
 
-/** The service that runs agents here: its unit or launchd plist, and its runner, as the computers' installer puts them. */
-export const HOST_SERVICE = "agentes-runner";
+/**
+ * The service that runs agents here: its unit or launchd plist, and its runner, as the computers' installer puts them.
+ * On a Mac and in system mode, the earlier names (`RUNNER_NAMES`); in simple mode, `computerFiles` says.
+ */
+export const HOST_SERVICE: string = RUNNER_NAMES.legacy.command;
 export const HOST_LAUNCHD_LABEL = "chat.agentes.runner";
 /** The root runner's home on Linux: a computer connected in system mode has its token in its config.json. */
 export const SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
 
-export function computerFiles(mac: boolean, home: string, runnerHome: string, simple = false) {
+export function computerFiles(
+  mac: boolean,
+  home: string,
+  runnerHome: string,
+  simple = false,
+  names: RunnerNames = SIMPLE_RUNNER_NAMES,
+) {
   if (simple) {
+    const runner = `${SIMPLE_HOME}/${names.dir}`;
     return {
-      service: `${SIMPLE_HOME}/.config/systemd/user/${HOST_SERVICE}.service`,
-      bundle: `${SIMPLE_RUNNER_HOME}/agentes-runner.mjs`,
-      command: `${SIMPLE_RUNNER_HOME}/bin/agentes-runner`,
+      unit: names.command as string,
+      service: `${SIMPLE_HOME}/.config/systemd/user/${names.command}.service`,
+      bundle: `${runner}/${names.bundle}`,
+      command: `${runner}/bin/${names.command}`,
       log: null,
     };
   }
   return mac
     ? {
+        unit: HOST_SERVICE,
         service: join(home, "Library", "LaunchAgents", `${HOST_LAUNCHD_LABEL}.plist`),
         bundle: join(runnerHome, "agentes-runner.mjs"),
         command: join(runnerHome, "bin", "agentes-runner"),
         log: hostLogFile(runnerHome),
       }
     : {
+        unit: HOST_SERVICE,
         service: `/etc/systemd/system/${HOST_SERVICE}.service`,
         bundle: "/opt/agentes-runner/agentes-runner.mjs",
         command: "/usr/local/bin/agentes-runner",
