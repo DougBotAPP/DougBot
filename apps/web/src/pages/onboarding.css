@@ -10,6 +10,16 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+/* The language, from the onboarding's first screen: a row of its own under the brand in the rail (too narrow for
+   the brand, the picker and the face on one line); beside the face in the phone's step bar. */
+.onb__top {
+  flex-wrap: wrap;
+}
+.onb__lang {
+  order: 3;
+  flex-basis: 100%;
+  min-width: 0;
+}
 .onb__me {
   flex: none;
   display: grid;
@@ -527,6 +537,11 @@ html:not([data-pointer]) .onb__logo:focus-visible {
   /* The step bar: the brand, the steps, the account's face at the end. */
   .onb__top {
     display: contents;
+  }
+  .onb__lang {
+    order: 1;
+    flex-basis: auto;
+    margin-left: auto;
   }
   .onb__me {
     order: 1;
