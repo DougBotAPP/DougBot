@@ -21847,7 +21847,7 @@
   },
   "bugReport": {
     "title": "Fehler melden",
-    "lead": "{{name}} liest ihn in {{workspace}} und beginnt sofort mit der Behebung.",
+    "lead": "{{name}} liest es und beginnt sofort mit der Behebung. Du verfolgst alles hier.",
     "ask": "Was ist passiert und was hast du erwartet? Schreib es oder nimm eine Sprachnachricht auf.",
     "attach": "Bilder oder ein Video hinzufügen",
     "record": "Bildschirm aufnehmen",
@@ -21859,7 +21859,12 @@
     "closedTitle": "Fehlermeldungen sind noch nicht geöffnet",
     "closedText": "Versuch es später noch einmal.",
     "dropAnywhere": "Zieh Bilder oder Videos irgendwo auf die Seite.",
-    "dropHere": "Loslassen, um es zur Meldung hinzuzufügen"
+    "dropHere": "Loslassen, um es zur Meldung hinzuzufügen",
+    "askMore": "Antworte oder melde einen weiteren Fehler.",
+    "you": "Du",
+    "working": "{{name}} arbeitet daran…",
+    "conversation": "Deine Unterhaltung mit {{name}}",
+    "filesSent": "Angehängte Dateien: {{n}}"
   },
   "feedback": {
     "mark": "Beta",

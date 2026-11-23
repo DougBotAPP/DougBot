@@ -21380,7 +21380,7 @@
   },
   "bugReport": {
     "title": "报告错误",
-    "lead": "{{name}} 会在 {{workspace}} 中查看，并立即开始修复。",
+    "lead": "{{name}} 会查看并立即开始修复。你可以在这里跟进全部进展。",
     "ask": "发生了什么？你原本期望怎样？可以输入，也可以录一段语音。",
     "attach": "添加图片或视频",
     "record": "录制屏幕",
@@ -21392,7 +21392,12 @@
     "closedTitle": "错误报告尚未开放",
     "closedText": "请稍后再试。",
     "dropAnywhere": "把图片或视频拖到页面任意位置即可。",
-    "dropHere": "松开以加入报告"
+    "dropHere": "松开以加入报告",
+    "askMore": "回复，或报告另一个错误。",
+    "you": "你",
+    "working": "{{name}} 正在处理…",
+    "conversation": "你与 {{name}} 的对话",
+    "filesSent": "附件：{{n}}"
   },
   "feedback": {
     "mark": "Beta",

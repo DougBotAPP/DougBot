@@ -1,4 +1,4 @@
-import { meQuery, newClientId, useApi } from "@dougbot/client";
+import { type Message, newClientId, useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes } from "@dougbot/client/lib/files";
 import {
@@ -8,15 +8,16 @@ import {
   ComposerFile,
   type ComposerVoice,
   EmptyState,
+  Icon,
   type VoiceNotice,
   type VoiceTake,
 } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredLayout } from "@/components/AuthLayout";
 import { LoadingLine } from "@/components/Loading";
+import { Markdown } from "@/lib/markdown";
 import "./report-bug.css";
 
 interface Picked {
@@ -146,23 +147,99 @@ function useDropAnywhere(onFiles: (files: File[]) => void, off: boolean) {
   return over && !off;
 }
 
+/** How often the page asks for new messages and whether the agent still works: a conversation's pace, not a feed's. */
+const POLL_MS = 2500;
+
+/** Where a person's reports go: their DM with the desk's agent. */
+interface Conversation {
+  orgId: string;
+  channelId: string;
+}
+
+/**
+ * The person's conversation with the agent, on the page itself: what they sent, what the agent answered (its pull
+ * request's link among it), and while it works, a line that says so. The workspace behind it never shows.
+ */
+function ReportConversation({ conversation, agentName }: { conversation: Conversation; agentName: string }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const { orgId, channelId } = conversation;
+  const messages = useQuery({
+    queryKey: ["bug-report-messages", channelId],
+    queryFn: () => api.chat.messages(orgId, channelId, { limit: 100 }),
+    refetchInterval: POLL_MS,
+  });
+  const working = useQuery({
+    queryKey: ["bug-report-working", orgId],
+    queryFn: async () => (await api.working?.list(orgId)) ?? [],
+    refetchInterval: POLL_MS,
+  });
+  const end = useRef<HTMLDivElement>(null);
+  const shown = [...(messages.data ?? [])]
+    .filter((m) => m.threadId === null && (m.body.trim() !== "" || m.meta?.voice || m.meta?.artifacts))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const busy = (working.data ?? []).some((run) => run.channelId === channelId && !run.background);
+  const last = shown.at(-1)?.id;
+  // Follows the conversation as it grows, as a chat does.
+  useEffect(() => {
+    if (last) end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [last, busy]);
+  if (shown.length === 0 && !busy) return null;
+  return (
+    <section className="reportbug__conversation" aria-label={t("bugReport.conversation", { name: agentName })}>
+      {shown.map((m) => (
+        <ReportMessage key={m.id} message={m} agentName={agentName} />
+      ))}
+      {busy && (
+        <p className="reportbug__working" aria-live="polite">
+          {t("bugReport.working", { name: agentName })}
+        </p>
+      )}
+      <div ref={end} />
+    </section>
+  );
+}
+
+function ReportMessage({ message, agentName }: { message: Message; agentName: string }) {
+  const { t } = useTranslation();
+  const mine = message.author.type === "person";
+  const files = Array.isArray(message.meta?.artifacts) ? message.meta.artifacts.length : 0;
+  const voice = Boolean(message.meta?.voice);
+  return (
+    <article className="reportbug__message" data-mine={mine || undefined}>
+      <span className="reportbug__author">{mine ? t("bugReport.you") : agentName}</span>
+      {message.body.trim() !== "" ? (
+        <Markdown source={message.body} variant="message" />
+      ) : (
+        voice && <p className="reportbug__note">{t("voice.word")}</p>
+      )}
+      {files > 0 && (
+        <p className="reportbug__note ac-iconline">
+          <Icon name="attach" size={14} />
+          {t("bugReport.filesSent", { n: files })}
+        </p>
+      )}
+    </article>
+  );
+}
+
 /**
  * `/reportabug` (docs/adr/doug-0064-report-a-bug.md): the person writes what broke, or says it in a voice message
  * recorded and sent as in a chat, and adds pictures, a video or a recording of their screen, dropped anywhere on the page. Sent, they
- * join the bug reports' workspace, the files go to their DM with its agent, the report is posted there (as a voice
- * message when they spoke, its words made out by the server, ADR 0100) and the page opens that conversation, where
- * the agent is already at work.
+ * join the bug reports' workspace, the files go to their DM with its agent and the report is posted there (as a
+ * voice message when they spoke, its words made out by the server, ADR 0100). The conversation then shows on this
+ * page, the agent already at work in it: the person never sees the workspace, and coming back finds it here.
  */
 export function ReportBugPage() {
   const { t, i18n } = useTranslation();
   const api = useApi();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const desk = useQuery({ queryKey: ["bug-report-desk"], queryFn: () => api.system.bugReportDesk() });
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Picked[]>([]);
   const [notice, setNotice] = useState<VoiceNotice | null>(null);
   const [sent, setSent] = useState(0);
+  const [opened, setOpened] = useState<Conversation | null>(null);
 
   const add = (more: File[]) => {
     setFiles((now) => [
@@ -208,16 +285,17 @@ export function ReportBugPage() {
       }
       return opened;
     },
-    onSuccess: async (opened) => {
-      // The workspace just joined is in my list before its route asks for it.
-      await queryClient.fetchQuery({ ...meQuery(api), staleTime: 0 });
-      void navigate({
-        to: "/org/$orgId/dm/agent/$agentId",
-        params: { orgId: opened.orgId, agentId: opened.agentId },
-      });
+    // The report stays on this page: the box empties, and the conversation under the title shows it at once.
+    onSuccess: (done) => {
+      for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
+      setFiles([]);
+      setText("");
+      setOpened({ orgId: done.orgId, channelId: done.channelId });
+      void queryClient.invalidateQueries({ queryKey: ["bug-report-messages", done.channelId] });
+      void queryClient.invalidateQueries({ queryKey: ["bug-report-working", done.orgId] });
     },
   });
-  const busy = send.isPending || send.isSuccess;
+  const busy = send.isPending;
   const dropping = useDropAnywhere(add, busy || !desk.data);
 
   if (desk.isPending) {
@@ -238,6 +316,8 @@ export function ReportBugPage() {
   }
 
   const { agent, workspace } = desk.data;
+  const conversation: Conversation | null =
+    opened ?? (desk.data.channelId ? { orgId: workspace.id, channelId: desk.data.channelId } : null);
   const something = text.trim().length > 0 || files.length > 0;
   const submit = () => {
     if (something && !busy && !screen.recording) send.mutate(null);
@@ -293,14 +373,15 @@ export function ReportBugPage() {
       <div className="reportbug" data-dragging={dropping || undefined}>
         <header className="reportbug__head">
           <h1 className="page-title">{t("bugReport.title")}</h1>
-          <p className="reportbug__lead">{t("bugReport.lead", { name: agent.name, workspace: workspace.name })}</p>
+          <p className="reportbug__lead">{t("bugReport.lead", { name: agent.name })}</p>
         </header>
+        {conversation && <ReportConversation conversation={conversation} agentName={agent.name} />}
         <Composer
           value={text}
           onChange={setText}
           onSend={submit}
           label={t("bugReport.title")}
-          placeholder={t("bugReport.ask")}
+          placeholder={t(conversation ? "bugReport.askMore" : "bugReport.ask")}
           sendLabel={t("bugReport.send")}
           attachLabel={t("bugReport.attach")}
           plusLabel={t("bugReport.attach")}

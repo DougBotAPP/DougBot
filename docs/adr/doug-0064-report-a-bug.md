@@ -75,3 +75,11 @@ repository.
   (Claude Pro or Max) is meant for its holder's own use. A desk open to the public runs on an API key of the
   organization's.
 - Several reports from one person go to the same DM, one after another, as in any conversation with an agent.
+
+## Addendum 2026-11-23: the page is the whole of it
+
+Whoever reports never sees the workspace. After a report the page stays: the conversation with the agent shows under
+the title (`ReportConversation`, read every 2.5 s with `chat.messages` and `working.list`), with a line while the
+agent works, and the composer goes on in the same DM. Coming back finds it there (`GET /api/app/bug-reports` answers
+the DM's `channelId`). `GET /me` leaves the desk's workspace out for a plain member (`hidesBugDesk`): its owner and
+whoever manages agents keep it, to follow every report there.

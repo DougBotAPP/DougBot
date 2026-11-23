@@ -22562,8 +22562,8 @@ export const en = {
   bugReport: {
     /** `/reportabug`: the page's title, also the text box's name. */
     title: "Report a bug",
-    /** Under the title: who reads it ({{name}}, an agent) and where ({{workspace}}). */
-    lead: "{{name}} reads it in {{workspace}} and starts fixing right away.",
+    /** Under the title: who reads it ({{name}}, an agent), and that the conversation is on this page. */
+    lead: "{{name}} reads it and starts fixing right away. You follow it all here.",
     ask: "What happened, and what did you expect? Type it or record your voice.",
     attach: "Add pictures or a video",
     record: "Record the screen",
@@ -22580,6 +22580,13 @@ export const en = {
     dropAnywhere: "Drop pictures or videos anywhere on the page.",
     /** Over the whole page while files are dragged over it. */
     dropHere: "Drop to add to the report",
+    askMore: "Reply, or tell another bug.",
+    you: "You",
+    /** Under the conversation while the agent ({{name}}) works on the report. */
+    working: "{{name}} is working on it…",
+    conversation: "Your conversation with {{name}}",
+    /** Under a sent message: how many files went with it ({{n}}). */
+    filesSent: "Files attached: {{n}}",
   },
   feedback: {
     /** The small label at the end of the Send feedback row. */

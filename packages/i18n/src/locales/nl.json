@@ -22031,7 +22031,7 @@
   },
   "bugReport": {
     "title": "Een bug melden",
-    "lead": "{{name}} leest het in {{workspace}} en begint meteen met oplossen.",
+    "lead": "{{name}} leest het en begint meteen met oplossen. Je volgt alles hier.",
     "ask": "Wat gebeurde er en wat verwachtte je? Typ het of neem je stem op.",
     "attach": "Afbeeldingen of een video toevoegen",
     "record": "Scherm opnemen",
@@ -22043,7 +22043,12 @@
     "closedTitle": "Bugmeldingen zijn nog niet geopend",
     "closedText": "Probeer het later opnieuw.",
     "dropAnywhere": "Sleep afbeeldingen of video’s ergens op de pagina.",
-    "dropHere": "Loslaten om aan de melding toe te voegen"
+    "dropHere": "Loslaten om aan de melding toe te voegen",
+    "askMore": "Reageer, of meld een andere bug.",
+    "you": "Jij",
+    "working": "{{name}} is ermee bezig…",
+    "conversation": "Je gesprek met {{name}}",
+    "filesSent": "Bijgevoegde bestanden: {{n}}"
   },
   "feedback": {
     "mark": "Beta",

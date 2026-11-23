@@ -31,6 +31,7 @@ test("bug reports: someone from outside opens one, joins as a member and gets th
     agent: { id: agentId, name: "Dev", handle: "dev" },
     workspace: { id: orgId, name: "Acme" },
     member: false,
+    channelId: null,
     voice: false,
   });
 
@@ -38,7 +39,12 @@ test("bug reports: someone from outside opens one, joins as a member and gets th
   expect(opened.status).toBe(200);
   const { channelId, ...rest } = (await opened.json()) as { channelId: string; orgId: string; agentId: string };
   expect(rest).toEqual({ orgId, agentId });
-  expect((await (await zeca("/api/app/bug-reports")).json()) as { member: boolean }).toMatchObject({ member: true });
+  expect(await (await zeca("/api/app/bug-reports")).json()).toMatchObject({ member: true, channelId });
+  // For Zeca the workspace is only the page: it isn't among his workspaces; its owner keeps it.
+  const orgsOf = async (b: typeof zeca) =>
+    ((await (await b("/api/app/me")).json()) as { organizations: { id: string }[] }).organizations.map((o) => o.id);
+  expect(await orgsOf(zeca)).not.toContain(orgId);
+  expect(await orgsOf(owner)).toContain(orgId);
 
   // The report goes to that DM, as any message does, and only Zeca and the agent are in it.
   const posted = await zeca(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
