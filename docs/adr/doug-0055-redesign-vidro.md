@@ -32,7 +32,7 @@ shows every tool, looks premium (frosted glass with a lit rim, only the brand's 
    webhooks, computers, tools per agent, the technical history, skills, the vault, storage, import). Modo Dev is
    doug-0045's choice renamed; its rule is `packages/client/src/lib/simple-mode.ts` (see that ADR's addendum).
 5. **Conversas, the home**: its title, then a row of widgets that swipes sideways, two to a page, with dots
-   (`HomeWidgets.tsx`, rule `lib/home-widgets.ts`). Decisões and Alterações (the clients' change requests) first.
+   (`HomeWidgets.tsx`, rule `lib/home-widgets.ts`; what else the home holds is the 2026-11-23 addendum). Decisões and Alterações (the clients' change requests) first.
    "Segure para editar" (or Editar): they jiggle, "−" removes, dragging reorders, "+ Widget" lists every widget, Pronto
    ends. Kept per person and workspace in `chatPrefs.homeWidgets` (no new column; `chatPrefsOf` keeps only known ids).
    Each widget reads what the app already reads (the waiting count, the portal's overview, the working runs, the
@@ -163,3 +163,12 @@ The Mac and Windows apps load the site (ADR 0036), so they take the redesign wit
    (`BootSplash`) show the green tile popping up from small with a soft lime glow, the official logo in it and the
    product's name under it, then a slow breath; the pixel sky that was there is gone. The app's own windows (the
    popover, Preferences, the cover that opens the window) follow the same glass in `apps/desktop`.
+
+## Addendum, 23 November 2026: Início keeps what it held
+
+The owner meant the redesign to change how the home looks, not what it holds: §5's "nothing else is on the page" is
+withdrawn. The home (`/org/{orgId}/home`, `HomePage.tsx`) is Início as before the redesign (ADR 0108: the greeting,
+Personalizar and "Ao abrir o app", the team's agenda, my tasks, what waits on me and who works, what got done, what
+comes next, the mural of my home board), drawn in the glass, with the row of widgets under the greeting and, at a phone's
+width, the roster the sidebar holds on a wide window. Meu Início as a page of its own is gone: the home board opens on
+Início again (`DashboardPage` sends it there, as before), unless Início shows another board (ADR 0135 §18).

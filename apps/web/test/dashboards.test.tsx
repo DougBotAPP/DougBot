@@ -338,9 +338,8 @@ describe("a board on Início (ADR 0135 §18)", () => {
     expect(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Tirar do Início" })).toBeTruthy();
   });
 
-  test("Meu Início shows the board with See all; Dashboards marks it and My Home is a page", async () => {
-    // Meu Início is what Início was (docs/adr/doug-0055-redesign-vidro.md): the board chosen for it shows there.
-    await open(`/org/${ORG_ID}/dashboards/home`, (fake) => {
+  test("Início shows the board with See all; Dashboards marks it and My Home is a page", async () => {
+    await open(`/org/${ORG_ID}/home`, (fake) => {
       metas(fake);
       fake.homeDashboardId = "dash-m";
     });
