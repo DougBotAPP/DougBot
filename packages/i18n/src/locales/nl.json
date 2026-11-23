@@ -4140,6 +4140,7 @@
     },
     "connect": "Koppelen",
     "connected": "Gekoppeld",
+    "connectAnother": "Een andere koppelen",
     "connect_app": {
       "title": "{{name}} koppelen",
       "mcp": "Een MCP-server toevoegen",

@@ -268,6 +268,8 @@ export async function createCredential(
         return r;
       });
   if (!row) throw new Error("credential insert returned nothing");
+  // The same key saved again: the person says it is good now, and a passing check said so too.
+  if (row.refusedAt) await clearCredentialRefusal(db, orgId, row.id);
   invalidateDefaults(orgId);
   if (input.provider === "openrouter") {
     caches.credentials.delete(OPENROUTER_IN_USE);
@@ -387,8 +389,11 @@ export async function checkCredential(
   await requirePermission(db, actorId, orgId, "manage_credentials");
   const stored = await gateway.verifyStoredKey(orgId, credentialId);
   if (!stored) throw new NotFoundError("Credential not found");
+  if (stored.result.state === "refused" && stored.result.refusal === "invalid")
+    await markCredentialRefused(db, orgId, credentialId);
   const passed = passedCheck(stored.provider, stored.result);
   await passed?.record(credentialId);
+  if (passed) await clearCredentialRefusal(db, orgId, credentialId);
   return passed ? "ok" : "unchecked";
 }
 
@@ -562,6 +567,37 @@ async function copyGroups(keyWrappers: KeyWrapper[], rows: readonly CredentialRo
   return groups;
 }
 
+/**
+ * The provider said it doesn't know this key (a 401, `keyRefusalOf` "invalid"): it fails every call until someone
+ * changes it, so its agents read as having no AI (`hasModelCredential`) and the "Conectar uma IA" card keeps its button
+ * (ADR 0007, addendum 2026-11-23). No credit and no access aren't marked: credit added or access granted on the
+ * provider's side fixes them with the same key, and nothing here would know.
+ */
+export async function markCredentialRefused(db: Executor, orgId: string, credentialId: string) {
+  await db
+    .update(providerCredentials)
+    .set({ refusedAt: new Date() })
+    .where(
+      and(
+        eq(providerCredentials.id, credentialId),
+        eq(providerCredentials.orgId, orgId),
+        isNull(providerCredentials.revokedAt),
+      ),
+    );
+  caches.credentials.delete(`${orgId}:${credentialId}`);
+}
+
+/** The key works again (a call went through, a check passed, it was saved again): its refusal is forgotten. */
+export async function clearCredentialRefusal(db: Executor, orgId: string, credentialId: string) {
+  // Read from the cache first: a call that goes through does this on every call, and almost no key was ever refused.
+  if (!(await usableCredentialRow(db, orgId, credentialId))?.refusedAt) return;
+  await db
+    .update(providerCredentials)
+    .set({ refusedAt: null })
+    .where(and(eq(providerCredentials.id, credentialId), eq(providerCredentials.orgId, orgId)));
+  caches.credentials.delete(`${orgId}:${credentialId}`);
+}
+
 /** Revoked keys stay stored (usage records point at them) but can no longer be decrypted for calls. */
 export async function revokeCredential(db: Database, actorId: string, orgId: string, credentialId: string) {
   await requirePermission(db, actorId, orgId, "manage_credentials");
@@ -692,6 +728,8 @@ export async function rotateCredential(
       wrappedDataKey: sealed.wrappedDataKey,
       kekId: sealed.kekId,
       keyHint: apiKey.slice(-4),
+      // A new key: whatever the provider said of the old one is gone with it.
+      refusedAt: null,
       ...values,
       // An endpoint's address and models stay as they are. Their test calls were made with the old key, and an endpoint
       // key's check is read from them (`verifyStoredKey`), so they are cleared until the models are tested again.

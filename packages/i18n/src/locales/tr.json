@@ -4126,6 +4126,7 @@
     },
     "connect": "Bağla",
     "connected": "Bağlandı",
+    "connectAnother": "Başka birini bağla",
     "connect_app": {
       "title": "{{name}} bağla",
       "mcp": "Bir MCP sunucusu ekle",

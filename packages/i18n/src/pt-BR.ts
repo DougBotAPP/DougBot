@@ -4359,6 +4359,7 @@ export const ptBR = {
     },
     connect: "Conectar",
     connected: "Conectado",
+    connectAnother: "Conectar outra",
     connect_app: {
       title: "Conectar {{name}}",
       mcp: "Adicionar um servidor MCP",

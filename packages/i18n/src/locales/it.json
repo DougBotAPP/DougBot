@@ -4272,6 +4272,7 @@
     },
     "connect": "Collega",
     "connected": "Collegato",
+    "connectAnother": "Collegane un'altra",
     "connect_app": {
       "title": "Collega {{name}}",
       "mcp": "Aggiungi un server MCP",

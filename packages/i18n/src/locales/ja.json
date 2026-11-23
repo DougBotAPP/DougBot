@@ -3998,6 +3998,7 @@
     },
     "connect": "接続",
     "connected": "接続済み",
+    "connectAnother": "別のAIを接続",
     "connect_app": {
       "title": "{{name}}を接続",
       "mcp": "MCPサーバーを追加",

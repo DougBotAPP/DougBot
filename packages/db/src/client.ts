@@ -1065,6 +1065,9 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // A key its provider said it doesn't know (`provider_credentials.refused_at`): its agents read as having no AI, so
+  // the "Conectar uma IA" card keeps its button instead of reading as connected (ADR 0007, addendum 2026-11-23).
+  `ALTER TABLE "provider_credentials" ADD COLUMN IF NOT EXISTS "refused_at" timestamp with time zone`,
   // The Doug team's material kept by reference (docs/adr/doug-0063-protected-house-material.md): the template an agent
   // runs with and the house skill a row is, whose text only the server reads when it builds a prompt.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "house_template" text`,
