@@ -16487,6 +16487,7 @@
       "sharingForbidden": "Alleen wie in het gesprek van het bestand zit, verandert wie het ziet.",
       "sharingEmpty": "Kies wie het ziet.",
       "sharingTooMany": "Kies hoogstens {{max}} mensen en {{max}} rollen.",
+      "timeZone": "Kies een tijdzone uit de lijst (de naam van de regio, nooit de afwijking).",
       "notInDrive": "Dit bestaat alleen in zijn gesprek, dus het kan niet worden gedeeld."
     },
     "kanban": {

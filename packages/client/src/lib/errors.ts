@@ -103,6 +103,7 @@ const KNOWN = {
   "artifact.sharing_open": "errors.artifact.sharingOpen",
   "artifact.sharing_forbidden": "errors.artifact.sharingForbidden",
   "artifact.sharing_empty": "errors.artifact.sharingEmpty",
+  "artifact.time_zone": "errors.artifact.timeZone",
   "artifact.sharing_too_many": "errors.artifact.sharingTooMany",
   "artifact.not_in_drive": "errors.artifact.notInDrive",
   "drive.folder_exists": "errors.drive.folderExists",

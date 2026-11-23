@@ -16733,6 +16733,7 @@ export const en = {
       sharingEmpty: "Choose who sees it.",
       sharingTooMany: "Choose at most {{max}} people and {{max}} roles.",
       notInDrive: "This lives only in its conversation, so it can't be shared.",
+      timeZone: "Choose a time zone from the list (the region's name, never an offset).",
     },
     kanban: {
       name: "Give it a name.",

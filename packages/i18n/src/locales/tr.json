@@ -16353,6 +16353,7 @@
       "sharingForbidden": "Kimin göreceğini yalnızca dosyanın sohbetindekiler değiştirebilir.",
       "sharingEmpty": "Kimin göreceğini seçin.",
       "sharingTooMany": "En fazla {{max}} kişi ve {{max}} rol seçin.",
+      "timeZone": "Listeden bir saat dilimi seçin (bölge adı, asla ofset değil).",
       "notInDrive": "Bu yalnızca kendi sohbetinde yaşıyor, bu yüzden paylaşılamaz."
     },
     "kanban": {

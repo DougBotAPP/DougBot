@@ -15916,6 +15916,7 @@
       "sharingForbidden": "只有文件所在对话里的人能更改谁能看到。",
       "sharingEmpty": "请选择谁能看到。",
       "sharingTooMany": "最多选择 {{max}} 个人和 {{max}} 个角色。",
+      "timeZone": "从列表中选择一个时区（用地区名称，不要用偏移量）。",
       "notInDrive": "它只存在于自己的对话中，所以无法共享。"
     },
     "kanban": {

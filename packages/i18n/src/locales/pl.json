@@ -17502,6 +17502,7 @@
       "sharingForbidden": "Tylko osoby z rozmowy, w której jest plik, zmieniają, kto go widzi.",
       "sharingEmpty": "Wybierz, kto to widzi.",
       "sharingTooMany": "Wybierz najwyżej {{max}} osób i {{max}} ról.",
+      "timeZone": "Wybierz strefę czasową z listy (nazwa regionu, nigdy przesunięcie).",
       "notInDrive": "To istnieje tylko w swojej rozmowie, więc nie da się tego udostępnić."
     },
     "kanban": {

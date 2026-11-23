@@ -15900,6 +15900,7 @@
       "sharingForbidden": "Hanya yang ada di percakapan file ini yang bisa mengubah siapa yang melihatnya.",
       "sharingEmpty": "Pilih siapa yang melihat.",
       "sharingTooMany": "Pilih paling banyak {{max}} orang dan {{max}} peran.",
+      "timeZone": "Pilih zona waktu dari daftar (nama wilayah, bukan offset).",
       "notInDrive": "Ini hanya ada di percakapannya, jadi tidak bisa dibagikan."
     },
     "kanban": {

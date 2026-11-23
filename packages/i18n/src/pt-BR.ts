@@ -16675,6 +16675,7 @@ export const ptBR = {
       sharingEmpty: "Escolha quem vê.",
       sharingTooMany: "Escolha até {{max}} pessoas e {{max}} cargos.",
       notInDrive: "Isto vive só na conversa e não pode ser compartilhado.",
+      timeZone: "Escolha um fuso horário da lista (o nome da região, nunca o deslocamento).",
     },
     kanban: {
       name: "Dê um nome.",
