@@ -47,9 +47,11 @@ import {
 } from "./human-check";
 import { pendingInvite } from "./invite";
 import { signInPurpose } from "./links";
+import { firstSignInStep } from "./where";
 
 /**
- * Sign in and sign up in one flow (like the web's `AuthPage`): the e-mail
+ * Sign in and sign up in one flow (like the web's `AuthPage`). Entrar leads with "Escanear QR code" (the computer's
+ * code brings the right server and signs in), "Entrar com e-mail" under it. From the e-mail on: the e-mail
  * first, then the one next step the server says it needs (the password, the provider the account signs
  * in with, or the name and a new password). "Esqueci a senha" happens in place. The keyboard stays up from the
  * first step to the last and its return key is the action; the e-mail being answered for is the subtitle of the
@@ -64,8 +66,11 @@ export const LAST_EMAIL = "last-email";
 const OFFLINE_RETRY_MS = 5000;
 /** The no-connection line: the orbit on the first line of its words. */
 const OFFLINE_LINE = { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 8 } as const;
+/** "Entrar com e-mail" under the QR code's line: 24 from it (the stack's 8 and 16), apart from the main action. */
+const QR_EMAIL = { alignItems: "center", marginTop: 16 } as const;
 
 type Step =
+  | "qr"
   | "email"
   | "password"
   | "social"
@@ -79,6 +84,7 @@ type Step =
 
 /** Where the back button goes from each step (`null`: leave the screen, if there is somewhere to go). */
 const BACK: Record<Step, Step | null> = {
+  qr: null,
   email: null,
   password: "email",
   social: "email",
@@ -103,20 +109,32 @@ const STEP_ACTIONS: Partial<Record<Step, HumanAction>> = {
   forgot: "password-reset",
 };
 
-/** `access`: an early-access link's token, for the sign-up it opens (as the web's `/signup?access=`). */
+/**
+ * `access`: an early-access link's token, for the sign-up it opens (as the web's `/signup?access=`). `viaEmail`: start
+ * at the e-mail, past the QR code Entrar leads with (`firstSignInStep`).
+ */
 export function AuthFlow({
   start,
   email: initialEmail,
   access,
+  viaEmail = false,
 }: {
   start: "in" | "up";
   email?: string;
   access?: string;
+  viaEmail?: boolean;
 }) {
   const { t } = useTranslation();
   const api = useApi();
   const config = useAuthConfig();
-  const [step, setStep] = useState<Step>("email");
+  // Where an invitation opened before this sign-in leads (its workspace, by its token), read once.
+  const [waiting] = useState(pendingInvite);
+  // Entrar leads with the computer's QR code (it brings the right server and the account); read once, so the e-mail
+  // reached from it goes back to it.
+  const [opening] = useState(() =>
+    firstSignInStep({ start, email: initialEmail, invitation: waiting !== null, viaEmail }),
+  );
+  const [step, setStep] = useState<Step>(opening);
   // How this phone signed in last, read once: the e-mail's Continuar carries "Último usado" as a provider's button does.
   const [lastWay] = useState(lastSignIn);
   const [email, setEmail] = useState(initialEmail ?? readValueSync(LAST_EMAIL) ?? "");
@@ -140,9 +158,8 @@ export function AuthFlow({
   const allProviders = useSocialProviders();
   const canReset = config.data?.passwordReset === true;
   const requests = earlyAccessRequests(access);
-  // Where this sign-in leads, in place of the general line: the invitation opened before it (its workspace, by its
-  // token), as the web's sign-in says it.
-  const [waiting] = useState(pendingInvite);
+  // Where this sign-in leads, in place of the general line: the invitation opened before it, as the web's sign-in
+  // says it.
   const invitation = useQuery({ ...invitationQuery(api, waiting?.token ?? ""), enabled: waiting !== null });
   const goal = signInPurpose(invitation.data);
   const purpose = goal ? t(goal.key, { org: goal.org }) : null;
@@ -375,6 +392,7 @@ export function AuthFlow({
   // Steps without a subtitle: their field and buttons say it (the new password's meter gives the minimum).
   const who = email.trim();
   const bubble: Record<Step, [string, string?]> = {
+    qr: [t("mobile.auth.qr.title")],
     email:
       start === "up"
         ? [t("auth.flow.emailUp")]
@@ -399,7 +417,8 @@ export function AuthFlow({
   // The e-mail as the subtitle: in ink, one line (a 40-character address is cut in the middle, never wrapped).
   const strongLead = lead === who && who !== "";
 
-  const backTo = step === "forgot" && !options?.password ? "email" : BACK[step];
+  const backTo =
+    step === "forgot" && !options?.password ? "email" : step === "email" && opening === "qr" ? "qr" : BACK[step];
   // A server added while signed in to another (ADR 0154): its first step goes back there, nothing lost, when this
   // screen has nothing of its own to go back to.
   const returnTo = useServerToReturn();
@@ -439,7 +458,9 @@ export function AuthFlow({
       overlay={human.view}
       subtitleStrong={strongLead}
       footer={
-        step === "email" ? (
+        step === "qr" ? (
+          <AuthFootLine />
+        ) : step === "email" ? (
           <>
             {terms}
             <AuthFootLine />
@@ -449,6 +470,19 @@ export function AuthFlow({
         )
       }
     >
+      {step === "qr" ? (
+        <>
+          {/* The one main action: the camera, then the computer's code signs the phone in on its own server. */}
+          <Button variant="primary" wide glow label={t("mobile.auth.qr.scan")} onPress={() => router.push("/scan")} />
+          <Text variant="footnote" tone="muted" style={CENTER}>
+            {t("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })}
+          </Text>
+          <View style={QR_EMAIL}>
+            <AuthLink label={t("mobile.auth.qr.email")} onPress={() => go("email")} />
+          </View>
+        </>
+      ) : null}
+
       {step === "email" || step === "forgot" ? (
         <Locked when={pending} keepKeyboard style={{ gap: 8 }}>
           <AuthField

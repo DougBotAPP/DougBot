@@ -80,6 +80,12 @@
       "cameraText": "QRコードの読み取りにだけ使います。",
       "allow": "カメラを許可",
       "settings": "設定を開く"
+    },
+    "qr": {
+      "title": "パソコンで DougBot を使っていますか？",
+      "scan": "QRコードを読み取る",
+      "where": "パソコンで：自分の写真 › {{settings}} › {{pair}}",
+      "email": "メールでログイン"
     }
   },
   "org": {
