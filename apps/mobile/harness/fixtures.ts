@@ -521,10 +521,10 @@ export const FIXTURES: Fixture[] = [
     mobileErrorReports: null,
     errorReports: null,
   }),
-  // The server's check (`readInstance`): `name` keeps the original project's name on every DougBot server, and its own
+  // The server's check (`readInstance`): `name` is what a DougBot server answers, and its own
   // address is wherever this answers, so a second harness or a proxy in front of it is still "this server".
   fixed("GET", "/api/instance", (_m: RegExpMatchArray, url: URL) => ({
-    name: "agentes.chat",
+    name: "dougbot",
     version: "harness",
     api: 99,
     minApi: 1,

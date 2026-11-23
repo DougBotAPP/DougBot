@@ -1,6 +1,6 @@
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, OPEN_LAYER } from "@dougbot/ui";
-import { useRouterState } from "@tanstack/react-router";
+import { Button, brandName, OPEN_LAYER, subscribeBrand } from "@dougbot/ui";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -14,9 +14,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { AccountSheet } from "./AccountSheet";
 import { useOrg } from "./org-context";
 import { MyFace, OrgMark } from "./ProfilePhoto";
 import { openPalette } from "./shell-events"; // Doug: not CommandMenu.tsx, see shell-events.ts
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /**
  * Breakpoints (layout.css keeps the same numbers):
@@ -201,6 +203,31 @@ export function NavToggle({ className }: { className?: string }) {
   );
 }
 
+/**
+ * A conversation's way out on a phone (docs/adr/doug-0055-redesign-vidro.md, the phone mock's chat): a back arrow to
+ * Conversas where the menu button was, since the tab bar steps aside inside a conversation. A personal workspace,
+ * which has no places, keeps the menu.
+ */
+export function NavBack() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const drawer = useNavDrawer();
+  const navigate = useNavigate();
+  if (!drawer?.compact) return null;
+  if (isPersonal(org)) return <NavToggle />;
+  return (
+    <Button
+      variant="ghost"
+      iconOnly
+      icon="chevronLeft"
+      className="nav-toggle nav-back"
+      aria-label={t("common.back")}
+      title={t("places.conversations")}
+      onClick={() => void navigate({ to: "/org/$orgId/home", params: { orgId: org.id } })}
+    />
+  );
+}
+
 /** Behind the open drawer: dims the page; a tap closes the drawer. */
 export function NavScrim() {
   const { t } = useTranslation();
@@ -226,7 +253,49 @@ export function ShellBar() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const drawer = useNavDrawer();
+  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
+  const [account, setAccount] = useState(false);
   if (!drawer?.compact) return null;
+  // A team's narrow bar is the phone's (docs/adr/doug-0055-redesign-vidro.md): the workspace switcher, then "+" and the
+  // person's face, which opens their account sheet (phone.html's `conta`); the five places are the tab bar at the foot
+  // (`PlacesTabBar`), the roster is Conversas.
+  if (!isPersonal(org))
+    return (
+      <header className="shell__bar shell__bar--brand">
+        {/* The approved v6 phone header: the workspace's name with its chevron opens the workspace list. */}
+        <WorkspaceSwitcher brand={brand} phone />
+        {/* The phone's two (phone.html): "+" asks or finds anything (⌘K's palette), the face opens the account sheet. */}
+        <span className="shell__bar-acts">
+          <Button
+            variant="ghost"
+            iconOnly
+            icon="plus"
+            className="shell__bar-round"
+            aria-label={t("palette.jump")}
+            onClick={openPalette}
+          />
+          <button
+            type="button"
+            className="shell__bar-round shell__bar-me"
+            aria-label={t("places.accountSheet.title")}
+            title={me.user.name}
+            aria-haspopup="dialog"
+            aria-expanded={account}
+            onClick={() => setAccount(true)}
+          >
+            <MyFace size="sm" />
+          </button>
+        </span>
+        <AccountSheet
+          open={account}
+          onOpenChange={setAccount}
+          // "Trocar": the switcher's own list, once the sheet has let go of the focus.
+          onSwitch={() =>
+            window.setTimeout(() => document.querySelector<HTMLElement>(".shell__bar .vd-wspill--phone")?.click(), 0)
+          }
+        />
+      </header>
+    );
   return (
     <header className="shell__bar">
       <NavToggle />

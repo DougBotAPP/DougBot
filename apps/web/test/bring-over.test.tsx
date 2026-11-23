@@ -28,7 +28,7 @@ const SOURCES: CarrySource[] = [
       {
         id: "c-stripe",
         connector: "custom:c-stripe",
-        label: "Stripe (Zim Content Produções Audiovisuais Ltda)",
+        label: "Stripe (Estúdio Farol Produções Ltda)",
         serverUrl: "https://mcp.stripe.com",
         authType: "oauth",
         accountLabel: "financeiro.contas-a-receber@subsidiaria.example.com",
@@ -151,7 +151,7 @@ describe("Trazer de outro workspace", () => {
     expect([...(bia?.querySelectorAll(".small") ?? [])].map((s) => s.textContent)).toEqual([
       LONG_ROLE,
       "3 habilidades",
-      "Vem com Stripe (Zim Content Produções Audiovisuais Ltda)",
+      "Vem com Stripe (Estúdio Farol Produções Ltda)",
     ]);
 
     expect(screen().getByRole("button", { name: "Trazer" }).hasAttribute("disabled")).toBe(true);

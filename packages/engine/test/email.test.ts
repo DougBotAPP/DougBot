@@ -589,7 +589,7 @@ describe("the picture over the headline", () => {
     ).toEqual(["bot-rosa-1.png 44×44", "bot-chess-1.png 44×44", "bot-doug-2.png 44×44", "bot-sony-1.png 44×44"]);
     // A free bot: its form from its trade (role, handle, name), its colour and eyes from its handle. Never the team's.
     const [social, dev, other] = shown([
-      { name: "Social Media (ELMX)", handle: "social-elmx", role: "Posta nas redes" },
+      { name: "Social Media (Vento Sul)", handle: "social-vento-sul", role: "Posta nas redes" },
       { name: "Ada", handle: "ada", role: "Engenharia de software" },
       { name: "Ada", handle: "ada" },
     ]);

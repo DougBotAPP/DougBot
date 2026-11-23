@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { Message } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { messageLink } from "@/components/MessageMore";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -159,7 +159,8 @@ describe("message action bars", () => {
   });
 
   test("a check ends the first line, words go under the text, and the bar keeps one place on every row", async () => {
-    const state = withoutAi();
+    // The rows' look (DougBot draws bubbles unless the person picks another, and a bubble ends in its check).
+    const state = withChatPrefs(withoutAi(), { channelStyle: "comfortable" });
     const answered = {
       seenBy: [ADA_ID],
       pickedBy: [ADA_ID],

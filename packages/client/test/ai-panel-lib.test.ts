@@ -91,7 +91,7 @@ const account = (id: string, kind: MachineAccount["kind"], over: Partial<Machine
   plan: null,
   status: "active",
   ownerId: "u1",
-  ownerName: "Gabriel Zim",
+  ownerName: "Ana Ribeiro",
   mine: true,
   usedBy: [],
   usage: usage(10),
@@ -246,7 +246,7 @@ describe("Automático and the facts of now", () => {
     const now = agentNow(
       {
         ...view(),
-        accounts: [{ ...MAX, email: "info@zim.example" }, PRO, GEM],
+        accounts: [{ ...MAX, email: "info@farol.example" }, PRO, GEM],
         effort: "high",
         contextTokens: 400_000,
       },
@@ -254,7 +254,7 @@ describe("Automático and the facts of now", () => {
       MODELS,
     );
     expect(now).toEqual({
-      account: { mark: "claude_code", title: "Claude Max", login: "info@zim.example", owner: "Gabriel", mine: true },
+      account: { mark: "claude_code", title: "Claude Max", login: "info@farol.example", owner: "Ana", mine: true },
       ownSignIn: false,
       keyProvider: null,
       auto: false,
@@ -344,7 +344,7 @@ describe("the accounts' cards", () => {
       NOW,
     );
     expect(cards.map((c) => [c.key, c.mark, c.title, c.owner, c.standing])).toEqual([
-      ["claude-max", "claude_code", "Claude Max", "Gabriel", "ok"],
+      ["claude-max", "claude_code", "Claude Max", "Ana", "ok"],
       ["m1:codex", "codex", "codex:plus", null, "ok"],
     ]);
   });

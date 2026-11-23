@@ -9,7 +9,7 @@
  */
 import { loadConfig } from "@dougbot/config";
 import { createDatabase } from "@dougbot/db";
-import { passwordLinkByEmail } from "@dougbot/engine";
+import { bugInviteUrl, bugReportDesk, createBugInvites, passwordLinkByEmail, revokeBugInvites } from "@dougbot/engine";
 import { createLogger } from "./logger";
 import { prepareDatabase, startServer } from "./start";
 import { printTelemetry } from "./telemetry";
@@ -44,6 +44,37 @@ if (process.argv[2] === "password-link") {
   }
   process.stdout.write(`${link.url}\n`);
   process.stderr.write(`Works once, until ${link.expiresAt.toLocaleString()}.\n`);
+  await new Promise((resolve) => process.stdout.write("", resolve));
+  process.exit(0);
+}
+
+// `main.ts bug-invites <n> [--revoke] [label…]` (`docker compose exec agentes bun src/main.ts bug-invites 5 --revoke`,
+// docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"): n links to `/reportabug`, one person each, printed
+// once (only their hashes are kept); `--revoke` first ends every link not used yet.
+if (process.argv[2] === "bug-invites") {
+  const args = process.argv.slice(3);
+  const count = Math.min(50, Math.max(0, Number(args.find((a) => /^\d+$/.test(a)) ?? "0")));
+  const labels = args.filter((a) => !/^\d+$/.test(a) && a !== "--revoke");
+  const config = loadConfig();
+  const desk = bugReportDesk(config);
+  if (!desk) {
+    process.stderr.write("This server takes no bug reports (BUG_REPORTS_ORG_ID, BUG_REPORTS_AGENT_ID).\n");
+    process.exit(1);
+  }
+  const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
+  await prepareDatabase(database, createLogger(config.LOG_LEVEL, undefined, config.LOG_FORMAT));
+  if (args.includes("--revoke")) {
+    process.stderr.write(`Revoked ${await revokeBugInvites(database.db, desk)} unused invitations.\n`);
+  }
+  const made = await createBugInvites(
+    database.db,
+    desk,
+    Array.from({ length: count }, (_, i) => labels[i] ?? null),
+  );
+  await database.close();
+  for (const m of made)
+    process.stdout.write(`${bugInviteUrl(config.PUBLIC_URL, m.token)}${m.label ? `  ${m.label}` : ""}\n`);
+  if (made.length > 0) process.stderr.write("Each works once, for one person, until revoked.\n");
   await new Promise((resolve) => process.stdout.write("", resolve));
   process.exit(0);
 }

@@ -105,7 +105,6 @@ export function agentFrame(
   return compile(rec.commands);
 }
 
-
 /**
  * Whether this agent's face is the Doug's official logo (no photo of its own): its head peeks into the tile's bottom
  * right, so a corner mark (presence) goes to the corner above instead of onto its eyes.

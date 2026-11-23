@@ -16,7 +16,7 @@ import { createMemoryPubSub } from "@dougbot/adapters";
 import { and, createDatabase, eq, isNull, schema } from "@dougbot/db";
 import { makeRightHand, RIGHT_HAND } from "@dougbot/engine";
 
-const [workspace = "Time Zim", handle = "doug"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const [workspace = "Estúdio Farol", handle = "doug"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const dry = process.argv.includes("--dry");
 const db = createDatabase({ url: process.env.DATABASE_URL ?? "", poolMax: 1 });
 await db.ping();

@@ -249,7 +249,9 @@ describe("bringing the team from an app that answers in its chat", () => {
       await click(answer("Hermes Agent"), 4);
       await click(button("Trazer do Hermes Agent"), 10);
       expect(heading()).toBe("Traga os seus agentes do Hermes Agent");
-      expect(screen().getByRole("radio", { name: "Conectar pelo seu app de IA" }).getAttribute("aria-checked")).toBe("true");
+      expect(screen().getByRole("radio", { name: "Conectar pelo seu app de IA" }).getAttribute("aria-checked")).toBe(
+        "true",
+      );
       expect(document.querySelector(".onb__say")?.textContent).toBe(
         "Siga os passos no app e ele mesmo cria os agentes aqui. Eu fico de olho.",
       );

@@ -153,7 +153,7 @@ export function EmailSteps({
       if (refused) {
         haptics.warning();
         // Checked by code: the bot check refuses with a 403 too, and that isn't sign-up being closed.
-        setError(signUpClosed(refused) ? t("auth.flow.closedLead") : refusal(refused));
+        setError(signUpClosed(refused) ? t("auth.flow.closedRefused") : refusal(refused));
         return;
       }
       haptics.success();

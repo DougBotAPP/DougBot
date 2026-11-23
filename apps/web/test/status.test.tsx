@@ -10,7 +10,11 @@ import { renderApp, screen, settle } from "./render";
 
 /* Presence and written status (ADR 0084): the "Definir status" dialog, and where a status shows. */
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  // The rail (`inRail`) is remembered in this browser: the next test starts with the full sidebar.
+  localStorage.clear();
+});
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
@@ -21,27 +25,28 @@ const go = async (path: string, state = seedState()) => {
 };
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
 const account = () => screen().getByRole("button", { name: /^Conta: / });
-const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-presence")?.getAttribute("data-presence");
-const press = async (el: Element, key: string) => {
-  await act(async () => {
-    fireEvent.keyDown(el, { key });
-    fireEvent.keyUp(el, { key });
-  });
-  await settle(2);
-};
 /**
- * The account menu (Enter on the row, focus on my face, ↓ to "Definir status") → its menu beside (→) → what I'm up
- * to: "O que você está fazendo?", or my line once I wrote one.
+ * The account's card with its menu: DougBot's full sidebar has the person on top, whose button opens the workspace's
+ * full-screen menu; the rail keeps the card at its foot, my status line under my name and the menu beside it.
+ */
+const inRail = async <T,>(opened: Promise<T>) => {
+  const r = await opened;
+  const collapse = within(nav()).queryByRole("button", { name: "Minimizar barra lateral" });
+  if (collapse) await click(collapse);
+  await settle(3);
+  return r;
+};
+const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-presence")?.getAttribute("data-presence");
+/**
+ * The account's card (the row opens the workspace's own menu) → "Definir status": what I'm up to,
+ * "O que você está fazendo?", or my line once I wrote one.
  */
 const openDialog = async () => {
-  const row = account();
-  row.focus();
-  await press(row, "Enter");
-  await press(document.activeElement as HTMLElement, "ArrowDown");
-  await press(document.activeElement as HTMLElement, "ArrowRight");
-  const status = screen().getAllByRole("menu")[1] as HTMLElement;
-  await click(within(status).getByRole("menuitem"));
-  await settle(2);
+  await click(account());
+  await settle(3);
+  await click(screen().getByRole("menuitem", { name: "Definir status" }));
+  // The status dialog opens a tick after the full-screen menu closes.
+  await settle(4);
   return screen().getByRole("dialog", { name: "Definir status" });
 };
 const field = (d: HTMLElement) =>
@@ -52,8 +57,8 @@ const setStatusCalls = (state: ReturnType<typeof seedState>) =>
 describe("Definir status", () => {
   test("a suggestion fills the line, its end and how you appear; Salvar sends them to the account row", async () => {
     const { state } = await go(`c/${ENG_ID}`);
-    // Nothing written: the row says how I appear.
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Online");
+    // Nothing written: the row says how I appear, in the account's own label.
+    expect(account().getAttribute("aria-label")).toBe("Conta: Walter · Online");
     expect(badgeOf(account())).toBe("online");
     const dialog = await openDialog();
     expect(dialog.textContent).toContain("Como as pessoas te veem");
@@ -95,12 +100,11 @@ describe("Definir status", () => {
     expect(screen().queryByRole("dialog", { name: "Definir status" })).toBeNull();
     expect(screen().getByText("Status salvo")).toBeTruthy();
     expect(account().getAttribute("aria-label")).toBe("Conta: Walter · Em reunião");
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toContain("Em reunião");
     expect(badgeOf(account())).toBe("busy");
   });
 
   test("my words with an emoji from the picker, kept until I change them; reopened, Limpar status clears", async () => {
-    const { state } = await go(`c/${ENG_ID}`);
+    const { state } = await inRail(go(`c/${ENG_ID}`));
     let dialog = await openDialog();
     await type(field(dialog), "Revisando o PR #12");
     expect(within(dialog).getByRole("combobox", { name: "Limpar depois de" }).textContent).toContain("Não limpar");
@@ -128,11 +132,11 @@ describe("Definir status", () => {
     await click(within(dialog).getByRole("button", { name: "Limpar status" }));
     await settle(4);
     expect(setStatusCalls(state)[1]).toEqual([ORG_ID, { availability: "auto", status: null }]);
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Online");
+    expect(account().getAttribute("aria-label")).toBe("Conta: Walter · Online");
   });
 
   test("Aparecer como alone: hidden, the preview says others see you offline; the toast, how you appear", async () => {
-    const { state } = await go(`c/${ENG_ID}`);
+    const { state } = await inRail(go(`c/${ENG_ID}`));
     const dialog = await openDialog();
     await click(within(dialog).getByRole("radio", { name: /^Oculto/ }));
     expect(dialog.querySelector(".status-preview")?.textContent).toContain("Para os outros você está offline");
@@ -142,7 +146,7 @@ describe("Definir status", () => {
     expect(screen().getByText("Você aparece como oculto")).toBeTruthy();
     // To myself: hidden (the dotted outline), and the row says so under my name.
     expect(badgeOf(account())).toBe("hidden");
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Oculto");
+    expect(account().getAttribute("aria-label")).toBe("Conta: Walter · Oculto");
   });
 
   test("a line whose end has passed reads as none", async () => {
@@ -151,9 +155,9 @@ describe("Definir status", () => {
     state.statuses = new Map([
       ["u-walter", { availability: "auto", status: { text: "Almoçando", emoji: "🍽️", until: past } }],
     ]);
-    await go(`c/${ENG_ID}`, state);
+    await inRail(go(`c/${ENG_ID}`, state));
     // Its time is up: how I appear instead.
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Online");
+    expect(account().getAttribute("aria-label")).toBe("Conta: Walter · Online");
   });
 });
 

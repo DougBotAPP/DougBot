@@ -9,9 +9,9 @@ import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, se
 import { renderApp, screen, settle } from "./render";
 
 /**
- * The sidebar's parts (Canais, Agentes, Mensagens diretas): small-capitals titles set apart by space, one + each
- * (Canais: Novo canal, Nova categoria; Agentes: Criar agente, Novo grupo; Mensagens diretas: Nova mensagem), the
- * sidebar's own menu on a right click in its empty space, and the buttons over a row's end on hover or focus.
+ * The sidebar's parts (docs/adr/doug-0055-redesign-vidro.md: Fixado, Clientes or Grupos, Time): small-capitals titles set
+ * apart by space, one + each (Grupos: Novo grupo, Nova categoria; Time: Criar agente, Novo setor), the sidebar's own menu
+ * on a right click in its empty space, and the buttons over a row's end on hover or focus.
  */
 
 afterEach(() => {
@@ -90,12 +90,13 @@ const shown = (el: Element) => {
 };
 
 describe("the parts' headers", () => {
-  test("Grupos holds the channels in no category, then its categories; no lines, no Nova categoria row", async () => {
+  test("Grupos (a workspace with no client rooms) holds the channels in no category, then its categories; no lines, no Nova categoria row", async () => {
     await go(withCategory());
     const titles = [...nav().querySelectorAll(".sidebar__section--part .sidebar__section-toggle")].map(
       (b) => b.textContent,
     );
-    expect(titles).toEqual(["Grupos", "Agentes", "Mensagens diretas"]);
+    // No client yet: Time first, then the groups (a new workspace sees its team on its first screen).
+    expect(titles).toEqual(["Time", "Grupos"]);
     const canais = head("Grupos").closest(".sidebar__section") as HTMLElement;
     expect(within(canais).getByRole("link", { name: /general/ })).toBeTruthy();
     expect(canais.nextElementSibling?.querySelector(".sidebar__section-toggle")?.textContent).toBe("Engenharia");
@@ -103,20 +104,19 @@ describe("the parts' headers", () => {
     expect(within(nav()).queryByRole("button", { name: "Nova categoria" })).toBeNull();
   });
 
-  test("Mensagens diretas lists the people I talked to, latest first; an agent's DM is its row in Agentes", async () => {
+  test("Time lists the agents, then the people I talked to, latest first; an agent's DM is its row", async () => {
     await go(withDms());
-    const dms = head("Mensagens diretas").closest(".sidebar__section") as HTMLElement;
+    const dms = head("Time").closest(".sidebar__section") as HTMLElement;
     const names = [...dms.querySelectorAll("a.sidebar__item .sidebar__item-label")].map((l) => l.textContent);
-    expect(names).toEqual(["João"]);
-    const agents = head("Agentes").closest(".sidebar__section") as HTMLElement;
-    expect(within(agents).getByRole("link", { name: /^Ada/ })).toBeTruthy();
+    expect(names.at(-1)).toBe("João");
+    expect(within(dms).getByRole("link", { name: /^Ada/ })).toBeTruthy();
     // A DM's unread count is the red one, as on Discord.
     const joao = within(dms).getByRole("link", { name: /João/ });
     expect(joao.getAttribute("data-unread")).toBe("true");
     expect(within(joao).getByRole("img", { name: "2 mensagens não lidas" }).textContent).toBe("2");
     // Closed, the part keeps its unread total on its header.
-    await click(within(nav()).getByRole("button", { name: "Mensagens diretas" }));
-    expect(within(head("Mensagens diretas")).getByRole("img", { name: "2 mensagens não lidas" })).toBeTruthy();
+    await click(within(nav()).getByRole("button", { name: "Time" }));
+    expect(within(head("Time")).getByRole("img", { name: "2 mensagens não lidas" })).toBeTruthy();
   });
 
   test("a DM opened with a person is listed before any message", async () => {
@@ -127,17 +127,16 @@ describe("the parts' headers", () => {
       openedAt: new Date().toISOString(),
     });
     await go(state);
-    const dms = head("Mensagens diretas").closest(".sidebar__section") as HTMLElement;
+    const dms = head("Time").closest(".sidebar__section") as HTMLElement;
     expect(within(dms).getByRole("link", { name: /João/ })).toBeTruthy();
   });
 
-  test("no conversation with a person yet: a line says where they go; the agents' groups are under Agentes", async () => {
+  test("no conversation with a person yet: Time has the agents alone; the agents' groups follow it", async () => {
     const state = seedState();
     state.agentGroups = [{ id: "00000000-0000-4000-8000-0000000000e1", name: "Integrations", agentIds: [ADA_ID] }];
     await go(state);
-    const dms = head("Mensagens diretas").closest(".sidebar__section") as HTMLElement;
-    expect(dms.querySelectorAll("a.sidebar__item").length).toBe(0);
-    expect(dms.textContent).toContain("Suas conversas com pessoas aparecem aqui.");
+    const team = head("Time").closest(".sidebar__section") as HTMLElement;
+    expect(team.querySelector("a.sidebar__item[href*='/dm/person/']")).toBeNull();
     const group = head("Integrations").closest(".sidebar__section") as HTMLElement;
     expect(within(group).getByRole("link", { name: /^Ada/ })).toBeTruthy();
     expect(nav().querySelector(".sidebar__see-all")).toBeNull();
@@ -185,11 +184,8 @@ describe("one + per part", () => {
     expect(labels(await openPlus("Novo grupo ou categoria"))).toEqual(["Novo grupo"]);
   });
 
-  test("Agentes: Criar agente opens the new agent's dialog over the page (ADR 0164); Equipe is a tool row of its own", async () => {
+  test("Time: Criar agente opens the new agent's dialog over the page (ADR 0164)", async () => {
     const { router } = await go();
-    expect(
-      within(nav().querySelector(".sidebar__tools") as HTMLElement).getByRole("link", { name: "Equipe" }),
-    ).toBeTruthy();
     const before = router.state.location.pathname;
     const menu = await openPlus("Novo agente ou setor");
     await click(within(menu).getByRole("menuitem", { name: "Criar agente" }));
@@ -197,15 +193,9 @@ describe("one + per part", () => {
     expect(router.state.location.pathname).toBe(before);
   });
 
-  test("Mensagens diretas' + is Nova mensagem, opening Ir para…; a member who may not create agents has no Agentes +", async () => {
+  test("a member who may not create agents has no + on Time", async () => {
     await go(asMember());
-    expect(within(head("Agentes")).queryByRole("button", { name: "Novo agente ou setor" })).toBeNull();
-    let asked = 0;
-    const count = () => asked++;
-    window.addEventListener("agentes:palette", count);
-    await click(within(head("Mensagens diretas")).getByRole("button", { name: "Nova mensagem" }));
-    window.removeEventListener("agentes:palette", count);
-    expect(asked).toBe(1);
+    expect(within(head("Time")).queryByRole("button", { name: "Novo agente ou setor" })).toBeNull();
   });
 });
 
@@ -243,12 +233,13 @@ describe("the sidebar's own menu, on its empty space", () => {
 
   test("rows and headers keep their own menus, and a tool's link keeps the browser's", async () => {
     await go();
-    await rightClick(head("Mensagens diretas"));
+    await rightClick(head("Time"));
     expect(labels(appMenu())).toContain("Mover para cima");
     expect(labels(appMenu())).not.toContain("Personalizar a barra lateral");
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
-    const tool = within(nav()).getByRole("link", { name: /^Threads/ });
+    // A place's link (the tools are Ferramentas' tiles since docs/adr/doug-0055-redesign-vidro.md).
+    const tool = within(nav()).getByRole("link", { name: /^Ferramentas/ });
     const event = await rightClick(tool);
     expect(event.defaultPrevented).toBe(false);
     await act(async () => fireEvent.keyDown(tool, { key: "F10", shiftKey: true }));

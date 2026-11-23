@@ -28,7 +28,7 @@ describe("DOUG_CLIENT_CODE (ADR doug-0032)", () => {
   test("without a code the server behaves as the shared code does", async () => {
     t = await createTestServer();
     // The key is absent, not null: a server with no client answers exactly as the build before it did.
-    expect(await instance()).toMatchObject({ name: "agentes.chat" });
+    expect(await instance()).toMatchObject({ name: "dougbot" });
     expect(await instance()).not.toHaveProperty("client");
     const web = browser(t);
     await signUp(web, "ana@example.com");

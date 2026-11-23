@@ -580,20 +580,20 @@ describe("agent page: inline editing and the save bar", () => {
     });
     state.agentTwins = {
       [ADA_ID]: {
-        copies: [copy(1, "Cliente Lexeer")],
+        copies: [copy(1, "Cliente Café Aurora")],
         hidden: 0,
         candidates: [copy(2, "ConsigBOT")],
         off: false,
         syncedAt: NOW.toISOString(),
-        missing: [{ orgName: "Cliente Lexeer", kind: "connection", label: "Figma" }],
+        missing: [{ orgName: "Cliente Café Aurora", kind: "connection", label: "Figma" }],
       },
     };
     await go("?tab=overview", state);
     await openTab(/^Configurações/);
     const card = screen().getByRole("region", { name: "Nos seus outros workspaces" });
-    expect(card.textContent).toContain("Cliente Lexeer");
+    expect(card.textContent).toContain("Cliente Café Aurora");
     expect(card.textContent).toContain("@ada · Treinado junto com este");
-    expect(card.textContent).toContain("Não chegou ao Cliente Lexeer: Figma.");
+    expect(card.textContent).toContain("Não chegou ao Cliente Café Aurora: Figma.");
     expect(card.textContent).toContain("Mesmo treinamento em todos, conferido");
     await click(within(card).getByRole("button", { name: "Treinar junto" }));
     expect(state.calls.some((c) => c.method === "carry.joinTwin")).toBe(true);

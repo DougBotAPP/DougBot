@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
 import { parseAccess, type RunnerAccess, type RunnerPause } from "@dougbot/adapters/machine-protocol";
+import { RUNNER_DIR } from "./names";
 import { validateNetworkMark } from "./network-mark";
 
 /**
@@ -125,10 +126,10 @@ export function parseService(text: string): string | null {
 /** The file as stored: a home that isn't paired (or was unpaired) keeps only some fields. */
 export type StoredConfig = Partial<RunnerConfig>;
 
-/** `AGENTES_RUNNER_HOME`, or `~/.agentes-runner`. */
+/** `AGENTES_RUNNER_HOME`, or `~/.dougbot-runner` (`~/.agentes-runner` under the earlier names, `names.ts`). */
 export function runnerHome(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.AGENTES_RUNNER_HOME?.trim();
-  return override ? path.resolve(override) : path.join(os.homedir(), ".agentes-runner");
+  return override ? path.resolve(override) : path.join(os.homedir(), RUNNER_DIR);
 }
 
 export function configPath(home = runnerHome()) {

@@ -3,7 +3,7 @@ import type { ClientBrand, Instance, Me } from "../src/api/types";
 import { clientLookOf, NO_CLIENT, productName } from "../src/lib/client-custom";
 
 const meWith = (client: ClientBrand | undefined) => ({ user: {}, organizations: [], client }) as unknown as Me;
-const instanceWith = (client: Instance["client"]) => ({ name: "agentes.chat", client }) as unknown as Instance;
+const instanceWith = (client: Instance["client"]) => ({ name: "dougbot", client }) as unknown as Instance;
 
 const EXAMPLE: ClientBrand = { name: "Padaria Aurora", accent: "#C2410C" };
 

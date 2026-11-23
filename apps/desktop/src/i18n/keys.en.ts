@@ -155,16 +155,19 @@ export const desktopEn = {
   },
   /** The first screen ("Onde seu workspace vai ficar?", FirstRun.tsx): the three places, the drawing following the one picked. */
   place: {
-    title: "Where will your workspace live?",
+    title: "Where is your DougBot?",
     lead: "Your agents work wherever it is. You can change it later.",
     recommended: "Recommended",
-    cloud: "In the DougBot cloud",
+    cloud: "On Doug's server",
     cloudText: "Always on. We take care of everything, you just use it.",
+    /** One whose DougBot runs elsewhere already: its button is `haveOneLink`. */
+    own: "I have my own server",
+    ownText: "Your company's, or one you already installed.",
     here: "On this {{device}}",
     hereText: "Your agents work while the app is open.",
     box: "On a computer that's always on",
     boxText: "A Mac mini or an office computer, installed once.",
-    goCloud: "Continue in the cloud",
+    goCloud: "Continue",
     goHere: "Get this {{device}} ready",
     goBox: "See how to install",
     haveOne: "Have one already?",

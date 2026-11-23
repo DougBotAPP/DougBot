@@ -155,6 +155,12 @@ export const agents = pgTable(
     role: text().notNull().default(""),
     /** Standing instructions, part of the system prompt. */
     instructions: text().notNull().default(""),
+    /**
+     * The Doug team's template it runs with (`agents/<handle>.md`), or null. Its text is read by the server only when
+     * it builds a prompt and is never stored here: `instructions` holds only the workspace's own additions
+     * (docs/adr/doug-0063-protected-house-material.md).
+     */
+    houseTemplate: text(),
     /** Model id from the catalog in `@dougbot/providers`. */
     model: text().notNull(),
     /**
