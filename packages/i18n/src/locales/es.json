@@ -22432,6 +22432,22 @@
       "later": "Ahora no"
     }
   },
+  "bugReport": {
+    "title": "Reportar un error",
+    "lead": "{{name}} lo lee en {{workspace}} y empieza a arreglarlo enseguida.",
+    "ask": "¿Qué pasó y qué esperabas? Escríbelo o graba un audio.",
+    "attach": "Añadir imágenes o un video",
+    "record": "Grabar la pantalla",
+    "stop": "Detener grabación {{time}}",
+    "recordFailed": "La grabación no empezó. Inténtalo de nuevo o añade un archivo de video.",
+    "remove": "Quitar {{name}}",
+    "send": "Enviar y empezar a arreglar",
+    "sending": "Enviando archivos {{done}} de {{total}}",
+    "closedTitle": "Los reportes de errores aún no están abiertos",
+    "closedText": "Inténtalo de nuevo más tarde.",
+    "dropAnywhere": "Suelta imágenes o videos en cualquier parte de la página.",
+    "dropHere": "Suelta para añadir al reporte"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Enviar feedback",

@@ -52848,6 +52848,48 @@
   "arrival.connect.later": {
     "value": "Not now"
   },
+  "bugReport.title": {
+    "value": "Report a bug"
+  },
+  "bugReport.lead": {
+    "value": "{{name}} reads it in {{workspace}} and starts fixing right away."
+  },
+  "bugReport.ask": {
+    "value": "What happened, and what did you expect? Type it or record your voice."
+  },
+  "bugReport.attach": {
+    "value": "Add pictures or a video"
+  },
+  "bugReport.record": {
+    "value": "Record the screen"
+  },
+  "bugReport.stop": {
+    "value": "Stop recording {{time}}"
+  },
+  "bugReport.recordFailed": {
+    "value": "The recording didn't start. Try again or add a video file."
+  },
+  "bugReport.remove": {
+    "value": "Remove {{name}}"
+  },
+  "bugReport.send": {
+    "value": "Send and start fixing"
+  },
+  "bugReport.sending": {
+    "value": "Sending files {{done}} of {{total}}"
+  },
+  "bugReport.closedTitle": {
+    "value": "Bug reports aren't open yet"
+  },
+  "bugReport.closedText": {
+    "value": "Try again later."
+  },
+  "bugReport.dropAnywhere": {
+    "value": "Drop pictures or videos anywhere on the page."
+  },
+  "bugReport.dropHere": {
+    "value": "Drop to add to the report"
+  },
   "feedback.mark": {
     "value": "Beta"
   },

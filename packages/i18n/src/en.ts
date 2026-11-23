@@ -22559,6 +22559,28 @@ export const en = {
     },
   },
   /** The feedback form behind the Beta mark (ADR 0160): what the person writes goes by email. */
+  bugReport: {
+    /** `/reportabug`: the page's title, also the text box's name. */
+    title: "Report a bug",
+    /** Under the title: who reads it ({{name}}, an agent) and where ({{workspace}}). */
+    lead: "{{name}} reads it in {{workspace}} and starts fixing right away.",
+    ask: "What happened, and what did you expect? Type it or record your voice.",
+    attach: "Add pictures or a video",
+    record: "Record the screen",
+    /** While recording: the button that stops it, with the time so far ("0:12"). */
+    stop: "Stop recording {{time}}",
+    recordFailed: "The recording didn't start. Try again or add a video file.",
+    remove: "Remove {{name}}",
+    send: "Send and start fixing",
+    /** While the files go up, before the report is posted. */
+    sending: "Sending files {{done}} of {{total}}",
+    closedTitle: "Bug reports aren't open yet",
+    closedText: "Try again later.",
+    /** Beside "Record the screen": files can be dropped anywhere on the page. */
+    dropAnywhere: "Drop pictures or videos anywhere on the page.",
+    /** Over the whole page while files are dragged over it. */
+    dropHere: "Drop to add to the report",
+  },
   feedback: {
     /** The small label at the end of the Send feedback row. */
     mark: "Beta",

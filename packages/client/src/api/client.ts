@@ -136,6 +136,7 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugReportDesk,
   CalendarEvent,
   CalendarEventInput,
   CalendarEventPatch,
@@ -309,6 +310,7 @@ import type {
   NotificationCount,
   NotificationFilter,
   NotificationPage,
+  OpenedBugReport,
   Organization,
   OrgOverview,
   OrgPlanUsage,
@@ -496,6 +498,10 @@ export interface ApiClient {
     /** A picture or a video for the feedback being written: kept an hour unless it is sent. */
     uploadFeedbackFile(file: File): Promise<FeedbackFile>;
     dropFeedbackFile(id: string): Promise<void>;
+    /** Who takes bug reports here (`/reportabug`); `null` where this server takes none. */
+    bugReportDesk(): Promise<BugReportDesk | null>;
+    /** Makes me a member of the bug reports' workspace and opens my DM with its agent. */
+    openBugReport(): Promise<OpenedBugReport>;
     /**
      * A report an agent offered under its reply (`meta.feedbackOffer`): I send it or put it away, once. Answers with
      * the offer as it stands.

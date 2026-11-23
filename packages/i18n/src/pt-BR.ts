@@ -22480,6 +22480,22 @@ export const ptBR = {
     },
   },
   /** The feedback form behind the Beta mark (ADR 0160): what the person writes goes by email. */
+  bugReport: {
+    title: "Reportar um bug",
+    lead: "{{name}} lê em {{workspace}} e já começa a corrigir.",
+    ask: "O que aconteceu e o que você esperava? Escreva ou grave um áudio.",
+    attach: "Adicionar prints ou vídeo",
+    record: "Gravar a tela",
+    stop: "Parar gravação {{time}}",
+    recordFailed: "A gravação não começou. Tente de novo ou adicione um arquivo de vídeo.",
+    remove: "Tirar {{name}}",
+    send: "Enviar e começar a corrigir",
+    sending: "Enviando arquivos {{done}} de {{total}}",
+    closedTitle: "Os relatos de bug ainda não estão abertos",
+    closedText: "Tente de novo mais tarde.",
+    dropAnywhere: "Solte prints ou vídeos em qualquer lugar da página.",
+    dropHere: "Solte para pôr no relato",
+  },
   feedback: {
     mark: "Beta",
     open: "Enviar feedback",
