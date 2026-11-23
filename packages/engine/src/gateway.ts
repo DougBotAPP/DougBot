@@ -37,7 +37,7 @@ import {
 } from "@dougbot/providers";
 import { type Agent, getAgent } from "./agents";
 import { caches } from "./cache";
-import { decryptCredential, usableCredentialRow } from "./credentials";
+import { clearCredentialRefusal, decryptCredential, markCredentialRefused, usableCredentialRow } from "./credentials";
 import { loadEndpointModels } from "./endpoints";
 import { BudgetExceededError, MissingCredentialError, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
@@ -182,6 +182,21 @@ export type KeyCheck =
   | { state: "refused"; refusal: KeyRefusal; said: string };
 
 const periodOf = (now: Date) => monthStartUtc(now).toISOString().slice(0, 10);
+
+/**
+ * What a call said of a workspace's saved key (ADR 0007, addendum 2026-11-23): a 401 marks it refused, so its agents
+ * read as having no AI; an answer forgets a refusal. The platform's and the house's keys have no row and are left out.
+ * Never fails the call: the mark is a hint for the screens.
+ */
+async function noteKeyAnswer(db: Database, orgId: string, credentialId: string | null, error?: unknown) {
+  if (!credentialId) return;
+  const refused = error instanceof ProviderError && keyRefusalOf(error) === "invalid";
+  if (error !== undefined && !refused) return;
+  await (refused
+    ? markCredentialRefused(db, orgId, credentialId)
+    : clearCredentialRefusal(db, orgId, credentialId)
+  ).catch(() => {});
+}
 
 /** The call's own key first: a key of an unusual shape is one no pattern knows. */
 const withoutKey = (text: string, apiKey: string) => redactCredentials(maskValues(text, [apiKey]));
@@ -742,7 +757,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     async hasModelCredential(agent: Pick<Agent, "orgId" | "model" | "credentialId">): Promise<boolean> {
       const provider = modelProvider(agent.model);
       if (!provider || !deps.providers[provider]) return false;
-      const usable = async (id: string) => (await usableCredentialRow(db, agent.orgId, id))?.provider === provider;
+      // A key its provider refused fails every call: it is no AI until someone changes it (`refusedAt`).
+      const usable = async (id: string) => {
+        const row = await usableCredentialRow(db, agent.orgId, id);
+        return row?.provider === provider && !row.refusedAt;
+      };
       try {
         if (onHouseAi(agent)) return (await houseAiState(db, deps.house, agent.orgId)) === "ready";
         const own = pinnedKey(agent.model) ?? agent.credentialId;
@@ -845,8 +864,10 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         if (houseRecord && usage) await houseCharge(agent, houseRecord, usage);
         if (personId && usage)
           await addPersonSpend(db, { orgId: agent.orgId, personId, amountNanoUsd: actual, at: now() });
+        await noteKeyAnswer(db, agent.orgId, key.credentialId, error);
         throw masked(error, label(providerId), key);
       }
+      await noteKeyAnswer(db, agent.orgId, key.credentialId);
 
       const { record, spent, personSpent } = await settleCall({
         agent,
@@ -1080,8 +1101,10 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       } catch (error) {
         const usage = error instanceof ProviderError ? await partialUsage(error, provider, request, key) : null;
         if (usage) await recordUsage(db, { ...base, model: call.model, usage, partial: true });
+        await noteKeyAnswer(db, call.orgId, key.credentialId, error);
         throw masked(error, label(providerId), key);
       }
+      await noteKeyAnswer(db, call.orgId, key.credentialId);
       const record = await recordUsage(db, {
         ...base,
         model: result.model,

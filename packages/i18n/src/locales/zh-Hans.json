@@ -3995,6 +3995,7 @@
     },
     "connect": "连接",
     "connected": "已连接",
+    "connectAnother": "连接另一个",
     "connect_app": {
       "title": "连接 {{name}}",
       "mcp": "添加 MCP 服务器",

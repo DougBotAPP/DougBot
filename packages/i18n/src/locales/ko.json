@@ -3990,6 +3990,7 @@
     },
     "connect": "연결",
     "connected": "연결됨",
+    "connectAnother": "다른 AI 연결",
     "connect_app": {
       "title": "{{name}} 연결",
       "mcp": "MCP 서버 추가",

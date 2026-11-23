@@ -4393,6 +4393,7 @@
     },
     "connect": "Połącz",
     "connected": "Połączono",
+    "connectAnother": "Połącz inną",
     "connect_app": {
       "title": "Połącz {{name}}",
       "mcp": "Dodaj serwer MCP",

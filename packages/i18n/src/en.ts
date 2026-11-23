@@ -4449,6 +4449,8 @@ export const en = {
     },
     connect: "Connect",
     connected: "Connected",
+    /** On a "Connect an AI" card that reads as done: opens the dialog again (another plan or key). */
+    connectAnother: "Connect another",
     connect_app: {
       title: "Connect {{name}}",
       mcp: "Add an MCP server",

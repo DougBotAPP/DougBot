@@ -4002,6 +4002,7 @@
     },
     "connect": "Hubungkan",
     "connected": "Terhubung",
+    "connectAnother": "Hubungkan yang lain",
     "connect_app": {
       "title": "Hubungkan {{name}}",
       "mcp": "Tambah server MCP",

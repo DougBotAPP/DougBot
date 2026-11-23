@@ -9991,6 +9991,9 @@
   "actionCard.connected": {
     "value": "Connected"
   },
+  "actionCard.connectAnother": {
+    "value": "Connect another"
+  },
   "actionCard.connect_app.title": {
     "value": "Connect {{name}}"
   },

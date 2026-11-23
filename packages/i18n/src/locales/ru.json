@@ -4393,6 +4393,7 @@
     },
     "connect": "Подключить",
     "connected": "Подключено",
+    "connectAnother": "Подключить другую",
     "connect_app": {
       "title": "Подключить {{name}}",
       "mcp": "Добавить MCP-сервер",
