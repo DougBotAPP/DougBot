@@ -30,7 +30,7 @@ describe("Sua conta", () => {
     const { state, org } = unpicked(seedState());
     await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(state) });
     await settle(8);
-    const group = screen().getByRole("radiogroup", { name: "Como os agentes falam com você" });
+    const group = screen().getByRole("radiogroup", { name: "Modo de uso" });
     expect(within(group).getByRole("radio", { name: "Simples" }).getAttribute("aria-checked")).toBe("true");
     await click(within(group).getByRole("radio", { name: "Técnico" }));
     expect(state.calls).toContainEqual({ method: "orgs.setAgentStyle", args: [ORG_ID, "technical"] });
@@ -38,9 +38,13 @@ describe("Sua conta", () => {
   });
 
   test("a server from before the choice shows no row", async () => {
-    await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(seedState()) });
+    // A server from before ADR 0147 sends no `agentStyle` at all, not a null one.
+    const old = seedState();
+    const org = old.me?.organizations[0];
+    if (org) delete (org as { agentStyle?: string }).agentStyle;
+    await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(old) });
     await settle(8);
-    expect(screen().queryByRole("radiogroup", { name: "Como os agentes falam com você" })).toBeNull();
+    expect(screen().queryByRole("radiogroup", { name: "Modo de uso" })).toBeNull();
   });
 });
 
