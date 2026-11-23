@@ -3,6 +3,7 @@ import { useApi, useChannelLiveRoom, useLiveVoice } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { can } from "@dougbot/client/lib/permissions";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { Avatar, Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -24,6 +25,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRealtimeConnection } from "@/realtime/context";
 import { AgentCall } from "./agent-call";
+import { useFloatDrag } from "./float-drag";
 import { CaptionsIcon, HandsetIcon, MicOffIcon } from "./icons";
 import { ListenCall } from "./listen";
 import { VoicePreview } from "./preview";
@@ -646,12 +648,18 @@ export function CallButton({
   title,
   agents,
   dmAgent,
+  variant = "header",
 }: {
   channelId: string;
   /** The conversation's name as its header shows it ("#geral", or the person or agent of a DM). */
   title: string;
   agents: Agent[];
   dmAgent?: Agent;
+  /**
+   * `composer`: the green waveform at the composer's end (docs/adr/doug-0055-redesign-vidro.md); with no voice engine
+   * it still shows, and says why and how to turn it on.
+   */
+  variant?: "header" | "composer";
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -681,13 +689,13 @@ export function CallButton({
     <>
       <button
         type="button"
-        className="ac-btn ac-btn--ghost ac-btn--icon channel__icon"
+        className={variant === "composer" ? "vd-voice" : "ac-btn ac-btn--ghost ac-btn--icon channel__icon"}
         aria-label={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         title={dmAgent ? t("liveVoice.call.callAgent", { name: dmAgent.name }) : t("liveVoice.call.start")}
         disabled={inThisCall || Boolean(dmAgent && live.agentCall && live.agentCall.getState().phase !== "ended")}
         onClick={start}
       >
-        <HandsetIcon />
+        {variant === "composer" ? <Icon name="waveform" size={20} /> : <HandsetIcon />}
       </button>
       {needsKey && <NeedsKeyDialog name={dmAgent?.name ?? ""} onClose={() => setNeedsKey(false)} />}
       {picking && (
@@ -886,7 +894,16 @@ function StartCallDialog({
   const [people, setPeople] = useState<string[]>([]);
   const [topic, setTopic] = useState("");
   const canPick = available;
-  const [picked, setPicked] = useState<string[]>(() => (available ? agents.slice(0, 3).map((a) => a.id) : []));
+  // The Doug first when it is here (docs/adr/doug-0055-redesign-vidro.md: live voice talks with the Doug by default),
+  // then the room's first agents.
+  const [picked, setPicked] = useState<string[]>(() =>
+    available
+      ? [...agents]
+          .sort((a, b) => Number(isRightHand(b)) - Number(isRightHand(a)))
+          .slice(0, 3)
+          .map((a) => a.id)
+      : [],
+  );
   const max = 5;
   return (
     <Dialog
@@ -959,7 +976,7 @@ function StartCallDialog({
 /**
  * The call bar of a call with one agent (as the Nordus call bar): small, at the top, so the conversation stays in sight
  * and shows the agent's work while the person talks. The agent's face lights with its voice; the latest words show
- * under its name.
+ * under its name. The person drags it anywhere in the window by any part but its buttons; the place is remembered.
  */
 function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -968,6 +985,7 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
   const state = useSyncExternalStore(call.subscribe, call.getState);
   const ref = useGlow(call, "agent:call");
   const now = useNow();
+  const float = useFloatDrag<HTMLElement>("dougbot.callbar.offset");
   const agent = dir.agentById.get(agentId);
   const name = agent?.name ?? "";
   useEffect(() => {
@@ -989,7 +1007,14 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
               : t("liveVoice.room.muted");
   const done = state.phase === "failed" || state.phase === "ended";
   return createPortal(
-    <section className="lv-callbar" aria-label={t("liveVoice.agentCall.title", { name })}>
+    <section
+      ref={float.ref}
+      className="lv-callbar"
+      data-dragging={float.dragging || undefined}
+      style={float.style}
+      {...float.handlers}
+      aria-label={t("liveVoice.agentCall.title", { name })}
+    >
       <div ref={ref} className="lv-callbar__face">
         <AgentAvatar agentId={agentId} name={name} size="sm" />
       </div>

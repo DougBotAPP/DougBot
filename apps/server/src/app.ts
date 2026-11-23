@@ -28,6 +28,7 @@ import { auditRoutes } from "./routes/app/audit";
 import { billingRoutes } from "./routes/app/billing";
 import { browserRoutes } from "./routes/app/browser";
 import { browserProfileRoutes } from "./routes/app/browser-profiles";
+import { bugReportRoutes } from "./routes/app/bug-reports";
 import { calendarRoutes } from "./routes/app/calendar";
 import { carryRoutes } from "./routes/app/carry";
 import { channelRoutes } from "./routes/app/channels";
@@ -70,6 +71,7 @@ import { routineRoutes } from "./routes/app/routines";
 import { sandboxRoutes } from "./routes/app/sandboxes";
 import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
+import { serverUpdateRoutes } from "./routes/app/server-update";
 import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
@@ -91,6 +93,7 @@ import {
 import { deviceAppRoutes, registerConnectLinkInfo, registerConnectScripts } from "./routes/devices";
 import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
+import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
 import { registerInstance } from "./routes/instance";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
@@ -148,6 +151,7 @@ export interface AppOptions {
  * - `/api/partners/waitlist` public: join the partner program's waiting list (the landing page, only with LANDING_URL)
  * - `/api/oauth/*`        public: the OAuth 2.1 authorization server for AI apps (ADR 0119)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
+ * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
@@ -258,8 +262,10 @@ export function createApp(options: AppOptions) {
     api.route("/app", kanbanRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
+    api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
     api.route("/app", jevRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
+    api.route("/app", bugReportRoutes(deps));
     api.route("/app", gifKeyRoutes(deps));
     api.route("/app", companyRequestRoutes(deps));
     api.route("/app", speechKeyRoutes(deps));
@@ -316,6 +322,22 @@ export function createApp(options: AppOptions) {
           }),
         );
       }
+    }
+    // The Google sign-in relay for other servers (docs/adr/doug-0061-google-relay.md): DougBot's own site, with its
+    // Google client.
+    const { GOOGLE_CLIENT_ID: googleId, GOOGLE_CLIENT_SECRET: googleSecret } = deps.config;
+    if (deps.config.GOOGLE_RELAY_SERVE === "on" && googleId && googleSecret) {
+      api.route(
+        "/google-relay",
+        googleRelayRoutes({
+          db: deps.db,
+          publicUrl: deps.config.PUBLIC_URL,
+          clientId: googleId,
+          google: deps.extras?.googleSignIn ?? betterAuthGoogle(googleId, googleSecret),
+          rateLimiter: deps.adapters.rateLimiter,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+        }),
+      );
     }
     if (deps.extras?.gitProxy) registerGitProxy(api, deps.extras.gitProxy);
   }

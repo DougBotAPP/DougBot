@@ -211,7 +211,7 @@ describe("video review", () => {
       decision: "changes",
       message: "no geral, tá ótimo",
       notes: [
-        { atMs: null, body: "cor mais quente", author: "Gabriel" },
+        { atMs: null, body: "cor mais quente", author: "Ana" },
         { atMs: 65_000, body: "corte\ncomeu a palavra", author: "Lê" },
         { atMs: 70_200, endMs: 73_900, kind: "text", body: "legenda some cedo", author: "Ronny" },
       ],
@@ -225,7 +225,7 @@ describe("video review", () => {
         "Antes da próxima versão: rode a skill self-improve-skill (se você tiver) e grave na sua skill e na sua memória o que destas notas vale para os próximos vídeos.",
         "",
         "Notas:",
-        "- [geral] cor mais quente (Gabriel)",
+        "- [geral] cor mais quente (Ana)",
         "- [1:05.0] corte comeu a palavra (Lê)",
         "- [1:10.2–1:13.9] Texto/legenda: legenda some cedo (Ronny)",
       ].join("\n"),
@@ -240,7 +240,7 @@ describe("video review", () => {
         {
           atMs: null,
           body: "",
-          author: "Gabriel",
+          author: "Ana",
           attachments: [{ type: "file", media: "image", name: "ref.png", artifactId: "a2" } as never],
         },
       ],
@@ -250,7 +250,7 @@ describe("video review", () => {
         "no geral, tá ótimo",
         "",
         "- [1:05.0] corte comeu a palavra (Lê)",
-        "- [geral] (sem texto: veja o anexo) (Gabriel)",
+        "- [geral] (sem texto: veja o anexo) (Ana)",
         "  - Anexo (imagem): ref.png",
       ].join("\n"),
     );

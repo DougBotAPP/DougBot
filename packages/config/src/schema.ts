@@ -128,6 +128,35 @@ export const envVars = {
     section: "Server",
     example: "2026.10.31.4",
   },
+  DOUG_COMMIT: {
+    schema: z
+      .string()
+      .regex(/^[0-9a-f]{7,40}$/, "must be a git commit")
+      .optional(),
+    description:
+      "The commit of the official repository this image was built from. The Dockerfile sets it from its `DOUG_COMMIT` build argument; set it by hand only on an image built without it. The owner's update button compares it with the newest published image (docs/adr/doug-0063-update-from-the-app.md). Unset: this server doesn't know its version, and any published image with a commit is offered as newer.",
+    section: "Server",
+    example: "fd3e405a272758ed9d67a0b533b9da906cf3edfe",
+  },
+  UPDATES: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "Look for a newer published image (`UPDATE_IMAGE`) every few hours and offer the installation's owner the update in the app, which the machine's updater (`deploy/update/doug-update.sh`) carries out (docs/adr/doug-0063-update-from-the-app.md). `off`: no check and no button. Only Docker installs with `FILES_DIR` have it; never on DougBot's own servers.",
+    section: "Server",
+  },
+  UPDATE_IMAGE: {
+    schema: z
+      .string()
+      .regex(/^[a-z0-9.-]+(:\d+)?\/[a-z0-9._/-]+:[\w.-]+$/, "must be an image such as ghcr.io/org/name:tag")
+      .default("ghcr.io/dougbotapp/dougbot:latest"),
+    description:
+      "The published image `UPDATES` compares this server with, read from its registry without an account (a registry that hands out anonymous pull tokens at `/token`, as ghcr.io does). Set it to your own image when you run a modified version.",
+    section: "Server",
+    example: "ghcr.io/your-org/your-fork:latest",
+  },
   // Mirror: PUBLIC_SOURCE_URL in packages/client/src/lib/about.ts.
   SOURCE_URL: {
     schema: z.url().default("https://github.com/DougBotAPP/dougbot"),
@@ -298,6 +327,29 @@ export const envVars = {
     description: "OAuth client secret for Google sign-in.",
     section: "Sign-in",
     secret: true,
+  },
+  GOOGLE_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "“Continue with Google” with no Google client of your own (docs/adr/doug-0061-google-relay.md): a server without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, whose `PUBLIC_URL` is https, sends Google sign-in through DougBot's site, which holds the Google client and hands back only who signed in. DougBot's site then learns which Google account signs in to which server address, and keeps it a few minutes at most. Default: `https://dougbot.app`. `off` turns it off; a Google client of your own always takes its place.",
+    section: "Sign-in",
+  },
+  GOOGLE_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs the Google sign-in relay at `/api/google-relay` for other servers (docs/adr/doug-0061-google-relay.md), with this server's `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: DougBot's own site only. The Google client needs `{PUBLIC_URL}/api/google-relay/callback` among its redirect URIs. `on` without a Google client serves nothing.",
+    section: "Sign-in",
   },
   GITHUB_CLIENT_ID: {
     schema: z.string().optional(),
@@ -646,7 +698,7 @@ export const envVars = {
     description:
       "Address of the Zim Mídia service, optional: image and video generation (Seedance, Kling, Veo, Nano Banana, GPT Image, Muse and others) paid from a credit wallet per workspace, topped up with Mercado Pago. With it and `ZIM_MEDIA_SECRET`, the workspace gets the Mídia page and agents get `generate_image` and `generate_video`. The provider keys and the wallet stay in that service; only this server calls it. Unset (default): no media generation anywhere.",
     section: "Connectors",
-    example: "https://mydoug.io/midia",
+    example: "https://media.example.com",
   },
   ZIM_MEDIA_SECRET: {
     schema: z.string().min(32, "must be at least 32 characters").optional(),
@@ -1329,6 +1381,18 @@ export const envVars = {
     schema: z.stringbool().default(false),
     description:
       "Off by default: dougbot.app takes relayed feedback only once its `FEEDBACK_EMAIL` is set (docs/adr/doug-0044-dougbot-official-repo.md). On: what a person writes in the feedback form goes to the DougBot team, who make the app (`FEEDBACK_URL`), and the form says so. Only when someone presses Send, and only that message: their text, their name and address to answer them, the workspace's name, the app's version and the pictures they added, never a conversation (https://dougbot.app/docs/install-on-a-server#data). `false`: the apps show no form.",
+    section: "Operator",
+  },
+  BUG_REPORTS_ORG_ID: {
+    schema: z.uuid().optional(),
+    description:
+      "Unset by default. The workspace behind `/reportabug` (docs/adr/doug-0064-report-a-bug.md): whoever signs in there and sends a report joins it as a member and talks with `BUG_REPORTS_AGENT_ID` in their own DM. Make it a workspace only for this, whose members' base role reads nothing else. Needs `BUG_REPORTS_AGENT_ID`; with either unset the page says it isn't open here.",
+    section: "Operator",
+  },
+  BUG_REPORTS_AGENT_ID: {
+    schema: z.uuid().optional(),
+    description:
+      "Unset by default. The agent of `BUG_REPORTS_ORG_ID` that takes the reports from `/reportabug` (docs/adr/doug-0064-report-a-bug.md): its audience must take every member, and it fixes on its own computer and opens a pull request; merging stays an approval for a person.",
     section: "Operator",
   },
   FEEDBACK_INBOX: {

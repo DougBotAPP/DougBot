@@ -97,6 +97,14 @@ export const mobileEn = {
       allow: "Allow camera",
       settings: "Open Settings",
     },
+    /** Entrar's first screen: the computer's QR code brings the right server and the account. */
+    qr: {
+      title: "Using DougBot on a computer?",
+      scan: "Scan QR code",
+      /** `settings` and `pair`: the names the website shows (Settings, Open on your phone). */
+      where: "On the computer: your photo › {{settings}} › {{pair}}",
+      email: "Sign in with email",
+    },
   },
   org: {
     noneTitle: "You're not in a workspace yet",

@@ -40,7 +40,7 @@ function fakePortal() {
   const job: PortalJob = {
     id: "job-1",
     state: "done",
-    client: "lexeer",
+    client: "cafe-aurora",
     item: "item-9",
     title: "Post",
     missing: [],
@@ -87,7 +87,7 @@ async function world() {
   const stage = async (s: string) =>
     f.db
       .update(schema.issues)
-      .set({ source: { type: "portal", client: "lexeer", cardId: "card-7", synced: { card: { stage: s } } } })
+      .set({ source: { type: "portal", client: "cafe-aurora", cardId: "card-7", synced: { card: { stage: s } } } })
       .where(eq(schema.issues.id, task.id));
   await stage("doing");
   const upload = async (name: string) => {
@@ -203,7 +203,7 @@ describe("review rounds", () => {
     await runEditorSend(w.d, send?.payload as never);
 
     const item = {
-      client: "lexeer",
+      client: "cafe-aurora",
       id: "item-9",
       status: "adjust_requested",
       clientNotes: [
@@ -216,7 +216,7 @@ describe("review rounds", () => {
           y: null,
           text: "Quando fala de adega, colocar uma adega",
           files: ["https://portal.example/uploads/adega.jpg"],
-          by: "lexeer",
+          by: "cafe-aurora",
           at: "2026-11-15T10:00:00-03:00",
         },
         {
@@ -228,7 +228,7 @@ describe("review rounds", () => {
           y: null,
           text: "Legenda mais curta",
           files: [],
-          by: "Lexeer",
+          by: "Café Aurora",
           at: "2026-11-15T10:01:00-03:00",
         },
       ],
@@ -240,13 +240,13 @@ describe("review rounds", () => {
     expect(seen.status).toBe("changes");
     const client = seen.notes.filter((n) => n.fromClient);
     expect(client.map((n) => [n.atMs, n.body, n.author?.name])).toEqual([
-      [null, "Legenda mais curta", "Cliente (lexeer) · Lexeer"],
-      [22053, "Quando fala de adega, colocar uma adega", "Cliente (lexeer)"],
+      [null, "Legenda mais curta", "Cliente (cafe-aurora) · Café Aurora"],
+      [22053, "Quando fala de adega, colocar uma adega", "Cliente (cafe-aurora)"],
     ]);
     expect(client[1]?.attachments).toEqual([
       { type: "link", url: "https://portal.example/uploads/adega.jpg", label: "Anexo do cliente 1" },
     ]);
-    expect(seen.rounds.at(-1)).toMatchObject({ fromClient: true, notes: 2, askedBy: "Cliente (lexeer)" });
+    expect(seen.rounds.at(-1)).toMatchObject({ fromClient: true, notes: 2, askedBy: "Cliente (cafe-aurora)" });
 
     // The editor's next version goes straight to the client and answers the round.
     await w.stage("adjusting");
@@ -266,12 +266,12 @@ describe("review rounds", () => {
       version: 2,
       askedBy: "Cliente (fontes)",
       fromClient: true,
-      client: "fontes",
+      client: "ipe",
       notes: [{ atMs: 22053, body: "adega" }],
       reviewLink: "https://x/r",
       taskLink: "https://x/t",
     });
-    expect(text).toContain("O cliente fontes pediu um ajuste em *Reel* (V2)");
+    expect(text).toContain("O cliente ipe pediu um ajuste em *Reel* (V2)");
     expect(text).toContain("• [0:22.0] adega");
     expect(text).toContain("mande a V3 na tarefa (Enviar vídeo), ela vai direto para o cliente: https://x/t");
   });

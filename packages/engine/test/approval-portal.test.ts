@@ -307,14 +307,14 @@ describe("approveForClient", () => {
       item: "up-4",
       note: "  Said yes on WhatsApp  ",
       by: "user-1",
-      byName: "Gabriel",
+      byName: "Ana",
     });
     expect(approved.status).toBe("approved");
     expect(portal.edits).toEqual([{ client: "acme", item: "up-4", edit: { status: "approved" }, by: "user-1" }]);
     expect(portalColumnOf(post)).toBe("approved");
     const comments = (await portal.cards()).find((c) => c.id === card.id)?.comments ?? [];
     expect(comments.map((c) => c.text)).toEqual([
-      "Aprovado pela equipe no lugar do cliente, por Gabriel. Motivo: Said yes on WhatsApp",
+      "Aprovado pela equipe no lugar do cliente, por Ana. Motivo: Said yes on WhatsApp",
     ]);
   });
 

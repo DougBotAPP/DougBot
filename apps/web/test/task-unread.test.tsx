@@ -38,11 +38,12 @@ async function mentioned(state = seedState()) {
   return { api, state, issue, at, marked };
 }
 
-const tasksRow = () => document.querySelector<HTMLElement>(".sidebar__item[href$='/issues']") as HTMLElement;
+// Tarefas is a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md): the place carries its marks in the sidebar.
+const tasksRow = () => document.querySelector<HTMLElement>('.places__item[data-place="tools"]') as HTMLElement;
 const mentionsIn = (el: Element | null) => el?.querySelector('[aria-label="1 menção a você"]')?.textContent ?? null;
 
 describe("mentions of me in a task's conversation (ADR 0145)", () => {
-  test("Tarefas in the sidebar, the task's card and its row in the list carry the red count", async () => {
+  test("Ferramentas in the sidebar (Tarefas' place), the task's card and its row in the list carry the red count", async () => {
     const state = seedState();
     const { api } = await mentioned(state);
     await renderApp(`/org/${ORG_ID}/issues`, { api });
@@ -59,7 +60,7 @@ describe("mentions of me in a task's conversation (ADR 0145)", () => {
     expect(mentionsIn(document.querySelector('.issue-list__row[data-card="131"] .issue-card__facts'))).toBe("1");
   });
 
-  test("a plain reply I haven't read in a task's conversation makes Tarefas bold, as a channel, with no red count", async () => {
+  test("a plain reply I haven't read in a task's conversation makes Ferramentas bold, as a channel, with no red count", async () => {
     const state = seedState();
     const { api } = await mentioned(state);
     const [first] = state.unreadTasks ?? [];

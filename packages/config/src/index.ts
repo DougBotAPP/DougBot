@@ -4,8 +4,25 @@ import { type Config, configSchema, envVars } from "./schema";
 export { composioAuthConfigs, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "./connectors";
 export { type Config, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
 
-/** DougBot's own servers: their legal pages are their own, and their mail goes out from DougBot. */
-const OFFICIAL_HOSTS = new Set(["app.agentes.chat", "agentes.chat", "www.agentes.chat"]);
+/**
+ * DougBot's own servers: their legal pages are their own, and their mail goes out from them. `dougbot.app` is this
+ * instance's; the `agentes.chat` hosts stay for a server still on the project this one comes from, whose mail keeps
+ * that domain.
+ */
+const OFFICIAL_HOSTS = new Set([
+  "dougbot.app",
+  "app.dougbot.app",
+  "www.dougbot.app",
+  "agentes.chat",
+  "app.agentes.chat",
+  "www.agentes.chat",
+]);
+
+/** The domain an official host's mail goes out from: its own, so dougbot.app sends as dougbot.app. */
+const mailDomainOf = (hostname: string) => {
+  const parts = hostname.split(".");
+  return parts.length > 2 && parts[0] === "www" ? parts.slice(1).join(".") : hostname.replace(/^app\./, "");
+};
 
 /**
  * DougBot: the name a person reads as the sender. This package imports no other of the workspace, so it holds the
@@ -150,7 +167,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (OFFICIAL_HOSTS.has(site.hostname)) {
     config.TERMS_URL ??= `${site.origin}/terms`;
     config.PRIVACY_URL ??= `${site.origin}/privacy`;
-    config.EMAIL_FROM ??= `${BRAND_NAME} <ping@agentes.chat>`;
+    config.EMAIL_FROM ??= `${BRAND_NAME} <ping@${mailDomainOf(site.hostname)}>`;
   }
   // DougBot ships its own Terms and Privacy Policy (`docs/legal/`, `/termos` and `/privacidade`). A server that names the
   // company running it (`LEGAL_COMPANY_NAME`) and sets no address of its own links them on the sign-in screen; one

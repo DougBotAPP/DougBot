@@ -69,7 +69,7 @@ export const packageName = (version: string, target: Target) => `agentes-native-
 
 /** The launcher people and services run: the package's own Bun on its server. */
 export const LAUNCHER = `#!/bin/sh
-# agentes.chat without Docker: this package's Bun runs its server.
+# DougBot without Docker: this package's Bun runs its server.
 here=$(cd "$(dirname "$0")" && pwd -P)
 exec "$here/../runtime/bun" "$here/../server/native.js" "$@"
 `;

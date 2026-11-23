@@ -153,6 +153,29 @@ one's container (Caddy or Tailscale), which `docker compose up` alone would leav
 </details>
 
 <details>
+<summary><b>Updates from the app</b></summary>
+
+The server looks for a newer published image (`UPDATE_IMAGE`, DougBot's `ghcr.io/dougbotapp/dougbot:latest` by
+default) at most every 3 hours while the owner has the app open. When there is one, the installation's owner sees an arrow at the foot of the sidebar: it
+opens what changed and **Update now**. The server can't replace its own container, so a small updater on the machine
+does it, run every minute by a systemd timer. Turn it on once, in the folder with `docker-compose.yml` and `.env`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DougBotAPP/dougbot/main/deploy/update/doug-update.sh -o doug-update.sh
+sudo sh doug-update.sh install
+```
+
+An update backs the database up into `backups/` (the last 7 kept), pulls the new image, tells the server to stop at a
+stopping point (each agent finishes the step it is on, 15 minutes at most), swaps the container and, if the new one
+isn't healthy within 3 minutes, goes back to the image it had. `update.log` in the same folder says what happened.
+`sudo sh doug-update.sh now` updates right away, and `sudo sh doug-update.sh uninstall` turns the timer off.
+`UPDATES=off` hides the button and stops the check. Without the updater, `docker compose pull && docker compose up -d`
+still updates by hand. The updater reaches the server only through `docker compose exec`, and the server only reads
+the registry and GitHub's public list of changes (docs/adr/doug-0063-update-from-the-app.md).
+
+</details>
+
+<details>
 <summary><b>Your phone</b></summary>
 
 1. Install the Tailscale app (https://tailscale.com/download/ios or
@@ -826,6 +849,7 @@ ones a self-hosted instance usually touches:
 | `OWNER_CLAIM_SHA256` | | While no account exists, only the owner link made with it creates the first one (Sign-up, below). `OWNER_KEY_SHA256` is the desktop app's. |
 | `TRUSTED_PROXIES` | | Proxies in front of your proxy (see nginx above). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | "Sign in with Google", redirect URI `{PUBLIC_URL}/api/auth/callback/google`. `GITHUB_*` and `APPLE_*` work the same way. |
+| `GOOGLE_RELAY_URL` | `https://dougbot.app` | Without a Google client of your own and with an https `PUBLIC_URL`, the web's "Continue with Google" goes through DougBot's site, which then learns which Google account signs in to this server's address and keeps it a few minutes at most (docs/adr/doug-0061-google-relay.md). `off` turns it off. |
 | `APPLE_TEAM_ID` + `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` + `ANDROID_APP_CERT_SHA256` | | For a phone app you build yourself with `EXPO_PUBLIC_API_URL` set to this server: links to its pages (a conversation, a message, a thread, an agent, a task, a routine, an approval, the inbox, settings, invitations, password resets) open in the app instead of the browser. The server then publishes `/.well-known/apple-app-site-association` (also at `/apple-app-site-association`) and `/.well-known/assetlinks.json`; your proxy must pass them through as they are, with no redirect. Several bundle ids or packages are comma-separated. The fingerprints are the SHA-256 of Google Play's app signing key and of your upload key. Without them, links open the website, as before. |
 | `TERMS_URL`, `PRIVACY_URL` | | Your terms and privacy policy, linked on the sign-in and sign-up screens when both are set. `/terms` and `/privacy` on this server go to them, or say it has none. |
 | `LANDING_URL` | | The DougBot landing page's address, which turns on its waiting list. Leave it unset. |
@@ -1111,7 +1135,11 @@ the desktop app's own updates: a check at start and every 6 hours
 one, `https://dougbot.app/api/desktop/update` (its version and package type too) and
 `/api/desktop/download/…`. The page that offers the app asks
 for its newest version from the browser (Connect a computer, above, says what that request carries).
-The instance itself downloads nothing from DougBot.
+The instance itself downloads nothing from DougBot. With `UPDATES` on (the default) it reads, at most every 3 hours while the owner has the app
+open, the newest image's description from its registry (`https://ghcr.io/v2/dougbotapp/dougbot/…`, without an account) and,
+when the owner opens the update, the list of changes from GitHub's public API
+(`https://api.github.com/repos/DougBotAPP/dougbot/compare/…`). Neither request carries anything about the instance
+beyond what any download does.
 
 **Help pages.** The app's help links ("How computers work", "About this computer") open the public docs at
 `https://dougbot.app/docs`, in the reader's language (`/pt/docs`, `/zh/docs`, `/fr/docs`…), the same pages for

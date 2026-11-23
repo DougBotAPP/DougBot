@@ -2266,7 +2266,7 @@
       "night": "Doug",
       "moon": "İyi geceler",
       "sky": "Beyaz",
-      "peekNight": "Gizlice bakan",
+      "peekNight": "Önden",
       "peekSky": "Göz kırpma"
     }
   },
@@ -16353,6 +16353,7 @@
       "sharingForbidden": "Kimin göreceğini yalnızca dosyanın sohbetindekiler değiştirebilir.",
       "sharingEmpty": "Kimin göreceğini seçin.",
       "sharingTooMany": "En fazla {{max}} kişi ve {{max}} rol seçin.",
+      "timeZone": "Listeden bir saat dilimi seçin (kaydırma değil, bölge adı).",
       "notInDrive": "Bu yalnızca kendi sohbetinde yaşıyor, bu yüzden paylaşılamaz."
     },
     "kanban": {
@@ -21774,6 +21775,116 @@
       "later": "Şimdi değil"
     }
   },
+  "bugReport": {
+    "title": "Hata bildir",
+    "lead": "{{name}} okur ve hemen düzeltmeye başlar. Her şeyi buradan takip edersin.",
+    "ask": "Ne oldu, ne bekliyordun? Yaz ya da sesini kaydet.",
+    "attach": "Görsel veya video ekle",
+    "record": "Ekranı kaydet",
+    "stop": "Kaydı durdur {{time}}",
+    "recordFailed": "Kayıt başlamadı. Tekrar dene veya bir video dosyası ekle.",
+    "remove": "{{name}} kaldır",
+    "send": "Gönder ve düzeltmeye başla",
+    "sending": "Dosyalar gönderiliyor {{done}}/{{total}}",
+    "closedTitle": "Hata bildirimleri henüz açık değil",
+    "closedText": "Daha sonra tekrar dene.",
+    "dropAnywhere": "Görselleri veya videoları sayfanın herhangi bir yerine bırak.",
+    "dropHere": "Bildirime eklemek için bırak",
+    "askMore": "Yanıtla ya da başka bir hata bildir.",
+    "you": "Sen",
+    "working": "{{name}} üzerinde çalışıyor…",
+    "conversation": "{{name}} ile konuşman",
+    "filesSent": "Ekli dosyalar: {{n}}",
+    "sessions": "Oturumlar",
+    "newSession": "Yeni oturum",
+    "current": "Geçerli",
+    "untitled": "Başlıksız oturum",
+    "earlier": "Önceki bir oturum. Orada yeniden yazmak için devam ettirin.",
+    "reopen": "Bu oturuma devam et",
+    "backToCurrent": "Geçerli oturuma dön",
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} çalışıyor · {{time}}",
+    "worked": "{{time}} çalıştı · adım: {{steps}}",
+    "plan": "Plan",
+    "output": "Çıktı",
+    "emptyTitle": "Ne bozuldu?",
+    "emptyText": "Hatayı anlatın, ekran görüntüsü yapıştırın veya ekranınızı kaydedin. {{name}} depoda bir dal açar, düzeltir ve size pull request'i teslim eder.",
+    "groupWorking": "Çalışıyor",
+    "groupSettled": "Tamamlananlar",
+    "teamNow": "Şu an ekipte",
+    "teamNowAlone": "Şu an burada sadece sen varsın.",
+    "teamNowStarting": "Bir bildirim başlatıyor",
+    "teamNowWorking": "{{name}} düzeltiyor",
+    "panel": "Oturum ayrıntıları",
+    "repository": "Depoyu görüntüle",
+    "reportedBy": "Bildiren",
+    "myPulls": "Pull request'lerin",
+    "noPulls": "Henüz pull request yok. Ajan senin için açtığında burada görünür.",
+    "pullStage": {
+      "open": "Açık, incelemede",
+      "merged": "Birleştirildi, dağıtım bekleniyor",
+      "deployed": "Canlıda",
+      "closed": "Birleştirilmeden kapatıldı",
+      "unknown": "GitHub'da gör"
+    },
+    "inviteChecking": "Davetiniz doğrulanıyor…",
+    "inviteOnlyTitle": "Yalnızca davetle erişim",
+    "inviteOnlyText": "Bu sayfa davet edilen iş ortağı geliştiriciler içindir. DougBot'u yöneten kişiden bir davet bağlantısı isteyin.",
+    "inviteUsed": "Bu davet zaten kullanıldı",
+    "inviteInvalid": "Bu davet artık geçerli değil",
+    "signedInAs": "{{email}} olarak giriş yaptınız.",
+    "versions": "Yayında olanlar",
+    "versionSite": "Site",
+    "versionMac": "Mac uygulaması",
+    "versionWindows": "Windows uygulaması",
+    "versionAndroid": "Android uygulaması",
+    "androidUpdated": "{{date}} tarihinde güncellendi",
+    "versionUnknown": "?",
+    "pictureAlt": "Görsel: {{name}}",
+    "tour": {
+      "open": "Nasıl çalışır",
+      "skip": "Turu atla",
+      "back": "Geri",
+      "next": "İleri",
+      "done": "Başla",
+      "step": "Adım {{n}} / {{total}}",
+      "welcome": {
+        "title": "Ekibe hoş geldin, iş ortağı geliştirici",
+        "text": "Burada DougBot'taki bir sorunu anlatıyorsun. Programlama ajanı {{name}} sen izlerken resmi depoda düzeltiyor.",
+        "p1": "Bir dal açar, düzeltir, testleri çalıştırır ve pull request'i senin adınla açar.",
+        "p2": "Hiçbir şeyi klonlaman veya koda erişimin olması gerekmez.",
+        "p3": "Birleştirme, incelemeden sonra DougBot'un sahibinde kalır."
+      },
+      "tell": {
+        "title": "En hızlı yoldan anlat",
+        "text": "Ne olduğunu göster. Ne kadar görsel olursa düzeltme o kadar hızlı olur.",
+        "p1": "Yaz ya da mikrofonla sesli mesaj kaydet.",
+        "p2": "Ctrl+V ile ekran görüntüsü yapıştır veya görsel ve videoları sayfanın herhangi bir yerine bırak.",
+        "p3": "Hatayı olurken göstermek için Ekranı kaydet'i kullan."
+      },
+      "proof": {
+        "title": "Sana kanıtı gösterir",
+        "text": "{{name}}'in her adımını canlı görürsün. Sonucun ekran görüntülerini ve videolarını gönderir.",
+        "p1": "Görsel bir hatada öncesini ve sonrasını gönderir.",
+        "p2": "Bir şey doğru değilse konuşmada yanıtla, o da düzeltir.",
+        "p3": "Gerektiğinde senden ekran görüntüsü veya test isteyebilir."
+      },
+      "pulls": {
+        "title": "Pull request'lerin, başlangıçtan canlıya",
+        "text": "Sağdaki panelde senin için açtığı tüm pull request'ler var.",
+        "p1": "Açık: incelemede. Birleştirildi: dağıtım bekleniyor.",
+        "p2": "Canlıda: düzeltme sitede.",
+        "p3": "Altta: sitenin ve Mac, Windows, Android uygulamalarının sürümü."
+      },
+      "sessions": {
+        "title": "Her soruna bir oturum",
+        "text": "Her yeni sorun, bir programlama aracındaki gibi yeni bir oturumda başlar.",
+        "p1": "Başka bir hata için Yeni oturum'u kullan: {{name}} sıfırdan başlar.",
+        "p2": "Önceki oturumlar yeniden açmak için yanda kalır.",
+        "p3": "Bu tur üstteki ? düğmesiyle geri gelir."
+      }
+    }
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Geri bildirim gönder",
@@ -24373,5 +24484,19 @@
     },
     "searchShort": "Ara",
     "yourTeam": "Ekibin"
+  },
+  "serverUpdate": {
+    "label": "Güncelle",
+    "title": "DougBot'u güncelle",
+    "from": "{{from}} sürümünden {{to}} sürümüne",
+    "to": "Yeni sürüm: {{to}}",
+    "what": "Önce veritabanını yedekler ve ajanların bulundukları adımı bitirmesini bekler.",
+    "changes": "Neler değişti",
+    "now": "Şimdi güncelle",
+    "requested": "İstendi. Sunucu bir dakika içinde başlar.",
+    "updating": "Güncelleniyor. DougBot birkaç dakika içinde döner.",
+    "done": "DougBot güncel.",
+    "failed": "Güncelleme açılmadı ve sunucu önceki sürüme döndü.",
+    "setup": "Buradan güncellemek için sunucudaki DougBot klasöründe bunu bir kez çalıştırın:"
   }
 }

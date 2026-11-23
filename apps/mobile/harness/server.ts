@@ -58,6 +58,9 @@ const failing = process.env.HARNESS_FAIL ? new RegExp(process.env.HARNESS_FAIL) 
  */
 const portalElsewhere = process.env.HARNESS_PORTAL === "elsewhere";
 const PORTAL_ROUTE = /^\/api\/app\/organizations\/[^/]+\/portal(?:\/|$)/;
+
+/** `HARNESS_SIGNED_OUT=1`: no session, so the app opens on Entrar (its first screen and the e-mail behind it). */
+const signedOut = process.env.HARNESS_SIGNED_OUT === "1";
 const me = () =>
   portalElsewhere ? { ...ME, organizations: ME.organizations.map((o) => ({ ...o, portal: false })) } : ME;
 
@@ -136,7 +139,7 @@ Bun.serve({
       }
       return new Response(Bun.file(file), { headers: { "content-type": "audio/mp4", ...cors(req) } });
     }
-    if (path === "/api/auth/get-session") return json(req, SESSION);
+    if (path === "/api/auth/get-session") return json(req, signedOut ? null : SESSION);
     if (path.startsWith("/api/auth/")) return json(req, {});
     if (path === "/api/app/me") return json(req, me());
     if (portalElsewhere && PORTAL_ROUTE.test(path))

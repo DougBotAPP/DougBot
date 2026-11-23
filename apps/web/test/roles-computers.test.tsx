@@ -99,9 +99,9 @@ describe("the agents' computers on a cargo's page: one choice of five steps", ()
 
 describe("Apps e computadores: no key for other people's plans (every plan serves the workspace, ADR 0059 §3)", () => {
   test("no switch to use other people's plans", async () => {
-    await openRole("Suporte");
-    await click(screen().getByRole("button", { name: /Ajustar Apps e computadores/ }));
-    await settle(2);
+    // The cargo's page by its id; each group of keys is open on it, no Ajustar to press.
+    await openRole("role-support");
+    expect(screen().getByRole("heading", { name: "Apps e computadores" })).toBeTruthy();
     expect(screen().getByText("Chaves de IA")).toBeTruthy();
     expect(screen().queryByText("Usar planos de outras pessoas")).toBeNull();
   });
@@ -109,9 +109,8 @@ describe("Apps e computadores: no key for other people's plans (every plan serve
 
 describe("Mencionar todos (`@todos`): one key in Conversas", () => {
   test("off for another role until it is turned on by itself", async () => {
-    const { saved } = await openRole("Suporte");
-    await click(screen().getByRole("button", { name: /Ajustar Conversas/ }));
-    await settle(2);
+    const { saved } = await openRole("role-support");
+    expect(screen().getByRole("heading", { name: "Conversas" })).toBeTruthy();
     expect(screen().getByText("Usar @todos para avisar todo mundo de um grupo, pessoas e agentes.")).toBeTruthy();
     const toggle = screen().getByRole("switch", { name: /Mencionar todos/ });
     expect(toggle.getAttribute("aria-checked")).toBe("false");

@@ -81,6 +81,12 @@
       "cameraText": "Serve solo a leggere il codice QR.",
       "allow": "Consenti la fotocamera",
       "settings": "Apri Impostazioni"
+    },
+    "qr": {
+      "title": "Usi già DougBot sul computer?",
+      "scan": "Scansiona il codice QR",
+      "where": "Sul computer: la tua foto › {{settings}} › {{pair}}",
+      "email": "Accedi con l'email"
     }
   },
   "org": {

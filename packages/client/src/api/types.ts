@@ -20,6 +20,25 @@ export interface Health {
   edition: Edition;
 }
 
+/** Whether a newer DougBot is published, for the installation's owner (`GET /api/app/server-update`, ADR doug-0063). */
+export interface ServerUpdate {
+  /** This server's commit; null when its image doesn't say. */
+  current: string | null;
+  /** The newest published image's commit, when it says. */
+  latest: string | null;
+  /** A newer image is published. */
+  available: boolean;
+  /** How many commits behind, when the source says. */
+  behind: number | null;
+  /** The newest changes' first lines, newest first. */
+  changes: string[];
+  /** The machine's updater answered in the last minutes: the button works. */
+  updater: boolean;
+  state: "idle" | "requested" | "updating" | "done" | "failed";
+  /** When the state last changed. */
+  since: string | null;
+}
+
 /** The usage report's switch, for the installation's owner (`GET /api/app/telemetry`). */
 export interface ServerTelemetry {
   /** The owner's switch. */
@@ -199,8 +218,66 @@ export interface FeedbackFile {
   contentType: string;
 }
 
+/** Who takes bug reports on this server (`/reportabug`, docs/adr/doug-0064-report-a-bug.md). */
+export interface BugReportDesk {
+  agent: { id: string; name: string; handle: string };
+  workspace: { id: string; name: string };
+  /** Whether I am already in its workspace. */
+  member: boolean;
+  /** My DM with the agent, where my reports went; null before the first. */
+  channelId: string | null;
+  /** Whether a recording of my voice can go with a report (sent as a voice message, its words made out, ADR 0100). */
+  voice: boolean;
+}
+
+/** A report just opened: my DM with the desk's agent, where the files and the words go. */
+export interface OpenedBugReport {
+  orgId: string;
+  agentId: string;
+  channelId: string;
+}
+
+/** A pull request the bug reports' agent opened for me (docs/adr/doug-0064-report-a-bug.md, "my pull requests"). */
+export interface ReportPull {
+  number: number;
+  url: string;
+  title: string | null;
+  state: "open" | "closed" | "merged" | "unknown";
+  mergedAt: string | null;
+  /** Whether the server runs a commit that holds its merge; null when it can't say. */
+  deployed: boolean | null;
+  linkedAt: string;
+}
+
+/** Another partner developer on `/reportabug` now (docs/adr/doug-0064-report-a-bug.md, "who else is on"). */
+export interface BugDeskPeer {
+  id: string;
+  /** Their first name. */
+  name: string;
+  /** Their current session's title; null while they haven't written in it. */
+  title: string | null;
+  /** The agent is at work on their report. */
+  working: boolean;
+  seenAt: string;
+}
+
+export interface ReportPulls {
+  pulls: ReportPull[];
+  /** The commit the server runs, when it knows. */
+  commit: string | null;
+  /** The server's version. Optional for older servers. */
+  version?: string | null;
+  /** When the Android APK was last published. Optional for older servers. */
+  androidUpdatedAt?: string | null;
+}
+
 export interface AuthConfig {
   socialProviders: { google: boolean; github: boolean; apple?: boolean };
+  /**
+   * Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md), on a server with no Google client of
+   * its own: the web's button goes to `/api/auth/google-relay/start` (absent: false).
+   */
+  googleRelay?: boolean;
   signupOpen: boolean;
   firstRun: boolean;
   /** No account yet, and the first one only through the owner link (`/owner#claim=…`; absent: false). */
@@ -310,7 +387,7 @@ export interface SignInOptions {
 
 /** `GET /api/instance`: what the phone and desktop apps check before using a server. Public, nothing secret. */
 export interface Instance {
-  /** Always "DougBot". */
+  /** "dougbot" (a server from before the rename answers "agentes.chat"). */
   name: string;
   version: string;
   /** The app API contract the server speaks, and the oldest one it still serves. */
