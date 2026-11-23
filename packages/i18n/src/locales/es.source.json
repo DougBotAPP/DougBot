@@ -52932,6 +52932,18 @@
   "bugReport.groupSettled": {
     "value": "Settled"
   },
+  "bugReport.teamNow": {
+    "value": "On the team now"
+  },
+  "bugReport.teamNowAlone": {
+    "value": "Only you here right now."
+  },
+  "bugReport.teamNowStarting": {
+    "value": "Starting a report"
+  },
+  "bugReport.teamNowWorking": {
+    "value": "{{name}} fixing"
+  },
   "bugReport.panel": {
     "value": "Session details"
   },

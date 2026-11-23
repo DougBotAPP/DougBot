@@ -16,7 +16,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const go = async (path = "portal", seed: (portal: FakePortal) => void = fillAgency) => {
+const go = async (path = "portal?view=board", seed: (portal: FakePortal) => void = fillAgency) => {
   const state = seedState({ authConfig: { approvalPortal: true } });
   const like = state.members[0];
   if (like) state.members.push(...agencyMembers(like));
@@ -172,7 +172,7 @@ describe("the portal's first screen", () => {
   });
 
   test("every card is a task: its number on the pipeline's cards and rows, an agent among who is on it", async () => {
-    await go("portal", withTasks);
+    await go("portal?view=board", withTasks);
     const asked = within(column("Em ajuste")).getByRole("article", { name: "Acme: Depoimento da aluna Júlia" });
     const number = asked.querySelector(".ac-factline__fact");
     expect(number?.textContent).toBe("#41");
@@ -195,7 +195,7 @@ describe("the portal's first screen", () => {
   });
 
   test("Nova tarefa: a client, a title and an agent as the one responsible make a card, which is a task", async () => {
-    const { state } = await go("portal", withTasks);
+    const { state } = await go("portal?view=board", withTasks);
     await click(within(part("Esteira")).getByRole("button", { name: "Nova tarefa" }));
     const dialog = screen().getByRole("dialog", { name: "Nova tarefa" });
     const save = within(dialog).getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
@@ -224,7 +224,7 @@ describe("the portal's first screen", () => {
     if (org) org.permissions = ["read", "post"];
     const api = createFakeApi(state);
     fillAgency(fakePortalOf.get(api) as FakePortal);
-    await renderApp(`/org/${ORG_ID}/portal`, { api });
+    await renderApp(`/org/${ORG_ID}/portal?view=board`, { api });
     await settle(8);
     expect(within(part("Esteira")).queryByRole("button", { name: "Nova tarefa" })).toBeNull();
     expect(within(part("Esteira")).getByRole("link", { name: "Ver todas as tarefas" })).toBeTruthy();
@@ -239,17 +239,17 @@ describe("the portal's first screen", () => {
   test("a tile filters the pipeline, says so in the address, and a second press shows everything again", async () => {
     const { router } = await go();
     await click(tile("Precisa de você"));
-    expect(router.state.location.search).toEqual({ stage: "you" });
+    expect(router.state.location.search).toEqual({ stage: "you", view: "board" });
     expect(tile("Precisa de você").getAttribute("aria-pressed")).toBe("true");
     expect(allCards().sort()).toEqual(["Depoimento da aluna Júlia", "Story de enquete: qual treino?"]);
     // The same filter as a chip over the board.
     expect(within(part("Esteira")).getByRole("button", { name: /Precisa de você/, pressed: true })).toBeTruthy();
     await click(tile("Precisa de você"));
-    expect(router.state.location.search).toEqual({});
+    expect(router.state.location.search).toEqual({ view: "board" });
     expect(allCards().length).toBe(15);
 
     await click(within(part("Esteira")).getByRole("button", { name: /Para agendar/ }));
-    expect(router.state.location.search).toEqual({ stage: "schedule" });
+    expect(router.state.location.search).toEqual({ stage: "schedule", view: "board" });
     expect(cards("Aprovado").length).toBe(4);
     expect(allCards().length).toBe(4);
   });
@@ -313,7 +313,7 @@ describe("the portal's first screen", () => {
   });
 
   test("clients with nothing open at all: the rows say so and the pipeline says nothing is open", async () => {
-    await go("portal", (p) => {
+    await go("portal?view=board", (p) => {
       p.clients = ["acme", "zeta"];
     });
     expect([...part("Clientes").querySelectorAll(".portal-clientcard__status")].map((s) => s.textContent)).toEqual([

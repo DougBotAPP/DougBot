@@ -317,17 +317,25 @@ describe("/reportabug's pull requests and the way out", () => {
   });
 });
 
-describe("/reportabug by invitation, and the first visit", () => {
-  test("without an invitation the page says it is by invitation only, and offers to sign out", async () => {
+describe("/reportabug open to anyone, by invitation too, and the first visit", () => {
+  test("without an invitation the person comes in on their own; someone revoked is told, and offered to sign out", async () => {
+    const open = withDesk(true, false);
+    await renderApp("/reportabug", { api: createFakeApi(open.state) });
+    await settle(8);
+    expect(open.state.calls.map((c) => c.method)).toContain("system.enterBugDesk");
+    expect(screen().getByRole("textbox", { name: "Reportar um bug" })).toBeTruthy();
+    cleanup();
+
     const { state } = withDesk(true, false);
+    state.bugDeskRevoked = true;
     await renderApp("/reportabug", { api: createFakeApi(state) });
-    await settle(6);
+    await settle(8);
     expect(screen().getByText("Acesso só por convite")).toBeTruthy();
     expect(screen().queryByRole("textbox", { name: "Reportar um bug" })).toBeNull();
     expect(screen().getByRole("button", { name: "Sair" })).toBeTruthy();
   });
 
-  test("an invitation's link lets the person in once, and a spent one says so", async () => {
+  test("an invitation's link lets the person in once; a spent one lets them in through the open door", async () => {
     const { state } = withDesk(true, false);
     state.bugInviteToken = "convite-do-zeca";
     window.history.replaceState(null, "", "/reportabug?convite=convite-do-zeca");
@@ -345,7 +353,10 @@ describe("/reportabug by invitation, and the first visit", () => {
     window.history.replaceState(null, "", "/reportabug?convite=convite-do-zeca");
     await renderApp("/reportabug?convite=convite-do-zeca", { api: createFakeApi(other.state) });
     await settle(10);
-    expect(screen().getByText("Este convite não vale mais")).toBeTruthy();
+    expect(other.state.calls.map((c) => c.method)).toEqual(
+      expect.arrayContaining(["system.claimBugInvite", "system.enterBugDesk"]),
+    );
+    expect(screen().getByRole("textbox", { name: "Reportar um bug" })).toBeTruthy();
   });
 
   test("the first visit opens a five-step tour, which doesn't come back on its own once seen", async () => {

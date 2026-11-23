@@ -3,13 +3,10 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { type ApiClient, keys, type Mission, type Routine, type StartChoice, type WorkingRun } from "@dougbot/client";
-import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
+import type { ApiClient, Mission, Routine, StartChoice, WorkingRun } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { showWorkspace } from "@/lib/start";
 import {
-  ADA_ID,
-  ATLAS_ID,
   createFakeApi,
   ENG_ID,
   type FakeState,
@@ -19,7 +16,6 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { notification } from "./fakes/notifications";
 import { pick } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
@@ -29,73 +25,6 @@ afterEach(() => {
 });
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
-const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
-const soon = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
-
-const mission = (over: Partial<Mission> = {}): Mission => ({
-  id: "mi-1",
-  threadId: "t-mission",
-  channelId: ENG_ID,
-  agentId: ADA_ID,
-  ownerId: "u-walter",
-  executor: "claude",
-  title: "Landing nova",
-  goal: "Uma landing nova para o lançamento.",
-  findings: [],
-  openQuestion: null,
-  status: "active",
-  repoDir: "",
-  resumeTasks: true,
-  commandApproval: "low_risk_auto",
-  plan: { version: 1, done: 2, total: 5, waiting: 0, doing: 1, items: [] },
-  pending: { decisions: 2, provisional: 0, reviews: 0, suggestions: 0, joinRequests: 0, commands: 0 },
-  joinRequested: false,
-  runningTasks: 1,
-  machine: null,
-  needsComputer: false,
-  role: "owner",
-  canAct: true,
-  canManage: true,
-  createdAt: ago(600),
-  startedAt: ago(500),
-  pausedAt: null,
-  closedAt: null,
-  closeReason: null,
-  wikiPageId: null,
-  ...over,
-});
-
-const routine = (over: Partial<Routine> & Pick<Routine, "id" | "name">): Routine => ({
-  agentId: ATLAS_ID,
-  prompt: "Resume a semana.",
-  target: { type: "channel", channelId: ENG_ID },
-  trigger: {
-    type: "schedule",
-    phrase: null,
-    rule: { freq: "daily", times: ["18:00"], timezone: "America/Sao_Paulo" },
-    cron: "0 18 * * *",
-    timezone: "America/Sao_Paulo",
-    description: "Todos os dias, às 18:00",
-  },
-  active: true,
-  nextRunAt: soon(90),
-  createdAt: ago(60 * 24),
-  access: "read",
-  report: "when_new",
-  pausedReason: null,
-  failuresInRow: 0,
-  state: "active",
-  waitingFor: null,
-  brain: { kind: "model", machineName: null },
-  health: { ok: 0, silent: 0, failed: 0, skipped: 0, missed: 0, total: 0 },
-  canSeeDetails: true,
-  canManage: true,
-  lastRun: null,
-  recentRuns: [],
-  usage: { runs: 0, tokens: 0, costNanoUsd: 0, billedTo: "api" },
-  ...over,
-});
-
 /** The fake backend with what Início reads that it doesn't fill by itself: the runs at work, missions and routines. */
 function backend(
   state: FakeState,
@@ -124,235 +53,44 @@ function backend(
   };
 }
 
-/** A busy workspace: things waiting on me, an agent at work with its line, one finished, a routine coming. */
-function busy() {
-  const state = seedState({
-    agentStatuses: [
-      {
-        agentId: ADA_ID,
-        presence: "busy",
-        status: { by: "self", text: "Revisando o PR #12", kind: null, subject: null, emoji: "🔎", until: null },
-        activeAt: ago(0),
-      },
-      { agentId: ATLAS_ID, presence: "online", status: null, activeAt: ago(3) },
-    ],
-  });
-  state.notifications = [
-    notification({
-      id: "n-approval",
-      kind: "approval",
-      waiting: true,
-      actors: [{ type: "agent", id: ADA_ID }],
-      source: { approvalId: "ap-merge", channelId: ENG_ID },
-      latest: { title: "Publicar o post no LinkedIn", expiresAt: soon(120) },
-      updatedAt: ago(5),
-    }),
-    notification({
-      id: "n-question",
-      kind: "agent_question",
-      waiting: true,
-      actors: [{ type: "agent", id: ATLAS_ID }],
-      source: { channelId: ENG_ID, questionId: "q-1" },
-      latest: { text: "Qual tom uso no e-mail?" },
-      updatedAt: ago(12),
-    }),
-    notification({
-      id: "n-mention",
-      kind: "mention",
-      actors: [{ type: "user", id: "u-joao" }],
-      source: { channelId: ENG_ID, messageId: "m-1" },
-      latest: { text: "@walter olha o deploy" },
-      updatedAt: ago(20),
-    }),
-    notification({
-      id: "n-read",
-      kind: "mention",
-      actors: [{ type: "user", id: "u-joao" }],
-      source: { channelId: ENG_ID },
-      latest: { text: "Já li essa" },
-      readAt: ago(1),
-      updatedAt: ago(30),
-    }),
-    notification({
-      id: "n-finished",
-      kind: "mission_finished",
-      actors: [{ type: "agent", id: ADA_ID }],
-      source: { missionId: "mi-old", threadId: "t-old", label: "Corrige o login" },
-      updatedAt: ago(90),
-    }),
-  ];
-  const run = (over: Partial<WorkingRun> & Pick<WorkingRun, "runId" | "agentId" | "status">): WorkingRun => ({
-    channelId: ENG_ID,
-    channelKind: "channel",
-    channelName: "eng",
-    threadId: null,
-    startedAt: ago(3),
-    createdAt: ago(3),
-    label: null,
-    ...over,
-  });
-  const api = backend(state, {
-    runs: [
-      run({ runId: "r-ada", agentId: ADA_ID, status: "running", label: "Corrige o login" }),
-      // Stopped on my ok: it waits on me, so it isn't "working".
-      run({ runId: "r-atlas", agentId: ATLAS_ID, status: "waiting_approval", threadId: "t-2" }),
-    ],
-    waiting: [mission()],
-    routines: [routine({ id: "rt-week", name: "Relatório semanal" })],
-  });
-  return { state, api };
-}
+describe("Conversas, the home (docs/adr/doug-0055-redesign-vidro.md)", () => {
+  const widgets = () => [...document.querySelectorAll(".vd-widget")].map((w) => w.getAttribute("data-widget"));
+  const pages = () =>
+    [...document.querySelectorAll(".vd-widgets__page")].map((p) => p.querySelectorAll(".vd-widget").length);
 
-const section = (name: string) => screen().getByRole("region", { name });
-const rows = (name: string) => within(section(name)).getAllByRole("listitem");
-
-describe("Início", () => {
-  test("what waits on me first, then who works, what got done and what comes next", async () => {
-    const { api, state } = busy();
-    const { router, services } = await renderApp(`/org/${ORG_ID}/home`, { api });
+  test("its small title and the widgets, two to a page: Decisões and Alterações first; nothing else", async () => {
+    // A workspace with the approval portal (`portalHere`); without it Alterações isn't there (portal-soon.test.tsx).
+    await renderApp(`/org/${ORG_ID}/home`, { api: backend(seedState({ authConfig: { approvalPortal: true } })) });
     await settle(4);
-    expect(screen().getByRole("heading", { level: 1 }).textContent).toMatch(/^(Bom dia|Boa tarde|Boa noite), Walter$/);
-    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "4 coisas esperando você · 1 agente trabalhando",
-    );
-    expect(screen().getByRole("navigation", { name: "Navegação do workspace" }).textContent).toContain("Início");
-
-    // Each waiting thing: who and what, the exact request, and its one button. The read mention isn't here.
-    const waiting = rows("Esperando você").map((r) => r.textContent ?? "");
-    expect(waiting).toHaveLength(4);
-    expect(waiting[0]).toContain("Atlas fez uma pergunta");
-    expect(waiting[0]).toContain("Qual tom uso no e-mail?");
-    expect(waiting[0]).toEndWith("Responder");
-    expect(waiting[1]).toContain("Ada pediu autorização");
-    expect(waiting[1]).toContain("Publicar o post no LinkedIn");
-    expect(waiting[1]).toContain("para decidir");
-    expect(waiting[1]).toEndWith("Revisar");
-    expect(waiting[2]).toContain("Ada espera você numa missão");
-    expect(waiting[2]).toContain("Landing nova");
-    expect(waiting[2]).toContain("2 decisões");
-    expect(waiting[3]).toContain("João mencionou você");
-    expect(waiting[3]).toContain("@walter olha o deploy");
-    expect(screen().queryByText("Já li essa")).toBeNull();
-
-    // Ada works, with her own line, where and since when; Atlas waits on me, so he isn't working.
-    const working = rows("Trabalhando agora");
-    expect(working).toHaveLength(1);
-    expect(working[0]?.textContent).toContain("Ada");
-    expect(working[0]?.textContent).toContain("🔎 Revisando o PR #12");
-    expect(working[0]?.textContent).toContain("#eng · há 3 min");
-    expect(
-      within(working[0] as HTMLElement)
-        .getByRole("link")
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
-    // Runs start and end in conversations Início doesn't follow: it asks who works again on its own.
-    const every = services.queryClient
-      .getQueryCache()
-      .find({ queryKey: keys.working(ORG_ID) })
-      ?.observers.map((o) => o.options.refetchInterval);
-    expect(every).toContain(WORKING_POLL_MS);
-
-    const done = rows("Desde a sua última visita");
-    expect(done.map((r) => r.textContent)).toEqual([expect.stringContaining("Ada terminou uma missão")]);
-    expect(done[0]?.textContent).toContain("Corrige o login");
-
-    const coming = rows("Próximas tarefas que se repetem");
-    expect(coming[0]?.textContent).toContain("Relatório semanal");
-    expect(coming[0]?.textContent).toContain("Atlas");
-    expect(
-      within(coming[0] as HTMLElement)
-        .getByRole("link")
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/routines?open=rt-week`);
-
-    // Everything is set up here: no line back to a checklist, no calm line.
-    expect(document.querySelector(".home-continue:not(.home-apps)")).toBeNull();
-    expect(screen().queryByText("Tudo em dia")).toBeNull();
-
-    // A row opens where the inbox would, and stays: only "Marcar como lido" takes it out.
-    await click(within(rows("Esperando você")[1] as HTMLElement).getByRole("button"));
-    await settle();
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
-    expect(state.calls.some((c) => c.method === "notifications.read")).toBe(false);
+    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Conversas");
+    expect(widgets()).toEqual(["decisions", "changes", "working", "agenda"]);
+    expect(pages()).toEqual([2, 2]);
+    expect(screen().getAllByRole("tab", { name: /^Página / })).toHaveLength(2);
+    // What Início held moved (Decisões, Ferramentas, Ajustes): no section, no Personalizar, no start choice here.
+    expect(screen().queryByRole("button", { name: "Personalizar" })).toBeNull();
+    expect(screen().queryByRole("combobox", { name: "Ao abrir o app" })).toBeNull();
+    // Nothing else on the page (ADR doug-0055 §5): not even the apps' card, which lives in Ajustes › Sua conta.
+    expect(document.querySelector(".home-section, .ac-mediarow")).toBeNull();
   });
 
-  test("a waiting row's right click: Marcar como lido takes it out of Esperando você, with Desfazer", async () => {
-    const { api, state } = busy();
-    await renderApp(`/org/${ORG_ID}/home`, { api });
-    await settle(4);
-    expect(rows("Esperando você")).toHaveLength(4);
-    const row = rows("Esperando você")[1] as HTMLElement;
-    await act(async () => fireEvent.contextMenu(within(row).getByRole("button"), { clientX: 40, clientY: 60 }));
-    await settle(2);
-    const menu = screen().getByRole("menu");
-    await click(within(menu).getByRole("menuitem", { name: "Marcar como lido" }));
-    await settle(4);
-    expect(state.calls).toContainEqual({ method: "notifications.done", args: [ORG_ID, "n-approval", true] });
-    expect(rows("Esperando você")).toHaveLength(3);
-    expect(screen().getByText("Marcado como lido")).toBeTruthy();
-  });
-
-  test("while Doug's first-run checklist has a row left: one line back to it, never a second list (ADR 0155 §6)", async () => {
-    const state = withRightHand(seedState({ agents: [] }), { setup: { role: null, done: [] } });
-    state.members = state.members.filter((m) => m.userId === "u-walter");
-    state.connections = [];
-    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
-    await settle(6);
-    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "Seu workspace está pronto. Comece por aqui.",
-    );
-    // The card's three rows (ADR 0162): an AI, apps, people.
-    const line = document.querySelector(".home-continue:not(.home-apps)") as HTMLElement;
-    expect(line.textContent).toBe("Continue de onde parou · 1 de 3");
-    expect(screen().queryByRole("region", { name: "Primeiros passos" })).toBeNull();
-    for (const empty of ["Desde a sua última visita", "Próximas tarefas que se repetem"])
-      expect(screen().queryByRole("region", { name: empty })).toBeNull();
-    await click(line);
-    await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${LODI_ID}`);
-  });
-
-  test("no line for a member, nor once the checklist is done or gone", async () => {
-    const member = withRightHand(seedState(), { setup: { role: null, done: [] } });
-    const org = member.me?.organizations[0];
-    if (org) org.role = "member";
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(member) });
-    await settle(4);
-    expect(document.querySelector(".home-continue:not(.home-apps)")).toBeNull();
-    cleanup();
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(withRightHand(seedState())) });
-    await settle(4);
-    expect(document.querySelector(".home-continue:not(.home-apps)")).toBeNull();
-  });
-
-  test("no box to ask an agent; Personalizar hides a section for good, on every device", async () => {
-    const state = seedState();
+  test("Editar: '−' takes one out, '+ Widget' puts one in; each change kept for me on the server", async () => {
+    const state = seedState({ authConfig: { approvalPortal: true } });
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
     await settle(4);
-    expect(screen().queryByRole("region", { name: "Peça a um agente" })).toBeNull();
-    expect(screen().getByRole("region", { name: "Esperando você" })).toBeTruthy();
-    const trigger = screen().getByRole("button", { name: "Personalizar" });
-    trigger.focus();
-    await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
-    const menu = screen().getByRole("menu");
-    // Owners see the team's agenda among the sections; a server with no portal offers no "Suas tarefas".
-    expect(
-      within(menu)
-        .getAllByRole("menuitemcheckbox")
-        .map((i) => i.textContent),
-    ).toEqual([
-      "Agenda da equipe",
-      "Esperando você e Trabalhando agora",
-      "Desde a sua última visita",
-      "Próximas tarefas que se repetem",
-    ]);
-    await click(within(menu).getByRole("menuitemcheckbox", { name: "Esperando você e Trabalhando agora" }));
-    await settle(2);
-    expect(state.calls.find((c) => c.method === "orgs.setChatPrefs")?.args).toEqual([
+    await click(screen().getByRole("button", { name: "Editar" }));
+    expect(document.querySelector(".vd-widgets")?.getAttribute("data-editing")).toBe("true");
+    await click(screen().getByRole("button", { name: "Tirar Time agora" }));
+    expect(state.calls).toContainEqual({
+      method: "orgs.setChatPrefs",
+      args: [ORG_ID, { homeWidgets: ["decisions", "changes", "agenda"] }],
+    });
+    await click(screen().getByRole("button", { name: "+ Widget" }));
+    const sheet = screen().getByRole("dialog", { name: "Adicionar widget" });
+    await click(within(sheet).getByRole("button", { name: /^Revisão/ }));
+    expect(state.calls.findLast((c) => c.method === "orgs.setChatPrefs")?.args).toEqual([
       ORG_ID,
-      { homeHidden: ["board"] },
+      { homeWidgets: ["decisions", "changes", "agenda", "review"] },
     ]);
-    expect(screen().queryByRole("region", { name: "Esperando você" })).toBeNull();
   });
 });
 
@@ -367,7 +105,7 @@ describe("what opens when the app starts", () => {
   test("Início by default, a chosen channel, or where I left off", async () => {
     let { router } = await opening(undefined);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
-    expect(screen().getByRole("button", { name: "Personalizar" })).toBeTruthy();
+    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Conversas");
     cleanup();
 
     ({ router } = await opening({ page: "channel", channelId: ENG_ID }));
@@ -441,9 +179,9 @@ describe("what opens when the app starts", () => {
     expect(screen().getByRole("dialog", { name: "Conectar uma IA" })).toBeTruthy();
   });
 
-  test("chosen on Início's header, kept on the server for every device", async () => {
+  test("chosen in Ajustes › Sua conta (docs/adr/doug-0055-redesign-vidro.md), kept on the server for every device", async () => {
     const state = seedState();
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
+    await renderApp(`/org/${ORG_ID}/settings/account`, { api: backend(state) });
     await settle(4);
     const choice = screen().getByRole("combobox", { name: "Ao abrir o app" });
     expect(choice.textContent).toBe("Início");

@@ -185,16 +185,14 @@ async function go(state: FakeState) {
 }
 
 describe("the button", () => {
-  test("between Ir para… and the collapse: the task manager's icon at rest, its tip says nobody works", async () => {
+  test("at the foot with the person, before the gear: the task manager's icon at rest, its tip says nobody works", async () => {
     await go(seedState());
-    const row = nav().querySelector(".sidebar__jump-row") as HTMLElement;
-    expect([...row.children].map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
-      "sidebar__jump",
-      "Ferramentas",
-    ]);
-    // Agora sits on the brand's line, beside the bell and the collapse.
-    const acts = nav().querySelector(".sidebar__brand-acts") as HTMLElement;
-    expect(acts.querySelector(".sidebar__agora")).toBe(agora());
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): Agora, the bell (with something unread) and the gear sit
+    // beside the person at the sidebar's foot.
+    const row = nav().querySelector(".sidebar__me-acts") as HTMLElement;
+    const labels = [...row.children].map((c) => c.getAttribute("aria-label") ?? c.className);
+    expect(labels[0]).toBe("Agora");
+    expect(labels.at(-1)).toBe("Configurações");
     expect(agora().dataset.mark).toBe("idle");
     expect(agora().getAttribute("title")).toBe("Nenhum agente trabalhando agora");
     // No count on it: the bell and "Esperando você" count.
@@ -498,6 +496,7 @@ describe("the list", () => {
 describe("the rail and the Mac app", () => {
   test("its box is the collapse's: 32 beside ⌘K, the rail's 40px tile, 40 under a finger; the title bar keeps ⌘K centred", () => {
     const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
+    // The foot's tools (Uso, the update: docs/adr/doug-0063-update-from-the-app.md) share the same box.
     expect(css).toContain(":is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {");
     expect(css).toContain(
       '.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {',
@@ -506,33 +505,44 @@ describe("the rail and the Mac app", () => {
       '.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {',
     );
     const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
-    expect(desktop).toContain("--titlebar-end: calc(var(--control-h-sm) + 12px);");
+    // ⌘K centred on the window, not between the bar's paddings (the Mac's buttons take more on the left).
+    expect(desktop).toContain("transform: translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2));");
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");
   });
 
-  test("the rail: Agora is a tile under ⌘K, the toggle under it", async () => {
+  test("the rail: Agora leads the card at its foot, the toggle under it", async () => {
     await go(seedState());
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
     try {
       expect(nav().dataset.rail).toBe("true");
-      // In the rail, Agora is a tile in the foot's one card, under Go to…, with the toggle below it.
+      // DougBot: the rail has nothing on top; Agora, the toggle, Ir para…, the bell and me are one card at its foot,
+      // under the foot's tools (Uso, the update) when they show.
       const card = nav().querySelector(".sidebar__me--rail") as HTMLElement;
-      const labels = [...card.children].map((c) => c.getAttribute("aria-label") ?? c.className);
-      expect(labels).toContain("Agora");
-      expect(card.querySelector(".sidebar__agora")).not.toBeNull();
+      const own = [...card.children].filter((c) => !c.classList.contains("sidebar__footbar-btn"));
+      expect(own.slice(0, 3).map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
+        "Agora",
+        "Expandir barra lateral",
+        "Ir para…",
+      ]);
     } finally {
       await click(within(nav()).getByRole("button", { name: "Expandir barra lateral" }));
     }
   });
 
-  test("in the Mac app, Agora sits at the title bar's end", async () => {
+  test("in the Mac app, Agora is the title bar's nav pill's last button; nothing sits alone at the bar's end", async () => {
     const w = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
     w.__agentesDesktop = { version: "0.6.0" };
     w.__TAURI_INTERNALS__ = { invoke: async (cmd: string) => (cmd === "this_mac" ? { orgs: [] } : {}) };
     try {
       await go(seedState());
       const bar = document.querySelector("header.titlebar") as HTMLElement;
-      expect(bar.lastElementChild?.getAttribute("aria-label")).toBe("Agora");
+      const nav = bar.querySelector(".titlebar__nav") as HTMLElement;
+      const buttons = [...nav.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+      expect(buttons.at(-1)).toBe("Agora");
+      // On a Mac the end is empty (Windows' window buttons go there), so no round button reads as a window's own.
+      const end = bar.lastElementChild as HTMLElement;
+      expect(end.className).toBe("titlebar__end");
+      expect(end.children).toHaveLength(0);
     } finally {
       delete w.__agentesDesktop;
       delete w.__TAURI_INTERNALS__;

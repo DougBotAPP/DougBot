@@ -115,7 +115,8 @@ describe("Settings › Devices", () => {
     expect(iphone.querySelector(".dv-row__detail")?.textContent).toBe("Turn on Developer Mode");
     expect(iphone.querySelector(".dv-row__who")?.textContent).toBe("Same as its Mac");
     expect(rows[4]?.querySelector(".dv-status")?.textContent).toBe("Busy 1/1");
-    expect(rows[4]?.querySelector(".dv-row__owner")?.textContent).toMatch(/Workspace$/);
+    // The workspace's mark (its initial when it has no logo, hidden from a screen reader), then the word.
+    expect(rows[4]?.querySelector(".dv-row__owner")?.lastChild?.textContent).toBe("Workspace");
     expect(rows[6]?.querySelector(".dv-row__detail")?.textContent).toMatch(/^last seen /);
     expect(rows[7]?.querySelector(".dv-row__detail")?.textContent).toBe("with Ana's iMac");
     // The workspace computer has no menu.

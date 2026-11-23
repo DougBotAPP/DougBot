@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { keys } from "@dougbot/client";
+import { SUMMARY_ORDER } from "@dougbot/client/lib/roles";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { connectRequest } from "@/pages/onboarding/AiStep";
 import { createFakeApi, type FakeState, GENERAL_ID, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
@@ -361,13 +362,56 @@ describe("each card opens Connect for the whole team on its own steps (ADR 0162)
     expect(within(dialog).queryByRole("combobox", { name: "Agentes que usam este plano" })).toBeNull();
   });
 
-  test("with no computer, a plan's panel never leaves for Computers, which the onboarding would send back here", async () => {
+  /** A self-hosted workspace with no computer connected yet; `pairs`: whether the person may connect one. */
+  const noComputer = (pairs = true) => {
     const state = ownTeam();
+    if (!pairs && state.me)
+      state.me.organizations = state.me.organizations.map((o) => ({
+        ...o,
+        permissions: ["read", "manage_owners", ...SUMMARY_ORDER.filter((k) => k !== "pair_computers")],
+      }));
     const api = createFakeApi(state);
-    // A self-hosted workspace with no computer connected yet.
     const viewOf = api.agents.brain;
     api.agents.brain = async (orgId, agentId) => ({ ...(await viewOf(orgId, agentId)), computer: null });
-    const { router } = await renderApp("/onboarding", { api });
+    return api;
+  };
+  const COMPUTER_NOW =
+    "A IA roda num computador seu, e este workspace ainda não tem nenhum. Conecte um agora: assim que ele aparecer, este passo continua sozinho.";
+  /** The pairing's own dialog, over the step's. */
+  const pairing = () => screen().queryByRole("dialog", { name: "Conectar um dispositivo" });
+
+  test("with no computer, a plan's panel connects one over the step, never leaving for Computers (which the onboarding would send back here)", async () => {
+    const { router } = await renderApp("/onboarding", { api: noComputer() });
+    await settle(16);
+    await click(within(body()).getByRole("button", { name: /^Claude/ }), 12);
+    const panel = within(screen().getByRole("dialog")).getByRole("region", { name: "Seu plano do Claude" });
+    expect(panel.textContent).toContain(COMPUTER_NOW);
+    // The key stays the other way on.
+    expect(within(panel).getByRole("button", { name: "Usar uma chave de API agora" })).toBeTruthy();
+    expect(pairing()).toBeNull();
+    await click(within(panel).getByRole("button", { name: "Conectar um computador" }), 8);
+    expect(pairing()).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/onboarding");
+  });
+
+  test("Começar grátis (OpenCode) with no computer: what happens and the way to connect one, never a dialog with nothing to do", async () => {
+    const { router } = await renderApp("/onboarding", { api: noComputer() });
+    await settle(16);
+    await click(within(body()).getByRole("button", { name: /^Começar grátis/ }), 12);
+    const panel = within(screen().getByRole("dialog")).getByRole("region", { name: /OpenCode/ });
+    expect(panel.textContent).toContain(COMPUTER_NOW);
+    // OpenCode's free models take no API key here: the computer is the one way on, and it's there.
+    expect(within(panel).queryByRole("button", { name: "Usar uma chave de API agora" })).toBeNull();
+    await click(within(panel).getByRole("button", { name: "Conectar um computador" }), 8);
+    const dialog = pairing() as HTMLElement;
+    expect(dialog).toBeTruthy();
+    // The chooser, in place: this computer, another one, a server.
+    expect(within(dialog).getAllByRole("button").length).toBeGreaterThan(1);
+    expect(router.state.location.pathname).toBe("/onboarding");
+  });
+
+  test("who may not connect a computer: one comes once the workspace opens, the key meanwhile", async () => {
+    const { router } = await renderApp("/onboarding", { api: noComputer(false) });
     await settle(16);
     await click(within(body()).getByRole("button", { name: /^Claude/ }), 12);
     const panel = within(screen().getByRole("dialog")).getByRole("region", { name: "Seu plano do Claude" });

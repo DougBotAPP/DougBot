@@ -8,7 +8,7 @@ import { createFakeApi, type FakeState, LODI_ID, ORG_ID, seedState, withRightHan
 import { renderApp, screen, settle } from "./render";
 
 /**
- * What Lodi does by itself, on its page (ADR 0177): the daily card for everyone and the weekly one for admins, each
+ * What the Doug does by itself, on its page (ADR 0177): the daily card for everyone and the weekly one for admins, each
  * with when it comes, then a switch per feature the server has built, and none for one it has not.
  */
 
@@ -99,8 +99,11 @@ test("each feature the server has shows its switch: the person's own, and the wo
   const watch = own.getByRole("switch", { name: "Cuidar da equipe" }).closest(".settings-row") as HTMLElement;
   expect(watch.querySelector(".settings-row__value")?.textContent).toBe("Para todo o workspace");
   expect(within(watch).getByRole("button", { name: "Sobre Cuidar da equipe" })).toBeTruthy();
-  const rows = [...(watch.parentElement?.children ?? [])];
+  // The ronda (ADR 9004) closes the card with its schedule, a row of its own shape.
+  const ronda = (r: Element) => r.querySelector('[id^="rh-own-ronda"]') !== null;
+  const rows = [...(watch.parentElement?.children ?? [])].filter((r) => !ronda(r));
   expect(rows).toHaveLength(6);
+  expect([...(watch.parentElement?.children ?? [])].filter(ronda)).toHaveLength(1);
   for (const r of rows) {
     expect(r.className).toBe("settings-row ac-actrow settings-row--lead settings-row--toggle");
     expect(r.querySelector(".settings-row__status")).toBeNull();

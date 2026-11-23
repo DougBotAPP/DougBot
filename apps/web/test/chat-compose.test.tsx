@@ -45,9 +45,11 @@ const rowOf = (box: HTMLElement) =>
   );
 
 describe("composer row and formatting", () => {
-  test("a channel, a thread and a DM: attach, emoji, the text and send, and no formatting bar at rest", async () => {
+  test("a channel, a thread and a DM: the plus (attach and emoji in it), the text and send, and no formatting bar at rest", async () => {
     await open();
-    expect(rowOf(composer())).toEqual(["Anexar arquivo", "Emojis, GIFs e figurinhas", "Mensagem para #eng", "Enviar"]);
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): live voice at the bar's end, in Send's place while it is
+    // empty; emoji in the "+" menu. Where the browser listens, a microphone dictates before Send (none in this test DOM).
+    expect(rowOf(composer())).toEqual(["Anexar e mais", "Mensagem para #eng", "Enviar", "Começar chamada de voz"]);
     expect(screen().queryByRole("toolbar", { name: "Formatação" })).toBeNull();
     // Doug: a group's draft that calls an agent shows that agent's chip over the text (who will answer), gone with
     // the call.
@@ -59,12 +61,12 @@ describe("composer row and formatting", () => {
     await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Responder" })));
     await settle(6);
     const reply = screen().getByRole("combobox", { name: "Responder na thread" });
-    expect(rowOf(reply)).toEqual(["Anexar arquivo", "Emojis, GIFs e figurinhas", "Responder na thread", "Enviar"]);
+    expect(rowOf(reply)).toEqual(["Anexar e mais", "Responder na thread", "Enviar"]);
     cleanup();
     await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const dm = screen().getByRole("combobox", { name: "Mensagem para Ada" });
-    expect(rowOf(dm)).toEqual(["Anexar arquivo", "Emojis, GIFs e figurinhas", "Mensagem para Ada", "Enviar"]);
+    expect(rowOf(dm)).toEqual(["Anexar e mais", "Mensagem para Ada", "Enviar", "Ligar para Ada"]);
     // No chip for the DM's agent: the header and the placeholder already say who.
     expect(dm.closest(".ac-composer")?.querySelector(".ac-composer__pills")).toBeNull();
     expect(screen().queryByRole("toolbar", { name: "Formatação" })).toBeNull();

@@ -36,6 +36,7 @@ import { signOutByHand } from "@/hooks/useSignOut";
 import { RealtimeProvider, useStreams } from "@/realtime/context";
 import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
 import { ReportTour, useTour } from "./report-bug/ReportTour";
+import { TeamNow } from "./report-bug/TeamNow";
 import "./report-bug.css";
 
 interface Picked {
@@ -451,7 +452,19 @@ export function ReportBugPage() {
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("convite"),
   );
   const claim = useMutation({
-    mutationFn: (token: string) => api.system.claimBugInvite(token),
+    // An invitation first, when the address has one; else, or when it is spent or unknown, the open door
+    // (addendum "open to anyone"): only someone revoked stays out.
+    mutationFn: async (token: string | null) => {
+      if (token) {
+        try {
+          return await api.system.claimBugInvite(token);
+        } catch (error) {
+          const code = error instanceof ApiError ? error.code : null;
+          if (code !== "bug_report.invite_used" && code !== "bug_report.invite_invalid") throw error;
+        }
+      }
+      return api.system.enterBugDesk();
+    },
     onSuccess: async () => {
       dropInviteFromAddress();
       await queryClient.invalidateQueries({ queryKey: ["bug-report-desk"] });
@@ -460,7 +473,7 @@ export function ReportBugPage() {
   const outside = desk.data ? !desk.data.member : false;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page knows the person is outside
   useEffect(() => {
-    if (invite && outside && claim.isIdle) claim.mutate(invite);
+    if (outside && claim.isIdle) claim.mutate(invite);
   }, [invite, outside]);
   const tour = useTour(Boolean(desk.data?.member));
   const [text, setText] = useState("");
@@ -553,7 +566,8 @@ export function ReportBugPage() {
   const pullsQuery = useQuery({
     queryKey: ["bug-report-pulls"],
     queryFn: () => api.system.bugReportPulls(),
-    enabled: Boolean(conversation),
+    // A member reads it before the first report too: the panel's versions come with it.
+    enabled: Boolean(conversation || desk.data?.member),
     refetchInterval: 60_000,
   });
   const pullsKey = pulls.map((p) => p.n).join(",");
@@ -611,7 +625,7 @@ export function ReportBugPage() {
 
   if (outside) {
     const code = claim.error instanceof ApiError ? claim.error.code : null;
-    const checking = Boolean(invite) && (claim.isIdle || claim.isPending);
+    const checking = claim.isIdle || claim.isPending;
     return (
       <CenteredLayout narrow>
         {checking ? (
@@ -732,6 +746,7 @@ export function ReportBugPage() {
           <span>{t("bugReport.newSession")}</span>
         </button>
         <div className="t3-side__list">{sessionList}</div>
+        {desk.data?.member && <TeamNow agentName={desk.data.agent.name} />}
         {me && (
           <div className="t3-side__me">
             <span className="t3-side__avatar" aria-hidden="true">

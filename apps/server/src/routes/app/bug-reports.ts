@@ -1,9 +1,13 @@
 import {
   androidApkUpdatedAt,
+  bugDeskNow,
   bugReportDesk,
   bugReportDeskView,
   bugReportPulls,
   claimBugInvite,
+  enterBugDesk,
+  ForbiddenError,
+  getMembership,
   NotFoundError,
   openBugReport,
   TooManyError,
@@ -58,6 +62,18 @@ const ReportPull = z
     linkedAt: z.string().openapi({ description: "When the agent first linked it in my conversation." }),
   })
   .openapi("ReportPull");
+
+const BugDeskPeer = z
+  .object({
+    id: z.string(),
+    name: z.string().openapi({ description: "Their first name." }),
+    title: z.string().nullable().openapi({
+      description: "What they work on: their current session's title. Null while they haven't written in it.",
+    }),
+    working: z.boolean().openapi({ description: "Whether the agent is at work on their report now." }),
+    seenAt: z.string(),
+  })
+  .openapi("BugDeskPeer");
 
 const ReportPulls = z
   .object({
@@ -115,7 +131,7 @@ export function bugReportRoutes(deps: AppDeps) {
       tags,
       summary: "Open a bug report",
       description:
-        "Opens my DM with the bug reports' agent; only for a member, who came in through an invitation (403 `bug_report.invite_only`). The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
+        "Opens my DM with the bug reports' agent; whoever isn't a member yet comes in (`enterBugDesk`); 403 `bug_report.invite_only` once revoked. The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
       security,
       responses: {
         200: json(OpenedBugReport),
@@ -167,6 +183,25 @@ export function bugReportRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/bug-reports/enter",
+      tags,
+      summary: "Come in, no invitation needed",
+      description:
+        "Makes me a member of the bug reports' workspace (docs/adr/doug-0064-report-a-bug.md, addendum \"open to anyone\"), listed in the operator's panel as a partner. Already in: `member`. 403 `bug_report.invite_only` once the operator revoked me.",
+      security,
+      responses: {
+        200: json(z.object({ outcome: z.enum(["joined", "member"]) }).openapi("BugDeskEnter")),
+        401: errors[401],
+        403: errors[403],
+        404: errors[404],
+      },
+    }),
+    async (c) => c.json({ outcome: await enterBugDesk(db, desk(), c.get("user").id) }, 200),
+  );
+
+  app.openapi(
+    createRoute({
       method: "get",
       path: "/bug-reports/pulls",
       tags,
@@ -183,6 +218,33 @@ export function bugReportRoutes(deps: AppDeps) {
         androidApkUpdatedAt(),
       ]);
       return c.json({ pulls, commit, version: config.APP_VERSION || null, androidUpdatedAt }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/bug-reports/now",
+      tags,
+      summary: "Who else is on the page now",
+      description:
+        'The other partner developers with the page open in the last minutes, each with their first name and their current session\'s title (docs/adr/doug-0064-report-a-bug.md, addendum "who else is on"). Asking keeps me on the list too. Members only.',
+      security,
+      responses: {
+        200: json(z.object({ peers: z.array(BugDeskPeer) })),
+        401: errors[401],
+        403: errors[403],
+        404: errors[404],
+      },
+    }),
+    async (c) => {
+      const found = desk();
+      const userId = c.get("user").id;
+      if (!(await getMembership(db, userId, found.orgId))) {
+        throw new ForbiddenError("Bug reports here are by invitation", "bug_report.invite_only");
+      }
+      await touchBugReporter(db, found, userId);
+      return c.json({ peers: await bugDeskNow(db, found, userId) }, 200);
     },
   );
 

@@ -74,7 +74,7 @@ const nav = () => screen().getByRole("navigation", { name: "Navegação do works
 const agentRow = (id: string) => nav().querySelector(`[data-agent-row="${id}"]`) as HTMLElement;
 
 describe("the sidebar's agents", () => {
-  test("whom it helps and how long, its orbit, a blue face, and Agentes counts it; amber for what waits on you", async () => {
+  test("whom it helps, its orbit, a blue face, and Agentes counts it; what waits on you leaves the muted role (the mock)", async () => {
     const state = seedState();
     state.agentStatuses = [
       status(ATLAS_ID, { presence: "busy", working: true, work: work({ forAgentId: ADA_ID }) }),
@@ -83,7 +83,8 @@ describe("the sidebar's agents", () => {
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
     await settle(8);
     const atlas = agentRow(ATLAS_ID);
-    expect(atlas.querySelector(".work-line")?.textContent).toBe("ajudando a Ada · 22 min");
+    // No time in the row (docs/adr/doug-0055-redesign-vidro.md): its title keeps it.
+    expect(atlas.querySelector(".work-line")?.textContent).toBe("ajudando a Ada");
     expect(atlas.querySelector(".work-line")?.getAttribute("data-tone")).toBe("working");
     // Its role gives the slot up: the row keeps its height.
     expect(atlas.querySelector(".sidebar__item-role.ac-tag")).toBeNull();
@@ -95,10 +96,11 @@ describe("the sidebar's agents", () => {
       "Ajudando a Ada · #general · 22 min",
     );
     const ada = agentRow(ADA_ID);
-    expect(ada.querySelector(".work-line")?.textContent).toBe("esperando você · 3 min");
-    expect(ada.querySelector(".work-line")?.getAttribute("data-tone")).toBe("you");
+    // Waiting on me, the row shows its muted role, never an amber line: its count and its face say it waits.
+    expect(ada.querySelector(".work-line")).toBeNull();
+    expect(ada.querySelector(".sidebar__item-role")?.textContent).not.toContain("esperando");
     expect(ada.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("waiting");
-    const head = within(nav()).getByRole("button", { name: "Agentes" }).closest(".sidebar__section-head");
+    const head = within(nav()).getByRole("button", { name: "Time" }).closest(".sidebar__section-head");
     expect(head?.querySelector(".sidebar__section-working")?.textContent).toBe("1 trabalhando");
   });
 
@@ -150,7 +152,7 @@ describe("a return it set (ADR 0037 addendum)", () => {
 });
 
 describe("the worst case (break-ui, measured by CI's geometry step)", () => {
-  test("long names, an unread count beside the line, an hour and a half: one line that gives up its time first", async () => {
+  test("long names, an unread count beside the line, an hour and a half: one line, no time in the row", async () => {
     desktop();
     const state = seedState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
@@ -167,9 +169,9 @@ describe("the worst case (break-ui, measured by CI's geometry step)", () => {
     await settle(8);
     const line = agentRow(ATLAS_ID).querySelector(".work-line") as HTMLElement;
     // The happy-dom has no layout: the whole line, which a narrow row trades for its short form.
-    expect(line.textContent).toBe("ajudando o Assistente de Atendimento ao Cliente Internacional · 1,6 h");
+    expect(line.textContent).toBe("ajudando o Assistente de Atendimento ao Cliente Internacional");
     expect(agentRow(ATLAS_ID).querySelector(".ac-count, .sidebar__unread, [class*='unread']")).toBeTruthy();
-    expect(agentRow(ADA_ID).querySelector(".work-line")?.textContent).toBe("esperando autorização · 1 h");
+    expect(agentRow(ADA_ID).querySelector(".work-line")).toBeNull();
   });
 });
 
@@ -265,6 +267,7 @@ describe("a thread's chip", () => {
         ),
       };
     };
+    // Work lives in Tarefas (ADR doug-0018): the Threads page is a channel's, from its header's "Threads (N)".
     await renderApp(`/org/${ORG_ID}/threads?channel=${ENG_ID}`, { api });
     await settle(8);
     const tags = [...screen().getByRole("main").querySelectorAll(".thread-row__state")].map((c) => c.textContent);

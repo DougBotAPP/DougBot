@@ -11,6 +11,7 @@ import { RUN_CODES, runOutcome } from "@dougbot/client/lib/routine-view";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import { createI18n } from "@/i18n";
+import { fullRequest } from "./approval-open";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { routineRun } from "./fakes/planning";
 import { renderApp, screen, settle } from "./render";
@@ -708,7 +709,7 @@ describe("Approval cards: why, and asked while nobody watched", () => {
     }
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);
-    const group = screen().getByRole("group", { name: "Pedido de autorização" });
+    const group = await fullRequest("Pedido de autorização");
     // Where it came from is with the rest of the action, behind "Ver detalhes".
     await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Ver detalhes" })));
     const text = group.textContent ?? "";

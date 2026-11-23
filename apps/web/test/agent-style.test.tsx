@@ -30,6 +30,7 @@ describe("Sua conta", () => {
     const { state, org } = unpicked(seedState());
     await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(state) });
     await settle(8);
+    // Simple mode (doug-0045) named the row "Modo de uso": the same choice also sets what the screens show.
     const group = screen().getByRole("radiogroup", { name: "Modo de uso" });
     expect(within(group).getByRole("radio", { name: "Simples" }).getAttribute("aria-checked")).toBe("true");
     await click(within(group).getByRole("radio", { name: "Técnico" }));
@@ -38,11 +39,11 @@ describe("Sua conta", () => {
   });
 
   test("a server from before the choice shows no row", async () => {
-    // A server from before ADR 0147 sends no `agentStyle` at all, not a null one.
-    const old = seedState();
-    const org = old.me?.organizations[0];
-    if (org) delete (org as { agentStyle?: string }).agentStyle;
-    await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(old) });
+    // Such a server sends no `agentStyle` at all (the fake's workspace has one).
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) delete org.agentStyle;
+    await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(state) });
     await settle(8);
     expect(screen().queryByRole("radiogroup", { name: "Modo de uso" })).toBeNull();
   });

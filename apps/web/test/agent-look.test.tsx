@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { ACCESSORIES, AGENT_ACCESSORIES, Avatar, normalizeAppearance, randomAppearance } from "@dougbot/ui";
+import { ACCESSORIES, AGENT_ACCESSORIES, Avatar, normalizeAppearance, PIXEL_ART, randomAppearance } from "@dougbot/ui";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -46,22 +46,28 @@ describe("the agent's look", () => {
       />,
     );
     const a = container.querySelector(".ac-avatar") as HTMLElement;
+    expect(a.className).toContain("ac-avatar--thinking");
+    if (!PIXEL_ART) {
+      // DougBot (IDENTIDADE.md §7): the agent is its bot, drawn by code; with no shape picked it comes from its trade.
+      expect(a.querySelector(".ac-bot")).not.toBeNull();
+      return;
+    }
     expect(a.getAttribute("data-eyes")).toBe("happy");
     // Each agent now draws as its own bot face, in its color (`--bot-cor`), not on the old canvas.
     expect(a.style.getPropertyValue("--bot-cor")).toBeTruthy();
     expect(a.getAttribute("data-accessory")).toBe("crown");
-    expect(a.className).toContain("ac-avatar--thinking");
-    expect(a.querySelector(".ac-bot")).not.toBeNull();
+    // The engine draws the agent on its canvas.
+    expect(a.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
   });
 
-  test("Configurações: the bot comes from the trade; what a person picks is a photo (Enviar foto, Usar avatar do DougBot)", async () => {
+  test("Configurações: the bot's picker (shape, color, eyes, accessory) and a photo (Enviar foto, Usar avatar do DougBot)", async () => {
     const state = seedState();
     seedDm(state, { type: "agent", id: ADA_ID });
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(state) });
     await settle(8);
-    // DougBot: the look comes from the agent's trade until a person picks its color, eyes and accessory here,
-    // and a photo can stand in its place.
-    expect(screen().getByRole("group", { name: "Cor" })).toBeTruthy();
+    // The bot draws what is picked (shape, color, eyes, accessory), and a photo can stand in for it.
+    for (const group of ["Formato", "Cor", "Olhos", "Acessório"])
+      expect(screen().getByRole("group", { name: group })).toBeTruthy();
     const block = document.querySelector(".agent-photo") as HTMLElement;
     expect(block).not.toBeNull();
     expect(within(block).getByRole("button", { name: /Enviar foto/ })).toBeTruthy();
@@ -84,7 +90,8 @@ describe("the agent's name and role", () => {
 
   test("Mais ações → Editar nome e função: edited in Configurações, saved together; the @handle follows", async () => {
     const state = seedState();
-    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(state) });
+    // The full page (`?tab=`): the agent's address alone is its lean front (ADR doug-0017).
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api: createFakeApi(state) });
     await settle(8);
     const trigger = screen().getAllByRole("button", { name: "Mais ações" })[0] as HTMLElement;
     trigger.focus();

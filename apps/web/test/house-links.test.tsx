@@ -25,8 +25,8 @@ describe("links read as ours, never the browser's blue", () => {
     }
   });
 
-  test("a link to a help page is a help line's link, to a new tab with no referrer, carrying only the language and the section", () => {
-    // This instance's help lives on its own site under one path: the language is read from the reader, not the URL.
+  test("a link to a help page is a help line's link, to a new tab with no referrer, carrying only the section", () => {
+    // This instance's help pages are on its own site, which reads the reader's language (BRAND_SITE, docs.ts).
     for (const lng of ["en", "pt-BR"] as const) {
       render(
         <I18nextProvider i18n={createI18n(lng)}>

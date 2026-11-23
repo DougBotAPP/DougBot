@@ -2,7 +2,6 @@ import type {
   Agent,
   AgentGroup,
   AgentSort,
-  ApiClient,
   Availability,
   Channel,
   ChannelCategory,
@@ -19,6 +18,7 @@ import {
   useAgentGroups,
   useAgentStatuses,
   useAiAccounts,
+  useAiStatus,
   useArchivedChannels,
   useAuthConfig,
   useChannelCategories,
@@ -34,13 +34,13 @@ import {
   useOverview,
   usePlaceChannel,
   usePlaceChannelCategory,
+  usePortalOverview,
   usePrefetchMessages,
   usePrefetchRecent,
   useSidebarItems,
   useSkills,
   useTasksUnread,
   useVideoReviews,
-  useWaitingOnMe,
   useWhatsApp,
 } from "@dougbot/client";
 import { agentSections, groupOf } from "@dougbot/client/lib/agent-groups";
@@ -60,9 +60,12 @@ import { workspaceNotes } from "@dougbot/client/lib/deletion";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, upperFirst } from "@dougbot/client/lib/format";
+import { previewBody } from "@dougbot/client/lib/message-body";
+import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
+import { clientRoomOf, groupsAreClients } from "@dougbot/client/lib/portal";
 import {
   AVAILABILITIES,
   agentFaceWord,
@@ -73,6 +76,7 @@ import {
 import { recentDms } from "@dougbot/client/lib/recent";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { SERVER_PLACE_ICON } from "@dougbot/client/lib/server";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { inSidebarList, sidebarItemOrder, sidebarPlace } from "@dougbot/client/lib/sidebar-items";
 import { AGENT_SORTS, sortAgents, splitPinned } from "@dougbot/client/lib/sidebar-view";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
@@ -83,6 +87,7 @@ import {
   Avatar,
   agentGradient,
   Button,
+  brandName,
   CountBadge,
   CountChip,
   cx,
@@ -112,6 +117,7 @@ import {
   Skeleton,
   SkeletonGroup,
   selectionSkyUrl,
+  subscribeBrand,
 } from "@dougbot/ui";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -127,9 +133,11 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { agentLine, availabilityOf, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useServerPlace } from "@/hooks/useServerPlace";
@@ -146,7 +154,7 @@ import { entityMenu } from "@/lib/entity-menu";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
 import { ownPlanLines, planNearLimit, planWord } from "@/lib/plan-usage";
-import { useScrollEdges } from "@/lib/scroll-edges";
+import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
 import { rightHandSeen, STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
@@ -155,6 +163,7 @@ import { useStreams } from "@/realtime/context";
 import { EmailDialog, ProfileDialog } from "./AccountSettings";
 import { AddPasswordDialog } from "./AddPassword";
 import { AgentAvatar } from "./AgentAvatar";
+import { AgentDoingLine } from "./AgentDoingLine";
 import {
   DeleteGroupDialog,
   type GroupDialogFor,
@@ -180,6 +189,7 @@ import { NewChannelDialog } from "./NewChannelDialog";
 import { useNewAgent } from "./new-agent/NewAgentDialog";
 import { OpenOnPhoneDialog } from "./OpenOnPhone";
 import { useOrg } from "./org-context";
+import { PlacesNav } from "./Places";
 import { StatusLine } from "./Presence";
 import { ChannelPhoto, MyFace, OrgMark } from "./ProfilePhoto";
 import { ServerUpdateButton } from "./ServerUpdate";
@@ -192,6 +202,7 @@ import {
   useHiddenTools,
   useMediaOn,
   usePortalOn,
+  useTeamFirst,
 } from "./SidebarSetup";
 import { AgentGlow, AgentTrail, colorOf, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
@@ -206,6 +217,7 @@ import {
   useSidebarCollapsed,
 } from "./shell-events";
 import { useReviewWords } from "./video-review/words";
+import { openElsewhere, useWorkspaceLook, WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { WhatsAppMark } from "./whatsapp/WhatsAppMark";
 
 /** An agent's sky for its busy chip (`.sidebar__busy`): both themes, the CSS picks one. */
@@ -298,9 +310,6 @@ export function Sidebar() {
   // The bell: unread notifications (live through `notification.counts`); the badge bumps when one arrives.
   const notificationCount = useNotificationCount(orgId).data;
   const unreadNotifications = notificationCount?.unread ?? 0;
-  // "Esperando você": everything that waits on me, the same live count (ADR 0172).
-  const waitingOnMe = notificationCount?.waiting ?? 0;
-  const waitingItems = useWaitingOnMe(orgId).data?.items;
   const lastUnread = useRef(unreadNotifications);
   const [bumps, setBumps] = useState(0);
   useEffect(() => {
@@ -321,9 +330,8 @@ export function Sidebar() {
   // One entry for all of it (ADR 0172 addendum): Aprovações is a tab of "Esperando você", so its count joins this
   // one. An approval I may decide is in both lists and counts once: the approvals, plus what else waits (a question,
   // a secret, a device). Until that list loads, the larger of the two counts.
-  const waitingTotal = waitingItems
-    ? pending + waitingItems.filter((i) => i.kind !== "approval").length
-    : Math.max(waitingOnMe, pending);
+  // The same count as the page's "Tudo", the home's widget and the phone's tab bar (`useDecisionsCount`).
+  const waitingTotal = useDecisionsCount() ?? 0;
   const counts: Partial<Record<SidebarItem, number>> = {
     waiting: waitingTotal,
     approvals: pending,
@@ -431,8 +439,6 @@ export function Sidebar() {
       waits: new Set(work.flatMap(([id, s]) => (s === "working" ? [] : [id]))),
     };
   }, [busyKey, workKey]);
-  // How many of the workspace's agents are working now: the sky at the bottom rises with it.
-  const working = dir.agents.filter((a) => busy.has(a.id)).length;
   // Narrow screens: the sidebar is a drawer (id, open state, close on link / swipe).
   const drawer = useNavDrawer();
   // Desktop: the person can shrink the sidebar to an icon rail (remembered). Tablets start as the rail and open over
@@ -456,6 +462,8 @@ export function Sidebar() {
   const shownAgents = team.filter(
     (a) => (canTalk(a) || (manages && view.showAllAgents && opensDm(a))) && (showHidden || !hiddenIds.has(a.id)),
   );
+  // The agents Time doesn't list (they don't talk to me, or are hidden here), counted where they are all: Equipe.
+  const unlisted = listsAllAgents(org) ? Math.max(0, team.length - shownAgents.length) : 0;
   const hideToast = useToast();
   const hideEntry = (a: Agent): MenuEntry[] => {
     const hidden = hiddenIds.has(a.id);
@@ -487,10 +495,13 @@ export function Sidebar() {
   // search. The rail keeps them as rows.
   // DougBot: the right hand (the Doug, the team's chief) always first in the row, fixed; then the pinned ones.
   const pinnedLoose = splitPinned(byGroup.ungrouped, pins.agents, (a) => a.id).top;
-  const hero = rail || personal ? [] : [...(rightHand ? [rightHand] : []), ...pinnedLoose].slice(0, HERO_MAX);
-  // The list: every agent not among the faces, in the person's order (the latest message first by default). A pin past
-  // the faces' four only marks its row: it doesn't move it.
-  const loose = ordered(byGroup.ungrouped.filter((a) => !hero.includes(a)));
+  // The redesign (docs/adr/doug-0055-redesign-vidro.md): no row of big faces. "Fixado" leads the list: the Doug, then up
+  // to four agents the person pinned, as rows. The rail keeps them as rows of its own list.
+  const hero: Agent[] = [];
+  const fixed = rail || personal ? [] : pinnedLoose.slice(0, HERO_MAX);
+  // The list: every agent not under Fixado, in the person's order (the latest message first by default). A pin past
+  // Fixado's four only marks its row: it doesn't move it.
+  const loose = ordered(byGroup.ungrouped.filter((a) => !fixed.includes(a)));
   // Members never see an empty group; who arranges the agents keeps them, to drop agents in.
   const agentGroups = byGroup.groups.filter((g) => g.items.length > 0 || (manages && g.group.agentIds.length === 0));
   const groupIds = agentGroups.map((g) => `group:${g.group.id}` as SectionId);
@@ -510,6 +521,7 @@ export function Sidebar() {
     onDelete: () => setDeletingGroup(group),
   });
   const agentsUnread = shownAgents.reduce((n, a) => n + (dmOf.get(a.id)?.unread ?? 0), 0);
+  const teamUnread = agentsUnread + (rail || personal ? 0 : directsUnread);
   const workingAgents = shownAgents.filter((a) => busy.has(a.id)).length;
   // "Mudar de grupo" in an agent's right click: the keyboard's way to what dragging does.
   const groupEntries = (a: Agent): MenuEntry[] => {
@@ -538,6 +550,8 @@ export function Sidebar() {
       },
     ];
   };
+  // Who has no AI yet (a new workspace's whole team, before one is connected): still listed, its line says so.
+  const aiStatus = useAiStatus(orgId);
   const agentRow = (a: Agent) => {
     const dm = dmOf.get(a.id);
     const unread = dm?.unread ?? 0;
@@ -565,6 +579,7 @@ export function Sidebar() {
           onOpen={() => markOpen(dm?.channelId ?? a.id)}
           drag={organize && arranges ? drag.row(a.id) : undefined}
           menuExtra={[...hideEntry(a), ...(arranges ? groupEntries(a) : [])]}
+          noAi={aiStateOf(aiStatus.data, a.id) === "no_ai"}
         />
       </ErrorBoundary>
     );
@@ -575,6 +590,8 @@ export function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // The list fades out at an edge only while there is more to scroll past it (no hard cut); re-checked as lists load.
   useScrollEdges(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
+  // A section's heading never ends what shows of the list without a row under it (Time, last, in a new workspace).
+  const belowFold = useKeepWithNext(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
 
   // A tablet's open sidebar folds back on a new page, a width change, Esc (before the page sees it: Esc in a channel
   // would stop an agent; an open menu closes first), a press outside it and focus leaving it (Tab past its end would
@@ -587,12 +604,12 @@ export function Sidebar() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(OPEN_LAYER)) return;
       e.preventDefault();
-      // Focus on a row the rail hides would be lost: back to the toggle (the title bar's, in the Mac app). The fold
-      // swaps the toggle for the rail's own node, so the focus goes after it, on the one now on screen.
-      const hadFocus = sideRef.current?.contains(document.activeElement) ?? false;
+      // Focus on a row the rail hides would be lost: back to the toggle (the title bar's, in the Mac app).
+      if (sideRef.current?.contains(document.activeElement)) {
+        document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
+        toggleFocus.current = true;
+      }
       closeTabletSidebar();
-      // The rail's toggle mounts on the commit this state change makes: focus it once React has painted it.
-      if (hadFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus());
     };
     // Not the title bar's toggle: its click closes it after the press.
     const onOutside = (e: Event) => {
@@ -609,6 +626,20 @@ export function Sidebar() {
       document.removeEventListener("focusin", onOutside, true);
     };
   }, [float]);
+  // The full sidebar has its toggle on top and the rail at its foot, so a press (or Esc) swaps the button for another
+  // one: focus that was on it follows it, or it would fall to the page and the next press would need the mouse.
+  const toggleFocus = useRef(false);
+  const onToggle = () => {
+    toggleFocus.current = document.activeElement?.matches("[data-sidebar-toggle]") ?? false;
+    toggleCollapsed();
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the rail flips
+  useLayoutEffect(() => {
+    if (!toggleFocus.current) return;
+    toggleFocus.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    sideRef.current?.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
+  }, [rail]);
 
   // The open conversation stays in sight: once per navigation (as soon as its row exists), a row
   // hidden past the list's edge is brought to the middle. Later scrolling is the person's. A pinned agent's face
@@ -626,7 +657,7 @@ export function Sidebar() {
   }, [pathname, channels.data, directs.length, shownAgents.length, rail]);
 
   // The person's order of the sections (SidebarOrder.tsx); a section with nothing to show leaves no line.
-  const sectionOrder = useSectionOrder(orgId, personal);
+  const sectionOrder = useSectionOrder(orgId, personal, useTeamFirst(orgId, personal));
   const sectionMenu = (id: SectionKey) =>
     entityMenu(() => [{ kind: "header", label: sectionName(t, id, personal) }, ...sectionOrder.entries(id)]);
   // What the headers' + and the sidebar's own menu (right click on its empty space) create, each as far as the role allows.
@@ -680,7 +711,7 @@ export function Sidebar() {
   const agentRows = (
     <>
       {/* DougBot: the right hand heads the faces on top, so the list doesn't name it twice. */}
-      {rightHand && !hero.includes(rightHand) && (
+      {rightHand && (rail || personal) && (
         <RightHandRow
           agent={rightHand}
           unread={rightHandDm?.unread ?? 0}
@@ -711,9 +742,6 @@ export function Sidebar() {
       {reviewsWaiting > 0 && <CountBadge>{reviewsWaiting}</CountBadge>}
     </Link>
   );
-  // DougBot's team sidebar (the owner's choice of 2026-11-15): the tools as named rows under Go to…, the ones the
-  // team opens all day (Início, Portal, Revisão, Tarefas, Configurações); everything else in the grid beside Go to….
-  // Revisão comes right after Portal (what clients approve, then what the team reviews), the rest in the person's order.
   // Uso at the sidebar's foot: Configurações › Uso, which every member opens (settings-sections.ts).
   const usageName = t(settingsSectionNameKey(org, "usage"));
   const usageButton = (
@@ -727,52 +755,6 @@ export function Sidebar() {
       onClick={() => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId, section: "usage" } })}
     />
   );
-  const toolRows = (
-    <div className="sidebar__group sidebar__tools sidebar__nav">
-      <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__item">
-        <Icon name="home" />
-        <span className="sidebar__item-label">{t("shell.home")}</span>
-      </Link>
-      <ToolList items={listed} row={toolRow} after={reviewRow ? { id: "portal", node: reviewRow } : undefined} />
-      {/* A tool opened from the grid shows as a row while its page is open, so the sidebar always marks where I am.
-          Proposals are a tab of Esperando você: its row lights up for them. */}
-      <div className="sidebar__more-active">{inMore.filter((id) => id !== "proposals").map(toolRow)}</div>
-      <Link to="/org/$orgId/settings" params={{ orgId }} className="sidebar__item sidebar__nav-settings">
-        <Icon name="settings" />
-        <span className="sidebar__item-label">{t("shell.settings")}</span>
-      </Link>
-    </div>
-  );
-  const launcherTools: LauncherTool[] = [
-    ...toolOrder.map((id) => ({
-      key: id,
-      to: SIDEBAR_TOOLS[id].to,
-      label: t(`shell.${id}`),
-      hint: t(`shell.moreWhat.${id}`),
-      icon: <Icon name={SIDEBAR_TOOLS[id].icon} />,
-      count: counts[id] ?? 0,
-    })),
-    ...(whatsappShown
-      ? [{ key: "whatsapp", to: "/org/$orgId/whatsapp", label: "WhatsApp", icon: <WhatsAppMark size={18} /> }]
-      : []),
-    ...(reviewsOn && !hiddenTools.includes("review")
-      ? [
-          {
-            key: "review",
-            to: "/org/$orgId/review",
-            label: reviewWords.title,
-            icon: <Icon name="video" />,
-            count: reviewsWaiting,
-          },
-        ]
-      : []),
-  ];
-  const launcherCreate = [
-    ...newChannelItem,
-    ...createAgentItem,
-    item("new-message", t("shell.sidebarMenu.newMessage"), "plus", openPalette),
-    ...newGroupItem,
-  ];
   const dock = (
     <div className="sidebar__group sidebar__tools sidebar__dock">
       <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__item" title={railTip("home")}>
@@ -800,6 +782,41 @@ export function Sidebar() {
       </Link>
     </div>
   );
+  // The people I talk to, under Time after the agents in a team's sidebar (the rail keeps their own section).
+  const personRows = directs.map(({ dm, member }) => (
+    <ErrorBoundary key={dm.channelId} resetKey={member} fallback={unshownRow}>
+      <PersonRow
+        member={member}
+        unread={dm.unread}
+        pinned={pins.people.includes(member.userId)}
+        onPrefetch={() => prefetch(dm.channelId)}
+        onOpen={() => markOpen(dm.channelId)}
+      />
+    </ErrorBoundary>
+  ));
+  // Fixado (docs/adr/doug-0055-redesign-vidro.md): the Doug, then the agents the person pinned, on top of the list.
+  const fixedBlock = !rail && !personal && (rightHand || fixed.length > 0) && (
+    <section
+      className="sidebar__group sidebar__section sidebar__section--part sidebar__fixed"
+      data-open="true"
+      aria-labelledby="sidebar-fixed-label"
+    >
+      <div className="sidebar__section-head">
+        <span className="sidebar__label sidebar__fixed-label" id="sidebar-fixed-label">
+          {t("places.fixed")}
+        </span>
+      </div>
+      {rightHand && (
+        <RightHandRow
+          agent={rightHand}
+          unread={rightHandDm?.unread ?? 0}
+          onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
+          onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
+        />
+      )}
+      {fixed.map(agentRow)}
+    </section>
+  );
   const blocks: Record<SectionKey, ReactNode> = {
     // A personal workspace's list is its conversations (ADR 0159): a tool comes into sight only while something
     // waits in it, or once the person put it there; Início, Go to… and the other tools are in More at the end.
@@ -822,6 +839,7 @@ export function Sidebar() {
         headProps={sectionMenu("channels")}
         addEntries={[...newChannelItem, ...newCategoryItem, ...archivedItem]}
         pinned={pins.channels}
+        faces={!rail && !personal ? { rightHandId: rightHand?.id ?? null } : undefined}
       />
     ),
     agents: (dir.loading ||
@@ -834,7 +852,7 @@ export function Sidebar() {
         ) : (
           <SidebarSection
             id="agents"
-            label={t("shell.agents")}
+            label={rail ? t("shell.agents") : t("places.team")}
             sections={sections}
             className="sidebar__section--part"
             headProps={sectionMenu("agents")}
@@ -845,7 +863,8 @@ export function Sidebar() {
                 <span className="sidebar__section-working">{t("sidebarAgents.working", { count: workingAgents })}</span>
               )
             }
-            summary={agentsUnread > 0 && <UnreadCount count={agentsUnread} />}
+            // Time holds the people too (outside the rail): closed, it keeps their unread with the agents'.
+            summary={teamUnread > 0 && <UnreadCount count={teamUnread} />}
             action={
               <>
                 <Menu
@@ -907,6 +926,18 @@ export function Sidebar() {
                       {t("sidebarAgents.organize")}
                     </MenuItem>
                   )}
+                  {/* The agents Time doesn't list, in a team's full sidebar: here instead of a row under them. */}
+                  {!personal && !rail && unlisted > 0 && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem
+                        icon="agent"
+                        onSelect={() => void navigate({ to: "/org/$orgId/team", params: { orgId } })}
+                      >
+                        {t("sidebarAgents.more", { count: unlisted })}
+                      </MenuItem>
+                    </>
+                  )}
                 </Menu>
                 <SectionAdd label={t("sidebarAgents.add")} entries={[...createAgentItem, ...newGroupItem]} />
               </>
@@ -914,6 +945,22 @@ export function Sidebar() {
             drop={organize ? drag.zone(null) : undefined}
           >
             {agentRows}
+            {!rail && personRows}
+            {/* Time is never a bare heading: with no row of its own (no agent yet, or all in groups or hidden), the way to
+                the rest or to a first agent. */}
+            {!rail &&
+              !personal &&
+              !dir.loading &&
+              loose.length === 0 &&
+              personRows.length === 0 &&
+              (unlisted > 0 ? (
+                <Link to="/org/$orgId/team" params={{ orgId }} className="sidebar__item sidebar__see-all">
+                  <Icon name="agent" />
+                  <span className="sidebar__item-label">{t("sidebarAgents.more", { count: unlisted })}</span>
+                </Link>
+              ) : (
+                createAgentItem.length > 0 && <NewAgentRow onOpen={newAgent} />
+              ))}
           </SidebarSection>
         )}
         {agentGroups.map(({ group, items }) => {
@@ -965,23 +1012,25 @@ export function Sidebar() {
             </SidebarSection>
           );
         })}
-        {listsAllAgents(org) && team.length > shownAgents.length && (
+        {/* A team's full sidebar is the mock's Time: its agents and people only (docs/adr/doug-0055-redesign-vidro.md).
+            The agents not listed are its head's "···" (and Ferramentas › Time), a new agent its head's "+". */}
+        {(personal || rail) && unlisted > 0 && (
           <Link to="/org/$orgId/team" params={{ orgId }} className="sidebar__item sidebar__see-all">
             <Icon name="agent" />
-            <span className="sidebar__item-label">
-              {t("sidebarAgents.more", { count: team.length - shownAgents.length })}
-            </span>
+            <span className="sidebar__item-label">{t("sidebarAgents.more", { count: unlisted })}</span>
           </Link>
         )}
-        {/* New agent right under the agents, in a personal workspace (ADR 0159) and a team's (ADR 0164); the rail's
-            tile, with no headers there (a team's rail has its own in the foot). */}
+        {/* New agent right under the agents in a personal workspace (ADR 0159); the rail's tile, with no headers there
+            (a team's rail has its own in the foot). */}
         {createAgentItem.length > 0 &&
-          (rail ? personal && <CreateAgentTile onOpen={newAgent} /> : <NewAgentRow onOpen={newAgent} />)}
+          personal &&
+          (rail ? <CreateAgentTile onOpen={newAgent} /> : <NewAgentRow onOpen={newAgent} />)}
       </>
     ),
     // A personal workspace lists people only once someone else is a member (a family, ADR 0159).
     // The rail has no header or empty line to show: no one to list leaves no section (nor its rule) there.
-    people: !(personal && alone) && !(rail && directs.length === 0) && (
+    // A team's people are under Time with its agents (docs/adr/doug-0055-redesign-vidro.md); the rail keeps them apart.
+    people: !(personal && alone) && !(rail && directs.length === 0) && (personal || rail) && (
       <SidebarSection
         id="people"
         label={t("shell.directMessages")}
@@ -1058,8 +1107,10 @@ export function Sidebar() {
     "aria-label": collapseLabel,
     title: collapseLabel,
     "aria-expanded": compact || !collapsed,
-    onClick: compact ? () => drawer?.close({ restoreFocus: true }) : toggleCollapsed,
+    onClick: compact ? () => drawer?.close({ restoreFocus: true }) : onToggle,
   } as const;
+  // The product's name on top: the client's, on a server deployed for one (ADR doug-0032).
+  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   // DougBot's head opens the workspace's own menu from the person's.
   const headRef = useRef<HTMLDivElement>(null);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
@@ -1107,15 +1158,11 @@ export function Sidebar() {
           (personal ? (
             <Logo className="sidebar__assina" size={18} />
           ) : (
-            // DougBot: the signature, then the bell and the collapse as loose icons on its line, so the person's block
-            // and Go to… below have the whole width.
-            <div className="sidebar__brand-row">
-              <Logo className="sidebar__assina" size={18} />
-              <span className="sidebar__brand-acts">
-                <AgoraButton below={compact} className="sidebar__agora" />
-                {bell}
-                <Button {...collapseProps} className="sidebar__collapse" />
-              </span>
+            // The redesign (docs/adr/doug-0055-redesign-vidro.md): the official logo, the product's name over the
+            // workspace's, and the collapse; Agora and the bell sit at the foot with the person.
+            <div className="sidebar__brand">
+              <WorkspaceSwitcher brand={brand} />
+              <Button {...collapseProps} size="sm" className="sidebar__collapse" />
             </div>
           ))}
         {personal ? (
@@ -1133,36 +1180,18 @@ export function Sidebar() {
             {/* DougBot: the person on top (their face, name, the workspace under it, the bell beside), one menu for the
                 workspaces and the account; no card at the foot repeating it. The rail has nothing on top: its list
                 starts there and the person, the bell, Go to… and the toggle are one card at its foot. */}
+            {/* Search or ask (⌘K), then the five places (docs/adr/doug-0055-redesign-vidro.md). Every tool that had a
+                row here is a tile of Ferramentas. */}
             {!rail && (
-              <div className="sidebar__head-row">
-                <div className="sidebar__org sidebar__org--person sidebar__org--head" ref={headRef}>
-                  <AccountMenu
-                    head
-                    sub={[org.name, headCounts[1] ?? null]}
-                    onWorkspace={() => setWorkspaceOpen(true)}
-                    actions={accountActions}
-                  />
-                  <WorkspaceMenu
-                    summary={summary}
-                    control={{ open: workspaceOpen, onOpenChange: setWorkspaceOpen, anchor: headRef }}
-                    you={accountActions}
-                  />
-                </div>
-              </div>
+              <button type="button" className="sidebar__search" onClick={openPalette} title={t("palette.jump")}>
+                <Icon name="search" size={16} />
+                <span className="sidebar__search-label">{t("places.search")}</span>
+                <span className="sidebar__search-keys" aria-hidden="true">
+                  {modKey()} K
+                </span>
+              </button>
             )}
-
-            {!rail && (
-              <div className="sidebar__jump-row">
-                <button type="button" className="sidebar__jump" onClick={openPalette} title={t("palette.jump")}>
-                  <Icon name="search" />
-                  <span className="sidebar__item-label">{t("palette.jump")}</span>
-                  <Kbd>{modKey()}</Kbd>
-                  <Kbd>K</Kbd>
-                </button>
-                <ToolLauncher tools={launcherTools} create={launcherCreate} onCustomize={() => setCustomizing(true)} />
-              </div>
-            )}
-            {!rail && toolRows}
+            {!rail && <PlacesNav waiting={waitingTotal} />}
           </>
         )}
       </div>
@@ -1180,8 +1209,16 @@ export function Sidebar() {
         {/* DougBot: the pinned faces lead the list and scroll away with it (like a chat app's pinned chats), so the
             list below gets the room. */}
         {heroRow}
+        {fixedBlock}
         {sectionOrder.order.filter((id) => blocks[id]).map((id) => sectionOrder.block(id, blocks[id], !rail))}
       </div>
+      {/* A section kept below the fold with its rows (`useKeepWithNext`): a cue at the list's foot that goes to it. */}
+      {belowFold && !rail && (
+        <button type="button" className="sidebar__below" onClick={belowFold.reveal}>
+          {belowFold.label}
+          <Icon name="arrowDown" size={14} />
+        </button>
+      )}
 
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to… and every tool not in sight. */}
       {personal && (
@@ -1210,11 +1247,33 @@ export function Sidebar() {
       {!personal && (
         <div className="sidebar__foot">
           {/* How many agents work now, as a quiet line over the account card (no sky rising from the foot). */}
-          {working > 0 && !rail && (
-            <span className="sidebar__working" role="status">
-              <span className="sidebar__working-dot" aria-hidden="true" />
-              {t("sidebarAgents.working", { count: working })}
-            </span>
+          {/* The person at the foot (docs/adr/doug-0055-redesign-vidro.md): their face and name open their menu (and
+              from it the workspaces'), then the gear for the settings. Agora and the bell (with something unread) show
+              while the foot is hovered or focused (vidro.css), so the foot reads as the mock's; the unread count also
+              stays on Ferramentas' Notificações tile. */}
+          {!rail && (
+            <div className="sidebar__person" ref={headRef}>
+              {/* The head's own button: one click opens the workspace's full-screen menu, "Você" first in it. */}
+              <AccountMenu head onWorkspace={() => setWorkspaceOpen(true)} actions={accountActions} />
+              <WorkspaceMenu
+                summary={summary}
+                control={{ open: workspaceOpen, onOpenChange: setWorkspaceOpen, anchor: headRef }}
+                you={accountActions}
+              />
+              <span className="sidebar__me-acts">
+                <AgoraButton below={compact} className="sidebar__agora" />
+                {unreadNotifications > 0 && bell}
+                <Link
+                  to="/org/$orgId/settings"
+                  params={{ orgId }}
+                  className="sidebar__gear"
+                  title={t("shell.settings")}
+                  aria-label={t("shell.settings")}
+                >
+                  <Icon name="cog" size={18} />
+                </Link>
+              </span>
+            </div>
           )}
           {/* The foot's tools, as in a code editor's: Uso, and the owner's update when a newer DougBot is published
               (docs/adr/doug-0063-update-from-the-app.md). The rail keeps them in its card below. */}
@@ -1344,10 +1403,16 @@ function SidebarSection({
   className,
   headProps,
   mark,
+  pending = false,
   children,
 }: {
   id: SectionId;
   label: string;
+  /**
+   * What it is still loads (whether the groups are a workspace's clients' rooms): a quiet bar the label's size in its
+   * place, named "loading" for screen readers, so the word never flips from one to another.
+   */
+  pending?: boolean;
   /** Before the label: a setor's color and icon. */
   mark?: ReactNode;
   sections: ReturnType<typeof useSidebarSections>;
@@ -1378,7 +1443,11 @@ function SidebarSection({
         >
           <Icon name="chevronDown" size={14} className="sidebar__section-chevron" />
           {mark}
-          <span className="sidebar__label">{label}</span>
+          {pending ? (
+            <span className="sidebar__label sidebar__label--wait">{label}</span>
+          ) : (
+            <span className="sidebar__label">{label}</span>
+          )}
         </button>
         {status}
         {!open && summary}
@@ -1461,6 +1530,7 @@ function SidebarChannels({
   headProps,
   addEntries,
   pinned,
+  faces,
 }: {
   channels: Channel[];
   loading: boolean;
@@ -1476,6 +1546,11 @@ function SidebarChannels({
   addEntries: MenuEntry[];
   /** The channels pinned on top of "Canais" ("Fixar no topo"), in order. */
   pinned: readonly string[];
+  /**
+   * A team's full sidebar (docs/adr/doug-0055-redesign-vidro.md): each client's row as the mock draws it, two faces (who
+   * spoke last, with the Doug beside) and the last line under the name.
+   */
+  faces?: { rightHandId: string | null };
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -1499,6 +1574,13 @@ function SidebarChannels({
   const drag = useRef<Dragging | null>(null);
   const [mark, setMark] = useState<DropMark>(null);
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
+  // "Rosa: Prontas. Qual delas…": who spoke last, by their shown name ("Você" for me, as the mock), and what they said.
+  const lastLine = (m: NonNullable<Channel["lastMessage"]>) => {
+    const body = previewBody(t, m.preview, m.meta ?? null, m.mediaKind);
+    const mine = m.authorType === "person" && m.authorId === me.user.id;
+    const who = mine ? t("shell.you") : m.authorName ? shownName(m.authorName) : null;
+    return who ? `${who}: ${body}` : body;
+  };
 
   const list = categories.data ?? [];
   const known = new Set(list.map((c) => c.id));
@@ -1508,6 +1590,20 @@ function SidebarChannels({
   const pinnedChannels = pinned.flatMap((id) => channels.filter((c) => c.id === id && c.isMember));
   const unpinned = channels.filter((c) => !pinnedChannels.includes(c));
   const loose = unpinned.filter((c) => categoryOf(c) === null);
+  // "Clientes" holds the clients' rooms only (docs/adr/doug-0055-redesign-vidro.md): a group matched to one of this
+  // workspace's portal clients (`clientRoomOf`). With none the section is the team's "Grupos" (#general, its HQs); with
+  // both, the other groups follow the clients' under a "Grupos" line. While the clients load, nothing moves.
+  const portalOn = usePortalOn();
+  const team = !isPersonal(org);
+  const overview = usePortalOverview(orgId, team && portalOn);
+  const clients = overview.data?.clients;
+  // A read that failed is known too: the groups show as "Grupos" until a later read (every minute, unless the portal
+  // is off) brings the clients; the bar never stays.
+  const clientsKnown = !team || !portalOn || clients !== undefined || overview.isError;
+  const isClientRoom = (c: Channel) => Boolean(clients && clientRoomOf(c, clients));
+  const hasClients = groupsAreClients(channels, { team, portalOn, clients, failed: overview.isError });
+  const looseClients = clientsKnown && hasClients ? loose.filter(isClientRoom) : loose;
+  const looseGroups = clientsKnown && hasClients ? loose.filter((c) => !isClientRoom(c)) : [];
   const inCategory = (id: string) => unpinned.filter((c) => categoryOf(c) === id);
   // A category shows while it holds a channel I can see; who manages channels keeps the empty ones to drop channels in.
   const shown = manages ? list : list.filter((c) => inCategory(c.id).length > 0);
@@ -1727,7 +1823,9 @@ function SidebarChannels({
         onClick={() => markOpen(c.id)}
         {...channelMenu(c)}
       >
-        {c.icon ? (
+        {faces && c.lastMessage ? (
+          <ClientFaces last={c.lastMessage} rightHandId={faces.rightHandId} />
+        ) : c.icon ? (
           // Its photo, like a group's picture, where the "#" goes (and on the rail, where its initials go).
           <ChannelPhoto icon={c.icon} className="sidebar__channel-photo" />
         ) : (
@@ -1738,7 +1836,14 @@ function SidebarChannels({
             </span>
           </>
         )}
-        <span className="sidebar__item-label">{channelTitle(c)}</span>
+        {faces && c.lastMessage ? (
+          <span className="sidebar__item-text">
+            <span className="sidebar__item-label ac-captop">{channelTitle(c)}</span>
+            <span className="sidebar__item-role">{lastLine(c.lastMessage)}</span>
+          </span>
+        ) : (
+          <span className="sidebar__item-label">{channelTitle(c)}</span>
+        )}
         {mentions > 0 ? (
           <UnreadCount count={mentions} mentions />
         ) : unread ? (
@@ -1789,8 +1894,16 @@ function SidebarChannels({
     <>
       <SidebarSection
         id="channels"
-        // A personal workspace's are its group conversations (ADR 0159).
-        label={t(modeKey(org, "shell.channels"))}
+        // A personal workspace's are its group conversations (ADR 0159); a team's are its clients' rooms when it has
+        // any, else its groups (docs/adr/doug-0055-redesign-vidro.md).
+        label={
+          !clientsKnown
+            ? t("common.loadingList")
+            : !team || !hasClients
+              ? t(modeKey(org, "shell.channels"))
+              : t("places.clients")
+        }
+        pending={!clientsKnown}
         sections={sections}
         className="sidebar__section--part"
         headProps={headProps}
@@ -1802,7 +1915,13 @@ function SidebarChannels({
         {loading && <SidebarSkeleton count={3} label={t("common.loadingList")} />}
         {pinnedChannels.map((c) => row(c, true))}
         {pinnedChannels.length > 0 && (loose.length > 0 || shown.length > 0) && <hr className="sidebar__pins-end" />}
-        {loose.map((c) => row(c))}
+        {looseClients.map((c) => row(c))}
+        {looseGroups.length > 0 && (
+          <>
+            <p className="sidebar__subhead">{t("shell.channels")}</p>
+            {looseGroups.map((c) => row(c))}
+          </>
+        )}
         {/* A personal workspace with no group conversation yet (ADR 0159): a row to create the first; after it, the
             header's + does. */}
         {isPersonal(org) && mayCreate && !loading && all.length === 0 && (
@@ -2022,132 +2141,6 @@ function MoreTools({
   );
 }
 
-/** One tool in the grid beside Go to… (`ToolLauncher`). */
-type LauncherTool = { key: string; to: string; label: string; icon: ReactNode; hint?: string; count?: number };
-
-/** The grid's groups, by what each tool is for; a tool no group names goes to the second. */
-const LAUNCHER_GROUPS = [
-  // The calendar is the posts' plan as much as the meetings': it sits with what clients approve.
-  { id: "production", keys: ["portal", "review", "media", "drive", "calendar"] },
-  { id: "work", keys: ["waiting", "issues", "kanban", "whatsapp", "proposals"] },
-  { id: "team", keys: ["routines", "taskManager", "team", "wiki", "dashboards"] },
-] as const;
-
-/**
- * Every tool at once (DougBot's team sidebar): a grid of icons and names in three groups, each tool where its count
- * shows, then what the person may create, then Personalizar. It opens beside the sidebar from the button at Go to…'s
- * end; the rows under Go to… keep the ones the person uses all day.
- */
-function ToolLauncher({
-  tools,
-  create,
-  onCustomize,
-}: {
-  tools: LauncherTool[];
-  create: MenuEntry[];
-  onCustomize: () => void;
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  // In a phone's drawer there is no room beside it: the grid opens under Go to…, slid into the screen.
-  const compact = useMediaQuery(COMPACT_QUERY);
-  const named = new Set<string>(LAUNCHER_GROUPS.flatMap((g) => g.keys));
-  const groups = LAUNCHER_GROUPS.map((g, i) => ({
-    id: g.id,
-    items: [
-      ...g.keys.flatMap((key) => tools.filter((tool) => tool.key === key)),
-      ...(i === 1 ? tools.filter((tool) => !named.has(tool.key)) : []),
-    ],
-  })).filter((g) => g.items.length > 0);
-  const close = () => setOpen(false);
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      label={t("shell.launcher.title")}
-      side={compact ? "bottom" : "right"}
-      align={compact ? "end" : "start"}
-      // Past the sidebar's edge, not over its rows: the button sits 20 in from it, the panel 8 beyond.
-      sideOffset={compact ? 8 : 28}
-      className="sidebar__launcher"
-      trigger={
-        <Button
-          ref={trigger}
-          variant="ghost"
-          iconOnly
-          icon="grid"
-          className="sidebar__launch"
-          aria-label={t("shell.launcher.title")}
-          title={t("shell.launcher.title")}
-        />
-      }
-    >
-      {groups.map((g) => (
-        <section key={g.id} className="sidebar__launcher-group" aria-label={t(`shell.launcher.${g.id}`)}>
-          <h3 className="sidebar__launcher-head">{t(`shell.launcher.${g.id}`)}</h3>
-          <div className="sidebar__launcher-grid">
-            {g.items.map((tool) => (
-              <Link
-                key={tool.key}
-                to={tool.to}
-                params={{ orgId: org.id }}
-                className="sidebar__launcher-tile"
-                title={tool.hint}
-                onClick={close}
-              >
-                <span className="sidebar__launcher-icon" aria-hidden="true">
-                  {tool.icon}
-                  {(tool.count ?? 0) > 0 && <CountBadge>{badgeCount(tool.count ?? 0)}</CountBadge>}
-                </span>
-                <span className="sidebar__launcher-name">{tool.label}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
-      {create.length > 0 && (
-        <section className="sidebar__launcher-group" aria-label={t("shell.launcher.create")}>
-          <h3 className="sidebar__launcher-head">{t("shell.launcher.create")}</h3>
-          <div className="sidebar__launcher-create">
-            {create.flatMap((entry) =>
-              entry.kind === "item"
-                ? [
-                    <button
-                      key={entry.id}
-                      type="button"
-                      className="sidebar__launcher-new"
-                      onClick={() => {
-                        close();
-                        entry.run();
-                      }}
-                    >
-                      <Icon name="plus" size={16} />
-                      <span>{entry.label}</span>
-                    </button>,
-                  ]
-                : [],
-            )}
-          </div>
-        </section>
-      )}
-      <button
-        type="button"
-        className="ac-link ac-link--muted small sidebar__launcher-customize"
-        onClick={() => {
-          close();
-          // Closing the dialog brings focus back to the grid's button, not to this line, gone with the panel.
-          trigger.current?.focus();
-          onCustomize();
-        }}
-      >
-        {t("shell.customizeSidebar")}
-      </button>
-    </Popover>
-  );
-}
-
 /** A small pin at a pinned row's end, in place of its hover buttons. */
 function PinnedMark() {
   const { t } = useTranslation();
@@ -2270,9 +2263,12 @@ function AgentRow({
   onOpen,
   drag,
   menuExtra,
+  noAi,
 }: {
   agent: Agent;
   unread: number;
+  /** No AI to think with yet (`aiStatus` says `no_ai`): the row says so, quietly, before its role. */
+  noAi?: boolean;
   /** The offline computer it waits for (its brain runs there). */
   waitingFor?: string;
   live?: boolean;
@@ -2339,7 +2335,9 @@ function AgentRow({
         : names[0]
           ? t("sidebarAgents.talksOnly", { name: names[0] })
           : chip
-      : a.role);
+      : noAi
+        ? [t("sidebarAgents.noAi"), a.role].filter(Boolean).join(" · ")
+        : a.role);
   // Its title: who it is over what it does, whole ("Ajudando a Ada · #vendas · 22 min", "Retorno às 00:32 · #vendas").
   const place =
     (work?.forAgentId || work?.state === "later") && work.channelId
@@ -2352,6 +2350,16 @@ function AgentRow({
     ? `${[a.name, a.role].filter(Boolean).join(" · ")}\n${doingTitle}`
     : [a.name, a.role, now ?? word, line?.text].filter(Boolean).join(" · ");
   const roleTag = !locked && !out;
+  // The row's line as the mock (docs/adr/doug-0055-redesign-vidro.md): what it does, in lime, only while it works, and
+  // without the time (the row's title keeps it); a return it set, in the quiet tone; waiting on someone or idle, its
+  // muted role (the count says it waits).
+  const rowDoing =
+    doing &&
+    (work?.state === "working" || work?.state === "later") &&
+    // A line that only repeats its role is the role, muted.
+    doing.text.trim().toLowerCase() !== (a.role ?? "").trim().toLowerCase()
+      ? { ...doing, time: work.state === "working" ? null : doing.time }
+      : null;
   return (
     <div className="sidebar__row" data-agent-row={a.id} data-live={live || undefined} data-acts={edits ? 1 : undefined}>
       <Link
@@ -2381,8 +2389,8 @@ function AgentRow({
           {...(waitingFor ? { state: "idle" as const, expression: "closed" as const } : {})}
         />
         <span className="sidebar__item-text">
-          <span className={doing || under ? "sidebar__item-label ac-captop" : "sidebar__item-label"}>
-            {a.name}
+          <span className={rowDoing || under ? "sidebar__item-label ac-captop" : "sidebar__item-label"}>
+            {shownName(a.name)}
             {working && (
               <PixelSpinner
                 size={14}
@@ -2392,15 +2400,15 @@ function AgentRow({
               />
             )}
           </span>
-          {doing ? (
-            <AgentWorkLine line={doing} className="sidebar__item-role" />
+          {rowDoing ? (
+            <AgentWorkLine line={rowDoing} className="sidebar__item-role" />
           ) : (
             under && <span className={cx("sidebar__item-role", roleTag && "ac-tag")}>{under}</span>
           )}
         </span>
         {unread > 0 ? (
           <UnreadCount count={unread} />
-        ) : waitingFor && !doing ? (
+        ) : waitingFor && !rowDoing ? (
           <span className="sidebar__item-meta sidebar__waiting" title={t("outage.sidebar.tip", { name: waitingFor })}>
             <Icon name="waiting" size={14} />
             {t("outage.sidebar.waiting")}
@@ -2456,11 +2464,26 @@ function RightHandRow({
   onPrefetch: () => void;
   onOpen: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
-  const fresh = rightHandSeen.useFresh(rightHandSeenKey(me.user.id, org.id));
+  const seenFresh = rightHandSeen.useFresh(rightHandSeenKey(me.user.id, org.id));
   const shown = useAgentPresence(a.id);
+  // Until the agents' statuses arrive the line waits (empty, its height kept): never its title and "Novo" first, then
+  // "trabalhando" a moment later.
+  const statusesIn = useAgentStatuses(org.id).data !== undefined;
+  const fresh = seenFresh && statusesIn;
   const label = t("rightHand.label");
+  const dir = useDirectory(org.id);
+  const channelList = useChannels(org.id).data;
+  // At work, its line says what it does, in lime and without the time (the mock's "··· relatório da semana").
+  const work = shown?.work ?? null;
+  const doing =
+    work?.state === "working"
+      ? workLine(t, i18n.language, work, {
+          agentName: (id) => dir.agentById.get(id)?.name,
+          channelName: (id) => channelList?.find((c) => c.id === id)?.name,
+        })
+      : null;
   return (
     <Link
       to="/org/$orgId/dm/agent/$agentId"
@@ -2475,13 +2498,23 @@ function RightHandRow({
     >
       <AgentAvatar agentId={a.id} name={a.name} size="sm" presence={shown?.presence ?? null} />
       <span className="sidebar__item-text">
-        <span className="sidebar__item-label ac-captop">{a.name}</span>
-        <span className="sidebar__item-role ac-tag">{label}</span>
+        <span className="sidebar__item-label ac-captop">{shownName(a.name)}</span>
+        {doing ? (
+          // Its real step wherever the page is, as Conversas' row (`askStep`): never a bare "trabalhando" outside its DM.
+          <AgentDoingLine agentId={a.id} className="sidebar__item-role" askStep />
+        ) : statusesIn ? (
+          <span className="sidebar__item-role ac-tag">{label}</span>
+        ) : (
+          <span className="sidebar__item-role" aria-hidden="true">
+            {" "}
+          </span>
+        )}
       </span>
       {unread > 0 ? (
         <UnreadCount count={unread} />
       ) : (
-        fresh && (
+        fresh &&
+        !doing && (
           <span className="sidebar__item-meta sidebar__new">
             <span className="sidebar__new-dot" aria-hidden="true" />
             {t("rightHand.newDot")}
@@ -2535,6 +2568,32 @@ function PersonRow({
       <span className="sidebar__item-label">{m.name}</span>
       {unread > 0 ? <UnreadCount count={unread} /> : pinned && <PinnedMark />}
     </Link>
+  );
+}
+
+/** A client's row (docs/adr/doug-0055-redesign-vidro.md): who spoke last, with the Doug's face over its corner. */
+export function ClientFaces({
+  last,
+  rightHandId,
+}: {
+  last: NonNullable<Channel["lastMessage"]>;
+  rightHandId: string | null;
+}) {
+  const name = shownName(last.authorName ?? "");
+  const second = rightHandId && !(last.authorType === "agent" && last.authorId === rightHandId) ? rightHandId : null;
+  return (
+    <span className="sidebar__pair" aria-hidden="true">
+      {last.authorType === "agent" && last.authorId ? (
+        <AgentAvatar agentId={last.authorId} name={name} size="sm" />
+      ) : (
+        <Avatar name={name || "?"} size="sm" />
+      )}
+      {second && (
+        <span className="sidebar__pair-second">
+          <AgentAvatar agentId={second} name="" size="xs" />
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -2710,10 +2769,8 @@ function AccountMenu({
           <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
           <span className="sidebar__org-text">
             {/* The chevron follows the name, so the line under it keeps the row's width. */}
-            <span className="sidebar__org-name">
-              {me.user.name}
-              <Icon name="chevronDown" size={16} />
-            </span>
+            {/* The face and the name alone, as the mock's foot (docs/adr/doug-0055-redesign-vidro.md). */}
+            <span className="sidebar__org-name">{me.user.name}</span>
             {sub && (
               <span className="sidebar__org-meta">
                 {/* The "·" before each part is drawn by the sheet: one that lands at a line's start is clipped. */}
@@ -2728,6 +2785,9 @@ function AccountMenu({
         <ChangeAvatarDialog open={photo} onClose={() => setPhoto(false)} />
         <SetStatusDialog open={statusOpen} onClose={() => setStatusOpen(false)} />
         <OpenOnPhoneDialog open={phone} onClose={() => setPhone(false)} />
+        {/* Sua conta's E-mail opens it by the address (`?account=email`): the head is the only account menu a team's
+            full sidebar draws, so it holds it too. */}
+        <EmailDialog open={account === "email"} onClose={() => setAccount(null)} />
         <AddPasswordDialog open={account === "password"} onClose={() => setAccount(null)} />
         <DeleteAccountDialog open={account === "delete"} onClose={() => setAccount(null)} />
       </>
@@ -2884,30 +2944,6 @@ function AccountMenu({
 }
 
 /**
- * A workspace in your lists of them (ADR 0159): a personal one of yours is you, by your photo and your name, as its
- * sidebar shows you; with more than one, your photo and each one's own name (the same name on each would tell them
- * apart by nothing). Any other (a team's, or a personal one shared with you, whose face would be someone else's) by its
- * mark and its name.
- */
-function useWorkspaceLook() {
-  const { me } = useOrg();
-  const mine = (id: string) => {
-    const o = me.organizations.find((m) => m.id === id);
-    return o !== undefined && isPersonal(o) && o.role === "owner";
-  };
-  const several = me.organizations.filter((o) => mine(o.id)).length > 1;
-  return (o: { id: string; name: string; logo?: string | null }, face: "sm" | "md", mark: number) =>
-    mine(o.id)
-      ? {
-          leading: <Avatar kind="person" name={me.user.name} imageUrl={me.user.image} size={face} />,
-          name: several ? o.name : me.user.name,
-          sub: null,
-          personal: true,
-        }
-      : { leading: <OrgMark logo={o.logo} name={o.name} size={mark} />, name: o.name, sub: null, personal: false };
-}
-
-/**
  * Your workspaces in the account menu of a personal workspace (ADR 0159): the workspace menu's list, then New
  * workspace when the person may make one. In the desktop app (ADR 0154) by server, then Add workspace; New workspace
  * (it makes one here) sits under this server's workspaces only on a server of one's own, since on DougBot Add
@@ -3028,15 +3064,6 @@ const accountAlone = (g: WorkspaceGroup): g is WorkspaceGroup & { account: NonNu
   g.sameServer && !g.here && g.account !== null && g.rows.length === 0;
 
 /**
- * Opens a workspace that isn't the open account's: another account of this browser on this server (the browser moves
- * to it, ADR 0183), or another server of the desktop app (the window goes there, as the account it belongs to).
- */
-function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) {
-  if (g.sameServer && g.account) void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
-  else void thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {});
-}
-
-/**
  * In the account menu, the one of your plans near or at its limit (from `PLAN_ALMOST`, 80%: "Quase no limite"), at
  * its limit first: its maker's mark, its name and its state, opening Configurações › Uso. Nothing otherwise. Your
  * accounts are read, and their usage looked up again (it comes back as `machine.updated`), when the menu opens.
@@ -3131,6 +3158,13 @@ function WorkspaceMenu({
         title={org.name}
         meta={
           <>
+            {/* With no button of its own (DougBot's head), where it lives is said here, before its counts. */}
+            {control && place && (
+              <span className="sidebar__org-where">
+                <Icon name={SERVER_PLACE_ICON[place]} size={14} />
+                {t(`hosting.badge.${place}`)}
+              </span>
+            )}
             {summary}
             {/* The agents the summary counts: the right hand isn't one of them, so no face beside "0 agents". */}
             {dir.agents.some((a) => !isRightHand(a)) && (
