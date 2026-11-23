@@ -33,7 +33,28 @@ afterEach(() => {
 });
 
 const COLUMN_KEY = `${STORAGE_KEYS.membersColumn}.u-walter.${ORG_ID}`;
-const toggle = () => screen().getByRole("button", { name: "Membros do grupo (4)" });
+/** The header's "···" (docs/adr/doug-0055-redesign-vidro.md: the members' toggle moved there). */
+const more = () =>
+  within(screen().getByRole("main").querySelector(".channel__header") as HTMLElement).getByRole("button", {
+    name: "Mais",
+  });
+/** The members' item in "···", opened with the keyboard like any of our menus. */
+const membersItem = async () => {
+  await act(async () => {
+    fireEvent.keyDown(more(), { key: "Enter" });
+    fireEvent.keyUp(more(), { key: "Enter" });
+  });
+  await settle(2);
+  return within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitemcheckbox", {
+    name: /^Membros do grupo/,
+  });
+};
+/** Shows or hides the members from "···". */
+const toggleMembers = async () => {
+  const item = await membersItem();
+  await act(async () => fireEvent.click(item));
+  await settle(2);
+};
 const column = () => screen().queryByRole("complementary", { name: "Membros de #eng" });
 const sheet = () => screen().queryByRole("dialog", { name: "Membros de #eng" });
 /** A member's row, found by the name it shows. */
@@ -42,30 +63,41 @@ const row = (within: HTMLElement, name: string) =>
     (r) => r.querySelector(".members-side__label")?.textContent === name,
   ) ?? null;
 
-const open = async (state: FakeState = seedState()) => {
+/**
+ * The channel, with its members column opened before (it starts closed since the redesign,
+ * docs/adr/doug-0055-redesign-vidro.md); `fresh`: as a person who never chose.
+ */
+const open = async (state: FakeState = seedState(), fresh = false) => {
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) (ada as { appearance?: unknown }).appearance = { color: "amber", accessory: "hat" };
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state), freshColumns: fresh });
   await settle(6);
   await act(async () => r.sockets.last().open());
   return { state, sockets: r.sockets };
 };
 
 describe("the members column", () => {
-  test("open by default on a desktop; the toggle closes it and the choice outlives a remount", async () => {
+  test("closed until I open it (docs/adr/doug-0055-redesign-vidro.md); the toggle opens it and the choice outlives a remount", async () => {
     widthIs(DESKTOP_QUERY);
-    await open();
-    expect(column()).toBeTruthy();
-    expect(toggle().getAttribute("aria-pressed")).toBe("true");
-    expect(toggle().getAttribute("title")).toBe("Esconder membros");
-    expect(toggle().querySelectorAll(".ac-avatar")).toHaveLength(0);
-    await act(async () => fireEvent.click(toggle()));
+    await open(seedState(), true);
     expect(column()).toBeNull();
+    expect((await membersItem()).getAttribute("aria-checked")).toBe("false");
+    await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
+    await settle(1);
+    await toggleMembers();
+    expect(column()).toBeTruthy();
+    expect((await membersItem()).getAttribute("aria-checked")).toBe("true");
+    await act(async () => fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }));
+    await settle(1);
+    expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
+    cleanup();
+    await open(seedState(), true);
+    expect(column()).toBeTruthy();
+    await toggleMembers();
     expect(localStorage.getItem(COLUMN_KEY)).toBe("0");
     cleanup();
-    await open();
+    await open(seedState(), true);
     expect(column()).toBeNull();
-    expect(toggle().getAttribute("aria-pressed")).toBe("false");
   });
 
   test("under the channel's header: the header spans the chat and the column, which starts below it", async () => {
@@ -92,24 +124,22 @@ describe("the members column", () => {
       return state;
     };
     // The toggle and the column by their count and the channel's name: a personal workspace may word them its way.
-    const button = () => screen().getByRole("button", { name: /\(4\)/ });
     const side = () => screen().queryByRole("complementary", { name: /eng/ });
-    await open(personal());
+    await open(personal(), true);
     expect(side()).toBeNull();
-    expect(button().getAttribute("aria-pressed")).toBe("false");
-    await act(async () => fireEvent.click(button()));
+    await toggleMembers();
     expect(side()).toBeTruthy();
     expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
     cleanup();
-    await open(personal());
+    await open(personal(), true);
     expect(side()).toBeTruthy();
   });
 
   test("closed by default on a tablet, where the toggle opens it beside the chat", async () => {
     widthIs(TABLET_QUERY);
-    await open();
+    await open(seedState(), true);
     expect(column()).toBeNull();
-    await act(async () => fireEvent.click(toggle()));
+    await toggleMembers();
     expect(column()).toBeTruthy();
     expect(localStorage.getItem(COLUMN_KEY)).toBe("1");
   });
@@ -346,7 +376,7 @@ describe("the members column", () => {
     widthIs(COMPACT_QUERY);
     await open(withRightHand(seedState()));
     expect(column()).toBeNull();
-    await act(async () => fireEvent.click(toggle()));
+    await toggleMembers();
     await settle(2);
     const panel = sheet() as HTMLElement;
     expect(panel.classList.contains("members-sheet")).toBe(true);
@@ -404,7 +434,7 @@ describe("Adicionar pessoa ou agente at the bottom", () => {
   test("the phone's sheet has it too, and it closes the sheet", async () => {
     widthIs(COMPACT_QUERY);
     await open();
-    await act(async () => fireEvent.click(toggle()));
+    await toggleMembers();
     await settle(2);
     await act(async () =>
       fireEvent.click(within(sheet() as HTMLElement).getByRole("button", { name: "Adicionar pessoa ou agente" })),
@@ -428,13 +458,13 @@ describe("the phone's members sheet: a dialog over the channel", () => {
   const openSheet = async () => {
     widthIs(COMPACT_QUERY);
     await open();
-    toggle().focus();
-    await act(async () => fireEvent.click(toggle()));
+    more().focus();
+    await toggleMembers();
     await settle(2);
     return sheet() as HTMLElement;
   };
 
-  test("focus goes in, the channel behind is inert; Esc closes it and focus is back on the toggle", async () => {
+  test("focus goes in, the channel behind is inert; Esc closes it and the focus goes back", async () => {
     const panel = await openSheet();
     expect(panel.contains(document.activeElement)).toBe(true);
     expect((screen().getByRole("main") as HTMLElement).inert).toBe(true);
@@ -442,7 +472,10 @@ describe("the phone's members sheet: a dialog over the channel", () => {
     await settle(1);
     expect(sheet()).toBeNull();
     expect((screen().getByRole("main") as HTMLElement).inert).toBe(false);
-    expect(document.activeElement === toggle()).toBe(true);
+    // Opened from "···" (docs/adr/doug-0055-redesign-vidro.md), whose menu let the focus go: it goes back to "···", else
+    // to the conversation's composer, as `useModalSheet` does for a sheet a menu opened.
+    const back = document.activeElement as HTMLElement | null;
+    expect(back === more() || Boolean(back?.id.startsWith("composer-"))).toBe(true);
   });
 
   test("a swipe to the right closes it; a short one doesn't", async () => {
@@ -515,8 +548,15 @@ describe("answering without a mention, as true for my own messages as who picks 
   };
   /** The details' row line of an agent that answers on its own, and its menu's "Por conta própria" line. */
   const onItsOwn = async () => {
+    await act(async () => {
+      fireEvent.keyDown(more(), { key: "Enter" });
+      fireEvent.keyUp(more(), { key: "Enter" });
+    });
+    await settle(2);
     await act(async () =>
-      fireEvent.click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" })),
+      fireEvent.click(
+        within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitem", { name: "Configurações do grupo" }),
+      ),
     );
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });

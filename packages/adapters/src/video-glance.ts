@@ -37,6 +37,27 @@ export function durationOf(ffmpegOutput: string): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
+/**
+ * The length a pass over the file reaches (`time=00:00:11.90` on ffmpeg's last progress line), in seconds; null: none.
+ * A browser's screen recording (MediaRecorder's WebM) is written as it goes and never says its length up front.
+ */
+export function reachedOf(ffmpegOutput: string): number | null {
+  const times = [...ffmpegOutput.matchAll(/time=\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/g)];
+  const m = times.at(-1);
+  if (!m) return null;
+  const seconds = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
+/** Seconds of video per frame past the default count: a long recording (a bug shown on screen) gets more of them. */
+const SECONDS_PER_FRAME = 5;
+
+/** How many frames a video of this length gets: the default, up to the most for a long one. */
+export function framesFor(seconds: number | null): number {
+  if (seconds === null) return GLANCE_FRAMES;
+  return Math.max(GLANCE_FRAMES, Math.min(GLANCE_FRAMES_MAX, Math.ceil(seconds / SECONDS_PER_FRAME)));
+}
+
 /** Where the frames are taken: the middle of each of `count` equal parts, so neither the first nor the last black frame. */
 export function glanceTimes(seconds: number | null, count: number): number[] {
   const n = Math.max(1, Math.min(GLANCE_FRAMES_MAX, Math.round(count)));
@@ -119,9 +140,14 @@ export function createFfmpegVideoGlance(binary = Bun.which("ffmpeg")): GlanceVid
       const input = join(dir, "in");
       await writeFile(input, video);
       // Opening it with no output prints its length and ends with an error: only the length is read.
-      const seconds = durationOf((await run(binary, ["-hide_banner", "-i", input])).err);
+      // A file that doesn't say it (a browser's recording) is read through once, copied, never decoded, to find it.
+      const seconds =
+        durationOf((await run(binary, ["-hide_banner", "-i", input])).err) ??
+        reachedOf(
+          (await run(binary, ["-hide_banner", "-i", input, "-map", "0:v:0", "-c", "copy", "-f", "null", "-"])).err,
+        );
       const frames: Uint8Array[] = [];
-      for (const [i, at] of glanceTimes(seconds, options.frames ?? GLANCE_FRAMES).entries()) {
+      for (const [i, at] of glanceTimes(seconds, options.frames ?? framesFor(seconds)).entries()) {
         const out = join(dir, `f${i}.jpg`);
         await run(binary, frameArgs(input, at, out));
         const frame = await readOrNull(out);

@@ -183,7 +183,7 @@ describe("Calendário: views, moves and series", () => {
     expect(cell.querySelector(".ac-run-mark, .cal-marks")).toBeNull();
     const rows = [...cell.querySelectorAll<HTMLElement>(":scope > .cal-chip--line")];
     expect(rows).toHaveLength(3);
-    const run = within(cell).getByRole("button", { name: "Repetição Diária 1, 07:01" });
+    const run = within(cell).getByRole("button", { name: "Rotina Diária 1, 07:01" });
     expect(parts(run)).toEqual(["face", "time tabular", "title"]);
     // The agent's own face, in place of Google's dot.
     expect(run.querySelector(".ac-who .ac-avatar--agent")).not.toBeNull();
@@ -204,7 +204,7 @@ describe("Calendário: views, moves and series", () => {
     const agenda = document.querySelector(".cal-agenda") as HTMLElement;
     expect(agenda.querySelector(".ac-run-mark, .cal-marks")).toBeNull();
     const first = agenda.querySelector(".cal-agenda__day") as HTMLElement;
-    const run = within(first).getByRole("button", { name: "Repetição Diária 1, 07:01" });
+    const run = within(first).getByRole("button", { name: "Rotina Diária 1, 07:01" });
     expect(parts(run)).toEqual(["face", "time tabular", "title"]);
     await click(run);
     await settle(2);
@@ -230,10 +230,7 @@ describe("Calendário: views, moves and series", () => {
     const stack = col.querySelector(".cal-week__runs") as HTMLElement;
     // Two runs, then "+1 tarefa que se repete": a stack shows two rows at most.
     const rows = [...stack.querySelectorAll<HTMLElement>(".cal-chip--run")];
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
-      "Repetição Diária 1, 05:00",
-      "Repetição Diária 2, 05:01",
-    ]);
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Rotina Diária 1, 05:00", "Rotina Diária 2, 05:01"]);
     expect(rows[0]?.querySelector(".cal-chip__title > .ac-who:first-child .ac-avatar--agent")).not.toBeNull();
     expect(rows[0]?.getAttribute("title")).toBe("Diária 1 · Ada · 05:00");
     // The meeting sits beside the stack; the runs' column is the narrow one, so the meeting keeps room for its name.
@@ -359,14 +356,14 @@ describe("Calendário: views, moves and series", () => {
       });
     });
     const col = document.querySelector(`.cal-week__col[data-day="${toYmd(today)}"]`) as HTMLElement;
-    expect(within(col).getByRole("button", { name: "Repetição Diária 1, 00:01" }).hasAttribute("data-past")).toBe(true);
+    expect(within(col).getByRole("button", { name: "Rotina Diária 1, 00:01" }).hasAttribute("data-past")).toBe(true);
     const later = screen().queryByRole("button", { name: "Amanhã cedo, 09:00–10:00" });
     if (later) expect(later.hasAttribute("data-past")).toBe(false);
   });
 
   test("a run's details open with whose it is (Atlas · Ops), then the title, when and where it delivers", async () => {
     await go();
-    const run = screen().getAllByRole("button", { name: /^Repetição Erros do Sentry do dia, / })[0] as HTMLElement;
+    const run = screen().getAllByRole("button", { name: /^Rotina Erros do Sentry do dia, / })[0] as HTMLElement;
     await click(run);
     await settle(2);
     const details = screen().getByRole("region", { name: "Erros do Sentry do dia" });
@@ -399,14 +396,14 @@ describe("Calendário: views, moves and series", () => {
     expect(Number(atlas)).toBeGreaterThan(0);
     await click(within(owners()).getByRole("checkbox", { name: "Mostrar Atlas" }));
     await settle(2);
-    expect(screen().queryByRole("button", { name: /^Repetição Erros do Sentry do dia, / })).toBeNull();
+    expect(screen().queryByRole("button", { name: /^Rotina Erros do Sentry do dia, / })).toBeNull();
     expect(screen().getAllByRole("button", { name: /^Daily de produto, / }).length).toBeGreaterThan(0);
     // Still listed, to bring them back.
     const box = within(owners()).getByRole("checkbox", { name: "Mostrar Atlas" });
     expect(box.getAttribute("aria-checked")).toBe("false");
     await click(box);
     await settle(2);
-    expect(screen().getAllByRole("button", { name: /^Repetição Erros do Sentry do dia, / }).length).toBeGreaterThan(0);
+    expect(screen().getAllByRole("button", { name: /^Rotina Erros do Sentry do dia, / }).length).toBeGreaterThan(0);
   });
 
   test("the side panel opens beside the week from 1440, with Agentes e pessoas under the mini month", async () => {

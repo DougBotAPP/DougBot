@@ -91,6 +91,8 @@ export const RESET_KEEPS = [
   "live_voice_sessions",
   // The house AI's calls (docs/adr/doug-0047-house-ai.md): usage, the month's credits are summed from them.
   "house_ai_uses",
+  // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md): who may report, as the workspace's invitations.
+  "bug_report_invites",
   "portal_clients",
   "portal_client_links",
   "portal_client_settings",

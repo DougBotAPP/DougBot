@@ -954,6 +954,8 @@ export const agentView = (a: Agent) => ({
   handle: a.handle,
   role: a.role,
   instructions: a.instructions,
+  /** It runs with a Doug template, whose text only the server reads (docs/adr/doug-0063-protected-house-material.md). */
+  houseInstructions: a.houseTemplate !== null,
   model: a.model,
   ownerUserId: a.ownerUserId,
   hasCredential: a.credentialId !== null,

@@ -385,7 +385,9 @@ export function toolKind(tool: PolicyTool): ToolKind {
     tool.name === "set_reply_style" ||
     tool.name === "commit_co_author" ||
     tool.name === "wait_for_device" ||
-    tool.name === "ignore_usage_limit"
+    tool.name === "ignore_usage_limit" ||
+    // The goal of the work (docs/adr/doug-0042-goal-of-the-work.md): kept in the run, nothing changes outside it.
+    (tool.name === "set_goal" && tool.scope === "")
   )
     return { kind: "self" };
   // Long work (ADR 0121): the run's own work only; who may go to the background is the tool source's.

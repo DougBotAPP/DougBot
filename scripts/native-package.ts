@@ -69,7 +69,7 @@ export const packageName = (version: string, target: Target) => `agentes-native-
 
 /** The launcher people and services run: the package's own Bun on its server. */
 export const LAUNCHER = `#!/bin/sh
-# agentes.chat without Docker: this package's Bun runs its server.
+# DougBot without Docker: this package's Bun runs its server.
 here=$(cd "$(dirname "$0")" && pwd -P)
 exec "$here/../runtime/bun" "$here/../server/native.js" "$@"
 `;
@@ -158,6 +158,8 @@ export async function buildFolders(out: string, version: string) {
     metafile: true,
   });
   if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
+  // Under DougBot's name too (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
+  cpSync(join(base, "web/runner/agentes-runner.mjs"), join(base, "web/runner/dougbot-runner.mjs"));
 
   const server = join(base, "server");
   const built = await Bun.build({

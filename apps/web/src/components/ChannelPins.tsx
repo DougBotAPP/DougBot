@@ -36,8 +36,23 @@ export function ChannelPinnedBar(props: { channelId: string; channelName?: strin
 }
 
 /** The channel header's pin: every pin of the channel, or that there are none yet. */
-export function ChannelPinsButton({ channelId, channelName }: { channelId: string; channelName: string }) {
+export function ChannelPinsButton({
+  channelId,
+  channelName,
+  control,
+}: {
+  channelId: string;
+  channelName: string;
+  /** Opened from the conversation's "···" (docs/adr/doug-0055-redesign-vidro.md), under an invisible anchor. */
+  control?: { open: boolean; onOpenChange: (open: boolean) => void };
+}) {
   const { t } = useTranslation();
+  if (control)
+    return (
+      <PinsPopover channelId={channelId} channelName={channelName} align="end" control={control}>
+        <span className="vd-pop-anchor" aria-hidden="true" />
+      </PinsPopover>
+    );
   return (
     <PinsPopover channelId={channelId} channelName={channelName} align="end">
       <button
@@ -63,7 +78,9 @@ function PinsPopover({
   threadId,
   align,
   children,
+  control,
 }: {
+  control?: { open: boolean; onOpenChange: (open: boolean) => void };
   channelId: string;
   /** A channel's name (`#name` in the list's title); none in a DM or a thread. */
   channelName?: string;
@@ -76,7 +93,9 @@ function PinsPopover({
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pin = usePinMessage(org.id);
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = control?.open ?? own;
+  const setOpen = control?.onOpenChange ?? setOwn;
   const pins = pinsIn(usePins(org.id, channelId).data ?? [], threadId);
   const mayUnpin = can(org, "post");
   const go = (p: MessagePin) => {

@@ -83,7 +83,7 @@ const note = (n: Partial<VideoReviewNote> & Pick<VideoReviewNote, "id" | "body">
   y: null,
   attachments: [],
   voice: false,
-  author: { id: ME, name: "Gabriel Zim" },
+  author: { id: ME, name: "Ana Ribeiro" },
   sent: false,
   createdAt: at(5),
   ...n,
@@ -157,7 +157,7 @@ const REVIEW: VideoReview = {
       kind: "sound",
       voice: true,
       body: "Aqui a trilha some de repente, deixa ela descer mais devagar até o fim da frase.",
-      author: { id: "u2", name: "Letícia" },
+      author: { id: "u2", name: "Mariana" },
     }),
     note({ id: "n4", atMs: null, kind: "color", body: "No geral a pele está um pouco laranja, puxa para o natural." }),
   ],
@@ -172,7 +172,7 @@ const DESIGN_ID = "0198a4b2-0000-7000-8000-000000000201";
 const DESIGN_SUMMARY: VideoReviewSummary = {
   ...summary(DESIGN_ID, "Carrossel venda 1015 N Glenwood", 1, "in_review", 3, 3),
   medium: "design",
-  client: "Lexeer",
+  client: "Café Aurora",
   artifactId: "p1",
   cover: "capa",
   agent: ROSA,
@@ -180,8 +180,9 @@ const DESIGN_SUMMARY: VideoReviewSummary = {
 REVIEWS.unshift(DESIGN_SUMMARY);
 const DESIGN: VideoReview = {
   ...DESIGN_SUMMARY,
-  brief: "Carrossel de venda da casa da Glenwood, 4 lâminas, identidade LXR. Copy aprovada em inglês pela Letícia.",
-  links: [{ label: "Post no portal", url: "https://mydoug.io/portal" }],
+  brief:
+    "Carrossel de venda da casa da Glenwood, 4 lâminas, identidade Café Aurora. Copy aprovada em inglês pela Mariana.",
+  links: [{ label: "Post no portal", url: "https://dougbot.app/portal" }],
   versions: [
     {
       version: 1,
@@ -213,7 +214,7 @@ const DESIGN: VideoReview = {
       kind: "type",
       voice: true,
       body: "O last detail pode ficar um pouco maior.",
-      author: { id: "u2", name: "Letícia" },
+      author: { id: "u2", name: "Mariana" },
     }),
     note({
       id: "d3",
@@ -239,7 +240,7 @@ function fakeApi(): ApiClient {
     });
   const own: Record<string, unknown> = {
     account: new Proxy(
-      { me: async () => ({ user: { id: ME, name: "Gabriel Zim", email: "" }, organizations: [] }) },
+      { me: async () => ({ user: { id: ME, name: "Ana Ribeiro", email: "" }, organizations: [] }) },
       { get: (t, k) => (k in t ? t[k as keyof typeof t] : empty()) },
     ),
     videoReviews: {

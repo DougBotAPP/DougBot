@@ -48,7 +48,7 @@ export const videoReviews = pgTable(
     /** Where the work comes from and goes: the task, the footage, the delivery. */
     links: jsonb().$type<VideoReviewLink[]>().notNull().default([]),
     status: text().$type<VideoReviewStatus>().notNull().default("in_review"),
-    /** The approval portal's client a design piece is for (its id there, `lexeer`); null: none known. */
+    /** The approval portal's client a design piece is for (its id there, `acme`); null: none known. */
     portalClient: text(),
     /** The portal's card it finishes, when it came from one (a portal task, ADR 9001 §11). */
     portalCard: text(),
@@ -172,7 +172,7 @@ export const videoReviewNotes = pgTable(
     attachments: jsonb().$type<VideoReviewAttachment[]>().notNull().default([]),
     voice: boolean().notNull().default(false),
     authorUserId: text().references(() => users.id, { onDelete: "set null" }),
-    /** Who wrote it when not a member: the client at the portal ("Cliente (lexeer)"). */
+    /** Who wrote it when not a member: the client at the portal ("Cliente (acme)"). */
     authorName: text(),
     /** The note's id where it came from (`portal:<mark id>`), so it is brought once. */
     externalId: text(),

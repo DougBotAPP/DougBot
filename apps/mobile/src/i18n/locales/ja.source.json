@@ -209,6 +209,24 @@
   "auth.qr.email": {
     "value": "Sign in with email"
   },
+  "auth.where.title": {
+    "value": "Hi. Where is your DougBot?"
+  },
+  "auth.where.lead": {
+    "value": "You can change it later."
+  },
+  "auth.where.cloud": {
+    "value": "On Doug's server"
+  },
+  "auth.where.cloudText": {
+    "value": "The easiest way. We take care of everything."
+  },
+  "auth.where.own": {
+    "value": "I have my own server"
+  },
+  "auth.where.ownText": {
+    "value": "Your company's, or one you installed."
+  },
   "org.noneTitle": {
     "value": "You're not in a workspace yet"
   },

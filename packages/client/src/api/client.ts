@@ -136,6 +136,7 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugDeskPeer,
   BugReportDesk,
   CalendarEvent,
   CalendarEventInput,
@@ -361,6 +362,7 @@ import type {
   Reminder,
   ReminderInput,
   RemovalPreview,
+  ReportPulls,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -502,6 +504,14 @@ export interface ApiClient {
     bugReportDesk(): Promise<BugReportDesk | null>;
     /** Makes me a member of the bug reports' workspace and opens my DM with its agent. */
     openBugReport(): Promise<OpenedBugReport>;
+    /** The pull requests the bug reports' agent opened for me, and which of them run on this server. */
+    bugReportPulls(): Promise<ReportPulls>;
+    /** Spends a `/reportabug` invitation on me: I join the bug reports' workspace, for good. */
+    claimBugInvite(token: string): Promise<{ outcome: "joined" | "member" }>;
+    /** Come into the bug reports' workspace, no invitation needed (403 `bug_report.invite_only` once revoked). */
+    enterBugDesk(): Promise<{ outcome: "joined" | "member" }>;
+    /** The other partner developers on the page now; asking keeps me on the list (members only). */
+    bugDeskNow(): Promise<BugDeskPeer[]>;
     /**
      * A report an agent offered under its reply (`meta.feedbackOffer`): I send it or put it away, once. Answers with
      * the offer as it stands.
@@ -2276,7 +2286,8 @@ export interface ApiClient {
     drawBlock(orgId: string, id: string, version: number, name: string, options: string[]): Promise<BlockState>;
     /**
      * A block's button pressed away from the block (a notification's, docs/adr/doug-0021-lock-screen.md): the server
-     * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice.
+     * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice. A button with a server
+     * action (`act`) goes through `blockAct` instead.
      */
     pressBlock(
       orgId: string,

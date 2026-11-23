@@ -68,7 +68,9 @@ describe("the landing and its waiting list", () => {
     try {
       window.history.replaceState(null, "", "/empresas");
       // A self-hosted server: on the Cloud neither the route nor the page exists (ADR doug-0033).
-      await renderApp("/empresas", { api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })) });
+      await renderApp("/empresas", {
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+      });
       // No other field, no box to tick.
       expect(screen().queryByLabelText("WhatsApp")).toBeNull();
       expect(screen().queryByRole("checkbox")).toBeNull();
@@ -91,7 +93,9 @@ describe("the landing and its waiting list", () => {
     stubFetch();
     try {
       window.history.replaceState(null, "", "/empresas");
-      await renderApp("/empresas", { api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })) });
+      await renderApp("/empresas", {
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+      });
       expect(screen().getByRole("heading", { level: 1, name: /Seu braço direito/ })).toBeDefined();
       // The comparison names the other service as its own column, and every row says both sides.
       expect(screen().getAllByText("Grok Bot").length).toBeGreaterThan(0);

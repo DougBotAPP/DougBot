@@ -89,6 +89,14 @@
       "scan": "Zeskanuj kod QR",
       "where": "Na komputerze: Twoje zdjęcie › {{settings}} › {{pair}}",
       "email": "Zaloguj się e-mailem"
+    },
+    "where": {
+      "title": "Cześć. Gdzie jest twój DougBot?",
+      "lead": "Możesz to później zmienić.",
+      "cloud": "Na serwerze Douga",
+      "cloudText": "Najprościej. Zajmiemy się wszystkim.",
+      "own": "Mam własny serwer",
+      "ownText": "Serwer twojej firmy albo taki, który zainstalowałeś."
     }
   },
   "org": {

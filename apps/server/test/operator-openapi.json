@@ -1222,6 +1222,121 @@
         },
         "required": ["invitation"]
       },
+      "OperatorBugInvites": {
+        "type": "object",
+        "properties": {
+          "invites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperatorBugInvite"
+            }
+          }
+        },
+        "required": ["invites"]
+      },
+      "OperatorBugInvite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": ["string", "null"],
+            "description": "Whom it was made for, in the operator's words."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["pending", "accepted", "producing", "revoked"],
+            "description": "`pending`: made, not opened. `accepted`: a person came in, no pull request yet. `producing`: the agent opened at least one for them. `revoked`."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "usedAt": {
+            "type": ["string", "null"]
+          },
+          "revokedAt": {
+            "type": ["string", "null"]
+          },
+          "lastSeenAt": {
+            "type": ["string", "null"],
+            "description": "When that person last opened `/reportabug`."
+          },
+          "person": {
+            "type": ["object", "null"],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name", "email"]
+          },
+          "pulls": {
+            "type": "object",
+            "properties": {
+              "opened": {
+                "type": "integer"
+              },
+              "merged": {
+                "type": "integer"
+              },
+              "deployed": {
+                "type": "integer",
+                "description": "Merged, and in what this server runs."
+              },
+              "lastAt": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["opened", "merged", "deployed", "lastAt"]
+          }
+        },
+        "required": ["id", "label", "state", "createdAt", "usedAt", "revokedAt", "lastSeenAt", "person", "pulls"]
+      },
+      "OperatorBugInvitesMade": {
+        "type": "object",
+        "properties": {
+          "invites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "label": {
+                  "type": ["string", "null"]
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "label", "url"]
+            }
+          }
+        },
+        "required": ["invites"]
+      },
+      "OperatorBugInviteRevoke": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": ["revoked", "removed"]
+      },
       "OperatorAnalytics": {
         "type": "object",
         "properties": {
@@ -8759,6 +8874,184 @@
           },
           "404": {
             "description": "No invitation with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bug-invites": {
+      "get": {
+        "tags": ["Operator"],
+        "summary": "Partner developers' invitations to report bugs, newest first",
+        "description": "Each with its state, who came in through it, when they last opened the page and their pull requests (opened, merged, in production), read from GitHub.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorBugInvites"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server takes no bug reports, or no invitation with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Operator"],
+        "summary": "Make invitations to report bugs",
+        "description": "One link per label, each working once, for one person, who signs in (Google included) and joins for good. The links come back only here: only their hashes are kept.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": ["string", "null"],
+                      "maxLength": 120
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": ["labels"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorBugInvitesMade"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server takes no bug reports, or no invitation with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bug-invites/{inviteId}/revoke": {
+      "post": {
+        "tags": ["Operator"],
+        "summary": "Revoke an invitation to report bugs",
+        "description": "Its link stops working and whoever came in through it leaves the bug reports' workspace (`removed`); their conversation stays. Revoking again answers the same.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "inviteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorBugInviteRevoke"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server takes no bug reports, or no invitation with this id",
             "content": {
               "application/json": {
                 "schema": {

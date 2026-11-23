@@ -54,10 +54,21 @@ export function subscribeBrand(heard: () => void): () => void {
 
 /**
  * The upstream name as a word: not after a letter, digit or one of `@ . / : -` (an email, a subdomain, a path, a
- * scheme) and not before a letter, digit, `/`, `-` or a dot that goes on (`agentes.chat.app`, `agentes.chat/x`). A
- * dot that ends the sentence is fine. The character before is captured, not looked behind, for old engines.
+ * scheme) and not before a letter, digit, `/` or a dot that goes on (`agentes.chat.app`, `agentes.chat/x`). A dot
+ * that ends the sentence is fine, and so is a hyphen that glues a noun on (`agentes.chat-Server`, `agentes.chat-mu`):
+ * those are words a person reads, not an address, since a host can't follow its name with a hyphen and a letter. The
+ * character before is captured, not looked behind, for old engines.
  */
-const UPSTREAM_WORD = /(^|[^\w@./:-])agentes\.chat(?![\w/-]|\.\w)/g;
+const UPSTREAM_WORD = /(^|[^\w@./:-])agentes\.chat(?![\w/]|\.\w)/g;
+
+/**
+ * The same name hyphenated, which the install scene, the German and Dutch compounds and the Indonesian gloss write
+ * (`agentes-chat`, `agentes.chat-mu`'s sibling). Renamed only as a whole word: a path or a registry image
+ * (`ghcr.io/agentes-chat/…`) and a repository slug (`agentes-chat/agentes-chat`) keep every letter, since the
+ * character before or after is `/` or `-`.
+ */
+const UPSTREAM_HYPHEN_NAME = "agentes-chat";
+const UPSTREAM_HYPHEN = /(^|[^\w@./:-])agentes-chat(?![\w/-]|\.\w)/g;
 
 /**
  * This build's name as a word, for a client's: the same rule, and a capital D so a lowercase address (`dougbot.app`)
@@ -113,7 +124,11 @@ const HELD = "\u0001";
  */
 export function brandText(text: string): string {
   const name = brandName();
-  const upstream = (text: string) => (text.includes(UPSTREAM_NAME) ? renamed(text, UPSTREAM_WORD, name) : text);
+  const upstream = (text: string) => {
+    let out = text.includes(UPSTREAM_NAME) ? renamed(text, UPSTREAM_WORD, name) : text;
+    if (out.includes(UPSTREAM_HYPHEN_NAME)) out = renamed(out, UPSTREAM_HYPHEN, name);
+    return out;
+  };
   if (name === BRAND_NAME) return upstream(text);
   // The vendor's own phrases are held out first, whatever else the name does: the plan it sells and the cloud it runs
   // keep their name whichever client reads them (ADR doug-0032 §3). A name of free text may carry a marker itself;

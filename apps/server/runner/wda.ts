@@ -14,6 +14,7 @@ import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { readJson, writeJson } from "./json-file";
 import { acquireLock, pidAlive, readLock } from "./lock";
+import { RUNNER_DIR } from "./names";
 import { type PhoneScreenDriver, REASON_WORDS, runTool, startTool } from "./phones";
 import { parsePlist, USBMUXD_SOCKET, usbmuxForward } from "./usbmux";
 
@@ -845,7 +846,7 @@ export class IosHelper {
   private macLocked = false;
 
   constructor(private readonly opts: IosHelperOptions) {
-    this.dir = path.join(opts.home, ".agentes-runner", "wda");
+    this.dir = path.join(opts.home, RUNNER_DIR, "wda");
     this.now = opts.now ?? Date.now;
   }
 
@@ -880,7 +881,7 @@ export class IosHelper {
 
   /** Another runner of this OS user (another workspace) holds the phone: running the helper there would end theirs. */
   private heldElsewhere(udid: string) {
-    const dir = this.opts.phoneLocks ?? path.join(this.opts.home, ".agentes-runner", "phone-locks");
+    const dir = this.opts.phoneLocks ?? path.join(this.opts.home, RUNNER_DIR, "phone-locks");
     const holder = readLock(dir, `ios_${udid.replace(/[^\w.-]/g, "_")}.lock`);
     return holder !== null && holder.pid !== process.pid && pidAlive(holder.pid);
   }
@@ -1343,7 +1344,7 @@ export class IosHelper {
   async ffmpeg(found: string | null): Promise<string> {
     if (found) return found;
     const arch = process.arch === "arm64" ? "arm64" : "x64";
-    const file = path.join(this.opts.home, ".agentes-runner", "tools", `ffmpeg-${FFMPEG_RELEASE}`);
+    const file = path.join(this.opts.home, RUNNER_DIR, "tools", `ffmpeg-${FFMPEG_RELEASE}`);
     if (existsSync(file)) return file;
     const gz = await downloadPinned(
       `https://github.com/eugeneware/ffmpeg-static/releases/download/${FFMPEG_RELEASE}/ffmpeg-darwin-${arch}.gz`,

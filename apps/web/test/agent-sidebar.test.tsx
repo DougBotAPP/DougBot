@@ -189,7 +189,7 @@ describe("the toggle", () => {
 });
 
 describe("what the viewer sees", () => {
-  test("at work, heard here: the word under its name wears the face's badge, in the face's blue", async () => {
+  test("at work, heard here: Agora shows its run; the status line keeps the face's working badge color", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const state = seedState();
     state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
@@ -211,12 +211,119 @@ describe("what the viewer sees", () => {
       ],
     };
     await openDm({ state });
-    const status = (side() as HTMLElement).querySelector("p.dm-side__status") as HTMLElement;
-    expect(status.textContent).toBe("Trabalhando agora");
-    expect(status.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("working");
+    // While it works here, the pane's Agora is its run (docs/adr/doug-0055-redesign-vidro.md): its name over the
+    // steps, in lay words; the agent's page is back once nothing works.
+    const pane = side() as HTMLElement;
+    expect(pane.querySelector(".vd-runpane__head")?.textContent).toContain("Ada");
+    expect(pane.querySelector(".vd-timeline")).not.toBeNull();
     // The kit gives the working badge its blue on faces only: this line takes it too.
     const css = await Bun.file(new URL("../src/components/agents/agent-sidebar.css", import.meta.url)).text();
     expect(css).toMatch(/\.dm-side__status \.ac-presence\[data-presence="working"\] \{\s*--presence: var\(--agent\);/);
+  });
+
+  test("Agora's steps: what an ended one came to under its title, the app under the one still at work", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const since = Date.now() - 60_000;
+    state.activeRuns = {
+      [channelId]: [
+        {
+          runId: "r-ada",
+          agentId: ADA_ID,
+          channelId,
+          threadId: `m-${channelId}`,
+          status: "running",
+          triggerMessageId: `m-${channelId}`,
+          startedAt: at,
+          heartbeatAt: at,
+          createdAt: at,
+          work: [
+            {
+              id: "t1",
+              tool: "instagram_list_posts",
+              connector: "Instagram",
+              service: "Instagram",
+              detail: "Li os posts da semana",
+              running: false,
+              since,
+              result: "18 posts em 3 contas",
+            },
+            {
+              id: "t2",
+              tool: "googlesheets_create_spreadsheet",
+              connector: "Planilhas Google",
+              service: "Planilhas Google",
+              detail: "Montando a planilha",
+              running: true,
+              since,
+            },
+          ],
+        } as ActiveRun,
+      ],
+    };
+    await openDm({ state });
+    const steps = [...(side() as HTMLElement).querySelectorAll(".vd-timeline__step")].map((li) => [
+      li.querySelector(".vd-timeline__text > span")?.textContent,
+      li.querySelector(".vd-timeline__text small")?.textContent ?? null,
+    ]);
+    expect(steps).toEqual([
+      ["Li os posts da semana", "18 posts em 3 contas"],
+      ["Montando a planilha", "Planilhas Google"],
+    ]);
+  });
+
+  test("Agora's steps still to come: its plan's next ones after the calls, a hollow dot, read back on a reload", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    state.activeRuns = {
+      [channelId]: [
+        {
+          runId: "r-ada",
+          agentId: ADA_ID,
+          channelId,
+          threadId: `m-${channelId}`,
+          status: "running",
+          triggerMessageId: `m-${channelId}`,
+          startedAt: at,
+          heartbeatAt: at,
+          createdAt: at,
+          work: [
+            {
+              id: "t2",
+              tool: "googlesheets_create_spreadsheet",
+              connector: "Planilhas Google",
+              service: "Planilhas Google",
+              detail: "Montando a planilha",
+              running: true,
+              since: Date.now() - 60_000,
+            },
+          ],
+          plan: [
+            { text: "Ler os posts da semana", state: "done" },
+            { text: "Ver o que os clientes aprovaram", state: "done" },
+            { text: "Montando a planilha", state: "now" },
+            { text: "Te mostrar antes de enviar", state: "next" },
+          ],
+        } as ActiveRun,
+      ],
+    };
+    await openDm({ state });
+    const steps = [...(side() as HTMLElement).querySelectorAll(".vd-timeline__step")].map((li) => [
+      li.querySelector(".vd-timeline__text > span")?.textContent,
+      li.getAttribute("data-state"),
+    ]);
+    expect(steps).toEqual([
+      ["Montando a planilha", "run"],
+      ["Te mostrar antes de enviar", "next"],
+    ]);
+    const css = await Bun.file(new URL("../../../packages/ui/src/styles/vidro.css", import.meta.url)).text();
+    expect(css).toMatch(/\.vd-timeline__step\[data-state="next"\] \{\s*color: var\(--vd-ink-3\);/);
   });
 
   test("whoever may watch: the picture, Assumir o controle, the eye", async () => {
@@ -326,7 +433,7 @@ describe("what the viewer sees", () => {
           (await list(orgId)).map((r) => (r.name === "Faltas" ? { ...r, canManage: false } : r));
       },
     });
-    const rows = section("Repetições") as HTMLElement;
+    const rows = section("Rotinas") as HTMLElement;
     expect(rows.querySelector(".ac-grouphead__count")?.textContent).toBe("4");
     const switches = within(rows).getAllByRole("switch") as HTMLButtonElement[];
     expect(switches.map((s) => s.disabled)).toEqual([false, true, false]);
@@ -362,7 +469,7 @@ describe("Como pensa", () => {
   };
 
   test("says Rápida next to the model when that is its speed, and nothing at the standard one", async () => {
-    expect(await thinks("fast")).toMatch(/GPT-6\.1 Sol pelo plano do ChatGPT.* · Rápida/);
+    expect(await thinks("fast")).toMatch(/ChatGPT · GPT-6\.1 Sol · Rápida/);
     cleanup();
     expect(await thinks()).not.toContain("Rápida");
   });

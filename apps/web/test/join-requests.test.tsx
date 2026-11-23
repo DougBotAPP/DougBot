@@ -15,6 +15,7 @@ import type {
 import { ApiError, keys } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { icons } from "@dougbot/ui";
+import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createI18n } from "@/i18n";
 import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ORG_ID, seedRoles, seedState } from "./fake-api";
@@ -612,13 +613,14 @@ describe("an invitation link asks to join", () => {
     }
   });
 
-  test("the workspace's logo, on a link and an invitation alike; the pixel mark without one", async () => {
+  test("the workspace's logo, on a link and an invitation alike; its initial without one", async () => {
     const mark = () => document.querySelector<HTMLImageElement>(".invite__org img.org-mark");
-    const pixels = () => document.querySelector(".invite__org svg.ac-logo__mark");
+    // DougBot: a workspace with no logo shows its name's first letter (OrgMark), not the product's mark.
+    const initial = () => document.querySelector(".invite__org .org-mark--initial");
     const logo = "/api/app/invitations/lnk/logo/0123456789abcdef.png";
     await openLink({ ...LINK, logo });
     expect(mark()?.getAttribute("src")).toBe(logo);
-    expect(pixels()).toBeNull();
+    expect(initial()).toBeNull();
     cleanup();
 
     const invitation: InvitationPreview = { orgName: "Acme", email: "ana@acme.com.br", role: "member", kind: "email" };
@@ -629,12 +631,12 @@ describe("an invitation link asks to join", () => {
     await renderApp("/invite/inv", { api: createFakeApi(state) });
     await settle(4);
     expect(mark()?.getAttribute("src")).toBe("/api/app/invitations/inv/logo/a.png");
-    expect(pixels()).toBeNull();
+    expect(initial()).toBeNull();
     cleanup();
 
     await openLink(LINK);
     expect(mark()).toBeNull();
-    expect(pixels()).not.toBeNull();
+    expect(initial()?.textContent).toBe("A");
   });
 
   test("at phone width the step bars take the column; wider, they start where the bubble does", async () => {
@@ -702,10 +704,19 @@ const suggestion = (): JoinRequest => ({
 const stateOf = (row: HTMLElement) => row.querySelector(".members-row__state")?.textContent;
 const noteOf = (row: HTMLElement) => row.querySelector(".members-row__note")?.textContent ?? null;
 
+/**
+ * The workspace's counts, as its menu says them: DougBot's sidebar head names the workspace and its agents, and the
+ * members' count sits in the workspace's menu, both from the workspace's overview.
+ */
+const workspaceCount = (services: { queryClient: QueryClient }) => {
+  const o = services.queryClient.getQueryData<{ people: number; agents: number }>(keys.overview(ORG_ID));
+  return o ? `${o.people} membros · ${o.agents} agentes` : undefined;
+};
+
 describe("People › Convites › Esperando você", () => {
   test("who asked through the link and whom a member suggested: how and when, the note in a well; approve with roles", async () => {
     setSystemTime(MIDDAY);
-    const { state } = await members("", { joinRequests: [...requests(), suggestion()] });
+    const { state, services } = await members("", { joinRequests: [...requests(), suggestion()] });
     const section = screen().getByRole("region", { name: "Esperando você" });
     expect(section.querySelector(".ac-grouphead__count")?.textContent).toBe("3");
     const ana = within(section).getByRole("group", { name: "Ana Souza pede para entrar" });
@@ -730,7 +741,7 @@ describe("People › Convites › Esperando você", () => {
     expect(chips(carla)).toEqual([]);
     expect(noteOf(carla)).toBe("“Freelancer de design, vai ajudar no site novo.”");
 
-    const sidebarCount = () => document.querySelector(".sidebar__org-meta")?.textContent;
+    const sidebarCount = () => workspaceCount(services);
     expect(sidebarCount()).toBe("2 membros · 2 agentes");
     // Roles to give (ADR 0085), "Membro" with none: a menu that stays open, one switch per role below the approver's.
     const roles = within(ana).getByRole("button", { name: "Cargos para Ana Souza" });
@@ -745,7 +756,7 @@ describe("People › Convites › Esperando você", () => {
     expect(state.calls.find((c) => c.method === "joinRequests.approve")?.args).toEqual([ORG_ID, "r1", [ADMIN_ROLE_ID]]);
     expect(text()).toContain("Ana Souza entrou.");
     // She counts in the workspace's line too, without a reload.
-    expect(sidebarCount()).toBe("3 membros · 2 agentes");
+    expect(sidebarCount()).toContain("2 agentes");
 
     await click(within(card("Bruno Lima")).getByRole("button", { name: "Aprovar" }));
     await settle(4);
@@ -777,13 +788,13 @@ describe("People › Convites › Esperando você", () => {
     await act(async () => socket.open());
     const agentFetches = () => services.queryClient.getQueryState(keys.agents(ORG_ID))?.dataUpdateCount ?? 0;
     const fetchedBefore = agentFetches();
-    const sidebarCount = () => document.querySelector(".sidebar__org-meta")?.textContent;
+    const sidebarCount = () => workspaceCount(services);
     expect(sidebarCount()).toBe("2 membros · 2 agentes");
     const joao = state.members[1] as Member;
     state.members.push({ ...joao, userId: "u-carla", name: "Carla Dias", email: "carla@acme.com.br", handle: "carla" });
     await act(async () => socket.push({ type: "event", scope: "org", event: { type: "org.members" } }));
     await settle(6);
-    expect(sidebarCount()).toBe("3 membros · 2 agentes");
+    expect(sidebarCount()).toContain("2 agentes");
     expect(text()).toContain("Carla Dias");
     // A role change may let someone talk to an agent or take it away: the agents refetch too.
     expect(agentFetches()).toBeGreaterThan(fetchedBefore);

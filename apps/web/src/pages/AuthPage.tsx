@@ -452,6 +452,14 @@ export function AuthPage({
     }
   };
 
+  const here = window.location.origin;
+  const cloudHere = instance.data?.cloud;
+  // An e-mail with no account here, in the desktop app: the account is most likely on another server, which the app's
+  // window of servers opens. The web has no such door: the page is its server.
+  const otherServer = desktop && desktopPicksServer();
+  const pickOtherServer = () => void thisMac.otherServer().catch(() => {});
+  const placeName = serverHost(here);
+
   // The agent: eyes shut while you type a hidden password, a wink when you show it, a frown when it's wrong.
   const secret = (step === "password" || step === "newPassword") && passFocus && !show;
   const expression = wrong ? "cross" : wink ? "wink" : secret ? "closed" : step === "sent" ? "happy" : undefined;
@@ -466,7 +474,13 @@ export function AuthPage({
     noPassword: [t("auth.flow.noPassword"), local ? t("auth.desktopOwner.text") : t("auth.flow.noPasswordLead")],
     name: [t("auth.flow.name"), t("auth.flow.nameLead")],
     newPassword: [first ? t("auth.flow.newPasswordNamed", { name: first }) : t("auth.flow.newPassword")],
-    closed: [t("auth.flow.closed"), t("auth.flow.closedLead")],
+    // In the app, where the server can change, the likely case first: an account on one's own server, not this one.
+    closed: otherServer
+      ? [
+          local ? t("auth.flow.closedOnDevice") : t("auth.flow.closedOn", { server: placeName }),
+          t("auth.flow.closedOnLead"),
+        ]
+      : [t("auth.flow.closed"), t("auth.flow.closedLead")],
     expired: [
       t("auth.flow.expired"),
       config.data?.supportEmail
@@ -495,17 +509,17 @@ export function AuthPage({
     <span className="auth__who">
       <Icon name="mail" size={14} />
       <span className="auth__who-email">{email.trim()}</span>
-      <button type="button" className="auth__who-change" onClick={() => go("email")}>
-        {t("auth.flow.change")}
-      </button>
+      {step !== "closed" && (
+        <button type="button" className="auth__who-change" onClick={() => go("email")}>
+          {t("auth.flow.change")}
+        </button>
+      )}
     </span>
   );
 
   // Which server this signs in to, on every step, with Change: the desktop app's window of servers (it keeps several,
   // and the same screen on another one looks the same, ADR 0158), or on the web "Onde fica o seu workspace?". Said
   // once the server said whether it is the Cloud (and, in the app, whether it is the app's own).
-  const here = window.location.origin;
-  const cloudHere = instance.data?.cloud;
   // Change is on every server's sign-in, on the web too: whoever runs a server of one's own must be able to point
   // this page at it from wherever they land, not only from the Cloud's page. On a server of one's own the sheet opens
   // on "No seu servidor", with this address filled in; the desktop app keeps its window of servers.
@@ -529,7 +543,7 @@ export function AuthPage({
             type="button"
             className="ac-link auth__place-change"
             aria-label={t("auth.server.change")}
-            onClick={() => (desktop ? void thisMac.otherServer().catch(() => {}) : setHosting(true))}
+            onClick={() => (desktop ? pickOtherServer() : setHosting(true))}
           >
             {t("auth.flow.change")}
           </button>
@@ -591,12 +605,13 @@ export function AuthPage({
     <AuthShell>
       <form className="auth__form" onSubmit={submit} noValidate>
         <header className="auth__ask" ref={header} data-burst>
+          {/* The official logo, the peek icon (docs/adr/doug-0055-redesign-vidro.md), at rest and at work alike: the
+              work shows as its breath (`data-busy`), never the older front head. */}
           <DougMark
             size={44}
             className="auth__mark"
             data-busy={pending || step === "browser" || undefined}
             data-mood={expression}
-            estado={pending || step === "browser" ? "trabalhando" : "ok"}
           />
           <div className="auth__bubble" key={`${shown}-${wrong}`} aria-live="polite">
             <h1 className="auth__title">{title}</h1>
@@ -768,7 +783,26 @@ export function AuthPage({
                 </>
               )}
 
-              {(step === "closed" || step === "expired" || step === "noPassword") && (
+              {step === "closed" && (
+                <>
+                  {otherServer && (
+                    <Button type="button" variant="primary" size="lg" block onClick={pickOtherServer}>
+                      {t("auth.flow.otherServer")}
+                    </Button>
+                  )}
+                  {otherServer ? (
+                    <button type="button" className="auth__quiet" onClick={() => go("email")}>
+                      {t("auth.flow.fixEmail")}
+                    </button>
+                  ) : (
+                    <Button type="button" size="lg" block onClick={() => go("email")}>
+                      {t("auth.flow.fixEmail")}
+                    </Button>
+                  )}
+                </>
+              )}
+
+              {(step === "expired" || step === "noPassword") && (
                 <Button type="button" size="lg" block onClick={() => go("email")}>
                   {t("auth.flow.otherEmail")}
                 </Button>

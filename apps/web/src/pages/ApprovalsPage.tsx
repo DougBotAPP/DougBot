@@ -797,19 +797,22 @@ export function ApproveButton({
   block,
   tip,
   once,
+  label,
 }: {
   approval: Approval;
   block?: boolean;
   tip?: string;
   /** The quiet button beside "Aprovar sempre" where that one leads: "Só desta vez". */
   once?: boolean;
+  /** Its words where a card says them its own way (the conversation's "Pode postar"). */
+  label?: string;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const decide = useDecideApproval(org.id);
   return (
     <HoldToApprove
-      label={once ? t("approval.once") : t(`approval.approve.${approvalAction(approval)}`)}
+      label={label ?? (once ? t("approval.once") : t(`approval.approve.${approvalAction(approval)}`))}
       quiet={once}
       high={approvalRisk(approval) === "high"}
       block={block}

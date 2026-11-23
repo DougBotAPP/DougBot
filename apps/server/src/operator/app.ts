@@ -7,6 +7,7 @@ import { apiError, domainErrorResponse, routeOf, validationHook } from "../http/
 import type { Logger } from "../logger";
 import { registerOperatorAccess } from "./access";
 import { registerOperatorAnalytics } from "./analytics";
+import { registerOperatorBugInvites } from "./bug-invites";
 import { registerOperatorClaudeAuth } from "./claude-auth";
 import { registerOperatorEvents } from "./events";
 import { registerOperatorJobs } from "./jobs";
@@ -78,6 +79,7 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
   registerOperatorEvents(api, deps);
   registerOperatorMachines(api, deps);
   registerOperatorAccess(api, deps);
+  registerOperatorBugInvites(api, deps);
   registerOperatorAnalytics(api, deps);
   registerOperatorClaudeAuth(api, deps);
   registerOperatorLookups(api, deps);
