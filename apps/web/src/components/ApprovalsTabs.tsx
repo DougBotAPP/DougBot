@@ -13,8 +13,9 @@ const TAB_TO = {
 
 /**
  * The one place for what waits on you (ADR 0172 addendum), as three tabs: all of it, each answered in place
- * ("Esperando você"); what agents ask to do now, with its history (Aprovações); and what they propose to change.
- * `actions` sit at the tabs' right, as a toolbar's do.
+ * (Decisões, docs/adr/doug-0055-redesign-vidro.md §9, whose own head links back here as chips); what agents ask to do
+ * now, with its history (Pedidos de autorização); and what they propose to change (Propostas de melhoria). `actions`
+ * sit at the tabs' right, as a toolbar's do.
  */
 export function ApprovalsTabs({ value, actions }: { value: keyof typeof TAB_TO; actions?: ReactNode }) {
   const { t } = useTranslation();
@@ -27,9 +28,9 @@ export function ApprovalsTabs({ value, actions }: { value: keyof typeof TAB_TO; 
       <Tabs
         value={value}
         onValueChange={(tab) => void navigate({ to: TAB_TO[tab], params: { orgId: org.id } })}
-        label={t("shell.waiting")}
+        label={t("places.decisions")}
         items={[
-          { value: "waiting", label: t("shell.waiting"), count: waiting || undefined },
+          { value: "waiting", label: t("places.decisions"), count: waiting || undefined },
           {
             value: "requests",
             label: t("approvals.title"),

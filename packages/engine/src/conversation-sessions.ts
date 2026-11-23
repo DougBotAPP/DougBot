@@ -352,6 +352,20 @@ async function stretchFacts(
   return { title, messages: count?.n ?? 0, firstAt: count?.firstAt ? new Date(count.firstAt) : null };
 }
 
+/**
+ * What a conversation is about now: its current session's first line, or, for a reopened one with nothing new yet, the
+ * one it carries; with no boundary yet, the whole conversation's. Null while nobody wrote in it. No access check: the
+ * caller decides who reads it (`bugDeskNow` shows only this title, never the conversation).
+ */
+export async function currentSessionTitle(db: Database, orgId: string, channelId: string): Promise<string | null> {
+  const row = (await rowsOf(db, orgId, channelId)).at(-1);
+  if (!row) return (await stretchFacts(db, orgId, channelId, null, null)).title;
+  const own = await stretchFacts(db, orgId, channelId, row.startedAt, null, { own: row.heldRunIds, late: [] });
+  if (own.title || !row.spans[0]) return own.title;
+  const span = row.spans[0];
+  return (await stretchFacts(db, orgId, channelId, new Date(span.from), new Date(span.until))).title;
+}
+
 /** The conversation's sessions, the current one first, then the earlier ones newest first. */
 export async function listSessions(
   db: Database,

@@ -53,8 +53,8 @@ const account = (id: string, label: string, phone: string): WhatsAppAccount => (
 });
 
 const ACCOUNTS = [
-  account(ACCOUNT, "Lexeer Reformas", "5511950256967"),
-  account("0198a4b2-0000-7000-8000-000000000302", "Lexeer Comercial", "5511950250000"),
+  account(ACCOUNT, "Café Aurora", "5511999990102"),
+  account("0198a4b2-0000-7000-8000-000000000302", "Vento Sul Imóveis", "5511999990103"),
 ];
 
 const chat = (over: Partial<WhatsAppChat> & Pick<WhatsAppChat, "id" | "name">): WhatsAppChat => ({
@@ -104,7 +104,7 @@ const CHATS: WhatsAppChat[] = [
   }),
   chat({
     id: "0198a4b2-0000-7000-8000-000000000415",
-    name: "Lexeer Comercial",
+    name: "Vento Sul Imóveis",
     lastText: "Tabela nova enviada",
     lastFromMe: true,
     lastAt: daysAgo(1, 9, 12),
@@ -182,7 +182,7 @@ function fakeApi(): ApiClient {
     new Proxy(own, { get: (t, k) => (typeof k === "string" && k in t ? t[k] : empty()) });
   const own: Record<string, unknown> = {
     account: partial({
-      me: async () => ({ user: { id: ME, name: "Gabriel Zim", email: "" }, organizations: [] }),
+      me: async () => ({ user: { id: ME, name: "Ana Ribeiro", email: "" }, organizations: [] }),
     }),
     agents: partial({ list: async () => [ROSA_AGENT], former: async () => [] }),
     orgs: partial({ members: async () => [] }),

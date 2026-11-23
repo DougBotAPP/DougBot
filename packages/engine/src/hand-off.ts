@@ -13,6 +13,7 @@ import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
 import type { RoutineBrief } from "./routine-brief";
 import { personCanPost } from "./routine-state";
+import { goalOf } from "./run-goal";
 import { type AgentRun, addRunStep } from "./runs";
 import { REQUEST_SECRET_TOOL } from "./secrets";
 import { maskCredentials } from "./tool-detail";
@@ -299,6 +300,7 @@ async function holdUntried(deps: HandOffDeps, ctx: ToolContext, text: string): P
   // report is the routine's last act, and a second hold would leave it with nothing posted.
   if (holds > 0 || used >= CONTINUE.routineMaxPerRun) return null;
   const { request, means, tried } = await runEvidence(deps, ctx, run);
+  const goal = goalOf((t as { goal?: unknown }).goal);
   const verdict = await continuationVerdict(deps.judge, {
     orgId: ctx.orgId,
     agentId: ctx.agentId,
@@ -307,6 +309,8 @@ async function holdUntried(deps: HandOffDeps, ctx: ToolContext, text: string): P
     reply: text,
     means,
     tried,
+    // The goal it set as the row last saved it (docs/adr/doug-0042-goal-of-the-work.md).
+    ...(goal ? { goal } : {}),
     runKind: "routine",
   }).catch(() => "done" as const);
   if (verdict !== "untried") return null;

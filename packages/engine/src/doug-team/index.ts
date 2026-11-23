@@ -1,6 +1,7 @@
 import { ValidationError } from "../errors";
 import { parseSkillMarkdown } from "../skills";
 import { AGENT_FILES, SKILL_FILES } from "./files.gen";
+import { dougTeamTexts, onDougTeamTexts } from "./texts";
 
 /**
  * The Doug team's material (docs/adr/doug-0030-time-doug.md): the house's agents as templates, each one's trade with no
@@ -113,12 +114,17 @@ export function parseDougAgent(file: string, text: string): DougAgentTemplate {
       const o = (s ?? {}) as Record<string, unknown>;
       return { slug: str(o.slug), source: str(o.source), license: str(o.license) };
     }),
-    instructions: (m[2] ?? "").trim(),
+    // The roster file has no body: the text is the house's, given to the server at boot (`texts.ts`).
+    instructions: (dougTeamTexts()?.agents[handle] ?? m[2] ?? "").trim(),
   };
 }
 
 let agentsRead: DougAgentTemplate[] | null = null;
 let skillsRead: Map<string, DougHouseSkill> | null = null;
+onDougTeamTexts(() => {
+  agentsRead = null;
+  skillsRead = null;
+});
 
 /** Every agent template, the right hand's first, then by QG. */
 export function dougAgents(): readonly DougAgentTemplate[] {
@@ -144,7 +150,8 @@ export function dougSkills(): ReadonlyMap<string, DougHouseSkill> {
   skillsRead ??= new Map(
     Object.entries(SKILL_FILES).map(([slug, text]) => {
       const parsed = parseSkillMarkdown(text);
-      return [slug, { slug, description: parsed.description, body: parsed.body, metadata: parsed.metadata }];
+      const body = (dougTeamTexts()?.skills[slug] ?? parsed.body).trim();
+      return [slug, { slug, description: parsed.description, body, metadata: parsed.metadata }];
     }),
   );
   return skillsRead;

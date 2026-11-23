@@ -605,13 +605,13 @@ export function AuthPage({
     <AuthShell>
       <form className="auth__form" onSubmit={submit} noValidate>
         <header className="auth__ask" ref={header} data-burst>
+          {/* The official logo, the peek icon (docs/adr/doug-0055-redesign-vidro.md), at rest and at work alike: the
+              work shows as its breath (`data-busy`), never the older front head. */}
           <DougMark
             size={44}
             className="auth__mark"
             data-busy={pending || step === "browser" || undefined}
             data-mood={expression}
-            // At rest the official logo; the living head only while something loads.
-            estado={pending || step === "browser" ? "trabalhando" : undefined}
           />
           <div className="auth__bubble" key={`${shown}-${wrong}`} aria-live="polite">
             <h1 className="auth__title">{title}</h1>

@@ -10,7 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
+import { ApprovalCompact, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useChannelActions } from "@/components/channel-actions";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
@@ -97,7 +97,7 @@ function WorkApproval({ work }: { work: WorkView }) {
   const agent = dir.anyAgent(approval.agentId);
   if (items.length > 1)
     return <ApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />;
-  return <ApprovalAsk approval={approval} agent={agent} members={members} />;
+  return <ApprovalCompact approval={approval} agent={agent} members={members} />;
 }
 
 function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: boolean; inThread: boolean }) {

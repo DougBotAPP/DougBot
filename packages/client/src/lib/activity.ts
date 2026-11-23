@@ -344,6 +344,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   post_message: "postingMessage",
   // The line it says before slow work (ADR 0207): a message of its own, never a line of the work (`work.ts`).
   say_now: "postingMessage",
+  // The goal of the work and how it will know it's done (docs/adr/doug-0042-goal-of-the-work.md): its plan.
+  set_goal: "updatingPlan",
   send_dm: "sendingDm",
   set_status: "settingStatus",
   set_reply_style: "settingReplyStyle",

@@ -395,6 +395,30 @@ export const useServerTelemetry = () => {
   return useQuery({ queryKey: keys.telemetry, queryFn: () => api.system.telemetry() });
 };
 
+/**
+ * Whether a newer DougBot is published (ADR doug-0063): `null` for everyone but the installation's owner. Read again
+ * every 10 seconds while an update runs, every half hour otherwise.
+ */
+export const useServerUpdate = () => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.serverUpdate,
+    queryFn: () => api.system.serverUpdate(),
+    refetchInterval: (q) =>
+      q.state.data?.state === "requested" || q.state.data?.state === "updating" ? 10_000 : 30 * 60_000,
+    retry: false,
+  });
+};
+
+export function useRequestServerUpdate() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.system.requestServerUpdate(),
+    onSuccess: (update) => qc.setQueryData(keys.serverUpdate, update),
+  });
+}
+
 export function useSetServerTelemetry() {
   const api = useApi();
   const qc = useQueryClient();

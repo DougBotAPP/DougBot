@@ -641,6 +641,25 @@ describe("the owner's provider", () => {
     expect((await speech.remove()).state).toBe("off");
     expect(speech.chain().map((e) => e.id)).toEqual(["groq"]);
   });
+
+  test("a saved OpenAI key is also GPT-Live's (one key for both); another provider's is not", async () => {
+    f = await setup();
+    const fetch = (async () => Response.json({ text: "" })) as unknown as typeof globalThis.fetch;
+    const speech = settings(fetch);
+    await speech.ready();
+    expect(await speech.openaiKey()).toBeNull();
+    await speech.save({ provider: "elevenlabs", apiKey: "eleven-key-1234" }, f.owner.id);
+    expect(await speech.openaiKey()).toBeNull();
+    await speech.save({ provider: "openai", apiKey: "sk-proj-openai-test-key-a1b2" }, f.owner.id);
+    expect(await speech.openaiKey()).toEqual({ key: "sk-proj-openai-test-key-a1b2", hint: "a1b2" });
+    // Another replica reads it from the database.
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    const other = createSpeechSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper], envEngines: [], fetch });
+    await other.ready();
+    expect((await other.openaiKey())?.hint).toBe("a1b2");
+    await speech.remove();
+    expect(await speech.openaiKey()).toBeNull();
+  });
 });
 
 describe("dictation", () => {

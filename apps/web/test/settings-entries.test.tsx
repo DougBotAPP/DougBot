@@ -7,8 +7,9 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-/* A team's settings: a short list of entries, each a page whose tabs are the sections it holds, the rest under
-   Advanced. Every section keeps its address, which opens its entry on that tab. */
+/* A team's settings (docs/adr/doug-0055-redesign-vidro.md, doug-0045's addendum): the five sections, then Desenvolvedor
+   with Modo Dev (on where the server sends no choice, as the seed's). Geral and Desenvolvedor list their sections as
+   rows; the other entries hold theirs as tabs. Every section keeps its address, which opens under its entry. */
 
 afterEach(() => cleanup());
 
@@ -27,44 +28,42 @@ const tabs = () => [...document.querySelectorAll(`${STRIP} [role="tab"]`)].map((
 const chosen = () => document.querySelector(`${STRIP} [role="tab"][aria-selected="true"]`)?.textContent;
 
 describe("the list", () => {
-  test("a self-hosted team's: six entries with no group names, then Advanced, closed, with Devices under it", async () => {
+  test("a team's: Geral, Pessoas e agentes, Apps conectados, IA e plano, Sua conta, then Desenvolvedor", async () => {
     await go("settings", seedState({ authConfig: { cloud: false } }));
-    expect(rows()).toEqual(["Sua conta", "Workspace", "Pessoas", "Cargos", "IA e uso", "Apps conectados", "Avançado"]);
-    expect(marked()).toBe("Workspace");
-    const advanced = within(nav()).getByRole("button", { name: "Avançado" });
-    expect(advanced.getAttribute("aria-expanded")).toBe("false");
-    await act(async () => fireEvent.click(advanced));
-    expect(rows().slice(7)).toEqual([
-      "Dispositivos",
-      "Armazenamento",
-      "Importar e exportar",
-      "Histórico",
-      "Sobre o DougBot",
+    expect(rows()).toEqual([
+      "Geral",
+      "Pessoas e agentes",
+      "Apps conectados",
+      "IA e plano",
+      "Sua conta",
+      "Desenvolvedor",
     ]);
+    expect(marked()).toBe("Geral");
+    expect(within(nav()).queryByRole("button", { name: "Avançado" })).toBeNull();
   });
 
-  test("on DougBot Cloud Devices is the seventh entry, and Advanced holds the rest", async () => {
-    await go("settings", seedState({ authConfig: { cloud: true } }));
-    expect(rows()).toEqual([
-      "Sua conta",
-      "Workspace",
-      "Pessoas",
-      "Cargos",
-      "IA e uso",
-      "Apps conectados",
-      "Dispositivos",
-      "Avançado",
-    ]);
-    await act(async () => fireEvent.click(within(nav()).getByRole("button", { name: "Avançado" })));
-    expect(rows().slice(8)).toEqual(["Armazenamento", "Importar e exportar", "Histórico"]);
+  test("without Modo Dev, the five alone; a technical address still opens, under Geral", async () => {
+    const state = seedState({ authConfig: { cloud: false } });
+    if (state.me?.organizations[0]) state.me.organizations[0].chatPrefs = {};
+    await go("settings/audit", state);
+    expect(rows()).toEqual(["Geral", "Pessoas e agentes", "Apps conectados", "IA e plano", "Sua conta"]);
+    expect(marked()).toBe("Geral");
   });
 
   test("a member keeps the entries they open, each with only their tabs", async () => {
     const state = seedState({ authConfig: { cloud: true } });
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("settings/connectors", state);
-    expect(rows()).toEqual(["Sua conta", "Pessoas", "IA e uso", "Apps conectados", "Dispositivos"]);
-    expect(tabs()).toEqual(["Apps conectados", "Habilidades", "Senhas e acessos"]);
+    expect(rows()).toEqual([
+      "Geral",
+      "Pessoas e agentes",
+      "Apps conectados",
+      "IA e plano",
+      "Sua conta",
+      "Desenvolvedor",
+    ]);
+    // Senhas e acessos (the Vault) is a tab of Apps conectados (docs/adr/doug-0055-redesign-vidro.md).
+    expect(tabs()).toEqual(["Apps conectados", "Apps de IA", "Senhas e acessos"]);
   });
 
   test("the tile grid is gone from Geral", async () => {
@@ -78,24 +77,24 @@ describe("every old address opens its new home", () => {
   const homes: [section: string, entry: string, tab: string | undefined][] = [
     ["account", "Sua conta", "Perfil"],
     ["notifications", "Sua conta", "Notificações"],
-    ["approvals", "Sua conta", "Pedidos de autorização"],
-    ["apps", "Sua conta", "Apps de IA"],
-    ["general", "Workspace", "Geral"],
-    ["media", "Workspace", "GIFs e figurinhas"],
-    ["voice", "Workspace", "Voz"],
-    ["members", "Pessoas", "Membros"],
-    ["invites", "Pessoas", "Convites"],
-    ["roles", "Cargos", undefined],
-    ["usage", "IA e uso", undefined],
+    ["approvals", "Geral", undefined],
+    ["apps", "Apps conectados", "Apps de IA"],
+    ["general", "Geral", undefined],
+    ["media", "Pessoas e agentes", "GIFs e figurinhas"],
+    ["voice", "IA e plano", "Voz"],
+    ["members", "Pessoas e agentes", "Membros"],
+    ["invites", "Pessoas e agentes", "Convites"],
+    ["roles", "Pessoas e agentes", "Cargos"],
+    ["usage", "IA e plano", "IA e uso"],
     ["connectors", "Apps conectados", "Apps conectados"],
-    ["skills", "Apps conectados", "Habilidades"],
+    ["skills", "Desenvolvedor", undefined],
     ["vault", "Apps conectados", "Senhas e acessos"],
-    ["access", "Apps conectados", "Agentes e acesso"],
-    ["devices", "Dispositivos", undefined],
-    ["storage", "Armazenamento", undefined],
-    ["import", "Importar e exportar", undefined],
-    ["audit", "Histórico", undefined],
-    ["about", "Sobre o DougBot", undefined],
+    ["access", "Desenvolvedor", undefined],
+    ["devices", "Desenvolvedor", undefined],
+    ["storage", "IA e plano", "Armazenamento"],
+    ["import", "Pessoas e agentes", "Importar e exportar"],
+    ["audit", "Desenvolvedor", undefined],
+    ["about", "Sua conta", "Sobre o DougBot"],
   ];
   for (const [section, entry, tab] of homes)
     test(`/settings/${section} → ${entry}${tab ? ` › ${tab}` : ""}`, async () => {
@@ -107,7 +106,8 @@ describe("every old address opens its new home", () => {
 
   test("the tabs of an entry are its sections, and a tab opens that section's address", async () => {
     const { router } = await go("settings/account");
-    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do agentes.chat", "Pedidos de autorização", "Apps de IA"]);
+    // Sobre is a part of Sua conta on a self-hosted server (docs/adr/doug-0055-redesign-vidro.md).
+    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do DougBot", "Sobre o DougBot"]);
     await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Notificações" }), { button: 0 }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/notifications`);
@@ -115,13 +115,13 @@ describe("every old address opens its new home", () => {
     expect(screen().getByRole("heading", { level: 2, name: "Notificações" })).toBeTruthy();
   });
 
-  test("billing stands under IA e uso, and its own address marks that entry", async () => {
+  test("billing stands under IA e plano, and its own address marks that entry", async () => {
     const state = seedState({ authConfig: { cloud: true, billingUrl: "https://billing.example.com" } });
     await go("settings/usage", state);
     expect(screen().getByRole("heading", { level: 2, name: "Plano e cobrança" })).toBeTruthy();
     cleanup();
     await go("settings/billing", state);
-    expect(marked()).toBe("IA e uso");
+    expect(marked()).toBe("IA e plano");
   });
 
   test("AI accounts and Computers still open where they moved", async () => {
@@ -140,7 +140,6 @@ describe("every old address opens its new home", () => {
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${LODI_ID}`);
     cleanup();
     await go("settings/general", withRightHand(seedState()));
-    await act(async () => fireEvent.click(within(nav()).getByRole("button", { name: "Avançado" })));
     expect(rows().join(" ")).not.toMatch(/Doug(?!Bot)|Braço direito/);
     expect(tabs().join(" ")).not.toMatch(/Doug|Braço direito/);
   });

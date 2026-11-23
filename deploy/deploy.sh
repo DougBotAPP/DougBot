@@ -11,8 +11,8 @@
 # about 25 s more while agent runs finish (they get 20 s, then resume in the new container). A version
 # that never gets healthy keeps the app down for up to 150 s more, until the rollback.
 #
-# Setup: .env sets AGENTES_IMAGE=agentes:current, the tag this script moves (with the backup profile,
-# AGENTES_BACKUP_IMAGE=agentes-backup:current too), and RUN_MIGRATIONS_ON_BOOT=false: this script
+# Setup: .env sets DOUGBOT_IMAGE=agentes:current, the tag this script moves (with the backup profile,
+# DOUGBOT_BACKUP_IMAGE=agentes-backup:current too), and RUN_MIGRATIONS_ON_BOOT=false: this script
 # migrates on every deploy, a restored dump included, and after a rollback the previous version runs
 # on a database the newer one may have migrated, which a boot that migrates refuses. With
 # MACHINE_PROVISIONING=external (agentes.chat Cloud), uploaded files must not live on this server's
@@ -20,7 +20,7 @@
 # S3_SECRET_ACCESS_KEY. Set them before the first upload: files already on the disk are not moved to
 # the bucket, and the app stops finding them once it is set. A test server that keeps its files on its disk
 # on purpose says so with FILES_ON_DISK=accepted in .env. With the speech profile, .env sets
-# AGENTES_SPEECH_IMAGE=agentes-speech:current, which this script builds from deploy/speech when that
+# DOUGBOT_SPEECH_IMAGE=agentes-speech:current, which this script builds from deploy/speech when that
 # folder changed; the speech service is optional, so it never holds a deploy or a rollback: an image
 # that doesn't build, or a service that doesn't start, leaves voice messages to the next engine in
 # SPEECH_ENGINES. Over SSH,
@@ -69,7 +69,7 @@ main() {
 
   if ! docker compose config --images | grep -x 'agentes:current' >/dev/null ||
     ! grep -qx 'RUN_MIGRATIONS_ON_BOOT=false' .env; then
-    echo "deploy: .env needs AGENTES_IMAGE=agentes:current and RUN_MIGRATIONS_ON_BOOT=false (top of deploy/deploy.sh)" >&2
+    echo "deploy: .env needs DOUGBOT_IMAGE=agentes:current and RUN_MIGRATIONS_ON_BOOT=false (top of deploy/deploy.sh)" >&2
     false
   fi
   if grep -Eq "^MACHINE_PROVISIONING=[\"']?external([\"'[:space:]#]|$)" .env && ! grep -qx 'FILES_ON_DISK=accepted' .env; then
@@ -111,7 +111,7 @@ main() {
     waited=$((waited + 10))
   done
   # Before the swap, so a migration that fails leaves the running app serving.
-  AGENTES_IMAGE=agentes:next docker compose run --rm agentes migrate
+  DOUGBOT_IMAGE=agentes:next docker compose run --rm dougbot migrate
   local current next
   current=$(docker image inspect --format '{{.Id}}' agentes:current 2>/dev/null || true)
   next=$(docker image inspect --format '{{.Id}}' agentes:next)
@@ -120,7 +120,7 @@ main() {
   mapfile -t services < <(docker compose config --services | grep -vx speech)
   # Past the image's health check start period (120 s, Dockerfile): a slow boot isn't a broken version.
   if ! docker compose up --detach --wait --wait-timeout 150 "${services[@]}"; then
-    docker compose logs --no-color --tail 50 agentes >&2 || true
+    docker compose logs --no-color --tail 50 dougbot >&2 || true
     echo "deploy: ${target:0:7} is not healthy, going back to ${previous:0:7}" >&2
     git checkout --quiet --detach "$previous"
     if [[ -n $current ]]; then

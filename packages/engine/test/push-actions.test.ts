@@ -4,6 +4,7 @@ import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import type { BlockSpec } from "@dougbot/ui/blocks/spec";
 import {
+  ACT_ACTION_PREFIX,
   BLOCK_ACTION_PREFIX,
   blockPushActions,
   deliverPush,
@@ -103,6 +104,30 @@ describe("a live block's buttons on the lock screen", () => {
     ]);
   });
 
+  test("a button with a server action goes as that action, until it is done", () => {
+    const part = (done: boolean) => ({
+      key: "0",
+      kind: "actions",
+      align: "end",
+      buttons: [
+        { key: "0.0", label: "Responder", set: null, draw: null, say: null, lead: true, act: "reply", done },
+        { key: "0.1", label: "Ver", set: null, draw: null, say: null, lead: false, act: null, done: false, open: {} },
+        { key: "0.2", label: "Ok", set: null, draw: null, say: "ok", lead: false, act: null, done: false },
+      ],
+    });
+    const open = notificationButtonsOf({ parts: [part(false) as never] });
+    expect(open).toEqual([
+      { key: "0.0", label: "Responder", act: "reply" },
+      { key: "0.2", label: "Ok" },
+    ]);
+    expect(blockPushActions(open, "Abrir").actions.map((a) => a.id)).toEqual([
+      `${ACT_ACTION_PREFIX}reply`,
+      `${BLOCK_ACTION_PREFIX}0.2`,
+      OPEN_ACTION,
+    ]);
+    expect(notificationButtonsOf({ parts: [part(true) as never] })).toEqual([{ key: "0.2", label: "Ok" }]);
+  });
+
   test("the same words make the same category, a valid one, with Abrir last", () => {
     const one = blockPushActions([{ key: "2.0", label: "Confirmar" }], "Abrir");
     expect(one.category).toMatch(APNS_CATEGORY);
@@ -169,6 +194,11 @@ describe("a live block's buttons on the lock screen", () => {
       clientId: "push-1",
     });
     expect(again.messageId).toBe(first.messageId);
+    // The second delivery runs nothing: the values aren't written again.
+    expect(again.changed).toBe(false);
+    const rev = (await getBlockState(f.artifactDeps, f.owner.id, f.org.id, block.id, 1)).rev;
+    await pressBlockButton(deps, f.owner.id, f.org.id, block.id, { version: 1, key: confirm, clientId: "push-1" });
+    expect((await getBlockState(f.artifactDeps, f.owner.id, f.org.id, block.id, 1)).rev).toBe(rev);
     const said = await f.db.select().from(schema.messages).where(eq(schema.messages.authorUserId, f.owner.id));
     expect(said.filter((m) => m.body.includes("Pode confirmar a call das 10h"))).toHaveLength(1);
     expect((await getBlockState(f.artifactDeps, f.owner.id, f.org.id, block.id, 1)).state.confirmada).toBe(true);

@@ -813,7 +813,7 @@ describe("Arquivos as the phone's file apps show it", () => {
   test("the conversations the files came from are the folders, newest change first; outside ones stay loose", () => {
     const chan = (name: string) => ({ kind: "channel" as const, name, private: false });
     const list = [
-      a({ id: "1", channelId: "c1", audience: chan("Lexeer"), updatedAt: at(600, NOW2) }),
+      a({ id: "1", channelId: "c1", audience: chan("Café Aurora"), updatedAt: at(600, NOW2) }),
       a({
         id: "2",
         channelId: "c2",
@@ -821,13 +821,13 @@ describe("Arquivos as the phone's file apps show it", () => {
         updatedAt: at(30, NOW2),
         updatedBy: { type: "agent", id: "ed" },
       }),
-      a({ id: "3", channelId: "c1", audience: chan("Lexeer"), updatedAt: at(5, NOW2) }),
+      a({ id: "3", channelId: "c1", audience: chan("Café Aurora"), updatedAt: at(5, NOW2) }),
       a({ id: "4", channelId: "c3", audience: { kind: "channel", name: "Fora", private: true, outside: true } }),
       a({ id: "5" }),
     ];
     const folders = driveFolders(list);
     expect(folders.map((f) => [f.id, f.name, f.count])).toEqual([
-      ["c1", "Lexeer", 2],
+      ["c1", "Café Aurora", 2],
       ["c2", "Brutos", 1],
     ]);
     expect(folders[1]?.updatedBy).toEqual({ type: "agent", id: "ed" });

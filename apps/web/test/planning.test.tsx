@@ -983,7 +983,7 @@ describe("Rotinas", () => {
     expect(dialog.textContent).toContain("De segunda a sexta, às 09:00");
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Organizar tarefas novas/);
     expect(within(dialog).getByRole("radio", { name: "Evento" }).getAttribute("aria-checked")).toBe("true");
-    expect(within(dialog).getByRole("combobox", { name: "Evento" }).textContent).toContain("Tarefa criada no agentes");
+    expect(within(dialog).getByRole("combobox", { name: "Evento" }).textContent).toContain("Tarefa criada no DougBot");
     // A mailbox is the email trigger's own: the workspace has none, so its note and its link say what to do.
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Preparar respostas de email/);
     expect(within(dialog).getByRole("radio", { name: "Email" }).getAttribute("aria-checked")).toBe("true");
@@ -1123,10 +1123,10 @@ describe("Calendário", () => {
     expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
     expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
-    expect(screen().getAllByRole("button", { name: "Repetição Erros do Sentry do dia, 18:00" })).toHaveLength(5);
+    expect(screen().getAllByRole("button", { name: "Rotina Erros do Sentry do dia, 18:00" })).toHaveLength(5);
     expect(screen().getByRole("button", { name: "#133 Fechar a release, dia todo" })).toBeTruthy();
     // A routine's run is a row at its time with its agent's face and name, never a pixel dot; a click opens it.
-    const routine = screen().getByRole("button", { name: "Repetição Resumo da semana, 09:00" });
+    const routine = screen().getByRole("button", { name: "Rotina Resumo da semana, 09:00" });
     expect(routine.classList.contains("cal-chip--run")).toBe(true);
     expect(routine.querySelector(".ac-run-mark")).toBeNull();
     expect(routine.querySelector(".cal-chip__title")?.textContent).toBe("Resumo da semana");
@@ -1143,7 +1143,7 @@ describe("Calendário", () => {
 
     await openPanel();
     const filters = screen().getByRole("group", { name: "Filtros" });
-    await click(within(filters).getByRole("button", { name: /^Repetições/ }));
+    await click(within(filters).getByRole("button", { name: /^Rotinas/ }));
     expect(screen().queryByRole("button", { name: /Resumo da semana/ })).toBeNull();
     await click(within(filters).getByRole("button", { name: /^Prazos de tarefas/ }));
     expect(screen().queryByRole("button", { name: /Fechar a release/ })).toBeNull();
@@ -1182,15 +1182,18 @@ describe("Calendário", () => {
 });
 
 describe("sidebar", () => {
-  test("Issues, Rotinas and Calendário are in the workspace navigation", async () => {
-    await go("issues");
-    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+  test("Tarefas, Rotinas and Agenda are tiles of Ferramentas, by the mock's names (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+    await go("tools");
     for (const [name, path] of [
       ["Tarefas", "issues"],
-      ["Repetições", "routines"],
-      ["Calendário", "calendar"],
+      ["Rotinas", "routines"],
+      ["Agenda", "calendar"],
     ]) {
-      expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(`/org/${ORG_ID}/${path}`);
+      expect(
+        screen()
+          .getByRole("link", { name: new RegExp(`^${name}`) })
+          .getAttribute("href"),
+      ).toBe(`/org/${ORG_ID}/${path}`);
     }
   });
 });

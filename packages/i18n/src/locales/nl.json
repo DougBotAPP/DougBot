@@ -2272,7 +2272,7 @@
       "night": "Doug",
       "moon": "Welterusten",
       "sky": "Wit",
-      "peekNight": "Gluurend",
+      "peekNight": "Van voren",
       "peekSky": "Knipoog"
     }
   },
@@ -6087,6 +6087,7 @@
     "ownKey": "eigen sleutel",
     "noInstructions": "{{name}} heeft nog geen instructies. Vertel hoe hij moet werken.",
     "noInstructions_female": "{{name}} heeft nog geen instructies. Vertel hoe zij moet werken.",
+    "houseInstructions": "Werkt met de instructies van het Doug-team, die beschermd blijven. Wat je hier schrijft, komt erbij.",
     "savedToast": "Wijzigingen van {{name}} opgeslagen.",
     "savedToast_female": "Wijzigingen van {{name}} opgeslagen.",
     "builtinName": "DougBot",
@@ -11129,6 +11130,7 @@
     "descriptionHelp": "Eén zin: de agent leest hem om te beslissen of hij de skill opent.",
     "body": "Instructies (Markdown)",
     "bodyHelp": "De body van SKILL.md.",
+    "house": "Een skill van het Doug-team: de tekst blijft beschermd en alleen de agents gebruiken hem. Wat je hier schrijft, komt erbij.",
     "writeMissing": "Vul de naam, wanneer te gebruiken en de instructies in.",
     "files": "Bestanden",
     "needsSandbox": "niet bewaard",
@@ -16339,6 +16341,7 @@
       "made": "Deze werkruimte heeft het Doug-team al.",
       "none": "Vink minstens één agent aan om in het team te komen.",
       "unknown": "Het Doug-team heeft geen {{handles}}.",
+      "unavailable": "Het Doug-team is hier niet beschikbaar.",
       "ownPath": "Het Doug-team wordt gemaakt via zijn eigen kaart, in de onboarding, niet via deze."
     },
     "brand": {
@@ -16493,6 +16496,7 @@
       "sharingForbidden": "Alleen wie in het gesprek van het bestand zit, verandert wie het ziet.",
       "sharingEmpty": "Kies wie het ziet.",
       "sharingTooMany": "Kies hoogstens {{max}} mensen en {{max}} rollen.",
+      "timeZone": "Kies een tijdzone uit de lijst (de naam van de regio, nooit de afwijking).",
       "notInDrive": "Dit bestaat alleen in zijn gesprek, dus het kan niet worden gedeeld."
     },
     "kanban": {
@@ -22035,6 +22039,116 @@
       "later": "Niet nu"
     }
   },
+  "bugReport": {
+    "title": "Een bug melden",
+    "lead": "{{name}} leest het en begint meteen met oplossen. Je volgt alles hier.",
+    "ask": "Wat gebeurde er en wat verwachtte je? Typ het of neem je stem op.",
+    "attach": "Afbeeldingen of een video toevoegen",
+    "record": "Scherm opnemen",
+    "stop": "Opname stoppen {{time}}",
+    "recordFailed": "De opname is niet gestart. Probeer het opnieuw of voeg een videobestand toe.",
+    "remove": "{{name}} verwijderen",
+    "send": "Versturen en beginnen met oplossen",
+    "sending": "Bestanden versturen {{done}} van {{total}}",
+    "closedTitle": "Bugmeldingen zijn nog niet geopend",
+    "closedText": "Probeer het later opnieuw.",
+    "dropAnywhere": "Sleep afbeeldingen of video’s ergens op de pagina.",
+    "dropHere": "Loslaten om aan de melding toe te voegen",
+    "askMore": "Reageer, of meld een andere bug.",
+    "you": "Jij",
+    "working": "{{name}} is ermee bezig…",
+    "conversation": "Je gesprek met {{name}}",
+    "filesSent": "Bijgevoegde bestanden: {{n}}",
+    "sessions": "Sessies",
+    "newSession": "Nieuwe sessie",
+    "current": "Huidig",
+    "untitled": "Sessie zonder titel",
+    "earlier": "Een eerdere sessie. Ga ermee verder om er weer te praten.",
+    "reopen": "Deze sessie voortzetten",
+    "backToCurrent": "Terug naar de huidige",
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} is bezig · {{time}}",
+    "worked": "Werkte {{time}} · stappen: {{steps}}",
+    "plan": "Plan",
+    "output": "Uitvoer",
+    "emptyTitle": "Wat is er kapot?",
+    "emptyText": "Beschrijf de bug, plak screenshots of neem je scherm op. {{name}} opent een branch in de repository, lost het op en levert je de pull request.",
+    "groupWorking": "Bezig",
+    "groupSettled": "Afgerond",
+    "teamNow": "Nu in het team",
+    "teamNowAlone": "Alleen jij bent hier nu.",
+    "teamNowStarting": "Begint een melding",
+    "teamNowWorking": "{{name}} lost op",
+    "panel": "Sessiedetails",
+    "repository": "Repository bekijken",
+    "reportedBy": "Gemeld door",
+    "myPulls": "Jouw pull requests",
+    "noPulls": "Nog geen pull request. Zodra de agent er een voor je opent, staat die hier.",
+    "pullStage": {
+      "open": "Open, wordt beoordeeld",
+      "merged": "Gemerged, wacht op de deploy",
+      "deployed": "In productie",
+      "closed": "Gesloten zonder merge",
+      "unknown": "Bekijk op GitHub"
+    },
+    "inviteChecking": "Je uitnodiging wordt gecontroleerd…",
+    "inviteOnlyTitle": "Alleen op uitnodiging",
+    "inviteOnlyText": "Deze pagina is voor uitgenodigde partnerontwikkelaars. Vraag degene die DougBot beheert om een uitnodigingslink.",
+    "inviteUsed": "Deze uitnodiging is al gebruikt",
+    "inviteInvalid": "Deze uitnodiging is niet meer geldig",
+    "signedInAs": "Je bent ingelogd als {{email}}.",
+    "versions": "Wat er live staat",
+    "versionSite": "Webpagina",
+    "versionMac": "Mac-app",
+    "versionWindows": "Windows-app",
+    "versionAndroid": "Android-app",
+    "androidUpdated": "bijgewerkt op {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Afbeelding: {{name}}",
+    "tour": {
+      "open": "Hoe het werkt",
+      "skip": "Rondleiding overslaan",
+      "back": "Terug",
+      "next": "Volgende",
+      "done": "Aan de slag",
+      "step": "Stap {{n}} van {{total}}",
+      "welcome": {
+        "title": "Welkom in het team, partnerontwikkelaar",
+        "text": "Hier vertel je een probleem in DougBot en {{name}}, een programmeeragent, lost het op in de officiële repository terwijl je meekijkt.",
+        "p1": "Hij maakt een branch, lost het op, draait de tests en opent de pull request op jouw naam.",
+        "p2": "Je hoeft niets te clonen en hebt geen toegang tot de code nodig.",
+        "p3": "Mergen doet de eigenaar van DougBot, na een review."
+      },
+      "tell": {
+        "title": "Vertel het zo snel mogelijk",
+        "text": "Laat zien wat er gebeurde. Hoe visueler, hoe sneller de oplossing.",
+        "p1": "Schrijf, of neem een spraakbericht op met de microfoon.",
+        "p2": "Plak een screenshot met Ctrl+V of sleep afbeeldingen en video's ergens op de pagina.",
+        "p3": "Gebruik Scherm opnemen om de bug te laten zien terwijl hij gebeurt."
+      },
+      "proof": {
+        "title": "Hij laat je het bewijs zien",
+        "text": "Je ziet elke stap van {{name}} live, en hij stuurt je screenshots en video's van het resultaat.",
+        "p1": "Bij een visuele bug stuurt hij voor en na.",
+        "p2": "Klopt er iets niet, antwoord dan in het gesprek en hij past het aan.",
+        "p3": "Hij kan je ook om een screenshot of een test vragen als dat nodig is."
+      },
+      "pulls": {
+        "title": "Je pull requests, van begin tot live",
+        "text": "Het paneel rechts toont alle pull requests die hij voor je opende.",
+        "p1": "Open: wordt beoordeeld. Gemerged: wacht op de deploy.",
+        "p2": "In productie: de oplossing staat op de website.",
+        "p3": "Onderaan: de versie van de website en van de Mac-, Windows- en Android-apps."
+      },
+      "sessions": {
+        "title": "Eén probleem per sessie",
+        "text": "Elk nieuw probleem begint in een nieuwe sessie, zoals in een programmeertool.",
+        "p1": "Gebruik Nieuwe sessie voor een andere bug: {{name}} begint opnieuw.",
+        "p2": "Eerdere sessies blijven aan de zijkant om te heropenen.",
+        "p3": "Deze rondleiding komt terug via de ?-knop bovenaan."
+      }
+    }
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Feedback sturen",
@@ -24635,5 +24749,19 @@
     },
     "searchShort": "Zoeken",
     "yourTeam": "Je team"
+  },
+  "serverUpdate": {
+    "label": "Bijwerken",
+    "title": "DougBot bijwerken",
+    "from": "Van versie {{from}} naar {{to}}",
+    "to": "Nieuwe versie: {{to}}",
+    "what": "Eerst maakt het een back-up van de database en wacht het tot de agenten hun huidige stap af hebben.",
+    "changes": "Wat er veranderd is",
+    "now": "Nu bijwerken",
+    "requested": "Gevraagd. De server begint binnen een minuut.",
+    "updating": "Bezig met bijwerken. DougBot is over een paar minuten terug.",
+    "done": "DougBot is bijgewerkt.",
+    "failed": "De update kwam niet op, en de server is teruggegaan naar de vorige versie.",
+    "setup": "Om hier bij te werken, voer dit één keer uit in de map van DougBot op de server:"
   }
 }

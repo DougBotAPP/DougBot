@@ -643,6 +643,11 @@ export const extraIcons = {
   flag: [["path", { d: "M5 17V3.5M5 3.5h9l-1.7 3.3L14 10H5" }]],
   /** Numbers a mission's investigation found (analytics, logs, errors). */
   chart: [["path", { d: "M3.5 16.5h13M6.5 13.5v-3M10 13.5v-7.5M13.5 13.5v-5" }]],
+  /** A newer version to install: the owner's update button (docs/adr/doug-0063-update-from-the-app.md). */
+  update: [
+    ["circle", { cx: "10", cy: "10", r: "7" }],
+    ["path", { d: "M10 13.5v-7M7 9.5l3-3 3 3" }],
+  ],
   /** An idea: memory and context. */
   bulb: [["path", { d: "M7.5 15h5M8.3 17.5h3.4M10 2.5a5 5 0 0 0-2.9 9.1v1.7h5.8v-1.7A5 5 0 0 0 10 2.5z" }]],
   /** A question: an agent asks, a decision to make. */

@@ -18,6 +18,7 @@ import {
   type VideoReviewSummary,
 } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Button,
   Chip,
@@ -53,6 +54,7 @@ import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
 import { frameCode, type ReviewWords, timecode, useReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
+import { ReviewHome } from "./ReviewHome";
 import "./video-review.css";
 
 /*
@@ -81,7 +83,15 @@ function StatusChip({ status, w }: { status: VideoReviewSummary["status"]; w: Re
   );
 }
 
-export function VideoReviewsPage() {
+/**
+ * Revisão: the first piece waiting, as the mock (`ReviewHome`, docs/adr/doug-0055-redesign-vidro.md), or with
+ * `?view=list` the full list by who made it, kept one chip away.
+ */
+export function VideoReviewsPage({ view }: { view?: "list" }) {
+  return view === "list" ? <ReviewList /> : <ReviewHome />;
+}
+
+function ReviewList() {
   const { org, me } = useOrg();
   const when = useWhen();
   const w = useReviewWords();
@@ -118,7 +128,7 @@ export function VideoReviewsPage() {
       {r.medium === "design" && r.cover ? (
         <img className="vr-row__cover" src={api.artifacts.fileUrl(org.id, r.cover)} alt="" loading="lazy" />
       ) : r.agent ? (
-        <AgentAvatar agentId={r.agent.id} size="sm" name={r.agent.name} />
+        <AgentAvatar agentId={r.agent.id} size="sm" name={shownName(r.agent.name)} />
       ) : r.sender ? (
         <PersonAvatar id={r.sender.id} size="sm" name={r.sender.name} />
       ) : (
@@ -130,7 +140,7 @@ export function VideoReviewsPage() {
           {[
             inTask ? "" : r.client,
             w.version(r.version),
-            inTask ? "" : r.agent ? w.by(r.agent.name) : r.sender ? w.editor.sentBy(r.sender.name) : "",
+            inTask ? "" : r.agent ? w.by(shownName(r.agent.name)) : r.sender ? w.editor.sentBy(r.sender.name) : "",
             r.openNotes > 0 ? w.notesOpen(r.openNotes) : "",
             roundLine(r.round, w.editor, when),
             relativeTime(t, i18n.language, r.updatedAt),
@@ -151,6 +161,10 @@ export function VideoReviewsPage() {
 
   return (
     <div className="page page--full vr-page">
+      <Link to="/org/$orgId/review" params={{ orgId: org.id }} className="ac-back">
+        <Icon name="chevronLeft" />
+        {t("reviewHome.backToReview")}
+      </Link>
       <PageHeader
         title={w.title}
         meta={w.meta}

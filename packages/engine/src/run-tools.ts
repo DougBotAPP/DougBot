@@ -28,6 +28,7 @@ import {
 } from "./questions";
 import { PASS_TOOL } from "./reply-policy";
 import { routineBriefOf } from "./routine-brief";
+import { goalOf, isSetGoal, type RunGoal } from "./run-goal";
 import { stepResult } from "./run-proof";
 import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
@@ -141,6 +142,8 @@ export interface ToolSideEffects {
   saidNow?: SaidNow[];
   /** The file it would use among the options its reply offers (`suggest_file`): the reply's `meta.pick`. */
   pick?: string;
+  /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
+  goal?: RunGoal;
 }
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
@@ -296,6 +299,8 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
     t.saidNow = [...(t.saidNow ?? []), { text: said.text, messageId: said.messageId }];
   const picked = data.pick as { artifactId?: unknown } | undefined;
   if (picked && typeof picked.artifactId === "string") t.pick = picked.artifactId;
+  const goal = goalOf(data.goal);
+  if (goal) t.goal = goal;
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;
@@ -320,6 +325,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.toolOff) t.toolOff = e.toolOff;
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
   if (e.pick) t.pick = e.pick;
+  if (e.goal) t.goal = e.goal;
 }
 
 const hasEffects = (e: ToolSideEffects) =>
@@ -339,7 +345,8 @@ const hasEffects = (e: ToolSideEffects) =>
       e.feedbackOffer ||
       e.toolOff ||
       e.saidNow?.length ||
-      e.pick,
+      e.pick ||
+      e.goal,
   );
 
 /** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
@@ -603,7 +610,7 @@ export async function invokeWithChip(
                   name: use.name,
                   isError: outcome.output.isError === true,
                   external: def?.external === true,
-                  content: outcome.output.content,
+                  content: outcome.output.shownContent ?? outcome.output.content,
                   data: outcome.output.data ?? null,
                 }),
                 outcome: stepOutcome({ isError: outcome.output.isError === true, data: outcome.output.data ?? null }),
@@ -698,9 +705,12 @@ export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Pr
   // Our own tools before the connectors': a cap on the list (`MCP_TOOLS_MAX`) only ever drops connector tools.
   const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
-  // The line before slow work (ADR 0207) is in hand from the first round, never behind a computer brain's tool search.
+  // The line before slow work (ADR 0207) and the goal of the work (doug-0042) are in hand from the first round, never
+  // behind a computer brain's tool search.
   if (!(authority?.kind === "routine" && authority.brief?.widget))
-    return ordered.map((t) => (isSayNow(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
+    return ordered.map((t) =>
+      isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t),
+    );
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
   return ordered.map((t) => (widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));

@@ -31,7 +31,7 @@ function fakePortal(card: { id: string; date: string | null; caption?: string } 
   const job: PortalJob = {
     id: "job-1",
     state: "done",
-    client: "lexeer",
+    client: "cafe-aurora",
     item: "item-9",
     title: "Post",
     missing: [],
@@ -62,7 +62,7 @@ function fakePortal(card: { id: string; date: string | null; caption?: string } 
     scheduleItem: async (_c: string, item: string, when: string) => {
       calls.push(`schedule ${item} ${when}`);
     },
-    cards: async () => (card ? [{ ...card, client: "lexeer" }] : []),
+    cards: async () => (card ? [{ ...card, client: "cafe-aurora" }] : []),
   } as unknown as ApprovalPortal;
   return { portal, calls, captions };
 }
@@ -101,7 +101,7 @@ async function approvedPiece(portal: ApprovalPortal | null, card: string | null,
   const sent = await sendDesignForReview(deps(portal), ctx(), {
     pages: slides.map((s) => s.id),
     title: "Glenwood vendida",
-    portalClient: "LEXEER",
+    portalClient: "cafe-aurora",
   });
   if (card)
     await f.db.update(schema.videoReviews).set({ portalCard: card }).where(eq(schema.videoReviews.id, sent.review.id));
@@ -125,11 +125,11 @@ const lastBody = async () => {
 describe("design delivery", () => {
   test("each client is `portal` until the team says `direct`", async () => {
     f = await setup();
-    expect(await afterApproveOf(f.db, f.org.id, "elmx")).toBe("portal");
-    await setAfterApprove(f.db, f.org.id, "elmx", "direct", f.owner.id);
-    expect(await afterApproveOf(f.db, f.org.id, "elmx")).toBe("direct");
-    await setAfterApprove(f.db, f.org.id, "elmx", "portal", f.owner.id);
-    expect(await afterApproveOf(f.db, f.org.id, "elmx")).toBe("portal");
+    expect(await afterApproveOf(f.db, f.org.id, "vento-sul")).toBe("portal");
+    await setAfterApprove(f.db, f.org.id, "vento-sul", "direct", f.owner.id);
+    expect(await afterApproveOf(f.db, f.org.id, "vento-sul")).toBe("direct");
+    await setAfterApprove(f.db, f.org.id, "vento-sul", "portal", f.owner.id);
+    expect(await afterApproveOf(f.db, f.org.id, "vento-sul")).toBe("portal");
   });
 
   test("approved for a `portal` client: the slides go to the client's approval, said in the conversation", async () => {
@@ -138,7 +138,9 @@ describe("design delivery", () => {
     const id = await approvedPiece(portal, "card-7");
     // The decision tells the agent the server delivers it.
     const decision = await lastBody();
-    expect(decision).toContain("O DougBot já está subindo esta versão ao portal (lexeer), para a aprovação do cliente");
+    expect(decision).toContain(
+      "O DougBot já está subindo esta versão ao portal (cafe-aurora), para a aprovação do cliente",
+    );
     const [job] = await f.db
       .select()
       .from(schema.outbox)
@@ -146,12 +148,16 @@ describe("design delivery", () => {
     expect(job?.payload).toMatchObject({ reviewId: id, version: 1 });
 
     await deliverDesign({ ...deps(portal), portal }, id, 1);
-    expect(calls).toEqual(["upload 01.png", "upload 02.png", `send lexeer carousel 2 card=card-7 key=review:${id}:v1`]);
+    expect(calls).toEqual([
+      "upload 01.png",
+      "upload 02.png",
+      `send cafe-aurora carousel 2 card=card-7 key=review:${id}:v1`,
+    ]);
     expect(await lastBody()).toBe(
       "«Glenwood vendida» foi para a aprovação do cliente no portal. https://portal.example/p/item-9",
     );
     const view = await getVideoReview(deps(portal), f.owner.id, f.org.id, id);
-    expect(view.portal).toEqual({ client: "lexeer", afterApprove: "portal" });
+    expect(view.portal).toEqual({ client: "cafe-aurora", afterApprove: "portal" });
     expect(view.delivery).toMatchObject({ state: "sent", item: "item-9" });
 
     // Run again (a retried job): nothing is sent twice.
@@ -186,7 +192,7 @@ describe("design delivery", () => {
     const sent = await sendDesignForReview(deps(portal), ctx(), {
       pages: [slide.id],
       title: "Peça",
-      portalClient: "lexeer",
+      portalClient: "cafe-aurora",
     });
     await f.db
       .update(schema.videoReviews)
@@ -198,7 +204,7 @@ describe("design delivery", () => {
 
   test("approved for a `direct` client: approved at the portal, never scheduled, even with a day on the card", async () => {
     f = await setup({ rightHand: true });
-    await setAfterApprove(f.db, f.org.id, "lexeer", "direct", f.owner.id);
+    await setAfterApprove(f.db, f.org.id, "cafe-aurora", "direct", f.owner.id);
     const { portal, calls } = fakePortal({ id: "card-7", date: "2099-11-18T10:00" });
     const id = await approvedPiece(portal, "card-7");
     expect(await lastBody()).toContain("aprovado direto (sem aprovação do cliente), sem data: quem agenda é a equipe");

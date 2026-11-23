@@ -99,6 +99,8 @@ export async function createTestServer(
     appleRevoke?: AppleTokenRevoker;
     /** Fake GitHub for the desktop app's releases. */
     desktopFetch?: typeof fetch;
+    /** Fake registry and GitHub for the owner's update button. */
+    updateFetch?: typeof fetch;
     /** Fake mail adapters (Composio, IMAP); absent = no email connectors. */
     mail?: MailAdapters;
     /** Fake database driver (ADR 0039); absent = no database connector. */
@@ -281,6 +283,7 @@ export async function createTestServer(
         sandbox: engine.sandbox,
         gitProxy: engine.gitProxy,
         desktopFetch: options.desktopFetch,
+        updateFetch: options.updateFetch,
         browserLive: engine.browserLive,
         router: engine.router,
         streams: engine.streams,

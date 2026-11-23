@@ -130,7 +130,7 @@ test("a new folder: it starts, migrates and answers only on its own loopback add
   expect(statSync(data).mode & 0o777).toBe(0o700);
   expect(statSync(join(data, ".env")).mode & 0o777).toBe(0o600);
   const env = readFileSync(join(data, ".env"), "utf8");
-  expect(env).toMatch(/^AGENTES_SECRET=\S{40,}$/m);
+  expect(env).toMatch(/^DOUGBOT_SECRET=\S{40,}$/m);
   expect(env).toContain(`PORT=${port}`);
   expect(JSON.parse(readFileSync(join(data, "db", FOLDER_FILE), "utf8"))).toEqual({
     pglite: PGLITE_VERSION,

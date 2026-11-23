@@ -82,6 +82,7 @@ import { RotatingFile } from "./logfile";
 import { adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
 import { MCP_TOKEN_FILE, mcpSocketPath, runMcpRelay, runMcpServer } from "./mcp";
+import { RUNNER_COMMAND, RUNNER_DIR } from "./names";
 import {
   type DeviceGrant,
   devicePair,
@@ -104,7 +105,7 @@ import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalsOption
 import { probeToolchains, TOOLCHAINS_FILE } from "./toolchains";
 import { runWorker } from "./worker";
 
-const HELP = `dougbot-runner ${RUNNER_VERSION}: connects this computer to DougBot (agentes-runner is the same command)
+const HELP = `dougbot-runner ${RUNNER_VERSION}: connects this computer to DougBot${RUNNER_COMMAND === "dougbot-runner" ? "" : ` (${RUNNER_COMMAND} is the same command)`}
 
 Usage:
   dougbot-runner pair --server <url> [--dir <workspace>] [--name <name>] [--no-exec] [--new]
@@ -185,7 +186,7 @@ Usage:
       Browser on an agent's desktop: the agent's own browser there (started by that desktop, not by people).
   dougbot-runner --help | --version
 
-Every command takes --home <dir> (default $AGENTES_RUNNER_HOME or ~/.agentes-runner).
+Every command takes --home <dir> (default $AGENTES_RUNNER_HOME or ~/${RUNNER_DIR}).
 On the server's own computer each organization has its own connection in <home>/orgs: folders and tools
 take --org <id | name> to pick one when it serves several.
 Config: <home>/config.json, mode 600. For background tasks, optional "maxConcurrentTasks" (default 3)
@@ -259,8 +260,7 @@ const flagString = (p: Parsed, key: string) => {
 
 const DESKTOP_MANAGED =
   "This computer's connection is managed by the agentes app. Use the app (it ships the runner and keeps it running).";
-const HOST_MANAGED =
-  "This connection is one organization's on this server's own computer: agentes-runner host keeps it (and its service). Turn it off for the organization on the site, in Settings > Computers.";
+const HOST_MANAGED = `This connection is one organization's on this server's own computer: ${RUNNER_COMMAND} host keeps it (and its service). Turn it off for the organization on the site, in Settings > Computers.`;
 
 /**
  * What the server's own computer says when no organization's connection is in this home yet: `pair` refuses there (the
@@ -294,8 +294,7 @@ const isHostComputer = (stored: StoredConfig | null) => stored?.mode === "system
  * installer's frame (AGENTES_FRAME=1) it draws on its line and leaves the end to the installer.
  */
 async function pair(p: Parsed): Promise<number> {
-  const usage =
-    "Usage: agentes-runner pair --server <url> [--enroll-file <path> | --link <code>] [--dir <workspace>] [--name <name>] [--no-exec] [--new]";
+  const usage = `Usage: ${RUNNER_COMMAND} pair --server <url> [--enroll-file <path> | --link <code>] [--dir <workspace>] [--name <name>] [--no-exec] [--new]`;
   const term = createTerm();
   term.intro("connect this computer");
   // Typed wide: the code's callback sets it, and TypeScript would keep it narrowed to null.
@@ -322,7 +321,7 @@ async function pair(p: Parsed): Promise<number> {
   if (link !== undefined && enrollCode) return refuse("--link and --enroll-file each connect this computer: use one");
   if (p.flags.has("code")) {
     return refuse(
-      "Pairing codes from the site are gone: run agentes-runner pair --server <url> and confirm the code it shows.",
+      `Pairing codes from the site are gone: run ${RUNNER_COMMAND} pair --server <url> and confirm the code it shows.`,
     );
   }
   const serverRaw = flagString(p, "server");
@@ -441,8 +440,8 @@ async function pair(p: Parsed): Promise<number> {
   if (!term.inherited) {
     term.gap();
     term.info("Next: start it, or run it in the background");
-    term.command("agentes-runner start");
-    term.command("agentes-runner service install");
+    term.command(`${RUNNER_COMMAND} start`);
+    term.command(`${RUNNER_COMMAND} service install`);
     term.gap();
     term.end("Done");
   }
@@ -453,7 +452,9 @@ async function start(): Promise<number> {
   const home = runnerHome();
   const config = readConfig(home);
   if (!config) {
-    console.error(`This computer isn't connected yet (${configPath(home)}). Run: agentes-runner pair --server <url>`);
+    console.error(
+      `This computer isn't connected yet (${configPath(home)}). Run: ${RUNNER_COMMAND} pair --server <url>`,
+    );
     return 1;
   }
   if (typeof WebSocket === "undefined") {
@@ -482,19 +483,19 @@ async function start(): Promise<number> {
         log("Another runner connected with this computer's token and took over. This one stops.");
         return 0;
       case "outdated":
-        log("This runner is too old for the server. Update it: agentes-runner update");
+        log(`This runner is too old for the server. Update it: ${RUNNER_COMMAND} update`);
         return serviceSafe(3);
       case "revoked": {
         const removed = removeOwnService({ manager: process.env.AGENTES_RUNNER_SERVICE });
         log(
           removed
-            ? `This computer was removed from the workspace, so its login service is gone too (${removed}). To connect it again: agentes-runner pair --server <url>`
-            : "This computer was removed from the workspace. To connect it again: agentes-runner pair --server <url>",
+            ? `This computer was removed from the workspace, so its login service is gone too (${removed}). To connect it again: ${RUNNER_COMMAND} pair --server <url>`
+            : `This computer was removed from the workspace. To connect it again: ${RUNNER_COMMAND} pair --server <url>`,
         );
         return serviceSafe(TOKEN_REFUSED_EXIT);
       }
       default:
-        log("Connect this computer again: agentes-runner pair --server <url>");
+        log(`Connect this computer again: ${RUNNER_COMMAND} pair --server <url>`);
         return serviceSafe(TOKEN_REFUSED_EXIT);
     }
   } finally {
@@ -536,7 +537,7 @@ async function app(): Promise<number> {
   const ac = new AbortController();
   process.once("SIGTERM", () => ac.abort());
   process.once("SIGINT", () => ac.abort());
-  write(`agentes-runner ${RUNNER_VERSION} (app mode, home ${home})`);
+  write(`${RUNNER_COMMAND} ${RUNNER_VERSION} (app mode, home ${home})`);
   // Opened from Finder: the bare macOS PATH finds neither the coding CLIs nor the person's tools.
   adoptLoginPath(write);
   try {
@@ -562,7 +563,7 @@ async function worker(p: Parsed): Promise<number> {
   const agentId = flagString(p, "agent");
   const dir = flagString(p, "dir");
   if (!agentId || !dir || !flagString(p, "home")) {
-    console.error("Usage: agentes-runner worker --agent <id> --dir <folder> --home <dir>");
+    console.error(`Usage: ${RUNNER_COMMAND} worker --agent <id> --dir <folder> --home <dir>`);
     return 1;
   }
   if (process.getuid?.() === 0) {
@@ -603,8 +604,7 @@ async function bindCheck(args: string[]): Promise<number> {
   }
 }
 
-const HOST_USAGE =
-  "Usage: agentes-runner host [--once] --server <url> --token-file <path> | --token-env <NAME> [--state <dir>] [--name <name>] [--no-exec] [--rotate <orgId>]...";
+const HOST_USAGE = `Usage: ${RUNNER_COMMAND} host [--once] --server <url> --token-file <path> | --token-env <NAME> [--state <dir>] [--name <name>] [--no-exec] [--rotate <orgId>]...`;
 
 /** `host`'s own flags, checked, for the command and for its service. */
 function hostFlags(p: Parsed, defaultState = defaultHostState()) {
@@ -689,7 +689,7 @@ async function host(p: Parsed): Promise<number> {
   process.once("SIGTERM", stop);
   // Restart into the new version once every organization's runner has nothing running (ADR doug-0005).
   if (process.platform !== "win32") process.on("SIGUSR2", () => computer.restartWhenIdle());
-  log(`agentes-runner ${RUNNER_VERSION}: this server's computer for ${flags.server} (${flags.state})`);
+  log(`${RUNNER_COMMAND} ${RUNNER_VERSION}: this server's computer for ${flags.server} (${flags.state})`);
   try {
     guard?.start();
     if (system) {
@@ -742,7 +742,7 @@ function installHost(p: Parsed, print: (line: string) => void): number {
   const flags = hostFlags(p);
   if (!flags?.tokenFile) {
     print(
-      "Usage: agentes-runner service install --host --server <url> --token-file <path> [--state <dir>] [--no-exec] [--no-start] [--when-idle]",
+      `Usage: ${RUNNER_COMMAND} service install --host --server <url> --token-file <path> [--state <dir>] [--no-exec] [--no-start] [--when-idle]`,
     );
     return 1;
   }
@@ -884,13 +884,13 @@ async function update(): Promise<number> {
   }
   if (runningCompiled()) {
     return refuse(
-      "This runner is a single executable: install its new version instead (agentes-runner update replaces the script only).",
+      `This runner is a single executable: install its new version instead (${RUNNER_COMMAND} update replaces the script only).`,
     );
   }
   const config = readConfig();
   if (!config) return refuse("Not connected yet: run the install command from Settings > Computers.");
   const script = thisRunner()[1] ?? "";
-  const url = `${config.server}/runner/agentes-runner.mjs`;
+  const url = `${config.server}/runner/${RUNNER_COMMAND}.mjs`;
   const res = await fetch(url);
   if (!res.ok) return refuse(`Download failed: ${res.status} ${url}`);
   const text = await res.text();
@@ -908,7 +908,7 @@ async function update(): Promise<number> {
       "update",
       (print) => {
         print(`Updated ${script}.`);
-        print("Restart the runner (agentes-runner start) to use it.");
+        print(`Restart the runner (${RUNNER_COMMAND} start) to use it.`);
         return 0;
       },
       undefined,
@@ -933,7 +933,7 @@ function status(): number {
   const running = holder && pidAlive(holder.pid) ? holder : null;
   const version = running?.version ?? RUNNER_VERSION;
   const protocol = running?.protocol ?? MACHINE_PROTOCOL_VERSION;
-  const here = `agentes-runner ${version} (protocol ${protocol})`;
+  const here = `${RUNNER_COMMAND} ${version} (protocol ${protocol})`;
   const build = `on ${bun ? `bun ${bun}` : `${process.release.name} ${process.version}`}${runningCompiled() ? " (compiled)" : ""}`;
   const same = version === RUNNER_VERSION && protocol === MACHINE_PROTOCOL_VERSION;
   const line = !running?.version
@@ -1012,7 +1012,7 @@ function printDesktopAndTerminal(term: Term, home: string, tools: RunnerTools | 
   for (const [tool, label, info] of infos) {
     if (!info.available) term.warn(`${label}: unavailable: ${info.reason}`);
     else if (tools?.[tool]) term.step(`${label}: on`);
-    else term.warn(`${label}: off (agentes-runner tools enable ${tool})`);
+    else term.warn(`${label}: off (${RUNNER_COMMAND} tools enable ${tool})`);
   }
 }
 
@@ -1027,7 +1027,7 @@ function pairedOrExit(p: Parsed, home: string): { stored: StoredConfig; config: 
   const config = stored ? pairedConfig(stored, configPath(home)) : null;
   if (config && stored) return { stored, config, home };
   if (!isHostComputer(stored)) {
-    console.error("This computer isn't connected yet. Run: agentes-runner pair --server <url>");
+    console.error(`This computer isn't connected yet. Run: ${RUNNER_COMMAND} pair --server <url>`);
     return null;
   }
   const orgs = hostOrgHomes(home).map((orgHome) => ({ home: orgHome, stored: storedOrNull(orgHome) ?? {} }));
@@ -1040,7 +1040,7 @@ function pairedOrExit(p: Parsed, home: string): { stored: StoredConfig; config: 
           (o) => wanted !== undefined && (o.stored.orgId === wanted || name(o).toLowerCase() === wanted.toLowerCase()),
         );
   if (!org) {
-    console.error("This computer isn't connected yet. Run: agentes-runner pair --server <url>");
+    console.error(`This computer isn't connected yet. Run: ${RUNNER_COMMAND} pair --server <url>`);
     if (orgs.length === 0) console.error(HOST_COMPUTER_NOTE);
     else
       console.error(
@@ -1052,7 +1052,9 @@ function pairedOrExit(p: Parsed, home: string): { stored: StoredConfig; config: 
   }
   const orgConfig = pairedConfig(org.stored, configPath(org.home));
   if (!orgConfig) {
-    console.error(`${org.home} isn't connected yet (no token). Start the server's computer again: agentes-runner host`);
+    console.error(
+      `${org.home} isn't connected yet (no token). Start the server's computer again: ${RUNNER_COMMAND} host`,
+    );
     return null;
   }
   return { stored: org.stored, config: orgConfig, home: org.home };
@@ -1098,7 +1100,7 @@ function folders(p: Parsed): number {
       }
       case "allow": {
         if (!target) {
-          console.error("Usage: agentes-runner folders allow <path> [--agent <handle>]...");
+          console.error(`Usage: ${RUNNER_COMMAND} folders allow <path> [--agent <handle>]...`);
           return 1;
         }
         const real = checkFolder(target, { runnerHome: paired.home, workspace: paired.config.workspace });
@@ -1112,13 +1114,13 @@ function folders(p: Parsed): number {
       }
       case "remove": {
         if (!target) {
-          console.error("Usage: agentes-runner folders remove <path> [--agent <handle>]...");
+          console.error(`Usage: ${RUNNER_COMMAND} folders remove <path> [--agent <handle>]...`);
           return 1;
         }
         const abs = expandHome(target);
         const found = access.folders.find((f) => f.path === abs || f.path === target || f.path === safeReal(abs));
         if (!found) {
-          console.error(`${target} is not an allowed folder (see agentes-runner folders list).`);
+          console.error(`${target} is not an allowed folder (see ${RUNNER_COMMAND} folders list).`);
           return 1;
         }
         let next = access;
@@ -1130,7 +1132,7 @@ function folders(p: Parsed): number {
       }
       default:
         console.error(
-          "Usage: agentes-runner folders [list | allow <path> [--agent <handle>]... | remove <path> [--agent <handle>]...]",
+          `Usage: ${RUNNER_COMMAND} folders [list | allow <path> [--agent <handle>]... | remove <path> [--agent <handle>]...]`,
         );
         return 1;
     }
@@ -1168,12 +1170,12 @@ function tools(p: Parsed): number {
     return 0;
   }
   console.error(
-    `Usage: agentes-runner tools [list | enable <tool> | disable <tool>] (tools: ${TOOL_NAMES.join(", ")})`,
+    `Usage: ${RUNNER_COMMAND} tools [list | enable <tool> | disable <tool>] (tools: ${TOOL_NAMES.join(", ")})`,
   );
   return 1;
 }
 
-const SERVICES_USAGE = "Usage: agentes-runner services [list | allow <tcp|udp>/<port> | remove <tcp|udp>/<port>]";
+const SERVICES_USAGE = `Usage: ${RUNNER_COMMAND} services [list | allow <tcp|udp>/<port> | remove <tcp|udp>/<port>]`;
 
 /**
  * `agentes-runner services …`: what of this computer's own listeners agents may reach besides DNS. The running
@@ -1194,7 +1196,7 @@ function services(p: Parsed): number {
     return 1;
   }
   if (sub === "remove" && !listed.includes(service)) {
-    console.error(`${service} isn't allowed (see agentes-runner services list).`);
+    console.error(`${service} isn't allowed (see ${RUNNER_COMMAND} services list).`);
     return 1;
   }
   const next = sub === "allow" ? [...new Set([...listed, service])] : listed.filter((s) => s !== service);
@@ -1223,7 +1225,7 @@ async function desktopCheck(p: Parsed): Promise<number> {
     term.stop();
     return 1;
   };
-  if (!handle) return stopped("Usage: agentes-runner desktop-check --agent <handle>");
+  if (!handle) return stopped(`Usage: ${RUNNER_COMMAND} desktop-check --agent <handle>`);
   const agents = readAgents(home);
   const agent = resolveAgentHandle(agents, handle);
   const stored = storedOrNull(home);
@@ -1532,7 +1534,7 @@ async function main(argv: string[]): Promise<number> {
         flagString(p, "run") ?? (flagString(p, "task") ? undefined : process.env.AGENTES_MCP_RUN || undefined);
       const taskId = runId ?? flagString(p, "task");
       if (!taskId || !/^[a-zA-Z0-9-]{8,64}$/.test(taskId)) {
-        console.error("Usage: agentes-runner mcp --task <taskId> | --run <runId>");
+        console.error(`Usage: ${RUNNER_COMMAND} mcp --task <taskId> | --run <runId>`);
         return 1;
       }
       if (p.flags.has("relay")) {
@@ -1555,7 +1557,7 @@ async function main(argv: string[]): Promise<number> {
       return services(p);
     case "desktop-browser":
       if (!sub) {
-        console.error("Usage: agentes-runner desktop-browser <socket>");
+        console.error(`Usage: ${RUNNER_COMMAND} desktop-browser <socket>`);
         return 1;
       }
       return runDesktopBrowser(sub);
@@ -1607,7 +1609,7 @@ async function main(argv: string[]): Promise<number> {
       }
       if (sub === "uninstall")
         return printed(term, "service uninstall", (print) => uninstallService({ print, system }));
-      console.error("Usage: agentes-runner service install|uninstall");
+      console.error(`Usage: ${RUNNER_COMMAND} service install|uninstall`);
       return 1;
     }
     default:
