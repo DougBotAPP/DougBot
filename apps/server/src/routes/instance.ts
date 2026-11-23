@@ -11,9 +11,15 @@ import type { AppDeps } from "./app/context";
 const API = 1;
 const MIN_API = 1;
 
+/**
+ * The product name the app API answers with. An app accepts this and the project's old name (`SERVER_NAMES` in
+ * `packages/client` `readInstance`), so a server and an app may be updated in either order.
+ */
+const INSTANCE_NAME = "dougbot" as const;
+
 const InstanceResponse = z
   .object({
-    name: z.literal("agentes.chat"),
+    name: z.literal(INSTANCE_NAME),
     version: z.string(),
     api: z.number().int().openapi({ description: "The app API contract this server speaks." }),
     minApi: z.number().int().openapi({ description: "The oldest app API contract it still serves." }),
@@ -85,7 +91,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
     const open = await signupOpen(deps.db, config, users);
     return c.json(
       {
-        name: "agentes.chat" as const,
+        name: INSTANCE_NAME,
         version,
         api: API,
         minApi: MIN_API,

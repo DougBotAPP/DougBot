@@ -221,8 +221,8 @@ describe("the worst case, as the geometry check measures it", () => {
     await open("roles/role-w0", worst(seedState()));
     expect(screen().getByRole("heading", { level: 2, name: LONG })).toBeTruthy();
     // Quem pode with a dozen cargos: the checklist gets its search.
-    await click(within(permRow("Criar canais")).getByRole("switch"));
-    const who = screen().getByRole("dialog", { name: "Quem pode criar canais" });
+    await click(within(permRow("Criar grupos")).getByRole("switch"));
+    const who = screen().getByRole("dialog", { name: "Quem pode criar grupos" });
     expect(within(who).getByRole("searchbox", { name: "Buscar cargo" })).toBeTruthy();
     await click(within(who).getByRole("button", { name: "Cancelar" }));
     await settle(4);
@@ -299,8 +299,9 @@ describe("Settings › Cargos, the list (W1)", () => {
   test("its own entry: Todos pinned under Base, then Dono and the cargos, each saying what it adds", async () => {
     await open("roles");
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    expect(within(nav).getByRole("link", { name: "Cargos" }).getAttribute("aria-current")).toBe("page");
-    expect(screen().queryByRole("tab", { name: "Cargos" })).toBeNull();
+    // A tab of Pessoas e agentes (docs/adr/doug-0055-redesign-vidro.md).
+    expect(within(nav).getByRole("link", { name: "Pessoas e agentes" }).getAttribute("aria-current")).toBe("page");
+    expect(screen().getByRole("tab", { name: "Cargos" }).getAttribute("aria-selected")).toBe("true");
     expect(screen().getByRole("heading", { level: 2, name: "Cargos" })).toBeTruthy();
     expect([...document.querySelectorAll(".roles-row__name")].map((n) => n.textContent)).toEqual([
       "Todos",
@@ -429,12 +430,13 @@ describe("a cargo's page (W2, W3, W4)", () => {
       "+2 permissões",
       "+1 canal",
     ]);
+    // The cargo's own tabs (its entry's, Membros to Cargos, are the settings' tablist above them).
     expect(
-      screen()
+      within(screen().getAllByRole("tablist").at(-1) as HTMLElement)
         .getAllByRole("tab")
         .map((t) => t.textContent),
     ).toEqual(["Permissões", "Canais", "Agentes", "Pessoas 2"]);
-    const create = permRow("Criar canais");
+    const create = permRow("Criar grupos");
     expect(within(create).getByRole("button", { name: "Todos" })).toBeTruthy();
     const toggle = within(create).getByRole("switch");
     expect(toggle.getAttribute("aria-checked")).toBe("true");
@@ -444,8 +446,8 @@ describe("a cargo's page (W2, W3, W4)", () => {
 
   test("turning off what everyone has asks who may: Todos and the cargos at once, naming who loses it", async () => {
     const state = await open(`roles/${SUPORTE}`);
-    await click(within(permRow("Criar canais")).getByRole("switch"));
-    const dialog = screen().getByRole("dialog", { name: "Quem pode criar canais" });
+    await click(within(permRow("Criar grupos")).getByRole("switch"));
+    const dialog = screen().getByRole("dialog", { name: "Quem pode criar grupos" });
     expect(
       within(dialog)
         .getByRole("radio", { name: /Só alguns cargos/ })
@@ -522,13 +524,13 @@ describe("a cargo's page (W2, W3, W4)", () => {
     expect(sentPermissions(state, "roles.update")).toContain("administrator");
     await settle(4);
     expect(screen().getByText("Com Administrador, Suporte pode tudo, menos o que é só do dono.")).toBeTruthy();
-    expect(permRow("Criar canais")).toBeUndefined();
+    expect(permRow("Criar grupos")).toBeUndefined();
   });
 
   test("Todos' own rows: one only some cargos have shows their marks and opens who may, those cargos ticked", async () => {
     const state = await open("roles/everyone");
     expect(
-      screen()
+      within(screen().getAllByRole("tablist").at(-1) as HTMLElement)
         .getAllByRole("tab")
         .map((t) => t.textContent),
     ).toEqual(["Permissões", "Canais", "Agentes"]);
@@ -778,8 +780,8 @@ void GENERAL_ID;
 describe("REVIEW P1 P2", () => {
   test("P1: Suporte ticked again in Quem pode keeps it; the line and the save say so", async () => {
     const state = await open(`roles/${SUPORTE}`);
-    await click(within(permRow("Criar canais")).getByRole("switch"));
-    const dialog = screen().getByRole("dialog", { name: "Quem pode criar canais" });
+    await click(within(permRow("Criar grupos")).getByRole("switch"));
+    const dialog = screen().getByRole("dialog", { name: "Quem pode criar grupos" });
     await click(within(dialog).getByRole("checkbox", { name: /^Suporte/ }));
     expect(
       within(dialog)

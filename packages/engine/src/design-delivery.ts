@@ -147,7 +147,7 @@ async function say(deps: DeliveryDeps, review: typeof videoReviews.$inferSelect,
  */
 export async function deliverDesign(deps: DeliveryDeps, reviewId: string, version: number): Promise<void> {
   const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
-  if (!review || review.medium !== "design" || !review.portalClient || !deps.portal) return;
+  if (review?.medium !== "design" || !review.portalClient || !deps.portal) return;
   if (review.status !== "approved" || review.version !== version) return;
   const done = (review.delivery ?? null) as DesignDelivery | null;
   if (done && done.state !== "sending" && done.state !== "failed") return;

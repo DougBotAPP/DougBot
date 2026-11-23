@@ -23,9 +23,11 @@ describe("Início's glance", () => {
 
   test("clients' changes: the total, and the clients asking most first, three at most", () => {
     const c = (client: string, adjusting: number) => ({ client, counts: { adjusting } });
-    expect(portalAdjusting([c("lexeer", 1), c("elmx", 3), c("alliance", 0), c("bte", 2), c("zim", 1)])).toEqual({
+    expect(
+      portalAdjusting([c("cafe-aurora", 1), c("vento-sul", 3), c("alliance", 0), c("bte", 2), c("zim", 1)]),
+    ).toEqual({
       total: 7,
-      clients: ["elmx", "bte", "lexeer"],
+      clients: ["vento-sul", "bte", "cafe-aurora"],
     });
     expect(portalAdjusting([])).toEqual({ total: 0, clients: [] });
   });
@@ -33,7 +35,7 @@ describe("Início's glance", () => {
 
 test("Alterações opens the changes asked: one client's Quadro, several narrowed in the Portal, none the Portal", () => {
   const c = (client: string, adjusting: number) => ({ client, counts: { adjusting } });
-  expect(adjustmentsHref([c("lexeer", 2), c("elmx", 0)])).toBe("/portal/client/lexeer?tab=board");
-  expect(adjustmentsHref([c("lexeer", 2), c("elmx", 1)])).toBe("/portal?alteracoes=1");
-  expect(adjustmentsHref([c("lexeer", 0)])).toBe("/portal");
+  expect(adjustmentsHref([c("cafe-aurora", 2), c("vento-sul", 0)])).toBe("/portal/client/cafe-aurora?tab=board");
+  expect(adjustmentsHref([c("cafe-aurora", 2), c("vento-sul", 1)])).toBe("/portal?alteracoes=1");
+  expect(adjustmentsHref([c("cafe-aurora", 0)])).toBe("/portal");
 });

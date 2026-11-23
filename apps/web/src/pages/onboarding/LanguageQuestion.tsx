@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AuthShell } from "@/components/AuthLayout";
-import { chooseLocale, detectedLocale, locales, localePatch, readLocaleState, rememberLocale } from "@/i18n";
+import { chooseLocale, detectedLocale, localePatch, locales, readLocaleState, rememberLocale } from "@/i18n";
 
 /** Kept on this browser once answered: the question opens the onboarding once, never again. */
 export const LANGUAGE_ASKED_KEY = "doug.onboarding.language";
@@ -43,6 +43,7 @@ export function LanguageQuestion({ onDone }: { onDone: () => void }) {
         </div>
         <div className="onb-lang" role="radiogroup" aria-label={t("shell.language")}>
           {locales.map((l) => (
+            // biome-ignore lint/a11y/useSemanticElements: a choice button in a radio group
             <button
               key={l.code}
               type="button"

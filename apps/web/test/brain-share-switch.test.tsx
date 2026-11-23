@@ -33,7 +33,7 @@ const brainCalls = (state: ReturnType<typeof seedState>) =>
  */
 async function ada(
   patch: Partial<AgentBrain>,
-  { mine = true, tab = "", provider = "", ownPlan = "", en = false, people = false } = {},
+  { mine = true, tab = "?tab=overview", provider = "", ownPlan = "", en = false, people = false } = {},
 ) {
   const state = seedState();
   const agent = state.agents.find((a) => a.id === ADA_ID);

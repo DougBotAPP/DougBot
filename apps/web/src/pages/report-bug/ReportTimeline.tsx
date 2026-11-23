@@ -1,4 +1,5 @@
 import {
+  type ArtifactRef,
   type ConversationSession,
   type LiveRun,
   type LiveStep,
@@ -8,6 +9,7 @@ import {
   useApi,
   workingSinceOf,
 } from "@dougbot/client";
+import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import { formatDuration, stepPhrase, toolItemsLive, toolPhrase, waitStep } from "@dougbot/client/lib/work";
 import { Icon } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -185,7 +187,76 @@ function LiveWorkLog({ run, trail, agentName }: { run: LiveRun; trail: TrailStep
   );
 }
 
-function TimelineMessage({ message, agentName }: { message: Message; agentName: string }) {
+/**
+ * The files on a message, as the reporter needs them (addendum "by invitation"): the agent's screenshots proving a fix
+ * and the person's own, shown whole in the conversation (a click opens the full picture), a video with its player, any
+ * other file as a link. Read from the file's own details: this page has no workspace around it to draw the chat's cards.
+ */
+function ReportFiles({ orgId, refs }: { orgId: string; refs: ArtifactRef[] }) {
+  return (
+    <div className="harness__files">
+      {refs.map((ref) => (
+        <ReportFile key={`${ref.id}@${ref.version ?? 0}`} orgId={orgId} fileRef={ref} />
+      ))}
+    </div>
+  );
+}
+
+function ReportFile({ orgId, fileRef }: { orgId: string; fileRef: ArtifactRef }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const file = useQuery({
+    queryKey: ["bug-report-file", orgId, fileRef.id, fileRef.version ?? null],
+    queryFn: () => api.artifacts.get(orgId, fileRef.id, fileRef.version),
+    enabled: !fileRef.deleted,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const a = file.data;
+  if (fileRef.deleted || file.isError) return null;
+  if (!a) return <span className="harness__file harness__file--loading" aria-hidden="true" />;
+  const content = a.content.kind === "file" ? a.content : null;
+  const name = content?.name ?? a.title;
+  const type = content?.contentType ?? "";
+  const version = a.shownVersion;
+  if (type.startsWith("image/")) {
+    const full = api.artifacts.pictureUrl(orgId, a.id, { version, size: "view" });
+    return (
+      <a className="harness__file harness__file--image" href={full} target="_blank" rel="noreferrer">
+        <img
+          src={full}
+          alt={t("bugReport.pictureAlt", { name })}
+          width={content?.width}
+          height={content?.height}
+          loading="lazy"
+        />
+      </a>
+    );
+  }
+  if (type.startsWith("video/")) {
+    return (
+      // biome-ignore lint/a11y/useMediaCaption: a screen recording, its words are in the conversation
+      <video
+        className="harness__file harness__file--video"
+        src={api.artifacts.fileUrl(orgId, a.id, { version })}
+        controls
+        preload="metadata"
+      />
+    );
+  }
+  return (
+    <a
+      className="harness__file harness__file--other"
+      href={api.artifacts.fileUrl(orgId, a.id, { version })}
+      target="_blank"
+      rel="noreferrer"
+    >
+      <Icon name="file" size={16} />
+      <span>{name}</span>
+    </a>
+  );
+}
+
+function TimelineMessage({ message, agentName, orgId }: { message: Message; agentName: string; orgId: string }) {
   const { t } = useTranslation();
   const mine = message.author.type === "person";
   const files = Array.isArray(message.meta?.artifacts) ? message.meta.artifacts.length : 0;
@@ -208,12 +279,7 @@ function TimelineMessage({ message, agentName }: { message: Message; agentName: 
       ) : (
         voice && <p className="harness__muted">{t("voice.word")}</p>
       )}
-      {files > 0 && (
-        <p className="harness__muted ac-iconline">
-          <Icon name="attach" size={14} />
-          {t("bugReport.filesSent", { n: files })}
-        </p>
-      )}
+      {files > 0 && <ReportFiles orgId={orgId} refs={artifactRefs(message.meta ?? undefined)} />}
     </article>
   );
 }
@@ -277,7 +343,7 @@ export function ReportTimeline({
   return (
     <section className="harness__timeline" aria-label={t("bugReport.conversation", { name: agentName })}>
       {shown.map((m) => (
-        <TimelineMessage key={m.id} message={m} agentName={agentName} />
+        <TimelineMessage key={m.id} message={m} agentName={agentName} orgId={orgId} />
       ))}
       {working.map((run) => (
         <LiveWorkLog key={run.runId} run={run} trail={trail[run.runId] ?? []} agentName={agentName} />

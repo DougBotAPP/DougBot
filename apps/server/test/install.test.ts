@@ -720,7 +720,7 @@ describe("install.sh", () => {
     const build = join(tempDir("setup"), "index.js");
     writeFileSync(build, "");
     const run = await plan({ ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" }, ["--json"], {
-      env: { AGENTES_INSTALL_SETUP: build },
+      env: { DOUGBOT_INSTALL_SETUP: build },
     });
     expect(run.code).toBe(0);
     expect(run.out).toBe("");

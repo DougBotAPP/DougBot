@@ -123,6 +123,19 @@ html:not([data-pointer]) .cal-week__daybtn:focus-visible {
   color: var(--bg);
   box-shadow: none;
 }
+/* The light theme has no black blocks (docs/adr/doug-0055-redesign-vidro.md): today's day is green glass there, in
+   the week, the month, the agenda and the small month beside them. */
+[data-theme="light"]
+:is(
+  .cal-week__day[data-today] .cal-week__num,
+  .cal-month__cell[data-today] .cal-month__num,
+  .cal-agenda__date[data-today] .cal-agenda__num,
+  .cal-mini__day[data-today]
+) {
+  background: var(--vd-green);
+  box-shadow: var(--vd-green-shadow);
+  color: var(--vd-on-green);
+}
 .cal-week__bars {
   border-bottom: 1px solid var(--line);
   padding: 4px 0;

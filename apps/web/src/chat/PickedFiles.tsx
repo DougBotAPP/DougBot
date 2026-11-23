@@ -1,0 +1,70 @@
+import type { ArtifactRef, Message } from "@dougbot/client";
+import { pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
+import { Button, Icon } from "@dougbot/ui";
+import { createContext, useContext } from "react";
+import { useTranslation } from "react-i18next";
+import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
+import { useChannelActions } from "@/components/channel-actions";
+
+/** The conversation's open offer (`openPickOf`): the only message whose options show "Usar a 1ª" and "Mudar algo". */
+export const OpenPickContext = createContext<string | null>(null);
+
+/**
+ * A message's files (docs/adr/doug-0055-redesign-vidro.md, as the mock's covers): with several, the one the agent would
+ * use (`meta.pick`, else the first) has the lime rim and a check; on the open offer, "Usar a 1ª" answers with that
+ * choice and "Mudar algo" puts the message in the box as the one being answered; under them, what its proof says was
+ * saved ("Salvei as 3 em Arquivos").
+ */
+export function PickedFiles({ message, refs }: { message: Message; refs: ArtifactRef[] }) {
+  const { t } = useTranslation();
+  const actions = useChannelActions();
+  const open = useContext(OpenPickContext) === message.id;
+  const options = message.author.type === "agent" && refs.length >= 2;
+  const marked = pickOf(message.meta);
+  const chosen = options ? (refs.find((r) => r.id === marked) ?? refs[0]) : undefined;
+  const n = chosen ? refs.indexOf(chosen) + 1 : 1;
+  const saved = message.author.type === "agent" ? savedFilesOf(message.meta) : 0;
+  return (
+    <>
+      <div className="artifact-cards" data-options={options || undefined}>
+        {refs.map((r) =>
+          !options ? (
+            <ArtifactCard key={`${r.id}@${r.version}`} artifact={r} />
+          ) : (
+            <div key={`${r.id}@${r.version}`} className="pick-file" data-picked={r === chosen || undefined}>
+              <ArtifactCard artifact={r} />
+              {r === chosen && (
+                <span className="pick-file__check" role="img" aria-label={t("places.pick.use", { n })}>
+                  <Icon name="check" size={14} />
+                </span>
+              )}
+            </div>
+          ),
+        )}
+      </div>
+      {options && open && actions && (
+        <div className="pick-acts">
+          <Button
+            variant="primary"
+            size="sm"
+            className="pick-acts__use"
+            onClick={() => actions.resend(t("places.pick.useReply", { n }))}
+          >
+            {t("places.pick.use", { n })}
+          </Button>
+          {actions.reply && (
+            <Button size="sm" className="pick-acts__change" onClick={() => actions.reply?.(message)}>
+              {t("places.pick.change")}
+            </Button>
+          )}
+        </div>
+      )}
+      {saved > 0 && (
+        <p className="pick-saved">
+          <Icon name="check" size={14} />
+          {saved === 1 ? t("places.pick.savedOne") : t("places.pick.saved", { count: saved })}
+        </p>
+      )}
+    </>
+  );
+}

@@ -232,12 +232,22 @@ export const envVars = {
       "Apply pending database migrations when the server starts. Disable only if you run migrations as a separate deployment step.",
     section: "Database",
   },
-  AGENTES_SECRET: {
+  DOUGBOT_SECRET: {
     schema: z.string().min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`"),
     description:
-      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up.",
+      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up. An older install's `AGENTES_SECRET` counts as this one.",
     section: "Security",
     example: "<output of openssl rand -base64 48>",
+    secret: true,
+  },
+  AGENTES_SECRET: {
+    schema: z
+      .string()
+      .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
+      .optional(),
+    description:
+      "The master secret under the original project's name, read when `DOUGBOT_SECRET` is unset, so an older install keeps its .env. The server reads both as one value: never set them to different ones.",
+    section: "Security",
     secret: true,
   },
   ALLOW_SIGNUP: {
@@ -688,7 +698,7 @@ export const envVars = {
     description:
       "Address of the Zim Mídia service, optional: image and video generation (Seedance, Kling, Veo, Nano Banana, GPT Image, Muse and others) paid from a credit wallet per workspace, topped up with Mercado Pago. With it and `ZIM_MEDIA_SECRET`, the workspace gets the Mídia page and agents get `generate_image` and `generate_video`. The provider keys and the wallet stay in that service; only this server calls it. Unset (default): no media generation anywhere.",
     section: "Connectors",
-    example: "https://mydoug.io/midia",
+    example: "https://media.example.com",
   },
   ZIM_MEDIA_SECRET: {
     schema: z.string().min(32, "must be at least 32 characters").optional(),
@@ -749,9 +759,9 @@ export const envVars = {
   WHATSAPP_HOOK_URL: {
     schema: z.url().optional(),
     description:
-      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://agentes:3000` with the compose file, so events never leave the machine. Empty: `PUBLIC_URL`.",
+      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://dougbot:3000` with the compose file, so events never leave the machine. Empty: `PUBLIC_URL`.",
     section: "Chat",
-    example: "http://agentes:3000",
+    example: "http://dougbot:3000",
   },
   PORTAL_WHATSAPP_TOKEN: {
     schema: z.string().min(24, "must be at least 24 characters").optional(),
@@ -1626,4 +1636,8 @@ export const configSchema = z.object(
   },
 );
 
-export type Config = z.infer<typeof configSchema>;
+/**
+ * `AGENTES_SECRET` is always the master secret once loaded (`loadConfig` reads `DOUGBOT_SECRET` into it): the code keeps
+ * the original project's name, so merges from it stay clean.
+ */
+export type Config = Omit<z.infer<typeof configSchema>, "AGENTES_SECRET"> & { AGENTES_SECRET: string };

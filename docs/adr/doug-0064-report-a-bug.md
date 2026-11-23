@@ -121,3 +121,111 @@ the account), and a DM's topic now reaches the agent with the conversation ("A d
 `context.ts`). The agent's instructions make that person the author of its commits (`git commit --author`) and name
 them at the top of the pull request; the committer stays the account that pushes. The address goes into the
 repository's history, so the person's own GitHub profile shows the commit when that address is one of theirs.
+
+## Addendum 2026-11-23: the harness's look
+
+The page now looks like T3 Code's harness (github.com/pingdotgg/t3code), not like the app's own screens: the reporter
+should feel they are in a coding session. Threads down the side grouped Working (with the agent's time) and Settled
+(with how long ago), a breadcrumb `DougBotAPP/dougbot / <session>` on top, the timeline in a 46rem column (the
+person's turns in a bubble, the agent's answer plain, its work log in muted rows), a floating composer with the text
+on top and its controls under it (attach, record the screen, the agent, voice, a round send), and the source-control
+card on the right (repository, the agent, the session's pull requests, who reported). Narrower than 1100px the card
+opens over the timeline from the header; on a phone the threads slide in from the side.
+
+Only the look is taken: T3 Code's components run on Tailwind, Base UI and its own stores, so the page keeps the app's
+composer (voice, files, paste) and draws the rest in `report-bug.css`, with the harness's colors (true black and
+zinc, its blue) scoped to the page under `.t3`. This is an exception to the rule of the app's design system, for this
+one page, because the person asked for that harness's look.
+
+T3 Code is under the MIT license, whose notice goes with what is taken from it:
+
+```
+MIT License
+
+Copyright (c) 2026 T3 Tools Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Addendum 2026-11-23: my pull requests, and which reached production
+
+The card on the right lists every pull request the agent linked in the person's conversation, every session of it,
+newest first: `GET /api/app/bug-reports/pulls` (`bugReportPulls` in `packages/engine/src/bug-reports.ts`) reads the
+agent's messages in the DM for links to `DougBotAPP/dougbot`, asks GitHub's public API for each (the repository is
+public; two minutes of cache, since GitHub takes 60 calls an hour from one address) and says where it is: open, merged
+and waiting for the deploy, in production, or closed. In production means the commit this server runs
+(`DOUG_COMMIT`) holds the pull request's merge commit (GitHub's compare says it is ahead of it or the same); a server
+that doesn't know its commit doesn't say. A link a person pasted is not the agent's work and isn't listed.
+
+The page also lets the person sign out (Sair, beside their name: the session ends and the page asks for a sign-in
+again, coming back here), and wears the Doug where the harness wore its own: the Doug's mark in the thread rows and
+the breadcrumb, and the send button in the Doug's green (`--db-verde-botao`).
+
+## Addendum 2026-11-23: by invitation, with proof
+
+The page was open to anyone who signed in: the first report made them a member. It is now for partner developers the
+operator invites, one by one:
+
+- **Invitations.** `bug_report_invites` (made at boot by `EXTRA_COLUMNS`): one row per link, only the SHA-256 of its
+  token kept, so a link is shown once, when made. The first signed-in person to open `/reportabug?convite=<token>`
+  joins the desk's workspace as a member for good (`claimBugInvite`, one transaction: two people at once, one gets in,
+  the other reads `bug_report.invite_used`); someone already in keeps the link unspent. `openBugReport` no longer joins
+  anyone: whoever isn't a member reads `bug_report.invite_only`, and the page says the access is by invitation, with
+  Sair to change account. Revoking one ends its link and takes whoever came in through it out of the workspace
+  (`removeMember`, by the workspace's owner; their conversation stays). The table is kept by a workspace's reset, as
+  its invitations are.
+- **The operator's panel.** `GET`/`POST /api/operator/v1/bug-invites` and `POST …/{id}/revoke`: make links (each
+  answered once, with its address), list them as pending, accepted, producing (the agent opened at least one pull
+  request for that person) or revoked, with the person, their last visit (`touchBugReporter`, at most once a
+  minute) and their pull requests opened, merged and in production. The label is the operator's own words, the only
+  text of the table a read returns (the canary's `KEPT`). The same from the image: `main.ts bug-invites <n> [--revoke]`.
+- **Proof.** The partner has no access to the repository: they know a fix is right by what the agent shows. The
+  conversation shows the files on each message whole (a screenshot as a picture that opens full size, a recording with
+  its player, anything else as a link), and the agent's instructions ask for before-and-after screenshots of every
+  visual fix, sent with `upload_file`, and proof of any other fix (the tests that passed, the screen that now works).
+- **What runs where.** The card's foot says the site's version and commit, the newest Mac and Windows apps (the
+  download page's answer) and when the Android APK was last published (its `Last-Modified`, since the APK carries no
+  version the server can read without downloading it).
+- **First visit.** A five-step tour (`ReportTour`): what the agent does, how to tell it a bug (words, a voice message,
+  screenshots pasted or dropped, a screen recording), the proof it sends back, the pull requests and what runs where,
+  and the sessions. Seen once per browser (a per-viewer convenience); the header's "?" opens it again.
+- **Sign-up opens with the link.** Where sign-up is closed, someone new following a link could not make the account
+  it would be spent on. The link's token now rides into sign-up as an early-access token does (`x-early-access`, the
+  OAuth state, the Google relay's state): `signupAdmission` reads an unspent, unrevoked invitation as `bug_invite`, for
+  any address, and the login and sign-up pages take it from their `redirect` (`bugInviteAccess`). Spent or revoked, it
+  opens nothing.
+
+## Addendum 2026-11-23: who else is on
+
+The page's sidebar says which other partners have it open now ("No time agora"), by first name, each with their
+current session's title (`currentSessionTitle`: its first line, or what a reopened one carries) and whether the agent
+is at work on it, so two people don't chase the same bug. `GET /api/app/bug-reports/now` (members only) answers it and
+counts as a visit: the page asks every 30 s, last seen is written once a minute, and seen in the last three minutes
+(`ON_NOW_MS`) is on now. Only the title leaves a person's conversation, never the conversation itself.
+
+## Addendum 2026-11-23: open to anyone
+
+The owner opened the desk to anyone who signs in, in DougBot or not; invitations still work and revoking still shuts
+someone out. `enterBugDesk` makes whoever isn't a member one, with a row of their own among the invitations (no label,
+already used), so the operator's panel lists, follows and revokes them as any partner; someone whose rows are all
+revoked reads `bug_report.invite_only`. The page calls it (`POST /api/app/bug-reports/enter`) when the person is outside
+and has no invitation, or one that is spent or unknown, and `openBugReport` calls it too. Sign-up, closed on the
+server, opens for it: a sign-in on its way to `/reportabug` carries `reportabug` (`BUG_DESK_ACCESS`, the login and
+sign-up pages' `bugInviteAccess`) the way an early-access token rides, and `signupAdmission` admits it as `bug_desk`
+while the server keeps a desk (`SignupPolicy.bugDesk`, read on each sign-up). The account it makes is an ordinary one.

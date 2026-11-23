@@ -650,7 +650,9 @@ describe("Criar agente", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("agents/new", state);
     expect(document.body.textContent).toContain("Só admins e donos criam agentes.");
-    expect(screen().queryByRole("navigation")?.textContent).not.toContain("Criar agente");
+    expect(screen().queryByRole("navigation", { name: "Navegação do workspace" })?.textContent).not.toContain(
+      "Criar agente",
+    );
   });
 });
 

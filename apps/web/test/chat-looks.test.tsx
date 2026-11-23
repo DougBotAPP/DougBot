@@ -115,11 +115,12 @@ describe("the defaults", () => {
     expect(theirs.querySelector(".ac-msg__text .ac-msg__stamp")).not.toBeNull();
   });
 
-  test("a DM whose sides say who spoke shows no face; one in Esquerda, and a channel, keep it", async () => {
+  test("a DM with an agent shows its small face beside its words, as the mock (and in Esquerda, and a channel)", async () => {
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): the face says who, the header names it, no name over it.
     await openDm();
-    expect(row("a1").querySelector(".ac-msg__avatar")).toBeNull();
-    expect(row("a1").dataset.faces).toBe("false");
-    expect(document.querySelector(".channel__messages")?.getAttribute("data-faces")).toBe("false");
+    expect(row("a1").querySelector(".ac-msg__avatar")).not.toBeNull();
+    expect(document.querySelector(".channel__messages")?.hasAttribute("data-faces")).toBe(false);
+    expect(document.querySelector(".channel__messages")?.hasAttribute("data-dm-agent")).toBe(true);
     cleanup();
     await openDm({ dmStyle: "left" });
     expect(row("a1").querySelector(".ac-msg__avatar")).not.toBeNull();
@@ -266,7 +267,7 @@ describe("a row with no bubble in a DM", () => {
 });
 
 describe("a reply being written in Bolhas", () => {
-  test("no bubble while it works: the bar says it writes, and how long it has been at it", async () => {
+  test("no bubble while it works: its quiet line says it writes, never for how long", async () => {
     const state = seedState();
     const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "x" });
     const r = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(withChatPrefs(state)) });
@@ -282,9 +283,10 @@ describe("a reply being written in Bolhas", () => {
     await push({ type: "agent.delta", seq: 1, text: "Escrevendo" });
     await settle(4);
     expect(document.querySelector('article[data-run-id="r-live"]')).toBeNull();
-    const bar = document.querySelector('.ac-typing[data-active="true"]') as HTMLElement;
-    expect(bar.querySelector(".ac-typing__text")?.textContent).toBe("Ada escrevendo…");
-    expect(bar.querySelector(".ac-typing__elapsed")?.textContent).toMatch(/\d s$/);
+    // Under the last message (docs/adr/doug-0055-redesign-vidro.md); her DM: no name, no clock.
+    const line = document.querySelector(".vd-inl") as HTMLElement;
+    expect(line.querySelector(".vd-inl__text")?.textContent).toBe("Escrevendo");
+    expect(line.textContent).not.toMatch(/\d s/);
   });
 });
 

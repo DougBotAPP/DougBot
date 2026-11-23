@@ -156,7 +156,7 @@ test("a cancel the server refuses says why, and the return stays", async () => {
   );
 });
 
-test("work comes first: an agent at work here takes the box, and the return comes back after", async () => {
+test("work comes first: an agent at work here hides the return (its line is under the messages), and it comes back after", async () => {
   const state = seedState();
   state.followUps = [ret()];
   const { socket } = await open(state);
@@ -166,7 +166,8 @@ test("work comes first: an agent at work here takes the box, and the return come
     );
   await push({ type: "agent.thinking", runId: "r-ada", agentId: ADA_ID });
   await settle(2);
-  expect(bar().dataset.active).toBe("true");
+  // The agent's quiet line under the last message (docs/adr/doug-0055-redesign-vidro.md); the return waits.
+  expect(document.querySelector(".vd-inl__text")?.textContent).toBe("Ada · Pensando");
   expect(bar().dataset.rest).toBeUndefined();
   expect(bar().querySelector(".ac-typing__menu")).toBeNull();
   await push({ type: "run.finished", runId: "r-ada", agentId: ADA_ID, status: "done" });

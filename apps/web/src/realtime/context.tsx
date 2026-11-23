@@ -84,6 +84,7 @@ import {
   type SocketFactory,
   type StreamsState,
   seedReceipt,
+  sessionKeys,
   staleProvisional,
   startThreadCache,
   type TypingKind,
@@ -860,6 +861,10 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // Someone reacted: the pills under that message change for everyone.
       if (event.type === "message.reactions")
         applyReactions(qc, orgId, event.messageId, event.reactions, playAgentReaction);
+      // "Nova sessão" here (docs/adr/doug-0056-conversation-sessions.md): everyone's screen moves to the new session, and
+      // "Sessões anteriores" gets the summary of the one it closed once written.
+      if (event.type === "conversation.session")
+        void qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, event.channelId) });
       // Someone pinned or unpinned a message: its "Fixar" / "Desafixar" and the pins list follow.
       if (event.type === "message.pinned" || event.type === "message.unpinned") {
         cachePinned(qc, orgId, channelId, event.messageId, event.type === "message.pinned");
