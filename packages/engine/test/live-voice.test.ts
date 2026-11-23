@@ -71,6 +71,27 @@ function deps(fetch: typeof globalThis.fetch, extra: Partial<LiveVoiceDeps> = {}
 }
 
 describe("the workspace's GPT-Live key", () => {
+  test("without one of its own, calls on the voice messages' OpenAI key (one key for both)", async () => {
+    f = await setup();
+    const fake = openai();
+    const d = deps(fake.fetch, { sharedOpenAiKey: async () => ({ key: KEY, hint: "9f3c" }) });
+    expect(await liveVoiceView(d, f.owner.id, f.org.id)).toMatchObject({
+      state: "ok",
+      gptLiveKey: true,
+      sharedKey: true,
+      hint: "9f3c",
+    });
+    const session = await webrtc(d, { kind: "sample", sdp: "v=0 offer" });
+    expect(session.sdp).toBe("v=0 answer");
+    expect(fake.sessions).toHaveLength(1);
+    // The workspace's own key goes first; the shared one is never shown to a member.
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, "sk-proj-own-workspace-key-0001");
+    expect(await liveVoiceView(d, f.owner.id, f.org.id)).toMatchObject({ sharedKey: false, hint: "0001" });
+    const member = await addMember(f.db, f.org.id, "member", "Bia");
+    await removeLiveVoiceKey(d, f.owner.id, f.org.id);
+    expect(await liveVoiceView(d, member.id, f.org.id)).toMatchObject({ state: "ok", hint: null });
+  });
+
   test("checked with OpenAI, sealed, shown by its last 4 to who configures; removed", async () => {
     f = await setup();
     const fake = openai();
@@ -80,6 +101,7 @@ describe("the workspace's GPT-Live key", () => {
       engine: "gpt-live",
       chosenEngine: null,
       gptLiveKey: false,
+      sharedKey: false,
       house: null,
       hint: null,
       editable: true,

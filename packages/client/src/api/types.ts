@@ -9524,8 +9524,10 @@ export interface LiveVoice {
   engine?: LiveVoiceEngine;
   /** What the workspace picked; null: the default (the house voice where the server has it). */
   chosenEngine?: LiveVoiceEngine | null;
-  /** The workspace has its own GPT-Live key. */
+  /** GPT-Live has a key: the workspace's own or the voice messages' OpenAI key (`sharedKey`). */
   gptLiveKey?: boolean;
+  /** GPT-Live calls on the OpenAI key saved for voice messages (Settings › Voice messages), not one of its own. */
+  sharedKey?: boolean;
   /** The house voice where the server has it: credits a minute, the wallet, and the month against its limit. */
   house?: {
     perMinute: number;
