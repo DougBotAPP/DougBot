@@ -225,6 +225,16 @@ describe("a managed install: --owner-claim and --operator-port (doug-0055)", () 
     expect(managedEntries(env, { ownerClaim: "cd".repeat(32) })).toEqual({ OWNER_CLAIM_SHA256: "cd".repeat(32) });
   });
 
+  test("--invite: the invitation's code goes to TELEMETRY_INVITE, once, and a bad one stops before anything runs", () => {
+    expect(parseOptions(["--invite", "Conv1te_abc-123"], {})).toMatchObject({ options: { invite: "Conv1te_abc-123" } });
+    expect(parseOptions(["--invite", "x y"], {})).toEqual({
+      error: "--invite: the invitation's code, 8 to 64 letters, digits, - or _.",
+    });
+    const first = managedEntries(null, { invite: "Conv1te_abc-123" });
+    expect(first).toEqual({ TELEMETRY_INVITE: "Conv1te_abc-123" });
+    expect(managedEntries(upsertEnv("", first), { invite: "Conv1te_abc-123" })).toEqual({});
+  });
+
   test("the override publishes the operator API on this machine's loopback alone, beside the compose file", () => {
     expect(overrideFileOf("docker-compose.yml")).toBe("docker-compose.override.yml");
     expect(overrideFileOf("compose.yaml")).toBe("compose.override.yaml");

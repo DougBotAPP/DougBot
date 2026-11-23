@@ -258,6 +258,12 @@ async function seed() {
   return { now: new Date(now), fresh, old, managed, bia, caio };
 }
 
+test("a server installed from an invitation carries its code, and only then", async () => {
+  await seed();
+  expect((await buildTelemetryReport(f.db, { ...FACTS, invite: "Conv1te_abc-123" })).invite).toBe("Conv1te_abc-123");
+  expect("invite" in (await buildTelemetryReport(f.db, FACTS))).toBe(false);
+});
+
 test("the report is exactly its fields, from the seeded data, with no content in it", async () => {
   const s = await seed();
   const report = await buildTelemetryReport(f.db, FACTS, s.now);
