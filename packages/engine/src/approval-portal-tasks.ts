@@ -28,6 +28,7 @@ import {
 } from "./issues";
 import { insertMessage, messageView, postPersonMessage } from "./messages";
 import { notifyMessage } from "./notification-producers";
+import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
 import { bringClientNotes } from "./review-rounds";
 import { rightHandId } from "./right-hand";
 
@@ -79,7 +80,7 @@ interface Synced {
    * the portal the card became, which is what a new version is put on. `note`: when the client last wrote on a post
    * they wait on a change of, so a second request made meanwhile is told from the first.
    */
-  card: Side & { stage: PortalColumn; kind?: string; item?: string; note?: string };
+  card: Side & { stage: PortalColumn; kind?: string; item?: string; note?: string } & KeptPlace;
   issue: Side & { status: IssueStatus };
 }
 
@@ -125,6 +126,7 @@ const cardSide = (card: PortalCard, stage: PortalColumn, note?: string | null): 
   kind: card.type,
   ...(card.item ? { item: card.item } : {}),
   ...(note && stage === "adjusting" ? { note } : {}),
+  ...keptPlaceOf(card),
 });
 /** A task as the sync reads it: `lead` is the first of whoever has it (ADR 0188), the card's first member. */
 type IssueSideRow = Pick<IssueRow, "title" | "description" | "dueDate" | "status"> & { lead: string | null };
@@ -392,6 +394,15 @@ async function onePass(
     return names;
   };
   if (!only) {
+    // A card is never lost from the schedule (docs/adr/doug-0065-cards-stay.md): one gone with nobody deleting it comes
+    // back where it was, before a post without a card is given a new one.
+    try {
+      await restoreVanishedCards({ ...deps, writer: who.script }, portal, orgId, allCards, allItems);
+    } catch (error) {
+      deps.log?.warn("approval portal: vanished cards could not be put back", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     // A post that went up some other way and is still open gets a card, so it has a task like any other: what the
     // client says about it reaches someone. Posts already scheduled or out are left as the portal has them.
     const carded = new Set(allCards.flatMap((card) => (card.item ? [`${card.client}/${card.item}`] : [])));

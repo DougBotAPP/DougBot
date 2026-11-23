@@ -263,7 +263,7 @@ export interface PortalSend {
   // No date: a post goes to the client's approval without one. The team sets it when it schedules the post
   // (`scheduleItem`), never before (docs/adr/9001-approval-portal.md, addendum 2026-11-17).
   editor?: string;
-  /** The card this send finishes: it leaves the cards once the send is done. */
+  /** The card this send finishes: it stays on the schedule, tied to the post (docs/adr/doug-0065-cards-stay.md). */
   card?: string;
   /** The same key never sends twice. */
   key?: string;
