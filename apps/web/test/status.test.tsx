@@ -22,13 +22,6 @@ const go = async (path: string, state = seedState()) => {
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
 const account = () => screen().getByRole("button", { name: /^Conta: / });
 const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-presence")?.getAttribute("data-presence");
-const press = async (el: Element, key: string) => {
-  await act(async () => {
-    fireEvent.keyDown(el, { key });
-    fireEvent.keyUp(el, { key });
-  });
-  await settle(2);
-};
 /**
  * The account's card (the row opens the workspace's own menu) → "Definir status": what I'm up to,
  * "O que você está fazendo?", or my line once I wrote one.
