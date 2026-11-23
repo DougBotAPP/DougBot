@@ -5880,6 +5880,7 @@
     "ownKey": "kuncinya sendiri",
     "noInstructions": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
     "noInstructions_female": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
+    "houseInstructions": "Memakai instruksi tim Doug, yang tetap terlindungi. Yang kamu tulis di sini ditambahkan ke sana.",
     "savedToast": "Perubahan {{name}} tersimpan.",
     "builtinName": "DougBot",
     "builtinNote": "izin bawaan",
@@ -10701,6 +10702,7 @@
     "descriptionHelp": "Satu kalimat: agen membacanya untuk memutuskan apakah perlu membuka skill ini.",
     "body": "Instruksi (Markdown)",
     "bodyHelp": "Isi SKILL.md.",
+    "house": "Skill tim Doug: teksnya tetap terlindungi dan hanya dipakai agen. Yang kamu tulis di sini ditambahkan.",
     "writeMissing": "Isi nama, kapan dipakai, dan instruksinya.",
     "files": "File",
     "needsSandbox": "tidak disimpan",
@@ -15746,6 +15748,7 @@
       "made": "Ruang kerja ini sudah punya Tim Doug.",
       "none": "Centang setidaknya satu agen untuk masuk ke tim.",
       "unknown": "Tim Doug tidak punya {{handles}}.",
+      "unavailable": "Tim Doug tidak tersedia di sini.",
       "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini."
     },
     "brand": {

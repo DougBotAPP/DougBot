@@ -14746,6 +14746,9 @@
     "value": "{{name}} has no instructions yet. Say how he should work.",
     "female": "{{name}} has no instructions yet. Say how she should work."
   },
+  "agent.houseInstructions": {
+    "value": "Runs with the Doug team's instructions, which stay protected. What you write here is added to them."
+  },
   "agent.savedToast": {
     "value": "{{name}}'s changes saved."
   },
@@ -26720,6 +26723,9 @@
   },
   "skills.bodyHelp": {
     "value": "The body of SKILL.md."
+  },
+  "skills.house": {
+    "value": "A Doug team skill: its text stays protected and only the agents use it. What you write here is added to it."
   },
   "skills.writeMissing": {
     "value": "Fill in the name, when to use and the instructions."
@@ -39659,6 +39665,9 @@
   },
   "errors.dougTeam.unknown": {
     "value": "The Doug team has no {{handles}}."
+  },
+  "errors.dougTeam.unavailable": {
+    "value": "The Doug team isn't available here."
   },
   "errors.brand.pending": {
     "value": "Save the brand before finishing. It's the step right after the team."

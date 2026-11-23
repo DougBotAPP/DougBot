@@ -6081,6 +6081,7 @@
     "ownKey": "eigen sleutel",
     "noInstructions": "{{name}} heeft nog geen instructies. Vertel hoe hij moet werken.",
     "noInstructions_female": "{{name}} heeft nog geen instructies. Vertel hoe zij moet werken.",
+    "houseInstructions": "Werkt met de instructies van het Doug-team, die beschermd blijven. Wat je hier schrijft, komt erbij.",
     "savedToast": "Wijzigingen van {{name}} opgeslagen.",
     "savedToast_female": "Wijzigingen van {{name}} opgeslagen.",
     "builtinName": "DougBot",
@@ -11123,6 +11124,7 @@
     "descriptionHelp": "Eén zin: de agent leest hem om te beslissen of hij de skill opent.",
     "body": "Instructies (Markdown)",
     "bodyHelp": "De body van SKILL.md.",
+    "house": "Een skill van het Doug-team: de tekst blijft beschermd en alleen de agents gebruiken hem. Wat je hier schrijft, komt erbij.",
     "writeMissing": "Vul de naam, wanneer te gebruiken en de instructies in.",
     "files": "Bestanden",
     "needsSandbox": "niet bewaard",
@@ -16333,6 +16335,7 @@
       "made": "Deze werkruimte heeft het Doug-team al.",
       "none": "Vink minstens één agent aan om in het team te komen.",
       "unknown": "Het Doug-team heeft geen {{handles}}.",
+      "unavailable": "Het Doug-team is hier niet beschikbaar.",
       "ownPath": "Het Doug-team wordt gemaakt via zijn eigen kaart, in de onboarding, niet via deze."
     },
     "brand": {

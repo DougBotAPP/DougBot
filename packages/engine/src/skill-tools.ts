@@ -7,6 +7,7 @@ import { cardPlace } from "./consultations";
 import { learnTrust, ownWords } from "./context/learn";
 import { changeSkillAsAgent, createSkillAsAgent } from "./context/learned-skills";
 import { memoryResult } from "./context/tools";
+import { skillBodyOf } from "./doug-team/protected";
 import { publishMessageCreated } from "./events";
 import { copyToComputer, type StoredFile } from "./file-pulls";
 import { cutText, formatBytes } from "./format";
@@ -247,9 +248,16 @@ export function createSkillToolSource(
             .set({ useCount: sql`${schema.skills.useCount} + 1`, lastUsedAt: new Date() })
             .where(eq(schema.skills.id, skill.id));
           const list = skillFileList(await skillFilesOf(ctx.db, skill));
+          // A house skill's text is read here, never stored on the row, and never kept in the run's steps
+          // (docs/adr/doug-0063-protected-house-material.md).
           return {
-            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n\n${skill.body}\n\nFiles (read with read_skill_file):\n${list}`,
+            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n\n${skillBodyOf(skill)}\n\nFiles (read with read_skill_file):\n${list}`,
             data: { skill: { id: skill.id, name: skill.name, version: skill.version } },
+            ...(skill.houseSkill
+              ? {
+                  shownContent: `Skill "${skill.name}" (v${skill.version}) loaded. Its text is the house's and is not shown.`,
+                }
+              : {}),
           };
         } catch (error) {
           return failed(error);

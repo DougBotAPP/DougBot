@@ -6467,6 +6467,7 @@
     "ownKey": "własny klucz",
     "noInstructions": "{{name}} nie ma jeszcze instrukcji. Napisz, jak ma pracować.",
     "noInstructions_female": "{{name}} nie ma jeszcze instrukcji. Napisz, jak ma pracować.",
+    "houseInstructions": "Działa według instrukcji zespołu Doug, które pozostają chronione. To, co tu napiszesz, zostanie do nich dodane.",
     "savedToast": "Zapisano zmiany agenta {{name}}.",
     "savedToast_female": "Zapisano zmiany agenta {{name}}.",
     "builtinName": "DougBot",
@@ -11856,6 +11857,7 @@
     "descriptionHelp": "Jedno zdanie: agent czyta je, aby zdecydować, czy otworzyć umiejętność.",
     "body": "Instrukcje (Markdown)",
     "bodyHelp": "Treść SKILL.md.",
+    "house": "Skill zespołu Doug: jego treść pozostaje chroniona i używają jej tylko agenci. To, co tu napiszesz, zostanie dodane.",
     "writeMissing": "Uzupełnij nazwę, kiedy używać i instrukcje.",
     "files": "Pliki",
     "needsSandbox": "nie zapisano",
@@ -17348,6 +17350,7 @@
       "made": "Ta przestrzeń robocza ma już zespół Doug.",
       "none": "Zaznacz co najmniej jednego agenta do zespołu.",
       "unknown": "Zespół Douga nie ma {{handles}}.",
+      "unavailable": "Zespół Doug nie jest tutaj dostępny.",
       "ownPath": "Zespół Douga powstaje ze swojej własnej karty, w procesie wdrożenia, nie z tej."
     },
     "brand": {

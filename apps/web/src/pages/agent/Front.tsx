@@ -322,6 +322,7 @@ function DoesBlock({ agent, editable }: { agent: Agent; editable: boolean }) {
   return (
     <Card as="section" className="agf-block" aria-labelledby="agf-does">
       <CardHeader id="agf-does" title={t("simpleMode.agent.does")} />
+      {agent.houseInstructions && <p className="muted">{t("agent.houseInstructions")}</p>}
       {editable ? (
         <>
           <Textarea
@@ -345,7 +346,7 @@ function DoesBlock({ agent, editable }: { agent: Agent; editable: boolean }) {
         </>
       ) : agent.instructions.trim() ? (
         <Markdown source={agent.instructions} variant="message" className="agp-prose" />
-      ) : (
+      ) : agent.houseInstructions ? null : (
         <p className="muted">{t("agent.noInstructions", agentGrammar(agent.name))}</p>
       )}
     </Card>

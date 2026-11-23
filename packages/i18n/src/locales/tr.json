@@ -6056,6 +6056,7 @@
     "ownKey": "kendi anahtarı",
     "noInstructions": "{{name}} için henüz talimat yok. Nasıl çalışması gerektiğini yazın.",
     "noInstructions_female": "{{name}} için henüz talimat yok. Nasıl çalışması gerektiğini yazın.",
+    "houseInstructions": "Doug ekibinin korunan talimatlarıyla çalışır. Buraya yazdıkların onlara eklenir.",
     "savedToast": "{{name}} için yapılan değişiklikler kaydedildi.",
     "builtinName": "DougBot",
     "builtinNote": "yerleşik izinler",
@@ -11022,6 +11023,7 @@
     "descriptionHelp": "Tek cümle: ajan, beceriyi açıp açmayacağına karar vermek için bunu okur.",
     "body": "Talimatlar (Markdown)",
     "bodyHelp": "SKILL.md dosyasının gövdesi.",
+    "house": "Doug ekibinin becerisi: metni korunur ve yalnızca ajanlar kullanır. Buraya yazdıkların eklenir.",
     "writeMissing": "Adı, ne zaman kullanılacağını ve talimatları doldurun.",
     "files": "Dosyalar",
     "needsSandbox": "saklanmadı",
@@ -16199,6 +16201,7 @@
       "made": "Bu çalışma alanında zaten Doug Ekibi var.",
       "none": "Ekibe katılması için en az bir ajanı işaretle.",
       "unknown": "Doug Ekibi'nde {{handles}} yok.",
+      "unavailable": "Doug ekibi burada kullanılamıyor.",
       "ownPath": "Doug Ekibi, bu kartından değil, katılım sırasında kendi kartından oluşturulur."
     },
     "brand": {
