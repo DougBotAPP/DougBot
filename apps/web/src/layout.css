@@ -14063,7 +14063,7 @@ html:not([data-pointer]) button.ac-typing__step:focus-visible {
 /* Its steps over the bar: the reply's own block, flat on the popover's glass, scrolling past half the window. */
 .ac-typing__steps.ac-popover {
   width: min(420px, calc(100vw - 24px));
-  max-height: min(60vh, 480px);
+  max-height: var(--radix-popover-content-available-height);
   padding: var(--space-1);
   overflow-y: auto;
 }
