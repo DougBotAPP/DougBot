@@ -27,8 +27,8 @@ const ahead = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
 
 const SUMMARY = {
   id: ORG,
-  name: "Time Zim",
-  slug: "zim",
+  name: "Estúdio Farol",
+  slug: "farol",
   role: "owner",
   mode: "team",
   permissions: ["assign_work", "post", "manage_agents", "manage_settings"],
@@ -61,12 +61,12 @@ const AGENTS = [
 const MEMBERS = [
   {
     userId: ME,
-    name: "Gabriel Zim",
+    name: "Ana Ribeiro",
     email: "",
     image: null,
     role: "owner",
     joinedAt: ago(9999),
-    handle: "gabriel",
+    handle: "ana",
     timezone: "America/Sao_Paulo",
   },
   {
@@ -118,10 +118,10 @@ const APPROVAL = {
   canDecide: true,
   email: {
     verb: "send",
-    mailbox: "contato@zim.com",
+    mailbox: "contato@estudiofarol.example",
     provider: "Gmail",
-    from: "contato@zim.com",
-    to: ["clientes@zim.com"],
+    from: "contato@estudiofarol.example",
+    to: ["clientes@estudiofarol.example"],
     cc: [],
     bcc: [],
     subject: "Novidades de novembro",
@@ -144,7 +144,7 @@ const NOTES = [
     waiting: true,
     actors: [{ type: "agent", id: "a-rosa" }],
     source: { channelId: "c-design", messageId: "m-q", label: "#design" },
-    latest: { text: "Qual das duas capas vai para o carrossel da LEXEER: a azul ou a clara?" },
+    latest: { text: "Qual das duas capas vai para o carrossel do Café Aurora: a azul ou a clara?" },
     updatedAt: ago(25),
   }),
   note("n-join", "join_request", {
@@ -157,7 +157,7 @@ const NOTES = [
   note("n-r1", "mention", {
     actors: [{ type: "person", id: ANA }],
     source: { channelId: "c-geral", messageId: "m-1", label: "#geral" },
-    latest: { text: "@gabriel o roteiro do vídeo está no Drive, dá uma olhada quando puder" },
+    latest: { text: "@ana o roteiro do vídeo está no Drive, dá uma olhada quando puder" },
     updatedAt: ago(40),
   }),
   note("n-r2", "issue_done", {
@@ -226,7 +226,7 @@ const post = (id: string, client: string, title: string, scheduledFor: string | 
   link: "",
 });
 const TO_SCHEDULE = [
-  post("p-1", "lexeer", "Carrossel lançamento da coleção de verão", null),
+  post("p-1", "cafe-aurora", "Carrossel lançamento da coleção de verão", null),
   post("p-2", "five-rings", "Reel bastidores", null),
 ];
 
@@ -244,7 +244,7 @@ function answers(kind: Sample): Answers {
   const waiting = notes.filter((n) => n.waiting).length;
   return {
     "account.me": () => ({
-      user: { id: ME, name: "Gabriel Zim", email: "gabriel@zim.com", image: null },
+      user: { id: ME, name: "Ana Ribeiro", email: "ana@farol.example", image: null },
       organizations: [SUMMARY],
     }),
     "agents.list": () => AGENTS,

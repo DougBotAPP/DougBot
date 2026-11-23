@@ -279,7 +279,7 @@ describe("one agent in several workspaces (ADR doug-0013)", () => {
       });
     await learn("lesson", "Cut on a silence, never mid-word.");
     await learn("preference", "Gabriel wants drafts before noon.");
-    const client = await learn("fact", "Lexeer's launch is on the 3rd.");
+    const client = await learn("fact", "Acme's launch is on the 3rd.");
     await learn("decision", "We dropped the green palette.");
     await learn("fact", "Rough cuts go in the shared review folder.", { reach: "all" });
     await learn("lesson", "This client signs off on Fridays only.", { reach: "here" });
@@ -445,73 +445,73 @@ describe("a separate operation: employees of two companies (ADR doug-0035)", () 
 
   test("only the craft crosses, both ways; what crossed before goes back to its company", async () => {
     f = await setup();
-    const zim = f.org.id;
+    const acme = f.org.id;
     await f.db
       .update(agents)
       .set({
-        instructions: "# Doug\n- Deliver in the conversation of the request.\n- Lexeer: formal tone, short captions.",
+        instructions: "# Doug\n- Deliver in the conversation of the request.\n- Acme: formal tone, short captions.",
       })
       .where(eq(agents.id, f.agent.id));
-    const { organization: unbuilt } = await createOrganization(f.db, f.owner.id, { name: "Unbuilt" });
-    const out = await carryOver(carryOf(f), f.owner.id, unbuilt.id, { agentIds: [f.agent.id] });
+    const { organization: globex } = await createOrganization(f.db, f.owner.id, { name: "Globex" });
+    const out = await carryOver(carryOf(f), f.owner.id, globex.id, { agentIds: [f.agent.id] });
     const copyId = out.agents[0]?.id as string;
     await syncAll(f, f.agent.id);
 
     // Before the companies are told apart, all the craft crosses, even what names the other company: the leak.
     // A fact stays where it was learned all the same (ADR doug-0013, addendum 2026-11-19).
-    await setSeparateOperation(f.db, f.owner.id, zim, { names: ["Lexeer"] });
-    await lesson(f, zim, f.agent.id, "fact", "The posting day is Tuesday.");
-    await lesson(f, zim, f.agent.id, "lesson", "Always deliver the master in 4K.");
-    await lesson(f, zim, f.agent.id, "lesson", "At Lexeer the captions stay under two lines.");
-    await skillIn(f, zim, f.agent.id, "masters", "Export the master, then the light copy.");
-    await skillIn(f, zim, f.agent.id, "lexeer-captions", "Captions for Lexeer: formal, two lines.");
+    await setSeparateOperation(f.db, f.owner.id, acme, { names: ["Acme"] });
+    await lesson(f, acme, f.agent.id, "fact", "The posting day is Tuesday.");
+    await lesson(f, acme, f.agent.id, "lesson", "Always deliver the master in 4K.");
+    await lesson(f, acme, f.agent.id, "lesson", "At Acme the captions stay under two lines.");
+    await skillIn(f, acme, f.agent.id, "masters", "Export the master, then the light copy.");
+    await skillIn(f, acme, f.agent.id, "acme-captions", "Captions for Acme: formal, two lines.");
     await syncAll(f, f.agent.id);
     expect((await activeOf(f, copyId)).sort()).toEqual([
       "Always deliver the master in 4K.",
-      "At Lexeer the captions stay under two lines.",
+      "At Acme the captions stay under two lines.",
     ]);
-    expect(await skillNames(f, unbuilt.id, copyId)).toEqual(["lexeer-captions", "masters"]);
+    expect(await skillNames(f, globex.id, copyId)).toEqual(["acme-captions", "masters"]);
 
-    // Unbuilt becomes a separate operation: what came from Zim's company goes back, the craft stays.
-    const admin = await addMember(f.db, unbuilt.id, "admin", "messi");
-    await expect(setSeparateOperation(f.db, admin.id, unbuilt.id, { on: true })).rejects.toThrow();
-    const view = await setSeparateOperation(f.db, f.owner.id, unbuilt.id, { on: true, names: ["Senna", "Senna"] });
-    expect(view).toMatchObject({ on: true, names: ["Senna"], canEdit: true });
+    // Globex becomes a separate operation: what came from Acme's company goes back, the craft stays.
+    const admin = await addMember(f.db, globex.id, "admin", "mallory");
+    await expect(setSeparateOperation(f.db, admin.id, globex.id, { on: true })).rejects.toThrow();
+    const view = await setSeparateOperation(f.db, f.owner.id, globex.id, { on: true, names: ["Initech", "Initech"] });
+    expect(view).toMatchObject({ on: true, names: ["Initech"], canEdit: true });
     await syncAll(f, copyId);
     expect(await activeOf(f, copyId)).toEqual(["Always deliver the master in 4K."]);
     expect((await agentOf(f, copyId)).instructions).toBe("# Doug\n- Deliver in the conversation of the request.");
-    expect(await skillNames(f, unbuilt.id, copyId)).toEqual(["masters"]);
-    // Zim keeps all of its own.
+    expect(await skillNames(f, globex.id, copyId)).toEqual(["masters"]);
+    // Acme keeps all of its own.
     expect((await activeOf(f, f.agent.id)).length).toBe(3);
-    expect((await agentOf(f, f.agent.id)).instructions).toContain("- Lexeer: formal tone, short captions.");
-    expect(await skillNames(f, zim, f.agent.id)).toEqual(["lexeer-captions", "masters"]);
+    expect((await agentOf(f, f.agent.id)).instructions).toContain("- Acme: formal tone, short captions.");
+    expect(await skillNames(f, acme, f.agent.id)).toEqual(["acme-captions", "masters"]);
 
-    // Learned in Unbuilt: the craft reaches Zim, Unbuilt's own stays.
+    // Learned in Globex: the craft reaches Acme, Globex's own stays.
     const copy = await agentOf(f, copyId);
     await f.db
       .update(agents)
       .set({
-        instructions: `${copy.instructions}\n- Senna Tower: realism first.\n- Show each take with a caption.`,
+        instructions: `${copy.instructions}\n- Initech Tower: realism first.\n- Show each take with a caption.`,
         updatedAt: new Date(Date.now() + 1000),
       })
       .where(eq(agents.id, copyId));
-    await lesson(f, unbuilt.id, copyId, "lesson", "Quote the cost before generating a video.");
-    await lesson(f, unbuilt.id, copyId, "fact", "The film has fourteen scenes.");
-    await lesson(f, unbuilt.id, copyId, "rule", "Senna scenes keep the same boy in every shot.");
+    await lesson(f, globex.id, copyId, "lesson", "Quote the cost before generating a video.");
+    await lesson(f, globex.id, copyId, "fact", "The film has fourteen scenes.");
+    await lesson(f, globex.id, copyId, "rule", "Initech scenes keep the same boy in every shot.");
     await syncAll(f, copyId);
-    const zimMemory = await activeOf(f, f.agent.id);
-    expect(zimMemory).toContain("Quote the cost before generating a video.");
-    expect(zimMemory).not.toContain("The film has fourteen scenes.");
-    expect(zimMemory).not.toContain("Senna scenes keep the same boy in every shot.");
-    const zimText = (await agentOf(f, f.agent.id)).instructions;
-    expect(zimText).toContain("- Show each take with a caption.");
-    expect(zimText).toContain("- Lexeer: formal tone, short captions.");
-    expect(zimText).not.toContain("Senna");
-    const unbuiltText = (await agentOf(f, copyId)).instructions;
-    expect(unbuiltText).toContain("- Senna Tower: realism first.");
-    expect(unbuiltText).not.toContain("Lexeer");
+    const acmeMemory = await activeOf(f, f.agent.id);
+    expect(acmeMemory).toContain("Quote the cost before generating a video.");
+    expect(acmeMemory).not.toContain("The film has fourteen scenes.");
+    expect(acmeMemory).not.toContain("Initech scenes keep the same boy in every shot.");
+    const acmeText = (await agentOf(f, f.agent.id)).instructions;
+    expect(acmeText).toContain("- Show each take with a caption.");
+    expect(acmeText).toContain("- Acme: formal tone, short captions.");
+    expect(acmeText).not.toContain("Initech");
+    const globexText = (await agentOf(f, copyId)).instructions;
+    expect(globexText).toContain("- Initech Tower: realism first.");
+    expect(globexText).not.toContain("Acme");
 
-    // Forgotten in Unbuilt, a crossing lesson is forgotten in Zim too; a company's own fact isn't tied.
+    // Forgotten in Globex, a crossing lesson is forgotten in Acme too; a company's own fact isn't tied.
     await f.db
       .update(contextItems)
       .set({ status: "archived", updatedAt: new Date(Date.now() + 5000) })
@@ -519,19 +519,19 @@ describe("a separate operation: employees of two companies (ADR doug-0035)", () 
     await syncAll(f, copyId);
     expect(await activeOf(f, f.agent.id)).not.toContain("Always deliver the master in 4K.");
 
-    // A connection given in Zim isn't brought to Unbuilt.
-    const github = await createApiKeyConnection(connectorsOf(f), f.owner.id, zim, {
+    // A connection given in Acme isn't brought to Globex.
+    const github = await createApiKeyConnection(connectorsOf(f), f.owner.id, acme, {
       connector: "github",
       apiKey: "ghp_secret_123456",
     });
-    await grantScopes(f.db, zim, f.agent.id, [{ connectionId: github.id, scope: "github:pr.read" }]);
-    await grantScopes(f.db, zim, f.agent.id, [{ connectionId: null, scope: "wiki:read" }]);
+    await grantScopes(f.db, acme, f.agent.id, [{ connectionId: github.id, scope: "github:pr.read" }]);
+    await grantScopes(f.db, acme, f.agent.id, [{ connectionId: null, scope: "wiki:read" }]);
     await syncAll(f, f.agent.id);
-    const theirs = await listAgentScopes(f.db, unbuilt.id, copyId);
+    const theirs = await listAgentScopes(f.db, globex.id, copyId);
     expect(theirs.some((g) => g.scope === "github:pr.read")).toBe(false);
     expect(theirs.some((g) => g.connectionId === null && g.scope === "wiki:read")).toBe(true);
 
-    expect(await getSeparateOperation(f.db, f.owner.id, unbuilt.id)).toMatchObject({ on: true, sharedSignIns: [] });
-    await expect(getSeparateOperation(f.db, admin.id, unbuilt.id)).resolves.toMatchObject({ canEdit: false });
+    expect(await getSeparateOperation(f.db, f.owner.id, globex.id)).toMatchObject({ on: true, sharedSignIns: [] });
+    await expect(getSeparateOperation(f.db, admin.id, globex.id)).resolves.toMatchObject({ canEdit: false });
   });
 });

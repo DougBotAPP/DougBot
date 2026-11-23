@@ -297,20 +297,20 @@ describe("the workspace switcher's rows (the redesign's Seus workspaces)", () =>
   test("the open workspace first with its check, the others after with their counts, each saying where it lives", () => {
     const rows = switcherRows(
       [
-        group({ current: true, orgs: [org("zim", 3), org("farol")] }),
+        group({ current: true, orgs: [org("farol", 3), org("farol")] }),
         group({
           place: "https://farol.example",
           host: "farol.example",
-          email: "gabriel@outra.example",
+          email: "ana@outra.example",
           orgs: [org("ipe", 4)],
         }),
       ],
       "farol",
     );
-    // The mock's "dougbot.app · gabriel@", "dougbot.app", "farol.dougbot.app · outra conta".
+    // The mock's "dougbot.app · ana@", "dougbot.app", "farol.dougbot.app · outra conta".
     expect(rows.map((r) => [r.org.id, r.here, r.place, r.whose, r.otherAccount])).toEqual([
       ["farol", true, "dougbot.app", "ana@", false],
-      ["zim", false, "dougbot.app", null, false],
+      ["farol", false, "dougbot.app", null, false],
       ["ipe", false, "farol.example", null, true],
     ]);
   });

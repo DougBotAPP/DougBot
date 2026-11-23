@@ -2270,7 +2270,7 @@ img.ac-logo__mark {
   overflow: visible;
 }
 /* Its parts wrap whole; each opens with its "·" in a 1em lead the text column clips, so a part that starts a line
-   shows no dot ("Time Zim" / "1 membro · 13 agentes"), and one line reads "Time Zim · 1 membro · 13 agentes". */
+   shows no dot ("Café Aurora" / "1 membro · 13 agentes"), and one line reads "Café Aurora · 1 membro · 13 agentes". */
 [data-theme] .sidebar__org--head .sidebar__org-text {
   overflow: hidden;
 }

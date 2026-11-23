@@ -113,7 +113,7 @@ describe("Alterações: the clients' change requests from the portal's overview"
     expect(
       changesOf([
         {
-          client: "zim",
+          client: "aurora",
           counts: { todo: 0, doing: 0, approval: 5, adjusting: 0, approved: 6, scheduled: 1, posted: 196 },
         },
       ]),
