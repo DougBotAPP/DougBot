@@ -3,9 +3,9 @@
  * head leaning in from its bottom right corner, docs/adr/doug-0055-redesign-vidro.md) in one color: the tile's outline
  * and the head solid in it, its eyes as holes (the head and eyes are the identity's drawer's,
  * apps/mobile/src/brand/dougbot-avatar.js); the app icon
- * is the Doug's own drawing (apps/mobile/src/brand/bots.ts, the identity's code) rendered with resvg. Run by CI
+ * is the official logo too, the peek icon in color (apps/mobile/src/brand/doug-icons.js). Run by CI
  * before `tauri build` (`bun apps/desktop/scripts/icons.ts`), then `tauri icon` makes the .icns, .ico and PNG sizes
- * from a 1024 px master: app-icon.png on macOS, app-icon-tile.png on Windows and Linux (both the Doug here).
+ * from a 1024 px master: app-icon.png on macOS, app-icon-tile.png on Windows and Linux (both the peek icon).
  *
  * Outputs (all ignored by git):
  *   src-tauri/icons/tray/{idle,working,paused,offline,update,browsing,needs}.png  36×36 template images (18 pt @2x)
@@ -22,7 +22,6 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
 import { png, rounded } from "../../mobile/scripts/icon-png.mjs";
-import { svgDoBot } from "../../mobile/src/brand/bots";
 import { ICON_LOOKS, iconSvg, READY_ICONS, SHIPPED_ICON, SIDE } from "../../mobile/src/brand/doug-icons.js";
 import DougAvatar from "../../mobile/src/brand/dougbot-avatar.js";
 
@@ -223,20 +222,8 @@ function trayColorPng(): Uint8Array {
   return png(rounded(iconSvg({ ...SHIPPED_ICON, pose: "peek" })), 64);
 }
 
-/* ---------- App icon: 1024 px, the Doug's glass piece on a transparent canvas ---------- */
-
-/**
- * DougBot: the piece is its own tile (macOS icon grid), about 80% of the side with a transparent margin around.
- * The Doug's drawing spans 10..110 of its 120 viewBox, so it is scaled by `0.8 * side / 100`.
- */
-function appIconPng(S = 1024): Uint8Array {
-  const k = (S * 0.8) / 100;
-  const inner = svgDoBot({ bot: "doug", tamanho: 120, perto: false, brilho: false, id: "d" })
-    .replace(/^<svg[^>]*>/, "")
-    .replace(/<\/svg>$/, "");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}"><g transform="translate(${S / 2 - 60 * k} ${S / 2 - 60 * k}) scale(${k})">${inner}</g></svg>`;
-  return new Resvg(svg, { fitTo: { mode: "width", value: S }, font: { loadSystemFonts: false } }).render().asPng();
-}
+/** The official logo: the shipped icon in the peek pose. */
+const OFFICIAL_ICON = { ...SHIPPED_ICON, pose: "peek" as const };
 
 /* ---------- App icon (ADR 0179): the Doug's app icons (apps/mobile/src/brand/doug-icons.js) ---------- */
 
@@ -273,10 +260,11 @@ function appIcons(): {
   }
   const [shipped] = ids;
   if (!shipped) throw new Error("icons: no app icons");
-  // DougBot: the shipped icon, on every system, is the Doug's drawing.
-  dock.set(shipped, appIconPng(512));
-  window.set(shipped, appIconPng(256));
-  return { master: appIconPng(), tile: appIconPng(), dock, window };
+  // DougBot: the shipped icon, on every system, is the official logo, the peek icon (the Doug's head leaning in from
+  // the tile's bottom right corner), never the centered front head.
+  dock.set(shipped, png(macSvg(OFFICIAL_ICON), 512));
+  window.set(shipped, png(rounded(iconSvg(OFFICIAL_ICON)), 256));
+  return { master: png(macSvg(OFFICIAL_ICON), 1024), tile: png(rounded(iconSvg(OFFICIAL_ICON)), 1024), dock, window };
 }
 
 /* ---------- Write ---------- */
