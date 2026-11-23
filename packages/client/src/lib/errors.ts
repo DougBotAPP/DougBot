@@ -319,7 +319,7 @@ const KNOWN = {
   EARLY_ACCESS_OTHER_EMAIL: "auth.earlyAccess.otherEmail",
   EARLY_ACCESS_EMAIL_UNVERIFIED: "auth.earlyAccess.unverified",
   // A provider's sign-up on a closed server comes back to /login with this code.
-  SIGNUP_CLOSED: "auth.flow.closedLead",
+  SIGNUP_CLOSED: "auth.flow.closedRefused",
   // The first account of a server that waits for its owner's link: no sign-up makes it, Google's included (apps/server
   // auth.ts `OWNER_CLAIM_REQUIRED`, docs/adr/doug-0061-google-relay.md).
   OWNER_CLAIM_REQUIRED: "auth.flow.ownerWaitsLead",

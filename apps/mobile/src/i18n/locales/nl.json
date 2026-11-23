@@ -87,6 +87,14 @@
       "scan": "QR-code scannen",
       "where": "Op de computer: je foto › {{settings}} › {{pair}}",
       "email": "Inloggen met e-mail"
+    },
+    "where": {
+      "title": "Hoi. Waar staat je DougBot?",
+      "lead": "Je kunt dit later wijzigen.",
+      "cloud": "Op de server van Doug",
+      "cloudText": "De makkelijkste manier. Wij regelen alles.",
+      "own": "Ik heb mijn eigen server",
+      "ownText": "Die van je bedrijf, of een die je hebt geïnstalleerd."
     }
   },
   "org": {

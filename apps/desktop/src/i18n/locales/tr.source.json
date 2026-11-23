@@ -399,7 +399,7 @@
     "value": "Create one"
   },
   "place.title": {
-    "value": "Where will your workspace live?"
+    "value": "Where is your DougBot?"
   },
   "place.lead": {
     "value": "Your agents work wherever it is. You can change it later."
@@ -408,10 +408,16 @@
     "value": "Recommended"
   },
   "place.cloud": {
-    "value": "In the DougBot cloud"
+    "value": "On Doug's server"
   },
   "place.cloudText": {
     "value": "Always on. We take care of everything, you just use it."
+  },
+  "place.own": {
+    "value": "I have my own server"
+  },
+  "place.ownText": {
+    "value": "Your company's, or one you already installed."
   },
   "place.here": {
     "value": "On this {{device}}"
@@ -426,7 +432,7 @@
     "value": "A Mac mini or an office computer, installed once."
   },
   "place.goCloud": {
-    "value": "Continue in the cloud"
+    "value": "Continue"
   },
   "place.goHere": {
     "value": "Get this {{device}} ready"

@@ -18,6 +18,15 @@ describe("where Entrar opens", () => {
     expect(firstSignInStep({ ...plain, email: "" })).toBe("qr");
   });
 
+  test("a new phone asks where its DougBot is first, once; asked before, the QR code as always", () => {
+    expect(firstSignInStep({ ...plain, chosen: false })).toBe("where");
+    expect(firstSignInStep({ ...plain, chosen: true })).toBe("qr");
+    // Something already says where to go: no question.
+    expect(firstSignInStep({ ...plain, chosen: false, email: "ada@team.com" })).toBe("email");
+    expect(firstSignInStep({ ...plain, chosen: false, invitation: true })).toBe("email");
+    expect(firstSignInStep({ ...plain, chosen: false, start: "up" })).toBe("email");
+  });
+
   test("the e-mail first when something already says it is the way", () => {
     expect(firstSignInStep({ ...plain, start: "up" })).toBe("email");
     expect(firstSignInStep({ ...plain, email: "ada@team.com" })).toBe("email");

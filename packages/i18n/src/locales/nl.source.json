@@ -1566,10 +1566,28 @@
     "value": "Great, {{name}}. Now a password."
   },
   "auth.flow.closed": {
-    "value": "This email has no account yet."
+    "value": "I couldn't find this email here."
   },
   "auth.flow.closedLead": {
-    "value": "Sign-up is closed. Ask whoever manages your workspace for an invitation."
+    "value": "Ask someone who already uses DougBot with you for an invitation."
+  },
+  "auth.flow.closedOn": {
+    "value": "I couldn't find this email on {{server}}."
+  },
+  "auth.flow.closedOnDevice": {
+    "value": "I couldn't find this email on the DougBot on this {{device}}."
+  },
+  "auth.flow.closedOnLead": {
+    "value": "If your DougBot lives at another address, sign in there. If not, ask someone who already uses it with you for an invitation."
+  },
+  "auth.flow.otherServer": {
+    "value": "My DougBot is at another address"
+  },
+  "auth.flow.fixEmail": {
+    "value": "Fix the email"
+  },
+  "auth.flow.closedRefused": {
+    "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
   },
   "auth.flow.expired": {
     "value": "This invitation expired."

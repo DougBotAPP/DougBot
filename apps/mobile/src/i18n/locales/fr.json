@@ -87,6 +87,14 @@
       "scan": "Scanner le QR code",
       "where": "Sur l'ordinateur : votre photo › {{settings}} › {{pair}}",
       "email": "Se connecter par e-mail"
+    },
+    "where": {
+      "title": "Bonjour. Où est votre DougBot ?",
+      "lead": "Vous pourrez changer plus tard.",
+      "cloud": "Sur le serveur de Doug",
+      "cloudText": "Le plus simple. On s’occupe de tout.",
+      "own": "J’ai mon propre serveur",
+      "ownText": "Celui de votre entreprise, ou un que vous avez installé."
     }
   },
   "org": {
