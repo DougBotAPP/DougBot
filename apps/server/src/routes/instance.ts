@@ -12,11 +12,10 @@ const API = 1;
 const MIN_API = 1;
 
 /**
- * The product name the app API answers with. `agentes.chat` is what every app build before this one checks
- * (`readInstance` in `packages/client`), so a server keeps answering it: changing it here alone would make every
- * installed app refuse this server as "not a DougBot server".
+ * The product name the app API answers with. An app accepts this and the project's old name (`SERVER_NAMES` in
+ * `packages/client` `readInstance`), so a server and an app may be updated in either order.
  */
-const INSTANCE_NAME = "agentes.chat" as const;
+const INSTANCE_NAME = "dougbot" as const;
 
 const InstanceResponse = z
   .object({
