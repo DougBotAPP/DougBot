@@ -13,6 +13,7 @@ import {
   checkJevKey,
   checkRequirements,
   computerCommand,
+  computerFiles,
   computerInstall,
   computerOf,
   computerOffer,
@@ -59,8 +60,10 @@ import {
   qrCode,
   quoteEnvValue,
   type Requirement,
+  RUNNER_NAMES,
   readTailscaleStatus,
   resolveChoice,
+  runnerNamesIn,
   SIMPLE_HOME,
   SIMPLE_USER,
   secretEntries,
@@ -1502,6 +1505,22 @@ describe("the plan", () => {
     expect(skipped).toContain("usage statistics: keep what .env has (TELEMETRY=off)");
     // Without starting, the install waits for the run that starts it.
     expect(planSteps({ ...base, start: false }).some((s) => s.includes("install.sh"))).toBe(false);
+  });
+
+  test("simple mode's runner: DougBot's names, or the earlier ones where its folder already is", () => {
+    expect(runnerNamesIn("/home/dougbot", () => false)).toEqual({
+      command: "dougbot-runner",
+      dir: ".dougbot-runner",
+      bundle: "dougbot-runner.mjs",
+    });
+    expect(runnerNamesIn("/home/agentes", (p) => p === "/home/agentes/.agentes-runner").command).toBe("agentes-runner");
+    expect(computerFiles(false, "/root", "/root/x", true, RUNNER_NAMES.dougbot)).toEqual({
+      unit: "dougbot-runner",
+      service: `${SIMPLE_HOME}/.config/systemd/user/dougbot-runner.service`,
+      bundle: `${SIMPLE_HOME}/.dougbot-runner/dougbot-runner.mjs`,
+      command: `${SIMPLE_HOME}/.dougbot-runner/bin/dougbot-runner`,
+      log: null,
+    });
   });
 
   test("simple mode's user: DougBot's, or the old one where its runner already is", () => {

@@ -1040,7 +1040,7 @@ describe("Conectar uma IA: one picker, plans first", () => {
     p = await panel({ os: "linux", mode: "system" }, "Servidor");
     expect(p.dialog.textContent).toContain("Atualize o app do DougBot no Servidor para ligar daqui.");
     expect(p.dialog.textContent).toContain("Prefiro no Terminal");
-    expect(p.dialog.textContent).toContain("sudo agentes-runner tools enable codex");
+    expect(p.dialog.textContent).toContain("sudo dougbot-runner tools enable codex");
     expect(p.button("Ligar o Codex")).toBeNull();
   });
 

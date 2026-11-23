@@ -1311,7 +1311,7 @@ describe("tools on a connected machine", () => {
     await f.db.update(schema.machines).set({ os: "linux" }).where(eq(schema.machines.id, paired.machineId));
     const linux = await call(ctx, "run_code", { language: "bash", code: "ls" });
     expect(linux.content).toContain(
-      "with the button under your reply, or with `agentes-runner tools enable commands` there.",
+      "with the button under your reply, or with `dougbot-runner tools enable commands` there.",
     );
     expect(linux.content).not.toContain("--no-exec");
   });
@@ -1326,7 +1326,7 @@ describe("tools on a connected machine", () => {
     const ctx = await runCtx();
     const out = await call(ctx, "write_file", { path: "a.txt", content: "x" });
     expect(out).toMatchObject({ isError: true });
-    expect(out.content).toContain("agentes-runner update");
+    expect(out.content).toContain("dougbot-runner update");
     expect(runner.sent.filter((s) => s.type === "request")).toEqual([]);
   });
 });
@@ -2352,7 +2352,7 @@ describe("secrets for a connected machine (ADR 0027)", () => {
     const ask = { name: "NPM_TOKEN", purpose: "publicar", target: "env" };
     const old = await f.tools?.invoke(ctx, { toolUseId: "t1", name: "request_secret", input: ask });
     expect(old).toMatchObject({ type: "result", output: { isError: true } });
-    expect(old?.type === "result" && old.output.content).toContain("agentes-runner update");
+    expect(old?.type === "result" && old.output.content).toContain("dougbot-runner update");
   });
 });
 

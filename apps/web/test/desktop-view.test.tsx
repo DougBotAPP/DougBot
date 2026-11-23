@@ -1425,7 +1425,7 @@ describe("the agent's screen in the computer dialog", () => {
     expect(screen().getByText("As telas estão desligadas no Servidor de casa. Ligue lá:")).toBeTruthy();
     // A system-mode computer's settings are its administrator's.
     expect(document.querySelector(".machine-command__code")?.textContent).toBe(
-      "sudo agentes-runner tools enable desktop",
+      "sudo dougbot-runner tools enable desktop",
     );
     expect(view().getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
     cleanup();

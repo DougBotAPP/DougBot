@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, totalmem } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import {
   APP_SERVICE,
@@ -53,7 +53,6 @@ import {
   envValue,
   GUIDE_URL,
   HOST_LAUNCHD_LABEL,
-  HOST_SERVICE,
   HOST_TOKEN_FILE,
   hostState,
   httpUrlProblem,
@@ -1541,7 +1540,7 @@ async function setUpComputer(
   const files = computerFiles(computer.mac, homedir(), RUNNER_HOME, computer.simple);
   // Its unit's journal on Linux (the user unit's in simple mode), its log file on a Mac: since a time or an offset,
   // or the latest lines.
-  const unit = computer.simple ? [`_SYSTEMD_USER_UNIT=${HOST_SERVICE}.service`] : ["-u", HOST_SERVICE];
+  const unit = computer.simple ? [`_SYSTEMD_USER_UNIT=${files.unit}.service`] : ["-u", files.unit];
   const log = async (since: { at: number; offset: number } | null) =>
     files.log
       ? readFrom(files.log, since ? since.offset : null)
@@ -1584,7 +1583,8 @@ async function setUpComputer(
   }
   if (computer.kept) {
     ui.wait(`Checking ${what} as your agents' computer`);
-    const served = await fetch(`${computer.install.server}/runner/agentes-runner.mjs`, {
+    // The same file under either name: the one this computer's runner has.
+    const served = await fetch(`${computer.install.server}/runner/${basename(files.bundle)}`, {
       signal: AbortSignal.timeout(30_000),
     })
       .then((response) => (response.ok ? response.text() : null))
@@ -1592,8 +1592,8 @@ async function setUpComputer(
     const running = computer.mac
       ? succeeds("launchctl", ["print", `gui/${process.getuid?.() ?? 0}/${HOST_LAUNCHD_LABEL}`])
       : computer.simple
-        ? succeeds("systemctl", ["--user", "-M", `${SIMPLE_USER}@`, "is-active", "--quiet", HOST_SERVICE])
-        : succeeds("systemctl", ["is-active", "--quiet", HOST_SERVICE]);
+        ? succeeds("systemctl", ["--user", "-M", `${SIMPLE_USER}@`, "is-active", "--quiet", files.unit])
+        : succeeds("systemctl", ["is-active", "--quiet", files.unit]);
     const state = hostState(await log(null));
     if (computerUpToDate({ kept: true, running, state, installed: readOrNull(files.bundle), served })) {
       ui.ok(`Agents' computer: ${what}`);

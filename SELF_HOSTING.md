@@ -399,7 +399,7 @@ A failure names the check, what happened and the fix:
 | `app.config` | The app refused a value in `.env` | The values `error` names. |
 | `app.health`, `tailscale.timeout` | Something didn't answer in time (`--timeout`, 300 s by default) | `docker compose logs dougbot`, or `tailscale`. |
 | `computer` | `--computer yes` on a machine that can't be the agents' computer, said before Docker or any question: sign-up is open, a provisioner gives workspaces their computers, no root or no systemd on Linux, or it's already connected as a computer. Or one of the first two was turned on after a yes, and DougBot won't start with the token | What `fix` says, or `--computer no`. |
-| `computer.install`, `computer.off`, `computer.token` | The agents' computer didn't install or wasn't accepted (DougBot itself is up, and the result still has `url` and `appLink`) | What `fix` says, then the same command again. Its log shows its state: `journalctl -u agentes-runner` on Linux, `~/.agentes-runner/runner.log` on a Mac. On any computer you connected, `agentes-runner doctor` lists what it gives agents (connections, agent apps, toolchains, phones) and what needs you, and waits there until each is fixed. |
+| `computer.install`, `computer.off`, `computer.token` | The agents' computer didn't install or wasn't accepted (DougBot itself is up, and the result still has `url` and `appLink`) | What `fix` says, then the same command again. Its log shows its state: `journalctl -u agentes-runner` in system mode (`journalctl --user -u dougbot-runner` as the agents' user in simple mode), `~/.agentes-runner/runner.log` on a Mac. On any computer you connected, `dougbot-runner doctor` lists what it gives agents (connections, agent apps, toolchains, phones) and what needs you, and waits there until each is fixed. |
 
 </details>
 
@@ -1283,13 +1283,15 @@ makes; each agent reads only the repositories GitHub let it fetch, through an AC
 agent's checkout of it is left.
 On Tailscale, install Tailscale on it and sign in to the same tailnet first. The runner runs on
 Bun 1.3.5 or newer: the computer's own, or one the installer downloads into
-`~/.agentes-runner/runtime` and checks against the SHA-256 in the script before running it (Linux
+`~/.dougbot-runner/runtime` on Linux (`~/.agentes-runner` on a Mac, and on a computer whose runner was installed
+there before) and checks against the SHA-256 in the script before running it (Linux
 and macOS, x64 and arm64). Where it can't (another system, or no `unzip` or `python3` to unpack it),
 it falls back to Node.js 22 or newer and says what that runner lacks: the agents' desktops and the
 terminal. The installer prints a code and a link; open it signed in, confirm, and the computer joins
 your organization. Then it installs a background service
 (a systemd user unit or a launchd agent) where it can; otherwise run
-`~/.agentes-runner/bin/agentes-runner start` and keep it running. Options go after `sh -s --`:
+`~/.dougbot-runner/bin/dougbot-runner start` (on a Mac, `~/.agentes-runner/bin/dougbot-runner start`) and keep it
+running. Options go after `sh -s --`:
 `--dir <folder>` (where agents work, default `~/dougbot`), `--name <name>`, `--no-exec` (files only,
 no commands) and `--no-service`.
 
