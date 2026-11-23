@@ -26,7 +26,8 @@ export type KeyPurpose =
   | "human-pass"
   | "github-app-manifest"
   | "operator-input-digest"
-  | "portal-clients";
+  | "portal-clients"
+  | "google-relay";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));

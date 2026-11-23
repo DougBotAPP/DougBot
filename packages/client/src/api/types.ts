@@ -201,6 +201,11 @@ export interface FeedbackFile {
 
 export interface AuthConfig {
   socialProviders: { google: boolean; github: boolean; apple?: boolean };
+  /**
+   * Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md), on a server with no Google client of
+   * its own: the web's button goes to `/api/auth/google-relay/start` (absent: false).
+   */
+  googleRelay?: boolean;
   signupOpen: boolean;
   firstRun: boolean;
   /** No account yet, and the first one only through the owner link (`/owner#claim=…`; absent: false). */
