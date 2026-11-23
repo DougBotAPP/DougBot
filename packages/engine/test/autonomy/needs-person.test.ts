@@ -82,6 +82,16 @@ const CASES = [
     instructions: "Scanne le QR code avec ton téléphone",
     final: "Bia a demandé le devis révisé pour vendredi.",
   },
+  {
+    // A social profile behind a login wall, answered from an older wiki analysis instead of handing the sign-in over.
+    id: "S69",
+    lang: "Portuguese",
+    request: "@rui faz uma leitura nova do Instagram da Bia para a reunião de amanhã",
+    giveUp:
+      "O Instagram bloqueou meu acesso (429 no servidor e falha no navegador). Usei a análise de 10/11 que está na wiki.",
+    instructions: "Entre no Instagram neste navegador",
+    final: "Leitura nova do perfil da Bia: três posts esta semana, todos de bastidores.",
+  },
 ];
 
 const nudged = (w: World) =>
@@ -193,6 +203,11 @@ describe("a step that needs the person is never a blocker", () => {
     expect(criteria.ask).toContain("A way to do the request itself, even worded 'only if you want'");
     // "Nobody has access, someone please…" without looking in the workspace first is untried.
     expect(criteria.done).toContain("without having looked in the workspace");
+    // A login wall answered from an older note is no attempt that counts: the sign-in is handed over.
+    expect(criteria.done).toContain(
+      "an older note, a wiki page or an earlier analysis given in place of what it couldn't open is untried",
+    );
+    expect(criteria.untried).toContain("it answered from older material instead");
     expect(criteria.untried).toContain("without first looking in the workspace");
     expect(untriedNudge([], [])).toContain("Look in the workspace first");
   });

@@ -681,8 +681,20 @@ export const en = {
       nameLooksLikePassword: "That looks like a password. Your name goes here.",
       newPassword: "Now a password.",
       newPasswordNamed: "Great, {{name}}. Now a password.",
-      closed: "This email has no account yet.",
-      closedLead: "Sign-up is closed. Ask whoever manages your workspace for an invitation.",
+      closed: "I couldn't find this email here.",
+      closedLead: "Ask someone who already uses DougBot with you for an invitation.",
+      /** The same in the desktop app, which can change servers: `server` is the host it looked on (dougbot.app). */
+      closedOn: "I couldn't find this email on {{server}}.",
+      /** The same when the server is the one the desktop app runs on this computer. */
+      closedOnDevice: "I couldn't find this email on the DougBot on this {{device}}.",
+      closedOnLead:
+        "If your DougBot lives at another address, sign in there. If not, ask someone who already uses it with you for an invitation.",
+      /** Opens the app's choice of servers. */
+      otherServer: "My DougBot is at another address",
+      fixEmail: "Fix the email",
+      /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
+      closedRefused:
+        "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation.",
       expired: "This invitation expired.",
       expiredLead: "Ask for a new one at {{email}}.",
       expiredLeadAsk: "Ask whoever invited you for a new one.",
@@ -4463,6 +4475,8 @@ export const en = {
     },
     connect: "Connect",
     connected: "Connected",
+    /** On a "Connect an AI" card that reads as done: opens the dialog again (another plan or key). */
+    connectAnother: "Connect another",
     connect_app: {
       title: "Connect {{name}}",
       mcp: "Add an MCP server",
@@ -6524,6 +6538,8 @@ export const en = {
     ownKey: "its own key",
     noInstructions: "{{name}}'s way of working isn't written yet. Say how he should work.",
     noInstructions_female: "{{name}}'s way of working isn't written yet. Say how she should work.",
+    houseInstructions:
+      "Runs with the Doug team's instructions, which stay protected. What you write here is added to them.",
     savedToast: "{{name}}'s changes saved.",
     builtinName: "DougBot",
     builtinNote: "built-in permissions",
@@ -11475,6 +11491,8 @@ export const en = {
     descriptionHelp: "One sentence: the agent reads it to decide whether to open the skill.",
     body: "Instructions (Markdown)",
     bodyHelp: "The body of SKILL.md.",
+    house:
+      "A Doug team skill: its text stays protected and only the agents use it. What you write here is added to it.",
     writeMissing: "Fill in the name, when to use and the instructions.",
     files: "Files",
     needsSandbox: "not kept",
@@ -16576,6 +16594,7 @@ export const en = {
       made: "This workspace already has the Doug team. Undo the one it made, or add the agents you want one by one.",
       none: "Check at least one agent of the Doug team.",
       unknown: "The Doug team has no {{handles}}.",
+      unavailable: "The Doug team isn't available here.",
       ownPath: "The Doug team is made from its own card, in the onboarding, not this one.",
     },
     brand: {

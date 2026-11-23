@@ -908,6 +908,7 @@ beforeAll(async () => {
     "/waitlist/next?limit=200",
     "/early-access/invitations?limit=200",
     "/bug-invites",
+    "/bug-pulls",
     `/analytics?${days}`,
     `/analytics/connectors/github?${days}`,
     `/analytics/connectors/gmail?${days}`,

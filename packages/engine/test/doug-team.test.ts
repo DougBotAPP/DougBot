@@ -33,6 +33,8 @@ import {
   useDougTeam,
 } from "../src";
 import { SKILL_FILES } from "../src/doug-team/files.gen";
+import { agentInstructions } from "../src/doug-team/protected";
+import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /*
@@ -157,7 +159,11 @@ describe("making it", () => {
     expect(builtin).toHaveLength(1);
     expect([...agents.keys()].filter((h) => h.startsWith("doug"))).toEqual([builtin[0]?.handle ?? ""]);
     const rosa = agents.get("rosa");
-    expect(rosa?.instructions).toContain("ROSA");
+    // The template's text stays the house's (docs/adr/doug-0063-protected-house-material.md): the agent keeps its
+    // reference and nothing of the text, which only the prompt reads.
+    expect(rosa?.instructions).toBe("");
+    expect(rosa?.houseTemplate).toBe("rosa");
+    expect(agentInstructions(rosa as NonNullable<typeof rosa>)).toContain("ROSA");
 
     // A channel per HQ, each agent in its own.
     const channels = await f.db
@@ -239,7 +245,8 @@ describe("making it", () => {
       },
     );
     expect(prompt).toContain("# Your role in this workspace");
-    expect(prompt).toContain("gerente da operação");
+    // The DOUG template's own text (the tests' stand-in, docs/adr/doug-0063-protected-house-material.md §5).
+    expect(prompt).toContain(TEST_DOUG_TEAM_TEXTS.agents.doug?.slice(0, 120) ?? "missing");
 
     // Made once.
     await expect(useDougTeam(deps(), f.owner.id, f.org.id, {})).rejects.toMatchObject({ code: "doug_team.made" });

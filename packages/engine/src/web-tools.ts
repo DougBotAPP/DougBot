@@ -420,7 +420,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503 || blockedPage(text)) {
         return {
           ok: false,
-          text: `${at.host} answered ${res.status}${blockedPage(text) ? " with a captcha or a bot check" : ""}: it blocks this server. Try another source, a search, or open it in your browser if you have one.`,
+          text: `${at.host} answered ${res.status}${blockedPage(text) ? " with a captcha or a bot check" : ""}: it blocks this server. Try another source or a search, or open it in your browser if you have one: a page that needs a sign-in there (a social profile, a feed) is handed to the person at its sign-in step with browser_ask_person, never replaced by an older note about it.`,
         };
       }
       if (!res.ok) return { ok: false, text: `${at.host} answered ${res.status} for ${at.pathname}.` };

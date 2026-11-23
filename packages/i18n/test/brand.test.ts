@@ -21,6 +21,10 @@ describe("this instance's name (DougBot)", () => {
     expect(brandText("agentes.chat's servers (agentes.chat)")).toBe("DougBot's servers (DougBot)");
     expect(brandText("“agentes.chat”: `agentes.chat`")).toBe("“DougBot”: `DougBot`");
     expect(brandText("agentes.chat\nagentes.chat")).toBe("DougBot\nDougBot");
+    // The hyphenated name is a word too, and a hyphen that glues a noun on is a word a person reads (`agentes.chat-Server`).
+    expect(brandText("Setting up agentes-chat ({{version}}) ...")).toBe("Setting up DougBot ({{version}}) ...");
+    expect(brandText("{{host}} ist kein agentes.chat-Server.")).toBe("{{host}} ist kein DougBot-Server.");
+    expect(brandText("Di mana agentes.chat-mu?")).toBe("Di mana DougBot-mu?");
   });
 
   test("an address stays as written: it has to keep working", () => {
@@ -35,6 +39,7 @@ describe("this instance's name (DougBot)", () => {
       "/Applications/agentes.chat.app/Contents/MacOS/agentes-runner",
       "agentes.chat/docs/memory",
       "github.com/agentes-chat/agentes.chat/pull/148",
+      "ghcr.io/agentes-chat/speech:latest",
       "notagentes.chat",
     ])
       expect(brandText(address)).toBe(address);

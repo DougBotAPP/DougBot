@@ -77,15 +77,18 @@ import {
   isAgentesCloud,
   isBlockedAddress,
   laneLimits,
+  loadDougTeamTexts,
   memoryBudget,
   meterComposio,
   moveIssueComments,
+  protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
   relayCredentials,
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  setDougTeamTexts,
   setMessageLinkBase,
   setPlatformCapDefault,
   setRestrictionNotices,
@@ -303,6 +306,20 @@ async function boot(
     );
   }
 
+  // The Doug team's texts, kept out of the repository (docs/adr/doug-0063-protected-house-material.md): before the
+  // database steps, which turn rows made before into references to them. Without them the team is not offered.
+  if (config.DOUG_TEAM_TEXTS) {
+    try {
+      const texts = await loadDougTeamTexts(config.DOUG_TEAM_TEXTS, { token: config.DOUG_TEAM_TEXTS_TOKEN });
+      setDougTeamTexts(texts);
+      log.info("Doug team texts loaded", {
+        agents: Object.keys(texts.agents).length,
+        skills: Object.keys(texts.skills).length,
+      });
+    } catch (error) {
+      log.error("the Doug team's texts could not be read: the team is not offered", { error });
+    }
+  }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
   await prepareDatabase(database, log, config.RUN_MIGRATIONS_ON_BOOT);
   // Best effort: a replica that boots before the migrations ran (RUN_MIGRATIONS_ON_BOOT=false) still starts.
@@ -908,6 +925,9 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
     }
   }
   await ensureMessagePartitions(database.db);
+  // The Doug team's material out of rows made before it was kept by reference (docs/adr/doug-0063-protected-house-material.md).
+  const protectedNow = await protectHouseMaterial(database.db);
+  if (protectedNow.agents + protectedNow.skills > 0) log.info("house material kept by reference", protectedNow);
 }
 
 /** MillionSend (or another Resend-compatible API) when keyed, else SMTP when `SMTP_URL` is set, else only the log. */

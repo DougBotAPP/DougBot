@@ -8,8 +8,15 @@
  * and sends nothing.
  */
 import { loadConfig } from "@dougbot/config";
-import { createDatabase } from "@dougbot/db";
-import { bugInviteUrl, bugReportDesk, createBugInvites, passwordLinkByEmail, revokeBugInvites } from "@dougbot/engine";
+import { createDatabase, eq, or, schema } from "@dougbot/db";
+import {
+  adminMachineKey,
+  bugInviteUrl,
+  bugReportDesk,
+  createBugInvites,
+  passwordLinkByEmail,
+  revokeBugInvites,
+} from "@dougbot/engine";
 import { createLogger } from "./logger";
 import { prepareDatabase, startServer } from "./start";
 import { printTelemetry } from "./telemetry";
@@ -75,6 +82,35 @@ if (process.argv[2] === "bug-invites") {
   for (const m of made)
     process.stdout.write(`${bugInviteUrl(config.PUBLIC_URL, m.token)}${m.label ? `  ${m.label}` : ""}\n`);
   if (made.length > 0) process.stderr.write("Each works once, for one person, until revoked.\n");
+  await new Promise((resolve) => process.stdout.write("", resolve));
+  process.exit(0);
+}
+
+// `main.ts admin-key <workspace or computer id>` (docs/adr/doug-0064-admin-commands.md): the lines of
+// /etc/dougbot/admin.key for those computers, derived from `ADMIN_COMMAND_KEY`; each line opts one computer in.
+if (process.argv[2] === "admin-key") {
+  const id = process.argv[3] ?? "";
+  const config = loadConfig();
+  if (!config.ADMIN_COMMAND_KEY) {
+    process.stderr.write("Set ADMIN_COMMAND_KEY first.\n");
+    process.exit(1);
+  }
+  const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
+  const rows = /^[0-9a-f-]{36}$/i.test(id)
+    ? await database.db
+        .select({ id: schema.machines.id, name: schema.machines.name })
+        .from(schema.machines)
+        .where(or(eq(schema.machines.id, id), eq(schema.machines.orgId, id)))
+    : [];
+  await database.close();
+  if (rows.length === 0) {
+    process.stderr.write(`No computer here is ${id} or belongs to that workspace.\n`);
+    process.exit(1);
+  }
+  for (const row of rows) {
+    process.stderr.write(`${row.name}\n`);
+    process.stdout.write(`${row.id} ${adminMachineKey(config.ADMIN_COMMAND_KEY, row.id)}\n`);
+  }
   await new Promise((resolve) => process.stdout.write("", resolve));
   process.exit(0);
 }

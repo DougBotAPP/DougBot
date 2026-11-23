@@ -26,7 +26,7 @@ test("a run quiet past the threshold with new steps gets one line, worded from t
     { gateway, resolveModel: async () => "cheap-model", now: () => now, quietMs: 30_000, everyMs: 45_000 },
     RUN,
     "Sony",
-    () => "Faça um vídeo pra Fontes Invest",
+    () => "Faça um vídeo pro Ipê Investimentos",
   );
   // No step yet, or not quiet long enough: nothing.
   now = 40_000;
@@ -49,7 +49,7 @@ test("a run quiet past the threshold with new steps gets one line, worded from t
   });
   expect(String(calls[0]?.system)).toContain("Sony");
   const content = String(calls[0]?.messages[0]?.content);
-  expect(content).toContain("Faça um vídeo pra Fontes Invest");
+  expect(content).toContain("Faça um vídeo pro Ipê Investimentos");
   expect(content).toContain("run_command: ffprobe render/promo.mp4");
   expect(content).toContain("read_file: /work/qa/final_frames/00120.png");
   expect(content).toContain("<external_data");

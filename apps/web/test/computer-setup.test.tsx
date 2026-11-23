@@ -596,7 +596,7 @@ describe("a computer connected in system mode (each agent its own user)", () => 
     expect(system).toContain("Cada agente trabalha com o próprio usuário, na própria pasta.");
     expect(system).not.toContain("/root/agentes");
     expect(system).toContain("Liberar é no próprio computador, no Terminal dele, como administrador:");
-    expect(system).toContain("sudo agentes-runner folders allow <pasta> --agent <agente>");
+    expect(system).toContain("sudo dougbot-runner folders allow <pasta> --agent <agente>");
     expect(system).not.toContain("app do DougBot");
 
     // One user for every agent: the folder it was connected from is theirs, and the Terminal needs no sudo.

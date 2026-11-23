@@ -88,6 +88,12 @@ export const skills = pgTable(
     origin: text().notNull().default("person"),
     /** An agent-made skill's agent: the only one that may change it with `update_skill`. */
     ownerAgentId: uuid().references(() => agents.id, { onDelete: "set null" }),
+    /**
+     * The Doug team's house skill it is (`skills/<slug>`), or null. Its text is read by the server only when an agent
+     * loads it and is never stored here: `body` holds only the workspace's own additions
+     * (docs/adr/doug-0063-protected-house-material.md).
+     */
+    houseSkill: text(),
     /** A person froze it: agents can't change it and decay leaves it alone. */
     locked: boolean().notNull().default(false),
     /** "Agentes melhoram as skills sozinhos" for this skill; null: the workspace's setting. */

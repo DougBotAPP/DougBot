@@ -34,6 +34,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import { commandApproval, lonePush, pushesOwnBranches, pushThroughProxy } from "./command-gate";
 import { RUNNER_VERSION } from "./errors";
+import { RUNNER_COMMAND } from "./names";
 
 /**
  * The local `agentes` MCP server of a mission task (protocol 5, ADR 0029).
@@ -246,7 +247,7 @@ export function mcpSocketPath(home: string, platform: NodeJS.Platform = process.
   if (platform === "win32") return `\\\\.\\pipe\\agentes-runner-${id}`;
   const inHome = path.join(home, "mcp.sock");
   if (Buffer.byteLength(inHome) <= MAX_SOCKET_PATH) return inHome;
-  return path.join(tmp, `agentes-runner-${id}.sock`);
+  return path.join(tmp, `${RUNNER_COMMAND}-${id}.sock`);
 }
 
 export const newMcpToken = () => randomBytes(24).toString("base64url");
@@ -673,7 +674,7 @@ export function ipcCall(socketPath: string, req: IpcRequest, timeoutMs = MCP_CAL
     socket.on("error", () =>
       finish({
         ok: false,
-        error: "The agentes runner is not running on this computer (start it: agentes-runner start).",
+        error: `The DougBot runner is not running on this computer (start it: ${RUNNER_COMMAND} start).`,
         transient: true,
       }),
     );

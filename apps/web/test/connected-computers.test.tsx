@@ -629,7 +629,7 @@ describe("an agent's folder request in the chat (ADR 0036 §8)", () => {
   const params = {
     path: "/Users/you/Projects/loja-v5",
     computer: "MacBook do Walter",
-    command: "agentes-runner folders allow /Users/you/Projects/loja-v5 --agent ada",
+    command: "dougbot-runner folders allow /Users/you/Projects/loja-v5 --agent ada",
   };
   const post = (
     state: ReturnType<typeof seedState>,
@@ -850,7 +850,7 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     expect(grant.textContent).toContain("abra o app do DougBot nele (Preferências → Pastas).");
     expect(grant.textContent).toContain("Sem o app? No terminal do computador:");
     expect(grant.querySelector(".machine-command__code")?.textContent).toBe(
-      "agentes-runner folders allow <pasta> --agent <agente>",
+      "dougbot-runner folders allow <pasta> --agent <agente>",
     );
   });
 
@@ -864,7 +864,7 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     await open({ os: "linux", name: "Servidor", mode: "system" });
     expect(card().textContent).toContain("Prefiro no Terminal");
     expect(card().querySelector(".machine-command__code")?.textContent).toBe(
-      "sudo agentes-runner tools enable browser",
+      "sudo dougbot-runner tools enable browser",
     );
   });
 

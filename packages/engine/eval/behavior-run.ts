@@ -33,6 +33,7 @@ import {
   createFakeJudge,
   createFakeScheduleReader,
   createFindAgentToolSource,
+  createGoalToolSource,
   createHandOffToolSource,
   createIssue,
   createIssueToolSource,
@@ -441,6 +442,7 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
       createReactToolSource({ pubsub }),
       // The line before slow work (ADR 0207): listed in every run but a background one, as in production.
       createSayNowToolSource({ pubsub }),
+      createGoalToolSource(),
       createMediaToolSource({ pubsub, gifs: c.noGifs ? null : createFakeGifs() }),
       // Routine cases run in the background and speak through it, with a GIF as in production.
       createHandOffToolSource({

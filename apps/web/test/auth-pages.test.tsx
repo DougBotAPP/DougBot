@@ -299,6 +299,23 @@ describe("Entrar (e-mail primeiro)", () => {
     }
   });
 
+  test("on a server of one's own the sign-in also offers Trocar, and opens on that server's address", async () => {
+    const state = seedState({ me: null, instance: { cloud: false } });
+    await renderApp("/login", { api: authApi(ACCOUNT, { state }).api, auth: createFakeAuth().auth });
+    await settle(4);
+    const line = document.querySelector(".auth__place") as HTMLElement;
+    expect(line.textContent).toContain("Entrando em ");
+    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
+    await settle(2);
+    const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
+    expect(
+      within(sheet)
+        .getByRole("radio", { name: /No seu servidor/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect((within(sheet).getByLabelText("Endereço do servidor") as HTMLInputElement).value).not.toBe("");
+  });
+
   test("a misspelled webmail domain gets a one-click fix", async () => {
     const { api } = authApi(ACCOUNT);
     await renderApp("/login", { api, auth: createFakeAuth().auth });
@@ -555,9 +572,38 @@ describe("Criar conta (e-mail novo)", () => {
     await renderApp("/login", { api, auth: createFakeAuth().auth });
     await type("E-mail", "stranger@acme.com.br");
     await press(/^Continuar(?! com)/);
-    expect(heading()).toBe("Esse e-mail ainda não tem conta.");
-    await press("Usar outro e-mail", 2);
+    expect(heading()).toBe("Não achei esse e-mail aqui.");
+    // The page is its own server: no other one to pick here, only the e-mail to fix.
+    expect(screen().queryByRole("button", { name: "Meu DougBot fica em outro endereço" })).toBeNull();
+    await press("Corrigir o e-mail");
     expect(heading()).toBe("Oi. Qual é o seu e-mail?");
+  });
+
+  test("in the desktop app, an e-mail with no account here: the server it looked on, and the way to one's own first", async () => {
+    const asked: unknown[] = [];
+    const win = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+    win.__agentesDesktop = { version: "0.6.0", servers: true };
+    win.__TAURI_INTERNALS__ = {
+      invoke: async (_cmd: string, args: { request: { kind: string } }) => {
+        asked.push(args.request.kind);
+        return {};
+      },
+    };
+    try {
+      const { api } = authApi({ ...NEW, canSignUp: false });
+      await renderApp("/login", { api, auth: createFakeAuth().auth });
+      await type("E-mail", "stranger@acme.com.br");
+      await press(/^Continuar(?! com)/);
+      expect(heading()).toBe(`Não achei esse e-mail em ${window.location.host}.`);
+      expect(lead()).toContain("outro endereço");
+      await press("Meu DougBot fica em outro endereço");
+      expect(asked).toContain("servers");
+      await press("Corrigir o e-mail");
+      expect(heading()).toBe("Oi. Qual é o seu e-mail?");
+    } finally {
+      delete win.__agentesDesktop;
+      delete win.__TAURI_INTERNALS__;
+    }
   });
 
   test("the terms line shows only when the server has both links, and links to them", async () => {
@@ -688,7 +734,7 @@ describe("Acesso antecipado (o link do convite)", () => {
     cleanup();
     await renderApp("/login?error=SIGNUP_CLOSED&error_description=x", { api, auth: createFakeAuth().auth });
     expect(screen().getByRole("alert").textContent).toBe(
-      "O cadastro está fechado. Peça um convite a quem administra o seu workspace.",
+      "Esse e-mail ainda não tem conta aqui. Peça um convite a quem já usa o DougBot com você.",
     );
     // Nothing is wrong with a field nobody typed in.
     expect(screen().getByLabelText("E-mail").getAttribute("aria-invalid")).toBeNull();

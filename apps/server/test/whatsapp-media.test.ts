@@ -58,7 +58,7 @@ async function start() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
-  await post(event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Zim" }));
+  await post(event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
   await post(incoming("A1", { conversation: "bom dia" }));
   const chats = (await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: { id: string }[] };
   const chatId = chats.chats[0]?.id as string;

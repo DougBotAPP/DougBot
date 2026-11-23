@@ -92,6 +92,11 @@ export interface LiveVoiceDeps {
    * socket to the model opens. Absent: calls use the workspace's GPT-Live key only.
    */
   house?: { apiKey: string; media: ZimMedia; open: OpenHouseSocket } | null;
+  /**
+   * The OpenAI key the server's owner saved for voice messages (`SpeechSettings.openaiKey`): a workspace without its
+   * own GPT-Live key calls on it, so one key does both. Absent or null: only the workspace's key.
+   */
+  sharedOpenAiKey?: () => Promise<{ key: string; hint: string } | null>;
   /** One structured call to the workspace's small model, through the Model Gateway (`kind: router`); absent: names alone decide turns. */
   pickWithSmallModel?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
   /** Posts the room's notes as a person's message (`postPersonMessage`). */
@@ -136,8 +141,10 @@ export interface LiveVoiceView {
   engine: LiveVoiceEngine;
   /** What the workspace picked; null: the default (the house voice where this server has it). */
   chosenEngine: LiveVoiceEngine | null;
-  /** The workspace has its own GPT-Live key. */
+  /** GPT-Live has a key here: the workspace's own, or the voice messages' OpenAI key (`sharedKey`). */
   gptLiveKey: boolean;
+  /** The key GPT-Live uses is the voice messages' OpenAI key, set in Settings › Voice messages, not one of its own. */
+  sharedKey: boolean;
   /** The house voice, where this server has it: its price, the wallet, and the month against its limit. */
   house: HouseVoiceView | null;
   /** Its last 4 characters, for who configures the workspace. */
@@ -160,13 +167,15 @@ export async function liveVoiceView(deps: LiveVoiceDeps, userId: string, orgId: 
     .from(schema.organizationSettings)
     .where(eq(schema.organizationSettings.orgId, orgId));
   const engine = await liveVoiceEngineOf(deps, orgId);
+  const shared = row ? null : await sharedKeyOf(deps);
   return {
-    state: engine === "house" || row ? "ok" : "off",
+    state: engine === "house" || row || shared ? "ok" : "off",
     engine,
     chosenEngine: (await chosenEngineOf(deps, orgId)) ?? null,
-    gptLiveKey: Boolean(row),
+    gptLiveKey: Boolean(row || shared),
+    sharedKey: Boolean(shared),
     house: deps.house ? await houseView(deps, orgId) : null,
-    hint: row && editable ? row.hint : null,
+    hint: editable ? (row?.hint ?? shared?.hint ?? null) : null,
     editable,
     callNotes: settings?.notes ?? "",
   };
@@ -362,9 +371,15 @@ export async function removeLiveVoiceKey(deps: LiveVoiceDeps, userId: string, or
   return liveVoiceView(deps, userId, orgId);
 }
 
+/** The voice messages' OpenAI key, when the server's owner saved one; a failed read is no key. */
+async function sharedKeyOf(deps: LiveVoiceDeps) {
+  return deps.sharedOpenAiKey ? await deps.sharedOpenAiKey().catch(() => null) : null;
+}
+
 async function openKey(deps: LiveVoiceDeps, orgId: string): Promise<string> {
   const [row] = await deps.db.select().from(liveVoiceKeys).where(eq(liveVoiceKeys.orgId, orgId));
-  const key = row ? await openSecret(deps.keyWrappers, row, AAD(orgId)).catch(() => null) : null;
+  const own = row ? await openSecret(deps.keyWrappers, row, AAD(orgId)).catch(() => null) : null;
+  const key = own ?? (await sharedKeyOf(deps))?.key ?? null;
   if (!key) throw new ValidationError("This workspace has no GPT-Live key", "live_voice.off");
   return key;
 }
@@ -734,7 +749,8 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
       .select({ orgId: liveVoiceKeys.orgId })
       .from(liveVoiceKeys)
       .where(eq(liveVoiceKeys.orgId, orgId));
-    if (!key) throw new ValidationError("Update the app to call with the house voice", "live_voice.update_app");
+    if (!key && !(await sharedKeyOf(deps)))
+      throw new ValidationError("Update the app to call with the house voice", "live_voice.update_app");
   }
   if (!house && !input.sdp) return { transport: "offer" as const };
   const apiKey = house ? "" : await openKey(deps, orgId);

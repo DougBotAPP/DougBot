@@ -110,6 +110,15 @@ export const mobilePtBR = {
       where: "No computador: sua foto › {{settings}} › {{pair}}",
       email: "Entrar com e-mail",
     },
+    /** The first question on a new phone, before the QR code and the e-mail (asked once). */
+    where: {
+      title: "Oi. Onde fica o seu DougBot?",
+      lead: "Dá para trocar depois.",
+      cloud: "No servidor do Doug",
+      cloudText: "O jeito mais fácil. A gente cuida de tudo.",
+      own: "Tenho meu próprio servidor",
+      ownText: "O da sua empresa, ou um que você instalou.",
+    },
   },
   org: {
     noneTitle: "Você ainda não está em um workspace",

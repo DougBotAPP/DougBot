@@ -56,7 +56,7 @@ export const installCommand = (origin: string) =>
 
 /** Granting happens on the machine: the fallback command for people without the app. */
 export const allowFolderCommand = (path: string, handle?: string) =>
-  `agentes-runner folders allow ${shellQuote(path)}${handle ? ` --agent ${handle}` : ""}`;
+  `dougbot-runner folders allow ${shellQuote(path)}${handle ? ` --agent ${handle}` : ""}`;
 
 /**
  * Why a computer can't run its agent browser or desktop use yet, in the person's words (`machines.reasons.<code>`).
@@ -85,7 +85,7 @@ export function commandInReason(reason: string | null | undefined): string | nul
  * mode (ADR 0057).
  */
 export const toolOnCommand = (m: Pick<Machine, "mode">, tool: keyof MachineAccess["tools"]) =>
-  `${m.mode === "system" ? "sudo " : ""}agentes-runner tools enable ${tool}`;
+  `${m.mode === "system" ? "sudo " : ""}dougbot-runner tools enable ${tool}`;
 
 /** A Mac or a PC: folders and tools are allowed in the DougBot app there. Any other may be a server without it. */
 export const allowsInApp = (os: string | null | undefined) => os === "darwin" || os === "windows";

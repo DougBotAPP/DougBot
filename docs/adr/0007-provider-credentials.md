@@ -32,3 +32,12 @@
 - The budget check is not a reservation: concurrent runs of one agent can overshoot by up to one call each. A reservation (or `SELECT … FOR UPDATE` on a per-agent counter) is a follow-up if that matters.
 - A call that fails mid-stream records no usage (the provider reports usage at the end). Accepted for now.
 - Models outside the catalog are rejected at agent creation: every call must be priceable.
+
+## Addendum 2026-11-23: a key the provider refused
+
+A saved key existed or it didn't: an agent on a key its provider had stopped knowing (wrong, expired or deleted) read as having an AI. The "Conectar uma IA" card an agent offered for it reads whether its agents have an AI, so it showed as already connected, with no button, and the person had no way to the dialog from the conversation.
+
+- `provider_credentials.refused_at` (added at boot in `EXTRA_COLUMNS`): set when a call on that key gets the provider's "I don't know this key" (a 401, `keyRefusalOf` "invalid") from the Model Gateway or a refused "Testar" (`checkCredential`); cleared by a call on it that answers, a passing check, a new key (`rotateCredential`) or the same key saved again (`createCredential`). `markCredentialRefused` and `clearCredentialRefusal` in `credentials.ts`.
+- `hasModelCredential` counts a refused key as none, so `agentAiState` says `no_ai` (`no_key`) and the card keeps its button. The key itself still resolves for a call: the mark is what the screens read, never a lock.
+- No credit and no access are not marked: they are fixed at the provider with the same key, and nothing here would know when.
+- The card, once done, keeps a quiet "Conectar outra" for whoever may connect: what the server knows of a key can still be behind the provider, and the card is never a dead end.

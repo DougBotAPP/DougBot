@@ -1566,10 +1566,28 @@
     "value": "Great, {{name}}. Now a password."
   },
   "auth.flow.closed": {
-    "value": "This email has no account yet."
+    "value": "I couldn't find this email here."
   },
   "auth.flow.closedLead": {
-    "value": "Sign-up is closed. Ask whoever manages your workspace for an invitation."
+    "value": "Ask someone who already uses DougBot with you for an invitation."
+  },
+  "auth.flow.closedOn": {
+    "value": "I couldn't find this email on {{server}}."
+  },
+  "auth.flow.closedOnDevice": {
+    "value": "I couldn't find this email on the DougBot on this {{device}}."
+  },
+  "auth.flow.closedOnLead": {
+    "value": "If your DougBot lives at another address, sign in there. If not, ask someone who already uses it with you for an invitation."
+  },
+  "auth.flow.otherServer": {
+    "value": "My DougBot is at another address"
+  },
+  "auth.flow.fixEmail": {
+    "value": "Fix the email"
+  },
+  "auth.flow.closedRefused": {
+    "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
   },
   "auth.flow.expired": {
     "value": "This invitation expired."
@@ -9991,6 +10009,9 @@
   "actionCard.connected": {
     "value": "Connected"
   },
+  "actionCard.connectAnother": {
+    "value": "Connect another"
+  },
   "actionCard.connect_app.title": {
     "value": "Connect {{name}}"
   },
@@ -14745,6 +14766,9 @@
   "agent.noInstructions": {
     "value": "{{name}} has no instructions yet. Say how he should work.",
     "female": "{{name}} has no instructions yet. Say how she should work."
+  },
+  "agent.houseInstructions": {
+    "value": "Runs with the Doug team's instructions, which stay protected. What you write here is added to them."
   },
   "agent.savedToast": {
     "value": "{{name}}'s changes saved."
@@ -26696,6 +26720,9 @@
   },
   "skills.bodyHelp": {
     "value": "The body of SKILL.md."
+  },
+  "skills.house": {
+    "value": "A Doug team skill: its text stays protected and only the agents use it. What you write here is added to it."
   },
   "skills.writeMissing": {
     "value": "Fill in the name, when to use and the instructions."
@@ -39635,6 +39662,9 @@
   },
   "errors.dougTeam.unknown": {
     "value": "The Doug team has no {{handles}}."
+  },
+  "errors.dougTeam.unavailable": {
+    "value": "The Doug team isn't available here."
   },
   "errors.brand.pending": {
     "value": "Save the brand before finishing. It's the step right after the team."

@@ -816,7 +816,7 @@ describe("an iPhone at Developer Mode", () => {
     );
     expect(causes()[2]).toContain("The DougBot app on Sam's MacBook Pro is out of date.");
     expect(within(step()).getByRole("link", { name: "Download the app" }).getAttribute("href")).toContain("/download");
-    expect(step().querySelector(".dv-slow__list .machine-command__code")?.textContent).toBe("agentes-runner update");
+    expect(step().querySelector(".dv-slow__list .machine-command__code")?.textContent).toBe("dougbot-runner update");
 
     app.devices.set(devMode());
     await refetch(app.services);
@@ -1023,13 +1023,13 @@ describe("A device's page", () => {
       devices.set(list);
     });
     const line = document.querySelector(".dv-statusline__text");
-    expect(line?.textContent).toContain("Run agentes-runner doctor on it.");
-    expect(line?.querySelector("code.ac-inlinecode")?.textContent).toBe("agentes-runner doctor");
+    expect(line?.textContent).toContain("Run dougbot-runner doctor on it.");
+    expect(line?.querySelector("code.ac-inlinecode")?.textContent).toBe("dougbot-runner doctor");
     // The longest translation keeps the command whole, with its own backticks never shown.
     await showIn(app.services, "ru");
     await settle(4);
     const ru = document.querySelector(".dv-statusline__text");
-    expect(ru?.querySelector("code.ac-inlinecode")?.textContent).toBe("agentes-runner doctor");
+    expect(ru?.querySelector("code.ac-inlinecode")?.textContent).toBe("dougbot-runner doctor");
     expect(ru?.textContent).not.toContain("`");
     (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
   });

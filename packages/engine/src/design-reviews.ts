@@ -241,7 +241,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
         portal_client: {
           type: "string",
           maxLength: 60,
-          description: "The client's id at the approval portal (e.g. `lexeer`), when the piece has no task.",
+          description: "The client's id at the approval portal (e.g. `acme`), when the piece has no task.",
         },
       },
       required: ["pages"],

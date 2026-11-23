@@ -65,7 +65,7 @@ function room(options: { people?: number; next?: string | null } = {}) {
     gate: (h) => gates.push(h),
     peopleTalking: () => false,
     loudestPerson: () => "me",
-    nameOf: (who) => (who === "person:me" ? "Gabriel" : who === `agent:${ANA.id}` ? "Ana" : "Bruno"),
+    nameOf: (who) => (who === "person:me" ? "Ana" : who === `agent:${ANA.id}` ? "Ana" : "Bruno"),
     onHolder: (h) => holders.push(h),
     onLine: (l) => lines.push(l),
     onLiveCaption: () => {},

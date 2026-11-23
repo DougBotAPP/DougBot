@@ -164,9 +164,19 @@ export function ActionCard({ message }: { message: Message }) {
   const title = agents
     ? t("actionCard.connect_ai.title", { context: card.what, agents })
     : t(`connectAi.title.${card.what ?? "any"}`);
+  const open = () =>
+    connect?.open({ intent: card.what, provider: card.provider, agentIds: card.agentIds, agentId: card.agentIds[0] });
+  // "Connected" reads what the server knows: a key can still fail in a way it hasn't seen, so the dialog stays one tap
+  // away and the card is never a dead end.
   if (done) {
     return (
-      <RequestDone done label={title}>
+      <RequestDone
+        done
+        label={title}
+        action={
+          connect ? <EventPillAction onClick={open}>{t("actionCard.connectAnother")}</EventPillAction> : undefined
+        }
+      >
         {t("actionCard.connected")}: <b>{title}</b>
       </RequestDone>
     );
@@ -179,17 +189,7 @@ export function ActionCard({ message }: { message: Message }) {
       label={title}
       action={
         connect ? (
-          <EventPillAction
-            primary
-            onClick={() =>
-              connect.open({
-                intent: card.what,
-                provider: card.provider,
-                agentIds: card.agentIds,
-                agentId: card.agentIds[0],
-              })
-            }
-          >
+          <EventPillAction primary onClick={open}>
             {t("actionCard.connect")}
           </EventPillAction>
         ) : undefined

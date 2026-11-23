@@ -15,7 +15,7 @@ import { ToastHost } from "@/ui";
  */
 
 const ORG = "0198a4b2-0000-7000-8000-000000000001";
-const SUMMARY = { id: ORG, name: "Zim", permissions: ["post"] } as unknown as OrgSummary;
+const SUMMARY = { id: ORG, name: "Estúdio Farol", permissions: ["post"] } as unknown as OrgSummary;
 const AGENT = "0198a4b2-0000-7000-8000-0000000000b1";
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
@@ -86,7 +86,7 @@ const WIDGETS: Widget[] = [
       rows: [
         { text: "Pauta Five Rings", meta: "hoje", tone: "warn" },
         { text: "Fatura Connor", meta: "hoje", tone: "warn" },
-        { text: "Roteiro Lexeer", meta: "sex" },
+        { text: "Roteiro Café Aurora", meta: "sex" },
       ],
     },
     1,
@@ -175,7 +175,7 @@ const SHAPES: Widget[] = [
     {
       kind: "text",
       items: [
-        "O cliente Lexeer aprovou os três vídeos da semana.",
+        "O cliente Café Aurora aprovou os três vídeos da semana.",
         "A fatura da Connor venceu ontem e ainda não foi paga.",
         "Dois roteiros esperam a sua revisão.",
         "O post de sexta saiu no horário.",
@@ -227,7 +227,7 @@ const SHAPES: Widget[] = [
     {
       kind: "list",
       rows: [
-        { text: "Carrossel Lexeer", meta: "seg" },
+        { text: "Carrossel Café Aurora", meta: "seg" },
         { text: "Reels Five Rings", meta: "qua" },
       ],
     },
@@ -275,7 +275,7 @@ function fakeApi(): ApiClient {
   const own: Record<string, unknown> = {
     account: new Proxy(
       {
-        me: async () => ({ user: { id: "0198a4b2-0000-7000-8000-0000000000aa", name: "Gabriel" }, organizations: [] }),
+        me: async () => ({ user: { id: "0198a4b2-0000-7000-8000-0000000000aa", name: "Ana" }, organizations: [] }),
       },
       { get: (t, k) => (k in t ? t[k as keyof typeof t] : empty()) },
     ),
