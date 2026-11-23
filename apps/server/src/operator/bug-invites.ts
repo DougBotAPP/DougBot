@@ -1,4 +1,11 @@
-import { bugInviteUrl, bugReportDesk, createBugInvites, listBugInvites, revokeBugInvite } from "@dougbot/engine";
+import {
+  bugInviteUrl,
+  bugReportDesk,
+  createBugInvites,
+  listBugInvites,
+  listDeskPulls,
+  revokeBugInvite,
+} from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../http/errors";
 import { body, json } from "../routes/app/context";
@@ -57,6 +64,44 @@ export function registerOperatorBugInvites(api: OpenAPIHono, deps: OperatorDeps)
       const found = desk();
       if (!found) return noDesk(c);
       return c.json({ invites: await listBugInvites({ db }, found, config.DOUG_COMMIT || null) }, 200);
+    },
+  );
+
+  api.openapi(
+    createRoute({
+      method: "get",
+      path: "/bug-pulls",
+      tags,
+      summary: "Every pull request the bug reports' agent opened, newest first",
+      description:
+        "Read from each person's conversation with the agent (docs/adr/doug-0064-report-a-bug.md, addendum \"the owner's pull requests\"): the number, its state on GitHub, whether this server runs its merge, and whom it was for. No title: read it from GitHub.",
+      responses: {
+        200: json(
+          z
+            .object({
+              commit: z.string().nullable().openapi({ description: "The commit this server runs." }),
+              pulls: z.array(
+                z.object({
+                  number: z.number().int(),
+                  url: z.string(),
+                  state: z.enum(["open", "closed", "merged", "unknown"]),
+                  mergedAt: z.string().nullable(),
+                  deployed: z.boolean().nullable(),
+                  linkedAt: z.string(),
+                  person: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+                }),
+              ),
+            })
+            .openapi("OperatorBugPulls"),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const found = desk();
+      if (!found) return noDesk(c);
+      const commit = config.DOUG_COMMIT || null;
+      return c.json({ commit, pulls: await listDeskPulls({ db }, found, commit) }, 200);
     },
   );
 

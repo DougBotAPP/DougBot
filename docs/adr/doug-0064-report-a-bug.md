@@ -229,3 +229,10 @@ and has no invitation, or one that is spent or unknown, and `openBugReport` call
 server, opens for it: a sign-in on its way to `/reportabug` carries `reportabug` (`BUG_DESK_ACCESS`, the login and
 sign-up pages' `bugInviteAccess`) the way an early-access token rides, and `signupAdmission` admits it as `bug_desk`
 while the server keeps a desk (`SignupPolicy.bugDesk`, read on each sign-up). The account it makes is an ordinary one.
+
+## Addendum 2026-11-23: the owner's pull requests
+
+The operator's panel lists every pull request the agent opened, for anyone, with whom it was for: `GET
+/api/operator/v1/bug-pulls` (`listDeskPulls`: each member's `bugReportPulls`, without the title, which the panel reads
+from GitHub itself). Merging, closing and sending production its update are the panel's own, with its own GitHub
+token and the host's updater; this server only says what is there.

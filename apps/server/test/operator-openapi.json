@@ -1300,6 +1300,59 @@
         },
         "required": ["id", "label", "state", "createdAt", "usedAt", "revokedAt", "lastSeenAt", "person", "pulls"]
       },
+      "OperatorBugPulls": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": ["string", "null"],
+            "description": "The commit this server runs."
+          },
+          "pulls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["open", "closed", "merged", "unknown"]
+                },
+                "mergedAt": {
+                  "type": ["string", "null"]
+                },
+                "deployed": {
+                  "type": ["boolean", "null"]
+                },
+                "linkedAt": {
+                  "type": "string"
+                },
+                "person": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id", "name", "email"]
+                }
+              },
+              "required": ["number", "url", "state", "mergedAt", "deployed", "linkedAt", "person"]
+            }
+          }
+        },
+        "required": ["commit", "pulls"]
+      },
       "OperatorBugInvitesMade": {
         "type": "object",
         "properties": {
@@ -8966,6 +9019,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OperatorBugInvitesMade"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server takes no bug reports, or no invitation with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bug-pulls": {
+      "get": {
+        "tags": ["Operator"],
+        "summary": "Every pull request the bug reports' agent opened, newest first",
+        "description": "Read from each person's conversation with the agent (docs/adr/doug-0064-report-a-bug.md, addendum \"the owner's pull requests\"): the number, its state on GitHub, whether this server runs its merge, and whom it was for. No title: read it from GitHub.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorBugPulls"
                 }
               }
             }

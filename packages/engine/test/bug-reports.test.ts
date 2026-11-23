@@ -13,6 +13,7 @@ import {
   getMembership,
   hidesBugDesk,
   listBugInvites,
+  listDeskPulls,
   listDms,
   openBugReport,
   postPersonMessage,
@@ -272,6 +273,14 @@ describe('partner developers by invitation (addendum "by invitation")', () => {
     });
     list = await listBugInvites({ db: f.db, fetch: noGitHub }, desk, null);
     expect(byLabel("Zeca")).toMatchObject({ state: "producing", pulls: { opened: 1 } });
+    // The owner's list of every pull request, with whom each was for (addendum "the owner's pull requests").
+    expect(await listDeskPulls({ db: f.db, fetch: noGitHub }, desk, null)).toEqual([
+      expect.objectContaining({
+        number: 5,
+        state: "unknown",
+        person: { id: zeca.id, name: "zeca", email: zeca.email },
+      }),
+    ]);
 
     expect(await revokeBugInvite({ db: f.db }, desk, used?.id ?? "")).toEqual({ revoked: true, removed: true });
     expect(await getMembership(f.db, zeca.id, f.org.id)).toBeNull();
