@@ -53,7 +53,6 @@ import { useOrg } from "@/components/org-context";
 import { useEmojiLabels } from "@/components/Reactions";
 import { ConnectDialog, NewChatDialog, NumberDialog, useWhatsAppError } from "@/components/whatsapp/WhatsAppDialogs";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
-import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
 import { showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -123,14 +122,6 @@ function ContactWho({
       className="wa-conv__who-is"
       size="sm"
       aria-label={w.who.label}
-      // A person's mark before who they are: on a phone the mark alone (whatsapp.css), so the contact's name and
-      // number read whole; the list keeps the words.
-      renderValue={(o) => (
-        <span className="wa-who-is__value">
-          <Icon name="person" size={16} />
-          <span className="wa-who-is__label">{o.label}</span>
-        </span>
-      )}
       value={value}
       disabled={set.isPending}
       options={options}
@@ -270,21 +261,12 @@ function FileView({
     );
   }
   if (message.file && !gone && kind === "audio") {
-    return <WhatsAppVoice message={message} url={url} onGone={() => setGone(true)} />;
+    // biome-ignore lint/a11y/useMediaCaption: a voice message someone sent has no captions to offer
+    return <audio className="wa-bubble__audio" src={url} controls preload="none" onError={() => setGone(true)} />;
   }
   if (message.file && !gone && kind === "video") {
-    // In its own shape (a phone's 9:16 stands tall), played in the bubble with its controls; only its head loads first.
-    return (
-      // biome-ignore lint/a11y/useMediaCaption: a video someone sent has no captions to offer
-      <video
-        className="wa-bubble__video"
-        src={url}
-        controls
-        playsInline
-        preload="metadata"
-        onError={() => setGone(true)}
-      />
-    );
+    // biome-ignore lint/a11y/useMediaCaption: a video someone sent has no captions to offer
+    return <video className="wa-bubble__video" src={url} controls preload="none" onError={() => setGone(true)} />;
   }
   const words = (
     <>

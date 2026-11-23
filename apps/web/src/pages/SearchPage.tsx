@@ -1,6 +1,6 @@
 import type { SearchHit } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
-import { searchHitText } from "@dougbot/client/lib/message-body";
+import { hitText } from "@dougbot/client/lib/media";
 import { formatSearch, groupByChannel, SEARCH_SORTS } from "@dougbot/client/lib/search-filters";
 import { Button, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -75,15 +75,10 @@ export function SearchPage({ scope }: { scope?: string }) {
         kind === "message" ? (
           groupByChannel(list).map(([channelId, inChannel]) => {
             const place = placeOf(channelId);
-            // A group by its shown name ("Café Aurora"), as written: never its address in capitals.
-            const heading = place
-              ? place.dm
-                ? t("searchPage.dm", { name: place.name })
-                : (place.label ?? `#${place.name}`)
-              : "";
+            const heading = place ? (place.dm ? t("searchPage.dm", { name: place.name }) : `#${place.name}`) : "";
             return (
               <section key={`message-${channelId}`} className="section section--tight" aria-label={heading}>
-                <h2 className="ac-eyebrow" style={{ margin: 0, textTransform: "none", letterSpacing: "normal" }}>
+                <h2 className="ac-eyebrow" style={{ margin: 0 }}>
                   {heading}
                 </h2>
                 <List>
@@ -207,13 +202,13 @@ function HitRow({
           <ActorAvatar actor={hit.author} name={hit.author.name} size="sm" />
         </span>
         <span className="ac-mediarow__head small muted">{meta}</span>
-        <span className="ac-mediarow__body">{searchHitText(t, hit)}</span>
+        <span className="ac-mediarow__body">{hitText(t, hit)}</span>
       </span>
     ) : (
       <span className="search-hit">
         <span className="list-col">
           <span className="small muted">{meta}</span>
-          <span>{searchHitText(t, hit)}</span>
+          <span>{hitText(t, hit)}</span>
         </span>
       </span>
     );

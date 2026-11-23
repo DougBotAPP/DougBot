@@ -4,7 +4,6 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup } from "@testing-library/react";
-import { fullRequest } from "./approval-open";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -94,8 +93,7 @@ describe("an approval the agent asked for again", () => {
     const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
     await act(async () => r.sockets.last().open());
-    // The preview is on the full card behind the conversation card's "Ver antes" (docs/adr/doug-0055-redesign-vidro.md).
-    const card = await fullRequest();
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
     const preview = card.querySelector(".rq-mail") as HTMLElement;
     expect(preview.querySelector(".rq-mail__to")?.textContent).toStartWith("Para maximiliano.");
     // The markup is not the message: its words are.

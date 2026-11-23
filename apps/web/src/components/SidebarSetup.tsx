@@ -1,7 +1,6 @@
 import type { SidebarItem, SidebarPlace } from "@dougbot/client";
 import {
   useAuthConfig,
-  usePortalOverview,
   useSetSidebarItem,
   useSetSidebarToolOrder,
   useSidebarItems,
@@ -66,18 +65,6 @@ export const SIDEBAR_TOOLS = {
 
 /** Whether the server's approval portal is this workspace's (ADR 9001 §18): Portal is a tool only there. */
 export const usePortalOn = () => portalHere(useOrgIfAny()?.org, useAuthConfig().data?.approvalPortal);
-
-/**
- * A team with no client of the portal (its groups are #general and its HQs: a new workspace) shows its Time before its
- * groups (docs/adr/doug-0055-redesign-vidro.md): the team the onboarding just made is on the first screen. With
- * clients, the mock's Clientes then Time. Unknown while the clients load (the mock's order meanwhile); a read that
- * failed counts as none.
- */
-export function useTeamFirst(orgId: string, personal: boolean) {
-  const portalOn = usePortalOn();
-  const overview = usePortalOverview(orgId, !personal && portalOn);
-  return !personal && (!portalOn || overview.isError || overview.data?.clients.length === 0);
-}
 /** Whether the server generates images and videos from a credit wallet (ADR doug-0011): Mídia is a tool only there. */
 export const useMediaOn = () => useAuthConfig().data?.zimMedia === true;
 /** The workspace's tools an admin took out of the sidebar for everyone (Settings › General). */
@@ -249,7 +236,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
   const personal = isPersonal(org);
   const { data: items, refetch } = useSidebarItems(org.id);
   const save = useSetSidebarItem(org.id, personal);
-  const sections = useSectionOrder(org.id, personal, useTeamFirst(org.id, personal));
+  const sections = useSectionOrder(org.id, personal);
   const tools = useToolOrder(org.id, personal);
   const shown = toolsHere(tools.order, usePortalOn(), useHiddenTools(), useMediaOn());
   // What another device changed since this one loaded shows as the dialog opens.

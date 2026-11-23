@@ -24,7 +24,7 @@
   background: var(--side-hover);
 }
 
-html:not([data-pointer]) .vr-card:focus-visible {
+.vr-card:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

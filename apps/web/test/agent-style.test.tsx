@@ -30,8 +30,7 @@ describe("Sua conta", () => {
     const { state, org } = unpicked(seedState());
     await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(state) });
     await settle(8);
-    // Simple mode (doug-0045) named the row "Modo de uso": the same choice also sets what the screens show.
-    const group = screen().getByRole("radiogroup", { name: "Modo de uso" });
+    const group = screen().getByRole("radiogroup", { name: "Como os agentes falam com você" });
     expect(within(group).getByRole("radio", { name: "Simples" }).getAttribute("aria-checked")).toBe("true");
     await click(within(group).getByRole("radio", { name: "Técnico" }));
     expect(state.calls).toContainEqual({ method: "orgs.setAgentStyle", args: [ORG_ID, "technical"] });
@@ -39,13 +38,9 @@ describe("Sua conta", () => {
   });
 
   test("a server from before the choice shows no row", async () => {
-    // Such a server sends no `agentStyle` at all (the fake's workspace has one).
-    const state = seedState();
-    const org = state.me?.organizations[0];
-    if (org) delete org.agentStyle;
-    await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(state) });
+    await renderApp(`/org/${ORG_ID}/settings/account`, { api: createFakeApi(seedState()) });
     await settle(8);
-    expect(screen().queryByRole("radiogroup", { name: "Modo de uso" })).toBeNull();
+    expect(screen().queryByRole("radiogroup", { name: "Como os agentes falam com você" })).toBeNull();
   });
 });
 

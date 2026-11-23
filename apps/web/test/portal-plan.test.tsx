@@ -152,14 +152,13 @@ describe("the strategic schedule", () => {
     expect(card("Carrossel de receitas").dataset.stage).toBe("approved");
     expect(card("Story de enquete").dataset.stage).toBe("todo");
     const face = card("Reel do treino");
-    // The redesign's Trello card (docs/adr/doug-0055-redesign-vidro.md): its type and the team's labels as chips on
-    // top, the stage as a dot and its word, then its facts.
+    // The board's own card: its type, its stage and the team's labels as chips, then its facts.
     expect([...face.querySelectorAll(".portal-card__chips .ac-chip")].map((c) => c.textContent)).toEqual([
       "Reel",
+      "Em produção",
       "em edição",
     ]);
-    expect(face.querySelector(".plan-card__stage")?.getAttribute("data-stage")).toBe("doing");
-    expect(face.querySelector(".plan-card__stage")?.textContent).toBe("Em produção");
+    expect(face.querySelector(".portal-dot")?.getAttribute("data-stage")).toBe("doing");
     expect(face.querySelector(".portal-swatch")?.getAttribute("data-color")).toBe("yellow");
     expect([...face.querySelectorAll(".ac-factline__fact")].map((f) => f.getAttribute("title"))).toEqual([
       expect.stringMatching(/^Post: 14 de /),
@@ -174,17 +173,9 @@ describe("the strategic schedule", () => {
     expect(face.querySelector(".ac-avatar")).toBeTruthy();
   });
 
-  test("the legend in the tabs' \"···\": every stage with its name, then the team's labels", async () => {
+  test("the legend at the foot: every stage with its name, then the team's labels", async () => {
     await go(PLAN);
-    // No legend at the foot (the redesign's board has none): it opens from "···".
-    expect(within(main()).queryByRole("region", { name: "Legenda" })).toBeNull();
-    await click(
-      within(await openMenu(within(main()).getByRole("button", { name: "Mais" }))).getByRole("menuitem", {
-        name: "Legenda",
-      }),
-    );
-    await settle(4);
-    const legend = within(screen().getByRole("dialog", { name: "Legenda" })).getByRole("region", { name: "Legenda" });
+    const legend = within(main()).getByRole("region", { name: "Legenda" });
     expect([...legend.querySelectorAll(".portal-stagechip")].map((s) => s.textContent)).toEqual([
       "A produzir",
       "Em produção",
@@ -250,11 +241,7 @@ describe("the strategic schedule", () => {
   });
 
   test("Nova lista at the page's head: no card, a list made first in the schedule, which then shows", async () => {
-    // Where there are lists: the board by stage has none, so it doesn't offer one (the redesign's rule).
-    await go("portal?client=acme");
-    expect(within(main()).queryByRole("button", { name: "Nova lista" })).toBeNull();
-    cleanup();
-    const { state, router } = await go(PLAN);
+    const { state, router } = await go("portal?client=acme");
     expect(within(main()).queryByRole("button", { name: "Novo cartão" })).toBeNull();
     await click(within(main()).getByRole("button", { name: "Nova lista" }));
     const dialog = screen().getByRole("dialog", { name: "Nova lista" });
@@ -294,16 +281,7 @@ describe("the strategic schedule", () => {
 
   test("Gerenciar etiquetas: a label is created, recoloured by name and deleted", async () => {
     const { state } = await go(PLAN);
-    // From the legend, in the tabs' "···".
-    await click(
-      within(await openMenu(within(main()).getByRole("button", { name: "Mais" }))).getByRole("menuitem", {
-        name: "Legenda",
-      }),
-    );
-    await settle(4);
-    await click(
-      within(screen().getByRole("dialog", { name: "Legenda" })).getByRole("button", { name: "Gerenciar etiquetas" }),
-    );
+    await click(within(main()).getByRole("button", { name: "Gerenciar etiquetas" }));
     const dialog = screen().getByRole("dialog", { name: "Gerenciar etiquetas" });
     await act(async () =>
       fireEvent.change(within(dialog).getByRole("textbox", { name: "Nome da etiqueta" }), {
@@ -329,7 +307,7 @@ describe("the strategic schedule", () => {
 
   test("the calendar: each card on the day its post goes out, a post with no card too; then by production date", async () => {
     const { router } = await go(PLAN);
-    await click(within(main()).getByRole("radio", { name: "Calendário" }));
+    await click(within(main()).getByRole("button", { name: "Calendário" }));
     expect(router.state.location.search).toEqual({ client: "acme", tab: "plan", view: "calendar" });
     const day = (n: number) => main().querySelector(`.plan-cal__day[data-day="${thisMonth(n)}"]`) as HTMLElement;
     const chips = (n: number) => [...day(n).querySelectorAll(".plan-cal__chip")].map((c) => c.textContent);
@@ -539,57 +517,6 @@ describe("a card opened", () => {
       within(dialog).getByRole("group", { name: "Etiquetas" }).querySelector(".portal-labelchip")?.textContent,
     ).toBe("em edição");
     expect(within(dialog).getByRole("group", { name: "Checklist" }).textContent).toContain("1/2");
-  });
-
-  test("a card of the server's own portal (its id a UUID) opens by its address, and every part of it edits", async () => {
-    const UUID = "5b7c1d2e-3f40-4a51-8b62-7c83d94ea5f6";
-    const { state } = await go(`${PLAN}&card=${UUID}`, withPortal(), (portal) => {
-      fill(portal);
-      const made = portal.cards.find((c) => c.id === "c-000001");
-      if (made) made.id = UUID;
-    });
-    const dialog = screen().getByRole("dialog", { name: "Reel do treino" });
-    const sent = () => calls(state, "portal.updateCard").map((c) => [c[1], c[2]]);
-
-    // The description.
-    const part = within(dialog).getByRole("region", { name: "Descrição" });
-    await click(within(part).getByRole("button", { name: "Editar descrição" }));
-    await act(async () =>
-      fireEvent.change(within(part).getByRole("textbox", { name: "Descrição" }), { target: { value: "No estúdio." } }),
-    );
-    await click(within(part).getByRole("button", { name: "Salvar" }));
-    expect(sent().at(-1)).toEqual([UUID, { description: "No estúdio." }]);
-
-    // A date: the day it is made, picked on the calendar.
-    const produce = within(dialog).getByText("Data de produção").closest(".ac-field") as HTMLElement;
-    await click(produce.querySelector(".ac-date__trigger") as HTMLElement);
-    const day = [...document.querySelectorAll<HTMLElement>(".ac-date__grid button[aria-label]")].find((b) =>
-      / 12 de /.test(b.getAttribute("aria-label") ?? ""),
-    );
-    await click(day as HTMLElement);
-    expect(sent().at(-1)).toEqual([UUID, { produceOn: thisMonth(12) }]);
-
-    // A label put on.
-    await click(
-      within(within(dialog).getByRole("group", { name: "Etiquetas" })).getByRole("button", { name: "Etiquetas" }),
-    );
-    await click(screen().getByRole("checkbox", { name: "legenda ok" }));
-    expect(sent().at(-1)).toEqual([UUID, { labels: ["e-000001", "e-000002"] }]);
-
-    // An item added to the checklist.
-    const add = within(dialog).getByRole("textbox", { name: "Adicionar item" });
-    await act(async () => fireEvent.change(add, { target: { value: "Edição" } }));
-    await act(async () => fireEvent.keyDown(add, { key: "Enter" }));
-    await settle(4);
-    const last = sent().at(-1)?.[1] as { checklist?: { text: string }[] } | undefined;
-    expect(last?.checklist?.map((c) => c.text)).toEqual(["Roteiro", "Gravação", "Edição"]);
-
-    // A member: an agent joins the card.
-    await click(
-      within(within(dialog).getByRole("group", { name: "Membros" })).getByRole("button", { name: "Membros" }),
-    );
-    await click(screen().getByRole("checkbox", { name: /Ada/ }));
-    expect(sent().at(-1)).toEqual([UUID, { members: [ME, ADA_ID] }]);
   });
 
   test("the card is a task too: Tarefa #N beside its stage opens the task", async () => {
@@ -905,8 +832,7 @@ describe("Suas tarefas on Home", () => {
   };
 
   test("late first and standing out, then today, what comes next and what has no day; a row opens its card", async () => {
-    // What Início held is Meu Início now (docs/adr/doug-0055-redesign-vidro.md).
-    await go("dashboards/home", withPortal(), mine);
+    await go("home", withPortal(), mine);
     const section = tasks() as HTMLElement;
     expect([...section.querySelectorAll(".home-tasks__group")].map((g) => g.getAttribute("aria-label"))).toEqual([
       "Atrasadas",
@@ -933,12 +859,12 @@ describe("Suas tarefas on Home", () => {
   });
 
   test("with nothing to make it doesn't show, and neither on a server without a portal", async () => {
-    await go("dashboards/home", withPortal(), (p) => {
+    await go("home", withPortal(), (p) => {
       p.cards = [portalCard({ id: "c-00000e", client: "acme", title: "De outra pessoa", members: ["u-joao"] })];
     });
     expect(tasks()).toBeNull();
     cleanup();
-    await go("dashboards/home", seedState(), mine);
+    await go("home", seedState(), mine);
     expect(tasks()).toBeNull();
   });
 });
@@ -958,7 +884,7 @@ describe("the client's materials (ADR 9001 §20)", () => {
     await go(MATERIALS, withPortal(), withMaterials);
     expect(
       within(main())
-        .getByRole("radio", { name: /^Materiais$/ })
+        .getByRole("radio", { name: /Materiais do cliente/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
     expect(lists()).toEqual(["Acessos"]);
@@ -1018,7 +944,7 @@ describe("the client's materials (ADR 9001 §20)", () => {
 
   test("a card dragged onto the Materiais do cliente tab goes to the end of a list there", async () => {
     const { state } = await go(PLAN, withPortal(), withMaterials);
-    await dragOnto(card("Story de enquete"), tabBox(/^Materiais$/));
+    await dragOnto(card("Story de enquete"), tabBox(/Materiais do cliente/));
     const [moved] = calls(state, "portal.updateCard");
     expect(moved?.[1]).toBe("c-000003");
     const sent = moved?.[2] as { list: string; order: number };
@@ -1030,7 +956,7 @@ describe("the client's materials (ADR 9001 §20)", () => {
 
   test("with no list in the materials yet, the drop makes one, Geral, and the card goes into it", async () => {
     const { state, portal } = await go(PLAN);
-    await dragOnto(card("Story de enquete"), tabBox(/^Materiais$/));
+    await dragOnto(card("Story de enquete"), tabBox(/Materiais do cliente/));
     expect(calls(state, "portal.createList")).toEqual([[ORG_ID, "acme", "Geral", "materials"]]);
     const made = portal.lists.find((l) => l.name === "Geral");
     expect(made?.kind).toBe("materials");
@@ -1041,21 +967,21 @@ describe("the client's materials (ADR 9001 §20)", () => {
   test("a whole list dragged by its head onto the tab goes to the materials with its cards", async () => {
     const { state } = await go(PLAN, withPortal(), withMaterials);
     const head = list("Semana 09 a 13/11").querySelector(".issues-col__head") as HTMLElement;
-    await dragOnto(head, tabBox(/^Materiais$/));
+    await dragOnto(head, tabBox(/Materiais do cliente/));
     expect(calls(state, "portal.setListKind")).toEqual([[ORG_ID, "l-000002", "materials"]]);
     expect(calls(state, "portal.orderLists")).toEqual([]);
   });
 
   test("from the materials, a card dragged onto the schedule's tab goes back there", async () => {
     const { state } = await go(MATERIALS, withPortal(), withMaterials);
-    await dragOnto(card("Login do Instagram"), tabBox(/^Cronograma$/));
+    await dragOnto(card("Login do Instagram"), tabBox(/Cronograma estratégico/));
     expect((calls(state, "portal.updateCard")[0]?.[2] as { list: string } | undefined)?.list).toBe("l-000001");
   });
 
   test("on the Quadro, a team card dragged onto the tab goes to the materials", async () => {
     const { state } = await go("portal?client=acme", withPortal(), withMaterials);
     const face = within(main()).getByRole("article", { name: "Ideia solta" });
-    await dragOnto(face, tabBox(/^Materiais$/));
+    await dragOnto(face, tabBox(/Materiais do cliente/));
     expect(calls(state, "portal.updateCard")[0]?.slice(1, 2)).toEqual(["c-000004"]);
     expect((calls(state, "portal.updateCard")[0]?.[2] as { list: string } | undefined)?.list).toBe("l-0000aa");
   });
@@ -1078,148 +1004,5 @@ describe("the client's materials (ADR 9001 §20)", () => {
     await settle(4);
     expect(calls(again.state, "portal.createList")).toEqual([[ORG_ID, "acme", "Marca", "materials"]]);
     expect(lists()).toEqual(["Acessos", "Marca"]);
-  });
-});
-
-// A card carried to another week (docs/adr/doug-0057-redesign-vidro-celular.md item 9, the web as the phone): the
-// lists are weeks, so it goes out on that week's same weekday and time (`weekMoveOf`, packages/client).
-describe("a card carried to another week takes that week's date", () => {
-  // Each list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22), never its cards' dates.
-  const weeks = (portal: FakePortal) => {
-    fill(portal);
-    portal.lists = [
-      { id: "l-000001", name: "Semana 1", client: "acme", week: { from: "2026-12-03", to: "2026-12-07" } },
-      { id: "l-000002", name: "Semana 2", client: "acme", week: { from: "2026-12-10", to: "2026-12-14" } },
-      { id: "l-000003", name: "Semana 3", client: "acme", week: { from: "2026-12-17", to: "2026-12-21" } },
-    ];
-    portal.cards = [
-      portalCard({
-        id: "c-000011",
-        client: "acme",
-        title: "5 jeitos",
-        list: "l-000001",
-        order: 1,
-        date: "2026-12-05T18:00",
-      }),
-      portalCard({
-        id: "c-000012",
-        client: "acme",
-        title: "Natal no Café Aurora",
-        list: "l-000002",
-        order: 1,
-        date: "2026-12-10",
-        item: "p1",
-      }),
-      portalCard({ id: "c-000013", client: "acme", title: "Enquete", list: "l-000002", order: 2, date: "2026-12-12" }),
-      portalCard({
-        id: "c-000014",
-        client: "acme",
-        title: "Presentes",
-        list: "l-000003",
-        order: 1,
-        date: "2026-12-17",
-      }),
-      portalCard({ id: "c-000015", client: "acme", title: "Ideia solta", order: 5 }),
-    ];
-    portal.items = portal.items.map((i) => (i.id === "p1" ? { ...i, scheduledFor: "2026-12-10T12:00:00-03:00" } : i));
-  };
-  const moveTo = async (title: string, to: string) => {
-    const menu = await openMenu(within(card(title)).getByRole("button", { name: `Ações: ${title}` }));
-    await click(within(menu).getByRole("menuitem", { name: `Mover para ${to}` }));
-  };
-  test("each list's head says its own week; a card a week on keeps weekday and time, with Desfazer", async () => {
-    const { state } = await go(PLAN, withPortal(), weeks);
-    expect(list("Semana 2").textContent).toContain("10–14 dez");
-    await moveTo("5 jeitos", "Semana 2");
-    const [moved] = calls(state, "portal.updateCard");
-    expect(moved?.[1]).toBe("c-000011");
-    expect(moved?.[2]).toMatchObject({ list: "l-000002", date: "2026-12-12T18:00" });
-    expect(document.body.textContent).toContain("Data movida para 12/12");
-    await click(screen().getByRole("button", { name: "Desfazer" }));
-    expect(calls(state, "portal.updateCard")[1]?.[2]).toEqual({ list: "l-000001", order: 1, date: "2026-12-05T18:00" });
-  });
-
-  test("QA's repro: Natal, already with the client, says it keeps its date; then Enquete into Semana 3 still moves", async () => {
-    const { state } = await go(PLAN, withPortal(), weeks);
-    await moveTo("Natal no Café Aurora", "Semana 3");
-    const natal = calls(state, "portal.updateCard")[0]?.[2] as Record<string, unknown>;
-    expect(natal.list).toBe("l-000003");
-    expect("date" in natal).toBe(false);
-    expect(document.body.textContent).toContain("Já está com o cliente: a data continua 10/12");
-    // Its date falls outside Semana 3, and the card says so; the list's head keeps its own week.
-    expect(card("Natal no Café Aurora").textContent).toContain("fora da semana");
-    // In the theme's attention colour with its small icon, as on the phone.
-    const mark = card("Natal no Café Aurora").querySelector('[data-fact="outside"]');
-    expect(mark?.getAttribute("data-tone")).toBe("attention");
-    expect(mark?.querySelector("svg")).toBeTruthy();
-    expect(list("Semana 3").textContent).toContain("17–21 dez");
-    await moveTo("Enquete", "Semana 3");
-    expect(calls(state, "portal.updateCard").at(-1)?.[2]).toMatchObject({ list: "l-000003", date: "2026-12-19" });
-  });
-
-  test("Desfazer after a card that kept its date puts it back in its list, its date untouched", async () => {
-    const { state } = await go(PLAN, withPortal(), weeks);
-    await moveTo("Natal no Café Aurora", "Semana 3");
-    await click(screen().getByRole("button", { name: "Desfazer" }));
-    expect(calls(state, "portal.updateCard")[1]?.[2]).toEqual({ list: "l-000002", order: 1 });
-  });
-
-  test("a card with no date takes the list's own first working day: Semana 2's Thursday, not the calendar Monday", async () => {
-    const { state } = await go(PLAN, withPortal(), weeks);
-    await moveTo("Ideia solta", "Semana 2");
-    expect(calls(state, "portal.updateCard")[0]?.[2]).toMatchObject({ list: "l-000002", date: "2026-12-10" });
-  });
-
-  test("a card moved inside its own week's list keeps its date", async () => {
-    const { state } = await go(PLAN, withPortal(), weeks);
-    const face = card("Natal no Café Aurora");
-    face.focus();
-    await key(face, " ");
-    await key(document.activeElement ?? face, "ArrowDown");
-    await key(document.activeElement ?? face, " ");
-    const sent = calls(state, "portal.updateCard").at(-1)?.[2] as Record<string, unknown>;
-    expect(sent.list).toBe("l-000002");
-    expect("date" in sent).toBe(false);
-  });
-
-  test("Nova lista with a week, on an older portal that keeps none: the list is made and the page says so", async () => {
-    const { state } = await go(PLAN, withPortal(), (portal) => {
-      weeks(portal);
-      portal.noWeeks = true;
-    });
-    await click(within(main()).getByRole("button", { name: "Nova lista" }));
-    const dialog = screen().getByRole("dialog", { name: "Nova lista" });
-    await act(async () =>
-      fireEvent.change(within(dialog).getByRole("textbox", { name: "Nome da lista" }), {
-        target: { value: "Semana 4" },
-      }),
-    );
-    const [from, to] = Array.from(dialog.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
-    if (!from || !to) throw new Error("no week fields");
-    await act(async () => fireEvent.change(from, { target: { value: "2026-12-24" } }));
-    await act(async () => fireEvent.change(to, { target: { value: "2026-12-28" } }));
-    await click(within(dialog).getByRole("button", { name: "Nova lista" }));
-    await settle(6);
-    expect(calls(state, "portal.createList")).toEqual([
-      [ORG_ID, "acme", "Semana 4", { from: "2026-12-24", to: "2026-12-28" }],
-    ]);
-    expect(document.body.textContent).toContain("O portal de aprovação conectado não guarda a semana das listas");
-  });
-
-  test("a list's week is set from its menu: two days, seven at most", async () => {
-    const { state } = await go(PLAN, withPortal(), weeks);
-    const menu = await openMenu(within(list("Semana 1")).getByRole("button", { name: "Ações: Semana 1" }));
-    await click(within(menu).getByRole("menuitem", { name: "Semana da lista" }));
-    const dialog = screen().getByRole("dialog");
-    const [from, to] = within(dialog).getAllByDisplayValue(/2026-12-0/) as HTMLInputElement[];
-    if (!from || !to) throw new Error("no dates");
-    await act(async () => fireEvent.change(to, { target: { value: "2026-12-20" } }));
-    expect(dialog.textContent).toContain("no máximo 7 dias");
-    await act(async () => fireEvent.change(to, { target: { value: "2026-12-08" } }));
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    expect(calls(state, "portal.setListWeek")[0]?.slice(1)).toEqual([
-      "l-000001",
-      { from: "2026-12-03", to: "2026-12-08" },
-    ]);
   });
 });

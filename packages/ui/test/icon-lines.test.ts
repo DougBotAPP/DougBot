@@ -40,10 +40,6 @@ const PLACED_BY_HAND: Record<string, string> = {
     "menu items are one line (no wrapping) of 14px text on their own 20px line, which the 16px icon sits on",
   "apps/web/src/components/import-flow.css .imp-row__mark":
     "an import plan row's 18px check column centres on the row's 26px lead tile (.imp-row__lead), not on its text",
-  "apps/web/src/pages/onboarding/company-step.css .onb-company__drop-mark":
-    "the upload tile is a grid cell beside a title and a paragraph (not a row's lead), its box 1px down to the title's line",
-  "apps/web/src/components/video-review/review-rounds.css .rr-notice .ac-icon":
-    "a 14px glyph inside a sentence of small text, among its words (no row of its own): it sits on their baseline",
 };
 
 /** Where the opening tag that starts at `start` ends: braces are skipped, so an `=>` in an attribute doesn't end it. */
@@ -140,8 +136,8 @@ describe("an icon before text sits on the text's first line", () => {
       all
         .filter((e) => e.classes.includes("ac-iconline"))
         .flatMap((e) => e.classes)
-        // Utilities (`small`, `muted`, the kit's link style `ac-link`) go with any row.
-        .filter((c) => c !== "ac-iconline" && c !== "ac-link" && /[-_]/.test(c)),
+        // Utilities (`small`, `muted`) go with any row.
+        .filter((c) => c !== "ac-iconline" && /[-_]/.test(c)),
     );
     const bare = all.filter(
       (e) => !e.classes.includes("ac-iconline") && e.classes.some((c) => rows.has(c)) && LEADS_WITH.test(e.body),
@@ -249,8 +245,7 @@ describe("a picture beside lines, a bubble beside a face, a row of actions", () 
       all
         .filter((e) => e.classes.includes("ac-iconline") || e.classes.includes("ac-faceline"))
         .flatMap((e) => e.classes)
-        // The kit's link style (`ac-link`) is a utility that goes with any row, as in the test above.
-        .filter((c) => c !== "ac-iconline" && c !== "ac-faceline" && c !== "ac-link" && /[-_]/.test(c)),
+        .filter((c) => c !== "ac-iconline" && c !== "ac-faceline" && /[-_]/.test(c)),
     );
     const rules = await allRules();
     const recentred = rules.filter(([file, selector, body]) => {

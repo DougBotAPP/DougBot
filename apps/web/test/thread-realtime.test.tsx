@@ -227,13 +227,12 @@ describe.each(["panel", "page"] as const)("%s", (surface) => {
     await act(async () => fireEvent.change(box, { target: { value: "@ada olha aqui" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     await settle(3);
-    // Her quiet line under the thread's last message (docs/adr/doug-0055-redesign-vidro.md), there and only there.
-    const lines = () => [...document.querySelectorAll(".vd-inl__text")].map((b) => b.textContent).filter(Boolean);
-    expect(view.querySelector(".vd-inl__text")?.textContent).toBe("Ada · Pensando");
-    expect(lines()).toEqual(["Ada · Pensando"]);
+    const bars = () => [...document.querySelectorAll(".ac-typing__text")].map((b) => b.textContent).filter(Boolean);
+    expect(view.querySelector(".ac-typing__text")?.textContent).toBe("Ada pensando…");
+    expect(bars()).toEqual(["Ada pensando…"]);
     await event(socket, { type: "agent.thinking", runId: "run-a", agentId: ADA_ID, threadId: "m-1" });
     await settle(3);
-    expect(lines()).toEqual(["Ada · Pensando"]);
+    expect(bars()).toEqual(["Ada pensando…"]);
   });
 
   test("a receipt on a reply follows the router", async () => {
@@ -247,7 +246,7 @@ describe.each(["panel", "page"] as const)("%s", (surface) => {
   });
 });
 
-test("a run already live when the panel opens: the panel's line says it works, and none of its words", async () => {
+test("a run already live when the panel opens: the panel's bar says it works, and none of its words", async () => {
   const state = seedState();
   const api = createFakeApi(state);
   const run = { runId: "run-a", agentId: ADA_ID, threadId: "m-1" };
@@ -259,7 +258,7 @@ test("a run already live when the panel opens: the panel's line says it works, a
   await settle(2);
   const side = await openPanel();
   expect(side.textContent).not.toContain("ja escrevendo");
-  expect(side.querySelector(".vd-inl__text")?.textContent).toContain("Ada");
+  expect(side.querySelector('.ac-typing[data-active="true"]')?.textContent).toContain("Ada");
 });
 
 test("the panel closed while a run works: reopened, its message once, whole", async () => {
@@ -275,7 +274,7 @@ test("the panel closed while a run works: reopened, its message once, whole", as
   await act(async () => fireEvent.click(within(side).getByRole("button", { name: "Fechar a thread" })));
   await settle(3);
   const open1 = await openPanel();
-  expect(open1.querySelector(".vd-inl__text")?.textContent).toContain("Ada");
+  expect(open1.querySelector('.ac-typing[data-active="true"]')?.textContent).toContain("Ada");
   await act(async () => fireEvent.click(within(open1).getByRole("button", { name: "Fechar a thread" })));
   await settle(3);
   const m = reply("r-1", "antes de fechar depois de fechar, salvo", {

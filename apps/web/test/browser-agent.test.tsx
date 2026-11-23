@@ -112,7 +112,7 @@ async function dialogOf(s: Setup) {
 describe("the agent's computer without screens (a Mac): its browser's page, in the dialog", () => {
   test("whoever may watch it gets one entry and the DM's Computador; a member who may not gets neither", async () => {
     const admin = await setup();
-    await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, admin);
+    await open(`/org/${ORG_ID}/agents/${ADA_ID}`, admin);
     const row = entry() as HTMLElement;
     expect(row.textContent).toContain("Disponível · ninguém usando agora");
     // The entry never opens a stream: no picture, no viewer counted.
@@ -130,7 +130,7 @@ describe("the agent's computer without screens (a Mac): its browser's page, in t
     cleanup();
 
     const member = await setup({ as: "member" });
-    await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, member);
+    await open(`/org/${ORG_ID}/agents/${ADA_ID}`, member);
     expect(entry()).toBeNull();
     cleanup();
     await open(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, member);
@@ -140,7 +140,7 @@ describe("the agent's computer without screens (a Mac): its browser's page, in t
 
   test("Abrir shows the page live; a closed browser keeps its sign-ins; Assumir opens it and the address bar a site", async () => {
     const s = await setup({ sites: ["loja.example.com"] });
-    const { push } = await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, s);
+    const { push } = await open(`/org/${ORG_ID}/agents/${ADA_ID}`, s);
     await click(within(entry() as HTMLElement).getByRole("button", { name: "Abrir" }));
     expect(dialog()).toBeTruthy();
     await push(frame());
@@ -210,7 +210,7 @@ describe("the agent's computer without screens (a Mac): its browser's page, in t
   test("a request for me: the entry says so with Ajudar, which takes it and opens the page in my control", async () => {
     const s = await setup();
     s.browser.handoffs.set("h-ask", ask());
-    await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, s);
+    await open(`/org/${ORG_ID}/agents/${ADA_ID}`, s);
     const row = entry() as HTMLElement;
     expect(row.dataset.tone).toBe("warn");
     expect(row.textContent).toContain("Precisa de você · Entrar no Stripe · 8 min");
@@ -228,7 +228,7 @@ describe("the agent's computer without screens (a Mac): its browser's page, in t
   test("a request for someone else names them; Help stays for whoever may take it", async () => {
     const s = await setup();
     s.browser.handoffs.set("h-ask", ask({ requestedForUserId: "u-joao" }));
-    const { push } = await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, s);
+    const { push } = await open(`/org/${ORG_ID}/agents/${ADA_ID}`, s);
     const row = entry() as HTMLElement;
     expect(row.textContent).toContain("Esperando João · Entrar no Stripe · 8 min");
     await click(within(row).getByRole("button", { name: "Abrir" }));
@@ -246,7 +246,7 @@ describe("the agent's computer without screens (a Mac): its browser's page, in t
     const s = await setup();
     const held = ask({ kind: "takeover", status: "active", controllerUserId: "u-joao", expiresAt: null });
     s.browser.handoffs.set(held.id, held);
-    const { push } = await open(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, s);
+    const { push } = await open(`/org/${ORG_ID}/agents/${ADA_ID}`, s);
     expect((entry() as HTMLElement).textContent).toContain("João está usando");
     await click(within(entry() as HTMLElement).getByRole("button", { name: "Abrir" }));
     await push({

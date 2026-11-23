@@ -7,7 +7,6 @@ import { openTarget, targetPath } from "@dougbot/client/lib/notifications";
 import { clipWhole } from "@dougbot/ui/clip";
 import type { i18n as I18n, TFunction } from "i18next";
 import { useEffect } from "react";
-import { STORAGE_KEYS } from "./storage";
 import type { DesktopServerWorkspaces } from "./workspaces";
 
 /**
@@ -211,21 +210,7 @@ const invoke = <T>(request: Record<string, unknown>): Promise<T> => {
 export function pageReady() {
   const tauri = (window as { __TAURI_INTERNALS__?: { invoke?: Invoke } }).__TAURI_INTERNALS__;
   if (!inDesktopApp() || typeof tauri?.invoke !== "function") return;
-  void tauri.invoke("page_ready", { theme: themeChoice() }).catch(() => {});
-}
-
-/**
- * The person's theme as they chose it ("light", "dark" or "system"; DougBot opens dark when nothing was chosen): the
- * app keeps it, so its window and its cover open in it next time, not only in the system's (apps/desktop cover.rs).
- */
-function themeChoice(): "light" | "dark" | "system" {
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem(STORAGE_KEYS.theme);
-  } catch {
-    // No storage (a private window): the default.
-  }
-  return saved === "light" || saved === "system" ? saved : "dark";
+  void tauri.invoke("page_ready", {}).catch(() => {});
 }
 
 /** `pageReady` once the screen just rendered is on the glass (two frames on): a first screen's mount effect. */

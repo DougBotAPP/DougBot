@@ -196,7 +196,7 @@ test("the agent's browser: which profile Ada uses, the default tagged, and a mem
     machine: { id: s.machine.id, name: "Servidor" },
     profileId: "p-busy",
   });
-  await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api: s.api });
+  await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: s.api });
   await settle(8);
   await click(screen().getByRole("button", { name: "Mudar o navegador" }));
   const d = screen().getByRole("dialog", { name: "A Ada pode navegar em sites?" });
@@ -247,7 +247,7 @@ test.each([
     machine: { id: s.machine.id, name: "Servidor" },
     profileId: null,
   });
-  await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api: s.api });
+  await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: s.api });
   await settle(8);
   await click(screen().getByRole("button", { name: "Mudar o navegador" }));
   const d = screen().getByRole("dialog", { name: "A Ada pode navegar em sites?" });

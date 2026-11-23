@@ -242,7 +242,7 @@ describe("the other places a plan is chosen", () => {
   });
 
   test("Quem pensa: why and the plans page on its first screen and in Trocar de conta, the key closed, no plan to pick", async () => {
-    await open("owner", `/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`);
+    await open("owner", `/org/${ORG_ID}/agents/${ADA_ID}`);
     const d = await brainDialog("Quem pensa pela Ada");
     expect(shownText(d)).toContain(WHY);
     expect(buttonNamed(d, PAY)).not.toBeNull();

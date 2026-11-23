@@ -187,15 +187,18 @@ describe("the first-run checklist", () => {
     expect(within(dialog).queryByRole("button", { name: "Cancelar" })).toBeNull();
   });
 
-  test("complete: Tudo pronto, then how agents talk, and no ready-made asks (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+  test("complete: Tudo pronto, then how agents talk, and the asks that go to Doug", async () => {
     const state = withRightHand(seedState(), { setup: { role: null, done: ["apps"] } });
     state.aiStatus = { any: true, agents: [{ agentId: LODI_ID, state: "ready" }] };
     if (state.me?.organizations[0]) state.me.organizations[0].agentStyle = null;
     await openDm(state);
     expect(card().getAttribute("aria-label")).toBe("Tudo pronto.");
     expect(screen().getByText("Como prefere que eu fale com você?")).toBeTruthy();
-    expect(card().textContent).not.toContain("Agora me peça algo:");
-    expect(within(card()).queryByRole("button", { name: "Quem do time cuida do quê?" })).toBeNull();
+    expect(card().textContent).toContain("Agora me peça algo:");
+    await click(within(card()).getByRole("button", { name: "Quem do time cuida do quê?" }), 10);
+    expect(calls(state, "chat.post").map((c) => (c.args[2] as { body: string }).body)).toEqual([
+      "Quem do time cuida do quê?",
+    ]);
   });
 
   test("complete before the team answered anything: how agents talk waits, so it never stands beside the first task", async () => {

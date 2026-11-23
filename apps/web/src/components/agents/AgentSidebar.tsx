@@ -29,7 +29,6 @@ import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { siteHost } from "@dougbot/client/lib/secret-requests";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, ComputerPortrait, GroupHeading, Icon, InfoHint, PresenceBadge, Switch } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -57,7 +56,6 @@ import { useToast } from "@/lib/toast";
 import { hasFired, routineTitle, useRoutineControls, useWhen } from "@/pages/RoutinesPage";
 import { useStreams } from "@/realtime/context";
 import "./agent-sidebar.css";
-import { RunPane } from "./RunPane";
 
 /** While the sidebar shows, whether its screen started or stopped is asked again this often. */
 const STATUS_POLL_MS = 30_000;
@@ -68,16 +66,7 @@ const ROWS = 3;
  * routines, how it thinks and its recent tasks, in one scroll. What the viewer may not see isn't drawn: without the
  * details (`seesDetails`), only its head. `onClose`: it floats over the chat, as the app's panels do.
  */
-export function AgentSidebar({
-  agent,
-  onClose,
-  channelId,
-}: {
-  agent: Agent;
-  onClose?: () => void;
-  /** The conversation beside it: the pane shows its run (Agora), the agent's screen (Tela) and files (Arquivos). */
-  channelId?: string;
-}) {
+export function AgentSidebar({ agent, onClose }: { agent: Agent; onClose?: () => void }) {
   const { t } = useTranslation();
   const mineHint = useRightHandMineHint(agent);
   const body = (
@@ -100,31 +89,14 @@ export function AgentSidebar({
       )}
     </ErrorBoundary>
   );
-  // The redesign's right pane (docs/adr/doug-0055-redesign-vidro.md): Agora / Tela / Arquivos over the agent's page.
-  const pane = channelId ? (
-    <RunPane
-      agent={agent}
-      channelId={channelId}
-      idle={body}
-      screen={
-        isRightHand(agent) || !seesDetails(agent) ? (
-          <p className="vd-muted">{t("places.run.noScreen")}</p>
-        ) : (
-          <ComputerSection agent={agent} />
-        )
-      }
-    />
-  ) : (
-    body
-  );
   if (!onClose) {
     return (
       <aside className="members-side dm-side" aria-label={t("agentSide.label")}>
-        <div className="dm-side__scroll">{pane}</div>
+        <div className="dm-side__scroll">{body}</div>
       </aside>
     );
   }
-  return <FloatingSide onClose={onClose}>{pane}</FloatingSide>;
+  return <FloatingSide onClose={onClose}>{body}</FloatingSide>;
 }
 
 function FloatingSide({ onClose, children }: { onClose: () => void; children: ReactNode }) {
@@ -200,7 +172,7 @@ function AgentHead({ agent }: { agent: Agent }) {
           <AgentAvatar agentId={agent.id} name={agent.name} size="lg" />
         </OpensAgent>
       </span>
-      <h2 className="dm-side__name">{shownName(agent.name)}</h2>
+      <h2 className="dm-side__name">{agent.name}</h2>
       <p className="dm-side__role">{role}</p>
       {line ? (
         <StatusLine {...line} className="dm-side__status" />

@@ -2,7 +2,6 @@ import type { Routine, Team, TeamAgent } from "@dougbot/client";
 import { useAgentGroups, useApprovals, useProposeChannelMove, useRoutines } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import { mapColumns, mayReportTo, sharedSupervisor, supervisorOf, supervisors } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import { Button, EmptyState, HintLine, Icon } from "@dougbot/ui";
@@ -468,7 +467,7 @@ function MapCard({
       >
         <AgentAvatar agentId={agent.id} name={agent.name} size="md" />
         <span className="team-node__text">
-          <b className={agent.role ? "ac-captop" : undefined}>{shownName(agent.name)}</b>
+          <b className={agent.role ? "ac-captop" : undefined}>{agent.name}</b>
           {agent.role && <span className="muted">{agent.role}</span>}
         </span>
       </Link>

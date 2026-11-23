@@ -7,7 +7,7 @@ import { setClientProductName } from "@dougbot/i18n/brand";
 import { Logo } from "@dougbot/ui";
 import { act, cleanup, render } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, settle } from "./render";
+import { renderApp, screen, settle } from "./render";
 
 /**
  * A server deployed for one client (ADR doug-0032): the name it sets at boot stays while `me` and the instance are
@@ -25,8 +25,6 @@ afterEach(() => {
 const EXAMPLE = { name: "Padaria Aurora", accent: "#C2410C" };
 const styled = () => document.documentElement.style.getPropertyValue("--client-accent");
 const marked = () => document.documentElement.hasAttribute("data-client-accent");
-/** The product's name on top of the sidebar: the brand block's first line ("DougBot" over the workspace's name). */
-const productLine = () => document.querySelector(".sidebar .vd-wspill .vd-wspill__text b")?.textContent ?? "";
 
 describe("a client's name and color in the web app (ADR doug-0032)", () => {
   test("the name the boot set is not cleared before the answers arrive, and arrives with the color", async () => {
@@ -42,10 +40,8 @@ describe("a client's name and color in the web app (ADR doug-0032)", () => {
     // themes itself reads it too (doug.css).
     expect(styled()).toBe(EXAMPLE.accent);
     expect(marked()).toBe(true);
-    // And the name reads as the client's, not the build's: the product's name over the workspace's on top of the
-    // sidebar (docs/adr/doug-0055-redesign-vidro.md, the workspace switcher).
-    expect(productLine()).toStartWith(EXAMPLE.name);
-    expect(productLine()).not.toContain("DougBot");
+    // And the name reads as the client's, not the build's.
+    expect(screen().queryAllByRole("img", { name: EXAMPLE.name }).length).toBeGreaterThan(0);
   });
 
   test("a server with no client paints no color and keeps the build's name", async () => {
@@ -54,7 +50,7 @@ describe("a client's name and color in the web app (ADR doug-0032)", () => {
     expect(styled()).toBe("");
     // No mark: a nested `[data-theme]` keeps the green of its own theme (doug.css).
     expect(marked()).toBe(false);
-    expect(productLine()).toStartWith("DougBot");
+    expect(screen().queryAllByRole("img", { name: "DougBot" }).length).toBeGreaterThan(0);
   });
 });
 

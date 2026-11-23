@@ -40,18 +40,11 @@ test("what ships keeps dark's chosen press visible, the ready line apart from th
   expect(darkPress.map((l, i) => l.alpha >= 3 * (lightPress[i]?.alpha ?? 1))).toEqual([true, true]);
   expect(last(light, "--chosen-bg")).toBe("var(--sunken)");
   expect(lightPress.map((l) => +l.alpha.toFixed(2))).toEqual([0.16, 0.12]);
-  // Only the two theme blocks give the face, then DougBot's look (doug.css) its own identity's for both: no later rule
-  // hands dark light's again.
-  const giving = [...shipped.matchAll(/([^{}]+)\{[^{}]*--chosen-bg:([^;}]*)/g)].map((m) => [
+  // Only the two theme blocks give the face: no later rule hands dark light's again.
+  const giving = [...shipped.matchAll(/([^{}]+)\{[^{}]*--chosen-bg:/g)].map((m) =>
     (m[1] ?? "").replace(/\s+/g, "").replace(/"/g, ""),
-    (m[2] ?? "").trim(),
-  ]);
-  expect(giving.map(([selector]) => selector)).toEqual([
-    ":root,[data-theme=light]",
-    "[data-theme=dark]",
-    ":root,[data-theme]",
-  ]);
-  expect(giving.at(-1)?.[1]).toBe("var(--db-palco-4)");
+  );
+  expect(giving).toEqual([":root,[data-theme=light]", "[data-theme=dark]"]);
 
   // The computer ready, in a plan's panel: a group of its own over a hairline edge to edge. Its zero margin comes
   // after every margin a panel's note gets, @supports blocks included, so the account's words keep the group's gap.

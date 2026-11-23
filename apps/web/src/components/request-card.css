@@ -498,21 +498,11 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   color: var(--faint);
   white-space: nowrap;
 }
-/* The time left in line here: a thin smooth track in the ink's silver (docs/adr/doug-0055-redesign-vidro.md). */
-.rq-fuse {
-  position: relative;
-  flex: none;
+/* The fuse in line here, not along a card's edge. */
+.rq__end .ac-expiry-fuse {
+  position: static;
   width: 72px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--vd-hair, var(--line));
-  overflow: hidden;
-}
-.rq-fuse > i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--vd-ink-3, var(--faint));
+  height: 4px;
 }
 
 /*

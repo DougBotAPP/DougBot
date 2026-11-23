@@ -36,7 +36,6 @@ import { pendingOnAgent } from "@dougbot/client/lib/proposals";
 import { isAuto } from "@dougbot/client/lib/providers";
 import { type RepoChoice, repoChoiceOf, repoListOf, reposText } from "@dougbot/client/lib/repos";
 import { isRightHand, tellsNameStory } from "@dougbot/client/lib/right-hand";
-import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   Button,
@@ -189,9 +188,8 @@ export function AgentPage(props: AgentPageProps) {
   }
   if (!seesDetails(agent)) return <AgentPublicCard agent={agent} />;
   // As it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now and its day; Ajustes holds the rest.
-  // With Modo Dev on the right hand keeps its own page; in simple mode it has the mock's profile like every agent
-  // (docs/adr/doug-0055-redesign-vidro.md).
-  if (props.tab === undefined && (!isRightHand(agent) || !showsAdvanced(org)))
+  // The right hand keeps its own page.
+  if (props.tab === undefined && !isRightHand(agent))
     return (
       <AgentFront
         key={agent.id}

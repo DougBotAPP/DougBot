@@ -237,11 +237,11 @@ describe("apps in words", () => {
 });
 
 describe("Configurações › Apps de IA (ADR 0119)", () => {
-  test("a tab of Apps conectados (docs/adr/doug-0055-redesign-vidro.md), the server's address with Copiar, the empty state and the tokens shown at once", async () => {
+  test("a tab of Sua conta, the server's address with Copiar, the empty state and the tokens shown at once", async () => {
     copied.length = 0;
     await go();
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    expect(within(nav).getByRole("link", { name: "Apps conectados" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Sua conta" }).getAttribute("aria-current")).toBe("page");
     expect(section().getByRole("tab", { name: "Apps de IA" }).getAttribute("aria-selected")).toBe("true");
     expect(section().getByRole("heading", { level: 2, name: "Apps de IA" })).toBeTruthy();
     const server = section().getByRole("region", { name: "Endereço do servidor" });
@@ -347,7 +347,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
   test("every guide has this workspace's address to copy and its way to sign in", async () => {
     await go();
     await click(section().getAllByRole("button", { name: "Conectar um app" })[0] as HTMLElement);
-    const SIGN_IN = "Entre com sua conta do DougBot na página que abrir.";
+    const SIGN_IN = "Entre com sua conta do agentes.chat na página que abrir.";
     const FIRST = "O app pede para você entrar na primeira vez que usar.";
     const TOKEN = "Crie um token pessoal e coloque no lugar de <token>.";
     // How each app signs in: OAuth through this server's page, or a personal token where the app documents no OAuth.

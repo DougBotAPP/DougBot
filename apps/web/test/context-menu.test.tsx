@@ -173,45 +173,6 @@ describe("right click on a message", () => {
     expect(copied.length).toBe(before);
   });
 
-  test("on a message's words, the menu opens under that line (or over it), never on it; off the words, at the pointer", async () => {
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
-    await settle(8);
-    const message = messageOf("o login está devolvendo 401");
-    const words = document
-      .createTreeWalker(message, NodeFilter.SHOW_TEXT, {
-        acceptNode: (n) => (n.textContent?.includes("401") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
-      })
-      .nextNode();
-    if (!words) throw new Error("no text node");
-    // The page's layout: the pointer at y 60 is on a line from 52 to 70.
-    const doc = document as unknown as { caretRangeFromPoint?: (x: number, y: number) => Range | null };
-    const box = Range.prototype.getBoundingClientRect;
-    doc.caretRangeFromPoint = () => {
-      const r = document.createRange();
-      r.setStart(words, 3);
-      return r;
-    };
-    Range.prototype.getBoundingClientRect = () => new DOMRect(40, 52, 8, 18);
-    const anchor = () =>
-      [...document.querySelectorAll<HTMLElement>("span[aria-hidden='true']")].find((s) => s.style.position === "fixed");
-    try {
-      await act(async () => fireEvent.contextMenu(message, { clientX: 44, clientY: 60 }));
-      await settle(2);
-      expect(screen().getByRole("menu", { name: "Ações" })).toBeTruthy();
-      expect([anchor()?.style.top, anchor()?.style.height]).toEqual(["52px", "18px"]);
-      await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
-      await settle(2);
-
-      // Beside a short line (the caret lands on the nearest word, away from the pointer): at the pointer.
-      await act(async () => fireEvent.contextMenu(message, { clientX: 400, clientY: 90 }));
-      await settle(2);
-      expect([anchor()?.style.top, anchor()?.style.height]).toEqual(["90px", "0px"]);
-    } finally {
-      delete doc.caretRangeFromPoint;
-      Range.prototype.getBoundingClientRect = box;
-    }
-  });
-
   test("in the browser: a message gets our menu too; empty space keeps the browser's", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);

@@ -724,10 +724,7 @@ function RondaRow({ agent }: { agent: Agent }) {
       id="rh-own-ronda"
       icon="repeat"
       label={t("ronda.title")}
-      hint={t("common.joinSentences", {
-        a: t("ronda.subtitle"),
-        b: t("common.joinSentences", { a: t("ronda.scheduleHelp"), b: t("ronda.modelHelp") }),
-      })}
+      hint={`${t("ronda.subtitle")} ${t("ronda.scheduleHelp")} ${t("ronda.modelHelp")}`}
       status={r.note || undefined}
       control={r.on ? undefined : select}
       actions={

@@ -60,15 +60,13 @@ describe("what a member's sidebar lists", () => {
     expect(agentRows()).toEqual(["Atlas"]);
     expect(sections()).not.toContain("Integrations");
     expect(nav().querySelector(".sidebar__lock")).toBeNull();
-    // The team's directory stays a click away: Ferramentas (docs/adr/doug-0055-redesign-vidro.md).
-    expect(within(nav()).getByRole("link", { name: "Ferramentas" })).toBeTruthy();
+    // The team's directory stays a click away.
+    expect(within(nav()).getByRole("link", { name: "Equipe" })).toBeTruthy();
   });
 
   test("no category whose channels are all private ones they're not in", async () => {
     await go(acme("member"));
-    // No portal client matches these groups, so their part is "Grupos" (only a client's room is under "Clientes").
-    // No client yet: Time first, then the groups (a new workspace sees its team on its first screen).
-    expect(sections()).toEqual(["Time", "Grupos", "Engenharia"]);
+    expect(sections()).toEqual(["Grupos", "Engenharia", "Agentes", "Mensagens diretas"]);
   });
 
   test("@ offers only the agents that answer them", async () => {
@@ -82,7 +80,7 @@ describe("what a member's sidebar lists", () => {
     expect(offered.some((n) => n.includes("Ada"))).toBe(false);
   });
 
-  test("an empty channel has no ready-made prompts, and its / commands go to an agent that answers them", async () => {
+  test("an empty channel's suggestions and its / commands go to an agent that answers them", async () => {
     const state = acme("member");
     state.channelMembers[GENERAL_ID] = [
       { type: "person", id: "u-walter" },
@@ -90,8 +88,9 @@ describe("what a member's sidebar lists", () => {
       { type: "agent", id: ATLAS_ID },
     ];
     await go(state, `c/${GENERAL_ID}`);
-    // No suggestion chips (docs/adr/doug-0055-redesign-vidro.md).
-    expect(document.querySelector(".channel__suggestions")).toBeNull();
+    const chips = document.querySelector(".channel__suggestions")?.textContent ?? "";
+    expect(chips).toContain("@Atlas");
+    expect(chips).not.toContain("@Ada");
     const box = screen().getByRole("combobox", { name: /Mensagem para/ }) as HTMLTextAreaElement;
     await typeIn(box, "/");
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
@@ -110,13 +109,13 @@ describe("what a member's sidebar lists", () => {
 
   test("owners and admins see every category, and the agents that talk to them until they show the rest", async () => {
     await go(acme("owner"));
-    expect(sections()).toEqual(["Time", "Grupos", "Engenharia", "Diretoria"]);
+    expect(sections()).toEqual(["Grupos", "Engenharia", "Diretoria", "Agentes", "Mensagens diretas"]);
     expect(agentRows()).toEqual(["Atlas"]);
     cleanup();
     const state = acme("owner");
     state.sidebarView = { agentSort: "arranged", showAllAgents: true, pins: null };
     await go(state);
-    expect(sections()).toEqual(["Time", "Integrations", "Grupos", "Engenharia", "Diretoria"]);
+    expect(sections()).toEqual(["Grupos", "Engenharia", "Diretoria", "Agentes", "Integrations", "Mensagens diretas"]);
     expect(agentRows()).toEqual(["Atlas", "Ada"]);
     // The lock explains itself: the line under the name says who it talks to.
     const ada = within(nav()).getByRole("link", { name: /^Ada/ });
@@ -127,21 +126,17 @@ describe("what a member's sidebar lists", () => {
   });
 });
 
-describe("Equipe, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md)", () => {
+describe("Equipe, a tool row of its own", () => {
   const team = () =>
     within(nav().querySelector(".sidebar__tools") as HTMLElement).getByRole("link", { name: "Equipe" });
 
-  test("a tile of Ferramentas, which is marked while the page is open", async () => {
-    await go(acme("owner"), "tools");
-    // Its tile by the mock's name, Time, among the first tiles (a lone last one takes the row).
-    expect(
-      within(document.querySelector(".tools-page") as HTMLElement)
-        .getByRole("link", { name: /^Time/ })
-        .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/team`);
+  test("among the tools, marked while the page is open", async () => {
+    await go(acme("owner"));
+    expect(team().getAttribute("href")).toBe(`/org/${ORG_ID}/team`);
+    expect(team().getAttribute("data-status")).toBeNull();
     cleanup();
     await go(acme("owner"), "team");
-    expect(within(nav()).getByRole("link", { name: "Ferramentas" }).getAttribute("aria-current")).toBe("page");
+    expect(team().getAttribute("data-status")).toBe("active");
   });
 
   test("the icon rail keeps it with the other tools", async () => {

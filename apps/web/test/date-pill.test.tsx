@@ -66,27 +66,9 @@ describe("the day at the top of the list", () => {
   });
 });
 
-/**
- * The seed with one message two days before the rest: the redesign draws a day line only between days, never above the
- * first one (docs/adr/doug-0055-redesign-vidro.md), so the conversation needs two days for the floating date to read.
- */
-function twoDays() {
-  const state = seedState();
-  const first = state.messages[0];
-  if (!first) throw new Error("no seeded message");
-  state.messages.unshift({
-    ...first,
-    id: "m-earlier",
-    body: "Bom dia, pessoal.",
-    mentionedAgentIds: [],
-    createdAt: new Date(Date.parse(first.createdAt) - 2 * 86_400_000).toISOString(),
-  });
-  return state;
-}
-
 describe("the floating date while scrolling", () => {
   test("the person's scroll shows the day of the messages at the top, the same words as its day line; it fades after", async () => {
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(twoDays()) });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const log = screen().getByRole("region", { name: "Mensagens" });
     const dividers = [...log.querySelectorAll<HTMLElement>("[data-day]")];
@@ -110,7 +92,7 @@ describe("the floating date while scrolling", () => {
   });
 
   test("scrolled up onto the conversation's start, above its first day, the date goes at once instead of lingering", async () => {
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(twoDays()) });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const log = screen().getByRole("region", { name: "Mensagens" });
     const dividers = [...log.querySelectorAll<HTMLElement>("[data-day]")];

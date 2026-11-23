@@ -12,7 +12,6 @@ import {
   workspaceHeadline,
 } from "@dougbot/client/lib/notifications";
 import type { Words } from "@dougbot/client/lib/routine-view";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import { teamWatchLine } from "@dougbot/client/lib/team-watch";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, ComputerIcon, cx, Icon } from "@dougbot/ui";
@@ -41,8 +40,7 @@ export const nameOf = (t: TFunction, dir: Dir, a: NotificationActor | undefined)
   !a
     ? ""
     : a.type === "agent"
-      ? // An agent's name in display case (docs/adr/doug-0055-redesign-vidro.md §13): "Kiara", not "KIARA".
-        shownName(dir.anyAgent(a.id)?.name ?? t("channel.unknownAgent"))
+      ? (dir.anyAgent(a.id)?.name ?? t("channel.unknownAgent"))
       : (dir.memberById.get(a.id)?.name ?? t("channel.unknownPerson"));
 
 /**

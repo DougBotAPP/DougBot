@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -173,24 +173,6 @@ describe("a tile's actions", () => {
     await pick(acts, "Mais ações: Relatório de incidente: checkout", "Copiar link");
     await settle(2);
     expect(copied.at(-1)).toContain("/drive");
-  });
-
-  test("on a phone, More alone (one 44 px press beside a cover's pick check), Download inside it", async () => {
-    const real = window.matchMedia.bind(window);
-    const narrow = { matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList;
-    const media = spyOn(window, "matchMedia").mockImplementation((q: string) =>
-      q === "(max-width: 760px)" ? narrow : real(q),
-    );
-    try {
-      await openChannel();
-      const acts = card("Relatório de incidente: checkout").querySelector(".artifact-tile__acts") as HTMLElement;
-      expect(within(acts).queryByRole("button", { name: "Baixar" })).toBeNull();
-      await pick(acts, "Mais ações: Relatório de incidente: checkout", "Baixar");
-      await settle(2);
-      expect(saved.at(-1)?.name).toMatch(/\.docx$/);
-    } finally {
-      media.mockRestore();
-    }
   });
 });
 

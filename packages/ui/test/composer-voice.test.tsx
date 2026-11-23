@@ -121,8 +121,7 @@ describe("a take is a row above the text", () => {
     expect(row.parentElement?.textContent).toContain("tela.png");
     expect(row.lastElementChild?.getAttribute("aria-label")).toBe("Apagar gravação");
     expect(field().disabled).toBe(false);
-    // Emoji is in the "+" menu now (docs/adr/doug-0055-redesign-vidro.md), the "+" itself named by attach here.
-    for (const name of ["Anexar arquivo", "Pausar", "Enviar áudio"])
+    for (const name of ["Anexar arquivo", "Emoji", "Pausar", "Enviar áudio"])
       expect(screen.getByRole("button", { name })).toBeTruthy();
     // Nothing fixes the card's height: what is typed or attached during the take grows it as always.
     expect((document.querySelector(".ac-composer") as HTMLElement).style.maxHeight).toBe("");

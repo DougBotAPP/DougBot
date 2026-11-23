@@ -5,7 +5,6 @@ setupDom();
 
 import type { DougTeamTemplate, DougTemplateMember } from "@dougbot/client";
 import type { OnboardingStepId } from "@dougbot/client/lib/onboarding";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { createFakeApi, type FakeState, fakeDevicesOf, GENERAL_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -28,10 +27,10 @@ const click = async (el: Element, rounds = 10) => {
 };
 const calls = (state: FakeState, method: string) => state.calls.filter((c) => c.method === method);
 const heading = () => document.querySelector(".onb__title")?.textContent;
-/** The row of "Quem entra" whose name is `name`, as the screen shows it (its box, its face, its role). */
+/** The row of "Quem entra" whose name is `name` (its box, its face, its role). */
 const rowOf = (name: string) =>
   [...document.querySelectorAll(".onb-who__row")].find(
-    (r) => r.querySelector("b")?.textContent === shownName(name),
+    (r) => r.querySelector("b")?.textContent === name,
   ) as HTMLElement;
 
 /** A member of the Doug team's template, as `GET …/team-templates` lists it. */
@@ -129,7 +128,7 @@ describe('"Quem entra no seu time?", a company\'s team step', () => {
     const boxes = screen().getAllByRole("checkbox");
     expect(boxes.length).toBe((DOUG.members?.length ?? 1) - 1);
     for (const b of boxes) expect(b.getAttribute("data-state")).toBe("checked");
-    const lead = [...rows].find((r) => r.textContent?.includes("Doug"));
+    const lead = [...rows].find((r) => r.textContent?.includes("DOUG"));
     expect(lead?.querySelector("[role='checkbox']")).toBeNull();
     expect(lead?.textContent).toContain("Fica");
     const group = document.querySelector(".onb-who__team");

@@ -362,7 +362,10 @@ html:has(.cl) {
   text-decoration: none;
   transition: translate 0.3s var(--cl-ease);
 }
-html:not([data-pointer]) .cl-ghost:focus-visible {
+.cl-ghost:hover {
+  translate: 0 -2px;
+}
+.cl-ghost:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -483,11 +486,7 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 .cl-window__dot[data-bot="mark"] {
   background: var(--db-atencao);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cl-window__dot[data-bot="mark"] {
-    animation: cl-pulse 1.6s ease-in-out infinite;
-  }
+  animation: cl-pulse 1.6s ease-in-out infinite;
 }
 .cl-window__main {
   display: flex;
@@ -749,13 +748,8 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Still, it is a strip that scrolls by swipe: its bar hidden in every engine, its fade kept. */
   .cl-strip {
     overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .cl-strip::-webkit-scrollbar {
-    display: none;
   }
   .cl-strip__track {
     animation: none;
@@ -1303,13 +1297,7 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 .cl-versus__row dd > .ac-icon {
   flex: none;
-  /* A px line first: lh where the browser has it (@supports below). */
-  margin-top: 0.2em;
-}
-@supports (top: 1lh) {
-  .cl-versus__row dd > .ac-icon {
-    margin-top: calc(0.5lh - 8px);
-  }
+  margin-top: calc(0.5lh - 8px);
 }
 .cl-versus__col--them dd {
   color: var(--ink2);
@@ -1487,14 +1475,8 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 .cl-join__points .ac-icon {
   flex: none;
-  /* A px line first: lh where the browser has it (@supports below). */
-  margin-top: 0.2em;
+  margin-top: calc(0.5lh - 8px);
   color: var(--action);
-}
-@supports (top: 1lh) {
-  .cl-join__points .ac-icon {
-    margin-top: calc(0.5lh - 8px);
-  }
 }
 .cl-join__team {
   display: flex;
@@ -1504,12 +1486,8 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   inline-size: 40px;
   block-size: 40px;
   margin-right: -6px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cl-join__face {
-    animation: cl-bob 3.6s ease-in-out infinite;
-    animation-delay: var(--beat, 0s);
-  }
+  animation: cl-bob 3.6s ease-in-out infinite;
+  animation-delay: var(--beat, 0s);
 }
 .cl-join__card {
   padding: var(--space-6);
@@ -1592,11 +1570,7 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   background: radial-gradient(closest-side, rgb(156 250 5 / 0.34), rgb(156 250 5 / 0.08) 55%, transparent 76%);
   filter: blur(18px);
   pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dl__glow {
-    animation: dl-breathe 5s ease-in-out infinite;
-  }
+  animation: dl-breathe 5s ease-in-out infinite;
 }
 .dl__floor {
   position: absolute;
@@ -1607,22 +1581,14 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   filter: blur(10px);
   opacity: 0.9;
   pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dl__floor {
-    animation: dl-floor 6s ease-in-out infinite;
-  }
+  animation: dl-floor 6s ease-in-out infinite;
 }
 .dl__float {
   position: absolute;
   inset: 0;
   display: block;
   transform-style: preserve-3d;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dl__float {
-    animation: dl-float 6s ease-in-out infinite;
-  }
+  animation: dl-float 6s ease-in-out infinite;
 }
 .dl__card {
   position: absolute;
@@ -1683,11 +1649,7 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
     transparent 60%
   );
   translate: -120% 0;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dl__sweep {
-    animation: dl-sweep 8s 1.3s cubic-bezier(0.6, 0, 0.2, 1) infinite;
-  }
+  animation: dl-sweep 8s 1.3s cubic-bezier(0.6, 0, 0.2, 1) infinite;
 }
 /* The eyes look round; to the right less, where the glass's edge is near his right eye. */
 .dl__look {
@@ -2458,9 +2420,6 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
     scrollbar-width: none;
     padding-bottom: var(--space-4);
   }
-  .cl-crew__view::-webkit-scrollbar {
-    display: none;
-  }
   .cl-crew__card {
     scroll-snap-align: center;
     opacity: 1;
@@ -2730,10 +2689,8 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   background: var(--db-laranja);
   filter: hue-rotate(calc(var(--i) * 110deg));
 }
-@media (prefers-reduced-motion: no-preference) {
-  .cl-ops__org[data-on] .cl-ops__dot {
-    animation: cl-pulse 2s ease-in-out infinite;
-  }
+.cl-ops__org[data-on] .cl-ops__dot {
+  animation: cl-pulse 2s ease-in-out infinite;
 }
 .cl-ops__board {
   display: grid;

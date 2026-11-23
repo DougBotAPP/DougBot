@@ -5,7 +5,6 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -19,7 +18,7 @@ const go = async (edit?: (state: ReturnType<typeof seedState>) => void) => {
   return state;
 };
 const openSettings = async () => {
-  await fromHeader("Configurações do grupo");
+  await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
   await settle(3);
   return screen().getByRole("dialog", { name: "#eng" });
 };
@@ -33,9 +32,9 @@ describe("channel permissions (ADR 0134)", () => {
       within(nav)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Visão geral", "Permissões", "Membros", "Sair do grupo", "Arquivar grupo", "Apagar grupo"]);
+    ).toEqual(["Visão geral", "Permissões", "Membros", "Sair do canal", "Arquivar canal", "Apagar canal"]);
     // Leave, archive and delete are rows of the nav like its sections: as wide as it, their hover plate across it.
-    for (const name of ["Sair do grupo", "Arquivar grupo", "Apagar grupo"])
+    for (const name of ["Sair do canal", "Arquivar canal", "Apagar canal"])
       expect(within(nav).getByRole("button", { name }).className).toBe("settings__link channel-settings__act");
     expect(within(nav).getByRole("button", { name: "Visão geral" }).getAttribute("aria-current")).toBe("page");
     expect(within(dialog).getByLabelText("Nome")).toBeTruthy();
@@ -48,27 +47,27 @@ describe("channel permissions (ADR 0134)", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(8);
     const dialog = await openSettings();
-    const nav = within(dialog).getByRole("navigation", { name: "Configurações do grupo" });
+    const nav = within(dialog).getByRole("navigation", { name: "Configurações do canal" });
     const rows = () =>
-      ["Sair do grupo", "Arquivar grupo", "Apagar grupo"].map((name) => [
+      ["Sair do canal", "Arquivar canal", "Apagar canal"].map((name) => [
         name,
         (within(nav).getByRole("button", { name }) as HTMLButtonElement).disabled,
       ]);
     expect(rows()).toEqual([
-      ["Sair do grupo", false],
-      ["Arquivar grupo", false],
-      ["Apagar grupo", false],
+      ["Sair do canal", false],
+      ["Arquivar canal", false],
+      ["Apagar canal", false],
     ]);
-    await click(within(nav).getByRole("button", { name: "Arquivar grupo" }));
+    await click(within(nav).getByRole("button", { name: "Arquivar canal" }));
     await settle(2);
     expect(rows()).toEqual([
-      ["Sair do grupo", true],
-      ["Arquivar grupo", true],
-      ["Apagar grupo", true],
+      ["Sair do canal", true],
+      ["Arquivar canal", true],
+      ["Apagar canal", true],
     ]);
     // The pressed one says it is working; the others are only held.
-    expect(within(nav).getByRole("button", { name: "Arquivar grupo" }).getAttribute("aria-busy")).toBe("true");
-    expect(within(nav).getByRole("button", { name: "Sair do grupo" }).getAttribute("aria-busy")).toBeNull();
+    expect(within(nav).getByRole("button", { name: "Arquivar canal" }).getAttribute("aria-busy")).toBe("true");
+    expect(within(nav).getByRole("button", { name: "Sair do canal" }).getAttribute("aria-busy")).toBeNull();
     await act(async () => done());
   });
 

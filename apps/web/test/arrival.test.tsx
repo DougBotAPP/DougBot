@@ -78,27 +78,15 @@ describe("the arrival, right after the onboarding", () => {
   });
 });
 
-/**
- * DougBot has no "Enviar feedback · Beta" row at the sidebar's foot (it went to the upstream project's team): the form
- * opens from a right click's "Reportar um problema aqui" and from `openFeedback`, which these tests call.
- */
-const openForm = async () => {
-  await act(async () => openFeedback());
-  await settle(4);
-};
-
 describe("feedback", () => {
-  test("no Beta row at the sidebar's foot, whether the server takes feedback or not", async () => {
+  test("no Beta mark where the server takes no feedback", async () => {
     await open();
-    expect(screen().queryByRole("button", { name: "Enviar feedback" })).toBeNull();
-    cleanup();
-    await open(seedState({ authConfig: { feedback: true } }));
     expect(screen().queryByRole("button", { name: "Enviar feedback" })).toBeNull();
   });
 
-  test("the form sends what was typed is sent with the workspace and the screen", async () => {
+  test("the Beta mark opens the form, and what was typed is sent with the workspace and the screen", async () => {
     const { state } = await open(seedState({ authConfig: { feedback: true } }));
-    await openForm();
+    await click(screen().getByRole("button", { name: "Enviar feedback" }));
     const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
     const send = within(form).getByRole("button", { name: /^Enviar/ });
     expect(send.hasAttribute("disabled")).toBe(true);
@@ -199,7 +187,7 @@ describe("feedback about what was clicked", () => {
 
   test("a picture is added, listed and sent by its id; anything else is refused before it is uploaded", async () => {
     const { state } = await open(seedState({ authConfig: { feedback: true } }));
-    await openForm();
+    await click(screen().getByRole("button", { name: "Enviar feedback" }));
     const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
     const picker = form.querySelector('input[type="file"]') as HTMLInputElement;
     const choose = (files: File[]) => act(async () => fireEvent.change(picker, { target: { files } }));
@@ -215,11 +203,11 @@ describe("feedback about what was clicked", () => {
     expect(sent.files).toHaveLength(1);
   });
 
-  test("where it goes to the DougBot team, the form says so and takes photos only", async () => {
+  test("where it goes to the agentes.chat team, the form says so and takes photos only", async () => {
     const { state } = await open(seedState({ authConfig: { feedback: true, feedbackRelay: true } }));
-    await openForm();
+    await click(screen().getByRole("button", { name: "Enviar feedback" }));
     const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
-    expect(within(form).getByText("O que você escrever vai por e-mail para o time do DougBot.")).toBeTruthy();
+    expect(within(form).getByText("O que você escrever vai por e-mail para o time do agentes.chat.")).toBeTruthy();
     expect(within(form).getByRole("button", { name: "Anexar foto" })).toBeTruthy();
     expect(within(form).getByText("Até 3 fotos de 5 MB.")).toBeTruthy();
     const picker = form.querySelector('input[type="file"]') as HTMLInputElement;

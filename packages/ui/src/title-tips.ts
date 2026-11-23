@@ -19,9 +19,6 @@ const SOURCES = '[title], button, a[href], [role="button"]';
 const ICON_ONLY = 'button:not([role]), a[href]:not([role]), [role="button"]';
 const FIELDS = "input, textarea, select, [contenteditable]";
 
-/** A trigger whose menu, popover or list is open (`aria-expanded`, Radix's `data-state`). */
-const opened = (el: Element) => el.getAttribute("aria-expanded") === "true" || el.getAttribute("data-state") === "open";
-
 /**
  * What `el` says in a tip. Null: nothing of its own, an ancestor may. "": nothing, and no ancestor either (as the
  * browser does for an empty `title`).
@@ -29,8 +26,6 @@ const opened = (el: Element) => el.getAttribute("aria-expanded") === "true" || e
 function said(el: Element): string | null {
   // An SVG's words are its <title> child, a frame's `title` is its name: both stay the browser's.
   if (!(el instanceof HTMLElement) || el.tagName === "IFRAME") return null;
-  // The trigger of an open menu or popover says nothing, its `title` either: what it opened is where the tip would go.
-  if (opened(el)) return "";
   const title = el.getAttribute("title");
   // A field's `title` is also its validation bubble's hint (`pattern`): it stays where the browser reads it.
   if (title !== null) return el.hasAttribute("pattern") ? "" : title.trim() && title;
@@ -42,6 +37,7 @@ function said(el: Element): string | null {
     // One that opens a hover card or an ⓘ already says more on hover, an open menu covers where the tip would go.
     el.hasAttribute("data-no-tip") ||
     el.hasAttribute("aria-describedby") ||
+    el.getAttribute("aria-expanded") === "true" ||
     el.textContent?.trim()
   )
     return null;
@@ -164,8 +160,7 @@ export function installTitleTips(doc: Document = document): () => void {
   };
 
   const show = (now: boolean) => {
-    // A tip still waiting when its element opened a menu or a popover stays shut: the menu is where it would go.
-    if (!anchor?.isConnected || opened(anchor)) return;
+    if (!anchor?.isConnected) return;
     tip.textContent = text;
     tip.classList.toggle("ac-tip--now", now);
     doc.body.append(tip);

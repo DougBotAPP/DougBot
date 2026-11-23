@@ -44,8 +44,6 @@ export interface FakePortal {
   /** The schedule's lists, each a client's, in the team's order. */
   /** With no `kind`, a list of the schedule. */
   lists: (Omit<PortalList, "kind"> & { kind?: PortalList["kind"]; client: string })[];
-  /** An outside portal from before weeks: it makes the list but keeps no week (`week` comes back null). */
-  noWeeks?: boolean;
   /** The team's labels, one set for every client. */
   labels: PortalLabel[];
   /** The colour the team gave each client. */
@@ -67,8 +65,6 @@ export interface FakePortal {
   state: PortalState;
   /** The next call throws this, once. */
   fail: ApiError | null;
-  /** How many calls `fail` answers before it clears (one by default): the sidebar reads the overview too. */
-  failCount?: number;
   /** Keeps a send `sending` until `finish`. */
   holdSends: boolean;
   /** A held send ends: done (what it still lacks) or failed with the portal's words. */
@@ -149,8 +145,7 @@ export function createFakePortal(
     if (!on()) throw new ApiError(404, "portal.off", "This server has no approval portal");
     const fail = fake.fail;
     if (fail) {
-      fake.failCount = (fake.failCount ?? 1) - 1;
-      if (fake.failCount <= 0) fake.fail = null;
+      fake.fail = null;
       throw fail;
     }
   };
@@ -249,6 +244,9 @@ export function createFakePortal(
       if (job) end(job, result);
     },
     client: {
+      setListWeek: async () => {
+        throw new Error("not in this layout");
+      },
       overview: async () => {
         guard();
         const names = [
@@ -367,11 +365,10 @@ export function createFakePortal(
         return clone({
           client,
           state: fake.state,
-          lists: lists.map(({ id, name, kind, week }) => ({
+          lists: lists.map(({ id, name, kind }) => ({
             id,
             name,
             kind: kind ?? "plan",
-            week: week ?? null,
             cards: cards.filter((c) => c.list === id),
           })),
           unlisted: cards.filter((c) => !c.list || !known.has(c.list)),
@@ -425,8 +422,6 @@ export function createFakePortal(
               postOn: card.postOn,
               late: Boolean(card.produceOn && card.produceOn < fake.day && open),
               note: card.stage === "adjusting" ? (item?.lastNote?.text ?? null) : null,
-              noteAt: card.stage === "adjusting" ? (item?.lastNote?.at ?? null) : null,
-              file: card.files[0] ?? null,
               link: card.link,
               review: card.review,
               updatedAt: card.updatedAt,
@@ -447,8 +442,6 @@ export function createFakePortal(
             postOn: i.scheduledFor,
             late: false,
             note: COLUMN_OF[i.status] === "adjusting" ? (i.lastNote?.text ?? null) : null,
-            noteAt: COLUMN_OF[i.status] === "adjusting" ? (i.lastNote?.at ?? null) : null,
-            file: null,
             link: i.link,
             updatedAt: 0,
           }));
@@ -460,35 +453,14 @@ export function createFakePortal(
         const cards = new Set(fake.cards.map((c) => c.id));
         return clone(fake.tasks.filter((ref) => cards.has(ref.cardId)));
       },
-      createList: async (orgId, client, name, kind, week) => {
-        log(
-          "portal.createList",
-          orgId,
-          client,
-          name,
-          ...(kind && kind !== "plan" ? [kind] : []),
-          ...(week ? [week] : []),
-        );
+      createList: async (orgId, client, name, kind) => {
+        log("portal.createList", orgId, client, name, ...(kind && kind !== "plan" ? [kind] : []));
         guard();
         const same = fake.lists.find((l) => l.client === client && l.name.toLowerCase() === name.trim().toLowerCase());
-        if (same) return { id: same.id, name: same.name, kind: same.kind ?? "plan", week: same.week ?? null };
-        const list = {
-          id: `l-${hex()}`,
-          name: name.trim(),
-          client,
-          kind: kind ?? "plan",
-          week: fake.noWeeks ? null : (week ?? null),
-        };
+        if (same) return { id: same.id, name: same.name, kind: same.kind ?? "plan" };
+        const list = { id: `l-${hex()}`, name: name.trim(), client, kind: kind ?? "plan" };
         fake.lists.push(list);
-        return { id: list.id, name: list.name, kind: list.kind, week: list.week };
-      },
-      setListWeek: async (orgId, listId, week) => {
-        log("portal.setListWeek", orgId, listId, week);
-        guard();
-        const list = fake.lists.find((l) => l.id === listId);
-        if (!list) throw new ApiError(400, "portal.refused", "No such list");
-        list.week = week;
-        return { id: list.id, name: list.name, kind: list.kind ?? "plan", week };
+        return { id: list.id, name: list.name, kind: list.kind };
       },
       orderLists: async (orgId, client, ids) => {
         log("portal.orderLists", orgId, client, ids);
@@ -639,7 +611,6 @@ export function createFakePortal(
           link: before?.link ?? `https://test.example/p/${hex().padEnd(24, "0")}`,
           revoked: false,
           linkStale: false,
-          visitedAt: before?.visitedAt ?? null,
           createdAt: before?.createdAt ?? new Date().toISOString(),
         };
         fake.accounts[client] = account;

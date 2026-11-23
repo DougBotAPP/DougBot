@@ -93,10 +93,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const controls = useThreadControls();
   const toast = useToast();
   const selected = threads.filter((x) => picked.has(x.id));
-  // The channel the page opened on is its place, not a filter (ADR doug-0018: Threads is a channel's, from its header):
-  // with nothing there, its own empty state, never "Nada encontrado".
-  const onItsChannel = channel.length === 1 && channel[0] === initialChannel;
-  const filtered = Boolean((channel.length && !onItsChannel) || agent.length || needsYou || mine || query);
+  const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
   const clearFilters = () => {
     setChannel([]);
     setAgent([]);

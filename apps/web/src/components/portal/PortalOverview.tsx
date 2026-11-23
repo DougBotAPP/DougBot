@@ -32,7 +32,6 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import type { CSSProperties } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonAvatar } from "@/components/AgentAvatar";
@@ -57,35 +56,6 @@ export const COLUMN_ICON: Record<PortalColumn, IconName> = {
   scheduled: "calendar",
   posted: "stageDone",
 };
-
-/**
- * A client's ring (docs/adr/doug-0055-redesign-vidro.md): how much of its open work got past the client's approval, in
- * whole percent; null with nothing open.
- */
-export function clientRing(own: readonly Pick<PortalPipelineEntry, "stage">[]) {
-  const steps = pipelineSteps(own);
-  const total = steps.reduce((n, s) => n + s.count, 0);
-  if (total === 0) return null;
-  const past = steps
-    .filter((s) => s.stage === "approved" || s.stage === "scheduled" || s.stage === "posted")
-    .reduce((n, s) => n + s.count, 0);
-  return { pct: Math.round((past / total) * 100), past, total };
-}
-
-/** The ring itself: a static conic gradient with the share in its middle (portal.css `.portal-ring`). */
-export function PortalRing({ pct, className }: { pct: number; className?: string }) {
-  const { t } = useTranslation();
-  return (
-    <span
-      className={className ? `portal-ring ${className}` : "portal-ring"}
-      role="img"
-      aria-label={t("places.portalRing", { pct })}
-      style={{ "--p": pct } as CSSProperties}
-    >
-      {pct}%
-    </span>
-  );
-}
 
 const ALL = "all";
 const ME = "me";
@@ -133,8 +103,6 @@ export function PortalOverview({
   const { entries, day } = pipeline.data;
   const set = (change: Partial<PortalSearch>) => {
     const next = { ...search, ...change };
-    // This view is the full one (docs/adr/doug-0055-redesign-vidro.md): its own changes keep the address on it.
-    if (next.view !== "list") next.view = "board";
     for (const key of Object.keys(next) as (keyof PortalSearch)[]) if (next[key] === undefined) delete next[key];
     go(next, true);
   };
@@ -169,7 +137,7 @@ export function PortalOverview({
                   aria-label={t("portal.home.pipeline")}
                   title={t("portal.home.pipeline")}
                   aria-pressed={search.view !== "list"}
-                  onClick={() => set({ view: "board" })}
+                  onClick={() => set({ view: undefined })}
                 />
                 <Button
                   size="sm"
@@ -290,7 +258,6 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
           const people = who.known(pipelinePeople(own));
           const next = portalWhen(i18n.language, pipelineNextPost(own, day));
           const waits = portalStatusWaits(status);
-          const ring = clientRing(own);
           // A group named after the client lends it its photo.
           const photo = channels.find(
             (c) => c.icon && [client, name.toLowerCase()].includes(c.name.toLowerCase()),
@@ -312,7 +279,6 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
                   {own.length > 0 && (
                     <span className="portal-clientcard__open">{t("portal.open", { count: own.length })}</span>
                   )}
-                  {ring && <PortalRing pct={ring.pct} />}
                 </span>
                 <span className="portal-clientcard__status" data-attention={waits || undefined}>
                   {waits ? (
@@ -445,7 +411,7 @@ function Filters({
 }
 
 /** Where a piece of work opens: its card on the client's schedule, or the client's board for a post with no card. */
-export const entrySearch = (e: PortalPipelineEntry): PortalSearch =>
+const entrySearch = (e: PortalPipelineEntry): PortalSearch =>
   e.kind === "card" ? { client: e.client, tab: "plan", card: e.id } : { client: e.client };
 
 /** A card's task number as the pipeline says it ("#12"); a post with no card has none. */

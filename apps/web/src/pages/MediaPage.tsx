@@ -32,7 +32,7 @@ import {
   useMediaTopupStatus,
   useUploadMediaRef,
 } from "@dougbot/client";
-import { errorText, isGone } from "@dougbot/client/lib/errors";
+import { errorText } from "@dougbot/client/lib/errors";
 import {
   Button,
   Dialog,
@@ -116,14 +116,7 @@ export function MediaPage() {
       />
       {status === "pending" && <p className="media-note">{t("mediaGen.topup.pending")}</p>}
       {overview.isLoading && <LoadingCards count={2} />}
-      {/* A server with no media generation set up says so, not that something was deleted. */}
-      {overview.isError && !data && isGone(overview.error) ? (
-        <EmptyState icon="image" title={t("mediaGen.off.title")}>
-          {t("mediaGen.off.text")}
-        </EmptyState>
-      ) : (
-        overview.isError && !data && <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
-      )}
+      {overview.isError && !data && <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />}
       {data && (
         <div className="media-layout">
           <MediaForm models={data.models} balance={data.balance} />

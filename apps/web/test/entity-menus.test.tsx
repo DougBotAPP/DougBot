@@ -5,8 +5,7 @@ setupDom();
 
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedDm, seedState } from "./fake-api";
-import { type FakePortal, portalItem } from "./fakes/portal";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -143,7 +142,6 @@ describe("an agent", () => {
       "Ver perfil",
       "Fixar no topo",
       "Copiar @ada",
-      "Ocultar da barra",
       "Novo setor com Ada",
       "Editar agente",
       "Copiar link",
@@ -232,23 +230,11 @@ describe("typing keeps the browser's menu", () => {
 });
 
 describe("the sidebar's sections, in my order", () => {
-  // DougBot's team sidebar keeps the places on top: the sections that move are Clientes or Grupos (the groups) and Time (agents
-  // and people's DMs together, docs/adr/doug-0055-redesign-vidro.md).
   const blocks = () => [...nav().querySelectorAll<HTMLElement>(".sidebar__block")].map((b) => b.dataset.section);
 
-  /** A workspace with the portal and a client whose room is #eng: the mock's Clientes, then Time. */
-  const withClients = async () => {
-    const state = seedState({ authConfig: { approvalPortal: true } });
-    const api = createFakeApi(state);
-    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
-    await settle(10);
-    return { state };
-  };
-
-  test("with clients, the mock's order; Mover para baixo on Grupos saves the new one; Restaurar ordem padrão goes back", async () => {
-    const { state } = await withClients();
-    expect(blocks()).toEqual(["channels", "agents"]);
+  test("the default order; Mover para baixo on Grupos saves the new one; Restaurar ordem padrão goes back", async () => {
+    const { state } = await go();
+    expect(blocks()).toEqual(["tools", "channels", "agents", "people"]);
     await act(async () =>
       fireEvent.click(
         within(nav()).getByRole("button", { name: "Arraste para mover a seção Grupos ou clique para ver as opções" }),
@@ -257,53 +243,22 @@ describe("the sidebar's sections, in my order", () => {
     await settle(2);
     expect(within(menu()).getByRole("menuitem", { name: "Mover para cima" }).getAttribute("aria-disabled")).toBe(null);
     await pick("Mover para baixo");
-    expect(blocks()).toEqual(["agents", "channels"]);
+    expect(blocks()).toEqual(["tools", "agents", "channels", "people"]);
     expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").map((c) => c.args[1])).toEqual([
       ["tools", "agents", "channels", "people"],
     ]);
 
-    await rightClick(
-      within(nav()).getByRole("button", { name: "Arraste para mover a seção Agentes ou clique para ver as opções" }),
-    );
+    await rightClick(within(nav()).getByRole("button", { name: "Mensagens diretas" }));
     await pick("Restaurar ordem padrão");
-    expect(blocks()).toEqual(["channels", "agents"]);
-    expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").at(-1)?.args[1]).toBeNull();
-  });
-
-  test("no client yet (a new workspace): Time before the groups, and the moves act on that order", async () => {
-    const { state } = await go();
-    expect(blocks()).toEqual(["agents", "channels"]);
-    await act(async () =>
-      fireEvent.click(
-        within(nav()).getByRole("button", { name: "Arraste para mover a seção Agentes ou clique para ver as opções" }),
-      ),
-    );
-    await settle(2);
-    await pick("Mover para baixo");
-    // What moved is what was shown: Time goes under the groups, and that order is saved as the person's.
-    expect(blocks()).toEqual(["channels", "agents"]);
-    expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").map((c) => c.args[1])).toEqual([
-      ["tools", "channels", "agents", "people"],
-    ]);
-    await rightClick(
-      within(nav()).getByRole("button", { name: "Arraste para mover a seção Agentes ou clique para ver as opções" }),
-    );
-    await pick("Restaurar ordem padrão");
-    expect(blocks()).toEqual(["agents", "channels"]);
+    expect(blocks()).toEqual(["tools", "channels", "agents", "people"]);
     expect(state.calls.filter((c) => c.method === "orgs.setSidebarOrder").at(-1)?.args[1]).toBeNull();
   });
 
   test("a saved order comes back: agents first; the top one can't go up", async () => {
     await go(`c/${ENG_ID}`, seedState({ sidebarOrder: ["agents", "people", "tools", "channels"] }));
-    expect(blocks()).toEqual(["agents", "channels"]);
-    await act(async () =>
-      fireEvent.click(
-        within(nav()).getByRole("button", { name: "Arraste para mover a seção Agentes ou clique para ver as opções" }),
-      ),
-    );
-    await settle(2);
-    const up = within(menu()).getByRole("menuitem", { name: "Mover para cima" });
-    expect(up.hasAttribute("data-disabled") || up.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(blocks()).toEqual(["agents", "people", "tools", "channels"]);
+    await rightClick(within(nav()).getByRole("button", { name: "Agentes" }));
+    expect(within(menu()).getByRole("menuitem", { name: "Mover para cima" }).hasAttribute("data-disabled")).toBe(true);
   });
 });
 
@@ -318,15 +273,18 @@ describe("dragging in the sidebar", () => {
     await act(async () => fireEvent.dragStart(grip, { dataTransfer }));
     expect(images).toHaveLength(1);
     expect(images[0]?.classList.contains("sidebar__section-head")).toBe(true);
-    // A workspace with no client rooms calls the part Grupos (Clientes holds only clients' rooms).
     expect(images[0]?.textContent).toContain("Grupos");
     await act(async () => fireEvent.dragEnd(grip, { dataTransfer }));
-    // The tools sit on top, under Ir para…, in DougBot's team sidebar: no grip moves them.
-    expect(
-      within(nav()).queryByRole("button", {
-        name: "Arraste para mover a seção Ferramentas ou clique para ver as opções",
-      }),
-    ).toBeNull();
+    await act(async () =>
+      fireEvent.dragStart(
+        within(nav()).getByRole("button", {
+          name: "Arraste para mover a seção Ferramentas ou clique para ver as opções",
+        }),
+        { dataTransfer },
+      ),
+    );
+    // The tools have no header: the ghost is all of them, which is what moves.
+    expect(images[1]?.classList.contains("sidebar__tools")).toBe(true);
   });
 
   test("one mark where a drag lands, the same for sections, channels, categories and agents", () => {

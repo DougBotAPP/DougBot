@@ -84,11 +84,6 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
   own?: boolean;
   /** An own row's place in a run of the viewer's rows: the corners it shares square off, the time shows under "end". */
   run?: "solo" | "start" | "mid" | "end";
-  /**
-   * An own row's line above its bubble, where a conversation names who speaks (a group, the mock's "Você · 09:12"):
-   * shown on the run's first row, and its time then leaves the bubble.
-   */
-  ownHead?: ReactNode;
   /** The message text (use `MessageText`), plus attachments or cards. */
   children: ReactNode;
   /** The message this one answers, in one line: on top of the words in a bubble, else above the row, joined to its face. */
@@ -156,7 +151,6 @@ export function Message({
   agent,
   own,
   run = "solo",
-  ownHead,
   children,
   quote,
   bare,
@@ -262,16 +256,10 @@ export function Message({
   );
   // What a bubble ends with: the time, what the row is doing (a send in flight stands in the time's place, as under
   // a bubble of mine), and the receipt's mark.
-  // My row's line above its bubble (a group's "Você · 09:12"): on the run's first row; the time then leaves the bubble.
-  const headed = mine && inBubble && ownHead != null && !grouped;
-  // A headed row of mine keeps nothing at the bubble's end (its time and receipt are on the line above it), unless it
-  // is still sending or failed.
-  const stamped = inBubble && !(headed && !statusNode);
-  const stamp = stamped ? (
+  const stamp = inBubble ? (
     <span className="ac-msg__stamp">
       {mine ? (
-        (statusNode ??
-        (ownHead != null ? null : (
+        (statusNode ?? (
           <Tip
             className="ac-msg__time ac-msg__time--details"
             tip={meta}
@@ -281,7 +269,7 @@ export function Message({
           >
             {time}
           </Tip>
-        )))
+        ))
       ) : (
         <>
           {clock}
@@ -299,7 +287,7 @@ export function Message({
         ? time.props.children
         : undefined;
   const rowVars = {
-    ...(inBubble && timeWords && stamp ? { "--stamp-text": JSON.stringify(timeWords) } : {}),
+    ...(inBubble && timeWords ? { "--stamp-text": JSON.stringify(timeWords) } : {}),
     ...(mine && drawn === "bubbles" ? { "--msg-mine": look?.mine } : {}),
     ...(nameColor && drawn === "bubbles" ? { "--msg-name": nameColor[0], "--msg-name-dark": nameColor[1] } : {}),
   };
@@ -367,12 +355,6 @@ export function Message({
       )}
       <div className="ac-msg__body" style={stacked ? { display: "flex", flexDirection: "column" } : undefined}>
         {(!inBubble || mine) && head}
-        {headed && (
-          <div className="ac-msg__own-head" aria-hidden="true">
-            {ownHead}
-            {!statusNode && aside && <span className="ac-msg__aside">{aside}</span>}
-          </div>
-        )}
         <BubbleContext.Provider
           value={
             inBubble || (quote && quoteInBubble)

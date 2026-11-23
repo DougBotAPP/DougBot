@@ -175,13 +175,6 @@ function state(): DomState {
   proto.hasPointerCapture ??= () => false;
   proto.releasePointerCapture ??= () => {};
   proto.setPointerCapture ??= () => {};
-  // A node prints as its tag and a short start of its markup. A failing `expect(node).toBe(other)` prints both sides,
-  // and Bun's printer walked a happy-dom node's whole graph (its window, document, listeners) until the process held
-  // tens of gigabytes and was killed without a word, the guard's timer never getting a turn.
-  (window.Node.prototype as unknown as Record<symbol, unknown>)[Bun.inspect.custom] = function (this: Node) {
-    const markup = (this as Partial<Element>).outerHTML ?? this.textContent ?? "";
-    return `${this.nodeName} ${markup.length > 300 ? `${markup.slice(0, 300)}…` : markup}`;
-  };
   class NoopResizeObserver {
     observe() {}
     unobserve() {}

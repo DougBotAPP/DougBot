@@ -107,49 +107,7 @@ export interface OpenMenu {
   key: number;
   x: number;
   y: number;
-  /** With a height, `y` is the top of the line of text under the pointer: the menu opens under it or over it. */
-  height?: number;
   entries: MenuEntry[];
-}
-
-type CaretAt = {
-  caretRangeFromPoint?: (x: number, y: number) => Range | null;
-  caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-};
-
-/**
- * The line of text under a right click (its top and height), so the menu opens beside the words the person pointed
- * at instead of on them. Null off text: the gap beside a short line, a picture, empty space.
- */
-export function lineUnder(
-  x: number,
-  y: number,
-  target: EventTarget | null | undefined,
-): { top: number; height: number } | null {
-  if (!(target instanceof Element)) return null;
-  const doc = document as unknown as CaretAt;
-  let node: Node | null = null;
-  let offset = 0;
-  if (typeof doc.caretRangeFromPoint === "function") {
-    const range = doc.caretRangeFromPoint(x, y);
-    node = range?.startContainer ?? null;
-    offset = range?.startOffset ?? 0;
-  } else if (typeof doc.caretPositionFromPoint === "function") {
-    const pos = doc.caretPositionFromPoint(x, y);
-    node = pos?.offsetNode ?? null;
-    offset = pos?.offset ?? 0;
-  }
-  if (!node || node.nodeType !== Node.TEXT_NODE || !target.contains(node)) return null;
-  const length = node.textContent?.length ?? 0;
-  if (!length) return null;
-  // One character beside the caret: its box is the line's height where the pointer is.
-  const range = document.createRange();
-  const start = Math.min(offset, length - 1);
-  range.setStart(node, start);
-  range.setEnd(node, start + 1);
-  const box = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect() : null;
-  if (!box || box.height <= 0 || y < box.top - 2 || y > box.bottom + 2) return null;
-  return { top: box.top, height: box.height };
 }
 
 type Invoke = (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -214,9 +172,7 @@ export function openContextMenu(x: number, y: number, raw: MenuEntry[], target?:
     void invoke("context_menu", { token: systemToken, items }).catch(() => show?.({ key: ++seq, x, y, entries }));
     return;
   }
-  // On a thing's text, beside the line pointed at, never over it (the system's menus sit under the pointer's tip).
-  const line = target ? lineUnder(x, y, target) : null;
-  show?.(line ? { key: ++seq, x, y: line.top, height: line.height, entries } : { key: ++seq, x, y, entries });
+  show?.({ key: ++seq, x, y, entries });
 }
 
 /** Things with their own menu (a message, a channel) get it on right click, in the browser too. */

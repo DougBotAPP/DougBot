@@ -1,9 +1,10 @@
 import { type SignInProvider, useAuthConfig } from "@dougbot/client";
 import { signInRefusalText } from "@dougbot/client/lib/errors";
-import { Button, DougMark } from "@dougbot/ui";
+import { Button } from "@dougbot/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 import { BROWSER_SIGN_IN_PATH } from "@/lib/desktop";
 
@@ -89,19 +90,17 @@ export function DesktopSignInPage({
     <AuthShell>
       <div className="auth__form">
         <header className="auth__ask">
-          <DougMark size={44} className="auth__mark" data-busy={state === "opening" || working || undefined} />
+          <AgentAvatar
+            name="DougBot"
+            size="lg"
+            state={state === "opening" || working ? "writing" : undefined}
+            expression={state === "done" ? "happy" : undefined}
+          />
           <div className="auth__bubble" key={state} aria-live="polite">
             <h1 className="auth__title">{title}</h1>
             {lead && <p className="auth__lead">{lead}</p>}
           </div>
         </header>
-        {/* Expired or refused: the way back is an action, not only words. The app's own link brings its window
-            forward (`dougbot://open`, deep_link.rs), where the person picks the provider again. */}
-        {(state === "expired" || state === "refused") && (
-          <Button asChild variant="primary" size="lg" block>
-            <a href="dougbot://open">{t("auth.desktop.backToApp")}</a>
-          </Button>
-        )}
         {state === "confirm" && code && (
           <div className="auth__step">
             <div className="auth__code">

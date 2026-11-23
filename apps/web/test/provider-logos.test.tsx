@@ -14,13 +14,6 @@ afterEach(() => cleanup());
 const open = async (path: string, state = seedState()) => {
   await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
-  // DougBot opens an agent's DM with its side panel beside it, whose Como pensa says how it thinks: the header's own
-  // line is there once the panel is closed.
-  const toggle = document.querySelector(".dm-side-toggle");
-  if (toggle?.getAttribute("aria-pressed") === "true") {
-    await act(async () => fireEvent.click(toggle));
-    await settle(3);
-  }
   return state;
 };
 /** The marks drawn inside an element, by id (`data-mark`). */
@@ -107,16 +100,14 @@ describe("provider marks where a provider is named", () => {
 
     // The workspace's one computer: its name tells nothing apart.
     await open(`dm/agent/${ADA_ID}`, withBrain({ kind: "claude_code", model: "Sonnet", computer: "MacBook" }));
-    // The maker and the model on the button, whose plan in its tip.
-    expect(brainLine().textContent).toBe("Claude · Sonnet");
-    expect(brainLine().getAttribute("title")).toBe("Sonnet pelo plano do Claude");
+    expect(brainLine().textContent).toBe("Sonnet pelo plano do Claude");
     expect(marks(brainLine())).toEqual(["claude"]);
     expect(brainLine().querySelector(".ac-brand")?.getAttribute("aria-hidden")).toBe("true");
     cleanup();
 
     // A coding plan names its maker's model and the plan; who doesn't see the computer reads whose plan it is.
     await open(`dm/agent/${ADA_ID}`, withBrain({ kind: "claude_code", model: "GLM-5.3", provider: "zai" }));
-    expect(brainLine().getAttribute("title")).toBe("GLM-5.3 pelo GLM Coding de João");
+    expect(brainLine().textContent).toBe("GLM-5.3 pelo GLM Coding de João");
     expect(marks(brainLine())).toEqual(["zai"]);
     cleanup();
 

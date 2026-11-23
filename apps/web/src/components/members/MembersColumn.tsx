@@ -11,7 +11,6 @@ import {
   agentWhyKey,
   isOutOfOffice,
 } from "@dougbot/client/lib/presence";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import { Avatar, Button, Icon, matchesWords, OPEN_LAYER, PixelSpinner, RoleMark, SearchField } from "@dougbot/ui";
 import { type KeyboardEvent, type TouchEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -375,7 +374,7 @@ function AgentRow({ agent, channelId, busy }: { agent: Agent; channelId: string;
         />
         <span className="members-side__text">
           <span className="members-side__name">
-            <span className="members-side__label">{shownName(agent.name)}</span>
+            <span className="members-side__label">{agent.name}</span>
             {doing && <PixelSpinner size={14} color={colorOf(agent)} label={doing} className="members-side__spin" />}
           </span>
           {under?.work ? (

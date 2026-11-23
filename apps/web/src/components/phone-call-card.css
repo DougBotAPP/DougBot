@@ -1,0 +1,79 @@
+/* The phone call card (docs/adr/doug-0035-phone-calls.md) on this layout, its tokens mapped to this kit. */
+.vd-callcard {
+  --vd-accent: var(--accent-text);
+  --vd-green: #9cfa05;
+  --vd-green-shadow: none;
+  --vd-ink-2: var(--ink-muted);
+  --vd-on-green: #0b1400;
+  --vd-pill: var(--surface-raised);
+  --vd-pill-shadow: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+}
+.vd-callcard {
+  max-width: 460px;
+  padding: 14px;
+  margin-top: 6px;
+}
+.vd-callcard__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.vd-callcard__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-callcard[data-status="calling"] .vd-callcard__icon {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+}
+.vd-callcard__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vd-callcard__text small {
+  color: var(--vd-ink-2);
+  font-size: 12.5px;
+}
+.vd-callcard__live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9cfa05;
+  box-shadow: 0 0 10px #9cfa05;
+  animation: vd-pulse 1.6s ease-in-out infinite;
+}
+.vd-callcard__toggle {
+  margin-top: 10px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--vd-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vd-callcard__lines {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.vd-callcard__lines b {
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+}

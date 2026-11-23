@@ -156,8 +156,7 @@ describe("the wiki", () => {
   test("sidebar item; tree with folders, search and tags; a page with links, outline, backlinks and authors", async () => {
     await go("wiki/onboarding");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    // A tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md): the place is marked while the wiki is open.
-    expect(within(nav).getByRole("link", { name: "Ferramentas" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Wiki" }).getAttribute("data-status")).toBe("active");
     const tree = screen().getByRole("navigation", { name: "Páginas" });
     expect(tree.textContent).toContain("Processos");
     expect(within(tree).getByRole("link", { name: "Onboarding" }).getAttribute("aria-current")).toBe("page");

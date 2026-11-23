@@ -37,8 +37,6 @@ const rowWith = (text: string) =>
     .find((a) => a.textContent?.includes(text)) as HTMLElement;
 const typingBar = () => document.querySelector(".ac-typing") as HTMLElement;
 const bar = () => typingBar().querySelector(".ac-typing__text")?.textContent ?? "";
-/** Agents simply at work: their quiet lines under the last message (docs/adr/doug-0055-redesign-vidro.md). */
-const lines = () => [...document.querySelectorAll(".vd-inl__text")].map((l) => l.textContent ?? "");
 
 const QUESTION = "Como subo um fix em staging hoje?";
 const ANSWER = "**Staging** sobe sozinho quando o PR entra.\n\nHoje use a fila reserva.";
@@ -288,8 +286,7 @@ describe("the working line while an agent asks another", () => {
     const run = { threadId: null, runId: "r-ask", agentId: ADA_ID };
     await push(socket, { type: "agent.thinking", ...run });
     await settle();
-    // At work, its line under the messages; asking another, the bar says the question (its clock and "Ver").
-    expect(lines()).toEqual(["Ada · Pensando"]);
+    expect(bar()).toBe("Ada pensando…");
     await push(socket, { type: "agent.tool", ...run, tool: "ask_agent" });
     await push(socket, { type: "agent.consulting", ...run, consultedAgentId: ATLAS_ID });
     // The asking run pauses while it waits.
@@ -314,23 +311,24 @@ describe("the working line while an agent asks another", () => {
     expect(typingBar().querySelector(".ac-typing__clock")).toBeNull();
     await push(socket, { type: "agent.typing", ...run });
     await settle();
-    // Writing now: the question is over; her line under the messages says it, her words waiting for her reply.
-    expect(lines()).toEqual(["Ada · Escrevendo"]);
-    expect(bar()).toBe("");
+    // Writing now: the question is over; the card stays on while she works, her words waiting for her reply.
+    expect(bar()).toBe("Ada escrevendo…");
     expect(typingBar().querySelector(".ac-typing__to")).toBeNull();
   });
 
-  test("several agents: a line each under the messages; one goes as it finishes", async () => {
+  test("several agents: one line, stacked, 'Ada e Atlas estão trabalhando…'; it shrinks as each one finishes", async () => {
     const { socket } = await open();
     await push(socket, { type: "agent.thinking", threadId: null, runId: "r-a", agentId: ADA_ID });
     await push(socket, { type: "agent.thinking", threadId: null, runId: "r-b", agentId: ATLAS_ID });
     await settle();
-    expect(lines().sort()).toEqual(["Ada · Pensando", "Atlas · Pensando"]);
-    expect(bar()).toBe("");
+    expect(bar()).toBe("Ada e Atlas estão trabalhando…");
+    expect(typingBar().querySelectorAll(".ac-typing__tok")).toHaveLength(2);
     await push(socket, { type: "agent.idle", threadId: null, runId: "r-b", agentId: ATLAS_ID });
     await settle();
-    expect(lines()).toEqual(["Ada · Pensando"]);
+    expect(bar()).toBe("Ada pensando…");
+    // Alone, at work with no row in the conversation: the bar keeps its face.
+    expect(typingBar().querySelectorAll(".ac-typing__tok")).toHaveLength(1);
     await act(() => new Promise((r) => setTimeout(r, 2100)));
-    expect(lines()).toEqual(["Ada · Pensando"]);
+    expect(typingBar().querySelectorAll(".ac-typing__tok")).toHaveLength(1);
   });
 });

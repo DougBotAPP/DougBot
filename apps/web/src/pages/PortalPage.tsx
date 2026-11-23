@@ -1,45 +1,23 @@
-import type { Channel, PortalCard } from "@dougbot/client";
-import { isPortalOff, useChannels, usePortalBoard, usePortalOverview, usePortalPlan } from "@dougbot/client";
-import { channelTitle } from "@dougbot/client/lib/channel-name";
+import type { PortalCard } from "@dougbot/client";
+import { isPortalOff, usePortalBoard, usePortalOverview } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DougMark,
-  EmptyState,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  PageHeader,
-  Segmented,
-} from "@dougbot/ui";
-import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { Button, EmptyState, PageHeader, Segmented } from "@dougbot/ui";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { CardDetailDialog } from "@/components/portal/CardDetailDialog";
-import {
-  ClientColorMenu,
-  ClientMark,
-  usePortalClientColors,
-  usePortalClientLogos,
-} from "@/components/portal/client-color";
+import { ClientColorMenu } from "@/components/portal/client-color";
 import { HiddenClients } from "@/components/portal/client-edit";
 import { NewListDialog } from "@/components/portal/NewListDialog";
-import { PlanLegend } from "@/components/portal/PlanLegend";
 import { PortalBoard } from "@/components/portal/PortalBoard";
-import { PortalHome } from "@/components/portal/PortalHome";
 import { PortalNotices } from "@/components/portal/PortalNotices";
+import { PortalOverview } from "@/components/portal/PortalOverview";
 import { PortalPlanTab } from "@/components/portal/PortalPlanTab";
 import { PortalPosted } from "@/components/portal/PortalPosted";
 import { SendDialog } from "@/components/portal/SendDialog";
 import { usePortalSearch } from "@/components/portal/search";
-import { ClientFaces } from "@/components/Sidebar";
-import { usePortalOn } from "@/components/SidebarSetup";
-import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useScrollEdges } from "@/lib/scroll-edges";
 import "./issues.css";
@@ -58,30 +36,6 @@ type Sending = { card: PortalCard | null };
  * shows its last good read: the page says so, with when it was read, and how many changes still wait to reach it.
  */
 export function PortalPage() {
-  return usePortalOn() ? <PortalHere /> : <PortalSoon />;
-}
-
-/**
- * Portal in a workspace that doesn't hold this server's approval portal (one per server, ADR 9001 §18; `portalHere`):
- * the place stays, and says what it will be. No data, no buttons, nothing that waits.
- */
-function PortalSoon() {
-  const { t } = useTranslation();
-  return (
-    <div className="page portal-soon">
-      <PageHeader title={t("places.portal")} />
-      <section className="portal-soon__card vd-card" aria-labelledby="portal-soon-line">
-        <DougMark size={56} className="portal-soon__mark" />
-        <p className="portal-soon__line" id="portal-soon-line">
-          {t("portal.soon.line")}
-        </p>
-        <span className="portal-soon__when">{t("portal.soon.when")}</span>
-      </section>
-    </div>
-  );
-}
-
-function PortalHere() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { client, tab, view, card, go, openCard } = usePortalSearch();
@@ -90,15 +44,6 @@ function PortalHere() {
   const board = usePortalBoard(org.id, client);
   const look = useRightHandLook();
   const [newList, setNewList] = useState(false);
-  const [legend, setLegend] = useState(false);
-  const plan = usePortalPlan(org.id, legend ? client : null);
-  // The client's group, as its sidebar row draws it (the mock's Cronograma header): who spoke last, the Doug over its
-  // corner. Matched by name, as the conversation header finds its client; a client with a logo keeps it.
-  const channels = useChannels(org.id).data;
-  const dir = useDirectory(org.id);
-  const rightHand = dir.agents.find((a) => isRightHand(a));
-  const logo = usePortalClientLogos().get(client ?? "");
-  const color = usePortalClientColors().get(client ?? "");
   const [sending, setSending] = useState<Sending | null>(null);
   // The tabs' track slides sideways on a phone: its edges fade where there are more tabs (portal.css).
   const tabsRow = useRef<HTMLDivElement>(null);
@@ -114,200 +59,103 @@ function PortalHere() {
   const clients = overview.data?.clients ?? [];
   const totals = portalTotals(clients);
   const summary = clients.find((c) => c.client === client);
-  const group = client ? clientGroupOf(channels ?? [], client, summary?.name ?? null) : undefined;
   const known = clients.map((c) => c.client);
-  // On a client's page the mock keeps one action, "+ Lista", where there are lists (the schedule and the materials);
-  // sending, the client's colour and the stages' legend are in the tabs' "···".
-  const lists = tab === "plan" || tab === "materials";
-  const actions = changes && !off && (client ? board.data && lists : clients.length > 0) && (
+  const actions = changes && !off && (client ? board.data : clients.length > 0) && (
     <>
-      {!client && (
-        <Button
-          variant="primary"
-          icon="send"
-          className="portal-send"
-          title={t("portal.send")}
-          onClick={() => setSending({ card: null })}
-        >
-          <span className="portal-act__words">{t("portal.send")}</span>
-        </Button>
-      )}
+      {client && <ClientColorMenu client={client} onHidden={() => go({})} />}
+      <Button icon="send" title={t("portal.send")} onClick={() => setSending({ card: null })}>
+        <span className="portal-act__words">{t("portal.send")}</span>
+      </Button>
       {client && (
-        <Button
-          variant="primary"
-          icon="plus"
-          className="portal-newlist"
-          aria-label={t("portal.plan.newList")}
-          title={t("portal.plan.newList")}
-          onClick={() => setNewList(true)}
-        >
-          {t("portal.detail.list")}
+        <Button variant="primary" icon="plus" title={t("portal.plan.newList")} onClick={() => setNewList(true)}>
+          <span className="portal-act__words">{t("portal.plan.newList")}</span>
         </Button>
       )}
     </>
   );
 
-  const moreButton = (
-    <Button
-      size="sm"
-      variant="ghost"
-      iconOnly
-      icon="more"
-      className="portal-tabs__more"
-      aria-label={t("places.session.more")}
-      title={t("places.session.more")}
-    />
-  );
-  // The client's face as the header draws it: its group's (who spoke last, the Doug over its corner), else its mark.
-  const who =
-    client &&
-    (group?.lastMessage && !logo ? (
-      // The group's faces on a wide screen (desk.html); the client's letter tile on a phone (phone.html?s=crono).
-      <>
-        <span className="portal-head-faces">
-          <ClientFaces last={group.lastMessage} rightHandId={rightHand?.id ?? null} />
-        </span>
-        <span className="portal-head-mark">
-          <ClientMark client={client} logo={logo} color={color} size={36} />
-        </span>
-      </>
-    ) : (
-      <ClientMark client={client} logo={logo} color={color} size={36} />
-    ));
-  const moreItems = client && board.data && (
-    <>
-      <MenuItem icon="grid" onSelect={() => go({ client }, true)}>
-        {t("places.header.stages")}
-      </MenuItem>
-      <MenuItem icon="check" onSelect={() => go({ client, tab: "posted" }, true)}>
-        {`${t("portal.columns.posted")} · ${board.data.items.posted.length}`}
-      </MenuItem>
-      <MenuItem icon="info" onSelect={() => setLegend(true)}>
-        {t("portal.plan.legend")}
-      </MenuItem>
-    </>
-  );
-  // The client page's menu: the board by stage, what was posted and the stages' legend; for who may change the board
-  // also a new list, sending, and how the client is known (its colour, logo and name).
-  const clientMenu = (trigger: ReactElement) =>
-    client && changes ? (
-      <ClientColorMenu client={client} onHidden={() => go({})} trigger={trigger}>
-        {moreItems}
-        <MenuSeparator />
-        <MenuItem icon="plus" onSelect={() => setNewList(true)}>
-          {t("portal.plan.newList")}
-        </MenuItem>
-        <MenuItem icon="send" onSelect={() => setSending({ card: null })}>
-          {t("portal.send")}
-        </MenuItem>
-      </ClientColorMenu>
-    ) : (
-      <Menu align="end" label={t("places.session.more")} trigger={trigger}>
-        {moreItems}
-      </Menu>
-    );
   return (
     <div className="page page--list portal">
       <PageHeader
-        // The name the team gave the client, and on its Cronograma the tab's name as the line, as the mock
-        // (docs/adr/doug-0055-redesign-vidro.md).
-        title={client ? summary?.name || portalClientName(client) : t("portal.title")}
+        title={client ? portalClientName(client) : t("portal.title")}
         meta={
           client
-            ? tab === "plan"
-              ? t("portal.plan.tab")
-              : summary
-                ? t("portal.open", { count: summary.open })
-                : false
+            ? summary
+              ? t("portal.open", { count: summary.open })
+              : false
             : clients.length > 0
               ? `${t("portal.clients", { count: clients.length })} · ${t("portal.open", { count: totals.open })}`
               : t("portal.subtitle")
         }
-        // The client's logo before its name, as the mock; the way back to every client shows on a phone (on a wide
-        // screen the sidebar's Portal is it).
         lead={
           client && (
-            <>
-              <Button
-                variant="ghost"
-                iconOnly
-                icon="chevronLeft"
-                className="portal-back"
-                aria-label={t("portal.allClients")}
-                title={t("portal.allClients")}
-                onClick={() => go({})}
-              />
-              {board.data
-                ? clientMenu(
-                    <button
-                      type="button"
-                      className="portal-head-who"
-                      // Named for its client: "Mais" is the phone's "···" beside the tabs.
-                      aria-label={`${summary?.name || portalClientName(client)} · ${t("places.session.more")}`}
-                      title={t("places.session.more")}
-                    >
-                      {who}
-                    </button>,
-                  )
-                : who}
-            </>
+            <Button
+              variant="ghost"
+              iconOnly
+              icon="chevronLeft"
+              aria-label={t("portal.allClients")}
+              title={t("portal.allClients")}
+              onClick={() => go({})}
+            />
           )
         }
         actions={actions}
       >
         {client && board.data && (
           <div className="portal-tabs" ref={tabsRow}>
-            {/* The mock's Cronograma header (docs/adr/doug-0055-redesign-vidro.md): Cronograma | Materiais, then the
-                schedule's Quadro | Calendário; the board by stage and what was posted are in "···" beside them. */}
             <Segmented
               label={portalClientName(client)}
               value={tab}
-              onValueChange={(next) => {
-                if (next === "plan" || next === "materials") go({ client, tab: next }, true);
-              }}
+              onValueChange={(next) => go(next === "board" ? { client } : { client, tab: next }, true)}
               options={[
+                { value: "board", label: t("portal.board") },
                 {
                   value: "plan",
+                  // On a phone the short name, so the tabs and the schedule's two views share one row.
                   // On the materials, a card or a list dragged onto it goes back to the schedule (ADR 9001 §20).
                   label: (
                     <span data-drop-away={changes && tab === "materials" ? "plan" : undefined}>
-                      {t("portal.plan.tabShort")}
+                      <span className="portal-tab__long">{t("portal.plan.tab")}</span>
+                      <span className="portal-tab__short">{t("portal.plan.tabShort")}</span>
                     </span>
                   ),
                 },
+                { value: "posted", label: t("portal.columns.posted"), count: board.data.items.posted.length },
                 {
                   value: "materials",
                   // A card or a list dragged onto it from the board or the schedule goes to the materials.
                   label: (
                     <span data-drop-away={changes && tab !== "materials" ? "materials" : undefined}>
-                      {t("places.header.materials")}
+                      {t("portal.materials.tab")}
                     </span>
                   ),
                 },
-                // The board by stage and what was posted are reached from "···": while one is open it shows here as
-                // the chosen tab, so the row always says where the page is.
-                ...(tab === "board" || tab === "posted"
-                  ? [{ value: tab, label: tab === "board" ? t("places.header.stages") : t("portal.columns.posted") }]
-                  : []),
               ]}
             />
-            {/* "···" on a phone, at the header's top right as the mock; at a desk's width the client's face opens
-                the same menu (the mock's row has no "···"). */}
-            {clientMenu(moreButton)}
             {/* The schedule's two views, at the end of its tabs' row: its lists, or a calendar. */}
             {tab === "plan" && (
-              <Segmented
-                className="portal-views"
-                label={t("portal.plan.view")}
-                value={view}
-                onValueChange={(v) =>
-                  go(v === "calendar" ? { client, tab: "plan", view: "calendar" } : { client, tab: "plan" }, true)
-                }
-                options={[
-                  { value: "board", label: t("portal.plan.viewBoard") },
-                  { value: "calendar", label: t("portal.plan.viewCalendar") },
-                ]}
-              />
+              <fieldset className="portal-views" aria-label={t("portal.plan.view")}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="grid"
+                  aria-label={t("portal.plan.viewBoard")}
+                  title={t("portal.plan.viewBoard")}
+                  aria-pressed={view === "board"}
+                  onClick={() => go({ client, tab: "plan" }, true)}
+                />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="calendar"
+                  aria-label={t("portal.plan.viewCalendar")}
+                  title={t("portal.plan.viewCalendar")}
+                  aria-pressed={view === "calendar"}
+                  onClick={() => go({ client, tab: "plan", view: "calendar" }, true)}
+                />
+              </fieldset>
             )}
           </div>
         )}
@@ -332,7 +180,7 @@ function PortalHere() {
                 {changes && <HiddenClients hidden={overview.data.hidden ?? []} />}
               </>
             ) : (
-              <PortalHome clients={clients} hidden={changes ? (overview.data.hidden ?? []) : []} />
+              <PortalOverview clients={clients} hidden={changes ? (overview.data.hidden ?? []) : []} />
             ))}
           {client &&
             board.data &&
@@ -372,18 +220,6 @@ function PortalHere() {
           }}
         />
       )}
-      {/* The stages' colours and the team's labels, from "···" (the mock's board has no legend at its foot). */}
-      {client && (
-        <Dialog
-          open={legend}
-          onOpenChange={setLegend}
-          title={t("portal.plan.legend")}
-          closeLabel={t("common.close")}
-          width={560}
-        >
-          <DialogBody>{plan.data && <PlanLegend labels={plan.data.labels} changes={changes} />}</DialogBody>
-        </Dialog>
-      )}
       {/* A card opened, from the board or the schedule (`?card=<id>`): closed while it is being sent. */}
       {client && (
         <CardDetailDialog
@@ -402,20 +238,4 @@ function PortalHere() {
       />
     </div>
   );
-}
-
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-
-/** The group a client is the room of: its key or name inside the group's name ("Café Aurora" in #cafe-aurora). */
-function clientGroupOf(channels: readonly Channel[], client: string, name: string | null) {
-  const keys = [plain(client), plain(name ?? "")].filter((k) => k.length >= 3);
-  return channels.find((c) => {
-    const here = [plain(c.name), plain(channelTitle(c))];
-    return keys.some((k) => here.some((h) => h === k || h.includes(k)));
-  });
 }

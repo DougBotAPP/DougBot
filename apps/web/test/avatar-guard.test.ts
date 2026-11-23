@@ -12,10 +12,7 @@ const files = (dir: string): string[] =>
 describe("every agent avatar goes through AgentAvatar", () => {
   test('no <Avatar kind="agent"> (or a dynamic kind) outside components/AgentAvatar.tsx', () => {
     const offenders = files(SRC)
-      // The gallery (`/gallery`) shows the kit's own Avatar in each of its states, with no agent behind it.
-      .filter(
-        (f) => !f.endsWith(join("components", "AgentAvatar.tsx")) && !f.endsWith(join("pages", "GalleryPage.tsx")),
-      )
+      .filter((f) => !f.endsWith(join("components", "AgentAvatar.tsx")))
       .flatMap((f) => {
         const text = readFileSync(f, "utf8");
         const hits = [...text.matchAll(/<Avatar\b[^>]*?\bkind=(?:"agent"|\{)/gs)];

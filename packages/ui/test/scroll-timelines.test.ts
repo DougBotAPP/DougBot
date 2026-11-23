@@ -28,8 +28,7 @@ test("a scroll-driven animation only where scroll timelines exist: elsewhere it 
     for (const file of readdirSync(root, { recursive: true }) as string[]) {
       if (!file.endsWith(".css")) continue;
       const css = await Bun.file(join(root, file)).text();
-      // A declaration, not a condition: `@supports not (animation-timeline: scroll())` is the fallback's own guard.
-      if (/(?<!\()animation-timeline\s*:/.test(outsideSupports(css))) unguarded.push(file);
+      if (/animation-timeline\s*:/.test(outsideSupports(css))) unguarded.push(file);
     }
   expect(unguarded).toEqual([]);
 });

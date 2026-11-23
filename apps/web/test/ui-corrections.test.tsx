@@ -15,7 +15,7 @@ import { ActorWho, withAgentFace, withAgentFaces } from "@/components/AgentAvata
 import { SidebarHorizon } from "@/components/Sky";
 import { boldNames } from "@/components/WorkingLine";
 import { atRule, declarations, topLevel } from "./built-css";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -113,8 +113,7 @@ describe("a message that mentions me", () => {
   });
 
   test("only a mention of me tints a row: my own, one row like anyone's, gets no plate even under the pointer", async () => {
-    // A look where my rows are rows like anyone's (DougBot's default, bubbles, puts mine on the right).
-    const state = withChatPrefs(seedState(), { channelStyle: "left" });
+    const state = seedState();
     state.messages.push({
       id: "m-mine",
       channelId: ENG_ID,
@@ -304,18 +303,13 @@ describe("official provider logos", () => {
   test("the DM header shows the API model's maker, not a generic brain", async () => {
     await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
-    // With the side panel beside it (DougBot's wide default) the header leaves how it thinks to the panel: closed.
-    const toggle = document.querySelector(".dm-side-toggle");
-    if (toggle?.getAttribute("aria-pressed") === "true") await act(async () => fireEvent.click(toggle));
-    await settle(3);
     const brain = document.querySelector(".channel__brain") as HTMLElement;
     expect(brain.querySelector(".ac-brand")).toBeTruthy();
     expect(brain.textContent).toContain("Claude Sonnet 5.5");
   });
 
   test("the agent page's Pensa com shows the API model's maker", async () => {
-    // The full page (`?tab=`): the agent's address alone is its lean front (ADR doug-0017).
-    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api: createFakeApi(seedState()) });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(seedState()) });
     await settle(10);
     const cells = [...document.querySelectorAll(".agp-cell")] as HTMLElement[];
     const brain = cells.find((c) => c.textContent?.includes("Claude Sonnet 5.5"));
@@ -339,7 +333,7 @@ describe("agent faces in a line of text", () => {
     expect(value(css, ".ac-who > b", "white-space")).toBe("normal");
   });
 
-  test(".ac-who: a person's letters out of the flow, so the face's bottom is its baseline as an agent's bot is", async () => {
+  test(".ac-who: a person's letters out of the flow, so the face's bottom is its baseline as an agent's canvas is", async () => {
     const css = await sheet("packages/ui/src/styles/components.css");
     expect(value(css, ".ac-who > .ac-avatar > :is(img, .ac-avatar__initials)", "position")).toBe("absolute");
     const letters = ".ac-who > .ac-avatar > .ac-avatar__initials";
@@ -359,8 +353,7 @@ describe("agent faces in a line of text", () => {
     expect(person?.querySelector(".ac-avatar[data-kind='person'] .ac-avatar__initials")?.textContent).toBe("J");
     expect(person?.querySelector("b")?.textContent).toBe("João");
     expect(person?.hasAttribute("data-lead")).toBe(true);
-    // DougBot draws an agent as its bot (no pixel canvas).
-    expect(agent?.querySelector(".ac-avatar--agent .ac-bot")).not.toBeNull();
+    expect(agent?.querySelector(".ac-avatar--agent canvas")).not.toBeNull();
     expect(agent?.hasAttribute("data-lead")).toBe(false);
   });
 

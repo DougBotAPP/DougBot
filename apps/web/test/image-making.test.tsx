@@ -57,8 +57,8 @@ describe("a picture an agent makes", () => {
     await settle(3);
     expect(making()?.getAttribute("role")).toBe("status");
     expect(making()?.textContent).toBe("Criando a imagem…");
-    // The line under the last message says it in words too (docs/adr/doug-0055-redesign-vidro.md).
-    expect(document.querySelector(".vd-inl__text")?.textContent).toContain("riando uma imagem");
+    // The line above the composer says it in words too.
+    expect(document.querySelector(".ac-typing")?.textContent).toContain("criando uma imagem");
 
     // The reply lands with the picture and its size: the box is gone, the picture has its shape from the start.
     const a = await upload(api, dm, "farol.png");

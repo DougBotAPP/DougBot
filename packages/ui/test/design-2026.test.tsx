@@ -15,7 +15,6 @@ import {
   filterPalette,
   Kbd,
   type PaletteItem,
-  PIXEL_ART,
   PresenceBadge,
   Reaction,
   SearchField,
@@ -355,8 +354,7 @@ describe("the living agent symbol", () => {
     expect(thinking?.className).toContain("ac-avatar--thinking");
     expect(thinking?.className).toContain("ac-avatar--running");
     expect(writing?.className).toContain("ac-avatar--writing");
-    // DougBot draws an agent as its bot by code (IDENTIDADE.md §7), not the pixel engine's canvas.
-    expect(writing?.querySelector(PIXEL_ART ? "canvas.ac-avatar__canvas" : ".ac-bot")).not.toBeNull();
+    expect(writing?.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
     expect(person?.textContent).toBe("W");
     expect(person?.querySelector(".ac-avatar__badge .ac-presence")?.getAttribute("data-presence")).toBe("online");
     expect(person?.hasAttribute("data-state")).toBe(false);

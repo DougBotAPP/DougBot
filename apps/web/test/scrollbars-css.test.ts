@@ -94,21 +94,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".mi-cmd__line": "content",
   ".ac-msg__text pre": "content",
   ".sl-chartdlg__data": "content",
-  // DougBot's own: a rich answer's pictures (docs/adr/doug-0054-rich-answers.md), the companies' page, the client
-  // portal's tabs, legend and table, a design review's strip and a live block's slides.
-  ".ac-answer-images": "strip",
-  ".cl-crew__view": "strip",
-  ".cl-strip": "strip",
-  ".plan-legend": "strip",
-  ".portal .plan-legend": "strip",
-  ".portal-tabs": "strip",
-  ".portal-tabs>.ac-seg": "strip",
-  ".portal-table__wrap": "content",
-  ".dr-strip": "content",
-  ".spec-block__slides": "content",
-  // The redesign's (docs/adr/doug-0055-redesign-vidro.md): the home's widgets swipe sideways, Portal's chips too.
-  ".vd-widgets__track": "strip",
-  ".ph-chips": "strip",
 };
 
 describe("our scrollbars, never the browser's", () => {

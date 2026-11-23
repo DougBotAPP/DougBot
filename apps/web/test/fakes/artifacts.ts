@@ -266,6 +266,7 @@ export function createMockArtifacts(
   /** The server's page size. */
   const PAGE = 100;
   return {
+    week: async () => [0, 0, 0, 0, 0, 0, 0],
     list: async (orgId, filters = {}) => (await listed(orgId, filters)).slice(0, PAGE),
     page: async (orgId, filters = {}, cursor) => {
       const all = await listed(orgId, filters);
@@ -279,16 +280,6 @@ export function createMockArtifacts(
       };
     },
     get: async (orgId, id, version) => detail(orgId, await find(orgId, id), version),
-    // The server counts by the person's own days; the fake counts by the test's clock, the agents' files only.
-    week: async (orgId, who) => {
-      const days = [0, 0, 0, 0, 0, 0, 0];
-      const today = new Date(new Date().toDateString()).getTime();
-      for (const a of await listed(orgId, { who: who ?? undefined }, true)) {
-        const ago = Math.round((today - new Date(new Date(a.createdAt).toDateString()).getTime()) / 86_400_000);
-        if (ago >= 0 && ago < 7) days[6 - ago] = (days[6 - ago] ?? 0) + 1;
-      }
-      return days;
-    },
     // A live file's conversation (ADR 0199): a stable channel and root per file, as the server makes on first use.
     conversation: async (orgId, id) => {
       record("artifacts.conversation", orgId, id);

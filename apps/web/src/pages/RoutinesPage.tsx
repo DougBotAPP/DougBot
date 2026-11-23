@@ -78,7 +78,6 @@ import {
   routineHookUrl,
   timezoneName,
 } from "@dougbot/client/lib/routines";
-import { shownNamesIn } from "@dougbot/client/lib/shown-name";
 import {
   Button,
   CheckboxPill,
@@ -559,13 +558,6 @@ function fixFor(r: Routine, agent: Agent | undefined): RoutineFix | null {
 }
 
 /** A title for the card: a routine made from a chat message may be named with its whole prompt. */
-/** The workspace's agents' stored names, for a title that names them (`shownNamesIn`). */
-function useAgentNames(): string[] {
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  return dir.agents.map((a) => a.name);
-}
-
 export function routineTitle(r: Pick<Routine, "name" | "prompt">) {
   const name = r.name.trim();
   if (name !== (r.prompt ?? "").trim() && name.length <= 80) return name;
@@ -807,10 +799,8 @@ function RoutineRow({
   const look = useLook()(r.agentId);
   const agent = { type: "agent" as const, id: r.agentId };
   const widget = isWidgetRoutine(r) ? r.widget : null;
-  // A widget's routine reads as its widget (ADR 0135 §4). Its agent's name in capitals ("MARK · radar") in display case
-  // (docs/adr/doug-0055-redesign-vidro.md).
-  const agentNames = useAgentNames();
-  const title = widget?.title || shownNamesIn(routineTitle(r), agentNames);
+  // A widget's routine reads as its widget (ADR 0135 §4).
+  const title = widget?.title || routineTitle(r);
   const reminder = r.target.type === "conversation" && r.target.reminder === true;
   const done = isDoneOnce(r);
   const fired = hasFired(r);
@@ -1370,7 +1360,7 @@ function RoutineDetails({ routine: r, now, onClose }: { routine: Routine; now: D
   const [saved, flashSaved] = useSavedFlash();
   const agent = { type: "agent" as const, id: r.agentId };
   const name = actors.name(agent);
-  const title = shownNamesIn(routineTitle(r), useAgentNames());
+  const title = routineTitle(r);
   const done = isDoneOnce(r);
   const fired = hasFired(r);
   const stoppable = isStoppable(r);
