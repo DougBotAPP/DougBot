@@ -2198,6 +2198,36 @@ function ChannelView({
     setDraft((old) => (old && !/\s$/.test(old) ? `${old} ${link}` : `${old}${link}`));
     composer.current?.focus();
   };
+  // Files dropped anywhere else in the window (the sidebar, the header, the margins; on the Mac app as in the
+  // browser) attach here too, while this conversation is open: nothing opens the file in place of the app. A drop a
+  // zone of its own took (the composer, a board, the Drive) or one inside a dialog stays there. Only files: a link
+  // dragged inside the app (a sidebar row) dropped outside the conversation does nothing.
+  const windowDrop = useRef(addFiles);
+  windowDrop.current = addFiles;
+  useEffect(() => {
+    if (!takesDrop) return;
+    const isFiles = (e: globalThis.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const elsewhere = (e: globalThis.DragEvent) =>
+      e.defaultPrevented || (e.target instanceof Element && e.target.closest("[role='dialog'], [role='alertdialog']"));
+    const over = (e: globalThis.DragEvent) => {
+      if (!isFiles(e) || elsewhere(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const drop = (e: globalThis.DragEvent) => {
+      if (!isFiles(e) || elsewhere(e)) return;
+      const dropped = Array.from(e.dataTransfer?.files ?? []);
+      if (dropped.length === 0) return;
+      e.preventDefault();
+      windowDrop.current(dropped);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, [takesDrop]);
   const attached = files.flatMap((f) => (f.status === "done" && f.ref ? [f.ref] : []));
   const uploading = files.some((f) => f.status === "uploading");
 
