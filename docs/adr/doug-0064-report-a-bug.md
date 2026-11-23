@@ -218,3 +218,14 @@ current session's title (`currentSessionTitle`: its first line, or what a reopen
 is at work on it, so two people don't chase the same bug. `GET /api/app/bug-reports/now` (members only) answers it and
 counts as a visit: the page asks every 30 s, last seen is written once a minute, and seen in the last three minutes
 (`ON_NOW_MS`) is on now. Only the title leaves a person's conversation, never the conversation itself.
+
+## Addendum 2026-11-23: open to anyone
+
+The owner opened the desk to anyone who signs in, in DougBot or not; invitations still work and revoking still shuts
+someone out. `enterBugDesk` makes whoever isn't a member one, with a row of their own among the invitations (no label,
+already used), so the operator's panel lists, follows and revokes them as any partner; someone whose rows are all
+revoked reads `bug_report.invite_only`. The page calls it (`POST /api/app/bug-reports/enter`) when the person is outside
+and has no invitation, or one that is spent or unknown, and `openBugReport` calls it too. Sign-up, closed on the
+server, opens for it: a sign-in on its way to `/reportabug` carries `reportabug` (`BUG_DESK_ACCESS`, the login and
+sign-up pages' `bugInviteAccess`) the way an early-access token rides, and `signupAdmission` admits it as `bug_desk`
+while the server keeps a desk (`SignupPolicy.bugDesk`, read on each sign-up). The account it makes is an ordinary one.

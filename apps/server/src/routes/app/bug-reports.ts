@@ -5,6 +5,7 @@ import {
   bugReportDeskView,
   bugReportPulls,
   claimBugInvite,
+  enterBugDesk,
   ForbiddenError,
   getMembership,
   NotFoundError,
@@ -130,7 +131,7 @@ export function bugReportRoutes(deps: AppDeps) {
       tags,
       summary: "Open a bug report",
       description:
-        "Opens my DM with the bug reports' agent; only for a member, who came in through an invitation (403 `bug_report.invite_only`). The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
+        "Opens my DM with the bug reports' agent; whoever isn't a member yet comes in (`enterBugDesk`); 403 `bug_report.invite_only` once revoked. The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
       security,
       responses: {
         200: json(OpenedBugReport),
@@ -178,6 +179,25 @@ export function bugReportRoutes(deps: AppDeps) {
       const { token } = c.req.valid("json");
       return c.json({ outcome: await claimBugInvite(db, found, userId, token) }, 200);
     },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/bug-reports/enter",
+      tags,
+      summary: "Come in, no invitation needed",
+      description:
+        "Makes me a member of the bug reports' workspace (docs/adr/doug-0064-report-a-bug.md, addendum \"open to anyone\"), listed in the operator's panel as a partner. Already in: `member`. 403 `bug_report.invite_only` once the operator revoked me.",
+      security,
+      responses: {
+        200: json(z.object({ outcome: z.enum(["joined", "member"]) }).openapi("BugDeskEnter")),
+        401: errors[401],
+        403: errors[403],
+        404: errors[404],
+      },
+    }),
+    async (c) => c.json({ outcome: await enterBugDesk(db, desk(), c.get("user").id) }, 200),
   );
 
   app.openapi(

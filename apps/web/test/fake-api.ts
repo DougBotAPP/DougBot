@@ -478,6 +478,8 @@ export interface FakeState {
   bugReportPulls?: ReportPulls;
   /** `system.bugDeskNow`: the other partners on the page now. */
   bugDeskNow?: BugDeskPeer[];
+  /** `system.enterBugDesk` refuses: the operator revoked this person. */
+  bugDeskRevoked?: boolean;
   /** `system.claimBugInvite`: the one invitation that works here; spent by its first use. */
   bugInviteToken?: string;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
@@ -1643,6 +1645,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       bugReportPulls: async () => state.bugReportPulls ?? { pulls: [], commit: null },
       bugDeskNow: async () => state.bugDeskNow ?? [],
+      enterBugDesk: async () => {
+        log("system.enterBugDesk");
+        const desk = state.bugReportDesk;
+        if (!desk) throw new ApiError(404, "not_found", "No desk");
+        if (state.bugDeskRevoked) throw new ApiError(403, "bug_report.invite_only", "Removed");
+        if (desk.member) return { outcome: "member" as const };
+        state.bugReportDesk = { ...desk, member: true };
+        return { outcome: "joined" as const };
+      },
       claimBugInvite: async (token) => {
         log("system.claimBugInvite", token);
         const desk = state.bugReportDesk;
