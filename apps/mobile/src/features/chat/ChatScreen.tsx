@@ -283,6 +283,7 @@ import {
 } from "./sheets";
 import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, stoppedRunsOf } from "./stopped-runs";
 import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
+import { uploadFailureDetail } from "./upload-failure";
 import { useLiveVoiceButton } from "./useLiveVoiceButton";
 import { JumpToMessageContext } from "./WorkLine";
 
@@ -1421,10 +1422,12 @@ function Chat({
         (r): r is PromiseRejectedResult =>
           r.status === "rejected" && (r.reason as { status?: unknown })?.status === 413,
       );
+      const firstFailure = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
       toast({
         title: tooLarge
           ? errorText(t, tooLarge.reason, i18n.language, { maxMb: FILE_PART_MAX_BYTES / 1024 / 1024 })
           : t("mobile.chat.uploadFailed"),
+        ...(!tooLarge && firstFailure ? { subtitle: uploadFailureDetail(t, firstFailure.reason, i18n.language) } : {}),
         icon: "x",
       });
       return null;
