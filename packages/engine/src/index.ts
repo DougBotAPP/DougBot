@@ -342,6 +342,7 @@ export * from "./routine-hooks";
 export * from "./routine-ledger";
 export * from "./routines";
 export * from "./rrule";
+export * from "./run-goal";
 export * from "./run-hold";
 export * from "./run-inbox";
 export * from "./run-plan";

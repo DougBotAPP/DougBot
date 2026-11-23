@@ -63,6 +63,7 @@ import {
   createFollowUpToolSource,
   createGitHubAppSettings,
   createGitToolSource,
+  createGoalToolSource,
   createHandOffToolSource,
   createIssueToolSource,
   createJevJudge,
@@ -549,6 +550,8 @@ export function buildEngine(o: EngineOptions) {
       }),
       createReactToolSource({ pubsub: adapters.pubsub }),
       createSayNowToolSource({ pubsub: adapters.pubsub }),
+      // The goal of the work and how to know it's done, read by the turn-end judge (docs/adr/doug-0042).
+      createGoalToolSource(),
       // The option it would use among the files its reply offers (`meta.pick`): checked in the apps, with "Usar".
       createFilePickToolSource(),
       // A GIF or the agent's sticker when asked (ADR 0091): listed by the workspace's switches and the agent's.
