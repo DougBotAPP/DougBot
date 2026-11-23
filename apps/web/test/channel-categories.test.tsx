@@ -421,18 +421,19 @@ describe("a category in the sidebar (ADR 0080)", () => {
       await settle(8);
     };
     const sidebar = nav();
-    await click(category("Mensagens diretas").toggle);
-    expect(saved(ORG_ID)).toEqual(["people"]);
+    // Time holds the agents and the people one talks to (docs/adr/doug-0055-redesign-vidro.md): its key is the agents'.
+    await click(category("Time").toggle);
+    expect(saved(ORG_ID)).toEqual(["agents"]);
 
     await switchTo(BETA_ID);
     expect(nav()).toBe(sidebar);
-    expect(open("Mensagens diretas")).toBe("true");
+    expect(open("Time")).toBe("true");
     await click(category("Grupos").toggle);
     expect(saved(BETA_ID)).toEqual(["channels"]);
-    expect(saved(ORG_ID)).toEqual(["people"]);
+    expect(saved(ORG_ID)).toEqual(["agents"]);
 
     await switchTo(ORG_ID);
-    expect(open("Mensagens diretas")).toBe("false");
+    expect(open("Time")).toBe("false");
     expect(open("Grupos")).toBe("true");
   });
 });

@@ -6,7 +6,7 @@ setupDom();
 import type { Message } from "@dougbot/client";
 import { applyChannelEvent, emptyStreams, runsInChannel, type StreamsState } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -70,7 +70,8 @@ describe("a reply with tools in between: its words wait for its message", () => 
 
 describe("live row and Parar", () => {
   const open = async () => {
-    const state = seedState();
+    // Rows with a header line: a bubble (DougBot's default look) carries its name and time inside the text's box.
+    const state = withChatPrefs(seedState(), { channelStyle: "comfortable" });
     const api = createFakeApi(state);
     const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(5);
@@ -82,6 +83,35 @@ describe("live row and Parar", () => {
     return { state, api, ev };
   };
   const ids = { threadId: null, runId: "r-live", agentId: ADA_ID };
+
+  test("its plan: the working line says where it is, 3 de 4 (the pane's steps: agent-sidebar.test.tsx)", async () => {
+    const { ev } = await open();
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await ev({
+      type: "agent.tool",
+      ...ids,
+      tool: "run_code",
+      toolUseId: "t1",
+      code: { language: "python", source: "print(1)" },
+    });
+    await ev({
+      type: "agent.plan",
+      ...ids,
+      plan: [
+        { text: "Ler os posts da semana", state: "done" },
+        { text: "Ver o que os clientes aprovaram", state: "done" },
+        { text: "Montando a planilha", state: "now" },
+        { text: "Te mostrar antes de enviar", state: "next" },
+      ],
+    });
+    await settle(3);
+    const line = document.querySelector(".vd-inl[role='status'] .vd-inl__text")?.textContent ?? "";
+    expect(line).toMatch(/rodando código · 3 de 4$/i);
+    // A plan of one step has nothing to count: the line is the step alone.
+    await ev({ type: "agent.plan", ...ids, plan: [{ text: "Rodar", state: "now" }] });
+    await settle(2);
+    expect(document.querySelector(".vd-inl[role='status'] .vd-inl__text")?.textContent).toMatch(/rodando código$/i);
+  });
 
   test("its tools: the bar says the one running; its reply, posted whole, keeps them folded in its steps", async () => {
     const { ev } = await open();
@@ -104,9 +134,10 @@ describe("live row and Parar", () => {
     });
     await ev({ type: "agent.tool.output", ...ids, toolUseId: "t2", stream: "stdout", text: "2\n" });
     await settle(3);
-    // Nothing of it in the conversation while it works: the bar says the step.
+    // Nothing of it in the conversation while it works: one quiet line under the last message says the step
+    // (docs/adr/doug-0055-redesign-vidro.md: the redesign moved it out of the bar).
     expect(document.querySelector(".ac-msg--streaming")).toBeNull();
-    expect(document.querySelector(".ac-typing__text")?.textContent).toContain("rodando código");
+    expect(document.querySelector(".vd-inl[role='status'] .vd-inl__text")?.textContent).toMatch(/rodando código/i);
     await ev({ type: "agent.tool", ...ids, tool: null, toolUseId: "t2" });
     await ev({
       type: "message.created",
@@ -131,7 +162,7 @@ describe("live row and Parar", () => {
     await act(async () => fireEvent.click(head));
     const lines = [...reply.querySelectorAll<HTMLElement>("button.ac-tools__row")];
     expect(lines).toHaveLength(2);
-    expect(lines.at(-1)?.textContent).toContain("Rodou 1 linha de python · saída 2 B");
+    expect(lines.at(-1)?.textContent).toContain("Rodou 1 linha de python · saída 2 bytes");
   });
 
   test("Parar: one click on the composer's stop, its row goes, then its stopped message: 'You stopped Ada | Continue'", async () => {

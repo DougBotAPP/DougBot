@@ -36,8 +36,11 @@ export function useSideColumn(prefix: string, sheetQuery: string, openQuery: str
   return { open: compact ? sheet : column, column, sheet: compact && sheet, toggle, closeSheet };
 }
 
-/** A channel's members, as the header's toggle shows them: a column, or on a phone a sheet over the channel. */
-export const useMembersColumn = () => useSideColumn(STORAGE_KEYS.membersColumn, COMPACT_QUERY, DESKTOP_QUERY);
+/**
+ * A channel's members, as the header's toggle shows them: a column, or on a phone a sheet over the channel. Closed
+ * until the person opens it (docs/adr/doug-0055-redesign-vidro.md: a group opens on its conversation alone).
+ */
+export const useMembersColumn = () => useSideColumn(STORAGE_KEYS.membersColumn, COMPACT_QUERY, DESKTOP_QUERY, false);
 
 /** The sidebar of a DM with an agent: a column on a wide window, else floating over the chat. */
 export const useDmSidebar = () => useSideColumn(STORAGE_KEYS.dmSidebar, DM_SIDE_NARROW_QUERY, DM_SIDE_WIDE_QUERY);

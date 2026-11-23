@@ -172,34 +172,24 @@ describe("the team card", () => {
     );
   });
 
-  test("Criar o time makes it in one click; the receipt has Desfazer and a first task per agent", async () => {
+  test("Criar o time makes it in one click; the receipt has Desfazer and the invite, never a ready-made first task", async () => {
     const state = lodiDm();
-    // Doug's checklist above it, its asks out once the team can think.
+    // Doug's checklist above it.
     const lodi = state.agents.find((a) => a.id === LODI_ID);
     if (lodi) lodi.setup = { role: null, done: ["apps"] };
-    const { router } = await openDm(state);
+    await openDm(state);
     await click(button("Criar o time"), 12);
     expect(calls(state, "agents.createTeam").map((c) => c.args[1])).toEqual(["m-team"]);
     expect(document.body.textContent).toContain("Time criado por você");
     expect(button("Desfazer")).toBeTruthy();
-    const first = screen().getByRole("group", { name: "Primeira tarefa" });
-    // One offer of a first task, this card's: the checklist's asks above it offer none.
-    expect(screen().getByText("Agora me peça algo:")).toBeTruthy();
-    expect(screen().queryByRole("button", { name: /Dar a primeira tarefa/ })).toBeNull();
-    expect(first.textContent).toContain("Responder a última mensagem que espera");
-    // The task under the name at the row's full width, its button at the name's line's end or under the task.
-    const task = first.querySelector(".tp-agent.ac-mediarow") as HTMLElement;
-    expect(task.querySelector(":scope > .ac-mediarow__body")?.textContent).toBe(
-      "Responder a última mensagem que espera",
-    );
-    expect(task.querySelector(":scope > .ac-mediarow__end--wrap .ac-btn")?.textContent).toBe("Abrir com a tarefa");
-    expect(within(first).getByRole("button", { name: "Convidar Bruno" })).toBeTruthy();
-    const iara = state.agents.find((a) => a.name === "Iara");
-    await click(within(first).getAllByRole("button", { name: "Abrir com a tarefa" })[0] as HTMLElement, 12);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${iara?.id}`);
-    const box = screen().getByRole("combobox", { name: "Mensagem para Iara" }) as HTMLTextAreaElement;
-    expect(box.value).toBe("Responder a última mensagem que espera ");
-    // Typed, never sent.
+    // No ready-made prompts (docs/adr/doug-0055-redesign-vidro.md): no first task per agent, no button that types one.
+    expect(screen().queryByRole("group", { name: "Primeira tarefa" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Abrir com a tarefa" })).toBeNull();
+    expect(document.body.textContent).not.toContain("Responder a última mensagem que espera");
+    expect(screen().queryByText("Agora me peça algo:")).toBeNull();
+    // The people the plan named are still offered.
+    const invite = screen().getByRole("group", { name: "Convites" });
+    expect(within(invite).getByRole("button", { name: "Convidar Bruno" })).toBeTruthy();
     expect(calls(state, "chat.post")).toEqual([]);
   });
 

@@ -1,5 +1,5 @@
 import type { SidebarSection } from "@dougbot/client";
-import { useSetSidebarOrder, useSidebarOrder } from "@dougbot/client";
+import { useSetSidebarOrder, useSidebarOrderState } from "@dougbot/client";
 import { moveSection, sameOrder, sidebarSections } from "@dougbot/client/lib/sidebar-items";
 import { Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
@@ -27,13 +27,18 @@ const SECTION_DRAG = "application/x-agentes-section";
  * and Restore default order for a section's menus, and dragging a section by its grip. The default is the workspace's
  * mode's (`personal`: the agents first, ADR 0159).
  */
-export function useSectionOrder(orgId: string, personal = false) {
+export function useSectionOrder(orgId: string, personal = false, teamFirst = false) {
   const { t } = useTranslation();
-  const order = useSidebarOrder(orgId, personal);
+  // The default here: the mode's, or Time before the groups for a team with no clients' rooms (`teamFirst`: a new
+  // workspace shows the team it just made on its first screen). What is shown is what Move up / Move down and dragging
+  // move, and what Restore goes back to; an order the person saved is theirs.
+  const stored = useSidebarOrderState(orgId, personal);
+  const defaults = teamFirst ? sidebarSections(true) : sidebarSections(personal);
+  const saved = stored.saved ?? !sameOrder(stored.order, sidebarSections(personal));
+  const order = saved ? stored.order : [...defaults];
   const save = useSetSidebarOrder(orgId, personal);
   const dragging = useRef<SidebarSection | null>(null);
   const [mark, setMark] = useState<{ id: SidebarSection; where: "before" | "after" } | null>(null);
-  const defaults = sidebarSections(personal);
   const put = (next: SidebarSection[]) => {
     if (!sameOrder(next, order)) save.mutate(sameOrder(next, defaults) ? null : next);
   };

@@ -146,19 +146,20 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
     expect(recording?.querySelector(".ac-typing__people")?.textContent).toBe("Marina Alves está gravando áudio…");
   });
 
-  test("agents at work come first, as with typing: their words, then the bars and who records", async () => {
+  test("agents at work say it under the messages; the bar keeps the bars and who records", async () => {
     const { socket } = await open();
     await push(socket, { type: "agent.run", threadId: null, runId: "r-a", agentId: ADA_ID, status: "running" });
     await push(socket, { type: "agent.run", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "running" });
     await push(socket, frame("u-joao", "voice"));
     await settle();
-    expect(words()).toBe("Ada e Atlas estão trabalhando · João está gravando áudio…");
-    expect(pill().querySelector(".ac-typing__agents")?.textContent).toBe("Ada e Atlas estão trabalhando · ");
-    expect(pill().querySelector(".ac-typing__dots")).toBeNull();
+    // The agents' lines under the last message (docs/adr/doug-0055-redesign-vidro.md).
+    expect(document.querySelectorAll(".vd-inl__text")).toHaveLength(2);
+    expect(words()).toBe("João está gravando áudio…");
+    expect(pill().querySelector(".ac-typing__agents")).toBeNull();
     expect(pill().querySelector(".ac-typing__group .ac-typing__bars")).not.toBeNull();
   });
 
-  test("worst case: long names, four recording beside a long name typing and two agents: names give way, never the verbs", async () => {
+  test("worst case: long names, four recording beside a long name typing, two agents at work: names give way, never the verbs", async () => {
     const state = seedState();
     const joao = state.members.find((m) => m.userId === "u-joao");
     const people = [
@@ -181,8 +182,10 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
     await push(socket, { type: "agent.run", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "running" });
     await push(socket, frame("u-bartholomew"));
     await settle();
+    // The agents under the last message; the bar, the people.
+    expect(document.querySelectorAll(".vd-inl__text")).toHaveLength(2);
     expect(words()).toBe(
-      "Ada e Atlas estão trabalhando · Bartholomew Fitzgerald-Montgomery III está digitando · Aleksandra Wiśniewska-Kowalczyk e mais 3 estão gravando áudio…",
+      "Bartholomew Fitzgerald-Montgomery III está digitando · Aleksandra Wiśniewska-Kowalczyk e mais 3 estão gravando áudio…",
     );
   });
 

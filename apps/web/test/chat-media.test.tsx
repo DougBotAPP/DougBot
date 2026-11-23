@@ -6,6 +6,7 @@ setupDom();
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createI18n } from "@/i18n";
+import { fromPlus } from "./composer-plus";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, NOW, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
@@ -29,10 +30,9 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const row = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
 
-/** The composer's one picker (ADR 0091), opened from its button. */
+/** The composer's one picker (ADR 0091), opened from its "+" menu (docs/adr/doug-0055-redesign-vidro.md). */
 const openPicker = async () => {
-  await click(screen().getByRole("button", { name: "Emojis, GIFs e figurinhas" }));
-  await settle(3);
+  await fromPlus("Emojis, GIFs e figurinhas");
   return screen().getByRole("dialog", { name: "Emojis, GIFs e figurinhas" });
 };
 const tabsOf = (dialog: HTMLElement) =>
@@ -82,8 +82,10 @@ describe("the composer's picker: Emojis, GIFs and Figurinhas (ADR 0091)", () => 
     expect(posted(state)).toEqual([
       expect.objectContaining({ body: "", media: { kind: "sticker", agentId: ADA_ID, mood: "celebrate" } }),
     ]);
+    // DougBot draws a sticker as the agent's bot in its mood (no pixel canvas).
     const sticker = screen().getByRole("img", { name: "Figurinha da Ada: comemorando" });
-    expect(sticker.tagName).toBe("CANVAS");
+    expect(sticker.classList.contains("ac-sticker--bot")).toBe(true);
+    expect(sticker.dataset.mood).toBe("celebrate");
     expect(sticker.closest("article")?.querySelector(".ac-msg__text")).toBeNull();
   });
 
@@ -102,8 +104,7 @@ describe("the composer's picker: Emojis, GIFs and Figurinhas (ADR 0091)", () => 
     const empty = seedState({ media: { gifs: false } });
     empty.agents = [];
     await open(empty);
-    await click(screen().getByRole("button", { name: "Emoji" }));
-    await settle(3);
+    await fromPlus("Emoji");
     const plain = screen().getByRole("dialog", { name: "Emojis" });
     expect(within(plain).queryByRole("tablist")).toBeNull();
     expect(within(plain).getByRole("searchbox", { name: "Buscar emoji" })).toBeTruthy();
@@ -213,7 +214,7 @@ describe("GIFs and stickers in the conversation", () => {
   test("an agent's sticker after its reply: no words, a reaction, never the reply's feedback", async () => {
     await open(withMedia());
     const sticker = row("m-sticker");
-    expect(within(sticker).getByRole("img", { name: "Figurinha da Ada: amei" }).tagName).toBe("CANVAS");
+    expect(within(sticker).getByRole("img", { name: "Figurinha da Ada: amei" }).classList).toContain("ac-sticker--bot");
     expect(sticker.querySelector(".ac-msg__text")).toBeNull();
     expect(within(sticker).queryByRole("button", { name: "Útil" })).toBeNull();
     const bar = within(sticker).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
@@ -235,7 +236,7 @@ describe("Responder on a media-only message that just arrived", () => {
   // The live echo starts the message's thread list: it holds the message, so the panel never opens empty.
   const kinds = [
     ["a GIF", { media: GIF_MEDIA }, ".ac-gif"],
-    ["a sticker", { media: { kind: "sticker", agentId: ADA_ID, mood: "love" } }, "canvas[role=img]"],
+    ["a sticker", { media: { kind: "sticker", agentId: ADA_ID, mood: "love" } }, ".ac-sticker[role=img]"],
     ["an image", "image", ".artifact-tile[data-media] img"],
     ["a file", "file", ".artifact-tile[data-kind='file']"],
     ["a voice message", { voice: { clipId: "clip-1", durationMs: 4000, peaks: [0.2, 0.6, 0.4] } }, ".ac-voice"],
